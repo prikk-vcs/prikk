@@ -201,7 +201,7 @@ pub fn append_rollback_draft(
     }
     let current_tip = read_target_tip(layout, &canonical_ref)?;
     if current_tip != planned_tip {
-        return Err(PrikkError::LockConflict(
+        return Err(PrikkError::lock_conflict(
             "rollback-draft target ref changed during planning; retry rollback-draft".to_string(),
         ));
     }

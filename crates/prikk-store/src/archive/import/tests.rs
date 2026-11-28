@@ -833,7 +833,7 @@ fn concurrent_object_append_refuses_while_stage_1_holds_the_object_store_lock() 
          object-store lock for its whole run",
     );
     assert!(
-        matches!(error, prikk_error::PrikkError::LockConflict(_)),
+        matches!(error, prikk_error::PrikkError::LockConflict { .. }),
         "expected LockConflict, got: {error:?}"
     );
 }
@@ -965,7 +965,7 @@ fn concurrent_publish_refuses_while_stage_3_holds_the_ref_side_locks() {
          container locks for the whole import",
     );
     assert!(
-        matches!(error, prikk_error::PrikkError::LockConflict(_)),
+        matches!(error, prikk_error::PrikkError::LockConflict { .. }),
         "expected LockConflict, got: {error:?}"
     );
 }

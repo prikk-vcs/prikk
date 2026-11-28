@@ -2804,7 +2804,7 @@ fn the_import_holds_the_active_lock_across_its_object_writes() -> prikk_error::R
     crate::bundle::during_import_writes_for_test(move || {
         seen.set(matches!(
             ActiveLock::acquire(&concurrent, DEFAULT_ACTIVE_NAME),
-            Err(prikk_error::PrikkError::LockConflict(_))
+            Err(prikk_error::PrikkError::LockConflict { .. })
         ));
     });
     import_bundle_from_bytes(&target, &bytes, &BundleImportOptions::default_limits())?;

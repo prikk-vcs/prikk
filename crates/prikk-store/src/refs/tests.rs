@@ -436,7 +436,7 @@ fn ensure_current_matches_refuses_a_mismatched_expectation() {
         );
         if let Err(error) = result {
             assert!(
-                matches!(error, prikk_error::PrikkError::LockConflict(_)),
+                matches!(error, prikk_error::PrikkError::LockConflict { .. }),
                 "unexpected error variant: {error:?}"
             );
             assert!(

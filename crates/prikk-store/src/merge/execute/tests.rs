@@ -115,7 +115,7 @@ fn an_into_ref_advanced_during_evidence_is_a_lock_conflict() {
     let advanced = ObjectId::from_bytes([2; 32]);
     assert!(ensure_into_ref_unmoved("heads/main", read, read).is_ok());
     match ensure_into_ref_unmoved("heads/main", advanced, read) {
-        Err(PrikkError::LockConflict(message)) => assert_eq!(
+        Err(PrikkError::LockConflict { message, .. }) => assert_eq!(
             message,
             "ref heads/main advanced during merge evidence gathering; retry"
         ),

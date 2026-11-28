@@ -252,7 +252,7 @@ fn rollback_draft_rejects_ref_change_between_planning_and_append() {
             // writer raced this rollback-draft between planning and append, and retrying is exactly
             // the right response, unlike the six sites this taxonomy round moved off `LockConflict`.
             assert!(
-                matches!(error, prikk_error::PrikkError::LockConflict(_)),
+                matches!(error, prikk_error::PrikkError::LockConflict { .. }),
                 "unexpected error variant: {error:?}"
             );
             assert!(

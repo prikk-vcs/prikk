@@ -322,7 +322,7 @@ fn append_object_under_held_lock_with_known_body<'a>(
     known_body: Option<&[u8]>,
 ) -> Result<ObjectId> {
     if !guard.holds(LockableContainer::ObjectStore) {
-        return Err(PrikkError::LockConflict(
+        return Err(PrikkError::lock_conflict(
             "append_object_under_held_lock was called without the object-store lock actually \
              held -- refusing rather than appending unsynchronized"
                 .to_string(),

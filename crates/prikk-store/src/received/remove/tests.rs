@@ -237,7 +237,7 @@ fn refuses_while_the_received_index_lock_is_held_by_any_other_writer() {
     let _held = acquire_container_locks(&layout, &[LockableContainer::ReceivedIndex]).unwrap();
     let err = remove_received_pointer(&layout, "remotes/heads/main").unwrap_err();
     assert!(
-        matches!(err, PrikkError::LockConflict(_)),
+        matches!(err, PrikkError::LockConflict { .. }),
         "unexpected error: {err:?}"
     );
     drop(_held);
@@ -690,7 +690,7 @@ fn kill_sweep_recovers_at_every_write_ordinal() {
                 } else {
                     Some(remove_received_pointer(&layout, ref_name))
                 };
-                if matches!(&retry, Some(Err(PrikkError::LockConflict(_)))) {
+                if matches!(&retry, Some(Err(PrikkError::LockConflict { .. }))) {
                     if let Ok(held) = crate::unlock::list_held_locks(&layout) {
                         for lock in &held {
                             let _ = crate::unlock::clear_lock(&layout, &lock.path);
@@ -719,7 +719,7 @@ fn kill_sweep_recovers_at_every_write_ordinal() {
                         }
                         let after_restore = remove_received_pointer(&layout, ref_name);
                         let after_restore =
-                            if matches!(&after_restore, Err(PrikkError::LockConflict(_))) {
+                            if matches!(&after_restore, Err(PrikkError::LockConflict { .. })) {
                                 if let Ok(held) = crate::unlock::list_held_locks(&layout) {
                                     for lock in &held {
                                         let _ = crate::unlock::clear_lock(&layout, &lock.path);
@@ -840,7 +840,7 @@ fn kill_sweep_recovers_at_every_write_ordinal() {
                     );
 
                     let retry2 = remove_received_pointer(&restore_layout, ref_name);
-                    let retry2 = if matches!(&retry2, Err(PrikkError::LockConflict(_))) {
+                    let retry2 = if matches!(&retry2, Err(PrikkError::LockConflict { .. })) {
                         if let Ok(held) = crate::unlock::list_held_locks(&restore_layout) {
                             for lock in &held {
                                 let _ = crate::unlock::clear_lock(&restore_layout, &lock.path);

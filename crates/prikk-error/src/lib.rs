@@ -44,12 +44,6 @@ pub enum RefusalKind {
         /// The pid the holder recorded, when one was read.
         holder_pid: Option<u32>,
     },
-    /// A lock file is held and the lock judge read the pid its holder recorded (0.60.0 J-1b). The ordinary conflict where no pid was read stays
-    /// [`PrikkError::LockConflict`]. `Display` is `LockConflict`'s (`lock conflict: ...`).
-    LockHeld {
-        /// The pid the holder recorded in its lock. It can name another process in another pid namespace.
-        holder_pid: u32,
-    },
     /// An interrupted publication that names the ref it left behind (0.60.0 J-1b); the states that name no ref stay
     /// [`PrikkError::IncompletePublication`]. `Display` is `Precondition`'s.
     InterruptedPublication {
@@ -116,8 +110,15 @@ pub enum PrikkError {
     MalformedData(String),
     /// A persisted object was found at a path that does not match its computed ID.
     Integrity(String),
-    /// A lock could not be acquired because another writer may be active.
-    LockConflict(String),
+    /// A lock could not be acquired because another writer may be active. **One variant for a held lock file, whether or not the lock judge read a
+    /// pid** (0.60.0 J-1b2): a match on this variant sees every held lock, never half of them. Build one with [`Self::lock_conflict`].
+    LockConflict {
+        /// The sentence, without the `lock conflict:` prefix `Display` adds.
+        message: String,
+        /// The pid the holder recorded in its lock, when the lock judge read one (never when the wait is off, which refuses without reading the lock).
+        /// It can name another process in another pid namespace, or a process that is gone: for a person to read, never to decide on.
+        holder_pid: Option<u32>,
+    },
     /// A caller precondition for the requested operation is not satisfied. Distinct from
     /// [`Self::LockConflict`], which means another writer may hold a lock: nothing here is
     /// transient and waiting does not help — the caller must change what they asked for.
@@ -329,12 +330,8 @@ impl fmt::Display for PrikkError {
             }
             Self::MalformedData(msg) => write!(f, "malformed persisted data: {msg}"),
             Self::Integrity(msg) => write!(f, "integrity error: {msg}"),
-            Self::LockConflict(msg) => write!(f, "lock conflict: {msg}"),
+            Self::LockConflict { message, .. } => write!(f, "lock conflict: {message}"),
             Self::Precondition(msg) => write!(f, "precondition not met: {msg}"),
-            Self::Refusal {
-                kind: RefusalKind::LockHeld { .. },
-                message,
-            } => write!(f, "lock conflict: {message}"),
             Self::Refusal { message, .. } => write!(f, "precondition not met: {message}"),
             Self::IncompletePublication(msg) => write!(f, "precondition not met: {msg}"),
             Self::BundleNonFastForward { message, .. } => {
@@ -403,6 +400,15 @@ pub enum DecodeFailureKind {
 }
 
 impl PrikkError {
+    /// A held-lock conflict with no pid read (0.60.0 J-1b2): what every site that never reads the holder builds.
+    #[must_use]
+    pub fn lock_conflict(message: impl Into<String>) -> Self {
+        Self::LockConflict {
+            message: message.into(),
+            holder_pid: None,
+        }
+    }
+
     /// Classify this error as corruption or a semantic path-rule refusal (0.56.0 step 3d, A6).
     /// Every wrapping site between a `Patch`'s own operations and a user-facing message calls this
     /// *before* folding the error into a `String`, so the classification survives the fold instead

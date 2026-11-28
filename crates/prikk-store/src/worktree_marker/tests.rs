@@ -201,7 +201,7 @@ fn compare_and_remove_takes_the_active_lock() -> Result<()> {
     let held = crate::lock::ActiveLock::acquire(&layout, crate::DEFAULT_ACTIVE_NAME)?;
     assert!(matches!(
         crate::clear_provisional_marker_if_unchanged(&layout, &observed),
-        Err(PrikkError::LockConflict(_))
+        Err(PrikkError::LockConflict { .. })
     ));
     drop(held);
     assert!(crate::ensure_worktree_replay_verified(&layout).is_err());

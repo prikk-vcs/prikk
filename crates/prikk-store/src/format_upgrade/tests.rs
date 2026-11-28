@@ -110,7 +110,7 @@ fn an_upgrade_is_refused_while_another_writer_holds_the_lock() -> prikk_error::R
     let held = ActiveLock::acquire(&layout, DEFAULT_ACTIVE_NAME)?;
     let refused = upgrade_repository_format(&layout, passes);
     assert!(
-        matches!(refused, Err(PrikkError::LockConflict(_))),
+        matches!(refused, Err(PrikkError::LockConflict { .. })),
         "{refused:?}"
     );
     drop(held);
@@ -146,7 +146,7 @@ fn the_upgrade_holds_its_lock_through_the_marker_write() -> prikk_error::Result<
     before_marker_write_for_test(move || {
         seen.set(matches!(
             ActiveLock::acquire(&concurrent, DEFAULT_ACTIVE_NAME),
-            Err(PrikkError::LockConflict(_))
+            Err(PrikkError::LockConflict { .. })
         ));
     });
     upgrade_repository_format(&layout, passes)?;

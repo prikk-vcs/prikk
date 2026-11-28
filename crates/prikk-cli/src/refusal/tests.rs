@@ -34,9 +34,9 @@ fn the_document_is_the_five_fields_in_the_order_the_emitters_printed_them() {
 /// different ref than the variant carries; the object must carry the variant's. **Perturb:** read the pid from the message: the first assertion fails.
 #[test]
 fn details_come_from_the_typed_values_and_not_from_the_words() {
-    let held = classify_with_details(&PrikkError::Refusal {
-        kind: RefusalKind::LockHeld { holder_pid: 4242 },
+    let held = classify_with_details(&PrikkError::LockConflict {
         message: "pid 1 holds it".to_string(),
+        holder_pid: Some(4242),
     });
     assert_eq!(
         held,
@@ -48,7 +48,7 @@ fn details_come_from_the_typed_values_and_not_from_the_words() {
     });
     assert_eq!(in_flight, Some((LOCK_CONFLICT, Some("{}".to_string()))));
     assert_eq!(
-        classify_with_details(&PrikkError::LockConflict("pid 5".into())),
+        classify_with_details(&PrikkError::lock_conflict("pid 5")),
         Some((LOCK_CONFLICT, Some("{}".to_string())))
     );
     let interrupted = classify_with_details(&PrikkError::Refusal {
@@ -64,10 +64,10 @@ fn details_come_from_the_typed_values_and_not_from_the_words() {
             Some("{\"ref_name\": \"heads/a\\\"b\"}".to_string())
         ))
     );
-    // A state that names no ref has no object, not an empty one.
+    // A state that names no ref is still an object (an id that defines one always prints one), without `ref_name`.
     assert_eq!(
         classify_with_details(&PrikkError::IncompletePublication("x".into())),
-        Some((INTERRUPTED_PUBLICATION, None))
+        Some((INTERRUPTED_PUBLICATION, Some("{}".to_string())))
     );
 }
 
@@ -118,17 +118,13 @@ fn the_id_comes_from_the_variant_and_not_from_the_words() {
         Some(LOCK_CONFLICT)
     );
     assert_eq!(
-        classify(&by_kind(RefusalKind::LockHeld { holder_pid: 7 })),
-        Some(LOCK_CONFLICT)
-    );
-    assert_eq!(
         classify(&by_kind(RefusalKind::InterruptedPublication {
             ref_name: "heads/main".into()
         })),
         Some(INTERRUPTED_PUBLICATION)
     );
     assert_eq!(
-        classify(&PrikkError::LockConflict("x".into())),
+        classify(&PrikkError::lock_conflict("x")),
         Some(LOCK_CONFLICT)
     );
     assert_eq!(

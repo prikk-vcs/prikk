@@ -1067,7 +1067,7 @@ fn export_blocks_a_concurrent_seal_for_its_whole_run() {
             "a concurrent seal-shaped write must fail fast while export holds its locks",
         );
         assert!(
-            matches!(err, prikk_error::PrikkError::LockConflict(_)),
+            matches!(err, prikk_error::PrikkError::LockConflict { .. }),
             "expected a lock conflict, got: {err}"
         );
     });

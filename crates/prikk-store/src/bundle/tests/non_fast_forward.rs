@@ -611,7 +611,7 @@ fn the_received_index_lock_excludes_a_concurrent_writer_between_the_read_and_the
     during_import_writes_for_test(move || {
         seen.set(matches!(
             acquire_container_locks(&concurrent, &[LockableContainer::ReceivedIndex]),
-            Err(prikk_error::PrikkError::LockConflict(_))
+            Err(prikk_error::PrikkError::LockConflict { .. })
         ));
     });
 

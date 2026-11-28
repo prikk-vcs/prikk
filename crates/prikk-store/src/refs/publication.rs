@@ -47,7 +47,7 @@ pub(super) fn publish_under_ref_lock(
     ref_lock: RefLock,
 ) -> Result<ObjectId> {
     if ref_lock.path() != store.layout.ref_lock_path(&publication.ref_name) {
-        return Err(PrikkError::LockConflict(format!(
+        return Err(PrikkError::lock_conflict(format!(
             "publish_under_ref_lock was called with the lock of another ref than {} -- refusing rather than publishing unsynchronized",
             publication.ref_name
         )));
@@ -120,7 +120,7 @@ pub(super) fn publish_under_held_lock(
     guard: &ContainerLockGuard,
 ) -> Result<ObjectId> {
     if !guard.holds(LockableContainer::RefPointerIndex) || !guard.holds(LockableContainer::RefLog) {
-        return Err(PrikkError::LockConflict(
+        return Err(PrikkError::lock_conflict(
             "publish_under_held_lock was called without both the ref-pointer-index and ref-log \
              locks actually held -- refusing rather than publishing unsynchronized"
                 .to_string(),

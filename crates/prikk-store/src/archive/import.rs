@@ -571,7 +571,7 @@ pub fn import_archive<R: Read + Seek>(
     if let Some(other) = &existing_journal {
         if other.archive_identity != archive_identity {
             let id = journal_short_id(&other.archive_identity);
-            return Err(PrikkError::LockConflict(format!(
+            return Err(PrikkError::lock_conflict(format!(
                 "a different archive import is already in progress (id {id}); run the same \
                  import again, or `prikk doctor --cancel-import {id}`"
             )));
@@ -2684,7 +2684,7 @@ fn write_journal(layout: &RepositoryLayout, journal: &ImportJournal) -> Result<(
     remove_file_if_present_required(root, &relative)?;
     create_new_file_required(root, &relative, &bytes).map_err(|err| {
         if err.kind() == std::io::ErrorKind::AlreadyExists {
-            PrikkError::LockConflict(
+            PrikkError::lock_conflict(
                 "an import journal already exists -- a concurrent import is starting, or one \
                  crashed between creating it and this check; run `prikk doctor` to see which"
                     .to_string(),

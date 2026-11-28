@@ -136,7 +136,7 @@ fn rebuild_races_an_ordinary_seal_of_another_ref() {
     .unwrap();
     let raced = simulate_one_seal_for_test_support(&layout, "heads/other", &original_signer());
     assert!(
-        matches!(raced, Err(prikk_error::PrikkError::LockConflict(_))),
+        matches!(raced, Err(prikk_error::PrikkError::LockConflict { .. })),
         "a seal racing the rebuild's own held container locks must refuse as a lock conflict, got \
          {raced:?}"
     );
@@ -223,7 +223,10 @@ fn plan_only_shares_the_real_runs_own_lock_and_refuses_while_held_elsewhere() {
     .unwrap();
     let plan_result = plan_pointer_index_rebuild(&layout);
     assert!(
-        matches!(plan_result, Err(prikk_error::PrikkError::LockConflict(_))),
+        matches!(
+            plan_result,
+            Err(prikk_error::PrikkError::LockConflict { .. })
+        ),
         "plan-only shares the real run's own lock acquisition (one computation, K1) -- while held \
          elsewhere it refuses the same way a real run would, not silently reading around it: got \
          {plan_result:?}"

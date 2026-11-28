@@ -919,7 +919,7 @@ impl RefStore {
             None => None,
         };
         if current != expected {
-            return Err(PrikkError::LockConflict(format!(
+            return Err(PrikkError::lock_conflict(format!(
                 "ref CAS mismatch for {ref_name}: expected {:?}, got {:?}",
                 expected, current
             )));

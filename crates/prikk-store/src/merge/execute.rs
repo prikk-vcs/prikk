@@ -541,7 +541,7 @@ fn ensure_into_ref_unmoved(
     if current_target == evidence_target {
         return Ok(());
     }
-    Err(PrikkError::LockConflict(format!(
+    Err(PrikkError::lock_conflict(format!(
         "ref {into_ref} advanced during merge evidence gathering; retry"
     )))
 }

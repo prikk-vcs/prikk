@@ -948,7 +948,7 @@ classified by a fallback, rather than exiting `1` under `--format json` with not
 {"schema_version": "refusal-v1", "command": "extract", "refusal": "<id>", "reason": "<id>|null", "message": "<the stderr text>", "details": null}
 ```
 
-`details` (0.60.0) is the last field, always written: `null` unless the id defines an object, so a reader that ignores it reads
+`details` (0.60.0) is the last field, always written: an object for an id that defines one (always an object, never `null`), `null` for every other id, so a reader that ignores it reads
 the same document it read before. It is built from values the command held when it refused, never from the sentence. The objects
 are listed after the ids of every command, below.
 
@@ -1022,9 +1022,9 @@ there) and `input-undecodable` (it is there, and is not a valid artifact), plus 
 | `claim-signature-invalid`, `claim-does-not-fold` | `{"claim_id"}`: the link whose signature failed or whose patches did not apply (not always the claim named) | always |
 | `claim-chain-shared-block` | `{"target_block_id", "candidates": [{"claim_id", "signature": {"outcome", "key_id"}}]}`: the block several claims recognize, and each of them | always |
 | `claim-chain-cycle` | `{"claim_ids": [...]}`: the claims the walk found in the loop, in walk order, the claim that closes it named again at the end | always |
-| `lock-conflict` | `{"holder_pid"}`: the pid the holder recorded in its lock. For a person to read, never to decide on: it can name another process in another pid namespace | the object is always there; `holder_pid` only when the lock judge read a pid (never with `PRIKK_LOCK_WAIT_SECONDS=0`, which refuses without reading the lock) |
-| `interrupted-publication` | `{"ref_name"}`: the ref whose publication stopped | when the state names a ref; `null` for the states that name none (a damaged pointer index, a legacy timestamp) |
-| `over-max-bytes` | `cat`: `{"size", "max_bytes"}`, `size` being the file's byte count (the `size` of `tree` and `show`); `extract`: `null` | always, for `cat` |
+| `lock-conflict` | `{"holder_pid"}`: the pid the holder recorded in its lock. For a person to read, never to decide on: it can name another process in another pid namespace, or one that is gone | the object is always there; `holder_pid` only when the lock judge read a pid (never with `PRIKK_LOCK_WAIT_SECONDS=0`, which refuses without reading the lock) |
+| `interrupted-publication` | `{"ref_name"}`: the ref whose publication stopped | the object is always there; `ref_name` only when the state names a ref (not for a damaged pointer index or a legacy timestamp, which give `{}`) |
+| `over-max-bytes` | `cat`: `{"size", "max_bytes"}`, `size` being the file's byte count (the `size` of `tree` and `show`); `extract`: `{"total_bytes", "max_bytes"}`, `total_bytes` being the point's content bytes (the `total_bytes` of `extract --format json`) | always |
 
 `claim_parent_block_id` is the name `extract --format json` already gives the claim's declared parent. `target_block_id`, `claim_id`
 and the `signature` object are the names a `chain[]` entry of the same report uses.

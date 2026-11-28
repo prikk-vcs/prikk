@@ -159,7 +159,7 @@ fn ref_complete_races_an_ordinary_seal_of_another_ref() {
     let held = ActiveLock::acquire(&layout, DEFAULT_ACTIVE_NAME).unwrap();
     let raced = simulate_one_seal_for_test_support(&layout, "heads/other", &original_signer());
     assert!(
-        matches!(raced, Err(prikk_error::PrikkError::LockConflict(_))),
+        matches!(raced, Err(prikk_error::PrikkError::LockConflict { .. })),
         "a seal racing a held active-session lock must refuse as a lock conflict, got {raced:?}"
     );
     drop(held);
@@ -212,7 +212,7 @@ fn ref_complete_races_a_commit() {
     let held = ActiveLock::acquire(&layout, DEFAULT_ACTIVE_NAME).unwrap();
     let raced = try_commit();
     assert!(
-        matches!(raced, Err(prikk_error::PrikkError::LockConflict(_))),
+        matches!(raced, Err(prikk_error::PrikkError::LockConflict { .. })),
         "a commit racing a held active-session lock must refuse as a lock conflict, got {raced:?}"
     );
     drop(held);

@@ -120,9 +120,6 @@ pub(crate) fn classify_with_details(error: &PrikkError) -> Option<(&'static str,
             RefusalKind::LockConflict { holder_pid } => {
                 Some((LOCK_CONFLICT, Some(lock_details(*holder_pid))))
             }
-            RefusalKind::LockHeld { holder_pid } => {
-                Some((LOCK_CONFLICT, Some(lock_details(Some(*holder_pid)))))
-            }
             RefusalKind::InterruptedPublication { ref_name } => Some((
                 INTERRUPTED_PUBLICATION,
                 Some(object(&[("ref_name", string(ref_name))])),
@@ -142,10 +139,13 @@ pub(crate) fn classify_with_details(error: &PrikkError) -> Option<(&'static str,
             },
             None,
         )),
-        // An ordinary held lock where the judge read no pid: the id, and `details` as `{}` (no `holder_pid`).
-        PrikkError::LockConflict(_) => Some((LOCK_CONFLICT, Some(lock_details(None)))),
-        // The states that name no ref (a damaged pointer index, a legacy timestamp, the last arm): the id, and `details` `null`.
-        PrikkError::IncompletePublication(_) => Some((INTERRUPTED_PUBLICATION, None)),
+        // A held lock file: `holder_pid` is in the object only when the lock judge read a pid.
+        PrikkError::LockConflict { holder_pid, .. } => {
+            Some((LOCK_CONFLICT, Some(lock_details(*holder_pid))))
+        }
+        // The states that name no ref (a damaged pointer index, a legacy timestamp, the last arm): the id, and an object without `ref_name`. An id that
+        // defines an object always prints one (J-1b2 ruling 2).
+        PrikkError::IncompletePublication(_) => Some((INTERRUPTED_PUBLICATION, Some(object(&[])))),
         PrikkError::Io { .. } => Some((IO_FAILURE, None)),
         PrikkError::Integrity(_) => Some((DAMAGED_REPOSITORY, None)),
         _ => None,

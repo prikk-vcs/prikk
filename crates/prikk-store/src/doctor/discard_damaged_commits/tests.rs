@@ -491,7 +491,7 @@ fn discard_races_an_ordinary_commit_under_the_shared_active_lock() {
     let held = ActiveLock::acquire(&layout, DEFAULT_ACTIVE_NAME).unwrap();
     let raced = discard_damaged_commits(&layout);
     assert!(
-        matches!(raced, Err(prikk_error::PrikkError::LockConflict(_))),
+        matches!(raced, Err(prikk_error::PrikkError::LockConflict { .. })),
         "discard_damaged_commits racing a held ActiveLock must refuse as a lock conflict, got \
          {raced:?}"
     );

@@ -505,7 +505,7 @@ fn restore_races_an_ordinary_commit_under_the_shared_active_lock() {
     let held = ActiveLock::acquire(&layout, DEFAULT_ACTIVE_NAME).unwrap();
     let raced = restore_queue_target(&layout, "heads/main", false);
     assert!(
-        matches!(raced, Err(prikk_error::PrikkError::LockConflict(_))),
+        matches!(raced, Err(prikk_error::PrikkError::LockConflict { .. })),
         "restore_queue_target racing a held ActiveLock must refuse as a lock conflict, got \
          {raced:?}"
     );

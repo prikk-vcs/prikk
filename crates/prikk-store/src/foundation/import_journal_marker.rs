@@ -56,7 +56,7 @@ pub(crate) fn refuse_while_present(layout: &RepositoryLayout) -> Result<()> {
     let Some(id) = short_id_if_present(layout)? else {
         return Ok(());
     };
-    Err(PrikkError::LockConflict(format!(
+    Err(PrikkError::lock_conflict(format!(
         "an archive import did not finish (id {id}); every repository writer refuses while its \
          journal is present -- run the same import again (it resumes), or `prikk doctor \
          --cancel-import {id}`"

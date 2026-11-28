@@ -130,7 +130,7 @@ impl ActiveLock {
         {
             return Ok(());
         }
-        Err(PrikkError::LockConflict(
+        Err(PrikkError::lock_conflict(
             "active lock belongs to a different repository authority".to_string(),
         ))
     }
@@ -351,13 +351,10 @@ fn acquire_lock_file(
                              confirmed gone{suffix}",
                             path.display()
                         );
-                        // 0.60.0 J-1b: the pid the lock judge read is carried typed, for `refusal-v1`'s `details`; no pid read, the ordinary variant.
-                        return Err(match holder_pid {
-                            Some(holder_pid) => PrikkError::Refusal {
-                                kind: prikk_error::RefusalKind::LockHeld { holder_pid },
-                                message,
-                            },
-                            None => PrikkError::LockConflict(message),
+                        // 0.60.0 J-1b2: the pid the lock judge read, when it read one, is carried typed, for `refusal-v1`'s `details`.
+                        return Err(PrikkError::LockConflict {
+                            message,
+                            holder_pid,
                         });
                     }
                 }

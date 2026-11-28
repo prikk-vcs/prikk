@@ -46,12 +46,7 @@ fn stop(mut child: std::process::Child) {
 
 fn conflict_text<T>(result: prikk_error::Result<T>) -> String {
     match result {
-        Err(prikk_error::PrikkError::LockConflict(text)) => text,
-        // 0.60.0 J-1b: a refusal whose judge read the holder's pid carries it typed, and says the same words.
-        Err(prikk_error::PrikkError::Refusal {
-            kind: prikk_error::RefusalKind::LockHeld { .. },
-            message,
-        }) => message,
+        Err(prikk_error::PrikkError::LockConflict { message, .. }) => message,
         Err(other) => panic!("a lock conflict was expected, got {other:?}"),
         Ok(_) => panic!("a lock conflict was expected, the lock was taken"),
     }

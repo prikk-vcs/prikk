@@ -147,7 +147,7 @@ fn a_held_container_lock_refuses_a_second_acquisition() -> prikk_error::Result<(
         // writer is active, and retrying (once it releases) is exactly the right response, unlike
         // the six sites this taxonomy round moved off `LockConflict`.
         assert!(
-            matches!(error, prikk_error::PrikkError::LockConflict(_)),
+            matches!(error, prikk_error::PrikkError::LockConflict { .. }),
             "unexpected error variant: {error:?}"
         );
         assert!(
@@ -269,7 +269,7 @@ fn active_lock_require_layout_refuses_a_different_repository_authority() -> prik
     );
     if let Err(error) = result {
         assert!(
-            matches!(error, prikk_error::PrikkError::LockConflict(_)),
+            matches!(error, prikk_error::PrikkError::LockConflict { .. }),
             "unexpected error variant: {error:?}"
         );
         assert!(
@@ -411,7 +411,7 @@ fn a_lock_create_failure_names_the_lock_file() {
     let conflict = acquire_container_locks(&layout, &[LockableContainer::ObjectStore])
         .expect_err("already held");
     assert!(
-        matches!(&conflict, PrikkError::LockConflict(message) if message.contains("object-store")),
+        matches!(&conflict, PrikkError::LockConflict { message, .. } if message.contains("object-store")),
         "{conflict}"
     );
     let _ = std::fs::remove_dir_all(root);
@@ -444,7 +444,7 @@ fn two_writers_acquiring_and_releasing_one_lock_get_the_lock_or_a_conflict_never
                             held += 1;
                             drop(guard);
                         }
-                        Err(PrikkError::LockConflict(_)) => refused += 1,
+                        Err(PrikkError::LockConflict { .. }) => refused += 1,
                         Err(other) => others.push(other.to_string()),
                     }
                 }

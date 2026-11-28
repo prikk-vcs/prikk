@@ -561,7 +561,7 @@ fn two_racing_object_appends_serialise_and_never_share_an_offset() -> prikk_erro
 
     let conflicts = results
         .iter()
-        .filter(|result| matches!(result, Err(prikk_error::PrikkError::LockConflict(_))))
+        .filter(|result| matches!(result, Err(prikk_error::PrikkError::LockConflict { .. })))
         .count();
     let succeeded = results.iter().filter(|result| result.is_ok()).count();
     assert_eq!(
@@ -705,7 +705,7 @@ fn a_repair_meeting_a_held_object_store_lock_is_refused_and_writes_nothing()
     )?;
     let refused = crate::doctor::repair_object_index(&layout);
     assert!(
-        matches!(refused, Err(prikk_error::PrikkError::LockConflict(_))),
+        matches!(refused, Err(prikk_error::PrikkError::LockConflict { .. })),
         "a repair must refuse while the object store is locked, got {refused:?}"
     );
     assert_eq!(
@@ -743,7 +743,7 @@ fn an_append_meeting_a_held_object_store_lock_is_refused() -> prikk_error::Resul
     let mut store = FileObjectStore::new(layout.clone());
     let refused = store.write_object(&object);
     assert!(
-        matches!(refused, Err(prikk_error::PrikkError::LockConflict(_))),
+        matches!(refused, Err(prikk_error::PrikkError::LockConflict { .. })),
         "an append must refuse while the object store is locked, got {refused:?}"
     );
     drop(held);

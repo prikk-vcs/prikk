@@ -889,13 +889,10 @@ mod parser_tests {
         let document =
             r#"{"message": "no repo at D:\\a\\_temp \"q\" \u00e9\n\/x\ud83d\ude00", "next": "z"}"#;
         assert_eq!(
-            string_field(document, "message").as_deref().as_deref(),
+            string_field(document, "message").as_deref(),
             Some("no repo at D:\\a\\_temp \"q\" \u{e9}\n/x\u{1f600}")
         );
-        assert_eq!(
-            string_field(document, "next").as_deref().as_deref(),
-            Some("z")
-        );
+        assert_eq!(string_field(document, "next").as_deref(), Some("z"));
         assert_eq!(string_field(r#"{"a": "unclosed"#, "a"), None);
         assert_eq!(string_field(r#"{"a": "bad \q"}"#, "a"), None);
     }

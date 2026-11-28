@@ -138,7 +138,7 @@ pub(crate) fn write_received_pointer_under_held_lock(
     guard: &crate::lock::ContainerLockGuard,
 ) -> Result<()> {
     if !guard.holds(crate::foundation::layout::LockableContainer::ReceivedIndex) {
-        return Err(PrikkError::LockConflict(
+        return Err(PrikkError::lock_conflict(
             "write_received_pointer_under_held_lock was called without the received-index lock \
              actually held -- refusing rather than writing unsynchronized"
                 .to_string(),

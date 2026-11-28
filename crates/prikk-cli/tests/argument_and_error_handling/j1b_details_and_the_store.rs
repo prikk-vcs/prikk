@@ -9,7 +9,7 @@
 //!   block was sealed, no object became reachable. The rows are read from the same case table the one-document test reads, so a case added there for
 //!   a row's id is held by the row. `refused`, `io-failure` and `damaged-repository` have no row.
 //!   **Red controls:** (1) [`the_snapshot_sees_a_write`] runs a command that writes and requires the snapshots to differ; (2) the architect's own
-//!   perturbation of `refusal::classify` (`PrikkError::LockConflict(_) => None`) turns the ordinary lock case red; (3) the dev team's perturbation: a
+//!   perturbation of `refusal::classify` (`PrikkError::LockConflict { .. } => None`) turns the ordinary lock case red; (3) the dev team's perturbation: a
 //!   stray write at the start of `main` (not committed; `.git-exclude/logs/0.60.0-J-1b/red-control-*.txt`) turns every row red.
 //! * **`refused`'s list** is the cases whose id is `refused`; `PRIKK_J1B_LOG_DIR` makes the test write it to `refused-list.txt`.
 
@@ -220,8 +220,9 @@ fn container_lock(repo: &Path, container: prikk_store::LockableContainer) -> Pat
 /// prose is on stderr beside it, `details` is `{}` (the judge read no pid, so there is no `holder_pid`), and **no byte of the repository changed**.
 /// With a wait of one second the judge reads the holder's pid and `details` is `{"holder_pid": <it>}`.
 ///
-/// **Red controls:** `PrikkError::LockConflict(_) => None` in `refusal::classify` makes the first half `refused` (the architect's); `RefusalKind::LockHeld`
-/// unclassified makes the second half `refused`; a `details` built from `None` makes the second half `{}`.
+/// **One variant, one shape** (J-1b2 ruling 3): `PrikkError::LockConflict { message, holder_pid }` is every held lock file, whether or not a pid was read.
+/// **Red controls:** `PrikkError::LockConflict { .. } => None` in `refusal::classify` makes both halves `refused` (the architect's); `holder_pid` ignored
+/// there makes the second half `{}`.
 #[cfg(unix)]
 #[test]
 fn an_ordinary_held_lock_is_lock_conflict_with_the_holders_pid_when_one_was_read() {
@@ -358,10 +359,9 @@ fn sync_accept_meeting_a_held_lock_changes_nothing() {
     assert_ne!(before, snapshot(&receiver), "the accept writes objects");
 }
 
-/// **`over-max-bytes`: `cat`'s `{"size", "max_bytes"}`, `extract`'s `null`.** `size` is the file's byte count (`tree`'s and `show`'s `size`); `max_bytes` is
-/// the flag's. `extract`'s refusal compares the whole point's content, which is not a file's `size`, so its `details` is `null` until a ruling gives it a
-/// name. **Perturb:** build the object from the message's numbers: the exact bytes below do not change, so the control is `err.size` set to `None`
-/// (`details` `null`).
+/// **`over-max-bytes`: `cat`'s `{"size", "max_bytes"}`, `extract`'s `{"total_bytes", "max_bytes"}`.** `size` is a file's byte count (`tree`'s and `show`'s);
+/// `extract` refuses on the whole point's content, which `extract-report-v1` calls `total_bytes`. **Perturb:** `err.size` set to `None` (`cat`'s `details`
+/// `null`), or `extract`'s object back to `null`.
 #[test]
 fn over_max_bytes_names_the_size_and_the_bound_for_cat_and_nothing_for_extract() {
     let f = fixture();
@@ -407,6 +407,11 @@ fn over_max_bytes_names_the_size_and_the_bound_for_cat_and_nothing_for_extract()
         Some("over-max-bytes"),
         "{doc}"
     );
-    assert_eq!(details(&doc), "null", "{doc}");
+    // J-1b2 ruling 1: `total_bytes`, the name `extract-report-v1` gives the point's content bytes (not `size`, a file's); `a.txt` is the point's only file.
+    assert_eq!(
+        details(&doc),
+        "{\"total_bytes\": 8, \"max_bytes\": 3}",
+        "{doc}"
+    );
     assert!(!out.exists(), "nothing was written");
 }

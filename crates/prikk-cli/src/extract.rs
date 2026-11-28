@@ -551,9 +551,15 @@ fn run_extract_inner(args: ExtractArgs) -> std::result::Result<(), CliError> {
         }
         if let Some(max_bytes) = args.max_bytes {
             if total_bytes > max_bytes {
-                return Err(refuse(
+                // `total_bytes` is the name `extract-report-v1` gives the point's content bytes, and the value this refusal compares (J-1b2 ruling 1);
+                // `size` is a file's byte count (`cat`), so it is not used for a whole point.
+                return Err(refuse_with_details(
                     ExtractRefusalId::OverMaxBytes,
                     None,
+                    Some(crate::refusal::object(&[
+                        ("total_bytes", total_bytes.to_string()),
+                        ("max_bytes", max_bytes.to_string()),
+                    ])),
                     CliError::Failure(format!(
                         "precondition not met: this point holds {total_bytes} bytes of content, \
                          over --max-bytes {max_bytes} -- refusing the whole point, nothing was \

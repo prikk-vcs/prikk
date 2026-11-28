@@ -951,7 +951,7 @@ fn a_cold_anchored_commit_kill_sweep_recovers_at_every_write_ordinal() {
                     &author(),
                 ))
             };
-            if matches!(&retry, Some(Err(err)) if matches!(err, prikk_error::PrikkError::LockConflict(_)))
+            if matches!(&retry, Some(Err(err)) if matches!(err, prikk_error::PrikkError::LockConflict { .. }))
             {
                 if let Ok(held) = crate::unlock::list_held_locks(&layout) {
                     for lock in &held {
