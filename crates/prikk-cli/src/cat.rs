@@ -51,12 +51,7 @@ fn parse_cat_args(args: Vec<String>) -> std::result::Result<CatArgs, CliError> {
             "--ref" => {
                 let value = flag_value(&mut iter, "cat --ref")?;
                 // RFC 153 §2: a point is a ref name or a bare block id, and nothing else.
-                if !prikk_store::is_point_name(&value) {
-                    return Err(CliError::Usage(format!(
-                        "cat --ref {value:?} is neither a ref name (heads/…, tags/… or remotes/…) nor a \
-                         block id (64 lowercase hex characters)"
-                    )));
-                }
+                crate::args::require_point_argument("cat --ref", &value)?;
                 ref_name.set_once("--ref", value)?;
             }
             "--output" => {

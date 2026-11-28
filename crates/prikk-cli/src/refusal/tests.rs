@@ -192,3 +192,46 @@ fn a_document_is_due_only_under_the_three_conditions() {
     );
     disarm_json_requested_for_test();
 }
+
+/// **The loser of two concurrent `init`s** (0.60.0 J-1c): an `Io` error of the kind `AlreadyExists` is `concurrent-init`, whatever its words say, and the
+/// sentence names the way out. Any other `Io` error is `io-failure` as before. **Perturb:** match on the text `File exists`: the first assertion's error
+/// carries other words and fails.
+#[test]
+fn the_loser_of_two_concurrent_inits_is_told_to_run_init_again() {
+    let root = std::path::Path::new("/tmp/x");
+    let lost = init_error(
+        PrikkError::Io {
+            kind: Some(std::io::ErrorKind::AlreadyExists),
+            context: "somewhere else entirely".to_string(),
+        },
+        root,
+    );
+    match &lost {
+        CliError::Refused(refusal) => {
+            assert_eq!(refusal.id, CONCURRENT_INIT);
+            assert!(
+                refusal.message.contains("run `prikk init` again"),
+                "{}",
+                refusal.message
+            );
+            assert!(
+                refusal.message.contains("/tmp/x/.prikk"),
+                "{}",
+                refusal.message
+            );
+        }
+        other => panic!("{other:?}"),
+    }
+    assert_eq!(lost.exit_code(), 1);
+    let other = init_error(
+        PrikkError::Io {
+            kind: Some(std::io::ErrorKind::PermissionDenied),
+            context: "File exists".to_string(),
+        },
+        root,
+    );
+    match other {
+        CliError::Refused(refusal) => assert_eq!(refusal.id, IO_FAILURE),
+        other => panic!("{other:?}"),
+    }
+}

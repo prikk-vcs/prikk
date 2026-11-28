@@ -30,12 +30,7 @@ fn parse_tree_args(args: Vec<String>) -> std::result::Result<TreeArgs, CliError>
             "--ref" => {
                 let value = flag_value(&mut iter, "tree --ref")?;
                 // RFC 153 §2: a point is a ref name or a bare block id, and nothing else.
-                if !prikk_store::is_point_name(&value) {
-                    return Err(CliError::Usage(format!(
-                        "tree --ref {value:?} is neither a ref name (heads/…, tags/… or remotes/…) nor \
-                         a block id (64 lowercase hex characters)"
-                    )));
-                }
+                crate::args::require_point_argument("tree --ref", &value)?;
                 ref_name.set_once("--ref", value)?;
             }
             "--prefix" => {

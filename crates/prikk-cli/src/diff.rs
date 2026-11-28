@@ -28,13 +28,7 @@ struct DiffArgs {
 
 /// A `--from`/`--to` value: a ref name or a bare block id, and nothing else (RFC 153 §2).
 fn point_argument(flag: &str, value: &str) -> std::result::Result<(), CliError> {
-    if prikk_store::is_point_name(value) {
-        return Ok(());
-    }
-    Err(CliError::Usage(format!(
-        "diff {flag} {value:?} is neither a ref name (heads/…, tags/… or remotes/…) nor a block id (64 \
-         lowercase hex characters)"
-    )))
+    crate::args::require_point_argument(&format!("diff {flag}"), value)
 }
 
 fn parse_diff_args(args: Vec<String>) -> std::result::Result<DiffArgs, CliError> {

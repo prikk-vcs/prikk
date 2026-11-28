@@ -234,9 +234,12 @@ pub(crate) fn require_block_given(
             } else {
                 "a"
             };
-            Err(PrikkError::Precondition(format!(
-                "object {block_id} is {article} {type_name}, not a block"
-            )))
+            // 0.60.0 J-1c: a well-formed id of the wrong kind is `point-not-found` in every reader, as `extract` and `cat` have shipped it; the sentence
+            // still says which cause, and `Display` is the `Precondition`'s it was.
+            Err(PrikkError::Refusal {
+                kind: prikk_error::RefusalKind::PointNotFound,
+                message: format!("object {block_id} is {article} {type_name}, not a block"),
+            })
         }
         Some(_) => Ok(()),
     }

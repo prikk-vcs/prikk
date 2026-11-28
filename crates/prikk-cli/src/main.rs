@@ -257,13 +257,15 @@ fn run_init(path: Option<String>) -> std::result::Result<(), CliError> {
         Some(path) => PathBuf::from(path),
         None => current_dir()?,
     };
-    let layout = RepositoryLayout::init(root.clone()).map_err(CliError::from)?;
+    let layout =
+        RepositoryLayout::init(root.clone()).map_err(|err| refusal::init_error(err, &root))?;
     // 0.56.0 step W2 (R1): a fresh repository's worktree starts empty, matching the unborn
     // `heads/main` branch `init` itself just established -- recorded explicitly rather than left to
     // the "no record reads as matching" migration fallback, so the record exists uniformly from the
     // start. A no-op on an already-initialized repository (`record_initial_worktree_baseline`'s own
     // doc).
-    prikk_store::record_initial_worktree_baseline(&layout).map_err(CliError::from)?;
+    prikk_store::record_initial_worktree_baseline(&layout)
+        .map_err(|err| refusal::init_error(err, &root))?;
     println!(
         "initialized Prikk repository at {}",
         root.join(".prikk").display()
@@ -993,12 +995,11 @@ fn run_log(args: Vec<String>) -> std::result::Result<(), CliError> {
                 prikk_store::resolve_point(&layout, explicit, prikk_store::ReceivedRefs::Read)
                     .map_err(CliError::from)?;
             if point.kind == prikk_store::PointKind::Block {
-                return Err(format!(
+                return Err(crate::refusal::point_not_found(format!(
                     "{explicit} is a block id; `log` does not show history ending at a block -- a \
                      block can have more than one parent, so there is no single next entry to walk; \
                      expected a ref name (heads/…, tags/… or remotes/…)"
-                )
-                .into());
+                )));
             }
         }
     }
@@ -1133,7 +1134,14 @@ fn run_worktree_status(args: Vec<String>) -> std::result::Result<(), CliError> {
         }
     }
     let ref_name = current_branch::resolve_ref(&layout, args.ref_name)?;
-    let report = worktree_status(&layout, &ref_name).map_err(CliError::from)?;
+    // J-1c: a point the command cannot read at (a block id, a tag or a received ref where it needs a local branch) is `point-not-found`; the
+    // sentence is the store's own (`invalid name: ref <x> is not a local branch ref; …`).
+    let report = worktree_status(&layout, &ref_name).map_err(|error| match error {
+        prikk_error::PrikkError::InvalidName(_) => {
+            crate::refusal::point_not_found(error.to_string())
+        }
+        other => CliError::from(other),
+    })?;
     // RFC 144 §4o.3: `--format json` is an alternate rendering of the same report, not a different
     // command -- the exit-code contract below (refuse when the worktree has changes) is unchanged
     // by format, matching `verify --format json`'s own precedent of leaving exit-code semantics

@@ -32,6 +32,8 @@ pub(crate) const IO_FAILURE: &str = "io-failure";
 pub(crate) const DESTINATION_EXISTS: &str = "destination-exists";
 pub(crate) const INPUT_NOT_FOUND: &str = "input-not-found";
 pub(crate) const INPUT_UNDECODABLE: &str = "input-undecodable";
+/// Another `prikk init` made a name this one was about to create, at the same moment (0.60.0 J-1c). A rerun of `init` finishes the repository.
+pub(crate) const CONCURRENT_INIT: &str = "concurrent-init";
 /// The fallback for a failure no raise site classified. The page lists the commands that can print it.
 pub(crate) const REFUSED: &str = "refused";
 
@@ -160,6 +162,37 @@ impl From<PrikkError> for CliError {
             }
             None => CliError::Failure(error.to_string()),
         }
+    }
+}
+
+/// **A well-formed point this command cannot read at** (0.60.0 J-1c, J-1a review ruling 1): `point-not-found`, whatever the cause (a block of another
+/// kind, a block id where the command needs a branch). The shipped meaning of the id is "this point names no block this command can read at"; the
+/// message keeps saying which cause, and is the sentence stderr always had.
+pub(crate) fn point_not_found(message: impl Into<String>) -> CliError {
+    CliError::Refused(Refusal::new(POINT_NOT_FOUND, message))
+}
+
+/// **`init` met a name another `init` had just made** (0.60.0 J-1c, the 0.59.0 K4 row): the store's `create` of a name that was absent a moment ago found it
+/// present, which `PrikkError::Io` carries as the kind `AlreadyExists` (read from the kind, never from the text). Every name `init` creates is created once
+/// and never clobbered, and the marker is written last through a rename, so **the other `init` is making the same repository and a rerun of this one finishes
+/// it**. The sentence says that, and says what it means if the rerun fails the same way. Any other error is returned as the ordinary conversion makes it.
+pub(crate) fn init_error(error: PrikkError, root: &std::path::Path) -> CliError {
+    match &error {
+        PrikkError::Io {
+            kind: Some(std::io::ErrorKind::AlreadyExists),
+            ..
+        } => CliError::Refused(
+            Refusal::new(
+                CONCURRENT_INIT,
+                format!(
+                    "another `prikk init` was creating {} at the same moment and made a name this one was about to make; run `prikk init` again, which \
+                     finishes the repository (if it fails the same way with no other `prikk init` running, something else made that name)",
+                    root.join(".prikk").display()
+                ),
+            )
+            .with_command("init"),
+        ),
+        _ => CliError::from(error),
     }
 }
 

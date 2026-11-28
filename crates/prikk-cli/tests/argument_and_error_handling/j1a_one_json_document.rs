@@ -511,14 +511,14 @@ pub(crate) fn refusal_cases(f: &Fixture) -> Vec<RefusalCase> {
             "log",
             "point-not-found",
         ),
-        // A well-formed point of the wrong kind (a patch id where a block is wanted): `extract` and `cat` have said `point-not-found` since 0.54.0 and
-        // 0.57.0; the other readers print `refused` until J-1c gives them the same id (this table is where the page's list of `refused` comes from).
+        // A well-formed point of the wrong kind (a patch id where a block is wanted) is `point-not-found` in every reader (0.60.0 J-1c; `extract` and `cat` have
+        // said it since 0.54.0 and 0.57.0). Before J-1c the four readers below printed `refused`, and this table's `refused` list had them.
         r(
             "log, a patch id as the ref",
             re,
             &["log", "--ref", f.patch.as_str(), "--format", "json"],
             "log",
-            "refused",
+            "point-not-found",
         ),
         r(
             "worktree-status, a patch id as the ref",
@@ -531,21 +531,21 @@ pub(crate) fn refusal_cases(f: &Fixture) -> Vec<RefusalCase> {
                 "json",
             ],
             "worktree-status",
-            "refused",
+            "point-not-found",
         ),
         r(
             "diff, a patch id as the ref",
             re,
             &["diff", "--from", f.patch.as_str(), "--format", "json"],
             "diff",
-            "refused",
+            "point-not-found",
         ),
         r(
             "tree, a patch id as the ref",
             re,
             &["tree", "--ref", f.patch.as_str(), "--format", "json"],
             "tree",
-            "refused",
+            "point-not-found",
         ),
         r(
             "cat, a patch id as the ref",
@@ -846,6 +846,9 @@ fn a_usage_error_prints_nothing_on_stdout() {
     for args in [
         vec!["status", "--format", "json", "--nosuchflag"],
         vec!["log", "--limit", "x", "--format", "json"],
+        // A malformed point is a usage error in every reader (J-1c): `log` and `worktree-status` moved here from exit 1.
+        vec!["log", "--ref", "nothex", "--format", "json"],
+        vec!["worktree-status", "--ref", "nothex", "--format", "json"],
         vec!["show", "nothex", "--format", "json"],
         vec!["key", "status", "--role", "nobody", "--format", "json"],
         vec!["verify", "--nosuchflag", "--format", "json"],

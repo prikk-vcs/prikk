@@ -232,7 +232,10 @@ See [Release Compatibility](release-compatibility.md).
 finish** (`.prikk` holds only what `init` creates, each file empty or with the bytes `init` writes there, and nothing else): the sentence names
 `prikk init`, which finishes it and writes the marker last. A **repository that lost its marker** (anything else, an unknown file included):
 `init` refuses and writes nothing, and the sentence names `prikk format upgrade`, which takes the writer lock, runs the same verification, and
-writes format 8 through a temporary file and a rename. It claims no earlier number, because none can be read back; formats 6 and 7 are subsets of 8,
+writes format 8 through a temporary file and a rename. **Two `init`s started at once** in one directory can leave a loser: when it met a
+name the other had just made it exits `1` and says so (`another `prikk init` was creating <path> at the same moment …; run `prikk init`
+again, which finishes the repository`; the id `concurrent-init` is on the error, and `init` has no `--format json`, so no document carries
+it); a rerun of `init` finishes the repository. It claims no earlier number, because none can be read back; formats 6 and 7 are subsets of 8,
 so nothing stored changes, and prikk before 0.57.0 does not open format 8. A failed verification refuses, naming a sound copy to restore
 (`prikk verify` cannot run without a marker). `prikk unlock` opens such a repository too, because a killed `format upgrade` leaves its lock.
 
@@ -741,13 +744,20 @@ bare block id, 64 lowercase hex characters, resolved by one resolver.
 **`log --ref` and a bare block id.** `log --ref` is resolved by the same one resolver described
 above. A block id naming nothing in this repository refuses as a precondition (`precondition not
 met: block <id> is not in this repository`, exit `1`); a value that is neither a ref name nor 64
-lowercase hex refuses too (`invalid name: <value> is not a point this command reads: expected a ref
-name (heads/…, tags/… or remotes/…) or a block id (64 lowercase hex characters)`, exit `1`); and a
+lowercase hex is a usage error (0.60.0: exit `2`, nothing on stdout, `log --ref "<value>" is neither a ref name (heads/…, tags/…
+or remotes/…) nor a block id (64 lowercase hex characters)`, the sentence every reader gives; it was exit `1` before, and so was
+`worktree-status --ref`); and a
 block id that does resolve refuses, because `log` shows the publication chain of a ref, not a
 block's own ancestry: ``<id> is a block id; `log` does not show history ending at a block -- a block
 can have more than one parent, so there is no single next entry to walk; expected a ref name
-(heads/…, tags/… or remotes/…)`` (exit `1`). `log --ref` never answers a block id with an empty
+(heads/…, tags/… or remotes/…)`` (exit `1`; under `--format json`, `refusal-v1` `point-not-found`). `log --ref` never answers a block id with an empty
 history.
+
+**The exit rule for a point (0.60.0).** In every command that reads at a point (`log`, `worktree-status`, `diff --from/--to`, `tree`, `cat`,
+`extract`, `checkout`): a `--ref` or `--from`/`--to` value that is neither a ref name nor a block id is a usage error, exit `2` with
+nothing on stdout; **a well-formed point that names nothing this command can read at is exit `1`, `refusal-v1` `point-not-found`:** an
+absent ref, a block id the repository does not hold, a block id of another kind (`object <id> is a patch, not a block`), and a block id
+where the command needs a branch (`log`, `worktree-status`). The message says which.
 
 **`show`'s own `state` field, and resolving a pending text edit's path.** Every patch
 `show --format json` reports (`show-report-v1`, additive) carries

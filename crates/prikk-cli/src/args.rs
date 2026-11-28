@@ -73,6 +73,22 @@ pub(crate) struct RollbackDraftVerifyArgs {
     pub(crate) ref_name: Option<String>,
 }
 
+/// **The one check of a point argument** (0.60.0 J-1c; RFC 153 §2, RFC 174 §3.6): a point is a ref name (`heads/…`, `tags/…`, `remotes/…`) or a bare block
+/// id, and nothing else. Anything else is a **usage error, exit `2`, nothing on stdout**, in every reader (`log`, `worktree-status`, `diff`, `tree`, `cat`,
+/// `extract`, `checkout`); a well-formed point that names nothing is the refusal `point-not-found`, exit `1`. `label` is the command and flag as the
+/// message names them (`"tree --ref"`, `"diff --from"`).
+pub(crate) fn require_point_argument(
+    label: &str,
+    value: &str,
+) -> std::result::Result<(), CliError> {
+    if prikk_store::is_point_name(value) {
+        return Ok(());
+    }
+    Err(CliError::Usage(format!(
+        "{label} {value:?} is neither a ref name (heads/…, tags/… or remotes/…) nor a block id (64 lowercase hex characters)"
+    )))
+}
+
 /// Parsed worktree-status command arguments.
 pub(crate) struct WorktreeStatusArgs {
     /// Repository root.
@@ -226,6 +242,7 @@ pub(crate) fn parse_log_args(args: Vec<String>) -> std::result::Result<LogArgs, 
                 if value.trim().is_empty() {
                     return Err(CliError::Usage("log --ref must not be empty".to_string()));
                 }
+                require_point_argument("log --ref", &value)?;
                 ref_name.set_once("--ref", value)?;
             }
             "--limit" => {
@@ -449,6 +466,7 @@ pub(crate) fn parse_worktree_status_args(
                         "worktree-status --ref must not be empty".to_string(),
                     ));
                 }
+                require_point_argument("worktree-status --ref", &value)?;
                 ref_name.set_once("--ref", value)?;
             }
             // RFC 144 §4o.3, the same restricted-value pattern `status --format json` already uses
