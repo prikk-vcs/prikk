@@ -72,6 +72,15 @@ fn fixture(tag: &str) -> PathBuf {
 
 /// Control 1: the bytes are the file's own, byte for byte, for text and binary alike — compared against the
 /// materialized worktree, not against the fixture's own copy.
+// 0.60.0 J-1a: an error under `--format json` prints no partial answer: nothing, or the one `refusal-v1` document and nothing else.
+fn lone_refusal_or_nothing(stdout: &[u8]) -> bool {
+    let text = String::from_utf8_lossy(stdout);
+    text.is_empty()
+        || (text.starts_with("{\"schema_version\": \"refusal-v1\"")
+            && text.matches("schema_version").count() == 1
+            && text.trim_end().lines().count() == 1)
+}
+
 #[test]
 fn control1_bytes_equal_the_materialized_file() {
     let repo = fixture("rfc157-cat-control1");
@@ -456,7 +465,7 @@ fn control7_blob_damage_fails_the_whole_call() {
             assert_eq!(document.get("refusal").as_str(), "damaged-repository");
         } else {
             assert!(
-                output.stdout.is_empty(),
+                lone_refusal_or_nothing(&output.stdout),
                 "{} printed a partial answer: {}",
                 args.join(" "),
                 String::from_utf8_lossy(&output.stdout)

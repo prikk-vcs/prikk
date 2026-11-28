@@ -30,19 +30,23 @@
 pub(crate) enum CliError {
     Usage(String),
     Failure(String),
+    /// 0.60.0 J-1a: a failure with the `refusal-v1` id its raise site gave it (exit `1`, as `Failure`). Not a third exit code: the kind that
+    /// travels with it is what `main`'s one seam prints (`refusal.rs`).
+    Refused(crate::refusal::Refusal),
 }
 
 impl CliError {
     pub(crate) fn message(&self) -> &str {
         match self {
             CliError::Usage(message) | CliError::Failure(message) => message,
+            CliError::Refused(refusal) => &refusal.message,
         }
     }
 
     pub(crate) fn exit_code(&self) -> u8 {
         match self {
             CliError::Usage(_) => 2,
-            CliError::Failure(_) => 1,
+            CliError::Failure(_) | CliError::Refused(_) => 1,
         }
     }
 }

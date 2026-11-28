@@ -17,14 +17,19 @@ fn marker(repo: &Path) -> PathBuf {
 
 fn run(repo: &Path, args: &[&str]) -> (Option<i32>, String) {
     let output = support::prikk(repo).args(args).output().unwrap();
-    (
-        output.status.code(),
-        format!(
-            "{}{}",
-            String::from_utf8_lossy(&output.stdout),
-            String::from_utf8_lossy(&output.stderr)
-        ),
-    )
+    // 0.60.0 J-1a: under `--format json` a refusal also prints one `refusal-v1` document on stdout; the sentence of the state is on stderr in both
+    // forms, and is what this test reads there.
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    if args.contains(&"json") {
+        assert!(
+            stdout.starts_with("{\"schema_version\": \"refusal-v1\"")
+                && stdout.lines().count() == 1,
+            "{args:?}: {stdout}"
+        );
+        return (output.status.code(), stderr.into_owned());
+    }
+    (output.status.code(), format!("{stdout}{stderr}"))
 }
 
 fn files(repo: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
@@ -96,7 +101,7 @@ fn every_state_names_a_command_that_works_and_verify_is_then_clean_at_format_8()
         let repo = make(state, "k4-states");
         let populated = matches!(state, State::PopulatedAbsent | State::PopulatedEmpty);
         let before = files(&repo);
-        // An ordinary command, and one with `--format json` (refusals are text on stderr in both): the sentence of the state, exit 1.
+        // An ordinary command, and one with `--format json` (the sentence is on stderr in both): the sentence of the state, exit 1.
         for args in [
             &["status"][..],
             &["verify"],

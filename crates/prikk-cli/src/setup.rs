@@ -91,7 +91,7 @@ pub fn run_setup(args: Vec<String>) -> std::result::Result<(), CliError> {
     // that adopts the keys this directory already has.
     let existing = root.join(".prikk");
     let finishing = existing.exists()
-        && RepositoryLayout::holds_nothing_yet(root.clone()).map_err(|err| err.to_string())?;
+        && RepositoryLayout::holds_nothing_yet(root.clone()).map_err(CliError::from)?;
     if existing.exists() && !finishing {
         return Err(CliError::Failure(
             prikk_error::PrikkError::Precondition(already_a_repository_sentence(&root)).to_string(),
@@ -129,11 +129,11 @@ pub fn run_setup(args: Vec<String>) -> std::result::Result<(), CliError> {
             existing.display()
         );
     }
-    let layout = RepositoryLayout::init(root.clone()).map_err(|err| err.to_string())?;
+    let layout = RepositoryLayout::init(root.clone()).map_err(CliError::from)?;
     // 0.56.0 step W2 (R1): see `run_init`'s identical call -- `setup` performs `init` as its own
     // first step (this function's own doc), so it needs the same genesis-record establishment, not a
     // second, independently-written one.
-    prikk_store::record_initial_worktree_baseline(&layout).map_err(|err| err.to_string())?;
+    prikk_store::record_initial_worktree_baseline(&layout).map_err(CliError::from)?;
     println!(
         "initialized Prikk repository at {}",
         root.join(".prikk").display()
@@ -160,7 +160,7 @@ pub fn run_setup(args: Vec<String>) -> std::result::Result<(), CliError> {
             author_output = SeedOutput::DefaultDirectory(status.path);
         }
         false => {
-            let seed = Ed25519KeyPair::generate_seed().map_err(|err| err.to_string())?;
+            let seed = Ed25519KeyPair::generate_seed().map_err(CliError::from)?;
             let (output, key_id) = write_role_seed(
                 &seed,
                 author_seed_out,
@@ -185,7 +185,7 @@ pub fn run_setup(args: Vec<String>) -> std::result::Result<(), CliError> {
                 )
             }
             None => {
-                let seed = Ed25519KeyPair::generate_seed().map_err(|err| err.to_string())?;
+                let seed = Ed25519KeyPair::generate_seed().map_err(CliError::from)?;
                 let public_key = Ed25519KeyPair::from_seed(&seed).public_key_bytes();
                 let hex = prikk_hash::to_hex(&public_key);
                 let (output, key_id) = write_role_seed(
@@ -203,12 +203,12 @@ pub fn run_setup(args: Vec<String>) -> std::result::Result<(), CliError> {
     // maintainer add` itself would, not fold it silently into "repository ready."
     let (adopted, _newly_added) =
         add_trusted_maintainer(&layout, &maintainer_key_id, &maintainer_public_key_hex)
-            .map_err(|err| err.to_string())?;
+            .map_err(CliError::from)?;
     println!("trusted maintainer key: {}", adopted.key_id);
     // RFC 138 §4.2 carried-defects B: a derived count, not the `policy: required=1` literal that
     // used to print here -- see `main.rs`'s identical fix at the `trust maintainer add` site for
     // why.
-    let policy = load_maintainer_trust_policy_or_empty(&layout).map_err(|err| err.to_string())?;
+    let policy = load_maintainer_trust_policy_or_empty(&layout).map_err(CliError::from)?;
     println!("adopted maintainer keys: {}", policy.keys.len());
 
     println!();

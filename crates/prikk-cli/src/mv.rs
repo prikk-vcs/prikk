@@ -36,14 +36,12 @@ pub(crate) fn run_mv(args: Vec<String>) -> std::result::Result<(), CliError> {
     // DC-72: the same repository-relative path validation every other path-taking surface goes
     // through -- not hand-rolled. Constructed before any filesystem check below, so a malformed
     // argument is refused before the existence check ever runs.
-    let old_repo_path = RepoPath::parse(&old_arg).map_err(|err| err.to_string())?;
-    let new_repo_path = RepoPath::parse(&new_arg).map_err(|err| err.to_string())?;
+    let old_repo_path = RepoPath::parse(&old_arg).map_err(CliError::from)?;
+    let new_repo_path = RepoPath::parse(&new_arg).map_err(CliError::from)?;
 
     let root = current_dir()?;
     let layout = open_repository(root)?;
-    layout
-        .require_current_format()
-        .map_err(|err| err.to_string())?;
+    layout.require_current_format().map_err(CliError::from)?;
 
     let old_disk_path = worktree_path(&layout, &old_repo_path);
     let new_disk_path = worktree_path(&layout, &new_repo_path);
@@ -58,7 +56,7 @@ pub(crate) fn run_mv(args: Vec<String>) -> std::result::Result<(), CliError> {
                 .map_err(|err| format!("failed to rename {old_arg} to {new_arg}: {err}"))?;
             let outcome =
                 record_rename_declaration(&layout, old_repo_path.as_str(), new_repo_path.as_str())
-                    .map_err(|err| err.to_string())?;
+                    .map_err(CliError::from)?;
             println!("moved {old_arg} -> {new_arg}");
             outcome
         }
@@ -67,7 +65,7 @@ pub(crate) fn run_mv(args: Vec<String>) -> std::result::Result<(), CliError> {
             // is only now telling prikk about it. Touch no bytes -- record the declaration alone.
             let outcome =
                 record_rename_declaration(&layout, old_repo_path.as_str(), new_repo_path.as_str())
-                    .map_err(|err| err.to_string())?;
+                    .map_err(CliError::from)?;
             println!("declared {old_arg} -> {new_arg} (already moved on disk; no bytes touched)");
             outcome
         }

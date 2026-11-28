@@ -88,10 +88,10 @@ pub(crate) fn run_tree(args: Vec<String>) -> std::result::Result<(), CliError> {
     }
     // A received ref is read (RFC 157 §2): reading is not adopting.
     let point = prikk_store::resolve_point(&layout, &name, prikk_store::ReceivedRefs::Read)
-        .map_err(|err| err.to_string())?;
+        .map_err(CliError::from)?;
     let (listing, fallback) =
         prikk_store::list_tree_at_point_reporting_anchor(&layout, &point, args.prefix.as_deref())
-            .map_err(|err| err.to_string())?;
+            .map_err(CliError::from)?;
     warn_anchor_fallbacks(fallback.iter());
     print_listing(
         &layout,

@@ -116,8 +116,7 @@ pub(crate) fn run_compact(root: PathBuf, args: Vec<String>) -> std::result::Resu
                     .to_string(),
             ));
         }
-        let report =
-            run_one_keep_slot(&layout, target, slot, plan_only).map_err(|err| err.to_string())?;
+        let report = run_one_keep_slot(&layout, target, slot, plan_only).map_err(CliError::from)?;
         print_keep_slot_report(&report, plan_only);
         return Ok(());
     }
@@ -130,11 +129,11 @@ pub(crate) fn run_compact(root: PathBuf, args: Vec<String>) -> std::result::Resu
     // writer's "refuse only when the operation will append" rule.
     if !plan_only {
         for target in &targets {
-            precheck_one(&layout, *target).map_err(|err| err.to_string())?;
+            precheck_one(&layout, *target).map_err(CliError::from)?;
         }
     }
     for target in targets {
-        let report = run_one(&layout, target, plan_only).map_err(|err| err.to_string())?;
+        let report = run_one(&layout, target, plan_only).map_err(CliError::from)?;
         print_report(&report, plan_only);
     }
     Ok(())

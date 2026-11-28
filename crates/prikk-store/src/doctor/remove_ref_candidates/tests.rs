@@ -368,7 +368,7 @@ fn the_precondition_refuses_a_candidate_only_while_a_publisher_runs() {
     std::fs::write(layout.ref_lock_path("heads/main"), body).unwrap();
     let error = crate::refs::ensure_may_publish(&layout, "heads/x").unwrap_err();
     assert!(
-        matches!(&error, PrikkError::Precondition(message)
+        matches!(&error, PrikkError::Refusal { kind: prikk_error::RefusalKind::LockConflict, message }
             if message.contains("another command is publishing heads/main")),
         "{error:?}"
     );

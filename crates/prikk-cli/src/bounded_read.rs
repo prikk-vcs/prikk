@@ -191,8 +191,7 @@ pub(crate) fn read_bounded_file(
     path: &Path,
     bound: &SizeBound,
 ) -> Result<Vec<u8>, CliError> {
-    let mut file = File::open(path)
-        .map_err(|err| format!("failed to open {label} at {}: {err}", path.display()))?;
+    let mut file = File::open(path).map_err(|err| input_open_error(label, path, &err))?;
     let declared_len = file
         .metadata()
         .map_err(|err| {
@@ -223,8 +222,7 @@ pub(crate) fn open_bundle_source(
     path: &Path,
     bound: &SizeBound,
 ) -> Result<BundleSource, CliError> {
-    let mut file = File::open(path)
-        .map_err(|err| format!("failed to open {label} at {}: {err}", path.display()))?;
+    let mut file = File::open(path).map_err(|err| input_open_error(label, path, &err))?;
     let metadata = file.metadata().map_err(|err| {
         format!(
             "failed to read metadata for {label} at {}: {err}",
@@ -251,6 +249,33 @@ pub(crate) fn open_bundle_source(
         bound,
     )?;
     Ok(BundleSource::Buffered(std::io::Cursor::new(buf)))
+}
+
+/// A named input (a bundle or an archive file) that could not be opened: **`input-not-found`** when the file is not there (a typo or a wrong path:
+/// retype it), any other failure (permissions, a directory) an unclassified one. The text is what it always was (0.60.0 J-1a).
+pub(crate) fn input_open_error(label: &str, path: &Path, err: &std::io::Error) -> CliError {
+    let message = format!("failed to open {label} at {}: {err}", path.display());
+    if err.kind() == std::io::ErrorKind::NotFound {
+        CliError::Refused(crate::refusal::Refusal::new(
+            crate::refusal::INPUT_NOT_FOUND,
+            message,
+        ))
+    } else {
+        CliError::Failure(message)
+    }
+}
+
+/// An artifact that decoded badly: **`input-undecodable`** when the decoder says the artifact's own bytes are malformed (the file is there, it is not
+/// a valid artifact: fetch it again, or report it damaged), otherwise the error's own classification (0.60.0 J-1a).
+pub(crate) fn input_decode_error(err: PrikkError) -> CliError {
+    if matches!(err, PrikkError::MalformedData(_)) {
+        CliError::Refused(crate::refusal::Refusal::new(
+            crate::refusal::INPUT_UNDECODABLE,
+            err.to_string(),
+        ))
+    } else {
+        CliError::from(err)
+    }
 }
 
 fn oversized_declared(

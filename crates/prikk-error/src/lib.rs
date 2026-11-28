@@ -26,6 +26,21 @@ pub fn escape_non_ascii(value: &str) -> String {
         .collect()
 }
 
+/// What a [`PrikkError::Refusal`] is (0.60.0 J-1a). Closed on purpose and `#[non_exhaustive]` for callers: a kind is added only with the
+/// `refusal-v1` id it decides.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum RefusalKind {
+    /// The directory is not a prikk repository (no `.prikk` there).
+    NotARepository,
+    /// A ref name or a block id the command was given as a point does not name anything the repository holds.
+    PointNotFound,
+    /// An object id the command was given names no object the repository holds.
+    ObjectNotFound,
+    /// Another command is publishing (a running holder's lock): wait and run the command again. The holder's pid, when the lock judge read one, is in the message.
+    LockConflict,
+}
+
 /// Error type used by the initial implementation crates.
 ///
 /// `#[non_exhaustive]` (RFC 132 increment 1): `prikk-error` is published, and until this attribute
@@ -226,6 +241,16 @@ pub enum PrikkError {
         /// The number the artifact declares.
         declared: u32,
     },
+    /// 0.60.0 J-1a: a refusal whose **kind** is one of the three the CLI's `refusal-v1` ids need to tell apart and that a `Precondition`'s
+    /// text cannot carry: there is no repository at the path, a ref or block the point names is absent, or the object an id names is absent.
+    /// Exists apart from [`Self::Precondition`] for the same reason [`Self::BundleNonFastForward`] does: `prikk-cli` classifies it from the
+    /// variant, never from the message. Its `Display` is `Precondition`'s, so stderr and the exit code are what they were.
+    Refusal {
+        /// Which of the three.
+        kind: RefusalKind,
+        /// The message `Precondition` carried (without the `precondition not met:` prefix).
+        message: String,
+    },
     /// 0.56.0 step T: `trust maintainer add` refused because the key id is already bound to a
     /// different public key (trust on first use). Exists apart from [`Self::Precondition`] for the
     /// same reason [`Self::BundleNonFastForward`] does: `prikk-cli`'s own `refusal-v1` document
@@ -289,6 +314,7 @@ impl fmt::Display for PrikkError {
             Self::Integrity(msg) => write!(f, "integrity error: {msg}"),
             Self::LockConflict(msg) => write!(f, "lock conflict: {msg}"),
             Self::Precondition(msg) => write!(f, "precondition not met: {msg}"),
+            Self::Refusal { message, .. } => write!(f, "precondition not met: {message}"),
             Self::IncompletePublication(msg) => write!(f, "precondition not met: {msg}"),
             Self::BundleNonFastForward { message, .. } => {
                 write!(f, "precondition not met: {message}")

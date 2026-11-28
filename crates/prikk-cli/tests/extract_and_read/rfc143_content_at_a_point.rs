@@ -227,6 +227,15 @@ fn text_edit_fixture(repo: &std::path::Path) {
 
 /// Control 1, the one that matters most: content returned is byte-identical to what
 /// `--patch-materialize` writes, for the same ref and path.
+// 0.60.0 J-1a: an error under `--format json` prints no partial answer: nothing, or the one `refusal-v1` document and nothing else.
+fn lone_refusal_or_nothing(stdout: &[u8]) -> bool {
+    let text = String::from_utf8_lossy(stdout);
+    text.is_empty()
+        || (text.starts_with("{\"schema_version\": \"refusal-v1\"")
+            && text.matches("schema_version").count() == 1
+            && text.trim_end().lines().count() == 1)
+}
+
 #[test]
 fn control1_content_is_byte_identical_to_patch_materialize() {
     let repo = support::unique_repo("rfc143-control1");
@@ -458,7 +467,7 @@ fn control3_unsupported_operation_still_errors() {
         "error must name the unsupported operation, got: {stderr}"
     );
     assert!(
-        stdout_of(&out).is_empty(),
+        lone_refusal_or_nothing(stdout_of(&out).as_bytes()),
         "an error must produce no partial JSON on stdout: {}",
         stdout_of(&out)
     );

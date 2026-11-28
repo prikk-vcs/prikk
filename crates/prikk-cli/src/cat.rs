@@ -13,6 +13,7 @@ use prikk_store::{PathContent, PointEntryEncoding};
 use crate::arg_scan::{SetOnce, flag_value, mark_seen, unknown_argument};
 use crate::commands::CliError;
 use crate::output::verification::escape_json_string;
+use crate::refusal::Refusal;
 use crate::stdout::println;
 use crate::tree::push_entry_fields;
 use crate::{current_branch, durable_output, open_repository, warn_anchor_fallbacks};
@@ -205,23 +206,22 @@ impl CatRefusal {
 /// `"command": "cat"`. stderr's text and the exit code are exactly what they were.
 pub(crate) fn run_cat(args: Vec<String>) -> std::result::Result<(), CliError> {
     let args = parse_cat_args(args)?;
-    let format_json = args.format_json;
     match run_cat_inner(args) {
         Ok(()) => Ok(()),
-        Err(refusal) => {
-            if format_json {
-                if let Some(id) = refusal.id {
-                    crate::extract::print_refusal_document("cat", id.id(), None, &refusal.message);
-                }
+        // A classified refusal carries its id on the error; `main`'s one seam prints the document (0.60.0 J-1a). `id: None` is binary content to a
+        // terminal, which can never be a document (`--format json` never writes bytes).
+        Err(refusal) => Err(match refusal.id {
+            Some(id) => {
+                CliError::Refused(Refusal::new(id.id(), refusal.message).with_command("cat"))
             }
-            Err(CliError::Failure(refusal.message))
-        }
+            None => CliError::Failure(refusal.message),
+        }),
     }
 }
 
 fn run_cat_inner(args: CatArgs) -> std::result::Result<(), CatRefusal> {
     let layout = open_repository(args.root)
-        .map_err(|message| CatRefusal::new(CatRefusalId::NotARepository, message))?;
+        .map_err(|error| CatRefusal::new(CatRefusalId::NotARepository, error.message()))?;
     // `current_branch::resolve_ref` / `is_unpublished_current_branch` fail only on an unresolvable current
     // branch pointer: damage, as `extract` classifies the identical failure.
     let name = current_branch::resolve_ref(&layout, args.ref_name)
@@ -236,7 +236,13 @@ fn run_cat_inner(args: CatArgs) -> std::result::Result<(), CatRefusal> {
         // RFC 147 §2i Addendum 1: the resolver's own message ("does not exist") is what this whole round
         // rules false for the current branch, so it is not reused here -- the accurate reason is that
         // nothing has been published yet, not that the ref is absent.
-        Err(prikk_error::PrikkError::Precondition(_)) if unpublished_current_branch => {
+        Err(
+            prikk_error::PrikkError::Precondition(_)
+            | prikk_error::PrikkError::Refusal {
+                kind: prikk_error::RefusalKind::PointNotFound,
+                ..
+            },
+        ) if unpublished_current_branch => {
             // `extract` says `point-not-found` for the same condition: the point does not resolve to a
             // Block, so the question of the path never arises. One condition, one id across commands.
             return Err(CatRefusal::new(
@@ -253,7 +259,11 @@ fn run_cat_inner(args: CatArgs) -> std::result::Result<(), CatRefusal> {
         // `remotes/` name): `extract`'s `point-not-found`, same meaning.
         Err(
             err @ (prikk_error::PrikkError::Precondition(_)
-            | prikk_error::PrikkError::InvalidName(_)),
+            | prikk_error::PrikkError::InvalidName(_)
+            | prikk_error::PrikkError::Refusal {
+                kind: prikk_error::RefusalKind::PointNotFound,
+                ..
+            }),
         ) => {
             return Err(CatRefusal::new(
                 CatRefusalId::PointNotFound,

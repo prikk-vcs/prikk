@@ -68,7 +68,7 @@ fn run_remove(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliEr
     } else {
         prikk_store::remove_received_pointer(&layout, &ref_name)
     }
-    .map_err(|err| err.to_string())?;
+    .map_err(CliError::from)?;
     print_report(&report, plan_only);
     Ok(())
 }

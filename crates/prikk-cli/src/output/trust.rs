@@ -121,26 +121,3 @@ pub(crate) fn print_trust_add_json(
     json.push('}');
     println!("{json}");
 }
-
-/// `refusal-v1` (the project's reusable refusal document, see `bundle.rs`'s
-/// `print_bundle_import_refusal_json`) for `trust maintainer add`'s one structurally classified
-/// cause, a key id already bound to a different public key. `currently_adopted` picks the id:
-/// `maintainer-key-id-adopted-with-different-key` when the id is in the adopted set, and
-/// `maintainer-key-id-bound-to-removed-key` when it was removed and only its first key is on record.
-/// `reason` is always `null`; `message` is `err.to_string()`, stderr's own text without `error: `.
-pub(crate) fn print_trust_add_refusal_json(currently_adopted: bool, message: &str) {
-    let id = if currently_adopted {
-        "maintainer-key-id-adopted-with-different-key"
-    } else {
-        "maintainer-key-id-bound-to-removed-key"
-    };
-    let mut json = String::new();
-    json.push_str(
-        "{\"schema_version\": \"refusal-v1\", \"command\": \"trust-maintainer-add\", \"refusal\": ",
-    );
-    json.push_str(&escape_json_string(id));
-    json.push_str(", \"reason\": null, \"message\": ");
-    json.push_str(&escape_json_string(message));
-    json.push('}');
-    println!("{json}");
-}

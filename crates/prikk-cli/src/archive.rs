@@ -66,11 +66,14 @@ fn run_export(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliEr
     // DC-44's own precedent (`bundle export`'s `--force` check): fail fast on an existing
     // destination before opening the repository or taking any lock.
     if crate::durable_output::destination_exists(&parsed.output) {
-        return Err(format!(
-            "refusing to overwrite existing file at {} (remove it first, or choose a new path)",
-            parsed.output.display()
-        )
-        .into());
+        // 0.60.0 J-1a: `destination-exists`, `extract`'s and `cat`'s id for the same condition (an output path that is already there).
+        return Err(CliError::Refused(crate::refusal::Refusal::new(
+            crate::refusal::DESTINATION_EXISTS,
+            format!(
+                "refusing to overwrite existing file at {} (remove it first, or choose a new path)",
+                parsed.output.display()
+            ),
+        )));
     }
     let layout = crate::open_repository(root)?;
     let report = crate::durable_output::write_new_file_durably_streaming(&parsed.output, |file| {
@@ -177,14 +180,11 @@ fn parse_verify_args(args: Vec<String>) -> std::result::Result<VerifyArgs, CliEr
 /// own doc comment). Opening that repository is new as of 3i; it was never opened at all before.
 fn run_verify(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliError> {
     let parsed = parse_verify_args(args)?;
-    let file = std::fs::File::open(&parsed.input).map_err(|err| {
-        format!(
-            "failed to open archive at {}: {err}",
-            parsed.input.display()
-        )
-    })?;
+    let file = std::fs::File::open(&parsed.input)
+        .map_err(|err| crate::bounded_read::input_open_error("archive", &parsed.input, &err))?;
     let mut reader = std::io::BufReader::new(file);
-    let report = prikk_store::verify_archive(&mut reader).map_err(|err| err.to_string())?;
+    let report = prikk_store::verify_archive(&mut reader)
+        .map_err(crate::bounded_read::input_decode_error)?;
     let key_statuses = classify_maintainer_key_statuses(root, &report.maintainer_keys);
 
     if parsed.format_json {
@@ -258,8 +258,9 @@ fn classify_maintainer_key_statuses(
         Ok(layout) => layout,
         Err(err) => {
             eprintln!(
-                "a repository is here, but it could not be read ({err}); carried keys were not \
-                 checked against it"
+                "a repository is here, but it could not be read ({}); carried keys were not \
+                 checked against it",
+                err.message()
             );
             return not_checked(maintainer_keys);
         }
@@ -536,12 +537,8 @@ fn parse_import_args(args: Vec<String>) -> std::result::Result<ImportArgs, CliEr
 fn run_import(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliError> {
     let parsed = parse_import_args(args)?;
     let layout = crate::open_repository(root)?;
-    let file = std::fs::File::open(&parsed.input).map_err(|err| {
-        format!(
-            "failed to open archive at {}: {err}",
-            parsed.input.display()
-        )
-    })?;
+    let file = std::fs::File::open(&parsed.input)
+        .map_err(|err| crate::bounded_read::input_open_error("archive", &parsed.input, &err))?;
     let mut reader = std::io::BufReader::new(file);
     let mut options = ArchiveImportOptions::default();
     options.adopt = parsed.adopt;
@@ -550,37 +547,10 @@ fn run_import(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliEr
     // pointer at all -- `prikk-store` never does -- and threads it down as a field on `options`
     // (see that field's own doc comment for why a field, not a plain parameter, here).
     options.current_branch = crate::current_branch::displayed_current_branch(&layout);
-    let format_json = parsed.format_json;
     let report = prikk_store::import_archive(&layout, &mut reader, &options).map_err(|err| {
-        // 0.56.0 step 3c2 (R2): a `refusal-v1` document on exactly the three connectivity-based
-        // refusals this round and 3c classify structurally, via the `BundleNonFastForward`
-        // variant 3b/3c2 share with `bundle import` -- never by matching `err`'s own message
-        // text. Printed before `err.to_string()` below; stderr's own text and the exit code are
-        // unaffected either way (`bundle import`'s own idiom, 3b).
-        if format_json {
-            if let prikk_error::PrikkError::BundleNonFastForward { class, command, .. } = &err {
-                if *command == "archive-import" {
-                    print_archive_import_refusal_json(class, &err.to_string());
-                }
-            } else if let prikk_error::PrikkError::ForgedPublicationSignature { command, .. } = &err
-            {
-                // 0.56.0 step F: the new forged-publication-signature refusal, classified the
-                // identical way -- by variant, never by message text.
-                if *command == "archive-import" {
-                    print_archive_import_refusal_json(
-                        "forged-publication-signature",
-                        &err.to_string(),
-                    );
-                }
-            } else if let Some(id) = crate::bundle::artifact_version_refusal_id(&err) {
-                // 0.56.0 step F (from the 3f2 report): `archive import --format json` used to
-                // print nothing at all for `outside-version-rule` -- `extract`'s own precedent
-                // (`classify_prikk_error_fallback`) is what names the id. 0.57.0 U4b: the function
-                // `bundle import` and `bundle preview` ask also names `repository-format-too-old`.
-                print_archive_import_refusal_json(id, &err.to_string());
-            }
-        }
-        err.to_string()
+        // 0.60.0 J-1a: classified by variant, by the one function the importers share; the message is `err`'s own text, as before.
+        let plain = CliError::Failure(err.to_string());
+        crate::bundle::classified_importer_error(&err, "archive-import", plain)
     })?;
 
     if parsed.format_json {
@@ -591,22 +561,6 @@ fn run_import(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliEr
     // 0.58.0 R2: stderr, after the report, in both formats: JSON on stdout is unchanged.
     crate::warn_adopted_history(report.adopted_history_notes.iter());
     Ok(())
-}
-
-/// 0.56.0 step 3c2 (R2): `archive import --format json`'s own `refusal-v1`, mirroring `bundle
-/// import`'s own `print_bundle_import_refusal_json` (3b) exactly, with `"command":
-/// "archive-import"` in place of `"bundle-import"`. `id` also carries
-/// `"forged-publication-signature"` and `"outside-version-rule"` since 0.56.0 step F.
-fn print_archive_import_refusal_json(id: &str, message: &str) {
-    let mut json = String::new();
-    json.push_str(
-        "{\"schema_version\": \"refusal-v1\", \"command\": \"archive-import\", \"refusal\": ",
-    );
-    json.push_str(&escape_json_string(id));
-    json.push_str(", \"reason\": null, \"message\": ");
-    json.push_str(&escape_json_string(message));
-    json.push('}');
-    println!("{json}");
 }
 
 fn print_import_report(report: &prikk_store::ArchiveImportReport) {

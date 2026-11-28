@@ -91,7 +91,7 @@ fn run_complete(root: PathBuf, args: Vec<String>) -> std::result::Result<(), Cli
     let signer = crate::maintainer_signer_from_env()?;
 
     let plan = prikk_store::plan_ref_completion(&layout, &ref_name)
-        .map_err(|err| err.to_string())?
+        .map_err(CliError::from)?
         .map_err(|refusal| format!("{ref_name} {refusal}"))?;
 
     print_plan(&plan, &signer);
@@ -100,9 +100,8 @@ fn run_complete(root: PathBuf, args: Vec<String>) -> std::result::Result<(), Cli
         return Ok(());
     }
 
-    let active_lock =
-        ActiveLock::acquire(&layout, DEFAULT_ACTIVE_NAME).map_err(|err| err.to_string())?;
-    let mut object_store = ObjectWriteSession::open(&layout).map_err(|err| err.to_string())?;
+    let active_lock = ActiveLock::acquire(&layout, DEFAULT_ACTIVE_NAME).map_err(CliError::from)?;
+    let mut object_store = ObjectWriteSession::open(&layout).map_err(CliError::from)?;
     let completed_id = prikk_store::complete_ref_publication(
         &layout,
         &mut object_store,
@@ -110,7 +109,7 @@ fn run_complete(root: PathBuf, args: Vec<String>) -> std::result::Result<(), Cli
         &plan,
         &signer,
     )
-    .map_err(|err| err.to_string())?;
+    .map_err(CliError::from)?;
     drop(object_store);
     drop(active_lock);
     println!("{ref_name} completed: RefState {completed_id}");

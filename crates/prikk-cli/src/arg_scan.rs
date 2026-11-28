@@ -38,6 +38,10 @@ pub(crate) fn mark_seen(seen: &mut bool, flag: &str) -> Result<(), CliError> {
         return Err(CliError::Usage(format!("duplicate {flag} flag")));
     }
     *seen = true;
+    // 0.60.0 J-1a: every `--format` parser reaches here only for the value `json`; this run asked for a JSON document, so a refusal prints one.
+    if flag == "--format" {
+        crate::refusal::arm_json_requested();
+    }
     Ok(())
 }
 

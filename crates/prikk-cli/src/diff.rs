@@ -107,7 +107,7 @@ pub(crate) fn run_diff(args: Vec<String>) -> std::result::Result<(), CliError> {
     // RFC 153 §7.1: each side is a point -- a ref, a received ref (read, not adopted), or a bare block id.
     let resolve = |name: &str| {
         prikk_store::resolve_point(&layout, name, prikk_store::ReceivedRefs::Read)
-            .map_err(|err| err.to_string())
+            .map_err(CliError::from)
     };
     let (report, fallbacks) = match (&args.from, &args.to) {
         (Some(from), Some(to)) => {
@@ -140,7 +140,7 @@ pub(crate) fn run_diff(args: Vec<String>) -> std::result::Result<(), CliError> {
             prikk_store::diff_worktree_reporting_anchor(&layout, &branch, from_kind, &args.paths)
         }
     }
-    .map_err(|err| err.to_string())?;
+    .map_err(CliError::from)?;
     warn_anchor_fallbacks(fallbacks.iter());
     if args.format_json {
         println!("{}", diff_report_json(&report));

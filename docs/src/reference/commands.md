@@ -994,6 +994,21 @@ commands adopt when next touched, not a one-off specific to `extract`. `bundle i
 second adopter (see above), for exactly three of its own refusals; `extract`'s own twenty ids
 above are unaffected. `trust maintainer add` is a later adopter (next paragraph).
 
+**Every command with a JSON form prints `refusal-v1` for a refusal (0.60.0).** Under `--format json`, a refusal (exit `1`; never a
+usage error, exit `2`, which prints nothing on stdout) of `status`, `worktree-status`, `log`, `show`, `diff`, `tree`, `cat`, `checkout
+--patch-plan`, `extract`, `branch`, `tag`, `key status`, `sync pending`, `verify`, `trust maintainer list|add|check`, `archive
+export|import|verify` and `bundle import|preview` writes exactly one `refusal-v1` document to stdout, with the command's name in
+`command` (`trust-maintainer-add`, `archive-verify`, `bundle-preview`, …); stderr's text, which `message` repeats, and the exit code are
+what they were. It is printed from one place and **only when nothing else was written to stdout**, so a report that exits `1`
+(`verify` with findings, `worktree-status` on a dirty tree, `trust maintainer check` of an id that is not adopted) is never followed
+by a second document. The ids added for these commands: `not-a-repository` (the directory holds no `.prikk`), `point-not-found` (a ref
+or block id the command was given names nothing), `object-not-found` (`show` of an id the store does not hold),
+`lock-conflict` (another command is publishing; wait and run it again), `interrupted-publication` (a publication stopped before it
+finished; the message names `prikk ref complete` or `prikk unlock`), `input-not-found` (the named bundle or archive file is not
+there) and `input-undecodable` (it is there, and is not a valid artifact), plus `destination-exists` for `archive export`.
+**`refused` is the fallback for any refusal no raise site classified**; a release that classifies one names the new id in its
+`### Output changes`. An id is decided from the error's kind, never from its message.
+
 **Trusting a key: `trust maintainer add`, and a key id that is already bound.** `trust maintainer add
 --key-id ID --public-key HEX` adopts one MAINTAINER key. A key id stays bound to the first public key it
 was adopted with — **also after `trust maintainer remove`**, because the id travels in every signature and

@@ -182,6 +182,16 @@ pub(crate) fn in_flight_sentence(ref_name: &str, pid: Option<u32>) -> String {
     }
 }
 
+/// An in-flight refusal, as the error a writer returns (0.60.0 J-1a): a `Refusal` of kind `LockConflict`, so `prikk-cli`'s `refusal-v1` id (`lock-conflict`)
+/// comes from the variant, never from the words. Its `Display` is the `Precondition`'s it replaced, so stderr and the exit code are what they were.
+#[must_use]
+pub(crate) fn in_flight_refusal(message: String) -> prikk_error::PrikkError {
+    prikk_error::PrikkError::Refusal {
+        kind: prikk_error::RefusalKind::LockConflict,
+        message,
+    }
+}
+
 /// The first words of every in-flight refusal: [`in_flight_sentence`] begins with them, and nothing else does.
 const IN_FLIGHT_PREFIX: &str = "another command is publishing ";
 
@@ -192,6 +202,10 @@ pub(crate) fn in_flight_text(error: &prikk_error::PrikkError) -> Option<&str> {
         prikk_error::PrikkError::Precondition(text) if text.starts_with(IN_FLIGHT_PREFIX) => {
             Some(text)
         }
+        prikk_error::PrikkError::Refusal {
+            kind: prikk_error::RefusalKind::LockConflict,
+            message,
+        } if message.starts_with(IN_FLIGHT_PREFIX) => Some(message),
         _ => None,
     }
 }
@@ -242,7 +256,7 @@ pub(crate) fn wait_while_in_flight(
         }
         // A wait would begin here: a mis-set variable refuses at once and says why.
         if let crate::lock::LockWait::Misset(got) = &setting {
-            return Err(prikk_error::PrikkError::Precondition(format!(
+            return Err(in_flight_refusal(format!(
                 "{text}{}",
                 crate::lock::not_waited_suffix(got)
             )));
@@ -250,9 +264,7 @@ pub(crate) fn wait_while_in_flight(
         waiting.begin();
         if waiting.expired(bound) {
             let suffix = waiting.suffix(bound, "the other command is still publishing");
-            return Err(prikk_error::PrikkError::Precondition(format!(
-                "{text}{suffix}"
-            )));
+            return Err(in_flight_refusal(format!("{text}{suffix}")));
         }
         waiting.announce_if_due(bound, || waiting_for(text));
         std::thread::sleep(pause);
@@ -304,7 +316,7 @@ pub(super) fn refusal_for_mismatch(
     Ok(
         match decide(layout, name, first, || lead_now(layout, name))? {
             Lead::Gone => None,
-            Lead::InFlight { pid } => Some(prikk_error::PrikkError::Precondition(format!(
+            Lead::InFlight { pid } => Some(in_flight_refusal(format!(
                 "{}; run this command again when it finishes",
                 in_flight_sentence(name, pid)
             ))),

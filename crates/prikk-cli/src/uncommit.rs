@@ -50,15 +50,13 @@ pub(crate) fn run_uncommit(args: Vec<String>) -> std::result::Result<(), CliErro
     let args = parse_args(args)?;
     let root = current_dir()?;
     let layout = open_repository(root)?;
-    layout
-        .require_current_format()
-        .map_err(|err| err.to_string())?;
+    layout.require_current_format().map_err(CliError::from)?;
     let result = if args.plan_only {
         plan_uncommit(&layout, args.patch_id)
     } else {
         uncommit(&layout, args.patch_id)
     };
-    let plan = result.map_err(|err| err.to_string())?;
+    let plan = result.map_err(CliError::from)?;
     print_plan(&plan, args.plan_only);
     Ok(())
 }

@@ -229,10 +229,10 @@ impl RepositoryLayout {
         // any other I/O failure below stays `Io`.
         if let Err(err) = std::fs::symlink_metadata(&prikk_dir) {
             if err.kind() == std::io::ErrorKind::NotFound {
-                return Err(PrikkError::Precondition(format!(
-                    "no prikk repository at {}",
-                    root.display()
-                )));
+                return Err(PrikkError::Refusal {
+                    kind: prikk_error::RefusalKind::NotARepository,
+                    message: format!("no prikk repository at {}", root.display()),
+                });
             }
         }
         let worktree_mutation = MutationRoot::open(&root)?;
@@ -297,10 +297,10 @@ impl RepositoryLayout {
         let prikk_dir = root.join(REPO_DIR);
         if let Err(err) = std::fs::symlink_metadata(&prikk_dir) {
             if err.kind() == std::io::ErrorKind::NotFound {
-                return Err(PrikkError::Precondition(format!(
-                    "no prikk repository at {}",
-                    root.display()
-                )));
+                return Err(PrikkError::Refusal {
+                    kind: prikk_error::RefusalKind::NotARepository,
+                    message: format!("no prikk repository at {}", root.display()),
+                });
             }
         }
         let worktree_mutation = MutationRoot::open(&root)?;

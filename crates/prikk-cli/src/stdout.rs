@@ -71,7 +71,19 @@ pub(crate) fn write_bytes(bytes: &[u8]) {
     write_and_handle(|stdout| stdout.write_all(bytes).and_then(|()| stdout.flush()));
 }
 
+thread_local! {
+    static ANYTHING_WRITTEN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Whether this process has written anything to stdout (0.60.0 J-1a). Every printer goes through [`write_and_handle`], so this is the one place
+/// that knows: `refusal.rs`'s seam prints a `refusal-v1` document only when it is still `false`, so a report that was printed is never followed
+/// by a second document.
+pub(crate) fn anything_written() -> bool {
+    ANYTHING_WRITTEN.with(std::cell::Cell::get)
+}
+
 fn write_and_handle(write: impl FnOnce(&mut io::StdoutLock<'_>) -> io::Result<()>) {
+    ANYTHING_WRITTEN.with(|cell| cell.set(true));
     let stdout = io::stdout();
     let mut lock = stdout.lock();
     match classify(write(&mut lock)) {

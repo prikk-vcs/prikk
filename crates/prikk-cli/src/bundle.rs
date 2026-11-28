@@ -37,11 +37,11 @@ use crate::arg_scan::{SetOnce, flag_value, mark_seen, unknown_argument};
 use crate::bounded_read::{SizeBound, open_bundle_source, render_incoming_error};
 use crate::commands::CliError;
 use crate::config::resolve_max_object_bytes;
-use crate::output::verification::escape_json_string;
 use crate::output::{
     print_bundle_import_json, print_bundle_preview_json, print_bundle_preview_plain,
 };
 use crate::stdout::println;
+use prikk_error::PrikkError;
 use prikk_store::{
     BundleAdoption, BundleImportOptions, BundleManifest, BundleScope,
     DEFAULT_BUNDLE_MAX_OBJECT_BYTES, DEFAULT_BUNDLE_MAX_OBJECT_COUNT,
@@ -80,8 +80,7 @@ fn run_export(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliEr
         .into());
     }
     let layout = crate::open_repository(root)?;
-    let (report, bytes) =
-        export_bundle(&layout, &parsed.ref_name).map_err(|err| err.to_string())?;
+    let (report, bytes) = export_bundle(&layout, &parsed.ref_name).map_err(CliError::from)?;
     // DC-44 increment 2 §3.2: atomic and durable -- a failure here leaves whatever was previously
     // at `parsed.output` untouched, never a partial file. See `durable_output`'s own doc comment
     // for exactly what this does and does not guarantee.
@@ -131,34 +130,7 @@ fn run_import(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliEr
         current_branch: crate::current_branch::displayed_current_branch(&layout),
     });
     let report = import_bundle_adopting(&layout, &mut source, &options, adoption.as_ref())
-        .map_err(|err| {
-            // 0.56.0 step 3b (A4): a `refusal-v1` document on exactly the three connectivity-based
-            // refusals 3a added -- the one condition this round classifies structurally, via the
-            // `BundleNonFastForward` variant 3b added to `PrikkError`, never by matching `err`'s own
-            // message text. Printed before `render_incoming_error` consumes `err` by value below;
-            // stderr's own text and the exit code are unaffected either way (`refuse`'s own idiom in
-            // `crate::extract`).
-            if format_json {
-                if let prikk_error::PrikkError::BundleNonFastForward { class, .. } = &err {
-                    print_bundle_import_refusal_json(class, &err.to_string());
-                } else if let prikk_error::PrikkError::ForgedPublicationSignature { .. } = &err {
-                    // 0.56.0 step F: the new forged-publication-signature refusal, classified the
-                    // identical way -- by variant, never by message text.
-                    print_bundle_import_refusal_json(
-                        "forged-publication-signature",
-                        &err.to_string(),
-                    );
-                } else if let Some(id) = artifact_version_refusal_id(&err) {
-                    // 0.56.0 step F (from the 3f2 report): `bundle import --format json` used to
-                    // print nothing at all for `outside-version-rule` -- `extract`'s own precedent
-                    // (`classify_prikk_error_fallback`) is what names the id. 0.57.0 U4b: the same
-                    // function also names `repository-format-too-old`, and an unknown declared format
-                    // number is `outside-version-rule` too.
-                    print_bundle_import_refusal_json(id, &err.to_string());
-                }
-            }
-            render_incoming_error(err, &object_bound)
-        })?;
+        .map_err(|err| importer_error(err, &object_bound, "bundle-import"))?;
     if format_json {
         print_bundle_import_json(&report);
     } else {
@@ -248,21 +220,6 @@ fn print_bundle_import_plain(report: &prikk_store::BundleImportReport) {
     }
 }
 
-/// `refusal-v1`'s own document for `bundle import` (0.56.0 step 3b, A4) -- this project's reusable
-/// refusal shape (`docs/src/reference/commands.md`'s own "This is this project's own, reusable
-/// form for a JSON refusal"), its second adopter after `extract`. `id` is one of `bundle import`'s
-/// own connectivity-based refusal ids (`"rollback"`, `"diverged"`, `"does-not-connect"` --
-/// `BundleConnectivityClass::as_str()`'s own values), `"forged-publication-signature"` (0.56.0
-/// step F), or `"outside-version-rule"` (0.56.0 step F, from the 3f2 report) -- and `reason` is
-/// always `null`: unlike `extract`'s own `no-checkpoint-in-reach`, none of these carries a
-/// further sub-reason. `message` is `err.to_string()` -- the same text `render_incoming_error`
-/// would otherwise turn into `CliError::Failure`'s own message, without the generic `error: `
-/// prefix the top-level stderr printer adds, the same convention `extract`'s own
-/// `print_refusal_json` uses.
-fn print_bundle_import_refusal_json(id: &str, message: &str) {
-    print_bundle_refusal_json("bundle-import", id, message);
-}
-
 /// 0.57.0 U4b: which `refusal-v1` id a version- or format-shaped refusal of an exchange artifact carries, decided from
 /// the error's variant and kind, never from its text; `None` for every other refusal. **Shared by `bundle import`,
 /// `bundle preview` and `archive import`**, so the three name the same cause with the same id:
@@ -280,18 +237,49 @@ pub(crate) fn artifact_version_refusal_id(err: &prikk_error::PrikkError) -> Opti
     }
 }
 
-/// The one `refusal-v1` printer for the two bundle commands that have `--format json`; `command` is `"bundle-import"` or
-/// `"bundle-preview"`.
-fn print_bundle_refusal_json(command: &str, id: &str, message: &str) {
-    let mut json = String::new();
-    json.push_str("{\"schema_version\": \"refusal-v1\", \"command\": ");
-    json.push_str(&escape_json_string(command));
-    json.push_str(", \"refusal\": ");
-    json.push_str(&escape_json_string(id));
-    json.push_str(", \"reason\": null, \"message\": ");
-    json.push_str(&escape_json_string(message));
-    json.push('}');
-    println!("{json}");
+/// The id an importer's error carries **by its variant**, never by its text (0.60.0 J-1a: the one function for `bundle import`, `bundle preview` and
+/// `archive import`; before it each printed its own document from its own `if` chain). `command` is the importer asking
+/// (`"bundle-import"`, `"bundle-preview"`, `"archive-import"`):
+/// - the three connectivity refusals (`rollback`, `diverged`, `does-not-connect`) and `forged-publication-signature`: for `bundle import` whichever
+///   command raised them, for `archive import` only its own (`bundle preview` reports connectivity in its document and never refuses on it);
+/// - `repository-format-too-old` and `outside-version-rule` ([`artifact_version_refusal_id`]);
+/// - **`input-undecodable`** (0.60.0): the artifact's own bytes did not decode (`MalformedData` from the importer, whose only input is the artifact).
+fn importer_refusal_id(err: &PrikkError, command: &str) -> Option<&'static str> {
+    match err {
+        PrikkError::BundleNonFastForward {
+            class,
+            command: raised_by,
+            ..
+        } if command == "bundle-import" || *raised_by == command => Some(class),
+        PrikkError::ForgedPublicationSignature {
+            command: raised_by, ..
+        } if command == "bundle-import" || *raised_by == command => {
+            Some("forged-publication-signature")
+        }
+        PrikkError::MalformedData(_) => Some(crate::refusal::INPUT_UNDECODABLE),
+        _ => artifact_version_refusal_id(err),
+    }
+}
+
+/// `plain` (the error as it would be without a classification, its text what stderr prints), made a refusal carrying [`importer_refusal_id`]'s
+/// id for `err` when there is one; the document then names `command`.
+pub(crate) fn classified_importer_error(
+    err: &PrikkError,
+    command: &'static str,
+    plain: CliError,
+) -> CliError {
+    match importer_refusal_id(err, command) {
+        Some(id) => CliError::Refused(
+            crate::refusal::Refusal::new(id, plain.message()).with_command(command),
+        ),
+        None => plain,
+    }
+}
+
+/// An importer's error as a `CliError`, its text what [`render_incoming_error`] gave (an object over the bound names where the bound came from).
+fn importer_error(err: PrikkError, object_bound: &SizeBound, command: &'static str) -> CliError {
+    let plain = render_incoming_error(err.clone(), object_bound);
+    classified_importer_error(&err, command, plain)
 }
 
 fn run_preview(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliError> {
@@ -333,7 +321,6 @@ fn run_preview(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliE
     };
     // RFC 151 §2.2: the local branch the preview compares against, not anything the bundle carries.
     let ref_name = crate::current_branch::resolve_ref(&layout, parsed.ref_name)?;
-    let format_json = parsed.format_json;
     let (report, anchor_fallbacks) = prikk_store::preview_bundle_adopting(
         &layout,
         &mut source,
@@ -341,18 +328,7 @@ fn run_preview(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliE
         &ref_name,
         adoption.as_ref(),
     )
-    .map_err(|err| {
-        // 0.57.0 U4b: `bundle preview --format json` prints a `refusal-v1` document
-        // (`"command": "bundle-preview"`) for the two refusals `bundle import` also names by
-        // variant: a receiver older than the bundle's declared format, and a bundle outside
-        // this version's rules.
-        if format_json {
-            if let Some(id) = artifact_version_refusal_id(&err) {
-                print_bundle_refusal_json("bundle-preview", id, &err.to_string());
-            }
-        }
-        render_incoming_error(err, &object_bound)
-    })?;
+    .map_err(|err| importer_error(err, &object_bound, "bundle-preview"))?;
     // RFC 136 §10.3b.4: a snapshot the preview could not anchor at is named on stderr.
     crate::warn_anchor_fallbacks(anchor_fallbacks.iter());
     if parsed.format_json {

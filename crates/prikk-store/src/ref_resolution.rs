@@ -89,9 +89,10 @@ fn decide_ref_existence(
         }
         let exists = crate::received::read_received_pointer(layout, ref_name)?.is_some();
         return match (exists, received_refs) {
-            (false, _) => Err(PrikkError::Precondition(format!(
-                "ref {ref_name} does not exist in this repository"
-            ))),
+            (false, _) => Err(PrikkError::Refusal {
+                kind: prikk_error::RefusalKind::PointNotFound,
+                message: format!("ref {ref_name} does not exist in this repository"),
+            }),
             (true, ReceivedRefs::Refused) => Err(PrikkError::Precondition(format!(
                 "{ref_name} is a received ref, and this command does not accept received refs; \
                  {RECEIVED_REF_READERS}"
@@ -120,9 +121,10 @@ fn decide_ref_existence(
     } else {
         String::new()
     };
-    Err(PrikkError::Precondition(format!(
-        "ref {ref_name} does not exist in this repository{received_note}"
-    )))
+    Err(PrikkError::Refusal {
+        kind: prikk_error::RefusalKind::PointNotFound,
+        message: format!("ref {ref_name} does not exist in this repository{received_note}"),
+    })
 }
 
 /// Whether `ref_name` is a local branch that has never been published: no `RefState`, and a log that
@@ -157,7 +159,7 @@ pub fn is_unpublished_local_branch(layout: &RepositoryLayout, ref_name: &str) ->
 ///
 /// - A ref's existence is decided exactly as [`require_existing_ref`] decides it, with the same
 ///   refusals; its tip is then read as every ref-addressed reader reads it.
-/// - A block id the store does not hold: `Precondition`, `block <id> is not in this repository`.
+/// - A block id the store does not hold: a `Refusal` of kind `PointNotFound` (0.60.0 J-1a; it printed as a `Precondition` and still does), `block <id> is not in this repository`.
 /// - A block id the store holds as another type: `Precondition`, `object <id> is a patch, not a block`.
 ///
 /// This never special-cases the current branch (RFC 147 §2i): a caller whose own answer for an
@@ -221,9 +223,10 @@ pub(crate) fn require_block_given(
     block_id: ObjectId,
 ) -> Result<()> {
     match object_store.read_object(block_id)? {
-        None => Err(PrikkError::Precondition(format!(
-            "block {block_id} is not in this repository"
-        ))),
+        None => Err(PrikkError::Refusal {
+            kind: prikk_error::RefusalKind::PointNotFound,
+            message: format!("block {block_id} is not in this repository"),
+        }),
         Some(envelope) if envelope.object_type != ObjectType::Block => {
             let type_name = envelope.object_type.name();
             let article = if type_name.starts_with(['a', 'e', 'i', 'o', 'u']) {
@@ -418,7 +421,10 @@ fn received_tip_block(
     name: &str,
 ) -> Result<ObjectId> {
     let pointer = crate::received::read_received_pointer(layout, name)?.ok_or_else(|| {
-        PrikkError::Precondition(format!("ref {name} does not exist in this repository"))
+        PrikkError::Refusal {
+            kind: prikk_error::RefusalKind::PointNotFound,
+            message: format!("ref {name} does not exist in this repository"),
+        }
     })?;
     // 0.59.0 RS2b: an id the pointer named is declared missing only after a lookup at least as new as the pointer read.
     let object_store = &crate::refs::PointerFreshReader::over(layout, object_store);

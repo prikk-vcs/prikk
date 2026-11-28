@@ -157,6 +157,15 @@ fn has_key(value: &Value, key: &str) -> bool {
 }
 
 /// Control 1: one of each reachable status, in canonical path order, each once.
+// 0.60.0 J-1a: an error under `--format json` prints no partial answer: nothing, or the one `refusal-v1` document and nothing else.
+fn lone_refusal_or_nothing(stdout: &[u8]) -> bool {
+    let text = String::from_utf8_lossy(stdout);
+    text.is_empty()
+        || (text.starts_with("{\"schema_version\": \"refusal-v1\"")
+            && text.matches("schema_version").count() == 1
+            && text.trim_end().lines().count() == 1)
+}
+
 #[test]
 fn control1_one_of_each_status_in_canonical_order() {
     let f = fixture("rfc153-diff-control1");
@@ -619,7 +628,7 @@ fn control6_an_unsupported_operation_fails_the_call() {
                 "the refusal names the operation: {stderr}"
             );
             assert!(
-                output.stdout.is_empty(),
+                lone_refusal_or_nothing(&output.stdout),
                 "no partial answer: {:?}",
                 output.stdout
             );
@@ -910,7 +919,7 @@ fn control11_blob_damage_fails_the_whole_call() {
             text(&output)
         );
         assert!(
-            output.stdout.is_empty(),
+            lone_refusal_or_nothing(&output.stdout),
             "{}: a partial answer: {:?}",
             args.join(" "),
             output.stdout

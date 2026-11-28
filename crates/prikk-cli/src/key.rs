@@ -47,7 +47,7 @@ fn run_generate(args: Vec<String>) -> std::result::Result<(), CliError> {
         }
     }
 
-    let seed = Ed25519KeyPair::generate_seed().map_err(|err| err.to_string())?;
+    let seed = Ed25519KeyPair::generate_seed().map_err(CliError::from)?;
     let public_key = Ed25519KeyPair::from_seed(&seed).public_key_bytes();
     let public_key_hex = prikk_hash::to_hex(&public_key);
 

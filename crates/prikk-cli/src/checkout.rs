@@ -64,7 +64,7 @@ pub(crate) fn run_checkout(args: Vec<String>) -> std::result::Result<(), CliErro
     if args.mode != CheckoutMode::PlanOnly
         && current_branch::is_unpublished_current_branch(&layout, &ref_name)?
         && prikk_store::read_received_pointer(&layout, &format!("remotes/{ref_name}"))
-            .map_err(|err| err.to_string())?
+            .map_err(CliError::from)?
             .is_none()
     {
         let queued = queued_commit_count(&layout, &ref_name)?;
@@ -89,7 +89,7 @@ pub(crate) fn run_checkout(args: Vec<String>) -> std::result::Result<(), CliErro
                 &ref_name,
                 prikk_store::ReceivedRefs::Refused,
             )
-            .map_err(|err| err.to_string())?;
+            .map_err(CliError::from)?;
             return run_checkout_write(&layout, args.mode, &ref_name);
         }
         // Addendum 3, as amended by RFC 147 §2i: `--plan-only` on the current branch keeps answering
@@ -98,7 +98,7 @@ pub(crate) fn run_checkout(args: Vec<String>) -> std::result::Result<(), CliErro
         CheckoutMode::PlanOnly
             if current_branch::is_unpublished_current_branch(&layout, &ref_name)? =>
         {
-            let plan = prepare_checkout_plan(&layout, &ref_name).map_err(|err| err.to_string())?;
+            let plan = prepare_checkout_plan(&layout, &ref_name).map_err(CliError::from)?;
             print_checkout_plan(&layout, &plan, output::point_label(false));
             return Ok(());
         }
@@ -106,17 +106,17 @@ pub(crate) fn run_checkout(args: Vec<String>) -> std::result::Result<(), CliErro
     }
     // RFC 153 §7.1: the read-only modes resolve their point once -- a ref, or a bare block id.
     let point = prikk_store::resolve_point(&layout, &ref_name, prikk_store::ReceivedRefs::Refused)
-        .map_err(|err| err.to_string())?;
+        .map_err(CliError::from)?;
     let label = output::point_label(point.kind == prikk_store::PointKind::Block);
     match args.mode {
         CheckoutMode::PlanOnly => {
             let plan = prikk_store::prepare_checkout_plan_at_point(&layout, &point)
-                .map_err(|err| err.to_string())?;
+                .map_err(CliError::from)?;
             print_checkout_plan(&layout, &plan, label);
         }
         CheckoutMode::SnapshotPlan => {
             let plan = prikk_store::prepare_snapshot_checkout_plan_at_point(&layout, &point)
-                .map_err(|err| err.to_string())?;
+                .map_err(CliError::from)?;
             print_snapshot_checkout_plan(&layout, &plan, label);
         }
         // RFC 136 increment 2a: read-only reports may anchor at a snapshot. One that fails
@@ -129,7 +129,7 @@ pub(crate) fn run_checkout(args: Vec<String>) -> std::result::Result<(), CliErro
                         &point,
                         &args.content_paths,
                     )
-                    .map_err(|err| err.to_string())?;
+                    .map_err(CliError::from)?;
                 warn_anchor_fallbacks(fallback.iter());
                 print_patch_plan_content_json(&report);
             } else {
@@ -137,7 +137,7 @@ pub(crate) fn run_checkout(args: Vec<String>) -> std::result::Result<(), CliErro
                     prikk_store::prepare_patch_replay_plan_at_point_reporting_anchor(
                         &layout, &point,
                     )
-                    .map_err(|err| err.to_string())?;
+                    .map_err(CliError::from)?;
                 warn_anchor_fallbacks(fallback.iter());
                 print_patch_replay_plan(&layout, &plan, label);
             }
@@ -147,7 +147,7 @@ pub(crate) fn run_checkout(args: Vec<String>) -> std::result::Result<(), CliErro
                 prikk_store::plan_patch_checkout_deletions_at_point_reporting_anchor(
                     &layout, &point,
                 )
-                .map_err(|err| err.to_string())?;
+                .map_err(CliError::from)?;
             warn_anchor_fallbacks(fallback.iter());
             print_patch_deletion_plan(&layout, &plan, label);
             if !plan.is_safe_to_apply() {
@@ -173,14 +173,13 @@ fn run_checkout_write(
 ) -> std::result::Result<(), CliError> {
     match mode {
         CheckoutMode::SnapshotMaterialize => {
-            let report =
-                materialize_snapshot_checkout(layout, ref_name).map_err(|err| err.to_string())?;
+            let report = materialize_snapshot_checkout(layout, ref_name).map_err(CliError::from)?;
             print_snapshot_materialization_report(layout, &report);
         }
         CheckoutMode::PatchMaterialize => {
             let (report, fallback) =
                 prikk_store::materialize_patch_checkout_reporting_anchor(layout, ref_name)
-                    .map_err(|err| err.to_string())?;
+                    .map_err(CliError::from)?;
             warn_anchor_fallbacks(fallback.iter());
             print_patch_materialization_report(layout, &report);
         }
@@ -189,7 +188,7 @@ fn run_checkout_write(
                 prikk_store::materialize_patch_checkout_with_deletions_reporting_anchor(
                     layout, ref_name,
                 )
-                .map_err(|err| err.to_string())?;
+                .map_err(CliError::from)?;
             warn_anchor_fallbacks(fallback.iter());
             print_patch_materialization_report(layout, &report);
         }
@@ -208,10 +207,10 @@ fn queued_commit_count(
     layout: &RepositoryLayout,
     ref_name: &str,
 ) -> std::result::Result<usize, CliError> {
-    match prikk_store::read_active_ref_metadata(layout).map_err(|err| err.to_string())? {
+    match prikk_store::read_active_ref_metadata(layout).map_err(CliError::from)? {
         prikk_store::ActiveRefMetadata::Valid(active) if active == ref_name => {
             Ok(prikk_store::enumerate_queued_patches(layout)
-                .map_err(|err| err.to_string())?
+                .map_err(CliError::from)?
                 .len())
         }
         _ => Ok(0),

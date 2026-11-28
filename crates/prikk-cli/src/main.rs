@@ -43,6 +43,7 @@ mod mv;
 mod output;
 mod received;
 mod ref_complete;
+mod refusal;
 mod seal;
 mod setup;
 mod stdout;
@@ -67,9 +68,9 @@ use output::{
     print_merge_plan, print_patch_inverse_plan, print_remove_ref_candidates_report,
     print_repair_tails_report, print_rollback_draft_report, print_rollback_draft_verification,
     print_rollback_preview_plan, print_show, print_show_json, print_status_json,
-    print_trust_add_json, print_trust_add_refusal_json, print_trust_check, print_trust_check_json,
-    print_trust_list, print_trust_list_json, print_verify_report, print_verify_report_json,
-    print_worktree_status, print_worktree_status_json,
+    print_trust_add_json, print_trust_check, print_trust_check_json, print_trust_list,
+    print_trust_list_json, print_verify_report, print_verify_report_json, print_worktree_status,
+    print_worktree_status_json,
 };
 use prikk_object::Signature;
 use prikk_store::{
@@ -117,8 +118,8 @@ fn take_silent_exit() -> Option<u8> {
 
 pub(crate) fn open_repository(
     root: impl Into<PathBuf>,
-) -> std::result::Result<RepositoryLayout, String> {
-    RepositoryLayout::open(root).map_err(|err| err.to_string())
+) -> std::result::Result<RepositoryLayout, CliError> {
+    RepositoryLayout::open(root).map_err(CliError::from)
 }
 
 /// What `main` should actually do, given `run()`'s own outcome and whatever [`arm_silent_exit`]
@@ -155,6 +156,7 @@ fn decide_main_outcome(
 }
 
 fn main() -> ExitCode {
+    let command_line: Vec<String> = std::env::args().skip(1).collect();
     let outcome = run();
     // 0.58.0 P1: an empty function in a shipped build; with `prikk-store`'s `test-support` feature and `PRIKK_TEST_REPORT_SYNC_CALLS` set
     // it prints how many times this process reached the platform's sync, for a test to set beside `strace`.
@@ -173,6 +175,12 @@ fn main() -> ExitCode {
         MainDecision::SilentExit(code) => ExitCode::from(code),
         MainDecision::Error(err) => {
             eprintln!("error: {}", err.message());
+            // 0.60.0 J-1a: the one place `refusal-v1` is printed.
+            if let Some(document) =
+                refusal::due_document(&err, &command_line, !stdout::anything_written())
+            {
+                println!("{document}");
+            }
             ExitCode::from(err.exit_code())
         }
     }
@@ -249,13 +257,13 @@ fn run_init(path: Option<String>) -> std::result::Result<(), CliError> {
         Some(path) => PathBuf::from(path),
         None => current_dir()?,
     };
-    let layout = RepositoryLayout::init(root.clone()).map_err(|err| err.to_string())?;
+    let layout = RepositoryLayout::init(root.clone()).map_err(CliError::from)?;
     // 0.56.0 step W2 (R1): a fresh repository's worktree starts empty, matching the unborn
     // `heads/main` branch `init` itself just established -- recorded explicitly rather than left to
     // the "no record reads as matching" migration fallback, so the record exists uniformly from the
     // start. A no-op on an already-initialized repository (`record_initial_worktree_baseline`'s own
     // doc).
-    prikk_store::record_initial_worktree_baseline(&layout).map_err(|err| err.to_string())?;
+    prikk_store::record_initial_worktree_baseline(&layout).map_err(CliError::from)?;
     println!(
         "initialized Prikk repository at {}",
         root.join(".prikk").display()
@@ -267,9 +275,7 @@ fn run_commit(args: Vec<String>) -> std::result::Result<(), CliError> {
     let args = parse_commit_args(args)?;
     let root = current_dir()?;
     let layout = open_repository(root)?;
-    layout
-        .require_current_format()
-        .map_err(|err| err.to_string())?;
+    layout.require_current_format().map_err(CliError::from)?;
     let thresholds = ActivePatchThresholds::from_env()?;
     let options = if args.text_edits {
         WorktreePatchCommitOptions::prefer_text_edits()
@@ -491,7 +497,7 @@ fn run_format(args: Vec<String>) -> std::result::Result<(), CliError> {
             None => Ok(()),
         }
     })
-    .map_err(|err| err.to_string())?;
+    .map_err(CliError::from)?;
     match outcome {
         prikk_store::FormatUpgradeOutcome::Upgraded { from, to } => {
             println!("repository format: upgraded from {from} to {to}");
@@ -568,29 +574,17 @@ fn run_trust(args: Vec<String>) -> std::result::Result<(), CliError> {
             let layout = open_repository(root)?;
             let (adopted, newly_added) = add_trusted_maintainer(&layout, &key_id, &public_key)
                 .map_err(|err| {
-                    // 0.56.0 step T: a `refusal-v1` document on exactly the one condition this
-                    // command classifies structurally -- a key id already bound to a different
-                    // public key, via `PrikkError::MaintainerKeyIdBound`, never by matching `err`'s
-                    // own message text. Every other failure (a malformed id or key, a case
-                    // collision, a lock, a torn tail) prints no document: stderr and exit code only.
-                    if let (
-                        true,
-                        prikk_error::PrikkError::MaintainerKeyIdBound {
-                            currently_adopted, ..
-                        },
-                    ) = (format_json, &err)
-                    {
-                        print_trust_add_refusal_json(*currently_adopted, &err.to_string());
-                    }
-                    // 0.59.0 step G2a: an incomplete publication names its state's way out, as every other writer's refusal does.
-                    prikk_store::refine_incomplete_publication(&layout, err, None).to_string()
+                    // 0.59.0 step G2a: an incomplete publication names its state's way out, as every other writer's refusal does. 0.60.0 J-1a: the
+                    // refined error is classified by its variant (a key id bound to a different public key, a lock, an interrupted publication), and
+                    // `main`'s one seam prints the document.
+                    CliError::from(prikk_store::refine_incomplete_publication(&layout, err, None))
                 })?;
             // RFC 138 §4.2 carried-defects B: a derived count, not the `policy: required=1`
             // literal that used to print here -- `MaintainerTrustPolicy` holds a `Vec` and nothing
             // else, so this line's job is to say how many, not to restate trust semantics that
             // `prikk trust maintainer list` already states correctly.
             let policy =
-                load_maintainer_trust_policy_or_empty(&layout).map_err(|err| err.to_string())?;
+                load_maintainer_trust_policy_or_empty(&layout).map_err(CliError::from)?;
             if format_json {
                 print_trust_add_json(&adopted, newly_added, policy.keys.len());
             } else {
@@ -660,7 +654,7 @@ fn run_trust(args: Vec<String>) -> std::result::Result<(), CliError> {
             let root = current_dir()?;
             let layout = open_repository(root)?;
             let policy =
-                load_maintainer_trust_policy_or_empty(&layout).map_err(|err| err.to_string())?;
+                load_maintainer_trust_policy_or_empty(&layout).map_err(CliError::from)?;
             if format_json {
                 print_trust_list_json(&policy);
             } else {
@@ -705,7 +699,7 @@ fn run_trust(args: Vec<String>) -> std::result::Result<(), CliError> {
             let root = current_dir()?;
             let layout = open_repository(root)?;
             let policy =
-                load_maintainer_trust_policy_or_empty(&layout).map_err(|err| err.to_string())?;
+                load_maintainer_trust_policy_or_empty(&layout).map_err(CliError::from)?;
             let found = policy.keys.iter().find(|key| key.key_id == key_id);
             if format_json {
                 print_trust_check_json(&key_id, found);
@@ -745,12 +739,12 @@ fn run_status(format_json: bool) -> std::result::Result<(), CliError> {
     let root = current_dir()?;
     let layout = open_repository(root)?;
     let wal = Wal::for_layout(&layout, DEFAULT_ACTIVE_NAME);
-    let replay = wal.replay().map_err(|err| err.to_string())?;
+    let replay = wal.replay().map_err(CliError::from)?;
     println!("prikk repository: {}", layout.prikk_dir().display());
     let ref_store = RefStore::new(layout.clone());
     let main_ref = ref_store
         .read_current_ref_state_id("heads/main")
-        .map_err(|err| err.to_string())?;
+        .map_err(CliError::from)?;
     println!("active WAL records: {}", replay.records.len());
     println!(
         "trailing partial WAL bytes: {}",
@@ -767,9 +761,7 @@ fn run_status(format_json: bool) -> std::result::Result<(), CliError> {
         None => println!("current branch: <unresolved; run `prikk doctor`>"),
     }
     // RFC 136 §10.3b.2: `status` reports the provisional-worktree marker.
-    if let Some(provisional) =
-        prikk_store::provisional_worktree(&layout).map_err(|err| err.to_string())?
-    {
+    if let Some(provisional) = prikk_store::provisional_worktree(&layout).map_err(CliError::from)? {
         println!(
             "provisional worktree: materialized from the snapshot of {} on {}; not replay-verified \
              — run prikk verify",
@@ -777,7 +769,7 @@ fn run_status(format_json: bool) -> std::result::Result<(), CliError> {
         );
     }
     // Checkout-refusal round §2.4: `status` reports a checkout or switch that stopped part-way.
-    if prikk_store::worktree_materialization_interrupted(&layout).map_err(|err| err.to_string())? {
+    if prikk_store::worktree_materialization_interrupted(&layout).map_err(CliError::from)? {
         let branch = current_branch::displayed_current_branch(&layout)
             .unwrap_or_else(|| "<the current branch>".to_string());
         println!(
@@ -792,7 +784,7 @@ fn run_status(format_json: bool) -> std::result::Result<(), CliError> {
     if replay.records.is_empty() {
         println!("queued patches: 0");
     } else {
-        let target = match read_active_ref_metadata(&layout).map_err(|err| err.to_string())? {
+        let target = match read_active_ref_metadata(&layout).map_err(CliError::from)? {
             ActiveRefMetadata::Valid(ref_name) => ref_name,
             ActiveRefMetadata::Missing => "<missing metadata>".to_string(),
             ActiveRefMetadata::Invalid(_) => "<malformed metadata>".to_string(),
@@ -826,11 +818,11 @@ fn run_status(format_json: bool) -> std::result::Result<(), CliError> {
     // 1's own "exactly as 0.48.0" case) and stays silent -- RFC 166 §13 item 16: that note is
     // `doctor`'s alone.
     {
-        let owning_ref = read_active_ref_metadata(&layout).map_err(|err| err.to_string())?;
-        let witness = prikk_store::read_witness(&layout, DEFAULT_ACTIVE_NAME)
-            .map_err(|err| err.to_string())?;
+        let owning_ref = read_active_ref_metadata(&layout).map_err(CliError::from)?;
+        let witness =
+            prikk_store::read_witness(&layout, DEFAULT_ACTIVE_NAME).map_err(CliError::from)?;
         let verdict = prikk_store::classify(&layout, &replay, &owning_ref, &witness)
-            .map_err(|err| err.to_string())?;
+            .map_err(CliError::from)?;
         if let Some(reason) = prikk_store::write_refusal_reason(
             &verdict,
             Some(prikk_store::RestoreRefusalContext {
@@ -865,14 +857,14 @@ fn run_status_json() -> std::result::Result<(), CliError> {
     let root = current_dir()?;
     let layout = open_repository(root)?;
     let wal = Wal::for_layout(&layout, DEFAULT_ACTIVE_NAME);
-    let replay = wal.replay().map_err(|err| err.to_string())?;
+    let replay = wal.replay().map_err(CliError::from)?;
     let ref_store = RefStore::new(layout.clone());
     let main_ref = ref_store
         .read_current_ref_state_id("heads/main")
-        .map_err(|err| err.to_string())?;
-    let provisional = prikk_store::provisional_worktree(&layout).map_err(|err| err.to_string())?;
-    let interrupted = prikk_store::worktree_materialization_interrupted(&layout)
-        .map_err(|err| err.to_string())?;
+        .map_err(CliError::from)?;
+    let provisional = prikk_store::provisional_worktree(&layout).map_err(CliError::from)?;
+    let interrupted =
+        prikk_store::worktree_materialization_interrupted(&layout).map_err(CliError::from)?;
 
     if replay.records.is_empty() {
         print_status_json(
@@ -891,7 +883,7 @@ fn run_status_json() -> std::result::Result<(), CliError> {
         return Ok(());
     }
 
-    let target = match read_active_ref_metadata(&layout).map_err(|err| err.to_string())? {
+    let target = match read_active_ref_metadata(&layout).map_err(CliError::from)? {
         ActiveRefMetadata::Valid(ref_name) => QueueTarget::Ref(ref_name),
         ActiveRefMetadata::Missing => QueueTarget::MissingMetadata,
         ActiveRefMetadata::Invalid(_) => QueueTarget::MalformedMetadata,
@@ -909,7 +901,7 @@ fn run_status_json() -> std::result::Result<(), CliError> {
 
     // RFC 140 §5: this is the derivation the prose path above never performs. Reached only because
     // `--format json` was requested and the queue is non-empty.
-    let queue = enumerate_queue(&layout).map_err(|err| err.to_string())?;
+    let queue = enumerate_queue(&layout).map_err(CliError::from)?;
 
     print_status_json(
         &layout,
@@ -999,7 +991,7 @@ fn run_log(args: Vec<String>) -> std::result::Result<(), CliError> {
         if !current_branch::is_unpublished_current_branch(&layout, explicit)? {
             let point =
                 prikk_store::resolve_point(&layout, explicit, prikk_store::ReceivedRefs::Read)
-                    .map_err(|err| err.to_string())?;
+                    .map_err(CliError::from)?;
             if point.kind == prikk_store::PointKind::Block {
                 return Err(format!(
                     "{explicit} is a block id; `log` does not show history ending at a block -- a \
@@ -1020,7 +1012,7 @@ fn run_log(args: Vec<String>) -> std::result::Result<(), CliError> {
     } else {
         load_ref_history(&layout, &ref_name, args.limit)
     }
-    .map_err(|err| err.to_string())?;
+    .map_err(CliError::from)?;
     let current = current_branch::displayed_current_branch(&layout);
     if args.format_json {
         print_history_json(&layout, &history, current.as_deref());
@@ -1039,7 +1031,7 @@ fn run_merge_evidence(args: Vec<String>) -> std::result::Result<(), CliError> {
         merge_target_from_arg(args.left_target),
         merge_target_from_arg(args.right_target),
     )
-    .map_err(|err| err.to_string())?;
+    .map_err(CliError::from)?;
     print_merge_evidence(&report);
     Ok(())
 }
@@ -1049,7 +1041,7 @@ fn run_merge_evidence(args: Vec<String>) -> std::result::Result<(), CliError> {
 fn run_show(args: Vec<String>) -> std::result::Result<(), CliError> {
     let show_args = parse_show_args(args)?;
     let layout = open_repository(current_dir()?)?;
-    let patches = show(&layout, show_args.id).map_err(|err| err.to_string())?;
+    let patches = show(&layout, show_args.id).map_err(CliError::from)?;
     if show_args.format_json {
         print_show_json(&patches);
     } else {
@@ -1067,7 +1059,7 @@ fn run_merge_plan(args: Vec<String>) -> std::result::Result<(), CliError> {
         merge_target_from_arg(args.left_target),
         merge_target_from_arg(args.right_target),
     )
-    .map_err(|err| err.to_string())?;
+    .map_err(CliError::from)?;
     print_merge_plan(&plan);
     Ok(())
 }
@@ -1090,7 +1082,7 @@ fn run_inverse_plan(args: Vec<String>) -> std::result::Result<(), CliError> {
     let args = parse_inverse_plan_args(args)?;
     let layout = open_repository(args.root)?;
     let ref_name = current_branch::resolve_ref(&layout, args.ref_name)?;
-    let plan = prepare_patch_inverse_plan(&layout, &ref_name).map_err(|err| err.to_string())?;
+    let plan = prepare_patch_inverse_plan(&layout, &ref_name).map_err(CliError::from)?;
     print_patch_inverse_plan(&layout, &plan);
     Ok(())
 }
@@ -1099,7 +1091,7 @@ fn run_rollback_preview(args: Vec<String>) -> std::result::Result<(), CliError> 
     let args = parse_rollback_preview_args(args)?;
     let layout = open_repository(args.root)?;
     let ref_name = current_branch::resolve_ref(&layout, args.ref_name)?;
-    let plan = prepare_rollback_preview(&layout, &ref_name).map_err(|err| err.to_string())?;
+    let plan = prepare_rollback_preview(&layout, &ref_name).map_err(CliError::from)?;
     print_rollback_preview_plan(&layout, &plan);
     Ok(())
 }
@@ -1107,13 +1099,11 @@ fn run_rollback_preview(args: Vec<String>) -> std::result::Result<(), CliError> 
 fn run_rollback_draft(args: Vec<String>) -> std::result::Result<(), CliError> {
     let args = parse_rollback_draft_args(args)?;
     let layout = open_repository(args.root)?;
-    layout
-        .require_current_format()
-        .map_err(|err| err.to_string())?;
+    layout.require_current_format().map_err(CliError::from)?;
     let ref_name = current_branch::resolve_ref(&layout, args.ref_name)?;
     let signer = author_signer_from_env()?;
     let report = append_rollback_draft(&layout, &ref_name, &args.message, &signer)
-        .map_err(|err| err.to_string())?;
+        .map_err(CliError::from)?;
     print_rollback_draft_report(&layout, &report);
     Ok(())
 }
@@ -1122,7 +1112,7 @@ fn run_rollback_draft_verify(args: Vec<String>) -> std::result::Result<(), CliEr
     let args = parse_rollback_draft_verify_args(args)?;
     let layout = open_repository(args.root)?;
     let ref_name = current_branch::resolve_ref(&layout, args.ref_name)?;
-    let report = verify_active_rollback_draft(&layout, &ref_name).map_err(|err| err.to_string())?;
+    let report = verify_active_rollback_draft(&layout, &ref_name).map_err(CliError::from)?;
     print_rollback_draft_verification(&layout, &report);
     Ok(())
 }
@@ -1139,11 +1129,11 @@ fn run_worktree_status(args: Vec<String>) -> std::result::Result<(), CliError> {
                 explicit,
                 prikk_store::ReceivedRefs::LeftToNameValidation,
             )
-            .map_err(|err| err.to_string())?;
+            .map_err(CliError::from)?;
         }
     }
     let ref_name = current_branch::resolve_ref(&layout, args.ref_name)?;
-    let report = worktree_status(&layout, &ref_name).map_err(|err| err.to_string())?;
+    let report = worktree_status(&layout, &ref_name).map_err(CliError::from)?;
     // RFC 144 §4o.3: `--format json` is an alternate rendering of the same report, not a different
     // command -- the exit-code contract below (refuse when the worktree has changes) is unchanged
     // by format, matching `verify --format json`'s own precedent of leaving exit-code semantics
@@ -1190,8 +1180,8 @@ fn run_verify(args: Vec<String>) -> std::result::Result<(), CliError> {
     // RFC 136 §10.3b.1: read the provisional marker before verifying, so the clear below removes only
     // the marker this run verified -- not one a `--snapshot-materialize` appended while it ran.
     let provisional_before =
-        prikk_store::provisional_marker_bytes(&layout).map_err(|err| err.to_string())?;
-    let report = verify_repository_with_options(&layout, options).map_err(|err| err.to_string())?;
+        prikk_store::provisional_marker_bytes(&layout).map_err(CliError::from)?;
+    let report = verify_repository_with_options(&layout, options).map_err(CliError::from)?;
     // RFC 118 stage 5: `--format json` emits exactly one JSON document and nothing else -- the
     // default prose path's received-refs lines below are additive presentation, not part of the
     // schema, and would corrupt a JSON stream if interleaved with it, so this branch replaces the
@@ -1211,7 +1201,7 @@ fn run_verify(args: Vec<String>) -> std::result::Result<(), CliError> {
         // pointers by name and current target; it is not itself a check, and the comment that used
         // to say received refs were never read by `verify_repository` at all was stale since that
         // stage was added.
-        let received = list_received_pointers(&layout).map_err(|err| err.to_string())?;
+        let received = list_received_pointers(&layout).map_err(CliError::from)?;
         let failed_received_refs: Vec<_> = report
             .received_ref_item_outcomes
             .iter()
@@ -1291,7 +1281,7 @@ fn run_recovery_command(
                  again, and commands that refused before the repair will refuse again.";
     match command {
         args::RecoveryCommand::List => {
-            let listing = prikk_store::recovery_list(layout).map_err(|err| err.to_string())?;
+            let listing = prikk_store::recovery_list(layout).map_err(CliError::from)?;
             let count = listing.entries.len();
             let mut runs: Vec<(String, Vec<&prikk_store::RecoveryEntryView>)> = Vec::new();
             for entry in &listing.entries {
@@ -1374,8 +1364,8 @@ fn run_recovery_command(
             Ok(())
         }
         args::RecoveryCommand::Restore(id) => {
-            let plan = prikk_store::recovery_restore(layout, id, plan_only)
-                .map_err(|err| err.to_string())?;
+            let plan =
+                prikk_store::recovery_restore(layout, id, plan_only).map_err(CliError::from)?;
             if let Some(refusal) = &plan.refusal {
                 return Err(if plan_only {
                     format!("plan only -- this restore would be refused: {refusal}").into()
@@ -1456,8 +1446,7 @@ fn run_recovery_command(
             Ok(())
         }
         args::RecoveryCommand::Clear => {
-            let cleared =
-                prikk_store::recovery_clear(layout, plan_only).map_err(|err| err.to_string())?;
+            let cleared = prikk_store::recovery_clear(layout, plan_only).map_err(CliError::from)?;
             for entry in &cleared.entries {
                 println!("  {}  {}  {} bytes", entry.id, entry.source, entry.len);
             }
@@ -1496,7 +1485,7 @@ fn run_doctor(args: Vec<String>) -> std::result::Result<(), CliError> {
         } else {
             prikk_store::rebuild_caches(&layout, &branch)
         }
-        .map_err(|err| err.to_string())?;
+        .map_err(CliError::from)?;
         println!("doctor repository: {}", layout.prikk_dir().display());
         let plural = |count: usize, one: &'static str, many: &'static str| {
             if count == 1 { one } else { many }
@@ -1560,7 +1549,7 @@ fn run_doctor(args: Vec<String>) -> std::result::Result<(), CliError> {
         } else {
             prikk_store::rebuild_pointer_index(&layout)
         };
-        let plan = result.map_err(|err| err.to_string())?;
+        let plan = result.map_err(CliError::from)?;
         println!("doctor repository: {}", layout.prikk_dir().display());
         for entry in &plan.per_ref {
             match (entry.before, entry.after) {
@@ -1616,7 +1605,7 @@ fn run_doctor(args: Vec<String>) -> std::result::Result<(), CliError> {
         } else {
             prikk_store::discard_damaged_commits(&layout)
         };
-        let plan = result.map_err(|err| err.to_string())?;
+        let plan = result.map_err(CliError::from)?;
         println!("doctor repository: {}", layout.prikk_dir().display());
         match (plan.witnessed_seq, plan.patch_id) {
             (Some(seq), Some(patch_id)) => {
@@ -1659,7 +1648,7 @@ fn run_doctor(args: Vec<String>) -> std::result::Result<(), CliError> {
         } else {
             prikk_store::restore_queue_target(&layout, ref_name, doctor_args.not_current_branch)
         };
-        let plan = result.map_err(|err| err.to_string())?;
+        let plan = result.map_err(CliError::from)?;
         println!("doctor repository: {}", layout.prikk_dir().display());
         let count = plan.patch_ids.len();
         let (plural, this_these, belong, its_their, it_them) = if count == 1 {
@@ -1709,7 +1698,7 @@ fn run_doctor(args: Vec<String>) -> std::result::Result<(), CliError> {
     // printed here is always the plan a real run would also act on.
     if let Some(id) = &doctor_args.cancel_import {
         let report = prikk_store::cancel_import(&layout, id, doctor_args.plan_only)
-            .map_err(|err| err.to_string())?;
+            .map_err(CliError::from)?;
         println!("doctor repository: {}", layout.prikk_dir().display());
         println!("import {}", report.id);
         for step in &report.steps {
@@ -1742,7 +1731,7 @@ fn run_doctor(args: Vec<String>) -> std::result::Result<(), CliError> {
         } else {
             prikk_store::remove_ref_candidates(&layout)
         }
-        .map_err(|err| err.to_string())?;
+        .map_err(CliError::from)?;
         println!("doctor repository: {}", layout.prikk_dir().display());
         print_remove_ref_candidates_report(&report);
         if doctor_args.plan_only {
@@ -1757,13 +1746,13 @@ fn run_doctor(args: Vec<String>) -> std::result::Result<(), CliError> {
         // (`plan_repair_tails`/`repair_tails` both call the same private `run_repair_tails` under one
         // lock), so the plan printed here is always the plan a real run would also act on.
         if doctor_args.plan_only {
-            let report = prikk_store::plan_repair_tails(&layout).map_err(|err| err.to_string())?;
+            let report = prikk_store::plan_repair_tails(&layout).map_err(CliError::from)?;
             println!("doctor repository: {}", layout.prikk_dir().display());
             print_repair_tails_report(&report, true);
             println!("plan only -- nothing written");
             return Ok(());
         }
-        let report = prikk_store::repair_tails(&layout).map_err(|err| err.to_string())?;
+        let report = prikk_store::repair_tails(&layout).map_err(CliError::from)?;
         println!("doctor repository: {}", layout.prikk_dir().display());
         print_repair_tails_report(&report, false);
         let after = doctor_repository(&layout);
@@ -1783,7 +1772,7 @@ fn run_doctor(args: Vec<String>) -> std::result::Result<(), CliError> {
     let mut index_lost_ids = false;
     if doctor_args.repair_index {
         let (report, index_recovery) =
-            prikk_store::repair_object_index(&layout).map_err(|err| err.to_string())?;
+            prikk_store::repair_object_index(&layout).map_err(CliError::from)?;
         println!("doctor repository: {}", layout.prikk_dir().display());
         if report.already_correct {
             println!(
@@ -1849,8 +1838,7 @@ fn run_doctor(args: Vec<String>) -> std::result::Result<(), CliError> {
     // before the WAL/active-session repairs, independently of them (it shares no state: it touches no
     // active session, no WAL, and no object container, only the ref-pointer-index container).
     if doctor_args.repair_pointer_index_tail {
-        let report =
-            prikk_store::repair_pointer_index_tail(&layout).map_err(|err| err.to_string())?;
+        let report = prikk_store::repair_pointer_index_tail(&layout).map_err(CliError::from)?;
         println!("doctor repository: {}", layout.prikk_dir().display());
         if report.truncated_bytes == 0 {
             println!(
@@ -1883,7 +1871,7 @@ fn run_doctor(args: Vec<String>) -> std::result::Result<(), CliError> {
             truncate_wal_tail: doctor_args.repair_wal_tail,
             reconstruct_main_ref: doctor_args.repair_main_ref,
         };
-        let repair = repair_repository(&layout, options).map_err(|err| err.to_string())?;
+        let repair = repair_repository(&layout, options).map_err(CliError::from)?;
         println!("doctor repository: {}", layout.prikk_dir().display());
         // RFC 108 increment 3d review v1 §1's condition: `repair.wal_repair`'s own two lines
         // (still present in the struct, unchanged, for `default`-only callers) used to be the only

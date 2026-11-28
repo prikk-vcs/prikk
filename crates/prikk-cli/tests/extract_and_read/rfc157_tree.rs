@@ -116,6 +116,15 @@ fn has_key(value: &Value, key: &str) -> bool {
 /// Control 1: every file once, in canonical order, with exact sizes equal to the materialized files, the
 /// full mode, checkout's classification, and `content_id` on the binary only -- the blob `checkout`
 /// names for it.
+// 0.60.0 J-1a: an error under `--format json` prints no partial answer: nothing, or the one `refusal-v1` document and nothing else.
+fn lone_refusal_or_nothing(stdout: &[u8]) -> bool {
+    let text = String::from_utf8_lossy(stdout);
+    text.is_empty()
+        || (text.starts_with("{\"schema_version\": \"refusal-v1\"")
+            && text.matches("schema_version").count() == 1
+            && text.trim_end().lines().count() == 1)
+}
+
 #[test]
 fn control1_every_file_once_in_canonical_order_with_exact_sizes() {
     let repo = fixture("rfc157-tree-control1");
@@ -399,7 +408,7 @@ fn control6_an_unsupported_operation_fails_the_call() {
             "the refusal names the operation: {stderr}"
         );
         assert!(
-            output.stdout.is_empty(),
+            lone_refusal_or_nothing(&output.stdout),
             "no partial listing: {}",
             String::from_utf8_lossy(&output.stdout)
         );

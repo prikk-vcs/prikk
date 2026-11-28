@@ -98,13 +98,13 @@ pub fn run_sync(root: PathBuf, args: Vec<String>) -> std::result::Result<(), Cli
 fn run_summary(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliError> {
     let parsed = parse_output_args(args, "sync summary")?;
     let layout = crate::open_repository(root)?;
-    let bytes = build_sync_summary(&layout).map_err(|err| err.to_string())?;
+    let bytes = build_sync_summary(&layout).map_err(CliError::from)?;
     let entries = decode_sync_summary(
         &bytes,
         DEFAULT_SYNC_SUMMARY_MAX_TOTAL_BYTES,
         DEFAULT_SYNC_SUMMARY_MAX_REF_COUNT,
     )
-    .map_err(|err| err.to_string())?;
+    .map_err(CliError::from)?;
     crate::durable_output::write_new_file_durably(&parsed.output, &bytes)?;
     println!("refs: {}", entries.len());
     println!("wrote {}", parsed.output.display());
@@ -129,8 +129,8 @@ fn run_compare(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliE
         usize::try_from(total_bound.bytes).unwrap_or(usize::MAX),
         max_ref_count,
     )
-    .map_err(|err| err.to_string())?;
-    let comparisons = compare_sync_summary(&layout, &remote).map_err(|err| err.to_string())?;
+    .map_err(CliError::from)?;
+    let comparisons = compare_sync_summary(&layout, &remote).map_err(CliError::from)?;
     for comparison in &comparisons {
         println!("{} {}", comparison.ref_name, comparison.state.as_str());
     }
@@ -141,7 +141,7 @@ fn run_compare(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliE
 fn run_have(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliError> {
     let parsed = parse_ref_and_output_args(args, "sync have")?;
     let layout = crate::open_repository(root)?;
-    let bytes = build_have_list(&layout, &parsed.ref_name).map_err(|err| err.to_string())?;
+    let bytes = build_have_list(&layout, &parsed.ref_name).map_err(CliError::from)?;
     crate::durable_output::write_new_file_durably(&parsed.output, &bytes)?;
     println!("have-list for {}", parsed.ref_name);
     println!("wrote {}", parsed.output.display());
@@ -164,7 +164,7 @@ fn run_build(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliErr
     )?;
     let signer = maintainer_signer_from_env()?;
     let outcome = build_sync_artifact(&layout, &parsed.ref_name, &have_list_bytes, &signer)
-        .map_err(|err| err.to_string())?;
+        .map_err(CliError::from)?;
     match outcome {
         SyncArtifactOutcome::AlreadyInSync { ref_name } => {
             println!("{ref_name} is already in sync -- no artifact written");
@@ -321,11 +321,11 @@ fn run_pending(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliE
     let format_json = parse_pending_args(args)?;
     let layout = crate::open_repository(root)?;
     if format_json {
-        let entries = pending_patches_with_claims(&layout).map_err(|err| err.to_string())?;
+        let entries = pending_patches_with_claims(&layout).map_err(CliError::from)?;
         crate::output::print_sync_pending_json(&entries);
         return Ok(());
     }
-    let mut patch_ids = patch_ids_pending(&layout).map_err(|err| err.to_string())?;
+    let mut patch_ids = patch_ids_pending(&layout).map_err(CliError::from)?;
     patch_ids.sort_unstable();
     println!("pending (accepted, unsealed) patches: {}", patch_ids.len());
     for patch_id in &patch_ids {
@@ -359,7 +359,7 @@ fn parse_pending_args(args: Vec<String>) -> std::result::Result<bool, CliError> 
 fn run_tags(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliError> {
     require_no_args(args, "sync tags")?;
     let layout = crate::open_repository(root)?;
-    let summaries = list_received_tags(&layout).map_err(|err| err.to_string())?;
+    let summaries = list_received_tags(&layout).map_err(CliError::from)?;
     if summaries.is_empty() {
         println!("no received tags");
         return Ok(());
@@ -413,7 +413,7 @@ fn run_adopt_tag(root: PathBuf, args: Vec<String>) -> std::result::Result<(), Cl
 
     let layout = crate::open_repository(root)?;
     let signer = maintainer_signer_from_env()?;
-    let created = adopt_tag(&layout, &name, &signer).map_err(|err| err.to_string())?;
+    let created = adopt_tag(&layout, &name, &signer).map_err(CliError::from)?;
     println!("adopted tag {name}");
     println!("tag object: {}", created.tag_object_id);
     println!("RefState: {}", created.ref_state_id);
@@ -428,8 +428,7 @@ fn run_seal(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliErro
     let parsed = parse_seal_args(args)?;
     let layout = crate::open_repository(root)?;
     let signer = maintainer_signer_from_env()?;
-    let canonical_ref =
-        validate_local_branch_ref(&parsed.ref_name).map_err(|err| err.to_string())?;
+    let canonical_ref = validate_local_branch_ref(&parsed.ref_name).map_err(CliError::from)?;
 
     let ordered: Vec<ObjectId> = match parsed.claims {
         SealClaims::Single(claim_id) => vec![claim_id],
@@ -455,8 +454,8 @@ fn run_seal(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliErro
                 .collect::<std::result::Result<_, _>>()?;
             // §1: order by parent_block_ids, derived from signed data -- never by the file's own
             // input order or by id.
-            let object_store = ObjectReadSnapshot::open(&layout).map_err(|err| err.to_string())?;
-            order_claims_for_sealing(&object_store, &claim_ids).map_err(|err| err.to_string())?
+            let object_store = ObjectReadSnapshot::open(&layout).map_err(CliError::from)?;
+            order_claims_for_sealing(&object_store, &claim_ids).map_err(CliError::from)?
         }
     };
 
@@ -464,8 +463,8 @@ fn run_seal(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliErro
     // way the pre-round `seal_from_accepted_claim` call did it, since the clean check (below) must
     // run under this same lock before any claim's first write, and nothing else may write the
     // active WAL or worktree until this whole batch (including its materialize step) is done.
-    let _active_lock = ActiveLock::acquire_for_write(&layout, DEFAULT_ACTIVE_NAME)
-        .map_err(|err| err.to_string())?;
+    let _active_lock =
+        ActiveLock::acquire_for_write(&layout, DEFAULT_ACTIVE_NAME).map_err(CliError::from)?;
     // RFC 136 §10.3b.3: the derivation gate, before any write -- unconditionally, the same
     // placement `execute_merge`/`branch_switch.rs` already give it, and the same placement
     // `seal_from_accepted_claim` itself gave it before this round. This must run *before* the R3
@@ -474,7 +473,7 @@ fn run_seal(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliErro
     // replay-verified after an interrupted materialization," and this round's own batch
     // orchestration must not let the newer, narrower check mask the older, more fundamental one
     // (confirmed by `rfc136_derivation_gate.rs`'s own "every gated command" sweep).
-    ensure_worktree_replay_verified(&layout).map_err(|err| err.to_string())?;
+    ensure_worktree_replay_verified(&layout).map_err(CliError::from)?;
     // RFC 164 Rule D: `canonical_ref`'s own pointer-index tail check, unconditionally and before
     // the R3 clean check and marker below -- `seal_from_accepted_claim_impl`'s own per-claim call
     // re-checks this too (unchanged from before this round), but that call happens only *inside*
@@ -485,7 +484,7 @@ fn run_seal(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliErro
     // change between claims until the first publish, under this same held lock.
     RefStore::new(layout.clone())
         .ensure_pointer_index_has_no_tail(&canonical_ref)
-        .map_err(|err| err.to_string())?;
+        .map_err(CliError::from)?;
 
     // 0.57.0 step 0a: refuse the whole batch, before anything is marked or written, at the first
     // claim that builds on a block `canonical_ref`'s history does not reach (an unborn ref, another
@@ -495,9 +494,9 @@ fn run_seal(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliErro
     // 0.58.0 S3: the batch reads the stored claims and the ref's history once (`SealBatchPlan::open`), and this check, the fold below and
     // every per-claim check in the loop read those sets, not the containers again.
     let mut plan =
-        SealBatchPlan::open(&layout, &canonical_ref, &ordered).map_err(|err| err.to_string())?;
+        SealBatchPlan::open(&layout, &canonical_ref, &ordered).map_err(CliError::from)?;
     plan.require_parents_reached(&layout, &ordered)
-        .map_err(|err| err.to_string())?;
+        .map_err(CliError::from)?;
 
     // 0.58.0 S2b: the batch is folded once, here, before anything is written -- the pre-batch state derived once, each claim's patches
     // applied to it in order. The in-the-way check below judges the state it ends in, and the loop seals each claim with the root it
@@ -516,14 +515,14 @@ fn run_seal(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliErro
     let pending_materialization = if judges_the_state {
         let active_replay = Wal::for_layout(&layout, DEFAULT_ACTIVE_NAME)
             .replay()
-            .map_err(|err| err.to_string())?;
+            .map_err(CliError::from)?;
         let pending = require_worktree_clean_and_capture(
             &layout,
             &canonical_ref,
             &active_replay,
             &format!("sealing onto {canonical_ref}"),
         )
-        .map_err(|err| err.to_string())?;
+        .map_err(CliError::from)?;
         // The pre-write in-the-way check, against the batch's own simulated state as far as it
         // can be folded claim by claim -- see `require_nothing_in_the_way_for_seal_batch`'s own
         // doc (0.56.0 step W3c-4b) for why this replays by patch id, folded one claim at a
@@ -534,13 +533,13 @@ fn run_seal(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliErro
             &plan,
             &format!("sealing onto {canonical_ref}"),
         )
-        .map_err(|err| err.to_string())?;
+        .map_err(CliError::from)?;
         // Step 2b: the marker, before the batch's first claim is sealed -- the earliest point
         // that can be this batch's first write (an `AlreadySealed` claim writes nothing, but it
         // costs nothing for the marker to be cleared again below, whether by the materialize
         // call, once something really publishes, or directly by
         // `abandon_unpublished_materialization` (0.56.0 step W3c-4b) when nothing ever does).
-        mark_current_branch_switch_pending(&layout, &pending).map_err(|err| err.to_string())?;
+        mark_current_branch_switch_pending(&layout, &pending).map_err(CliError::from)?;
         Some(pending)
     } else {
         None

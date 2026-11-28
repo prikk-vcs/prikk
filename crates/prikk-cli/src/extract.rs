@@ -24,7 +24,6 @@
 //! (`prikk_store::rename_new_directory_no_replace`) -- an ordinary refusal or error cleans the
 //! sibling up; only a hard crash can leave it behind.
 
-use std::cell::Cell;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -39,6 +38,7 @@ use crate::commands::CliError;
 use crate::durable_output::destination_exists;
 use crate::output::point_label;
 use crate::output::verification::escape_json_string;
+use crate::refusal::Refusal;
 use crate::stdout::println;
 use crate::{current_branch, open_repository};
 
@@ -142,9 +142,12 @@ fn classify_prikk_error_fallback(error: &prikk_error::PrikkError) -> ExtractRefu
 /// object id can make it). Anything else falls back to the generic classification.
 fn classify_resolve_point_error(error: &prikk_error::PrikkError) -> ExtractRefusalId {
     match error {
-        prikk_error::PrikkError::Precondition(_) | prikk_error::PrikkError::InvalidName(_) => {
-            ExtractRefusalId::PointNotFound
-        }
+        prikk_error::PrikkError::Precondition(_)
+        | prikk_error::PrikkError::InvalidName(_)
+        | prikk_error::PrikkError::Refusal {
+            kind: prikk_error::RefusalKind::PointNotFound,
+            ..
+        } => ExtractRefusalId::PointNotFound,
         prikk_error::PrikkError::Io { .. } => ExtractRefusalId::IoFailure,
         _ => ExtractRefusalId::DamagedRepository,
     }
@@ -187,68 +190,16 @@ fn classify_extract_plan_error(
     }
 }
 
-/// Print `refusal-v1`'s own document to stdout, when `--format json` was requested (0.54.0 step 3
-/// Part 5d) -- stderr and the exit code are unchanged by this: this is the one new, additional
-/// thing a refusal does under `--format json`. `message` is the exact text stderr already prints
-/// (`CliError::message`'s own text), carried into the JSON verbatim, the same convention
-/// `VerdictCondition` already uses for its own message field (`verify_verdict.rs`).
-fn print_refusal_json(id: ExtractRefusalId, reason: Option<&'static str>, message: &str) {
-    print_refusal_document("extract", id.id(), reason, message);
-}
-
-/// The one `refusal-v1` emitter (0.57.0 step 3, S4: `cat` prints the same document, with `"command":
-/// "cat"`, from here rather than from a second copy of the shape). `refusal` is a stable kebab-case id.
-pub(crate) fn print_refusal_document(
-    command: &str,
-    refusal: &str,
-    reason: Option<&str>,
-    message: &str,
-) {
-    let mut json = String::new();
-    json.push_str("{\"schema_version\": \"refusal-v1\", \"command\": ");
-    json.push_str(&escape_json_string(command));
-    json.push_str(", \"refusal\": ");
-    json.push_str(&escape_json_string(refusal));
-    json.push_str(", \"reason\": ");
-    match reason {
-        Some(reason) => json.push_str(&escape_json_string(reason)),
-        None => json.push_str("null"),
-    }
-    json.push_str(", \"message\": ");
-    json.push_str(&escape_json_string(message));
-    json.push('}');
-    println!("{json}");
-}
-
-thread_local! {
-    /// Whether this run of `extract` has already printed a `refusal-v1` document for its own
-    /// current `Err` (0.54.0 step 3 Part 5e, review C1) -- set by [`refuse`] itself whenever it
-    /// actually prints one, read and cleared by [`run_extract`]'s own structural boundary catch.
-    /// The same seam `main.rs`'s own `SILENT_EXIT_CODE` thread-local already uses for an analogous
-    /// problem: `Command.run`'s fixed signature has nowhere else to carry this one bit out of
-    /// `run_extract_inner` without changing every one of its own call sites' signatures. Race-free
-    /// for the identical reason `SILENT_EXIT_CODE` is: a single-threaded CLI process, one run per
-    /// process, read immediately after `run_extract_inner` returns.
-    static REFUSAL_PRINTED: Cell<bool> = const { Cell::new(false) };
-}
-
-/// Print `refusal-v1`'s own document, when `format_json` is set, then return `cli_error` unchanged
-/// -- the one seam every already-classified refusal in this module passes through on its way out,
-/// so stderr and the exit code stay exactly what `cli_error` already carries (RFC: a usage error,
-/// exit 2, never reaches this function at all -- every call site below is on the exit-1 refusal
-/// path only). Marks [`REFUSAL_PRINTED`] so [`run_extract`]'s own boundary catch does not print a
-/// second, less-specific document over this one.
-fn refuse(
-    format_json: bool,
-    id: ExtractRefusalId,
-    reason: Option<&'static str>,
-    cli_error: CliError,
-) -> CliError {
-    if format_json {
-        print_refusal_json(id, reason, cli_error.message());
-        REFUSAL_PRINTED.with(|cell| cell.set(true));
-    }
-    cli_error
+/// A classified refusal: the id its raise site gave it, carried on the error (0.60.0 J-1a). **Nothing is printed here**: `main`'s one seam
+/// (`refusal.rs`) prints the `refusal-v1` document when `--format json` was asked for and nothing has been written to stdout; stderr and the exit
+/// code are exactly what `cli_error` already carries (a usage error, exit 2, never reaches this function: every call site is on the exit-1
+/// refusal path only).
+fn refuse(id: ExtractRefusalId, reason: Option<&'static str>, cli_error: CliError) -> CliError {
+    CliError::Refused(
+        Refusal::new(id.id(), cli_error.message())
+            .with_reason(reason)
+            .with_command("extract"),
+    )
 }
 
 struct ExtractArgs {
@@ -380,23 +331,17 @@ enum ExtractSource {
 /// before `--format json` itself is even known, exactly as before this round.
 pub fn run_extract(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliError> {
     let args = parse_extract_args(root, args)?;
-    let format_json = args.format_json;
-    REFUSAL_PRINTED.with(|cell| cell.set(false));
-    let result = run_extract_inner(args);
-    if let Err(err) = &result {
-        let already_printed = REFUSAL_PRINTED.with(Cell::get);
-        if format_json && !already_printed {
-            // Reached without ever calling `refuse()` -- a refusal not yet classified at its own
-            // raise site (today, only `current_branch::resolve_ref`'s own failure, already a
-            // `CliError` with no `PrikkError` left to inspect by the time it gets here; the review's
-            // own explicit ruling is that this one is `damaged-repository`). The fallback has no
-            // richer type to classify by at this boundary -- by construction, every call site that
-            // *can* distinguish `io-failure` from `damaged-repository` already does so itself, via
-            // `refuse()`, before this catch is ever reached.
-            print_refusal_json(ExtractRefusalId::DamagedRepository, None, err.message());
-        }
+    match run_extract_inner(args) {
+        // A failure not classified at its own raise site (today, only `current_branch::resolve_ref`'s own failure, already a `CliError` with no
+        // `PrikkError` left to inspect by the time it gets here; the 0.54.0 review's own explicit ruling is that this one is
+        // `damaged-repository`). Every call site that *can* tell `io-failure` from `damaged-repository` already does, through `refuse()`.
+        Err(CliError::Failure(message)) => Err(refuse(
+            ExtractRefusalId::DamagedRepository,
+            None,
+            CliError::Failure(message),
+        )),
+        other => other,
     }
-    result
 }
 
 /// `run_extract`'s own real logic, unchanged by the Part 5e boundary catch around it: every one of
@@ -406,12 +351,7 @@ fn run_extract_inner(args: ExtractArgs) -> std::result::Result<(), CliError> {
     let layout = match open_repository(args.root) {
         Ok(layout) => layout,
         Err(err) => {
-            return Err(refuse(
-                args.format_json,
-                ExtractRefusalId::NotARepository,
-                None,
-                CliError::Failure(err),
-            ));
+            return Err(refuse(ExtractRefusalId::NotARepository, None, err));
         }
     };
 
@@ -430,9 +370,14 @@ fn run_extract_inner(args: ExtractArgs) -> std::result::Result<(), CliError> {
             let point =
                 match prikk_store::resolve_point(&layout, &name, prikk_store::ReceivedRefs::Read) {
                     Ok(point) => point,
-                    Err(prikk_error::PrikkError::Precondition(_)) if unpublished_current_branch => {
+                    Err(
+                        prikk_error::PrikkError::Precondition(_)
+                        | prikk_error::PrikkError::Refusal {
+                            kind: prikk_error::RefusalKind::PointNotFound,
+                            ..
+                        },
+                    ) if unpublished_current_branch => {
                         return Err(refuse(
-                            args.format_json,
                             ExtractRefusalId::PointNotFound,
                             None,
                             CliError::Failure(format!(
@@ -443,12 +388,7 @@ fn run_extract_inner(args: ExtractArgs) -> std::result::Result<(), CliError> {
                     }
                     Err(err) => {
                         let id = classify_resolve_point_error(&err);
-                        return Err(refuse(
-                            args.format_json,
-                            id,
-                            None,
-                            CliError::Failure(err.to_string()),
-                        ));
+                        return Err(refuse(id, None, CliError::Failure(err.to_string())));
                     }
                 };
             ExtractSource::Point(point)
@@ -459,12 +399,7 @@ fn run_extract_inner(args: ExtractArgs) -> std::result::Result<(), CliError> {
         Ok(reader) => reader,
         Err(err) => {
             let id = classify_prikk_error_fallback(&err);
-            return Err(refuse(
-                args.format_json,
-                id,
-                None,
-                CliError::Failure(err.to_string()),
-            ));
+            return Err(refuse(id, None, CliError::Failure(err.to_string())));
         }
     };
     let plan = match &source {
@@ -474,12 +409,7 @@ fn run_extract_inner(args: ExtractArgs) -> std::result::Result<(), CliError> {
                 Ok(plan) => plan,
                 Err(err) => {
                     let (id, reason) = classify_extract_plan_error(&err);
-                    return Err(refuse(
-                        args.format_json,
-                        id,
-                        reason,
-                        CliError::Failure(err.to_string()),
-                    ));
+                    return Err(refuse(id, reason, CliError::Failure(err.to_string())));
                 }
             }
         }
@@ -492,12 +422,7 @@ fn run_extract_inner(args: ExtractArgs) -> std::result::Result<(), CliError> {
             Ok(plan) => plan,
             Err(err) => {
                 let (id, reason) = classify_extract_plan_error(&err);
-                return Err(refuse(
-                    args.format_json,
-                    id,
-                    reason,
-                    CliError::Failure(err.to_string()),
-                ));
+                return Err(refuse(id, reason, CliError::Failure(err.to_string())));
             }
         },
     };
@@ -516,12 +441,7 @@ fn run_extract_inner(args: ExtractArgs) -> std::result::Result<(), CliError> {
             Ok(summary) => Some(summary),
             Err(err) => {
                 let id = classify_prikk_error_fallback(&err);
-                return Err(refuse(
-                    args.format_json,
-                    id,
-                    None,
-                    CliError::Failure(err.to_string()),
-                ));
+                return Err(refuse(id, None, CliError::Failure(err.to_string())));
             }
         }
     } else {
@@ -532,7 +452,6 @@ fn run_extract_inner(args: ExtractArgs) -> std::result::Result<(), CliError> {
         if let Some(max_files) = args.max_files {
             if file_count > max_files {
                 return Err(refuse(
-                    args.format_json,
                     ExtractRefusalId::OverMaxFiles,
                     None,
                     CliError::Failure(format!(
@@ -545,7 +464,6 @@ fn run_extract_inner(args: ExtractArgs) -> std::result::Result<(), CliError> {
         if let Some(max_bytes) = args.max_bytes {
             if total_bytes > max_bytes {
                 return Err(refuse(
-                    args.format_json,
                     ExtractRefusalId::OverMaxBytes,
                     None,
                     CliError::Failure(format!(
@@ -586,13 +504,12 @@ fn run_extract_inner(args: ExtractArgs) -> std::result::Result<(), CliError> {
         return Ok(());
     }
 
-    refuse_destination_inside_repository(args.format_json, &layout, &args.target)?;
-    refuse_existing_target(args.format_json, &args.target)?;
+    refuse_destination_inside_repository(&layout, &args.target)?;
+    refuse_existing_target(&args.target)?;
     let temp_sibling = temp_sibling_path(&args.target)?;
-    refuse_destination_inside_repository(args.format_json, &layout, &temp_sibling)?;
+    refuse_destination_inside_repository(&layout, &temp_sibling)?;
     if destination_exists(&temp_sibling) {
         return Err(refuse(
-            args.format_json,
             ExtractRefusalId::TemporarySiblingExists,
             None,
             CliError::Failure(format!(
@@ -605,14 +522,14 @@ fn run_extract_inner(args: ExtractArgs) -> std::result::Result<(), CliError> {
         ));
     }
 
-    let (total_content_bytes, largest_file_bytes) =
-        match write_plan(&reader, &plan, &temp_sibling, args.format_json) {
-            Ok(result) => result,
-            Err(err) => {
-                let _ = fs::remove_dir_all(&temp_sibling);
-                return Err(err);
-            }
-        };
+    let (total_content_bytes, largest_file_bytes) = match write_plan(&reader, &plan, &temp_sibling)
+    {
+        Ok(result) => result,
+        Err(err) => {
+            let _ = fs::remove_dir_all(&temp_sibling);
+            return Err(err);
+        }
+    };
 
     // 0.54.0 step 3 Part 2b R1: every file underneath is already synced (`write_file_durably`);
     // sync every directory in the tree -- the sibling root included -- before the one rename that
@@ -622,7 +539,6 @@ fn run_extract_inner(args: ExtractArgs) -> std::result::Result<(), CliError> {
     if let Err(err) = sync_tree_directories(&temp_sibling) {
         let _ = fs::remove_dir_all(&temp_sibling);
         return Err(refuse(
-            args.format_json,
             ExtractRefusalId::IoFailure,
             None,
             CliError::Failure(format!(
@@ -636,7 +552,6 @@ fn run_extract_inner(args: ExtractArgs) -> std::result::Result<(), CliError> {
     if let Err(err) = prikk_store::rename_new_directory_no_replace(&temp_sibling, &args.target) {
         let _ = fs::remove_dir_all(&temp_sibling);
         return Err(refuse(
-            args.format_json,
             ExtractRefusalId::IoFailure,
             None,
             CliError::Failure(format!(
@@ -651,7 +566,6 @@ fn run_extract_inner(args: ExtractArgs) -> std::result::Result<(), CliError> {
     // own parent synced, the same step `durable_output.rs`'s own single-file writes already take.
     if let Err(err) = crate::durable_output::sync_parent_directory(&args.target) {
         return Err(refuse(
-            args.format_json,
             ExtractRefusalId::IoFailure,
             None,
             CliError::Failure(format!(
@@ -746,13 +660,11 @@ fn sync_tree_directories(root: &Path) -> std::io::Result<()> {
 /// for exactly which cases this defeats (`..`, a symlinked parent, Windows case and short-name
 /// forms) and how.
 fn refuse_destination_inside_repository(
-    format_json: bool,
     layout: &prikk_store::RepositoryLayout,
     destination: &Path,
 ) -> std::result::Result<(), CliError> {
     if crate::durable_output::inside_directory(layout.root(), destination) {
         return Err(refuse(
-            format_json,
             ExtractRefusalId::DestinationInsideRepository,
             None,
             CliError::Failure(format!(
@@ -768,10 +680,9 @@ fn refuse_destination_inside_repository(
 
 /// The target must not already exist -- extract only ever creates a brand-new directory, never
 /// writes into one that already has something in it.
-fn refuse_existing_target(format_json: bool, target: &Path) -> std::result::Result<(), CliError> {
+fn refuse_existing_target(target: &Path) -> std::result::Result<(), CliError> {
     if destination_exists(target) {
         return Err(refuse(
-            format_json,
             ExtractRefusalId::DestinationExists,
             None,
             CliError::Failure(format!(
@@ -826,7 +737,6 @@ fn write_plan(
     reader: &ObjectReadSnapshot,
     plan: &ExtractPlan,
     temp_sibling: &Path,
-    format_json: bool,
 ) -> std::result::Result<(u64, u64), CliError> {
     // 0.54.0 step 3 Part 5d: `run_extract` already refuses by name, before this is ever called,
     // when `destination_exists(&temp_sibling)` -- so an `AlreadyExists` failure *here* is a genuine
@@ -839,7 +749,6 @@ fn write_plan(
             ExtractRefusalId::IoFailure
         };
         return Err(refuse(
-            format_json,
             id,
             None,
             CliError::Failure(format!(
@@ -855,7 +764,6 @@ fn write_plan(
         if let Some(parent) = destination.parent() {
             if let Err(err) = fs::create_dir_all(parent) {
                 return Err(refuse(
-                    format_json,
                     ExtractRefusalId::IoFailure,
                     None,
                     CliError::Failure(format!(
@@ -872,12 +780,7 @@ fn write_plan(
                     Ok(bytes) => bytes,
                     Err(err) => {
                         let id = classify_prikk_error_fallback(&err);
-                        return Err(refuse(
-                            format_json,
-                            id,
-                            None,
-                            CliError::Failure(err.to_string()),
-                        ));
+                        return Err(refuse(id, None, CliError::Failure(err.to_string())));
                     }
                 }
             }
@@ -886,7 +789,7 @@ fn write_plan(
         total_content_bytes += len;
         largest_file_bytes = largest_file_bytes.max(len);
         if let Err(err) = write_file_durably(&destination, &bytes, entry.mode) {
-            return Err(refuse(format_json, ExtractRefusalId::IoFailure, None, err));
+            return Err(refuse(ExtractRefusalId::IoFailure, None, err));
         }
     }
     Ok((total_content_bytes, largest_file_bytes))

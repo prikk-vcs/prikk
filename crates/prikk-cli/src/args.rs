@@ -192,6 +192,7 @@ pub(crate) fn parse_verify_args(args: Vec<String>) -> std::result::Result<Verify
                     }
                 };
                 format.set_once("--format", resolved)?;
+                crate::refusal::arm_json_requested();
             }
             other if other.starts_with('-') => return Err(unknown_argument("verify", other)),
             _ => {

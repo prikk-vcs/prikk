@@ -3,6 +3,8 @@
 //! and this grouping file's `mod` line are new. See the module's own file under
 //! `tests/argument_and_error_handling/` for its own doc comment.
 
+#[path = "argument_and_error_handling/j1a_one_json_document.rs"]
+mod j1a_one_json_document;
 #[path = "argument_and_error_handling/rfc121_argument_hygiene.rs"]
 mod rfc121_argument_hygiene;
 #[path = "argument_and_error_handling/rfc121_epipe.rs"]

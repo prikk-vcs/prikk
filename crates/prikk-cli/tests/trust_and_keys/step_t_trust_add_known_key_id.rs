@@ -298,7 +298,14 @@ fn format_flag_is_parsed_like_the_siblings_and_other_failures_print_no_document(
 
     let out = add(&repo, "x", "not-hex", true);
     assert_eq!(out.status.code(), Some(1));
-    assert!(stdout_of(&out).is_empty(), "{}", stdout_of(&out));
+    // 0.60.0 J-1a: every refusal of a command with a JSON form prints one `refusal-v1`; a failure no raise site classified is `refused`
+    // (it printed nothing before). Its message is stderr's text.
+    let printed = stdout_of(&out);
+    assert!(
+        printed.starts_with("{\"schema_version\": \"refusal-v1\", \"command\": \"trust-maintainer-add\", \"refusal\": \"refused\", \"reason\": null"),
+        "{printed}"
+    );
+    assert_eq!(printed.lines().count(), 1, "{printed}");
     assert!(!support::store_bytes(&repo).is_empty());
     let _ = std::fs::remove_dir_all(&repo);
 }

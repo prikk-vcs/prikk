@@ -500,10 +500,13 @@ fn show_queued_patch(
     let Some(index) = replay.records.iter().position(|record| {
         record.envelope.object_type == ObjectType::Patch && record.envelope.object_id() == id
     }) else {
-        return Err(PrikkError::Precondition(format!(
-            "no object {id} in the object store or the active WAL; `prikk status --format json` \
-             lists queued patch ids, `prikk log` sealed ones"
-        )));
+        return Err(PrikkError::Refusal {
+            kind: prikk_error::RefusalKind::ObjectNotFound,
+            message: format!(
+                "no object {id} in the object store or the active WAL; `prikk status --format json` \
+                 lists queued patch ids, `prikk log` sealed ones"
+            ),
+        });
     };
     let lifecycle = queued_patch_lifecycle_state(layout, object_store, &replay, index)?;
     let record = replay.records.get(index).ok_or_else(|| {

@@ -265,7 +265,7 @@ pub fn incomplete_publication_refusal_naming_any_lead(
         lead_now(layout, &ref_name)
     })? {
         Lead::InFlight { pid } => {
-            return Ok(PrikkError::Precondition(format!(
+            return Ok(crate::refs::in_flight::in_flight_refusal(format!(
                 "{}; run this command again when it finishes",
                 in_flight_sentence(&ref_name, pid)
             )));
@@ -285,13 +285,13 @@ pub fn incomplete_publication_refusal_naming_any_lead(
                 .unwrap_or_default();
             // 0.59.0 G3: a lead whose queue is already sealed into it names the `seal` first (it finishes both), then `ref complete`.
             if let Some(block) = queue_sealed_into_lead_now(layout, &ref_name)? {
-                return Ok(PrikkError::Precondition(format!(
+                return Ok(PrikkError::IncompletePublication(format!(
                     "repository mutation is blocked by an interrupted publication for {ref_name}: its \
                      pointer leads the ref log by one sound transition, and the queued patches are already sealed in block {block}; {}{lock_note}",
                     seal_then_complete_steps(&ref_name)
                 )));
             }
-            Ok(PrikkError::Precondition(format!(
+            Ok(PrikkError::IncompletePublication(format!(
                 "repository mutation is blocked by an interrupted publication for {ref_name}: its \
                  pointer leads the ref log by one sound transition; run `prikk ref complete {ref_name}`{lock_note}"
             )))
@@ -378,7 +378,7 @@ fn generic_or_cleanup_pending_refusal(layout: &RepositoryLayout) -> Result<Prikk
             // 0.59.0 RS2c: a queue that still holds a settled publication is also a `seal` that is running between its publish and its drain: the
             // active lock is asked first, and a holder that appears running is in flight, not "stopped".
             if let Some(pid) = crate::refs::in_flight::active_publisher(layout)? {
-                return Ok(PrikkError::Precondition(format!(
+                return Ok(crate::refs::in_flight::in_flight_refusal(format!(
                     "{}; run this command again when it finishes",
                     crate::refs::in_flight::in_flight_sentence(&owner, Some(pid))
                 )));
