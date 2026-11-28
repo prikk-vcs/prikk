@@ -13,7 +13,7 @@ handoff filled in, and the team delivers the prep commit for review like any oth
 | **readiness sweep** (below) and its report | **dev team** |
 | **the release commit**, prepared locally on `main`, not pushed | **dev team** |
 | review the sweep and the commit; gates on the exact commit | architect |
-| push; wait for CI green; signed tag; push tag; Release workflow | architect |
+| push; wait for CI green; **the release-build rehearsal (§3)**; signed tag; push tag; Release workflow | architect |
 | verify the shipped asset (checksum, build-info, `--version`, smoke of every shipped feature) | architect, with the team's smoke script from the sweep |
 | crates.io publication — needs the owner's own word, every release | owner → architect |
 
@@ -120,6 +120,30 @@ Exactly three files: `Cargo.toml` (workspace `version` and the seven internal pi
 (`## Unreleased` → `## <version> — <date the architect gives>`, em-dash). One-line message
 `Release <version>: <theme>`. Full gate set on that commit; state it.
 
-## 3. Not the team's
+## 3. The release-build rehearsal (architect, after the push, before the tag)
+
+**Added 2026-11-28 (0.60.0 RB2).** The Release workflow runs on a tag, a tag is never moved, and the Linux jobs fail the whole release unless
+their second build (`scripts/second_build_check.py`) is byte-equal. **No version number may be spent finding that out.** `release-build.yml` is the
+build, packaging and second-build check that `release.yml` calls, and it can be dispatched on any ref **without publishing anything**:
+
+```text
+gh workflow run release-build.yml --ref main
+gh run list --workflow release-build.yml --limit 1
+gh run watch <run id>
+```
+
+All four `build (<target>)` jobs must be green. Then download the two Linux artifacts (`gh run download <run id> --name prikk-x86_64-unknown-linux-gnu`
+and `--name prikk-aarch64-unknown-linux-gnu`) and read, in **each** `.build-info.txt`:
+
+- **`runner-image: <ImageOS> <ImageVersion>`**, not blank (a blank line means the runner exports no image variables, and the Release page would say the
+  build-info does not name the image);
+- **`second-build: equal sha256=…`** (the job fails without it, so a green job has it; read it anyway: it is what the Release page's appendix quotes);
+- **`ref: branch main`** (a dispatch says what it is; a cut says `ref: tag <version>`), and the `cc`/`ld` version lines.
+
+A dispatch run is the cut's build minus three things, and nothing else: it does not check the CI status gate (read CI for the commit yourself, §0), its
+build-info names a branch rather than a tag, and nothing publishes it. If any Linux job is red or its line is missing, **stop: the cut waits**, and the
+finding goes to the dev team as a round. A rehearsal on the exact commit that will be tagged is the evidence; one on an earlier commit is not.
+
+## 4. Not the team's
 
 Pushing, tagging, publishing, and `release-signers.toml` — never.

@@ -163,7 +163,7 @@ fn the_comparison_names_the_first_difference_and_the_command_that_fixes_it() {
     assert!(error.contains("first difference at line"), "{error}");
 }
 
-/// The target list is the one `release.yml` builds: if a target is added or dropped there, the notices must follow.
+/// The target list is the one `release-build.yml` (which `release.yml` calls) builds: if a target is added or dropped there, the notices must follow.
 #[test]
 fn the_release_targets_are_the_workflows_matrix() {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -171,7 +171,8 @@ fn the_release_targets_are_the_workflows_matrix() {
         .and_then(std::path::Path::parent)
         .unwrap()
         .to_path_buf();
-    let workflow = std::fs::read_to_string(root.join(".github/workflows/release.yml")).unwrap();
+    let workflow =
+        std::fs::read_to_string(root.join(".github/workflows/release-build.yml")).unwrap();
     let matrix: BTreeSet<String> = workflow
         .lines()
         .filter_map(|line| line.trim().strip_prefix("- target: "))

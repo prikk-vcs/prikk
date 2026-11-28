@@ -373,7 +373,7 @@ fn recognizes_rfc107_windows_package_procedure() {
         "Set-Content -Path dist/prikk-x86_64-pc-windows-msvc.zip.sha256 -Value \"$((Get-FileHash dist/prikk-x86_64-pc-windows-msvc.zip -Algorithm SHA256).Hash.ToLower())  prikk-x86_64-pc-windows-msvc.zip\" -NoNewline",
         "Set-Content -Path dist/prikk-x86_64-pc-windows-msvc.build-info.txt -Value \"target: x86_64-pc-windows-msvc\"",
         "Add-Content -Path dist/prikk-x86_64-pc-windows-msvc.build-info.txt -Value \"commit: $env:GITHUB_SHA\"",
-        "Add-Content -Path dist/prikk-x86_64-pc-windows-msvc.build-info.txt -Value \"tag: $env:GITHUB_REF_NAME\"",
+        "Add-Content -Path dist/prikk-x86_64-pc-windows-msvc.build-info.txt -Value \"ref: $env:GITHUB_REF_TYPE $env:GITHUB_REF_NAME\"",
         "Add-Content -Path dist/prikk-x86_64-pc-windows-msvc.build-info.txt -Value \"build: cargo build -p prikk --release --target x86_64-pc-windows-msvc --locked\"",
         "rustc -vV >> dist/prikk-x86_64-pc-windows-msvc.build-info.txt",
     ] {

@@ -297,7 +297,13 @@ fn windows_set_content(tail: &[String]) -> bool {
 fn windows_add_content(tail: &[String]) -> bool {
     let path = "dist/prikk-x86_64-pc-windows-msvc.build-info.txt";
     tail == ["-Path", path, "-Value", "commit: $env:GITHUB_SHA"]
-        || tail == ["-Path", path, "-Value", "tag: $env:GITHUB_REF_NAME"]
+        || tail
+            == [
+                "-Path",
+                path,
+                "-Value",
+                "ref: $env:GITHUB_REF_TYPE $env:GITHUB_REF_NAME",
+            ]
         || tail
             == [
                 "-Path",

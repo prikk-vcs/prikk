@@ -30,7 +30,7 @@ use crate::error::{Error, Result};
 /// The committed file's name, at the repository root.
 pub(crate) const FILE_NAME: &str = "THIRD-PARTY-NOTICES";
 
-/// The four targets `release.yml` builds and ships. A test holds this list to the workflow's own matrix.
+/// The four targets `release-build.yml` builds (called by `release.yml`) and ships. A test holds this list to the workflow's own matrix.
 pub(crate) const RELEASE_TARGETS: [&str; 4] = [
     "x86_64-unknown-linux-gnu",
     "aarch64-unknown-linux-gnu",

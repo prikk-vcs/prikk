@@ -1,0 +1,185 @@
+name: Release build
+
+# 0.60.0 RB2: the release's build, packaging and second-build check, **defined once**. `release.yml` calls it (`workflow_call`, after the CI status gate,
+# on a tag push) and publishes what it uploads; **it can also be dispatched by hand** (`workflow_dispatch`) on any ref, to rehearse the whole build before a
+# tag is cut: it builds, packages and runs the second build for all four targets, uploads workflow artifacts and **publishes nothing** -- `publish` and every
+# job after it stay in `release.yml`, which runs on a tag push only. Because one file defines both, a rehearsal and a cut cannot drift.
+#
+# **What a dispatch run differs in, and nothing else:** (1) it does not wait for or check the CI status gate (`release.yml` runs it before this on a
+# tag; a dispatch is run on a commit the dispatcher chose, so read CI for that commit yourself); (2) every build-info says `ref: branch <name>`
+# (or `ref: tag <name>`), not a tag it is not; (3) the artifacts are workflow artifacts, kept by GitHub's default retention, and nothing attaches them to a
+# release. Read, before cutting: in both Linux artifacts' `.build-info.txt`, the `runner-image:` line and `second-build: equal`.
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: x86_64-unknown-linux-gnu
+            os: ubuntu-latest
+          - target: aarch64-unknown-linux-gnu
+            os: ubuntu-24.04-arm
+          # RFC 107 Stage 2: matches ci.yml's macos-mutation/windows-mutation jobs' own runners
+          # exactly, not Linux's two-architecture shape -- x86_64-apple-darwin has never actually
+          # built or run in this project's CI, only been cross-compile-checked, and shipping it
+          # would repeat this RFC's own defect (a platform claim resting on something unverified)
+          # one level down (`RFC-107-stage-2-report-ruling-v1.md` §1).
+          - target: aarch64-apple-darwin
+            os: macos-latest
+          - target: x86_64-pc-windows-msvc
+            os: windows-latest
+    name: build (${{ matrix.target }})
+    runs-on: ${{ matrix.os }}
+    # RH1 (0.59.0): was 5. Slowest of the last 10 release runs 181 s (Windows; its `Build` step 138 s, the toolchain step 35 s): 1.7x. 2 x 181 s. The build
+    # is not cached, so its time is the runner's. The Linux jobs (54 s at most) and macOS (98 s) are inside it by a wide margin.
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      # Every command below is written out per target in full, rather than interpolating
+      # matrix.target, so `tools/release-policy`'s publication-boundary scanner can verify each
+      # by exact match (procedure.rs) instead of trusting a template — required for cargo, tar,
+      # and rustc, which are not in the scanner's dynamic-argument-tolerant inert set.
+      # RH1 (0.59.0): a Linux binary embeds the absolute paths of the registry the dependencies were read from, of the toolchain's source (when
+      # `rust-src` is installed) and, through `rustc`'s own `/rustc/<commit>/` form, of the standard library. Without this the same source on the same
+      # `rustc` gave a different hash at a different `CARGO_HOME`, and the runner's home directory was in the shipped bytes. The three
+      # prefixes `scripts/reproducible_rustflags.py` prints are remapped to fixed names, so the hash does not depend on the checkout's path, on `CARGO_HOME`
+      # or on `rust-src` (measured on `x86_64`: builds at three checkout paths, three `CARGO_HOME`s, with and without `rust-src`, one hash -- **between
+      # local rebuilds on one system, never against a shipped asset**). RB (0.60.0): **the bytes also depend on the system's C toolchain** (the C runtime
+      # objects the linker adds: the 0.59.0 asset, linked by GCC 15.2.0, differs from a rebuild with GCC 16.2.1). So `.build-info.txt` records the runner
+      # image, `cc --version` and `ld --version`, and each Linux job rebuilds its binary at a second checkout path **on the same image** and fails unless
+      # the two SHA-256 values are equal (`scripts/second_build_check.py`, which appends `second-build: equal ...` to `.build-info.txt` only when they
+      # are). The Release page's appendix claims equality for exactly that, on that image, and claims nothing for another C toolchain. The release
+      # notes' appendix gives the same command, and `.build-info.txt` records the flags used. Linux only: the macOS and Windows builds are not remapped
+      # (not measured there).
+      - name: Remap build paths (Linux)
+        if: runner.os == 'Linux'
+        run: echo "RUSTFLAGS=$(python3 scripts/reproducible_rustflags.py)" >> "$GITHUB_ENV"
+      - name: Build (x86_64-unknown-linux-gnu)
+        if: matrix.target == 'x86_64-unknown-linux-gnu'
+        run: cargo build -p prikk --release --target x86_64-unknown-linux-gnu --locked
+      - name: Build (aarch64-unknown-linux-gnu)
+        if: matrix.target == 'aarch64-unknown-linux-gnu'
+        run: cargo build -p prikk --release --target aarch64-unknown-linux-gnu --locked
+      - name: Build (aarch64-apple-darwin)
+        if: matrix.target == 'aarch64-apple-darwin'
+        run: cargo build -p prikk --release --target aarch64-apple-darwin --locked
+      - name: Build (x86_64-pc-windows-msvc)
+        if: matrix.target == 'x86_64-pc-windows-msvc'
+        run: cargo build -p prikk --release --target x86_64-pc-windows-msvc --locked
+
+      # Not because mutation is Linux-only -- that stopped being true at 0.21.0, when macOS and
+      # Windows became mutating platforms too (criterion 6). No per-artifact mutation-limit caveat
+      # is emitted anywhere in this workflow for any target; release_notes.rs derives whatever
+      # platform statement a release actually needs from dist/'s own contents at publish time
+      # instead (RFC 107 Stage 1), so nothing here needs to say so per target.
+      - name: Package (x86_64-unknown-linux-gnu)
+        if: matrix.target == 'x86_64-unknown-linux-gnu'
+        run: |
+          mkdir -p stage dist
+          cp target/x86_64-unknown-linux-gnu/release/prikk stage/prikk
+          cp LICENSE stage/LICENSE
+          cp THIRD-PARTY-NOTICES stage/THIRD-PARTY-NOTICES
+          tar -C stage -czf dist/prikk-x86_64-unknown-linux-gnu.tar.gz prikk LICENSE THIRD-PARTY-NOTICES
+          ( cd dist && sha256sum prikk-x86_64-unknown-linux-gnu.tar.gz > prikk-x86_64-unknown-linux-gnu.tar.gz.sha256 )
+          echo "target: x86_64-unknown-linux-gnu" > dist/prikk-x86_64-unknown-linux-gnu.build-info.txt
+          echo "commit: ${GITHUB_SHA}" >> dist/prikk-x86_64-unknown-linux-gnu.build-info.txt
+          echo "ref: ${GITHUB_REF_TYPE} ${GITHUB_REF_NAME}" >> dist/prikk-x86_64-unknown-linux-gnu.build-info.txt
+          echo "build: cargo build -p prikk --release --target x86_64-unknown-linux-gnu --locked" >> dist/prikk-x86_64-unknown-linux-gnu.build-info.txt
+          echo "rustflags: ${RUSTFLAGS}" >> dist/prikk-x86_64-unknown-linux-gnu.build-info.txt
+          rustc -vV >> dist/prikk-x86_64-unknown-linux-gnu.build-info.txt
+          echo "runner-image: ${ImageOS} ${ImageVersion}" >> dist/prikk-x86_64-unknown-linux-gnu.build-info.txt
+          cc --version >> dist/prikk-x86_64-unknown-linux-gnu.build-info.txt
+          ld --version >> dist/prikk-x86_64-unknown-linux-gnu.build-info.txt
+          python3 scripts/second_build_check.py x86_64-unknown-linux-gnu dist/prikk-x86_64-unknown-linux-gnu.build-info.txt
+      - name: Package (aarch64-unknown-linux-gnu)
+        if: matrix.target == 'aarch64-unknown-linux-gnu'
+        run: |
+          mkdir -p stage dist
+          cp target/aarch64-unknown-linux-gnu/release/prikk stage/prikk
+          cp LICENSE stage/LICENSE
+          cp THIRD-PARTY-NOTICES stage/THIRD-PARTY-NOTICES
+          tar -C stage -czf dist/prikk-aarch64-unknown-linux-gnu.tar.gz prikk LICENSE THIRD-PARTY-NOTICES
+          ( cd dist && sha256sum prikk-aarch64-unknown-linux-gnu.tar.gz > prikk-aarch64-unknown-linux-gnu.tar.gz.sha256 )
+          echo "target: aarch64-unknown-linux-gnu" > dist/prikk-aarch64-unknown-linux-gnu.build-info.txt
+          echo "commit: ${GITHUB_SHA}" >> dist/prikk-aarch64-unknown-linux-gnu.build-info.txt
+          echo "ref: ${GITHUB_REF_TYPE} ${GITHUB_REF_NAME}" >> dist/prikk-aarch64-unknown-linux-gnu.build-info.txt
+          echo "build: cargo build -p prikk --release --target aarch64-unknown-linux-gnu --locked" >> dist/prikk-aarch64-unknown-linux-gnu.build-info.txt
+          echo "rustflags: ${RUSTFLAGS}" >> dist/prikk-aarch64-unknown-linux-gnu.build-info.txt
+          rustc -vV >> dist/prikk-aarch64-unknown-linux-gnu.build-info.txt
+          echo "runner-image: ${ImageOS} ${ImageVersion}" >> dist/prikk-aarch64-unknown-linux-gnu.build-info.txt
+          cc --version >> dist/prikk-aarch64-unknown-linux-gnu.build-info.txt
+          ld --version >> dist/prikk-aarch64-unknown-linux-gnu.build-info.txt
+          python3 scripts/second_build_check.py aarch64-unknown-linux-gnu dist/prikk-aarch64-unknown-linux-gnu.build-info.txt
+
+      # RFC 107 Stage 2: identical shape to the Linux packaging steps above -- macOS ships GNU
+      # Tar natively, matching what macos-mutation already builds and runs on. `shasum -a 256`,
+      # not `sha256sum`: the current runner-image manifest lists GNU Tar/Git/curl/wget/7-Zip/gpg
+      # under its utilities but no coreutils/sha256sum entry, while `shasum` is part of the base
+      # OS regardless -- checked rather than assumed Linux parity
+      # (`RFC-107-stage-2-report-ruling-v1.md` §2), and produces the same `<hash>  <filename>`
+      # line shape `sha256sum` does.
+      - name: Package (aarch64-apple-darwin)
+        if: matrix.target == 'aarch64-apple-darwin'
+        run: |
+          mkdir -p stage dist
+          cp target/aarch64-apple-darwin/release/prikk stage/prikk
+          cp LICENSE stage/LICENSE
+          cp THIRD-PARTY-NOTICES stage/THIRD-PARTY-NOTICES
+          tar -C stage -czf dist/prikk-aarch64-apple-darwin.tar.gz prikk LICENSE THIRD-PARTY-NOTICES
+          ( cd dist && shasum -a 256 prikk-aarch64-apple-darwin.tar.gz > prikk-aarch64-apple-darwin.tar.gz.sha256 )
+          echo "target: aarch64-apple-darwin" > dist/prikk-aarch64-apple-darwin.build-info.txt
+          echo "commit: ${GITHUB_SHA}" >> dist/prikk-aarch64-apple-darwin.build-info.txt
+          echo "ref: ${GITHUB_REF_TYPE} ${GITHUB_REF_NAME}" >> dist/prikk-aarch64-apple-darwin.build-info.txt
+          echo "build: cargo build -p prikk --release --target aarch64-apple-darwin --locked" >> dist/prikk-aarch64-apple-darwin.build-info.txt
+          rustc -vV >> dist/prikk-aarch64-apple-darwin.build-info.txt
+
+      # RFC 107 Stage 2: `.zip` via `Compress-Archive`, not `.tar.gz` -- a tarball containing an
+      # `.exe` is technically fine and practically wrong for a Windows user
+      # (design-v1.md, "What differs per platform"). Forward slashes, not backslashes: PowerShell
+      # accepts `/` as a path separator on Windows exactly as it accepts `\`, and the scanner's
+      # POSIX-oriented lexer treats an unquoted `\` as an escape character and silently drops it --
+      # confirmed directly against the lexer, not assumed, after backslash-separated paths produced
+      # tokens with the separators stripped entirely (`RFC-107-stage-2-report-ruling-v1.md` §3).
+      # No pipes and no `$var = …` assignment either: both are individually well-formed PowerShell
+      # but the lexer splits a pipe into separate commands and unconditionally rejects a `$`-led
+      # command head as dynamic. Every line here is one command, no pipe, no assignment.
+      # The checksum line matches `sha256sum`'s own shape exactly -- lowercase hex, two spaces,
+      # bare filename, no path -- via a `$(...)` subexpression embedded inside a quoted
+      # `Set-Content -Value`, not `Get-FileHash`'s raw redirected table output, which is neither a
+      # checksum `sha256sum -c` can verify nor free of the build machine's absolute path
+      # (`RFC-107-stage-2-implementation-ruling-v1.md` §1). `-NoNewline`: `Set-Content` otherwise
+      # terminates with the platform newline (CRLF on Windows), and whether `sha256sum -c` strips a
+      # trailing `\r` when reading the filename is exactly the kind of question only a real artifact
+      # could answer -- cheaper to make the byte content deterministic than to find out
+      # (`RFC-107-stage-2-checksum-fix-ruling-v1.md` §2).
+      - name: Package (x86_64-pc-windows-msvc)
+        if: matrix.target == 'x86_64-pc-windows-msvc'
+        run: |
+          New-Item -ItemType Directory -Force -Path stage, dist
+          Copy-Item target/x86_64-pc-windows-msvc/release/prikk.exe stage/prikk.exe
+          Copy-Item LICENSE stage/LICENSE
+          Copy-Item THIRD-PARTY-NOTICES stage/THIRD-PARTY-NOTICES
+          Compress-Archive -Path stage/prikk.exe, stage/LICENSE, stage/THIRD-PARTY-NOTICES -DestinationPath dist/prikk-x86_64-pc-windows-msvc.zip
+          Set-Content -Path dist/prikk-x86_64-pc-windows-msvc.zip.sha256 -Value "$((Get-FileHash dist/prikk-x86_64-pc-windows-msvc.zip -Algorithm SHA256).Hash.ToLower())  prikk-x86_64-pc-windows-msvc.zip" -NoNewline
+          Set-Content -Path dist/prikk-x86_64-pc-windows-msvc.build-info.txt -Value "target: x86_64-pc-windows-msvc"
+          Add-Content -Path dist/prikk-x86_64-pc-windows-msvc.build-info.txt -Value "commit: $env:GITHUB_SHA"
+          Add-Content -Path dist/prikk-x86_64-pc-windows-msvc.build-info.txt -Value "ref: $env:GITHUB_REF_TYPE $env:GITHUB_REF_NAME"
+          Add-Content -Path dist/prikk-x86_64-pc-windows-msvc.build-info.txt -Value "build: cargo build -p prikk --release --target x86_64-pc-windows-msvc --locked"
+          rustc -vV >> dist/prikk-x86_64-pc-windows-msvc.build-info.txt
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: prikk-${{ matrix.target }}
+          path: dist/*
+          if-no-files-found: error

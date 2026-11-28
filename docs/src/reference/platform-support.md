@@ -349,7 +349,7 @@ one where a different platform checks Windows' output.
 
 - **Other platforms have no prebuilt binary.** Prebuilt archives cover four targets: Linux `x86_64` and
   `aarch64`, macOS `aarch64` (`aarch64-apple-darwin`), and Windows `x86_64` (`x86_64-pc-windows-msvc`)
-  (`.github/workflows/release.yml:35-46`). Anywhere else, build from source (`cargo build`/`cargo install`);
+  (`.github/workflows/release-build.yml:24-37`). Anywhere else, build from source (`cargo build`/`cargo install`);
   see [install](../guide/install.md#build-from-source).
 - **DC-76's negative controls are only partly demonstrated on Windows, for the eight guarantees
   that remain (G5 retired in DC-98)** — see "The `DurabilityContract` methods on Windows"

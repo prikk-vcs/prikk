@@ -227,7 +227,12 @@ CI. The procedure ([RFC 152 §3](https://github.com/prikk-vcs/prikk/blob/main/rf
 2. **Review.** The architect reviews the sweep and the commit, runs the fifteen gates on that exact
    commit, and runs the smoke script against a release build of it.
 3. **Push, then CI green** on every job, including the Windows and macOS suites — the only place
-   platform code runs.
+   platform code runs. **Then rehearse the build, on the exact commit that will be tagged:** dispatch
+   `release-build.yml` (`gh workflow run release-build.yml --ref main`), which builds, packages and runs each
+   Linux target's second build (`scripts/second_build_check.py`) for all four targets and publishes nothing. All four jobs
+   must be green, and each Linux artifact's `.build-info.txt` must carry `runner-image:` and `second-build: equal`.
+   The Release workflow calls the same file, so the cut cannot differ from what was rehearsed; a tag is never
+   moved, and no version number is spent finding out that a build step fails.
 4. **Tag.** Annotated, GPG-signed with the repository's configured key, verified with `git verify-tag --raw <tag> 2>&1 | grep VALIDSIG`,
    then pushed. From 0.48.0 the tag's message has as its subject the project name followed by the
    version (for 0.48.0: prikk 0.48.0), then a blank line, then the line
