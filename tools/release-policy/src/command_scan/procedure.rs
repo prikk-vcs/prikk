@@ -22,7 +22,11 @@ pub(super) fn allowed(tokens: &[String], index: usize, head: &str) -> bool {
         // (`ci.yml`) so a broken `gates.py` turns CI red. `python3` can in principle execute
         // anything, so this gets the same exact-match treatment `tar`/`rustc`/`gh` already have
         // below, not blanket approval -- only this one, specific invocation is allowed.
-        "python3" => tail == ["scripts/gates_test.py"],
+        "python3" => tail == ["scripts/gates_test.py"] || second_build_check(tail),
+        // 0.60.0 RB: the Linux targets' own build-info records. `cc` and `ld` are run only to print their versions into the build-info file of the
+        // very target being packaged: one exact tail per target, never a blanket approval (`cc` can compile and run arbitrary programs under other
+        // arguments, `ld` can write arbitrary files).
+        "cc" | "ld" => version_into_linux_build_info(tail),
         // DC-70, added per architect review (B1): `tar`, `rustc`, and `gh` can each execute
         // another program (tar via --to-command/-I, rustc via proc macros and build scripts,
         // gh as a general-purpose API client), so — unlike the inert set — they need an
@@ -229,6 +233,32 @@ fn windows_copy_item(tail: &[String]) -> bool {
         "stage/prikk.exe",
     ] || tail == ["LICENSE", "stage/LICENSE"]
         || tail == ["THIRD-PARTY-NOTICES", "stage/THIRD-PARTY-NOTICES"]
+}
+
+/// The two Linux targets' build-info files, as `release.yml` writes them.
+const LINUX_BUILD_INFO: [&str; 2] = [
+    "dist/prikk-x86_64-unknown-linux-gnu.build-info.txt",
+    "dist/prikk-aarch64-unknown-linux-gnu.build-info.txt",
+];
+
+/// `cc --version >> dist/prikk-<linux triple>.build-info.txt` and the same for `ld`: the C toolchain the binary was linked with (0.60.0 RB).
+fn version_into_linux_build_info(tail: &[String]) -> bool {
+    LINUX_BUILD_INFO
+        .iter()
+        .any(|file| tail == ["--version", ">>", file])
+}
+
+/// `python3 scripts/second_build_check.py <triple> dist/prikk-<triple>.build-info.txt`, for the two Linux triples, the file named after its own triple.
+fn second_build_check(tail: &[String]) -> bool {
+    ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu"]
+        .iter()
+        .any(|triple| {
+            tail == [
+                "scripts/second_build_check.py",
+                triple,
+                &format!("dist/prikk-{triple}.build-info.txt"),
+            ]
+        })
 }
 
 fn windows_compress_archive(tail: &[String]) -> bool {

@@ -148,8 +148,10 @@ fn platform_paragraph(dist_dir: &Path) -> Result<String> {
     } else {
         ""
     };
+    let second_builds = second_build_records(dist_dir)?;
     let reproduce = reproduce_paragraph(
         by_os.get("Linux").map_or(&[][..], Vec::as_slice),
+        &second_builds,
         by_os.keys().any(|os| *os != "Linux"),
     );
     Ok(format!(
@@ -164,18 +166,63 @@ fn platform_paragraph(dist_dir: &Path) -> Result<String> {
     ))
 }
 
-/// The Linux architectures whose rebuilt binary has been **measured** to hash equal to the archive's by the sentence below (0.59.0 RH1: three checkout
-/// paths, three `CARGO_HOME`s, with and without `rust-src`, one hash). The page claims equality for these and for no other architecture; `aarch64` is
-/// built with the same flags and not yet measured (RH2), and moves here only when a release's two assets have been compared and found equal.
-const MEASURED_LINUX_ARCHITECTURES: &[&str] = &["x86_64"];
+/// What the release job itself did for one Linux target (0.60.0 RB): `scripts/second_build_check.py` rebuilt the binary at a second checkout path **on the
+/// same runner image** and appended `second-build: equal ...` to the target's `.build-info.txt` **only if the two SHA-256 values were equal** (otherwise it
+/// fails the job and nothing is published). Read here from `dist/`, never assumed: the page claims a rebuild for exactly the targets whose build-info
+/// records one. The value is the runner image the build-info names (`runner-image:`), so the page can say *which* image the equality is about.
+fn second_build_records(dist_dir: &Path) -> Result<BTreeMap<String, String>> {
+    let read_dir = std::fs::read_dir(dist_dir)
+        .map_err(|error| Error::new(format!("{}: {error}", dist_dir.display())))?;
+    let mut records = BTreeMap::new();
+    for entry in read_dir {
+        let entry = entry?;
+        if !entry
+            .file_name()
+            .to_string_lossy()
+            .ends_with(".build-info.txt")
+        {
+            continue;
+        }
+        let contents = std::fs::read_to_string(entry.path())?;
+        let Some(target) = contents
+            .lines()
+            .find_map(|line| line.strip_prefix("target: "))
+        else {
+            continue;
+        };
+        if !contents
+            .lines()
+            .any(|line| line.starts_with("second-build: equal "))
+        {
+            continue;
+        }
+        let image = contents
+            .lines()
+            .find_map(|line| line.strip_prefix("runner-image: "))
+            .map(str::trim)
+            .filter(|image| !image.is_empty())
+            .map_or_else(
+                || "(the build-info does not name it)".to_owned(),
+                str::to_owned,
+            );
+        records.insert(target.to_owned(), image);
+    }
+    Ok(records)
+}
 
-/// What a reader can reproduce, said exactly (0.59.0 RH1, RH2). **A Linux binary is built with `scripts/reproducible_rustflags.py`'s `RUSTFLAGS`**,
-/// which remap the three absolute paths a build embeds (the registry, the toolchain's source, the checkout). **The page says the hashes are equal only
-/// for the architectures in [`MEASURED_LINUX_ARCHITECTURES`]**; for any other Linux architecture it says it is built the same way and that its rebuild
-/// is not yet measured, so the page's claim is never wider than the measurement. The macOS and Windows binaries are built with the plain command and
-/// embed the runner's paths, so the sentence says that a rebuild gives the same source and toolchain, not the same bytes. `.sha256` is the checksum of
-/// the *archive*, whose own bytes carry file times, so the comparison is of the `prikk` file inside it.
-fn reproduce_paragraph(linux_architectures: &[String], other: bool) -> String {
+/// What a reader can reproduce, said exactly (0.59.0 RH1, RH2; 0.60.0 RB). **A Linux binary is built with `scripts/reproducible_rustflags.py`'s `RUSTFLAGS`**,
+/// which remap the three absolute paths a build embeds (the registry, the toolchain's source, the checkout). **The bytes also depend on the system's C
+/// toolchain** (the C runtime objects the linker adds), which 0.59.0's page did not say and which made its claim for `x86_64` false for a rebuild on another
+/// system. So the page says **what the release job did** -- rebuilt at a second checkout path on the same runner image, equal -- for the targets whose
+/// `.build-info.txt` records it, and says **nothing is claimed for any other C toolchain**. A target whose build-info records no rebuild gets no equality
+/// claim at all. The macOS and Windows binaries are built with the plain command and embed the runner's paths, so the sentence says that a rebuild gives
+/// the same source and toolchain, not the same bytes. `.sha256` is the checksum of the *archive*, whose own bytes carry file times, so the comparison is
+/// of the `prikk` file inside it.
+fn reproduce_paragraph(
+    linux_architectures: &[String],
+    second_builds: &BTreeMap<String, String>,
+    other: bool,
+) -> String {
     let mut out = String::new();
     if !linux_architectures.is_empty() {
         out.push_str(
@@ -191,32 +238,29 @@ fn reproduce_paragraph(linux_architectures: &[String], other: bool) -> String {
              ```\n\
              \n\
              The flags remap the three absolute paths a build embeds (the registry under `CARGO_HOME`, the toolchain's source, the checkout) to fixed names, so the \
-             hash does not depend on the directory the checkout is in, on `CARGO_HOME`, or on whether `rust-src` is installed; it does depend on the `rustc` and on \
-             those flags, which `.build-info.txt` records. A different `rustc` gives a different binary.",
+             hash does not depend on the directory the checkout is in, on `CARGO_HOME`, or on whether `rust-src` is installed. **It does depend on the `rustc`, on \
+             those flags, and on the system's C toolchain** (the C runtime objects the linker adds). `.build-info.txt` records the `rustc`, the flags, the runner \
+             image, and the versions of `cc` and `ld` that linked the binary; the binary itself names its compiler (`readelf -p .comment prikk`). A different \
+             `rustc`, or a different C toolchain, gives a different binary.",
         );
-        let measured: Vec<&String> = linux_architectures
-            .iter()
-            .filter(|architecture| MEASURED_LINUX_ARCHITECTURES.contains(&architecture.as_str()))
-            .collect();
-        let unmeasured: Vec<&String> = linux_architectures
-            .iter()
-            .filter(|architecture| !MEASURED_LINUX_ARCHITECTURES.contains(&architecture.as_str()))
-            .collect();
-        for architecture in measured {
-            out.push_str(&format!(
-                "\n\
-                 \n\
-                 **For `{architecture}-unknown-linux-gnu` the two SHA-256 values are equal** (measured: rebuilds at three checkout paths and three `CARGO_HOME`s, with and \
-                 without `rust-src`, gave one hash)."
-            ));
-        }
-        for architecture in unmeasured {
-            out.push_str(&format!(
-                "\n\
-                 \n\
-                 **`{architecture}-unknown-linux-gnu` is built with the same flags, but a rebuild of it has not been measured**: the two values are expected to be equal and are \
-                 not yet known to be. Run the same commands with `<triple>` set to `{architecture}-unknown-linux-gnu`; a difference is a defect worth reporting."
-            ));
+        for architecture in linux_architectures {
+            let target = format!("{architecture}-unknown-linux-gnu");
+            match second_builds.get(&target) {
+                Some(image) => out.push_str(&format!(
+                    "\n\
+                     \n\
+                     **For `{target}`, the release job rebuilt the binary at a second checkout path on the same runner image (`{image}`), and the two SHA-256 values \
+                     were equal** (`second-build:` in its `.build-info.txt`). **For any other C toolchain nothing is claimed:** compare the `cc`, `ld` and `.comment` \
+                     lines first; with the same ones and the same `rustc`, a different hash is a defect worth reporting."
+                )),
+                None => out.push_str(&format!(
+                    "\n\
+                     \n\
+                     **`{target}` is built with the same flags, but its `.build-info.txt` records no rebuild at a second checkout path**, so nothing is claimed about \
+                     the hash of a rebuild. Run the same commands with `<triple>` set to `{target}`; a difference on the same `rustc` and the same C toolchain is a \
+                     defect worth reporting."
+                )),
+            }
         }
     }
     if other {

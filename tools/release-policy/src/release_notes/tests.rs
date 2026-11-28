@@ -400,55 +400,102 @@ fn the_reproduce_sentence_says_exactly_what_matches() {
     );
 }
 
-/// 0.59.0 RH2: **the page's claim is no wider than the measurement.** Equality is said for `x86_64-unknown-linux-gnu` (measured) and for no other
-/// architecture; `aarch64-unknown-linux-gnu` is said to be built with the same flags and not yet measured, with the command to check it. No page that
-/// carries `aarch64` and no `x86_64` says the values are equal. **Perturb:** add `aarch64` to `MEASURED_LINUX_ARCHITECTURES` and this fails.
+/// Writes `target`'s build-info the way the release job leaves it once `scripts/second_build_check.py` has passed: the runner image, and the
+/// `second-build: equal` line that script appends only when the two SHA-256 values were equal.
+fn write_target_with_second_build(dir: &Path, target: &str, image: &str) {
+    write_target(dir, target);
+    let path = dir.join(format!("prikk-{target}.build-info.txt"));
+    let mut text = std::fs::read_to_string(&path).unwrap();
+    text.push_str(&format!("runner-image: {image}\n"));
+    text.push_str("second-build: equal sha256=00ff (rebuilt at a second checkout path on this runner image)\n");
+    std::fs::write(path, text).unwrap();
+}
+
+/// 0.60.0 RB: **the page says what the release job measured, and nothing wider.** For a Linux target whose `.build-info.txt` records the second build, the
+/// page says the release job rebuilt it at a second checkout path **on that runner image** and the two SHA-256 values were equal, and says that for any
+/// other C toolchain nothing is claimed. For a target whose build-info records none, it makes no equality claim. **The 0.59.0 sentence ("the two SHA-256 values
+/// are equal", which was measured between local rebuilds and false for a rebuild on another C toolchain) is on no page.** Every Linux page names the C
+/// toolchain as an input of the bytes.
+/// **Perturb (1):** put the old sentence back in the recorded arm: the old-sentence assertion goes red. **Perturb (2):** make the recorded arm
+/// unconditional (ignore the build-info): the `aarch64` page, which records nothing, goes red.
 #[test]
-fn the_page_claims_equality_for_x86_64_only() {
-    const EQUAL: &str = "the two SHA-256 values are equal";
-    let page = |targets: &[&str]| {
+fn the_page_claims_a_rebuild_only_for_a_target_whose_build_info_records_one() {
+    const OLD: &str = "the two SHA-256 values are equal";
+    const IMAGE: &str = "ubuntu26 20261122.9.1";
+    let page = |recorded: &[&str], unrecorded: &[&str]| {
         let temporary = tempfile::tempdir().unwrap();
-        for target in targets {
+        for target in recorded {
+            write_target_with_second_build(temporary.path(), target, IMAGE);
+        }
+        for target in unrecorded {
             write_target(temporary.path(), target);
         }
         platform_paragraph(temporary.path()).unwrap()
     };
-    let x86 = page(&["x86_64-unknown-linux-gnu"]);
+
+    let x86 = page(&["x86_64-unknown-linux-gnu"], &[]);
     assert!(
-        x86.contains("**For `x86_64-unknown-linux-gnu` the two SHA-256 values are equal**"),
+        x86.contains(
+            "**For `x86_64-unknown-linux-gnu`, the release job rebuilt the binary at a second checkout path on the same runner image (`ubuntu26 20261122.9.1`), and the two SHA-256 values were equal**"
+        ),
         "{x86}"
     );
-    assert!(!x86.contains("has not been measured"), "{x86}");
+    assert!(
+        x86.contains("**For any other C toolchain nothing is claimed:**"),
+        "{x86}"
+    );
+    assert!(!x86.contains("records no rebuild"), "{x86}");
 
-    let arm = page(&["aarch64-unknown-linux-gnu"]);
-    assert!(!arm.contains(EQUAL), "{arm}");
+    let arm = page(&[], &["aarch64-unknown-linux-gnu"]);
     assert!(
         arm.contains(
-            "**`aarch64-unknown-linux-gnu` is built with the same flags, but a rebuild of it has not been measured**"
+            "**`aarch64-unknown-linux-gnu` is built with the same flags, but its `.build-info.txt` records no rebuild at a second checkout path**"
         ),
         "{arm}"
     );
-    assert!(
-        arm.contains("Run the same commands with `<triple>` set to `aarch64-unknown-linux-gnu`"),
-        "{arm}"
-    );
-    // The command is still given: it is how the claim gets checked.
+    assert!(!arm.contains("were equal"), "{arm}");
+    assert!(!arm.contains("nothing is claimed:**"), "{arm}");
+    // The command is still given: it is how a reader checks.
     assert!(
         arm.contains("RUSTFLAGS=\"$(python3 scripts/reproducible_rustflags.py)\""),
         "{arm}"
     );
 
-    let both = page(&["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu"]);
-    assert_eq!(both.matches(EQUAL).count(), 1, "{both}");
+    let both = page(
+        &["x86_64-unknown-linux-gnu"],
+        &["aarch64-unknown-linux-gnu"],
+    );
+    assert_eq!(both.matches("were equal").count(), 1, "{both}");
     assert!(
-        both.contains("**For `x86_64-unknown-linux-gnu` the two SHA-256 values are equal**"),
+        both.contains("records no rebuild at a second checkout path"),
         "{both}"
     );
+
+    // A runner that exports no image variables leaves `runner-image:` blank: the page says the build-info does not name it, never an empty name.
+    let blank = {
+        let temporary = tempfile::tempdir().unwrap();
+        write_target_with_second_build(temporary.path(), "x86_64-unknown-linux-gnu", "  ");
+        platform_paragraph(temporary.path()).unwrap()
+    };
     assert!(
-        !both.contains("`aarch64-unknown-linux-gnu` the two SHA-256 values are equal"),
-        "{both}"
+        blank.contains("same runner image (`(the build-info does not name it)`)"),
+        "{blank}"
     );
-    assert!(both.contains("has not been measured"), "{both}");
+
+    for rendered in [&x86, &arm, &both] {
+        assert!(
+            !rendered.contains(OLD),
+            "the 0.59.0 sentence is back: {rendered}"
+        );
+        assert!(
+            rendered.contains("and on the system's C toolchain**"),
+            "{rendered}"
+        );
+        assert!(
+            rendered.contains("`cc` and `ld` that linked the binary"),
+            "{rendered}"
+        );
+    }
 }
 
 /// 0.59.0 RH1: `scripts/reproducible_rustflags.py`, the one thing the appendix's command and `release.yml` both run. Its output names the three

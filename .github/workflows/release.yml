@@ -63,9 +63,15 @@ jobs:
       # RH1 (0.59.0): a Linux binary embeds the absolute paths of the registry the dependencies were read from, of the toolchain's source (when
       # `rust-src` is installed) and, through `rustc`'s own `/rustc/<commit>/` form, of the standard library. Without this the same source on the same
       # `rustc` gave a different hash at a different `CARGO_HOME`, and the runner's home directory was in the shipped bytes. The three
-      # prefixes `scripts/reproducible_rustflags.py` prints are remapped to fixed names, so the hash depends on the source, the toolchain and the flags, and on nothing else (measured:
-      # three builds at three checkout paths, three `CARGO_HOME`s, with and without `rust-src`, one hash). The release notes' appendix gives the same
-      # command, and `.build-info.txt` records the flags used. Linux only: the macOS and Windows builds are not remapped (not measured there).
+      # prefixes `scripts/reproducible_rustflags.py` prints are remapped to fixed names, so the hash does not depend on the checkout's path, on `CARGO_HOME`
+      # or on `rust-src` (measured on `x86_64`: builds at three checkout paths, three `CARGO_HOME`s, with and without `rust-src`, one hash -- **between
+      # local rebuilds on one system, never against a shipped asset**). RB (0.60.0): **the bytes also depend on the system's C toolchain** (the C runtime
+      # objects the linker adds: the 0.59.0 asset, linked by GCC 15.2.0, differs from a rebuild with GCC 16.2.1). So `.build-info.txt` records the runner
+      # image, `cc --version` and `ld --version`, and each Linux job rebuilds its binary at a second checkout path **on the same image** and fails unless
+      # the two SHA-256 values are equal (`scripts/second_build_check.py`, which appends `second-build: equal ...` to `.build-info.txt` only when they
+      # are). The Release page's appendix claims equality for exactly that, on that image, and claims nothing for another C toolchain. The release
+      # notes' appendix gives the same command, and `.build-info.txt` records the flags used. Linux only: the macOS and Windows builds are not remapped
+      # (not measured there).
       - name: Remap build paths (Linux)
         if: runner.os == 'Linux'
         run: echo "RUSTFLAGS=$(python3 scripts/reproducible_rustflags.py)" >> "$GITHUB_ENV"
@@ -102,6 +108,10 @@ jobs:
           echo "build: cargo build -p prikk --release --target x86_64-unknown-linux-gnu --locked" >> dist/prikk-x86_64-unknown-linux-gnu.build-info.txt
           echo "rustflags: ${RUSTFLAGS}" >> dist/prikk-x86_64-unknown-linux-gnu.build-info.txt
           rustc -vV >> dist/prikk-x86_64-unknown-linux-gnu.build-info.txt
+          echo "runner-image: ${ImageOS} ${ImageVersion}" >> dist/prikk-x86_64-unknown-linux-gnu.build-info.txt
+          cc --version >> dist/prikk-x86_64-unknown-linux-gnu.build-info.txt
+          ld --version >> dist/prikk-x86_64-unknown-linux-gnu.build-info.txt
+          python3 scripts/second_build_check.py x86_64-unknown-linux-gnu dist/prikk-x86_64-unknown-linux-gnu.build-info.txt
       - name: Package (aarch64-unknown-linux-gnu)
         if: matrix.target == 'aarch64-unknown-linux-gnu'
         run: |
@@ -117,6 +127,10 @@ jobs:
           echo "build: cargo build -p prikk --release --target aarch64-unknown-linux-gnu --locked" >> dist/prikk-aarch64-unknown-linux-gnu.build-info.txt
           echo "rustflags: ${RUSTFLAGS}" >> dist/prikk-aarch64-unknown-linux-gnu.build-info.txt
           rustc -vV >> dist/prikk-aarch64-unknown-linux-gnu.build-info.txt
+          echo "runner-image: ${ImageOS} ${ImageVersion}" >> dist/prikk-aarch64-unknown-linux-gnu.build-info.txt
+          cc --version >> dist/prikk-aarch64-unknown-linux-gnu.build-info.txt
+          ld --version >> dist/prikk-aarch64-unknown-linux-gnu.build-info.txt
+          python3 scripts/second_build_check.py aarch64-unknown-linux-gnu dist/prikk-aarch64-unknown-linux-gnu.build-info.txt
 
       # RFC 107 Stage 2: identical shape to the Linux packaging steps above -- macOS ships GNU
       # Tar natively, matching what macos-mutation already builds and runs on. `shasum -a 256`,
