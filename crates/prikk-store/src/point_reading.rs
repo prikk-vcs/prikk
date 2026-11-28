@@ -203,6 +203,8 @@ pub struct PathReadError {
     pub kind: Option<PathReadRefusalKind>,
     /// The ordinary error.
     pub error: PrikkError,
+    /// For [`PathReadRefusalKind::OverMaxBytes`]: the file's byte count (the `size` of `tree` and `show`), which the message names (0.60.0 J-1b).
+    pub size: Option<u64>,
 }
 
 impl PathReadError {
@@ -210,6 +212,7 @@ impl PathReadError {
         Self {
             kind: Some(kind),
             error,
+            size: None,
         }
     }
 }
@@ -224,7 +227,11 @@ impl std::error::Error for PathReadError {}
 
 impl From<PrikkError> for PathReadError {
     fn from(error: PrikkError) -> Self {
-        Self { kind: None, error }
+        Self {
+            kind: None,
+            error,
+            size: None,
+        }
     }
 }
 
@@ -268,13 +275,15 @@ pub fn read_path_at_point_reporting_anchor(
     let entry = entry_of(found)?;
     if let Some(bound) = max_bytes {
         if entry.size > bound {
-            return Err(PathReadError::classified(
+            let mut error = PathReadError::classified(
                 PathReadRefusalKind::OverMaxBytes,
                 PrikkError::Precondition(format!(
                     "{path} is {} bytes at {}, above the --max-bytes bound of {bound}; nothing was written",
                     entry.size, point.name
                 )),
-            ));
+            );
+            error.size = Some(entry.size);
+            return Err(error);
         }
     }
     Ok((

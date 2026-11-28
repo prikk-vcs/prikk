@@ -184,10 +184,14 @@ pub(crate) fn in_flight_sentence(ref_name: &str, pid: Option<u32>) -> String {
 
 /// An in-flight refusal, as the error a writer returns (0.60.0 J-1a): a `Refusal` of kind `LockConflict`, so `prikk-cli`'s `refusal-v1` id (`lock-conflict`)
 /// comes from the variant, never from the words. Its `Display` is the `Precondition`'s it replaced, so stderr and the exit code are what they were.
+/// `holder_pid` is the pid the sentence names (`in_flight_sentence`'s own argument), carried typed for `details` (J-1b).
 #[must_use]
-pub(crate) fn in_flight_refusal(message: String) -> prikk_error::PrikkError {
+pub(crate) fn in_flight_refusal(
+    message: String,
+    holder_pid: Option<u32>,
+) -> prikk_error::PrikkError {
     prikk_error::PrikkError::Refusal {
-        kind: prikk_error::RefusalKind::LockConflict,
+        kind: prikk_error::RefusalKind::LockConflict { holder_pid },
         message,
     }
 }
@@ -203,9 +207,20 @@ pub(crate) fn in_flight_text(error: &prikk_error::PrikkError) -> Option<&str> {
             Some(text)
         }
         prikk_error::PrikkError::Refusal {
-            kind: prikk_error::RefusalKind::LockConflict,
+            kind: prikk_error::RefusalKind::LockConflict { .. },
             message,
         } if message.starts_with(IN_FLIGHT_PREFIX) => Some(message),
+        _ => None,
+    }
+}
+
+/// The pid an in-flight refusal carries typed (`None` for the old `Precondition` form, and when the lock judge named none).
+fn in_flight_holder_pid(error: &prikk_error::PrikkError) -> Option<u32> {
+    match error {
+        prikk_error::PrikkError::Refusal {
+            kind: prikk_error::RefusalKind::LockConflict { holder_pid },
+            ..
+        } => *holder_pid,
         _ => None,
     }
 }
@@ -254,17 +269,19 @@ pub(crate) fn wait_while_in_flight(
         {
             return Err(error);
         }
+        // The pid the first refusal carried stays on every refusal this wait turns it into.
+        let holder_pid = in_flight_holder_pid(&error);
         // A wait would begin here: a mis-set variable refuses at once and says why.
         if let crate::lock::LockWait::Misset(got) = &setting {
-            return Err(in_flight_refusal(format!(
-                "{text}{}",
-                crate::lock::not_waited_suffix(got)
-            )));
+            return Err(in_flight_refusal(
+                format!("{text}{}", crate::lock::not_waited_suffix(got)),
+                holder_pid,
+            ));
         }
         waiting.begin();
         if waiting.expired(bound) {
             let suffix = waiting.suffix(bound, "the other command is still publishing");
-            return Err(in_flight_refusal(format!("{text}{suffix}")));
+            return Err(in_flight_refusal(format!("{text}{suffix}"), holder_pid));
         }
         waiting.announce_if_due(bound, || waiting_for(text));
         std::thread::sleep(pause);
@@ -316,10 +333,13 @@ pub(super) fn refusal_for_mismatch(
     Ok(
         match decide(layout, name, first, || lead_now(layout, name))? {
             Lead::Gone => None,
-            Lead::InFlight { pid } => Some(in_flight_refusal(format!(
-                "{}; run this command again when it finishes",
-                in_flight_sentence(name, pid)
-            ))),
+            Lead::InFlight { pid } => Some(in_flight_refusal(
+                format!(
+                    "{}; run this command again when it finishes",
+                    in_flight_sentence(name, pid)
+                ),
+                pid,
+            )),
             Lead::Interrupted { .. } => Some(super::incomplete_publication_refusal()),
         },
     )

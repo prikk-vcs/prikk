@@ -171,6 +171,8 @@ impl CatRefusalId {
 struct CatRefusal {
     id: Option<CatRefusalId>,
     message: String,
+    /// The `details` object, already rendered (0.60.0 J-1b): today only `over-max-bytes`'s `{size, max_bytes}`.
+    details: Option<String>,
 }
 
 impl CatRefusal {
@@ -178,6 +180,7 @@ impl CatRefusal {
         Self {
             id: Some(id),
             message: message.into(),
+            details: None,
         }
     }
 
@@ -211,9 +214,11 @@ pub(crate) fn run_cat(args: Vec<String>) -> std::result::Result<(), CliError> {
         // A classified refusal carries its id on the error; `main`'s one seam prints the document (0.60.0 J-1a). `id: None` is binary content to a
         // terminal, which can never be a document (`--format json` never writes bytes).
         Err(refusal) => Err(match refusal.id {
-            Some(id) => {
-                CliError::Refused(Refusal::new(id.id(), refusal.message).with_command("cat"))
-            }
+            Some(id) => CliError::Refused(
+                Refusal::new(id.id(), refusal.message)
+                    .with_details(refusal.details)
+                    .with_command("cat"),
+            ),
             None => CliError::Failure(refusal.message),
         }),
     }
@@ -286,7 +291,15 @@ fn run_cat_inner(args: CatArgs) -> std::result::Result<(), CatRefusal> {
             CatRefusal::new(CatRefusalId::PathNotFound, err.to_string())
         }
         Some(prikk_store::PathReadRefusalKind::OverMaxBytes) => {
-            CatRefusal::new(CatRefusalId::OverMaxBytes, err.to_string())
+            let mut refusal = CatRefusal::new(CatRefusalId::OverMaxBytes, err.to_string());
+            // `size` is the byte count `tree` and `show` call `size`; `max_bytes` is the flag's own name. Both are typed values, never read from the message.
+            refusal.details = err.size.zip(args.max_bytes).map(|(size, max_bytes)| {
+                crate::refusal::object(&[
+                    ("size", size.to_string()),
+                    ("max_bytes", max_bytes.to_string()),
+                ])
+            });
+            refusal
         }
         // `PathReadRefusalKind` is `#[non_exhaustive]`: a kind added later falls back to the error's
         // own variant, like any unclassified failure.
@@ -320,6 +333,7 @@ fn run_cat_inner(args: CatArgs) -> std::result::Result<(), CatRefusal> {
                 return Err(CatRefusal {
                     id: None,
                     message: format!("precondition not met: {refusal}"),
+                    details: None,
                 });
             }
             // RFC 121 §2.1: a closed stdout is not an error, for bytes as for lines.

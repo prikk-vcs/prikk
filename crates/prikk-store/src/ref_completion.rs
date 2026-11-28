@@ -265,10 +265,13 @@ pub fn incomplete_publication_refusal_naming_any_lead(
         lead_now(layout, &ref_name)
     })? {
         Lead::InFlight { pid } => {
-            return Ok(crate::refs::in_flight::in_flight_refusal(format!(
-                "{}; run this command again when it finishes",
-                in_flight_sentence(&ref_name, pid)
-            )));
+            return Ok(crate::refs::in_flight::in_flight_refusal(
+                format!(
+                    "{}; run this command again when it finishes",
+                    in_flight_sentence(&ref_name, pid)
+                ),
+                pid,
+            ));
         }
         Lead::Gone => {
             return Ok(PrikkError::Precondition(format!(
@@ -285,18 +288,36 @@ pub fn incomplete_publication_refusal_naming_any_lead(
                 .unwrap_or_default();
             // 0.59.0 G3: a lead whose queue is already sealed into it names the `seal` first (it finishes both), then `ref complete`.
             if let Some(block) = queue_sealed_into_lead_now(layout, &ref_name)? {
-                return Ok(PrikkError::IncompletePublication(format!(
-                    "repository mutation is blocked by an interrupted publication for {ref_name}: its \
-                     pointer leads the ref log by one sound transition, and the queued patches are already sealed in block {block}; {}{lock_note}",
-                    seal_then_complete_steps(&ref_name)
-                )));
+                return Ok(interrupted_publication(
+                    &ref_name,
+                    format!(
+                        "repository mutation is blocked by an interrupted publication for {ref_name}: its \
+                         pointer leads the ref log by one sound transition, and the queued patches are already sealed in block {block}; {}{lock_note}",
+                        seal_then_complete_steps(&ref_name)
+                    ),
+                ));
             }
-            Ok(PrikkError::IncompletePublication(format!(
-                "repository mutation is blocked by an interrupted publication for {ref_name}: its \
-                 pointer leads the ref log by one sound transition; run `prikk ref complete {ref_name}`{lock_note}"
-            )))
+            Ok(interrupted_publication(
+                &ref_name,
+                format!(
+                    "repository mutation is blocked by an interrupted publication for {ref_name}: its \
+                     pointer leads the ref log by one sound transition; run `prikk ref complete {ref_name}`{lock_note}"
+                ),
+            ))
         }
         Err(_) => state_refusal(layout),
+    }
+}
+
+/// An interrupted-publication refusal that names its ref (0.60.0 J-1b): a `Refusal` of kind `InterruptedPublication`, so `refusal-v1`'s `details.ref_name`
+/// is the typed name and never read from the sentence. `Display` is `IncompletePublication`'s (`precondition not met: ...`). The states that name no
+/// ref (a damaged pointer index, a legacy timestamp, the last arm) stay `IncompletePublication`, and `details` is `null` for them.
+fn interrupted_publication(ref_name: &str, message: String) -> PrikkError {
+    PrikkError::Refusal {
+        kind: prikk_error::RefusalKind::InterruptedPublication {
+            ref_name: ref_name.to_string(),
+        },
+        message,
     }
 }
 
@@ -330,16 +351,22 @@ fn state_refusal(layout: &RepositoryLayout) -> Result<PrikkError> {
             ref_name,
             ref_state_id,
         }) => {
-            return Ok(PrikkError::IncompletePublication(format!(
-                "repository mutation is blocked by incomplete ref publication: {}",
-                crate::refs::missing_ref_state_sentence(Some(&ref_name), &ref_state_id)
-            )));
+            return Ok(interrupted_publication(
+                &ref_name,
+                format!(
+                    "repository mutation is blocked by incomplete ref publication: {}",
+                    crate::refs::missing_ref_state_sentence(Some(&ref_name), &ref_state_id)
+                ),
+            ));
         }
         Some(PublicationBlock::LogLeadsPointer { ref_name }) => {
-            return Ok(PrikkError::IncompletePublication(format!(
-                "repository mutation is blocked by incomplete ref publication: the ref log is ahead of the pointer index for {ref_name}; run \
-                 `prikk doctor --rebuild-pointer-index --plan-only`, then `prikk doctor --rebuild-pointer-index`"
-            )));
+            return Ok(interrupted_publication(
+                &ref_name,
+                format!(
+                    "repository mutation is blocked by incomplete ref publication: the ref log is ahead of the pointer index for {ref_name}; run \
+                     `prikk doctor --rebuild-pointer-index --plan-only`, then `prikk doctor --rebuild-pointer-index`"
+                ),
+            ));
         }
         None => {}
     }
@@ -378,10 +405,13 @@ fn generic_or_cleanup_pending_refusal(layout: &RepositoryLayout) -> Result<Prikk
             // 0.59.0 RS2c: a queue that still holds a settled publication is also a `seal` that is running between its publish and its drain: the
             // active lock is asked first, and a holder that appears running is in flight, not "stopped".
             if let Some(pid) = crate::refs::in_flight::active_publisher(layout)? {
-                return Ok(crate::refs::in_flight::in_flight_refusal(format!(
-                    "{}; run this command again when it finishes",
-                    crate::refs::in_flight::in_flight_sentence(&owner, Some(pid))
-                )));
+                return Ok(crate::refs::in_flight::in_flight_refusal(
+                    format!(
+                        "{}; run this command again when it finishes",
+                        crate::refs::in_flight::in_flight_sentence(&owner, Some(pid))
+                    ),
+                    Some(pid),
+                ));
             }
             return Ok(PrikkError::IncompletePublication(format!(
                 "repository mutation is blocked by incomplete ref publication: a seal stopped after it published, before it \

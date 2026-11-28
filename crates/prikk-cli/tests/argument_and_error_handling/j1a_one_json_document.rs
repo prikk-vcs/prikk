@@ -17,7 +17,7 @@ use crate::support;
 
 /// The top-level JSON values in `text`, in order, or `None` if anything other than whitespace sits between or after them (a stray line of prose, a
 /// second document glued on). Strings and escapes are skipped, so braces inside a message do not count.
-fn documents(text: &str) -> Option<Vec<&str>> {
+pub(crate) fn documents(text: &str) -> Option<Vec<&str>> {
     let bytes = text.as_bytes();
     let mut found = Vec::new();
     let mut at = 0;
@@ -66,24 +66,24 @@ fn documents(text: &str) -> Option<Vec<&str>> {
 }
 
 /// The string value of `"key": "..."` in a document (first occurrence at any depth; the fields read here are top-level).
-fn string_field<'a>(document: &'a str, key: &str) -> Option<&'a str> {
+pub(crate) fn string_field<'a>(document: &'a str, key: &str) -> Option<&'a str> {
     let needle = format!("\"{key}\": \"");
     let start = document.find(&needle)? + needle.len();
     let end = document[start..].find('"')?;
     Some(&document[start..start + end])
 }
 
-struct Fixture {
-    repo: PathBuf,
-    not_a_repo: PathBuf,
-    archive: PathBuf,
-    bundle: PathBuf,
-    garbage: PathBuf,
-    block: String,
-    patch: String,
+pub(crate) struct Fixture {
+    pub(crate) repo: PathBuf,
+    pub(crate) not_a_repo: PathBuf,
+    pub(crate) archive: PathBuf,
+    pub(crate) bundle: PathBuf,
+    pub(crate) garbage: PathBuf,
+    pub(crate) block: String,
+    pub(crate) patch: String,
 }
 
-fn text(output: &Output) -> (String, String, i32) {
+pub(crate) fn text(output: &Output) -> (String, String, i32) {
     (
         String::from_utf8_lossy(&output.stdout).into_owned(),
         String::from_utf8_lossy(&output.stderr).into_owned(),
@@ -91,7 +91,7 @@ fn text(output: &Output) -> (String, String, i32) {
     )
 }
 
-fn fixture() -> Fixture {
+pub(crate) fn fixture() -> Fixture {
     let repo = support::unique_repo("j1a-seam");
     support::init(&repo);
     support::generation(&repo, "heads/main", "a.txt", b"one\n", "g1");
@@ -140,11 +140,11 @@ fn fixture() -> Fixture {
     }
 }
 
-fn run(dir: &Path, args: &[&str]) -> Output {
+pub(crate) fn run(dir: &Path, args: &[&str]) -> Output {
     support::prikk(dir).args(args).output().unwrap()
 }
 
-fn nothing_installed(dir: &Path) {
+pub(crate) fn nothing_installed(dir: &Path) {
     // `unique_repo` makes the directory; a not-a-repository case needs one with no `.prikk`.
     assert!(!dir.join(".prikk").exists());
 }
@@ -293,10 +293,17 @@ fn every_json_form_that_answers_prints_exactly_one_document() {
 /// document in the one shape.** The twelve commands J1 found printing nothing are in here (`status`, `worktree-status`, `log`, `diff`, `tree`,
 /// `checkout --patch-plan`, `branch`, `tag`, `sync pending`, `verify`, `trust maintainer list`, `trust maintainer add`), as are `show`, `archive`
 /// and `bundle`, and the five that already printed one (`extract`, `cat`, `bundle import`, `archive import`, `trust maintainer add`).
-#[test]
-fn every_refusal_of_a_json_form_is_one_refusal_document_with_its_id() {
-    let f = fixture();
-    nothing_installed(&f.not_a_repo);
+/// One refusal case: (name, directory, args, `command` field, id). **The conformance cases** (0.60.0 J-1b): the one table every refusal assertion reads, and
+/// the table the page's list of where `refused` can appear is generated from (`j1b_details_and_the_store`).
+pub(crate) type RefusalCase = (
+    &'static str,
+    PathBuf,
+    Vec<String>,
+    &'static str,
+    &'static str,
+);
+
+pub(crate) fn refusal_cases(f: &Fixture) -> Vec<RefusalCase> {
     let zeros = "0".repeat(64);
     let garbage = f.garbage.to_str().unwrap().to_string();
     let nope = f
@@ -325,7 +332,7 @@ fn every_refusal_of_a_json_form_is_one_refusal_document_with_its_id() {
             )
         };
     let (nr, re) = (&f.not_a_repo, &f.repo);
-    let cases = vec![
+    vec![
         r(
             "status, no repository",
             nr,
@@ -453,6 +460,57 @@ fn every_refusal_of_a_json_form_is_one_refusal_document_with_its_id() {
             re,
             &["log", "--ref", "heads/nope", "--format", "json"],
             "log",
+            "point-not-found",
+        ),
+        // A well-formed point of the wrong kind (a patch id where a block is wanted): `extract` and `cat` have said `point-not-found` since 0.54.0 and
+        // 0.57.0; the other readers print `refused` until J-1c gives them the same id (this table is where the page's list of `refused` comes from).
+        r(
+            "log, a patch id as the ref",
+            re,
+            &["log", "--ref", f.patch.as_str(), "--format", "json"],
+            "log",
+            "refused",
+        ),
+        r(
+            "worktree-status, a patch id as the ref",
+            re,
+            &[
+                "worktree-status",
+                "--ref",
+                f.patch.as_str(),
+                "--format",
+                "json",
+            ],
+            "worktree-status",
+            "refused",
+        ),
+        r(
+            "diff, a patch id as the ref",
+            re,
+            &["diff", "--from", f.patch.as_str(), "--format", "json"],
+            "diff",
+            "refused",
+        ),
+        r(
+            "tree, a patch id as the ref",
+            re,
+            &["tree", "--ref", f.patch.as_str(), "--format", "json"],
+            "tree",
+            "refused",
+        ),
+        r(
+            "cat, a patch id as the ref",
+            re,
+            &[
+                "cat",
+                "--path",
+                "a.txt",
+                "--ref",
+                f.patch.as_str(),
+                "--format",
+                "json",
+            ],
+            "cat",
             "point-not-found",
         ),
         r(
@@ -615,7 +673,14 @@ fn every_refusal_of_a_json_form_is_one_refusal_document_with_its_id() {
             "trust-maintainer-add",
             "refused",
         ),
-    ];
+    ]
+}
+
+#[test]
+fn every_refusal_of_a_json_form_is_one_refusal_document_with_its_id() {
+    let f = fixture();
+    nothing_installed(&f.not_a_repo);
+    let cases = refusal_cases(&f);
     for (name, dir, args, command, id) in &cases {
         let refs: Vec<&str> = args.iter().map(String::as_str).collect();
         let (stdout, stderr, code) = text(&run(dir, &refs));
@@ -633,6 +698,22 @@ fn every_refusal_of_a_json_form_is_one_refusal_document_with_its_id() {
             )),
             "{name}: the document's shape or id: {doc}"
         );
+        // 0.60.0 J-1b: `details` is the last field, always written; `null` for an id that defines no object. The claim ids' objects are checked beside
+        // their fixtures (`step3f_claim_chain_report.rs`); here only that the one claim id in this table has the object.
+        if *id == "claim-not-found" {
+            assert!(
+                doc.ends_with(&format!(
+                    "\"details\": {{\"claim_id\": \"{}\"}}}}",
+                    "0".repeat(64)
+                )),
+                "{name}: claim-not-found names the claim given: {doc}"
+            );
+        } else {
+            assert!(
+                doc.ends_with(", \"details\": null}"),
+                "{name}: details is null for an id that defines no object: {doc}"
+            );
+        }
         // The prose stays on stderr beside it, and the document's message is exactly that line.
         let message = string_field(doc, "message").unwrap();
         assert!(
@@ -808,10 +889,19 @@ fn a_held_lock_and_an_interrupted_publication_have_their_own_ids() {
         Some("lock-conflict"),
         "{stdout}\n{stderr}"
     );
+    // 0.60.0 J-1b: the publisher is alive and its lock names it, so the judge read its pid and the refusal carries it.
+    assert!(
+        held[0].ends_with(&format!(
+            "\"details\": {{\"holder_pid\": {}}}}}",
+            child.id()
+        )),
+        "{stdout}"
+    );
 
     // The publication's process dies after its pointer write: interrupted.
     child.kill().unwrap();
     let _ = child.wait();
+    let before = crate::j1b_details_and_the_store::snapshot(&f.repo);
     let (stdout, stderr, code) = text(&run(&f.repo, &args));
     let interrupted = documents(&stdout).unwrap();
     assert_eq!(code, 1, "{stderr}");
@@ -820,6 +910,18 @@ fn a_held_lock_and_an_interrupted_publication_have_their_own_ids() {
         string_field(interrupted[0], "refusal"),
         Some("interrupted-publication"),
         "{stdout}\n{stderr}"
+    );
+    // 0.60.0 J-1b: `details` names the ref the publication was for (typed, not read from the sentence), and the refusal changed nothing.
+    assert!(
+        interrupted[0].ends_with("\"details\": {\"ref_name\": \"tags/held\"}}"),
+        "{stdout}"
+    );
+    let after = crate::j1b_details_and_the_store::snapshot(&f.repo);
+    assert_eq!(
+        before,
+        after,
+        "{}",
+        crate::j1b_details_and_the_store::difference(&before, &after)
     );
     let _ = std::fs::remove_file(&waiting);
     let _ = std::fs::remove_file(&go);

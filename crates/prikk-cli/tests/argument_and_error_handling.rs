@@ -5,6 +5,8 @@
 
 #[path = "argument_and_error_handling/j1a_one_json_document.rs"]
 mod j1a_one_json_document;
+#[path = "argument_and_error_handling/j1b_details_and_the_store.rs"]
+mod j1b_details_and_the_store;
 #[path = "argument_and_error_handling/rfc121_argument_hygiene.rs"]
 mod rfc121_argument_hygiene;
 #[path = "argument_and_error_handling/rfc121_epipe.rs"]

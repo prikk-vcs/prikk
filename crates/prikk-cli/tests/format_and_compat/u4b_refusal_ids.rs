@@ -67,7 +67,7 @@ fn assert_refusal_document(output: &Output, command: &str, id: &str) -> String {
     );
     let stdout = String::from_utf8_lossy(&output.stdout).to_string();
     let expected = format!(
-        "{{\"schema_version\": \"refusal-v1\", \"command\": \"{command}\", \"refusal\": \"{id}\", \"reason\": null, \"message\": \"{message}\"}}"
+        "{{\"schema_version\": \"refusal-v1\", \"command\": \"{command}\", \"refusal\": \"{id}\", \"reason\": null, \"message\": \"{message}\", \"details\": null}}"
     );
     assert_eq!(
         stdout.trim_end(),

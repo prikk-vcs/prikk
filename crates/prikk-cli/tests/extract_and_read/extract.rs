@@ -671,6 +671,20 @@ pub(crate) fn assert_refusal_json(
     assert_eq!(json.get("message").as_str(), stderr_message, "{report}");
 }
 
+/// The `details` of the one `refusal-v1` document on stdout, **as written** (0.60.0 J-1b): the text after `"details": ` and before the document's
+/// closing brace. A document with no `details` field fails here: the field is always written, `null` unless the id defines an object.
+pub(crate) fn refusal_details_text(output: &Output) -> String {
+    let report = stdout(output);
+    let (_, after) = report
+        .trim_end()
+        .split_once("\"details\": ")
+        .unwrap_or_else(|| panic!("the document has no details field: {report}"));
+    after
+        .strip_suffix('}')
+        .unwrap_or_else(|| panic!("details is not the last field: {report}"))
+        .to_string()
+}
+
 /// `point-not-found` (0.54.0 step 3 Part 5d): an explicit `--ref` naming a branch that was never
 /// created.
 #[test]

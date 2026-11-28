@@ -179,6 +179,8 @@ fn the_writers_keep_refusing_the_same_state() {
     let said = text(&output);
     assert_eq!(output.status.code(), Some(1), "{said}");
     assert!(said.contains("\"refusal\": \"case-collision\""), "{said}");
+    // 0.60.0 J-1b: `case-collision` defines no `details` object; the field is written and `null`.
+    assert!(said.contains("\"details\": null}"), "{said}");
     assert!(!destination.exists(), "nothing was written");
     let _ = std::fs::remove_dir_all(&repo);
 }

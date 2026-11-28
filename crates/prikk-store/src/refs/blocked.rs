@@ -200,10 +200,13 @@ pub(crate) fn candidate_in_flight(layout: &RepositoryLayout) -> Result<Option<Pr
         };
         if let Some((ref_name, _)) = decode_legacy_pointer_candidate(&bytes) {
             if super::in_flight::ref_publisher_running(layout, &ref_name)? {
-                return Ok(Some(super::in_flight::in_flight_refusal(format!(
-                    "{}; run this command again when it finishes",
-                    super::in_flight::in_flight_sentence(&ref_name, None)
-                ))));
+                return Ok(Some(super::in_flight::in_flight_refusal(
+                    format!(
+                        "{}; run this command again when it finishes",
+                        super::in_flight::in_flight_sentence(&ref_name, None)
+                    ),
+                    None,
+                )));
             }
         }
     }

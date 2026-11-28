@@ -160,33 +160,100 @@ fn classify_resolve_point_error(error: &prikk_error::PrikkError) -> ExtractRefus
 /// [`classify_prikk_error_fallback`], the same fallback the `None` case already uses.
 fn classify_extract_plan_error(
     error: &prikk_store::ExtractError,
-) -> (ExtractRefusalId, Option<&'static str>) {
+    claim_named: Option<ObjectId>,
+) -> (ExtractRefusalId, Option<&'static str>, Option<String>) {
+    use crate::refusal::{object, string};
+    // The claim the command line named, for the three refusals that carry no payload of their own (the store never held an object to name).
+    let named_claim =
+        || claim_named.map(|claim| object(&[("claim_id", string(&claim.to_string()))]));
     match &error.kind {
-        Some(ExtractRefusalKind::ClaimNotFound) => (ExtractRefusalId::ClaimNotFound, None),
-        Some(ExtractRefusalKind::NotAClaim { .. }) => (ExtractRefusalId::NotAClaim, None),
-        Some(ExtractRefusalKind::ClaimHasSeveralParents { .. }) => {
-            (ExtractRefusalId::ClaimHasSeveralParents, None)
+        Some(ExtractRefusalKind::ClaimNotFound) => {
+            (ExtractRefusalId::ClaimNotFound, None, named_claim())
         }
-        Some(ExtractRefusalKind::ClaimParentNotSealed(_)) => {
-            (ExtractRefusalId::ClaimParentNotSealed, None)
+        Some(ExtractRefusalKind::NotAClaim { .. }) => {
+            (ExtractRefusalId::NotAClaim, None, named_claim())
         }
-        Some(ExtractRefusalKind::ClaimSignatureInvalid(_)) => {
-            (ExtractRefusalId::ClaimSignatureInvalid, None)
+        Some(ExtractRefusalKind::ClaimHasSeveralParents { .. }) => (
+            ExtractRefusalId::ClaimHasSeveralParents,
+            None,
+            named_claim(),
+        ),
+        // `claim_parent_block_id` is `extract-report-v1`'s name for exactly this block (the claim's own declared parent); `parent_block_id` is
+        // `sync-pending-v1`'s name for the claim's own block, so it is not used here.
+        Some(ExtractRefusalKind::ClaimParentNotSealed(info)) => (
+            ExtractRefusalId::ClaimParentNotSealed,
+            None,
+            Some(object(&[
+                ("claim_id", string(&info.claim.to_string())),
+                ("claim_parent_block_id", string(&info.parent.to_string())),
+            ])),
+        ),
+        Some(ExtractRefusalKind::ClaimSignatureInvalid(info)) => (
+            ExtractRefusalId::ClaimSignatureInvalid,
+            None,
+            Some(object(&[("claim_id", string(&info.claim_id.to_string()))])),
+        ),
+        Some(ExtractRefusalKind::ClaimDoesNotFold(info)) => (
+            ExtractRefusalId::ClaimDoesNotFold,
+            None,
+            Some(object(&[("claim_id", string(&info.claim_id.to_string()))])),
+        ),
+        // The shipped spellings of a chain link: `target_block_id` for the block a claim recognizes, and a candidate's `signature` object.
+        Some(ExtractRefusalKind::ClaimChainSharedBlock(info)) => {
+            let candidates: Vec<String> = info
+                .candidates
+                .iter()
+                .map(|candidate| {
+                    let key_id = candidate
+                        .key_id
+                        .as_deref()
+                        .map_or_else(|| "null".to_string(), string);
+                    object(&[
+                        ("claim_id", string(&candidate.claim_id.to_string())),
+                        (
+                            "signature",
+                            object(&[
+                                ("outcome", string(chain_signature_word(candidate.outcome))),
+                                ("key_id", key_id),
+                            ]),
+                        ),
+                    ])
+                })
+                .collect();
+            (
+                ExtractRefusalId::ClaimChainSharedBlock,
+                None,
+                Some(object(&[
+                    ("target_block_id", string(&info.block_id.to_string())),
+                    ("candidates", format!("[{}]", candidates.join(", "))),
+                ])),
+            )
         }
-        Some(ExtractRefusalKind::ClaimDoesNotFold(_)) => (ExtractRefusalId::ClaimDoesNotFold, None),
-        Some(ExtractRefusalKind::ClaimChainSharedBlock(_)) => {
-            (ExtractRefusalId::ClaimChainSharedBlock, None)
+        Some(ExtractRefusalKind::ClaimChainCycle(info)) => {
+            let claim_ids: Vec<String> = info
+                .claim_ids
+                .iter()
+                .map(|claim| string(&claim.to_string()))
+                .collect();
+            (
+                ExtractRefusalId::ClaimChainCycle,
+                None,
+                Some(object(&[(
+                    "claim_ids",
+                    format!("[{}]", claim_ids.join(", ")),
+                )])),
+            )
         }
-        Some(ExtractRefusalKind::ClaimChainCycle(_)) => (ExtractRefusalId::ClaimChainCycle, None),
-        Some(ExtractRefusalKind::CaseCollision) => (ExtractRefusalId::CaseCollision, None),
+        Some(ExtractRefusalKind::CaseCollision) => (ExtractRefusalId::CaseCollision, None, None),
         Some(ExtractRefusalKind::NoCheckpointInReach(reason)) => (
             ExtractRefusalId::NoCheckpointInReach,
             Some(no_checkpoint_reason_id(*reason)),
+            None,
         ),
-        None => (classify_prikk_error_fallback(&error.error), None),
+        None => (classify_prikk_error_fallback(&error.error), None, None),
         // `ExtractRefusalKind` is `#[non_exhaustive]` since 0.55.0 (R2): any later variant this
         // match does not yet know falls back exactly like an unclassified error.
-        Some(_) => (classify_prikk_error_fallback(&error.error), None),
+        Some(_) => (classify_prikk_error_fallback(&error.error), None, None),
     }
 }
 
@@ -195,9 +262,20 @@ fn classify_extract_plan_error(
 /// code are exactly what `cli_error` already carries (a usage error, exit 2, never reaches this function: every call site is on the exit-1
 /// refusal path only).
 fn refuse(id: ExtractRefusalId, reason: Option<&'static str>, cli_error: CliError) -> CliError {
+    refuse_with_details(id, reason, None, cli_error)
+}
+
+/// [`refuse`], with the refusal's `details` object (RFC 174 §3.3; 0.60.0 J-1b), built from the typed payload the raise site carries.
+fn refuse_with_details(
+    id: ExtractRefusalId,
+    reason: Option<&'static str>,
+    details: Option<String>,
+    cli_error: CliError,
+) -> CliError {
     CliError::Refused(
         Refusal::new(id.id(), cli_error.message())
             .with_reason(reason)
+            .with_details(details)
             .with_command("extract"),
     )
 }
@@ -408,8 +486,13 @@ fn run_extract_inner(args: ExtractArgs) -> std::result::Result<(), CliError> {
             {
                 Ok(plan) => plan,
                 Err(err) => {
-                    let (id, reason) = classify_extract_plan_error(&err);
-                    return Err(refuse(id, reason, CliError::Failure(err.to_string())));
+                    let (id, reason, details) = classify_extract_plan_error(&err, None);
+                    return Err(refuse_with_details(
+                        id,
+                        reason,
+                        details,
+                        CliError::Failure(err.to_string()),
+                    ));
                 }
             }
         }
@@ -421,8 +504,13 @@ fn run_extract_inner(args: ExtractArgs) -> std::result::Result<(), CliError> {
         ) {
             Ok(plan) => plan,
             Err(err) => {
-                let (id, reason) = classify_extract_plan_error(&err);
-                return Err(refuse(id, reason, CliError::Failure(err.to_string())));
+                let (id, reason, details) = classify_extract_plan_error(&err, Some(*claim_id));
+                return Err(refuse_with_details(
+                    id,
+                    reason,
+                    details,
+                    CliError::Failure(err.to_string()),
+                ));
             }
         },
     };

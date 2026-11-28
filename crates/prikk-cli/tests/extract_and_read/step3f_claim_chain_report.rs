@@ -35,7 +35,7 @@
 
 #![allow(clippy::expect_used, clippy::indexing_slicing, clippy::unwrap_used)]
 
-use crate::extract::assert_refusal_json;
+use crate::extract::{assert_refusal_json, refusal_details_text};
 use crate::support;
 use std::path::{Path, PathBuf};
 use std::process::Output;
@@ -529,6 +529,11 @@ fn extract_claim_refuses_claim_signature_invalid_via_bogus_adopted_key() {
         None,
         "does not carry a usable MAINTAINER signature",
     );
+    // 0.60.0 J-1b: `details` names the claim whose signature failed (here, the claim named on the command line).
+    assert_eq!(
+        refusal_details_text(&output),
+        format!("{{\"claim_id\": \"{claim_id}\"}}")
+    );
 
     let _ = std::fs::remove_dir_all(&repo_a);
     let _ = std::fs::remove_dir_all(&repo_b);
@@ -569,6 +574,11 @@ fn extract_claim_refuses_claim_does_not_fold() {
     let target = target_dir("step3f-claim-does-not-fold-out");
     let output = extract_claim_json(&repo, &foot_claim.to_string(), &target);
     assert_refusal_json(&output, "claim-does-not-fold", None, "do not apply cleanly");
+    // 0.60.0 J-1b: `details` names the link whose patch did not fold (the mid-chain one, not the claim named on the command line).
+    assert_eq!(
+        refusal_details_text(&output),
+        format!("{{\"claim_id\": \"{root_claim}\"}}")
+    );
     assert!(
         String::from_utf8_lossy(&output.stderr).contains(&root_claim.to_string()),
         "the mid-chain link's own id must be named: {}",
@@ -632,6 +642,35 @@ fn extract_claim_refuses_claim_chain_shared_block_with_no_sound_candidate() {
         None,
         "is recognized by more than one held recognition claim",
     );
+    // 0.60.0 J-1b: `details` is the shared block and every candidate, each with the `signature` object a chain link carries.
+    let details = support::json::parse(&refusal_details_text(&output));
+    assert_eq!(
+        details.get("target_block_id").as_str(),
+        shared_block.to_string()
+    );
+    let mut listed: Vec<(String, String)> = details
+        .get("candidates")
+        .as_array()
+        .iter()
+        .map(|candidate| {
+            let signature = candidate.get("signature");
+            assert!(
+                !signature.get("key_id").is_null(),
+                "an unadopted key is still named"
+            );
+            (
+                candidate.get("claim_id").as_str().to_string(),
+                signature.get("outcome").as_str().to_string(),
+            )
+        })
+        .collect();
+    let mut expected = vec![
+        (candidate_a.to_string(), "unverifiable".to_string()),
+        (candidate_b.to_string(), "unverifiable".to_string()),
+    ];
+    listed.sort();
+    expected.sort();
+    assert_eq!(listed, expected);
     let stderr_text = String::from_utf8_lossy(&output.stderr).into_owned();
     assert!(
         stderr_text.contains(&candidate_a.to_string()),
@@ -779,11 +818,176 @@ fn extract_claim_refuses_claim_chain_cycle() {
     let target = target_dir("step3f-cycle-out");
     let output = extract_claim_json(&repo, &claim_f.to_string(), &target);
     assert_refusal_json(&output, "claim-chain-cycle", None, "loops back on itself");
+    // 0.60.0 J-1b: `details` lists the claims the walk found in the loop, **in walk order, the claim that closes the loop named again at the end**
+    // (the store's own payload: from the claim named on the command line, f, to g, and back to f).
+    let details = support::json::parse(&refusal_details_text(&output));
+    let in_loop: Vec<String> = details
+        .get("claim_ids")
+        .as_array()
+        .iter()
+        .map(|id| id.as_str().to_string())
+        .collect();
+    assert_eq!(
+        in_loop,
+        vec![
+            claim_f.to_string(),
+            claim_g.to_string(),
+            claim_f.to_string()
+        ]
+    );
     let stderr_text = String::from_utf8_lossy(&output.stderr).into_owned();
     assert!(stderr_text.contains(&claim_f.to_string()), "{stderr_text}");
     assert!(stderr_text.contains(&claim_g.to_string()), "{stderr_text}");
 
     let _ = std::fs::remove_dir_all(&repo);
+}
+
+// ---------------------------------------------------------------------------------------------
+// 0.60.0 J-1b: `details` for the claim ids that carry only the claim the command line named, and for `claim-parent-not-sealed`.
+// ---------------------------------------------------------------------------------------------
+
+/// **`claim-not-found` and `not-a-claim`** name the claim the command line gave (the store holds no claim to name). **Perturb:** build `details` from the
+/// message: the id inside it is the same, so the control is the object's exact bytes below (`{"claim_id": "<id>"}` and nothing else).
+#[test]
+fn j1b_claim_not_found_and_not_a_claim_name_the_claim_given() {
+    let (repo, _layout, genesis_block) = admitted_repo("j1b-claim-not-found");
+    let unknown = ObjectId::from_bytes([0x99; 32]);
+    let target = target_dir("j1b-claim-not-found-out");
+    let output = extract_claim_json(&repo, &unknown.to_string(), &target);
+    assert_refusal_json(&output, "claim-not-found", None, "does not exist");
+    assert_eq!(
+        refusal_details_text(&output),
+        format!("{{\"claim_id\": \"{unknown}\"}}")
+    );
+    // A block id is a real object of another type.
+    let output = extract_claim_json(&repo, &genesis_block.to_string(), &target);
+    assert_refusal_json(&output, "not-a-claim", None, "");
+    assert_eq!(
+        refusal_details_text(&output),
+        format!("{{\"claim_id\": \"{genesis_block}\"}}")
+    );
+    assert!(!target.exists(), "nothing was written");
+    let _ = std::fs::remove_dir_all(&repo);
+}
+
+/// **`claim-has-several-parents`** (a merge claim) names the claim. The fixture is a claim declaring two parents. **Perturb:** return `None` for
+/// the details of this id: `null` is not the object.
+#[test]
+fn j1b_claim_has_several_parents_names_the_claim() {
+    let (repo, layout, genesis_block) = admitted_repo("j1b-several-parents");
+    let mut store = FileObjectStore::new(layout.clone());
+    let author = author_signer("j1b-several-parents-author", 0xA1);
+    let signer = maintainer_signer("j1b-several-parents-maintainer", 0xA2);
+    let patch = write_simple_create_file_patch(&mut store, &author, "m.txt", 0xA3, b"m\n");
+    let claim = write_claim_signed_by(
+        &mut store,
+        RecognitionClaimPayload {
+            block_id: ObjectId::from_bytes([0xA4; 32]),
+            patch_ids: vec![patch],
+            parent_block_ids: vec![genesis_block, ObjectId::from_bytes([0xA5; 32])],
+        },
+        &signer,
+    );
+    let target = target_dir("j1b-several-parents-out");
+    let output = extract_claim_json(&repo, &claim.to_string(), &target);
+    assert_refusal_json(&output, "claim-has-several-parents", None, "");
+    assert_eq!(
+        refusal_details_text(&output),
+        format!("{{\"claim_id\": \"{claim}\"}}")
+    );
+    assert!(!target.exists(), "nothing was written");
+    let _ = std::fs::remove_dir_all(&repo);
+}
+
+/// **`claim-parent-not-sealed`** names the claim and the parent block the claim declares and this repository does not hold. The second name is
+/// `claim_parent_block_id`, the name `extract-report-v1` already gives this block (`sync-pending-v1`'s `parent_block_id` is the claim's own block).
+/// **Perturb:** swap the two ids in the object: the second assertion fails.
+#[test]
+fn j1b_claim_parent_not_sealed_names_the_claim_and_its_parent() {
+    let (repo, layout, _genesis_block) = admitted_repo("j1b-parent-not-sealed");
+    let mut store = FileObjectStore::new(layout.clone());
+    let author = author_signer("j1b-parent-not-sealed-author", 0xB1);
+    let signer = maintainer_signer("j1b-parent-not-sealed-maintainer", 0xB2);
+    let patch = write_simple_create_file_patch(&mut store, &author, "p.txt", 0xB3, b"p\n");
+    let unsealed_parent = ObjectId::from_bytes([0xB5; 32]);
+    let claim = write_claim_signed_by(
+        &mut store,
+        RecognitionClaimPayload {
+            block_id: ObjectId::from_bytes([0xB4; 32]),
+            patch_ids: vec![patch],
+            parent_block_ids: vec![unsealed_parent],
+        },
+        &signer,
+    );
+    let target = target_dir("j1b-parent-not-sealed-out");
+    let output = extract_claim_json(&repo, &claim.to_string(), &target);
+    assert_refusal_json(&output, "claim-parent-not-sealed", None, "");
+    assert_eq!(
+        refusal_details_text(&output),
+        format!("{{\"claim_id\": \"{claim}\", \"claim_parent_block_id\": \"{unsealed_parent}\"}}")
+    );
+    assert!(!target.exists(), "nothing was written");
+    let _ = std::fs::remove_dir_all(&repo);
+}
+
+/// **`no-checkpoint-in-reach`** (J-1a review, J-1b item 4): a chain of 70 hand-built blocks over the genesis, past the pre-walk's bound of 64 with no
+/// checkpoint in reach, refuses with `reason` set and `details` `null` (the refusal's own `reason` is its sub-classification; no object is defined for
+/// it). The blocks go in through the store directly (the same technique as the 3f2 tests): 70 `commit`/`seal` rounds of subprocesses would cost minutes.
+/// **Perturb:** `details` from the reason: `null` is no longer last.
+#[test]
+fn j1b_no_checkpoint_in_reach_has_a_reason_and_no_details() {
+    let (repo, layout, genesis_block) = admitted_repo("j1b-no-checkpoint");
+    let mut store = FileObjectStore::new(layout.clone());
+    let author = author_signer("j1b-no-checkpoint-author", 0xC1);
+    let signer = admitted_maintainer_signer();
+    let mut tip = genesis_block;
+    for index in 0..70u8 {
+        let patch = write_simple_create_file_patch(
+            &mut store,
+            &author,
+            &format!("chain/f{index}.txt"),
+            0x20 + index,
+            format!("{index}\n").as_bytes(),
+        );
+        tip = publish_block_with_patches(&layout, "heads/main", tip, vec![patch], &signer);
+    }
+    let target = target_dir("j1b-no-checkpoint-out");
+    let output = extract_ref_json(&repo, "heads/main", &target);
+    let report = stdout(&output);
+    let json = support::json::parse(&report);
+    assert_eq!(output.status.code(), Some(1), "{report}");
+    assert_eq!(
+        json.get("refusal").as_str(),
+        "no-checkpoint-in-reach",
+        "{report}"
+    );
+    assert!(
+        !json.get("reason").is_null(),
+        "the sub-classification: {report}"
+    );
+    assert_eq!(refusal_details_text(&output), "null", "{report}");
+    assert!(!target.exists(), "nothing was written");
+    let _ = std::fs::remove_dir_all(&repo);
+}
+
+/// **`io-failure`** (J-1a review, J-1b item 4): `extract` into a destination whose parent is a regular file cannot create it: a real I/O failure,
+/// `io-failure`, `details` `null`. **Perturb:** classify `Io` as `damaged-repository`: the id changes.
+#[test]
+fn j1b_io_failure_is_io_failure_with_no_details() {
+    let (repo, _layout, _genesis_block) = admitted_repo("j1b-io-failure");
+    // Outside the repository, or the destination is refused first as `destination-inside-repository`.
+    let scratch = support::unique_repo("j1b-io-failure-scratch");
+    let blocker = scratch.join("blocker");
+    std::fs::write(&blocker, b"a file, not a directory").unwrap();
+    let target = blocker.join("under-a-file");
+    let output = extract_ref_json(&repo, "heads/main", &target);
+    let report = stdout(&output);
+    assert_eq!(output.status.code(), Some(1), "{report}");
+    let json = support::json::parse(&report);
+    assert_eq!(json.get("refusal").as_str(), "io-failure", "{report}");
+    assert_eq!(refusal_details_text(&output), "null", "{report}");
+    let _ = std::fs::remove_dir_all(&repo);
+    let _ = std::fs::remove_dir_all(&scratch);
 }
 
 // ---------------------------------------------------------------------------------------------

@@ -344,13 +344,21 @@ fn acquire_lock_file(
             Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => {
                 match wait_decision(mutation_root, relative, path, kind, rank, &mut waiting) {
                     Decision::Retry => {}
-                    Decision::Refuse(suffix) => {
-                        return Err(PrikkError::LockConflict(format!(
+                    Decision::Refuse(suffix, holder_pid) => {
+                        let message = format!(
                             "{kind} lock already exists: {} -- run `prikk unlock` to list held locks, or \
                              `prikk unlock --lock <path>` to clear one once the process that held it is \
                              confirmed gone{suffix}",
                             path.display()
-                        )));
+                        );
+                        // 0.60.0 J-1b: the pid the lock judge read is carried typed, for `refusal-v1`'s `details`; no pid read, the ordinary variant.
+                        return Err(match holder_pid {
+                            Some(holder_pid) => PrikkError::Refusal {
+                                kind: prikk_error::RefusalKind::LockHeld { holder_pid },
+                                message,
+                            },
+                            None => PrikkError::LockConflict(message),
+                        });
                     }
                 }
             }
@@ -758,8 +766,8 @@ pub(crate) fn seconds(duration: Duration) -> String {
 enum Decision {
     /// Look again (after a pause when one was waited for).
     Retry,
-    /// Refuse, with this suffix after today's sentence.
-    Refuse(String),
+    /// Refuse, with this suffix after today's sentence, and the pid the lock judge read from the holder's body, when it read one.
+    Refuse(String, Option<u32>),
 }
 
 /// The read of a lock file the waiter has found. In a test it can be made to fail while the file exists ([`test_hooks::with_unreadable_lock_files`]).
@@ -813,7 +821,7 @@ fn wait_decision(
 ) -> Decision {
     let setting = lock_wait_setting();
     if setting == LockWait::Off || this_process_holds(path) || this_thread_holds_at_or_after(rank) {
-        return Decision::Refuse(String::new());
+        return Decision::Refuse(String::new(), None);
     }
     let bound = setting.bound();
     let bytes = match read_lock_body(mutation_root, relative) {
@@ -832,7 +840,7 @@ fn wait_decision(
                 std::thread::sleep(Duration::from_millis(1));
                 return Decision::Retry;
             }
-            return Decision::Refuse(waiting.suffix(bound, "the holder could not be read"));
+            return Decision::Refuse(waiting.suffix(bound, "the holder could not be read"), None);
         }
     };
     // A read that works: the next unreadable moment is its own.
@@ -847,20 +855,21 @@ fn wait_decision(
     match seen.reason {
         crate::lock_holder::LivenessReason::SameProcess => {
             let Some(pid) = seen.pid else {
-                return Decision::Refuse(String::new());
+                return Decision::Refuse(String::new(), None);
             };
             if pid == std::process::id() {
-                return Decision::Refuse(String::new());
+                return Decision::Refuse(String::new(), None);
             }
             // A wait would begin here: a mis-set variable refuses at once and says why (it is read only at this moment).
             if let LockWait::Misset(got) = &setting {
-                return Decision::Refuse(not_waited_suffix(got));
+                return Decision::Refuse(not_waited_suffix(got), Some(pid));
             }
             waiting.begin();
             waiting.pid = Some(pid);
             if waiting.expired(bound) {
                 return Decision::Refuse(
                     waiting.suffix(bound, &format!("pid {pid} still appears to be running")),
+                    Some(pid),
                 );
             }
             waiting.announce_if_due(bound, || {
@@ -878,18 +887,24 @@ fn wait_decision(
                 std::thread::sleep(Duration::from_millis(1));
                 Decision::Retry
             } else {
-                Decision::Refuse(waiting.suffix(bound, "the lock body stays incomplete"))
+                Decision::Refuse(
+                    waiting.suffix(bound, "the lock body stays incomplete"),
+                    None,
+                )
             }
         }
         reason => {
             // Not running (or never was, or cannot be judged): today's sentence; if this stop had been waiting, with what the judge now says.
-            Decision::Refuse(waiting.suffix(
-                bound,
-                &match waiting.pid {
-                    Some(pid) => format!("pid {pid}: {}", reason.sentence()),
-                    None => reason.sentence().to_string(),
-                },
-            ))
+            Decision::Refuse(
+                waiting.suffix(
+                    bound,
+                    &match waiting.pid {
+                        Some(pid) => format!("pid {pid}: {}", reason.sentence()),
+                        None => reason.sentence().to_string(),
+                    },
+                ),
+                waiting.pid.or(seen.pid),
+            )
         }
     }
 }

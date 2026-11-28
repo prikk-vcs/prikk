@@ -9,8 +9,9 @@
 //! written to stdout** (`stdout::anything_written`, the one function every printer goes through). A report that was printed and then exited 1
 //! (`verify`, `worktree-status`) is therefore never followed by a second document. The prose on stderr is printed as it always was.
 //!
-//! The document is `{"schema_version": "refusal-v1", "command", "refusal", "reason", "message"}` in that order, exactly as the five emitters
-//! this replaces (`extract`, `cat`, `bundle`, `archive`, `trust`) printed it.
+//! The document is `{"schema_version": "refusal-v1", "command", "refusal", "reason", "message", "details"}` in that order: the first five as the
+//! five emitters this replaces (`extract`, `cat`, `bundle`, `archive`, `trust`) printed them, and **`details`** (0.60.0 J-1b) after them: always
+//! written, `null` unless the id defines an object, and **built from typed values the raise site carries**, never from the message.
 
 use std::cell::Cell;
 
@@ -43,6 +44,8 @@ pub(crate) struct Refusal {
     /// derives it from the command line ([`command_label`]).
     pub(crate) command: Option<&'static str>,
     pub(crate) message: String,
+    /// The `details` object, already rendered as JSON (`None`: `null`). Built by [`object`] from values the raise site holds typed.
+    pub(crate) details: Option<String>,
 }
 
 impl Refusal {
@@ -52,7 +55,13 @@ impl Refusal {
             reason: None,
             command: None,
             message: message.into(),
+            details: None,
         }
+    }
+
+    pub(crate) fn with_details(mut self, details: Option<String>) -> Self {
+        self.details = details;
+        self
     }
 
     pub(crate) fn with_reason(mut self, reason: Option<&'static str>) -> Self {
@@ -66,14 +75,58 @@ impl Refusal {
     }
 }
 
+/// A JSON string value.
+pub(crate) fn string(value: &str) -> String {
+    escape_json_string(value)
+}
+
+/// A JSON object of already-rendered values, in the order given: `object(&[("claim_id", string(..))])`.
+pub(crate) fn object(fields: &[(&str, String)]) -> String {
+    let mut json = String::from("{");
+    for (index, (name, value)) in fields.iter().enumerate() {
+        if index > 0 {
+            json.push_str(", ");
+        }
+        json.push_str(&escape_json_string(name));
+        json.push_str(": ");
+        json.push_str(value);
+    }
+    json.push('}');
+    json
+}
+
+/// The `holder_pid` object of a lock refusal: **the field is present only when the lock judge read a pid** (RFC 174 Amendment 2 §4), so the
+/// object is `{}` when it did not.
+fn lock_details(holder_pid: Option<u32>) -> String {
+    match holder_pid {
+        Some(pid) => object(&[("holder_pid", pid.to_string())]),
+        None => object(&[]),
+    }
+}
+
 /// The id a [`PrikkError`] carries **by its variant**, or `None` when its variant says nothing the ids can use. Never reads the message.
+#[cfg(test)]
 pub(crate) fn classify(error: &PrikkError) -> Option<&'static str> {
+    classify_with_details(error).map(|(id, _)| id)
+}
+
+/// [`classify`], and the `details` object the same variant carries (`None`: `null`). Both come from the variant's typed values, never the message.
+pub(crate) fn classify_with_details(error: &PrikkError) -> Option<(&'static str, Option<String>)> {
     match error {
         PrikkError::Refusal { kind, .. } => match kind {
-            RefusalKind::NotARepository => Some(NOT_A_REPOSITORY),
-            RefusalKind::PointNotFound => Some(POINT_NOT_FOUND),
-            RefusalKind::ObjectNotFound => Some(OBJECT_NOT_FOUND),
-            RefusalKind::LockConflict => Some(LOCK_CONFLICT),
+            RefusalKind::NotARepository => Some((NOT_A_REPOSITORY, None)),
+            RefusalKind::PointNotFound => Some((POINT_NOT_FOUND, None)),
+            RefusalKind::ObjectNotFound => Some((OBJECT_NOT_FOUND, None)),
+            RefusalKind::LockConflict { holder_pid } => {
+                Some((LOCK_CONFLICT, Some(lock_details(*holder_pid))))
+            }
+            RefusalKind::LockHeld { holder_pid } => {
+                Some((LOCK_CONFLICT, Some(lock_details(Some(*holder_pid)))))
+            }
+            RefusalKind::InterruptedPublication { ref_name } => Some((
+                INTERRUPTED_PUBLICATION,
+                Some(object(&[("ref_name", string(ref_name))])),
+            )),
             // `RefusalKind` is `#[non_exhaustive]`: a kind added later has no id here until it is given one.
             _ => None,
         },
@@ -81,23 +134,30 @@ pub(crate) fn classify(error: &PrikkError) -> Option<&'static str> {
         // was removed and only its first key is on record).
         PrikkError::MaintainerKeyIdBound {
             currently_adopted, ..
-        } => Some(if *currently_adopted {
-            "maintainer-key-id-adopted-with-different-key"
-        } else {
-            "maintainer-key-id-bound-to-removed-key"
-        }),
-        PrikkError::LockConflict(_) => Some(LOCK_CONFLICT),
-        PrikkError::IncompletePublication(_) => Some(INTERRUPTED_PUBLICATION),
-        PrikkError::Io { .. } => Some(IO_FAILURE),
-        PrikkError::Integrity(_) => Some(DAMAGED_REPOSITORY),
+        } => Some((
+            if *currently_adopted {
+                "maintainer-key-id-adopted-with-different-key"
+            } else {
+                "maintainer-key-id-bound-to-removed-key"
+            },
+            None,
+        )),
+        // An ordinary held lock where the judge read no pid: the id, and `details` as `{}` (no `holder_pid`).
+        PrikkError::LockConflict(_) => Some((LOCK_CONFLICT, Some(lock_details(None)))),
+        // The states that name no ref (a damaged pointer index, a legacy timestamp, the last arm): the id, and `details` `null`.
+        PrikkError::IncompletePublication(_) => Some((INTERRUPTED_PUBLICATION, None)),
+        PrikkError::Io { .. } => Some((IO_FAILURE, None)),
+        PrikkError::Integrity(_) => Some((DAMAGED_REPOSITORY, None)),
         _ => None,
     }
 }
 
 impl From<PrikkError> for CliError {
     fn from(error: PrikkError) -> Self {
-        match classify(&error) {
-            Some(id) => CliError::Refused(Refusal::new(id, error.to_string())),
+        match classify_with_details(&error) {
+            Some((id, details)) => {
+                CliError::Refused(Refusal::new(id, error.to_string()).with_details(details))
+            }
             None => CliError::Failure(error.to_string()),
         }
     }
@@ -158,6 +218,11 @@ pub(crate) fn document(command: &str, refusal: &Refusal) -> String {
     }
     json.push_str(", \"message\": ");
     json.push_str(&escape_json_string(&refusal.message));
+    json.push_str(", \"details\": ");
+    match &refusal.details {
+        Some(details) => json.push_str(details),
+        None => json.push_str("null"),
+    }
     json.push('}');
     json
 }

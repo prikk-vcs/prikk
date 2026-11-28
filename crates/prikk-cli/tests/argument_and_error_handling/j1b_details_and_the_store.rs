@@ -1,0 +1,412 @@
+//! 0.60.0 J-1b (RFC 174 §3.3, §3.4, Amendment 2 §2 and §4): **`details`**, **"the store did not change", per id and only for an id with a test**, and
+//! **where `refused` can appear**, generated from the conformance cases.
+//!
+//! * `details` is the last field of every `refusal-v1`: always written, `null` unless the id defines an object, and built from values the raise site
+//!   carries typed, never from the message. Here: `lock-conflict` (`{}` or `{"holder_pid"}`), `interrupted-publication` (`{"ref_name"}`),
+//!   `over-max-bytes` (`cat`: `{"size", "max_bytes"}`). The claim ids' objects are tested beside their fixtures
+//!   (`extract_and_read/step3f_claim_chain_report.rs`).
+//! * **The store-unchanged rows.** For each id in [`STORE_UNCHANGED_ROWS`] a refusal means no byte of the repository directory changed: no ref moved, no
+//!   block was sealed, no object became reachable. The rows are read from the same case table the one-document test reads, so a case added there for
+//!   a row's id is held by the row. `refused`, `io-failure` and `damaged-repository` have no row.
+//!   **Red controls:** (1) [`the_snapshot_sees_a_write`] runs a command that writes and requires the snapshots to differ; (2) the architect's own
+//!   perturbation of `refusal::classify` (`PrikkError::LockConflict(_) => None`) turns the ordinary lock case red; (3) the dev team's perturbation: a
+//!   stray write at the start of `main` (not committed; `.git-exclude/logs/0.60.0-J-1b/red-control-*.txt`) turns every row red.
+//! * **`refused`'s list** is the cases whose id is `refused`; `PRIKK_J1B_LOG_DIR` makes the test write it to `refused-list.txt`.
+
+#![allow(clippy::expect_used, clippy::indexing_slicing, clippy::unwrap_used)]
+
+use std::collections::BTreeMap;
+use std::path::Path;
+#[cfg(unix)]
+use std::path::PathBuf;
+use std::process::Output;
+#[cfg(unix)]
+use std::process::{Child, Command};
+
+use crate::j1a_one_json_document::{
+    documents, fixture, nothing_installed, refusal_cases, run, string_field, text,
+};
+use crate::support;
+
+/// The ids whose row says: *a `refusal-v1` with this id means the store did not change*. Each has a case in the table (asserted) and its test below.
+/// `lock-conflict` and `interrupted-publication` are held by their own tests (a live holder, a killed publisher).
+const STORE_UNCHANGED_ROWS: &[&str] = &[
+    "not-a-repository",
+    "point-not-found",
+    "object-not-found",
+    "path-not-found",
+    "input-not-found",
+    "input-undecodable",
+    "destination-exists",
+];
+
+/// Every file under `dir`, relative path to bytes. A directory's own existence is part of the picture (an empty directory is listed as `path/`).
+pub(crate) fn snapshot(dir: &Path) -> BTreeMap<String, Vec<u8>> {
+    fn walk(root: &Path, at: &Path, into: &mut BTreeMap<String, Vec<u8>>) {
+        let mut entries: Vec<_> = std::fs::read_dir(at)
+            .unwrap()
+            .map(|entry| entry.unwrap())
+            .collect();
+        entries.sort_by_key(std::fs::DirEntry::file_name);
+        for entry in entries {
+            let path = entry.path();
+            let relative = path.strip_prefix(root).unwrap().display().to_string();
+            let kind = entry.file_type().unwrap();
+            if kind.is_dir() {
+                into.insert(format!("{relative}/"), Vec::new());
+                walk(root, &path, into);
+            } else if kind.is_file() {
+                into.insert(relative, std::fs::read(&path).unwrap());
+            }
+        }
+    }
+    let mut into = BTreeMap::new();
+    walk(dir, dir, &mut into);
+    into
+}
+
+/// What differs between two snapshots, for a failure message.
+pub(crate) fn difference(
+    before: &BTreeMap<String, Vec<u8>>,
+    after: &BTreeMap<String, Vec<u8>>,
+) -> String {
+    let mut lines = Vec::new();
+    for (path, bytes) in before {
+        match after.get(path) {
+            None => lines.push(format!("removed {path}")),
+            Some(now) if now != bytes => lines.push(format!("changed {path}")),
+            Some(_) => {}
+        }
+    }
+    for path in after.keys() {
+        if !before.contains_key(path) {
+            lines.push(format!("added {path}"));
+        }
+    }
+    lines.join("; ")
+}
+
+/// The text after `"details": ` in a document, without the document's closing brace.
+fn details(document: &str) -> &str {
+    let (_, after) = document
+        .split_once("\"details\": ")
+        .unwrap_or_else(|| panic!("no details field: {document}"));
+    after
+        .strip_suffix('}')
+        .unwrap_or_else(|| panic!("details is not the last field: {document}"))
+}
+
+/// The one refusal document on stdout, and the exit code and stderr beside it.
+fn one_refusal(output: &Output) -> (String, String, i32) {
+    let (stdout, stderr, code) = text(output);
+    let docs = documents(&stdout).unwrap_or_else(|| panic!("stdout is not documents: {stdout:?}"));
+    assert_eq!(docs.len(), 1, "{stdout}\n{stderr}");
+    (docs[0].to_string(), stderr, code)
+}
+
+/// **Every row's id is in the table, and every case of a row's id leaves the repository byte for byte as it was.** The cases are the one-document
+/// test's (`refusal_cases`), so a case added for a row's id is held by the row. **Perturb:** a write at the start of `main` (see the module
+/// documentation): every case of every row fails here with the path it wrote.
+#[test]
+fn a_refusal_of_a_row_id_leaves_the_store_as_it_was() {
+    let f = fixture();
+    nothing_installed(&f.not_a_repo);
+    let cases = refusal_cases(&f);
+    for row in STORE_UNCHANGED_ROWS {
+        assert!(
+            cases.iter().any(|case| case.4 == *row),
+            "{row} has a row and no case in the table"
+        );
+    }
+    let mut checked = 0;
+    for (name, dir, args, _command, id) in &cases {
+        if !STORE_UNCHANGED_ROWS.contains(id) {
+            continue;
+        }
+        let refs: Vec<&str> = args.iter().map(String::as_str).collect();
+        let before = snapshot(dir);
+        let (stdout, stderr, code) = text(&run(dir, &refs));
+        assert_eq!(code, 1, "{name}: {stdout}\n{stderr}");
+        let after = snapshot(dir);
+        assert_eq!(
+            before,
+            after,
+            "{name} ({id}): the store changed: {}",
+            difference(&before, &after)
+        );
+        checked += 1;
+    }
+    assert!(checked >= 20, "only {checked} cases were held by a row");
+}
+
+/// **Red control for the snapshot itself:** a command that writes (`archive export` to a new file inside the repository; `commit`'s own path is the same
+/// to the snapshot) makes the snapshots differ and `difference` names the path. If the snapshot could not see a write, every row above would pass
+/// whatever the command did.
+#[test]
+fn the_snapshot_sees_a_write() {
+    let f = fixture();
+    let before = snapshot(&f.repo);
+    let out = f.repo.join("a-new-file.archive");
+    support::ok(
+        &run(
+            &f.repo,
+            &[
+                "archive",
+                "export",
+                out.to_str().unwrap(),
+                "--format",
+                "json",
+            ],
+        ),
+        "archive export",
+    );
+    let after = snapshot(&f.repo);
+    assert_ne!(before, after);
+    assert!(
+        difference(&before, &after).contains("a-new-file.archive"),
+        "{}",
+        difference(&before, &after)
+    );
+    // And a command that only reads leaves it as it was.
+    let again = snapshot(&f.repo);
+    support::ok(&run(&f.repo, &["log", "--format", "json"]), "log");
+    assert_eq!(again, snapshot(&f.repo));
+}
+
+/// **The page's list of where `refused` can appear is the cases whose id is `refused`** (RFC 174 §3.2): generated from the table, never typed.
+/// `PRIKK_J1B_LOG_DIR` writes it to `refused-list.txt`: one line per case, `command: case`. A refusal printing `refused` is a case that prints it
+/// here; **what no case reaches is not on the list**, and the report says which known paths those are.
+#[test]
+fn the_refused_list_is_the_cases_that_print_refused() {
+    let f = fixture();
+    let mut lines: Vec<String> = refusal_cases(&f)
+        .iter()
+        .filter(|case| case.4 == "refused")
+        .map(|case| format!("{}: {}", case.3, case.0))
+        .collect();
+    lines.sort();
+    assert!(!lines.is_empty());
+    if let Ok(dir) = std::env::var("PRIKK_J1B_LOG_DIR") {
+        std::fs::write(
+            Path::new(&dir).join("refused-list.txt"),
+            lines.join("\n") + "\n",
+        )
+        .unwrap();
+    }
+}
+
+/// A live process that is not this one, and the lock body a running command writes, naming it.
+#[cfg(unix)]
+fn live_holder(kind: &str) -> (Child, String) {
+    let child = Command::new("sleep").arg("60").spawn().unwrap();
+    let body = prikk_store::lock_body_naming_running_process_for_test(kind, child.id());
+    (child, body)
+}
+
+#[cfg(unix)]
+fn stop(mut child: Child) {
+    let _ = child.kill();
+    let _ = child.wait();
+}
+
+#[cfg(unix)]
+fn container_lock(repo: &Path, container: prikk_store::LockableContainer) -> PathBuf {
+    prikk_store::RepositoryLayout::open(repo)
+        .unwrap()
+        .lockable_container_lock_path(container)
+}
+
+/// **The ordinary `lock-conflict`** (the J-1a review's required test): a lock file held by a live process, with the wait off, is `lock-conflict`, the
+/// prose is on stderr beside it, `details` is `{}` (the judge read no pid, so there is no `holder_pid`), and **no byte of the repository changed**.
+/// With a wait of one second the judge reads the holder's pid and `details` is `{"holder_pid": <it>}`.
+///
+/// **Red controls:** `PrikkError::LockConflict(_) => None` in `refusal::classify` makes the first half `refused` (the architect's); `RefusalKind::LockHeld`
+/// unclassified makes the second half `refused`; a `details` built from `None` makes the second half `{}`.
+#[cfg(unix)]
+#[test]
+fn an_ordinary_held_lock_is_lock_conflict_with_the_holders_pid_when_one_was_read() {
+    let f = fixture();
+    support::trust_maintainer(&f.repo);
+    let lock = container_lock(&f.repo, prikk_store::LockableContainer::TrustPolicy);
+    let (holder, body) = live_holder("container:trust-policy");
+    std::fs::write(&lock, body).unwrap();
+    let args = [
+        "trust",
+        "maintainer",
+        "add",
+        "--key-id",
+        "ed25519-extra",
+        "--public-key",
+        "0000000000000000000000000000000000000000000000000000000000000002",
+        "--format",
+        "json",
+    ];
+    let before = snapshot(&f.repo);
+
+    // The wait is off (the harness sets `PRIKK_LOCK_WAIT_SECONDS=0`): refused at once, no pid read.
+    let (doc, stderr, code) = one_refusal(&run(&f.repo, &args));
+    assert_eq!(code, 1, "{doc}\n{stderr}");
+    assert_eq!(
+        string_field(&doc, "refusal"),
+        Some("lock-conflict"),
+        "{doc}"
+    );
+    assert_eq!(details(&doc), "{}", "{doc}");
+    assert!(stderr.contains("lock conflict:"), "{stderr}");
+    assert!(stderr.contains("prikk unlock"), "{stderr}");
+    assert_eq!(
+        before,
+        snapshot(&f.repo),
+        "{}",
+        difference(&before, &snapshot(&f.repo))
+    );
+
+    // A wait of one second: the judge reads the pid of the live holder, and the refusal carries it, typed.
+    let mut waiting = support::prikk(&f.repo);
+    waiting.env("PRIKK_LOCK_WAIT_SECONDS", "1").args(args);
+    let (doc, stderr, code) = one_refusal(&waiting.output().unwrap());
+    assert_eq!(code, 1, "{doc}\n{stderr}");
+    assert_eq!(
+        string_field(&doc, "refusal"),
+        Some("lock-conflict"),
+        "{doc}"
+    );
+    assert_eq!(
+        details(&doc),
+        format!("{{\"holder_pid\": {}}}", holder.id()),
+        "{doc}"
+    );
+    assert!(stderr.contains("lock conflict:"), "{stderr}");
+    assert_eq!(
+        before,
+        snapshot(&f.repo),
+        "{}",
+        difference(&before, &snapshot(&f.repo))
+    );
+    stop(holder);
+}
+
+/// **`lock-conflict` for `sync accept`** (RFC 174 Amendment 2 §2; planeter reads the store after it): `sync accept` has no JSON form yet (the form is a
+/// later step), so what is pinned today is the behaviour behind the id: the object-store lock held by a live process refuses the accept, on stderr with
+/// `lock conflict:`, exit 1, and **no byte of the receiving repository changed**; and the same accept, once the lock is gone, writes (so the snapshot
+/// can see this repository change). The step that gives `sync accept` its form adds the document check to this test.
+#[cfg(unix)]
+#[test]
+fn sync_accept_meeting_a_held_lock_changes_nothing() {
+    let sender = support::unique_repo("j1b-sync-sender");
+    let receiver = support::unique_repo("j1b-sync-receiver");
+    support::init(&sender);
+    support::generation(&sender, "heads/main", "a.txt", b"one\n", "gen1");
+    support::init(&receiver);
+    let scratch = support::unique_repo("j1b-sync-files");
+    let have = scratch.join("have.bin");
+    support::ok(
+        &run(
+            &receiver,
+            &[
+                "sync",
+                "have",
+                "heads/main",
+                "--output",
+                have.to_str().unwrap(),
+            ],
+        ),
+        "sync have",
+    );
+    let artifact = scratch.join("artifact.bin");
+    let build = support::prikk(&sender)
+        .env("PRIKK_MAINTAINER_KEY_ID", support::MAINTAINER_KEY_ID)
+        .env(
+            "PRIKK_MAINTAINER_SEED_FILE",
+            support::seed_file(&support::hex(&support::MAINTAINER_SEED)),
+        )
+        .args([
+            "sync",
+            "build",
+            "heads/main",
+            "--have",
+            have.to_str().unwrap(),
+            "--output",
+            artifact.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    support::ok(&build, "sync build");
+
+    let lock = container_lock(&receiver, prikk_store::LockableContainer::ObjectStore);
+    let (holder, body) = live_holder("container:object-store");
+    std::fs::write(&lock, body).unwrap();
+    let before = snapshot(&receiver);
+    let refused = run(&receiver, &["sync", "accept", artifact.to_str().unwrap()]);
+    let (stdout, stderr, code) = text(&refused);
+    assert_eq!(code, 1, "{stdout}\n{stderr}");
+    assert!(stderr.contains("lock conflict:"), "{stderr}");
+    assert_eq!(
+        before,
+        snapshot(&receiver),
+        "{}",
+        difference(&before, &snapshot(&receiver))
+    );
+
+    // The control: the lock gone, the same accept writes.
+    stop(holder);
+    std::fs::remove_file(&lock).unwrap();
+    support::ok(
+        &run(&receiver, &["sync", "accept", artifact.to_str().unwrap()]),
+        "sync accept, the lock gone",
+    );
+    assert_ne!(before, snapshot(&receiver), "the accept writes objects");
+}
+
+/// **`over-max-bytes`: `cat`'s `{"size", "max_bytes"}`, `extract`'s `null`.** `size` is the file's byte count (`tree`'s and `show`'s `size`); `max_bytes` is
+/// the flag's. `extract`'s refusal compares the whole point's content, which is not a file's `size`, so its `details` is `null` until a ruling gives it a
+/// name. **Perturb:** build the object from the message's numbers: the exact bytes below do not change, so the control is `err.size` set to `None`
+/// (`details` `null`).
+#[test]
+fn over_max_bytes_names_the_size_and_the_bound_for_cat_and_nothing_for_extract() {
+    let f = fixture();
+    let (doc, stderr, code) = one_refusal(&run(
+        &f.repo,
+        &[
+            "cat",
+            "--path",
+            "a.txt",
+            "--max-bytes",
+            "3",
+            "--format",
+            "json",
+        ],
+    ));
+    assert_eq!(code, 1, "{doc}\n{stderr}");
+    assert_eq!(
+        string_field(&doc, "refusal"),
+        Some("over-max-bytes"),
+        "{doc}"
+    );
+    // `a.txt` is "one\ntwo\n" at the tip.
+    assert_eq!(details(&doc), "{\"size\": 8, \"max_bytes\": 3}", "{doc}");
+    assert!(stderr.contains("is 8 bytes"), "{stderr}");
+
+    let out = f.archive.with_file_name("j1b-extract-out");
+    let (doc, stderr, code) = one_refusal(&run(
+        &f.repo,
+        &[
+            "extract",
+            "--ref",
+            "heads/main",
+            out.to_str().unwrap(),
+            "--max-bytes",
+            "3",
+            "--format",
+            "json",
+        ],
+    ));
+    assert_eq!(code, 1, "{doc}\n{stderr}");
+    assert_eq!(
+        string_field(&doc, "refusal"),
+        Some("over-max-bytes"),
+        "{doc}"
+    );
+    assert_eq!(details(&doc), "null", "{doc}");
+    assert!(!out.exists(), "nothing was written");
+}

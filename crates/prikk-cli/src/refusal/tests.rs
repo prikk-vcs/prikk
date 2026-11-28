@@ -20,13 +20,54 @@ fn the_document_is_the_five_fields_in_the_order_the_emitters_printed_them() {
     );
     assert_eq!(
         document("log", &refusal),
-        "{\"schema_version\": \"refusal-v1\", \"command\": \"log\", \"refusal\": \"point-not-found\", \"reason\": null, \"message\": \"precondition not met: ref heads/nope does not exist\"}"
+        "{\"schema_version\": \"refusal-v1\", \"command\": \"log\", \"refusal\": \"point-not-found\", \"reason\": null, \"message\": \"precondition not met: ref heads/nope does not exist\", \"details\": null}"
     );
     let with_reason = Refusal::new("no-checkpoint-in-reach", "a \"quoted\" word\nand a line")
         .with_reason(Some("signer-not-adopted"));
     assert_eq!(
         document("extract", &with_reason),
-        "{\"schema_version\": \"refusal-v1\", \"command\": \"extract\", \"refusal\": \"no-checkpoint-in-reach\", \"reason\": \"signer-not-adopted\", \"message\": \"a \\\"quoted\\\" word\\nand a line\"}"
+        "{\"schema_version\": \"refusal-v1\", \"command\": \"extract\", \"refusal\": \"no-checkpoint-in-reach\", \"reason\": \"signer-not-adopted\", \"message\": \"a \\\"quoted\\\" word\\nand a line\", \"details\": null}"
+    );
+}
+
+/// **`details` is built from the variant's typed values, never from the message** (0.60.0 J-1b). The message below names a different pid and a
+/// different ref than the variant carries; the object must carry the variant's. **Perturb:** read the pid from the message: the first assertion fails.
+#[test]
+fn details_come_from_the_typed_values_and_not_from_the_words() {
+    let held = classify_with_details(&PrikkError::Refusal {
+        kind: RefusalKind::LockHeld { holder_pid: 4242 },
+        message: "pid 1 holds it".to_string(),
+    });
+    assert_eq!(
+        held,
+        Some((LOCK_CONFLICT, Some("{\"holder_pid\": 4242}".to_string())))
+    );
+    let in_flight = classify_with_details(&PrikkError::Refusal {
+        kind: RefusalKind::LockConflict { holder_pid: None },
+        message: "pid 9 (from its lock)".to_string(),
+    });
+    assert_eq!(in_flight, Some((LOCK_CONFLICT, Some("{}".to_string()))));
+    assert_eq!(
+        classify_with_details(&PrikkError::LockConflict("pid 5".into())),
+        Some((LOCK_CONFLICT, Some("{}".to_string())))
+    );
+    let interrupted = classify_with_details(&PrikkError::Refusal {
+        kind: RefusalKind::InterruptedPublication {
+            ref_name: "heads/a\"b".into(),
+        },
+        message: "for heads/other".to_string(),
+    });
+    assert_eq!(
+        interrupted,
+        Some((
+            INTERRUPTED_PUBLICATION,
+            Some("{\"ref_name\": \"heads/a\\\"b\"}".to_string())
+        ))
+    );
+    // A state that names no ref has no object, not an empty one.
+    assert_eq!(
+        classify_with_details(&PrikkError::IncompletePublication("x".into())),
+        Some((INTERRUPTED_PUBLICATION, None))
     );
 }
 
@@ -73,8 +114,18 @@ fn the_id_comes_from_the_variant_and_not_from_the_words() {
         Some(OBJECT_NOT_FOUND)
     );
     assert_eq!(
-        classify(&by_kind(RefusalKind::LockConflict)),
+        classify(&by_kind(RefusalKind::LockConflict { holder_pid: None })),
         Some(LOCK_CONFLICT)
+    );
+    assert_eq!(
+        classify(&by_kind(RefusalKind::LockHeld { holder_pid: 7 })),
+        Some(LOCK_CONFLICT)
+    );
+    assert_eq!(
+        classify(&by_kind(RefusalKind::InterruptedPublication {
+            ref_name: "heads/main".into()
+        })),
+        Some(INTERRUPTED_PUBLICATION)
     );
     assert_eq!(
         classify(&PrikkError::LockConflict("x".into())),

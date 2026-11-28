@@ -415,10 +415,13 @@ pub(crate) fn ensure_publication_precondition_once(
         match (still_pending, publisher) {
             (false, _) => {}
             (true, Some(pid)) => {
-                return Err(in_flight::in_flight_refusal(format!(
-                    "{}; run this command again when it finishes",
-                    in_flight::in_flight_sentence(&owner, Some(pid))
-                )));
+                return Err(in_flight::in_flight_refusal(
+                    format!(
+                        "{}; run this command again when it finishes",
+                        in_flight::in_flight_sentence(&owner, Some(pid))
+                    ),
+                    Some(pid),
+                ));
             }
             (true, None) => return Err(incomplete_publication_refusal()),
         }

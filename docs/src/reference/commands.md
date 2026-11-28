@@ -945,8 +945,12 @@ have today: a refusal reached by a path this document's own list does not yet na
 classified by a fallback, rather than exiting `1` under `--format json` with nothing on stdout.
 
 ```json
-{"schema_version": "refusal-v1", "command": "extract", "refusal": "<id>", "reason": "<id>|null", "message": "<the stderr text>"}
+{"schema_version": "refusal-v1", "command": "extract", "refusal": "<id>", "reason": "<id>|null", "message": "<the stderr text>", "details": null}
 ```
+
+`details` (0.60.0) is the last field, always written: `null` unless the id defines an object, so a reader that ignores it reads
+the same document it read before. It is built from values the command held when it refused, never from the sentence. The objects
+are listed after the ids of every command, below.
 
 `cat --format json` prints the same document with `"command": "cat"` and a subset of these ids plus `path-not-found`
 (see [Tree and cat](../guide/tree-and-cat.md)). For `extract`, `refusal` is one of twenty stable, kebab-case ids: `over-max-bytes`, `over-max-files`,
@@ -1008,6 +1012,22 @@ finished; the message names `prikk ref complete` or `prikk unlock`), `input-not-
 there) and `input-undecodable` (it is there, and is not a valid artifact), plus `destination-exists` for `archive export`.
 **`refused` is the fallback for any refusal no raise site classified**; a release that classifies one names the new id in its
 `### Output changes`. An id is decided from the error's kind, never from its message.
+
+**`details`, per id (0.60.0).** `null` for every id not named here. An id's object has the same keys whichever command prints it.
+
+| id | `details` | when |
+|---|---|---|
+| `claim-not-found`, `not-a-claim`, `claim-has-several-parents` | `{"claim_id"}`: the claim `--claim` named | always |
+| `claim-parent-not-sealed` | `{"claim_id", "claim_parent_block_id"}`: the claim, and the parent block it declares that this repository does not hold | always |
+| `claim-signature-invalid`, `claim-does-not-fold` | `{"claim_id"}`: the link whose signature failed or whose patches did not apply (not always the claim named) | always |
+| `claim-chain-shared-block` | `{"target_block_id", "candidates": [{"claim_id", "signature": {"outcome", "key_id"}}]}`: the block several claims recognize, and each of them | always |
+| `claim-chain-cycle` | `{"claim_ids": [...]}`: the claims the walk found in the loop, in walk order, the claim that closes it named again at the end | always |
+| `lock-conflict` | `{"holder_pid"}`: the pid the holder recorded in its lock. For a person to read, never to decide on: it can name another process in another pid namespace | the object is always there; `holder_pid` only when the lock judge read a pid (never with `PRIKK_LOCK_WAIT_SECONDS=0`, which refuses without reading the lock) |
+| `interrupted-publication` | `{"ref_name"}`: the ref whose publication stopped | when the state names a ref; `null` for the states that name none (a damaged pointer index, a legacy timestamp) |
+| `over-max-bytes` | `cat`: `{"size", "max_bytes"}`, `size` being the file's byte count (the `size` of `tree` and `show`); `extract`: `null` | always, for `cat` |
+
+`claim_parent_block_id` is the name `extract --format json` already gives the claim's declared parent. `target_block_id`, `claim_id`
+and the `signature` object are the names a `chain[]` entry of the same report uses.
 
 **Trusting a key: `trust maintainer add`, and a key id that is already bound.** `trust maintainer add
 --key-id ID --public-key HEX` adopts one MAINTAINER key. A key id stays bound to the first public key it

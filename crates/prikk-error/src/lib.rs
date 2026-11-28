@@ -27,8 +27,9 @@ pub fn escape_non_ascii(value: &str) -> String {
 }
 
 /// What a [`PrikkError::Refusal`] is (0.60.0 J-1a). Closed on purpose and `#[non_exhaustive]` for callers: a kind is added only with the
-/// `refusal-v1` id it decides.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// `refusal-v1` id it decides. **A kind carries the typed value its `details` object needs** (0.60.0 J-1b), so `prikk-cli` never reads it back
+/// from the message.
+#[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum RefusalKind {
     /// The directory is not a prikk repository (no `.prikk` there).
@@ -37,8 +38,24 @@ pub enum RefusalKind {
     PointNotFound,
     /// An object id the command was given names no object the repository holds.
     ObjectNotFound,
-    /// Another command is publishing (a running holder's lock): wait and run the command again. The holder's pid, when the lock judge read one, is in the message.
-    LockConflict,
+    /// Another command is publishing (a running holder's lock): wait and run the command again. `holder_pid` is the pid the holder recorded in its
+    /// lock, when the lock judge read one.
+    LockConflict {
+        /// The pid the holder recorded, when one was read.
+        holder_pid: Option<u32>,
+    },
+    /// A lock file is held and the lock judge read the pid its holder recorded (0.60.0 J-1b). The ordinary conflict where no pid was read stays
+    /// [`PrikkError::LockConflict`]. `Display` is `LockConflict`'s (`lock conflict: ...`).
+    LockHeld {
+        /// The pid the holder recorded in its lock. It can name another process in another pid namespace.
+        holder_pid: u32,
+    },
+    /// An interrupted publication that names the ref it left behind (0.60.0 J-1b); the states that name no ref stay
+    /// [`PrikkError::IncompletePublication`]. `Display` is `Precondition`'s.
+    InterruptedPublication {
+        /// The ref whose publication was interrupted.
+        ref_name: String,
+    },
 }
 
 /// Error type used by the initial implementation crates.
@@ -314,6 +331,10 @@ impl fmt::Display for PrikkError {
             Self::Integrity(msg) => write!(f, "integrity error: {msg}"),
             Self::LockConflict(msg) => write!(f, "lock conflict: {msg}"),
             Self::Precondition(msg) => write!(f, "precondition not met: {msg}"),
+            Self::Refusal {
+                kind: RefusalKind::LockHeld { .. },
+                message,
+            } => write!(f, "lock conflict: {message}"),
             Self::Refusal { message, .. } => write!(f, "precondition not met: {message}"),
             Self::IncompletePublication(msg) => write!(f, "precondition not met: {msg}"),
             Self::BundleNonFastForward { message, .. } => {
