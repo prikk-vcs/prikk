@@ -247,7 +247,7 @@ fn an_ordinary_held_lock_is_lock_conflict_with_the_holders_pid_when_one_was_read
     let (doc, stderr, code) = one_refusal(&run(&f.repo, &args));
     assert_eq!(code, 1, "{doc}\n{stderr}");
     assert_eq!(
-        string_field(&doc, "refusal"),
+        string_field(&doc, "refusal").as_deref(),
         Some("lock-conflict"),
         "{doc}"
     );
@@ -267,7 +267,7 @@ fn an_ordinary_held_lock_is_lock_conflict_with_the_holders_pid_when_one_was_read
     let (doc, stderr, code) = one_refusal(&waiting.output().unwrap());
     assert_eq!(code, 1, "{doc}\n{stderr}");
     assert_eq!(
-        string_field(&doc, "refusal"),
+        string_field(&doc, "refusal").as_deref(),
         Some("lock-conflict"),
         "{doc}"
     );
@@ -379,7 +379,7 @@ fn over_max_bytes_names_the_size_and_the_bound_for_cat_and_nothing_for_extract()
     ));
     assert_eq!(code, 1, "{doc}\n{stderr}");
     assert_eq!(
-        string_field(&doc, "refusal"),
+        string_field(&doc, "refusal").as_deref(),
         Some("over-max-bytes"),
         "{doc}"
     );
@@ -403,7 +403,7 @@ fn over_max_bytes_names_the_size_and_the_bound_for_cat_and_nothing_for_extract()
     ));
     assert_eq!(code, 1, "{doc}\n{stderr}");
     assert_eq!(
-        string_field(&doc, "refusal"),
+        string_field(&doc, "refusal").as_deref(),
         Some("over-max-bytes"),
         "{doc}"
     );

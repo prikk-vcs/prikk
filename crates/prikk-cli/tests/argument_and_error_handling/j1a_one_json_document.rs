@@ -65,12 +65,55 @@ pub(crate) fn documents(text: &str) -> Option<Vec<&str>> {
     Some(found)
 }
 
-/// The string value of `"key": "..."` in a document (first occurrence at any depth; the fields read here are top-level).
-pub(crate) fn string_field<'a>(document: &'a str, key: &str) -> Option<&'a str> {
+/// The **value** of the string `"key": "..."` in a document (first occurrence at any depth; the fields read here are top-level): the text up to the
+/// closing quote that is not escaped, with the JSON escapes decoded (`\"`, `\\`, `\/`, `\b`, `\f`, `\n`, `\r`, `\t`, `\uXXXX`). **Not the raw slice:** a Windows path
+/// in a message is written with doubled backslashes, and a message may carry an escaped quote, so a raw slice is not what stderr says (the J-1a test
+/// that compared the two failed on Windows for that reason).
+pub(crate) fn string_field(document: &str, key: &str) -> Option<String> {
     let needle = format!("\"{key}\": \"");
     let start = document.find(&needle)? + needle.len();
-    let end = document[start..].find('"')?;
-    Some(&document[start..start + end])
+    unescape_json_string(&document[start..])
+}
+
+/// The decoded text of a JSON string whose opening quote is already consumed, up to its closing quote; `None` if the string never closes or an escape is
+/// malformed.
+pub(crate) fn unescape_json_string(text: &str) -> Option<String> {
+    let mut out = String::new();
+    let mut chars = text.chars();
+    loop {
+        match chars.next()? {
+            '"' => return Some(out),
+            '\\' => match chars.next()? {
+                '"' => out.push('"'),
+                '\\' => out.push('\\'),
+                '/' => out.push('/'),
+                'b' => out.push('\u{8}'),
+                'f' => out.push('\u{c}'),
+                'n' => out.push('\n'),
+                'r' => out.push('\r'),
+                't' => out.push('\t'),
+                'u' => {
+                    let hex: String = chars.by_ref().take(4).collect();
+                    let unit = u32::from_str_radix(&hex, 16).ok()?;
+                    // A surrogate pair is two escapes.
+                    if (0xD800..0xDC00).contains(&unit) {
+                        if chars.next()? != '\\' || chars.next()? != 'u' {
+                            return None;
+                        }
+                        let low: String = chars.by_ref().take(4).collect();
+                        let low = u32::from_str_radix(&low, 16).ok()?;
+                        out.push(char::from_u32(
+                            0x10000 + ((unit - 0xD800) << 10) + (low - 0xDC00),
+                        )?);
+                    } else {
+                        out.push(char::from_u32(unit)?);
+                    }
+                }
+                _ => return None,
+            },
+            other => out.push(other),
+        }
+    }
 }
 
 pub(crate) struct Fixture {
@@ -280,7 +323,7 @@ fn every_json_form_that_answers_prints_exactly_one_document() {
         assert_eq!(docs.len(), 1, "{name}: {stdout}");
         assert_eq!(code, 0, "{name}: exit {code}, stderr {stderr}");
         assert_ne!(
-            string_field(docs[0], "schema_version"),
+            string_field(docs[0], "schema_version").as_deref(),
             Some("refusal-v1"),
             "{name}"
         );
@@ -309,6 +352,12 @@ pub(crate) fn refusal_cases(f: &Fixture) -> Vec<RefusalCase> {
     let nope = f
         .garbage
         .with_file_name("nope.bin")
+        .to_str()
+        .unwrap()
+        .to_string();
+    let odd = f
+        .garbage
+        .with_file_name("back\\slash\"quote.bin")
         .to_str()
         .unwrap()
         .to_string();
@@ -621,6 +670,15 @@ pub(crate) fn refusal_cases(f: &Fixture) -> Vec<RefusalCase> {
             "bundle-import",
             "input-not-found",
         ),
+        // A name with a backslash and a quote: the document escapes both (`\\`, `\"`), stderr says them as they are. On Windows every path is such a message;
+        // here it is one on every platform, so the comparison of the document's message with stderr is held where the local gates run.
+        r(
+            "bundle import, absent file named with a backslash and a quote",
+            re,
+            &["bundle", "import", "--input", &odd, "--format", "json"],
+            "bundle-import",
+            "input-not-found",
+        ),
         r(
             "archive verify, undecodable file",
             re,
@@ -717,7 +775,7 @@ fn every_refusal_of_a_json_form_is_one_refusal_document_with_its_id() {
         // The prose stays on stderr beside it, and the document's message is exactly that line.
         let message = string_field(doc, "message").unwrap();
         assert!(
-            stderr.contains(&format!("error: {}", message.replace("\\\"", "\""))),
+            stderr.contains(&format!("error: {message}")),
             "{name}: stderr {stderr:?} does not carry the document's message {message:?}"
         );
     }
@@ -736,7 +794,7 @@ fn no_second_document_after_a_report() {
     assert_eq!(code, 1, "{stderr}");
     assert_eq!(docs.len(), 1, "a report, and nothing after it: {stdout}");
     assert_eq!(
-        string_field(docs[0], "schema_version"),
+        string_field(docs[0], "schema_version").as_deref(),
         Some("worktree-status-report-v1")
     );
     assert!(
@@ -761,7 +819,7 @@ fn no_second_document_after_a_report() {
     assert_eq!(code, 1);
     assert_eq!(docs.len(), 1, "a report, and nothing after it: {stdout}");
     assert_eq!(
-        string_field(docs[0], "schema_version"),
+        string_field(docs[0], "schema_version").as_deref(),
         Some("trust-check-v1")
     );
 
@@ -776,7 +834,7 @@ fn no_second_document_after_a_report() {
     let docs = documents(&stdout).unwrap();
     assert_eq!(docs.len(), 1, "a verdict, and nothing after it: {stdout}");
     assert_eq!(
-        string_field(docs[0], "schema_version"),
+        string_field(docs[0], "schema_version").as_deref(),
         Some("verify-report-v1")
     );
 }
@@ -822,7 +880,25 @@ fn without_format_json_a_refusal_prints_no_document() {
 
 #[cfg(test)]
 mod parser_tests {
-    use super::documents;
+    use super::{documents, string_field};
+
+    /// **The reader returns the value, not the raw slice.** A message with a backslash and a quote (a Windows path; a name with a quote) is
+    /// written with `\\` and `\"`; the raw slice stops at the first `\"` and keeps the doubled backslashes. **Perturb:** return the raw slice: this fails on every platform.
+    #[test]
+    fn string_field_decodes_the_json_escapes() {
+        let document =
+            r#"{"message": "no repo at D:\\a\\_temp \"q\" \u00e9\n\/x\ud83d\ude00", "next": "z"}"#;
+        assert_eq!(
+            string_field(document, "message").as_deref().as_deref(),
+            Some("no repo at D:\\a\\_temp \"q\" \u{e9}\n/x\u{1f600}")
+        );
+        assert_eq!(
+            string_field(document, "next").as_deref().as_deref(),
+            Some("z")
+        );
+        assert_eq!(string_field(r#"{"a": "unclosed"#, "a"), None);
+        assert_eq!(string_field(r#"{"a": "bad \q"}"#, "a"), None);
+    }
 
     #[test]
     fn the_document_counter_counts_documents_not_braces() {
@@ -885,7 +961,7 @@ fn a_held_lock_and_an_interrupted_publication_have_their_own_ids() {
     assert_eq!(code, 1, "{stderr}");
     assert_eq!(held.len(), 1, "{stdout}");
     assert_eq!(
-        string_field(held[0], "refusal"),
+        string_field(held[0], "refusal").as_deref(),
         Some("lock-conflict"),
         "{stdout}\n{stderr}"
     );
@@ -907,7 +983,7 @@ fn a_held_lock_and_an_interrupted_publication_have_their_own_ids() {
     assert_eq!(code, 1, "{stderr}");
     assert_eq!(interrupted.len(), 1, "{stdout}");
     assert_eq!(
-        string_field(interrupted[0], "refusal"),
+        string_field(interrupted[0], "refusal").as_deref(),
         Some("interrupted-publication"),
         "{stdout}\n{stderr}"
     );
