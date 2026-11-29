@@ -245,6 +245,157 @@ impl WayOut {
     }
 }
 
+/// What kind of thing a way out asks (0.60.0 J-2a; RFC 174 §4.1): the closed set a consumer that runs repairs reads.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum RepairAction {
+    /// One `prikk` command clears it: [`WayOutRepair::argv`] is its arguments.
+    Command,
+    /// No command repairs it in place: the sound-copy sequence ([`SOUND_COPY`]) is the way out.
+    SoundCopy,
+    /// Nothing to do but wait: another command is still publishing.
+    Wait,
+    /// A person decides or does something no typed command expresses (a branch to name, a key to adopt, a file to look at, more than one step).
+    Manual,
+}
+
+impl RepairAction {
+    /// The JSON value: `command`, `sound-copy`, `wait` or `manual`.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Command => "command",
+            Self::SoundCopy => "sound-copy",
+            Self::Wait => "wait",
+            Self::Manual => "manual",
+        }
+    }
+}
+
+/// The typed repair of one way out (0.60.0 J-2a): **never parsed from [`WayOut::sentence`]**; the sentence and this are two renderings of one
+/// decision, and a unit test checks they agree.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct WayOutRepair {
+    /// What kind of repair it is.
+    pub action: RepairAction,
+    /// `prikk`'s arguments (never a program name, a path to an executable or a shell string), for [`RepairAction::Command`]; empty otherwise. Every
+    /// value in it that comes from the repository (a ref name) is one `prikk` read from its own records.
+    pub argv: Vec<String>,
+    /// `true` when the command is to be run with `--plan-only` first, and a consumer that runs it without a person must.
+    pub plan_first: bool,
+}
+
+impl WayOutRepair {
+    fn command(argv: &[&str], plan_first: bool) -> Self {
+        Self {
+            action: RepairAction::Command,
+            argv: argv.iter().map(|a| (*a).to_string()).collect(),
+            plan_first,
+        }
+    }
+
+    fn of(action: RepairAction) -> Self {
+        Self {
+            action,
+            argv: Vec::new(),
+            plan_first: false,
+        }
+    }
+}
+
+impl WayOut {
+    /// A stable kebab-case id for this kind of way out (0.60.0 J-2a): the `kind` of a `ways_out[]` item. **Exhaustive on purpose:** a new way out
+    /// without an id does not compile.
+    #[must_use]
+    pub fn kind_id(&self) -> &'static str {
+        match self {
+            Self::StageIncomplete => "stage-incomplete",
+            Self::StoredObject => "stored-object",
+            Self::BlockState => "block-state",
+            Self::RefFile => "ref-file",
+            Self::WalRecord => "wal-record",
+            Self::Connectivity => "connectivity",
+            Self::AppendedFileInterior => "appended-file-interior",
+            Self::ActiveMetadata => "active-metadata",
+            Self::AcknowledgedCommit => "acknowledged-commit",
+            Self::OwnershipMismatch => "ownership-mismatch",
+            Self::SubstitutedRecord => "substituted-record",
+            Self::MergeBaseline => "merge-baseline",
+            Self::WalOrdering => "wal-ordering",
+            Self::ReceivedRef(_) => "received-ref",
+            Self::CommitIndex => "commit-index",
+            Self::LifecycleCache => "lifecycle-cache",
+            Self::PublicationTrust => "publication-trust",
+            Self::PublicationKeyNotAdopted => "publication-key-not-adopted",
+            Self::RefLogLeadsPointer => "ref-log-leads-pointer",
+            Self::RefStateMissing => "ref-state-missing",
+            Self::RefTmpNonFile { .. } => "ref-tmp-non-file",
+            Self::RefLeadUnproved => "ref-lead-unproved",
+            Self::RefLeadWithSealedQueue(_) => "ref-lead-with-sealed-queue",
+            Self::RefPublication { .. } => "ref-publication",
+        }
+    }
+
+    /// The typed repair (0.60.0 J-2a; RFC 174 §4.1). **Decided here, from the variant's own data, never from the sentence.** A way out whose command needs a
+    /// value `prikk` does not hold (the branch a queue belongs to), or that adopts a key, or that is more than one step, is [`RepairAction::Manual`], with no
+    /// `argv`: **adopting a key is a trust decision a person makes, and a consumer that runs repairs without a person is never handed one.** Exhaustive
+    /// on purpose.
+    #[must_use]
+    pub fn repair(&self) -> WayOutRepair {
+        use RepairAction::{Manual, SoundCopy, Wait};
+        match self {
+            // The cause is in the findings listed with this one.
+            Self::StageIncomplete => WayOutRepair::of(Manual),
+            Self::StoredObject
+            | Self::BlockState
+            | Self::Connectivity
+            | Self::AppendedFileInterior
+            | Self::SubstitutedRecord
+            | Self::MergeBaseline
+            | Self::WalOrdering
+            | Self::RefStateMissing => WayOutRepair::of(SoundCopy),
+            Self::RefFile | Self::RefLeadUnproved | Self::RefLogLeadsPointer => {
+                WayOutRepair::command(&["doctor", "--rebuild-pointer-index"], true)
+            }
+            Self::WalRecord | Self::AcknowledgedCommit => {
+                WayOutRepair::command(&["doctor", "--discard-damaged-commits"], true)
+            }
+            // `--restore-queue-target` needs `--ref <the branch the queued commits belong to>`: a person names it.
+            Self::ActiveMetadata | Self::OwnershipMismatch => WayOutRepair::of(Manual),
+            Self::ReceivedRef(name) => WayOutRepair::command(&["received", "remove", name], true),
+            Self::CommitIndex | Self::LifecycleCache => {
+                WayOutRepair::command(&["doctor", "--rebuild-caches"], true)
+            }
+            // Two steps (`seal`, then `ref complete`).
+            Self::RefLeadWithSealedQueue(_) => WayOutRepair::of(Manual),
+            Self::RefPublication { code, ref_name } => match (code.as_str(), ref_name) {
+                ("PRIKK-VERIFY-REF-POINTER-LEADS-LOG", Some(ref_name)) => {
+                    WayOutRepair::command(&["ref", "complete", ref_name], false)
+                }
+                (
+                    "PRIKK-VERIFY-REF-LEGACY-LOG-LEADS" | "PRIKK-VERIFY-REF-ACTIVE-CLEANUP-PENDING",
+                    Some(ref_name),
+                ) => WayOutRepair::command(&["seal", "--allow-no-audit", "--ref", ref_name], false),
+                ("PRIKK-VERIFY-REF-PUBLICATION-IN-FLIGHT", _) => WayOutRepair::of(Wait),
+                ("PRIKK-VERIFY-REF-DIVERGENCE", _) => WayOutRepair::of(SoundCopy),
+                ("PRIKK-VERIFY-REF-CANDIDATE-DEBRIS", _) => {
+                    WayOutRepair::command(&["doctor", "--remove-ref-candidates"], true)
+                }
+                _ => WayOutRepair::of(Manual),
+            },
+            Self::RefTmpNonFile {
+                removable: true, ..
+            } => WayOutRepair::command(&["doctor", "--remove-ref-candidates"], true),
+            Self::RefTmpNonFile {
+                removable: false, ..
+            } => WayOutRepair::of(Manual),
+            // A trust decision, never an argv.
+            Self::PublicationKeyNotAdopted | Self::PublicationTrust => WayOutRepair::of(Manual),
+        }
+    }
+}
+
 /// The way out of one ref-publication finding: the rebuild for a log that leads the pointer, else the sentence of its code (0.59.0 step G2c).
 #[must_use]
 pub(crate) fn for_ref_issue(issue: &crate::refs::RefPublicationIssue) -> WayOut {
@@ -444,3 +595,6 @@ pub fn ways_out(report: &RepositoryVerification) -> Vec<(&'static str, WayOut)> 
     }
     out
 }
+
+#[cfg(test)]
+mod tests;

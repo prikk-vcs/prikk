@@ -1247,8 +1247,21 @@ another signer's copy of a stored Block arrives it is merged as one superseding 
 both signature sets, and the local RefState gains nothing. A Block stored twice that way is one entry in
 `block_seals`, the current (latest) record's, and the text's `sealed blocks:` lists it once as well.
 
-Not in this document: `ways_out` (the way-out line the text prints under a finding) is carried by the JSON
-tier round of 0.59.0, not here.
+**What 0.60.0 adds to `verify-report-v1`, all additive and always written** (the field-by-field contract is [JSON output](json.md)):
+- **`ref_publication_issues[]`**: `{"code", "ref_name", "message", "blocking"}`, every ref-publication finding the text prints. **A publication
+  still in flight is `blocking: false`**: `verdict.ok` stays true and the exit code is `0` (the text prints `ref publication issues: 0` and the
+  finding on its own line); a lead the publisher left behind is `blocking: true`.
+- **`message`** on each `publication_trust_issues[]` item. The array keeps its meaning: every item blocks.
+- **`ways_out[]`**: `{"kind", "message", "repair"}`, the way out of each finding the verdict fails on. `repair` is typed from the finding, never parsed
+  from `message`: `{"action", "argv", "plan_first"}` with `action` one of `command`, `sound-copy`, `wait`, `manual`. **`argv` is `prikk`'s arguments
+  only** (never a program name or a shell string) and is empty unless `action` is `command`; **`plan_first: true` means run it with
+  `--plan-only` first**; `prikk` never runs a repair. **Adopting a key is never an `argv`:** a trust decision is a person's.
+- **`warning_counts`**: one integer per kind of warning line the text prints (18 kinds, always all present); their sum is the number of `warning:`
+  lines plus `signature-envelope` lines of the text.
+- **`trailing_partial_bytes[]`**: `{"container", "bytes"}` for each container that ends in an incomplete record, the non-zero lines of the text.
+- **`unreached_withheld`**: true exactly when the text withholds its list of unreached objects because a writer holds the active lock. Read the
+  pair: with it true, `unreached_objects[]` can hold that writer's work in progress, not leftovers.
+There is no severity in `verify`: `blocking` and `verdict.ok` are its decisions.
 
 **Exit codes.** `0` — the operation succeeded and did what was asked. `1` — operational failure:
 verification findings, an integrity failure, a refusal, a dirty worktree. `2` — usage error: an

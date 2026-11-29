@@ -12,7 +12,7 @@
 /// These are the twenty families RFC 149's move order would have moved, plus `branch_switch` (RFC 151
 /// increment 2), which is built on `patch_replay`, `worktree_status` and `refs` and reached by nothing
 /// below them.
-pub(super) const UPPER_LAYER: [&str; 34] = [
+pub(super) const UPPER_LAYER: [&str; 35] = [
     // RFC 155 implementation Part E: `prikk archive export`, built on `object_store`, `refs`,
     // `received`, `trust_index`, `lock` and `foundation` (all lower). Reached only by the CLI;
     // nothing lower reaches it, and it reaches nothing that reaches back into it.
@@ -58,6 +58,9 @@ pub(super) const UPPER_LAYER: [&str; 34] = [
     "received",
     "recognition_claim",
     "way_out", // 0.57.0 step 1e: doctor and verify print each finding's way out from here
+    // 0.60.0 J-2a: the counts `verify --format json` adds to say what its text says, computed from `RepositoryVerification`'s typed fields; reached
+    // only by the CLI.
+    "verify_summary",
     // RFC 165 R4: `prikk ref complete`'s own rule (`plan_ref_completion`/`complete_ref_publication`)
     // -- built on `refs`, `trust`, `wal`, `object_store`, `maintainer_signing` and
     // `commit_boundary::active`, the same "operation over the lower layer" shape as

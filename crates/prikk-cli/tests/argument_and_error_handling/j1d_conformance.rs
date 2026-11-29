@@ -28,7 +28,11 @@ use crate::support::json::{Value, parse};
 
 /// One document of the corpus: the case that made it, and the document.
 pub(crate) struct Doc {
+    /// The directory the command ran in (a repository), so a test can copy the state the document describes.
+    pub(crate) dir: PathBuf,
     pub(crate) case: String,
+    /// For a `verify` case: the text form, run at the same moment on the same state: `(exit code, stdout)`.
+    pub(crate) plain: Option<(i32, String)>,
     pub(crate) schema: String,
     pub(crate) value: Value,
 }
@@ -63,7 +67,33 @@ impl Corpus {
         let text = stdout_of(&output);
         let value = parse(&text);
         let schema = value.get("schema_version").as_str().to_string();
+        let dir = command
+            .get_current_dir()
+            .map(Path::to_path_buf)
+            .unwrap_or_default();
+        // A `verify` is also run as text, at the same moment: the warning counts and the trailing partial bytes are checked against it.
+        let args: Vec<String> = command
+            .get_args()
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect();
+        let plain = (args.first().map(String::as_str) == Some("verify")).then(|| {
+            let mut plain = p(&dir);
+            let mut skip_json = false;
+            for arg in &args {
+                if arg == "--format" {
+                    skip_json = true;
+                } else if skip_json && arg == "json" {
+                    skip_json = false;
+                } else {
+                    plain.arg(arg);
+                }
+            }
+            let out = plain.output().unwrap();
+            (out.status.code().unwrap_or(-1), stdout_of(&out))
+        });
         self.docs.push(Doc {
+            dir,
+            plain,
             case: case.to_string(),
             schema,
             value,
@@ -687,6 +717,8 @@ fn build_corpus() -> Corpus {
             let text = stdout_of(&output);
             let value = parse(&text);
             c.docs.push(Doc {
+                dir: other.clone(),
+                plain: None,
                 case: format!("extract-claim-{index}"),
                 schema: value.get("schema_version").as_str().to_string(),
                 value,
@@ -868,6 +900,37 @@ fn build_corpus() -> Corpus {
                 ],
             ),
             &[1],
+        );
+    }
+
+    // ---- warnings: a torn tail on the active WAL, on the ref log and on a blob container
+    {
+        use prikk_store::{ContainerSlot, RepositoryLayout};
+        use std::io::Write as _;
+        let rw = setup_repo(&w, "rw");
+        std::fs::write(rw.join("a.txt"), b"a\n").unwrap();
+        commit_seal(&rw, "a");
+        std::fs::write(rw.join("b.txt"), b"b\n").unwrap();
+        must(
+            &p(&rw).args(["commit", "-m", "queued"]).output().unwrap(),
+            "commit queued",
+        );
+        let layout = RepositoryLayout::open(&rw).unwrap();
+        support::append_torn_ref_log_tail(&layout.ref_log_container_slot_path(ContainerSlot::A));
+        for tail in [
+            rw.join(".prikk/active/default/queue.wal"),
+            rw.join(".prikk/containers/blob/a.container"),
+        ] {
+            let mut file = std::fs::OpenOptions::new()
+                .append(true)
+                .open(&tail)
+                .unwrap();
+            file.write_all(&[1, 2, 3]).unwrap();
+        }
+        c.keep(
+            "verify-warnings",
+            Corpus::cmd(&rw, &["verify", "--format", "json"]),
+            &[0, 1],
         );
     }
 
@@ -1170,6 +1233,8 @@ pub(crate) struct Page {
     pub(crate) schemas: BTreeMap<String, BTreeMap<String, Row>>,
     pub(crate) store_unchanged: BTreeSet<String>,
     pub(crate) refused: BTreeSet<String>,
+    /// The page's marked list of closed sets, as `` `schema`: `path` `` lines.
+    pub(crate) closed_block: BTreeSet<String>,
 }
 
 pub(crate) fn parse_page(text: &str) -> Page {
@@ -1177,6 +1242,7 @@ pub(crate) fn parse_page(text: &str) -> Page {
     let mut current: Option<String> = None;
     let mut store_unchanged = BTreeSet::new();
     let mut refused = BTreeSet::new();
+    let mut closed_block = BTreeSet::new();
     let mut in_list: Option<&str> = None;
     for line in text.lines() {
         if let Some(rest) = line.strip_prefix("## `") {
@@ -1196,13 +1262,19 @@ pub(crate) fn parse_page(text: &str) -> Page {
         match line {
             "<!-- store-unchanged -->" => in_list = Some("store"),
             "<!-- refused-list -->" => in_list = Some("refused"),
-            "<!-- /store-unchanged -->" | "<!-- /refused-list -->" => in_list = None,
+            "<!-- closed-sets -->" => in_list = Some("closed"),
+            "<!-- /store-unchanged -->" | "<!-- /refused-list -->" | "<!-- /closed-sets -->" => {
+                in_list = None;
+            }
             _ => {}
         }
         if let (Some(which), Some(item)) = (in_list, line.strip_prefix("- ")) {
             match which {
                 "store" => {
                     store_unchanged.insert(item.trim_matches('`').to_string());
+                }
+                "closed" => {
+                    closed_block.insert(item.to_string());
                 }
                 _ => {
                     refused.insert(item.to_string());
@@ -1234,6 +1306,7 @@ pub(crate) fn parse_page(text: &str) -> Page {
         schemas,
         store_unchanged,
         refused,
+        closed_block,
     }
 }
 
@@ -1442,6 +1515,67 @@ fn the_generated_lists_on_the_page_are_the_tests_own() {
     assert_eq!(
         page.refused, refused,
         "the page's list of where `refused` can appear"
+    );
+}
+
+/// **The closed sets: the block and the rows are one list.** The marked block on the page names every row whose notes say `closed:` (but each
+/// `schema_version`, which is closed everywhere), and each `schema_version` row is closed.
+#[test]
+fn the_closed_sets_block_is_the_rows_closed_sets() {
+    let page = parse_page(&page_text());
+    assert_eq!(
+        page.closed_block,
+        closed_rows(&page),
+        "the page's list of closed sets against its rows"
+    );
+    for (schema, rows) in &page.schemas {
+        let row = rows
+            .get("schema_version")
+            .unwrap_or_else(|| panic!("{schema} has no schema_version row"));
+        assert!(
+            row.notes.contains("closed: "),
+            "{schema}: schema_version is closed"
+        );
+    }
+}
+
+/// The block's line for every closed row but `schema_version`: `` - `schema`: `path` ``.
+fn closed_rows(page: &Page) -> BTreeSet<String> {
+    page.schemas
+        .iter()
+        .flat_map(|(schema, rows)| {
+            rows.iter()
+                .filter(|(path, row)| {
+                    path.as_str() != "schema_version" && row.notes.contains("closed: ")
+                })
+                .map(move |(path, _)| format!("`{schema}`: `{path}`"))
+        })
+        .collect()
+}
+
+/// **Red control:** a row that becomes closed without the block saying so, and a block line no row backs, both break the equality.
+#[test]
+fn control_a_closed_row_the_block_does_not_name_and_a_block_line_no_row_backs_fail() {
+    let mut more = parse_page(&page_text());
+    more.schemas
+        .get_mut("tree-listing-v1")
+        .unwrap()
+        .get_mut("entries[].encoding")
+        .unwrap()
+        .notes = "closed: text, binary".to_string();
+    assert_ne!(
+        more.closed_block,
+        closed_rows(&more),
+        "a closed row the block does not name"
+    );
+    let mut extra = parse_page(&page_text());
+    extra
+        .closed_block
+        .insert("`tree-listing-v1`: `entries[].mode`".to_string());
+    assert_ne!(
+        extra.closed_block,
+        closed_rows(&extra),
+        "a block line no row backs"
     );
 }
 

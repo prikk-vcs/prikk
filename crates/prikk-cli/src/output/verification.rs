@@ -292,6 +292,7 @@ pub(crate) fn print_verify_report_json(
     }
     json.push_str("],\n");
     push_item_level_fields(&mut json, report);
+    super::verify_additions::push_j2a_fields(&mut json, report);
     json.push_str("\n}");
     println!("{json}");
     Ok(())
@@ -444,9 +445,11 @@ fn push_item_level_fields(json: &mut String, report: &prikk_store::RepositoryVer
                 json.push(',');
             }
             first = false;
+            // 0.60.0 J-2a: `message` (additive; the array keeps its meaning: every item blocks).
             json.push_str(&format!(
-                "\n    {{\"code\": {}, \"object_type\": {object_type}, \"object_id\": {object_id}, \"key_id\": {key_id}, \"outcome\": {outcome}}}",
-                escape_json_string(issue.code)
+                "\n    {{\"code\": {}, \"object_type\": {object_type}, \"object_id\": {object_id}, \"key_id\": {key_id}, \"outcome\": {outcome}, \"message\": {}}}",
+                escape_json_string(issue.code),
+                escape_json_string(&issue.message)
             ));
         }
     }

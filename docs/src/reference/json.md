@@ -15,11 +15,32 @@ fixture yet**: the test requires such a row *not* to be emitted by its corpus, s
   - **P** — always present, never `null`.
   - **N** — always present, and may be `null`. The note says when.
   - **A** — absent by a stated rule, never `null` when present. The rule is in the notes, in words. A field never moves between N and A.
-- **A closed set** lists every value the field can have (`closed: …`). **A value is added to a closed set only after the consumers are told, and
-  in the release whose `### Output changes` names it.** The closed sets are the ones a consumer decides on: `schema_version`; `status`'s
-  `queue.target_ref_status` and `queue.threshold_status`; `worktree-status`'s `changes[].kind` and `changes[].authoring`; `bundle preview`'s
-  `connectivity`, `conflict`, `effects[].kind` and `sealed_by_signatures[].outcome`; `extract`'s `point_kind`; `verify`'s `stages[].status`;
-  and the `kind` of a content object in `show`, `cat` and `checkout --patch-plan`.
+- **A closed set** lists every value the field can have (`closed: …` in its row). **A value is added to a closed set only after the consumers are
+  told, and in the release whose `### Output changes` names it.** The closed sets are the ones a consumer decides on, **and this is the whole list**
+  (a test compares it with the rows; every `schema_version` is closed too). **A set not listed here is open.**
+
+<!-- closed-sets -->
+- `bundle-preview-v1`: `conflict`
+- `bundle-preview-v1`: `connectivity`
+- `bundle-preview-v1`: `effects[].kind`
+- `bundle-preview-v1`: `sealed_by_signatures[].outcome`
+- `extract-report-v1`: `point_kind`
+- `patch-plan-content-v1`: `content[].content.kind`
+- `path-content-v1`: `kind`
+- `show-report-v1`: `patches[].operations[].content.content.kind`
+- `show-report-v1`: `patches[].operations[].content.kind`
+- `show-report-v1`: `patches[].operations[].content.new.kind`
+- `show-report-v1`: `patches[].operations[].content.old.kind`
+- `show-report-v1`: `patches[].operations[].content.preimage.content.kind`
+- `show-report-v1`: `patches[].operations[].content.preimage.kind`
+- `status-report-v1`: `queue.target_ref_status`
+- `status-report-v1`: `queue.threshold_status`
+- `verify-report-v1`: `stages[].status`
+- `verify-report-v1`: `ways_out[].repair.action`
+- `worktree-status-report-v1`: `changes[].authoring`
+- `worktree-status-report-v1`: `changes[].kind`
+<!-- /closed-sets -->
+
 - **An open set** (`open`, with the values known today) may gain a value in any release, named in that release's `### Output changes`. A
   reader that meets one it does not know carries it as a string. `log`'s `blocks[].kind` is open and its spellings are shipped: `Root`,
   `Normal`, `Merge`.
@@ -34,7 +55,7 @@ fixture yet**: the test requires such a row *not* to be emitted by its corpus, s
 - **`since`** is the release a field came in:
   - **for a released field,** the first release whose code that writes the schema holds the field's name, **never earlier than the row that
     holds it**; a field that shows its schema's own release was part of the schema when it shipped;
-  - **for a field not yet released,** the release it ships in (`0.60.0` for the `details` rows);
+  - **for a field not yet released,** the release it ships in (`0.60.0` for the `details` rows and `verify`'s additions of J-2a);
   - **it can read early** where the same name was written earlier for something else.
   The test checks that every `since` is a release no later than the next one, and that no row is earlier than its parent row.
 - **Where a path is not listed, it is not emitted.** An object whose keys depend on data is listed key by key (`objects.<type>` below).
@@ -246,7 +267,7 @@ One section per schema, in alphabetical order. A heading is the schema name; the
 | `entries[]` | object | P | 0.46.0 |  |
 | `entries[].from` | object | A | 0.46.0 | A: absent exactly when `status` is `added` |
 | `entries[].from.content_id` | string | A | 0.46.0 | [code] A: present exactly when `encoding` is `binary` |
-| `entries[].from.encoding` | string | P | 0.46.0 | closed: text, binary |
+| `entries[].from.encoding` | string | P | 0.46.0 | open: text, binary |
 | `entries[].from.kind` | string | P | 0.46.0 | open: file |
 | `entries[].from.mode` | integer | P | 0.46.0 |  |
 | `entries[].from.size` | integer | P | 0.46.0 |  |
@@ -258,7 +279,7 @@ One section per schema, in alphabetical order. A heading is the schema name; the
 | `entries[].status` | string | P | 0.46.0 | open: added, deleted, modified, renamed |
 | `entries[].to` | object | A | 0.46.0 | A: absent exactly when `status` is `deleted` |
 | `entries[].to.content_id` | string | A | 0.46.0 | [code] A: present exactly when `encoding` is `binary` |
-| `entries[].to.encoding` | string | P | 0.46.0 | closed: text, binary |
+| `entries[].to.encoding` | string | P | 0.46.0 | open: text, binary |
 | `entries[].to.kind` | string | P | 0.46.0 | open: file |
 | `entries[].to.mode` | integer | P | 0.46.0 |  |
 | `entries[].to.size` | integer | P | 0.46.0 |  |
@@ -289,14 +310,14 @@ One section per schema, in alphabetical order. A heading is the schema name; the
 | `chain[].other_candidates[].claim_id` | string | P | 0.56.0 | [code] the candidate |
 | `chain[].other_candidates[].signature` | object | P | 0.56.0 | [code] as `chain[].signature` |
 | `chain[].other_candidates[].signature.key_id` | string | N | 0.56.0 | [code] `null` when no key is named |
-| `chain[].other_candidates[].signature.outcome` | string | P | 0.56.0 | [code] closed: sound, unverifiable, invalid |
+| `chain[].other_candidates[].signature.outcome` | string | P | 0.56.0 | [code] open: sound, unverifiable, invalid |
 | `chain[].parent_block_ids` | array | P | 0.56.0 |  |
 | `chain[].parent_block_ids[]` | string | P | 0.56.0 |  |
 | `chain[].signature` | object | P | 0.56.0 |  |
 | `chain[].signature.key_id` | string | N | 0.56.0 | `null` when no key is named |
-| `chain[].signature.outcome` | string | P | 0.56.0 | closed: sound, unverifiable, invalid |
+| `chain[].signature.outcome` | string | P | 0.56.0 | open: sound, unverifiable, invalid |
 | `chain[].target_block_id` | string | P | 0.56.0 |  |
-| `chain_signature` | string | N | 0.56.0 | closed: sound, unverifiable, invalid; the weakest link's outcome; `null` when there is no chain |
+| `chain_signature` | string | N | 0.56.0 | open: sound, unverifiable, invalid; the weakest link's outcome; `null` when there is no chain |
 | `claim_parent_block_id` | string | N | 0.54.0 | the claim's declared parent block (`--claim`); `null` otherwise |
 | `extract_repository` | string | P | 0.54.0 |  |
 | `file_count` | integer | P | 0.54.0 |  |
@@ -391,7 +412,7 @@ One section per schema, in alphabetical order. A heading is the schema name; the
 | path | type | presence | since | notes |
 |---|---|---|---|---|
 | `content_id` | string | A | 0.46.0 | A: present exactly when `encoding` is `binary` |
-| `encoding` | string | P | 0.46.0 | closed: text, binary |
+| `encoding` | string | P | 0.46.0 | open: text, binary |
 | `kind` | string | P | 0.46.0 | closed: file |
 | `mode` | integer | P | 0.46.0 |  |
 | `path` | string | P | 0.46.0 |  |
@@ -407,13 +428,13 @@ One section per schema, in alphabetical order. A heading is the schema name; the
 | path | type | presence | since | notes |
 |---|---|---|---|---|
 | `objects` | object | P | 0.51.0 |  |
-| `objects.attestation` | integer | P | 0.51.0 | objects of this type in the archive |
-| `objects.blob` | integer | P | 0.51.0 | objects of this type in the archive |
-| `objects.block` | integer | P | 0.51.0 | objects of this type in the archive |
-| `objects.patch` | integer | P | 0.51.0 | objects of this type in the archive |
-| `objects.recognition-claim` | integer | P | 0.51.0 | objects of this type in the archive |
-| `objects.ref-state` | integer | P | 0.51.0 | objects of this type in the archive |
-| `objects.tag` | integer | P | 0.51.0 | objects of this type in the archive |
+| `objects.attestation` | integer | P | 0.60.0 | objects of this type in the archive |
+| `objects.blob` | integer | P | 0.60.0 | objects of this type in the archive |
+| `objects.block` | integer | P | 0.60.0 | objects of this type in the archive |
+| `objects.patch` | integer | P | 0.60.0 | objects of this type in the archive |
+| `objects.recognition-claim` | integer | P | 0.60.0 | objects of this type in the archive |
+| `objects.ref-state` | integer | P | 0.60.0 | objects of this type in the archive |
+| `objects.tag` | integer | P | 0.60.0 | objects of this type in the archive |
 | `ok` | boolean | P | 0.51.0 |  |
 | `output` | string | P | 0.51.0 |  |
 | `refs` | object | P | 0.51.0 |  |
@@ -455,26 +476,26 @@ One section per schema, in alphabetical order. A heading is the schema name; the
 | `materialized_unchanged_files` | integer | P | 0.56.0 |  |
 | `materialized_written_files` | integer | P | 0.56.0 |  |
 | `merged_objects` | object | P | 0.51.0 |  |
-| `merged_objects.attestation` | integer | P | 0.51.0 | existing objects of this type that gained a signature |
-| `merged_objects.blob` | integer | P | 0.51.0 | existing objects of this type that gained a signature |
-| `merged_objects.block` | integer | P | 0.51.0 | existing objects of this type that gained a signature |
-| `merged_objects.patch` | integer | P | 0.51.0 | existing objects of this type that gained a signature |
-| `merged_objects.recognition-claim` | integer | P | 0.51.0 | existing objects of this type that gained a signature |
-| `merged_objects.ref-state` | integer | P | 0.51.0 | existing objects of this type that gained a signature |
-| `merged_objects.tag` | integer | P | 0.51.0 | existing objects of this type that gained a signature |
+| `merged_objects.attestation` | integer | P | 0.60.0 | existing objects of this type that gained a signature |
+| `merged_objects.blob` | integer | P | 0.60.0 | existing objects of this type that gained a signature |
+| `merged_objects.block` | integer | P | 0.60.0 | existing objects of this type that gained a signature |
+| `merged_objects.patch` | integer | P | 0.60.0 | existing objects of this type that gained a signature |
+| `merged_objects.recognition-claim` | integer | P | 0.60.0 | existing objects of this type that gained a signature |
+| `merged_objects.ref-state` | integer | P | 0.60.0 | existing objects of this type that gained a signature |
+| `merged_objects.tag` | integer | P | 0.60.0 | existing objects of this type that gained a signature |
 | `note` | string | N | 0.51.0 | prose, not promised; `null` when there is none |
 | `ok` | boolean | P | 0.51.0 |  |
 | `recorded_author_key_count` | integer | P | 0.51.0 |  |
 | `resumed` | boolean | P | 0.51.0 |  |
 | `schema_version` | string | P | 0.51.0 | closed: prepo-import-report-v1 |
 | `written_objects` | object | P | 0.51.0 |  |
-| `written_objects.attestation` | integer | P | 0.51.0 | new objects of this type |
-| `written_objects.blob` | integer | P | 0.51.0 | new objects of this type |
-| `written_objects.block` | integer | P | 0.51.0 | new objects of this type |
-| `written_objects.patch` | integer | P | 0.51.0 | new objects of this type |
-| `written_objects.recognition-claim` | integer | P | 0.51.0 | new objects of this type |
-| `written_objects.ref-state` | integer | P | 0.51.0 | new objects of this type |
-| `written_objects.tag` | integer | P | 0.51.0 | new objects of this type |
+| `written_objects.attestation` | integer | P | 0.60.0 | new objects of this type |
+| `written_objects.blob` | integer | P | 0.60.0 | new objects of this type |
+| `written_objects.block` | integer | P | 0.60.0 | new objects of this type |
+| `written_objects.patch` | integer | P | 0.60.0 | new objects of this type |
+| `written_objects.recognition-claim` | integer | P | 0.60.0 | new objects of this type |
+| `written_objects.ref-state` | integer | P | 0.60.0 | new objects of this type |
+| `written_objects.tag` | integer | P | 0.60.0 | new objects of this type |
 
 ## `prepo-verify-report-v1`
 
@@ -579,7 +600,7 @@ One section per schema, in alphabetical order. A heading is the schema name; the
 | `patches[].operations[].content.preimage.content.kind` | string | P | 0.36.0 | closed: text, binary, unavailable |
 | `patches[].operations[].content.preimage.content.size` | integer | A | 0.36.0 | [code] A: present exactly when `kind` is `binary` |
 | `patches[].operations[].content.preimage.content.text` | string | A | 0.36.0 | A: present exactly when `kind` is `text` |
-| `patches[].operations[].content.preimage.kind` | string | P | 0.36.0 | open: file, symlink |
+| `patches[].operations[].content.preimage.kind` | string | P | 0.36.0 | closed: file, symlink; a content union's kind |
 | `patches[].operations[].content.preimage.old_target` | string | A | 0.36.0 | [code] A: present exactly when `preimage.kind` is `symlink` |
 | `patches[].operations[].content.replacement_text` | string | A | 0.36.0 | A: present exactly when `content.kind` is `edit-text` |
 | `patches[].operations[].content.target` | string | A | 0.36.0 | [code] A: present exactly when `content.kind` is `create-symlink` |
@@ -678,7 +699,7 @@ One section per schema, in alphabetical order. A heading is the schema name; the
 | `entries` | array | P | 0.46.0 |  |
 | `entries[]` | object | P | 0.46.0 |  |
 | `entries[].content_id` | string | A | 0.46.0 | A: present exactly when `encoding` is `binary` |
-| `entries[].encoding` | string | P | 0.46.0 | closed: text, binary |
+| `entries[].encoding` | string | P | 0.46.0 | open: text, binary |
 | `entries[].kind` | string | P | 0.46.0 | open: file |
 | `entries[].mode` | integer | P | 0.46.0 |  |
 | `entries[].path` | string | P | 0.46.0 |  |
@@ -761,9 +782,16 @@ One section per schema, in alphabetical order. A heading is the schema name; the
 | `publication_trust_issues[]` | object | P | 0.57.0 |  |
 | `publication_trust_issues[].code` | string | P | 0.57.0 | open: PRIKK-TRUST-PUBLICATION-UNTRUSTED |
 | `publication_trust_issues[].key_id` | string | N | 0.57.0 | `null` when no key is named |
+| `publication_trust_issues[].message` | string | P | 0.60.0 | prose, not promised; **every item of this array blocks**: `verdict.ok` is false while it holds one |
 | `publication_trust_issues[].object_id` | string | N | 0.57.0 | `null` for an issue about no object |
 | `publication_trust_issues[].object_type` | string | N | 0.57.0 | `null` for an issue about no object |
 | `publication_trust_issues[].outcome` | string | N | 0.57.0 | `null` for an issue about no object |
+| `ref_publication_issues` | array | P | 0.60.0 | every ref-publication finding, blocking or not; empty when there is none |
+| `ref_publication_issues[]` | object | P | 0.60.0 |  |
+| `ref_publication_issues[].blocking` | boolean | P | 0.60.0 | true when it fails the verdict (`verdict.ok` is false). **A publication still in flight is `false`**: `verdict.ok` stays true and the exit code is 0 |
+| `ref_publication_issues[].code` | string | P | 0.60.0 | open; a `PRIKK-VERIFY-REF-*` code |
+| `ref_publication_issues[].message` | string | P | 0.60.0 | prose, not promised |
+| `ref_publication_issues[].ref_name` | string | N | 0.60.0 | `null` when the finding is about no one ref |
 | `schema_version` | string | P | 0.25.0 | closed: verify-report-v1 |
 | `sealed_path_collisions` | array | P | 0.57.0 |  |
 | `sealed_path_collisions[]` | object | P | 0.57.0 | [code] {block_id, first_path, second_path, blocks}: a warning, not a failure |
@@ -778,10 +806,15 @@ One section per schema, in alphabetical order. A heading is the schema name; the
 | `stages[].message` | string | A | 0.25.0 | A: present exactly when `status` is `failed` |
 | `stages[].stage` | string | P | 0.25.0 | the 17 stage names, in the order of the verification; open |
 | `stages[].status` | string | P | 0.25.0 | closed: evaluated, failed, not_evaluated, halted; `not_evaluated` is a shipped spelling |
+| `trailing_partial_bytes` | array | P | 0.60.0 | the containers that end in a trailing partial record; empty when there is none |
+| `trailing_partial_bytes[]` | object | P | 0.60.0 |  |
+| `trailing_partial_bytes[].bytes` | integer | P | 0.60.0 | the bytes after the last sound record; never `0` (a container without a tail is not listed) |
+| `trailing_partial_bytes[].container` | string | P | 0.60.0 | open: active-wal, object-index, pointer-index, ref-log, trust-keys, trust-policy, <type>-objects |
 | `unreached_objects` | array | P | 0.54.0 |  |
 | `unreached_objects[]` | object | P | 0.54.0 | [code] {object_id, object_type}: an object no ref reaches |
 | `unreached_objects[].object_id` | string | P | 0.54.0 | [code] the object |
 | `unreached_objects[].object_type` | string | P | 0.54.0 | [code] its type |
+| `unreached_withheld` | boolean | P | 0.60.0 | **true exactly when the text withholds its list of unreached objects because a writer holds the active lock**: that writer's unpublished objects are not leftovers. `unreached_objects[]` is unchanged and lists what the read found; read the pair as: `unreached_withheld` true means the list may hold a writer's work in progress |
 | `unverifiable_author_signatures` | integer | P | 0.57.0 |  |
 | `verdict` | object | P | 0.25.0 |  |
 | `verdict.failed_conditions` | array | P | 0.25.0 |  |
@@ -789,6 +822,34 @@ One section per schema, in alphabetical order. A heading is the schema name; the
 | `verdict.failed_conditions[].id` | string | P | 0.25.0 | open: stage-failure, item-failure, active-wal-metadata-integrity, commit-witness-integrity, commit-witness-substituted-earlier-record, blocking-ref-publication, publication-trust, commit-index-divergence, lifecycle-cache-divergence |
 | `verdict.failed_conditions[].message` | string | P | 0.25.0 |  |
 | `verdict.ok` | boolean | P | 0.25.0 |  |
+| `warning_counts` | object | P | 0.60.0 | one integer per kind of warning line the text prints, always all of them; a kind with no warning is `0`. **The sum is the number of `warning:` lines plus the `signature-envelope` lines of the text** |
+| `warning_counts.appended_file_tails` | integer | P | 0.60.0 | an appended file (ref log, trust keys, trust policy, ...) with an incomplete tail |
+| `warning_counts.block_state_unreached` | integer | P | 0.60.0 | a block nothing reaches whose state this version cannot read |
+| `warning_counts.commit_witness_unreadable` | integer | P | 0.60.0 | `0` or `1`: the session's acknowledgment history is unreadable |
+| `warning_counts.current_branch_unresolved` | integer | P | 0.60.0 | `0` or `1` |
+| `warning_counts.generation_log_deductions` | integer | P | 0.60.0 | a container whose generation log named no live slot |
+| `warning_counts.interrupted_appends` | integer | P | 0.60.0 | an interrupted append to an object container |
+| `warning_counts.non_ascii_paths_in_old_format` | integer | P | 0.60.0 | `0` or `1`: one warning for every non-ASCII path in a format-6 or format-7 repository |
+| `warning_counts.object_container_tails` | integer | P | 0.60.0 | an object container with an incomplete tail |
+| `warning_counts.object_index_interior_damage` | integer | P | 0.60.0 | `0` or `1` |
+| `warning_counts.object_index_trailing_partial` | integer | P | 0.60.0 | `0` or `1` |
+| `warning_counts.object_temp_files` | integer | P | 0.60.0 | a non-authoritative object publication temporary |
+| `warning_counts.pointer_index_trailing_partial` | integer | P | 0.60.0 | `0` or `1` |
+| `warning_counts.retired_slot_tails` | integer | P | 0.60.0 | a retired slot left an incomplete tail by a compaction cut short |
+| `warning_counts.sealed_path_collisions` | integer | P | 0.60.0 | a sealed block holding two paths that are one name |
+| `warning_counts.signature_envelope` | integer | P | 0.60.0 | a signature envelope warning |
+| `warning_counts.unreached_objects` | integer | P | 0.60.0 | a block or ref state nothing reaches (`0` while a writer holds the lock: see `unreached_withheld`) |
+| `warning_counts.unreferenced_remnants` | integer | P | 0.60.0 | an unreachable object that names a missing one |
+| `warning_counts.wal_trailing_partial` | integer | P | 0.60.0 | `0` or `1`: the active WAL ends in an incomplete record |
+| `ways_out` | array | P | 0.60.0 | the way out of each finding `verify` fails on, in the order the text prints them; empty when the verdict is ok |
+| `ways_out[]` | object | P | 0.60.0 |  |
+| `ways_out[].kind` | string | P | 0.60.0 | open; a kebab-case id of the kind of finding (`ref-publication`, `stage-incomplete`, `publication-key-not-adopted`, …) |
+| `ways_out[].message` | string | P | 0.60.0 | the sentence the text prints; prose, not promised |
+| `ways_out[].repair` | object | N | 0.60.0 | the typed repair, **decided from the finding, never parsed from `message`**; `null` for a way out with no typed repair (none today) |
+| `ways_out[].repair.action` | string | P | 0.60.0 | closed: command, sound-copy, wait, manual; **`prikk` never runs a repair** |
+| `ways_out[].repair.argv` | array | P | 0.60.0 | `prikk`'s arguments only, never a program name, a path to an executable or a shell string; empty unless `action` is `command`. **Adopting a key is never an `argv`**: a trust decision is a person's |
+| `ways_out[].repair.argv[]` | string | P | 0.60.0 | one argument; a value from the repository (a ref name) is one `prikk` read from its own records |
+| `ways_out[].repair.plan_first` | boolean | P | 0.60.0 | **true means run it with `--plan-only` first**; a consumer that runs a repair without a person must |
 
 ## `worktree-status-report-v1`
 

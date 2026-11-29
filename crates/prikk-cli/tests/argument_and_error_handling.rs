@@ -13,6 +13,9 @@ mod j1c_the_exit_rule;
 #[cfg(unix)]
 #[path = "argument_and_error_handling/j1d_conformance.rs"]
 mod j1d_conformance;
+#[cfg(unix)]
+#[path = "argument_and_error_handling/j2a_verify_additions.rs"]
+mod j2a_verify_additions;
 #[path = "argument_and_error_handling/rfc121_argument_hygiene.rs"]
 mod rfc121_argument_hygiene;
 #[path = "argument_and_error_handling/rfc121_epipe.rs"]

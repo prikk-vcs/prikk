@@ -22,6 +22,7 @@ mod sync;
 mod tag;
 mod trust;
 pub(crate) mod verification;
+mod verify_additions;
 mod worktree;
 
 pub(crate) use branch::{BranchListEntry, ReceivedListEntry, print_branch_list_json};
