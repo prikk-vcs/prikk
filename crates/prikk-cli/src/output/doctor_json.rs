@@ -2,7 +2,7 @@
 //!
 //! * `verify`: **a whole `verify-report-v1`** (N: `null` when `doctor` did not run verification);
 //! * `issues[]`: `{code, severity, message, recommendation, repair}`: `severity` is closed (`info`, `warning`, `error`); `code` is **open with no exception**;
-//!   `repair` is the typed repair decided where the recommendation is written ([`prikk_store::Advice`]), never read from `recommendation`'s words (N: `null` for
+//!   `repair` is the typed repair decided where the recommendation is written (`prikk_store::Advice`), never read from `recommendation`'s words (N: `null` for
 //!   advice that types no action);
 //! * `summary`: `{errors, warnings, info, total}`, counts that add up.
 //!

@@ -770,7 +770,7 @@ pub(crate) fn verify_one_author_signature(
 }
 
 /// **The author key a patch names, and what this repository can say about it** (0.60.0 J-3d; RFC 172 §2 item 5): `show`, `status --format json` and `sync pending`
-/// print it, so a reviewer of a delivery sees whose key signed each patch. The mechanism is [`verify_author_signature`]'s, unchanged: `sound` when key material
+/// print it, so a reviewer of a delivery sees whose key signed each patch. The mechanism is `verify_author_signature`'s, unchanged: `sound` when key material
 /// recorded for the key id verifies the signature, `unverifiable` when none was ever recorded (**not a failure**, and **not a verified author**: the id is the one the
 /// signature names), `invalid` when material is recorded and the signature does not verify, or one key id binds to two keys. `None` when the patch carries no AUTHOR
 /// signature. With several AUTHOR signatures the answer is the mechanism's one-signer shape (the first with no recorded material, else the first).

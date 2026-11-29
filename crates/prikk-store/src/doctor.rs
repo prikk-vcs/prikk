@@ -76,7 +76,7 @@ pub struct DoctorIssue {
     /// Suggested next action.
     pub recommendation: String,
     /// The recommendation's typed repair (0.60.0 J-3b; RFC 174 §4.3): **decided where the recommendation is written, never read from its words**
-    /// ([`Advice`]). `None` for advice that types no action ("preserve the repository").
+    /// (`Advice`). `None` for advice that types no action ("preserve the repository").
     pub repair: Option<crate::way_out::WayOutRepair>,
     /// Which active session this issue is about, if it is about exactly one (RFC 108 increment
     /// 3d). `None` means repository-wide -- the issue is not specific to any one active session's

@@ -433,8 +433,8 @@ fn a_cfg_test_subtree_is_never_walked() {
     // 0.59.0 step G2d added `doctor/remove_ref_candidates.rs`, and split `recovery_log/remove.rs` and `recovery_log/run.rs` out of `recovery_log.rs` (1,200-line limit): 199 -> 202.
     // 0.59.0 step K4 added `foundation/layout/init_set.rs` (what `init` creates, as one list, and the question that list answers) and `foundation/layout/lost_marker.rs` (the sentence for an absent or empty format marker): 202 -> 204. 0.59.0 P5a1b added `block_state/collision_index.rs`: 204 -> 205. 0.59.0 P5a2 added `refs/ref_log_summary.rs`: 205 -> 206. 0.59.0 P5a3 added `seal_from_accepted/stored_claims.rs`: 206 -> 207.
     // 0.60.0 J-2a added `verify_summary.rs` (the warning counts and trailing partial containers `verify --format json` adds, from `RepositoryVerification`'s typed fields): 207 -> 208.
-    // 0.60.0 J-2c added `history/operations.rs` (`log --paths`: the operations of each listed block, one fold shared with `show`): 208 -> 209. 0.60.0 J-2d added `history/ancestry.rs` (is this block in this ref's history, a local ref only): 209 -> 210.
-    assert_eq!(store.production_files, 210);
+    // 0.60.0 J-2c added `history/operations.rs` (`log --paths`: the operations of each listed block, one fold shared with `show`): 208 -> 209. 0.60.0 J-2d added `history/ancestry.rs` (is this block in this ref's history, a local ref only): 209 -> 210. 0.60.0 J-3b added `doctor/advice.rs` (a finding's text and its typed repair, decided at one site): 210 -> 211.
+    assert_eq!(store.production_files, 211);
 }
 
 /// Control 4: the report serialises, and its verdict is the one the exit code is taken from.

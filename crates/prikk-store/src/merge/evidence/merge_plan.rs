@@ -31,6 +31,16 @@ pub struct MergePlanRow {
     pub action_text: &'static str,
 }
 
+/// The row an outcome the table does not name reads as (what the plan status has always done): `EvidenceFailure`, and the last row of [`MERGE_PLAN_ROWS`].
+const EVIDENCE_FAILURE_ROW: MergePlanRow = MergePlanRow {
+    outcome_text: "EvidenceFailure",
+    outcome_id: "evidence-failure",
+    status_text: "BlockedEvidenceFailure",
+    status_id: "blocked-evidence-failure",
+    action_id: "repair-evidence",
+    action_text: "repair or verify repository evidence before planning",
+};
+
 /// Every row, in the order the page lists them. **The fallback row is the last** (`EvidenceFailure`): an outcome the table does not name reads as it always did.
 pub const MERGE_PLAN_ROWS: [MergePlanRow; 8] = [
     MergePlanRow {
@@ -89,14 +99,7 @@ pub const MERGE_PLAN_ROWS: [MergePlanRow; 8] = [
         action_id: "select-valid-candidates",
         action_text: "select valid sealed candidates before planning",
     },
-    MergePlanRow {
-        outcome_text: "EvidenceFailure",
-        outcome_id: "evidence-failure",
-        status_text: "BlockedEvidenceFailure",
-        status_id: "blocked-evidence-failure",
-        action_id: "repair-evidence",
-        action_text: "repair or verify repository evidence before planning",
-    },
+    EVIDENCE_FAILURE_ROW,
 ];
 
 /// The row for an evidence outcome the text names; the fallback row for a name the table does not know (what the plan status has always done).
@@ -104,7 +107,7 @@ fn row_for_outcome(outcome: &str) -> &'static MergePlanRow {
     MERGE_PLAN_ROWS
         .iter()
         .find(|row| row.outcome_text == outcome)
-        .unwrap_or(&MERGE_PLAN_ROWS[MERGE_PLAN_ROWS.len() - 1])
+        .unwrap_or(&EVIDENCE_FAILURE_ROW)
 }
 
 impl MergePlanDisplay {
