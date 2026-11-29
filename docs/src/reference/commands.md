@@ -1254,8 +1254,8 @@ both signature sets, and the local RefState gains nothing. A Block stored twice 
 - **`message`** on each `publication_trust_issues[]` item. The array keeps its meaning: every item blocks.
 - **`ways_out[]`**: `{"kind", "message", "repair"}`, the way out of each finding the verdict fails on. `repair` is typed from the finding, never parsed
   from `message`: `{"action", "argv", "plan_first"}` with `action` one of `command`, `sound-copy`, `wait`, `manual`. **`argv` is `prikk`'s arguments
-  only** (never a program name or a shell string) and is empty unless `action` is `command`; **`plan_first: true` means run it with
-  `--plan-only` first**; `prikk` never runs a repair. **Adopting a key is never an `argv`:** a trust decision is a person's.
+  only** (never a program name or a shell string), names no repository (run it in the one whose report it is) and is empty unless `action` is `command`; **`plan_first: true` means run it with
+  `--plan-only` first**; `prikk` never runs a repair. **Neither adopting a key nor `seal` is ever an `argv`:** a trust decision and an authoring decision are a person's.
 - **`warning_counts`**: one integer per kind of warning line the text prints (18 kinds, always all present); their sum is the number of `warning:`
   lines plus `signature-envelope` lines of the text.
 - **`trailing_partial_bytes[]`**: `{"container", "bytes"}` for each container that ends in an incomplete record, the non-zero lines of the text.

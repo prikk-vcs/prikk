@@ -847,8 +847,8 @@ One section per schema, in alphabetical order. A heading is the schema name; the
 | `ways_out[].message` | string | P | 0.60.0 | the sentence the text prints; prose, not promised |
 | `ways_out[].repair` | object | N | 0.60.0 | the typed repair, **decided from the finding, never parsed from `message`**; `null` for a way out with no typed repair (none today) |
 | `ways_out[].repair.action` | string | P | 0.60.0 | closed: command, sound-copy, wait, manual; **`prikk` never runs a repair** |
-| `ways_out[].repair.argv` | array | P | 0.60.0 | `prikk`'s arguments only, never a program name, a path to an executable or a shell string; empty unless `action` is `command`. **Adopting a key is never an `argv`**: a trust decision is a person's |
-| `ways_out[].repair.argv[]` | string | P | 0.60.0 | one argument; a value from the repository (a ref name) is one `prikk` read from its own records |
+| `ways_out[].repair.argv` | array | P | 0.60.0 | `prikk`'s arguments only, never a program name, a path to an executable or a shell string; empty unless `action` is `command`. **`argv` names no repository: run it in the repository whose report it is, the directory `verify` ran in.** **Neither adopting a key nor `seal` is ever an `argv`**: a trust decision and an authoring decision are a person's |
+| `ways_out[].repair.argv[]` | string | P | 0.60.0 | one argument; a ref name, only one that passes `prikk`'s rule for its kind of ref (otherwise the repair is `manual`) |
 | `ways_out[].repair.plan_first` | boolean | P | 0.60.0 | **true means run it with `--plan-only` first**; a consumer that runs a repair without a person must |
 
 ## `worktree-status-report-v1`

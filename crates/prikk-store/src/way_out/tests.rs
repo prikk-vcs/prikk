@@ -127,3 +127,105 @@ fn kind_ids_are_kebab_and_distinct_per_variant() {
         }
     }
 }
+
+/// **What a machine may run: one list, over every kind of way out** (J-2a2). A `command` repair's first words are one of these, and a new repair command
+/// joins the list **in a reviewed commit, with the reason** (a repair of a state, never a decision: no `trust`, no `seal`, no authoring). The same list is in
+/// the CLI's `a_repair_is_never_a_usage_error`, against the documents a consumer reads.
+const MACHINE_REPAIRS: &[&str] = &[
+    "doctor --rebuild-pointer-index",
+    "doctor --discard-damaged-commits",
+    "doctor --rebuild-caches",
+    "doctor --remove-ref-candidates",
+    "received remove",
+    "ref complete",
+];
+
+/// **Perturb:** give any sampled way out the repair `["trust", "maintainer", "add"]` or `["seal", "--allow-no-audit"]`: this fails.
+#[test]
+fn every_command_repair_is_on_the_allowlist() {
+    for way_out in samples() {
+        let repair = way_out.repair();
+        if repair.action == RepairAction::Command {
+            let line = repair.argv.join(" ");
+            assert!(
+                MACHINE_REPAIRS
+                    .iter()
+                    .any(|allowed| line.starts_with(allowed)),
+                "{way_out:?}: `prikk {line}` is not a repair a machine may run"
+            );
+        }
+    }
+}
+
+/// **`seal` is never a machine repair** (it signs queued commits into history with the user's key, and `--allow-no-audit` waives a check), whatever the code
+/// and whether or not the ref is named; the sentence still names it for a person.
+#[test]
+fn seal_is_manual() {
+    for code in [
+        "PRIKK-VERIFY-REF-LEGACY-LOG-LEADS",
+        "PRIKK-VERIFY-REF-ACTIVE-CLEANUP-PENDING",
+    ] {
+        for ref_name in [Some("heads/main".to_string()), None] {
+            let way_out = WayOut::RefPublication {
+                code: code.to_string(),
+                ref_name,
+            };
+            let repair = way_out.repair();
+            assert_eq!(repair.action, RepairAction::Manual, "{code}");
+            assert!(repair.argv.is_empty());
+            assert!(
+                way_out.sentence().contains("prikk seal --allow-no-audit"),
+                "the sentence still names it"
+            );
+        }
+    }
+}
+
+/// **A ref name enters an `argv` only past `prikk`'s rule for its kind of ref.** A name read from a record `verify` has just found damaged is not trusted:
+/// one that starts with `-` would be read as a flag. Each of these is `manual` with no `argv`; the valid names are `command`. **Perturb:** skip the check:
+/// `--plan-only` becomes an argument.
+#[test]
+fn a_ref_name_that_fails_the_rule_makes_the_repair_manual() {
+    for name in [
+        "--plan-only",
+        "",
+        "-x",
+        "heads/main",
+        "remotes/",
+        "remotes/../x",
+    ] {
+        let repair = WayOut::ReceivedRef(name.to_string()).repair();
+        assert_eq!(repair.action, RepairAction::Manual, "received {name:?}");
+        assert!(repair.argv.is_empty(), "received {name:?}");
+    }
+    for name in [
+        "--plan-only",
+        "",
+        "-x",
+        "remotes/heads/main",
+        "heads/",
+        "heads/../x",
+    ] {
+        let repair = WayOut::RefPublication {
+            code: "PRIKK-VERIFY-REF-POINTER-LEADS-LOG".to_string(),
+            ref_name: Some(name.to_string()),
+        }
+        .repair();
+        assert_eq!(repair.action, RepairAction::Manual, "local {name:?}");
+        assert!(repair.argv.is_empty(), "local {name:?}");
+    }
+    assert_eq!(
+        WayOut::ReceivedRef("remotes/heads/main".to_string())
+            .repair()
+            .argv,
+        ["received", "remove", "remotes/heads/main"]
+    );
+    for name in ["heads/main", "tags/v1"] {
+        let repair = WayOut::RefPublication {
+            code: "PRIKK-VERIFY-REF-POINTER-LEADS-LOG".to_string(),
+            ref_name: Some(name.to_string()),
+        }
+        .repair();
+        assert_eq!(repair.argv, ["ref", "complete", name]);
+    }
+}

@@ -279,8 +279,9 @@ impl RepairAction {
 pub struct WayOutRepair {
     /// What kind of repair it is.
     pub action: RepairAction,
-    /// `prikk`'s arguments (never a program name, a path to an executable or a shell string), for [`RepairAction::Command`]; empty otherwise. Every
-    /// value in it that comes from the repository (a ref name) is one `prikk` read from its own records.
+    /// `prikk`'s arguments (never a program name, a path to an executable or a shell string), for [`RepairAction::Command`]; empty otherwise. **`argv`
+    /// names no repository:** it is run in the repository whose report it is. Every value in it that comes from the repository (a ref name) is one that
+    /// passed `prikk`'s rule for its kind of ref; a name that does not makes the repair [`RepairAction::Manual`].
     pub argv: Vec<String>,
     /// `true` when the command is to be run with `--plan-only` first, and a consumer that runs it without a person must.
     pub plan_first: bool,
@@ -302,6 +303,12 @@ impl WayOutRepair {
             plan_first: false,
         }
     }
+}
+
+/// A ref name that `prikk`'s own rule accepts as a local branch or a tag (`heads/…`, `tags/…`): the only names that enter an `argv` as a local ref.
+fn is_local_ref(name: &str) -> bool {
+    crate::refs::validate_local_branch_ref(name).is_ok()
+        || crate::refs::validate_local_tag_ref(name).is_ok()
 }
 
 impl WayOut {
@@ -363,20 +370,32 @@ impl WayOut {
             }
             // `--restore-queue-target` needs `--ref <the branch the queued commits belong to>`: a person names it.
             Self::ActiveMetadata | Self::OwnershipMismatch => WayOutRepair::of(Manual),
-            Self::ReceivedRef(name) => WayOutRepair::command(&["received", "remove", name], true),
+            // A name read from a record `verify` has just found damaged enters an `argv` only past `prikk`'s own rule for its kind of ref (a name that starts
+            // with `-` would be read as a flag); otherwise the repair is `manual`.
+            Self::ReceivedRef(name) => {
+                if crate::received::validate_received_ref(name).is_ok() {
+                    WayOutRepair::command(&["received", "remove", name], true)
+                } else {
+                    WayOutRepair::of(Manual)
+                }
+            }
             Self::CommitIndex | Self::LifecycleCache => {
                 WayOutRepair::command(&["doctor", "--rebuild-caches"], true)
             }
             // Two steps (`seal`, then `ref complete`).
             Self::RefLeadWithSealedQueue(_) => WayOutRepair::of(Manual),
             Self::RefPublication { code, ref_name } => match (code.as_str(), ref_name) {
-                ("PRIKK-VERIFY-REF-POINTER-LEADS-LOG", Some(ref_name)) => {
+                ("PRIKK-VERIFY-REF-POINTER-LEADS-LOG", Some(ref_name))
+                    if is_local_ref(ref_name) =>
+                {
                     WayOutRepair::command(&["ref", "complete", ref_name], false)
                 }
+                // **`seal` is not a repair a machine may run:** it signs the queued commits into history with the user's key, and `--allow-no-audit` waives a
+                // check. That is an authoring decision, as adopting a key is a trust decision; `seal` has no `--plan-only`. The sentence still names it, for a person.
                 (
                     "PRIKK-VERIFY-REF-LEGACY-LOG-LEADS" | "PRIKK-VERIFY-REF-ACTIVE-CLEANUP-PENDING",
-                    Some(ref_name),
-                ) => WayOutRepair::command(&["seal", "--allow-no-audit", "--ref", ref_name], false),
+                    _,
+                ) => WayOutRepair::of(Manual),
                 ("PRIKK-VERIFY-REF-PUBLICATION-IN-FLIGHT", _) => WayOutRepair::of(Wait),
                 ("PRIKK-VERIFY-REF-DIVERGENCE", _) => WayOutRepair::of(SoundCopy),
                 ("PRIKK-VERIFY-REF-CANDIDATE-DEBRIS", _) => {
