@@ -290,12 +290,16 @@ pub enum PrikkError {
         /// The fully rendered message.
         message: String,
     },
-    /// An I/O failure. `kind` is `Some` only when this value was built from a real
-    /// `std::io::Error` via [`From`] -- every explicit construction site elsewhere in the workspace
-    /// (a caller-precondition violation, a platform-capability refusal, or a validation failure
-    /// wearing this variant rather than one that describes it) sets `kind: None`, which is the
-    /// truth, not a placeholder to "tidy" into something non-optional. RFC 132 increment 2 is
-    /// expected to move those sites onto variants that describe them and narrow this field.
+    /// An I/O failure. `kind` is `Some` when this value was built from a real
+    /// `std::io::Error` via [`From`], **and** at the few explicit construction sites that
+    /// state a kind because a caller reads it (0.60.0 J-1c2): a directory entry that vanished
+    /// between the listing and the look at it is `NotFound` by statement, so `init` can tell it
+    /// from another failure by the kind and not by the words. Every other explicit construction
+    /// site elsewhere in the workspace (a caller-precondition violation, a platform-capability
+    /// refusal, or a validation failure wearing this variant rather than one that describes it)
+    /// sets `kind: None`, which is the truth, not a placeholder to "tidy" into something
+    /// non-optional. RFC 132 increment 2 is expected to move those sites onto variants that
+    /// describe them and narrow this field.
     Io {
         /// The underlying `std::io::ErrorKind`, when this was built from a real `std::io::Error`.
         kind: Option<std::io::ErrorKind>,

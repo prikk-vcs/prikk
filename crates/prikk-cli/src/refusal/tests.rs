@@ -214,8 +214,17 @@ fn the_loser_of_two_concurrent_inits_is_told_to_run_init_again() {
                 "{}",
                 refusal.message
             );
+            // Derived, never typed: `Path::join` uses the platform's separator (`/tmp/x\.prikk` on Windows).
             assert!(
-                refusal.message.contains("/tmp/x/.prikk"),
+                refusal
+                    .message
+                    .contains(&root.join(".prikk").display().to_string()),
+                "{}",
+                refusal.message
+            );
+            // True for both kinds: no claim that a name was made (the vanished entry made none).
+            assert!(
+                !refusal.message.contains("made a name"),
                 "{}",
                 refusal.message
             );
@@ -230,7 +239,20 @@ fn the_loser_of_two_concurrent_inits_is_told_to_run_init_again() {
         context: "directory entry disappeared: FORMAT.tmp.1.x".to_string(),
     };
     match init_error(vanished(), std::env::temp_dir().as_path()) {
-        CliError::Refused(refusal) => assert_eq!(refusal.id, CONCURRENT_INIT),
+        CliError::Refused(refusal) => {
+            assert_eq!(refusal.id, CONCURRENT_INIT);
+            // The same sentence as for `AlreadyExists`, and it does not say a name was made: for a vanished entry none was.
+            assert!(
+                !refusal.message.contains("made a name"),
+                "{}",
+                refusal.message
+            );
+            assert!(
+                refusal.message.contains("something else is changing"),
+                "{}",
+                refusal.message
+            );
+        }
         other => panic!("{other:?}"),
     }
     match init_error(vanished(), std::path::Path::new("/no/such/dir/j1c2")) {

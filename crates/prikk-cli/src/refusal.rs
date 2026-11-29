@@ -32,7 +32,8 @@ pub(crate) const IO_FAILURE: &str = "io-failure";
 pub(crate) const DESTINATION_EXISTS: &str = "destination-exists";
 pub(crate) const INPUT_NOT_FOUND: &str = "input-not-found";
 pub(crate) const INPUT_UNDECODABLE: &str = "input-undecodable";
-/// Another `prikk init` made a name this one was about to create, at the same moment (0.60.0 J-1c). A rerun of `init` finishes the repository.
+/// Another `prikk init` was creating the repository at the same moment: it made a name this one was about to create, or renamed an entry this one was reading
+/// (0.60.0 J-1c). A rerun of `init` finishes the repository.
 pub(crate) const CONCURRENT_INIT: &str = "concurrent-init";
 /// The fallback for a failure no raise site classified. The page lists the commands that can print it.
 pub(crate) const REFUSED: &str = "refused";
@@ -197,10 +198,11 @@ pub(crate) fn init_error(error: PrikkError, root: &std::path::Path) -> CliError 
     CliError::Refused(
         Refusal::new(
             CONCURRENT_INIT,
+            // One sentence for both kinds (J-1c2 review): it claims no name was made, because for a vanished entry none was.
             format!(
-                "another `prikk init` was creating {} at the same moment and made a name this one was about to make; run `prikk init` again, which \
-                 finishes the repository (if it fails the same way with no other `prikk init` running, something else made that name)",
-                root.join(".prikk").display()
+                "another `prikk init` was creating {path} at the same moment; run `prikk init` again, which finishes the repository \
+                 (if it fails the same way with no other `prikk init` running, something else is changing {path})",
+                path = root.join(".prikk").display()
             ),
         )
         .with_command("init"),

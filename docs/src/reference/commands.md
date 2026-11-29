@@ -233,8 +233,8 @@ finish** (`.prikk` holds only what `init` creates, each file empty or with the b
 `prikk init`, which finishes it and writes the marker last. A **repository that lost its marker** (anything else, an unknown file included):
 `init` refuses and writes nothing, and the sentence names `prikk format upgrade`, which takes the writer lock, runs the same verification, and
 writes format 8 through a temporary file and a rename. **Two `init`s started at once** in one directory can leave a loser: when it met a
-name the other had just made it exits `1` and says so (`another `prikk init` was creating <path> at the same moment …; run `prikk init`
-again, which finishes the repository`; the id `concurrent-init` is on the error, and `init` has no `--format json`, so no document carries
+name the other had just made, or an entry the other had just renamed, it exits `1` and says so (`another `prikk init` was creating <path> at the same moment; run `prikk init`
+again, which finishes the repository (if it fails the same way with no other `prikk init` running, something else is changing <path>)`; the id `concurrent-init` is on the error, and `init` has no `--format json`, so no document carries
 it); a rerun of `init` finishes the repository. A loser that finds no marker over a state that is not a killed `init`'s says both branches:
 *if another `prikk init` is creating this repository now, run `prikk init` again when it has finished; if none is, the format marker is
 lost* (and the way out above). No other command's lost-marker sentence says this. It claims no earlier number, because none can be read back; formats 6 and 7 are subsets of 8,
