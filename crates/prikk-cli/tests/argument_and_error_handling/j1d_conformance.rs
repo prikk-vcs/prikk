@@ -770,6 +770,32 @@ fn build_corpus() -> Corpus {
         &[0, 1],
     );
 
+    // ---- 0.60.0 J-3c: `unlock`'s listing: a lock whose holder is gone, and a held lock with no pid
+    let locked = setup_repo(&w, "locked");
+    {
+        let layout = prikk_store::RepositoryLayout::open(&locked).unwrap();
+        std::fs::write(
+            layout.lockable_container_lock_path(prikk_store::LockableContainer::RefLog),
+            prikk_store::lock_body_naming_pid_for_test("container:ref-log", 2_000_000_000),
+        )
+        .unwrap();
+        std::fs::write(
+            layout.lockable_container_lock_path(prikk_store::LockableContainer::ReceivedIndex),
+            "prikk-lock-v2\n",
+        )
+        .unwrap();
+    }
+    c.keep(
+        "unlock-listing",
+        Corpus::cmd(&locked, &["unlock", "--format", "json"]),
+        &[0],
+    );
+    c.keep(
+        "unlock-listing-empty",
+        Corpus::cmd(&dclean, &["unlock", "--format", "json"]),
+        &[0],
+    );
+
     // ---- no keys at all
     let nokeys = w.join("nokeys");
     std::fs::create_dir_all(&nokeys).unwrap();

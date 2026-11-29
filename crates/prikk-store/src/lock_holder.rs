@@ -132,7 +132,54 @@ pub enum LivenessReason {
     CouldNotCheck,
 }
 
+impl PidLiveness {
+    /// A stable kebab-case id (0.60.0 J-3c: `unlock --format json`'s `liveness`). **Exhaustive on purpose:** a new value without an id does not compile.
+    #[must_use]
+    pub const fn id(self) -> &'static str {
+        match self {
+            Self::AppearsRunning => "appears-running",
+            Self::DoesNotAppearRunning => "does-not-appear-running",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
 impl LivenessReason {
+    /// Every reason, in the order the page lists them (0.60.0 J-3c). A new variant without an entry here is caught by the exhaustive [`LivenessReason::id`].
+    pub const ALL: [Self; 12] = [
+        Self::SameProcess,
+        Self::ProcessGone,
+        Self::PidReused,
+        Self::Rebooted,
+        Self::OlderPrikk,
+        Self::IncompleteBody,
+        Self::OtherNamespace,
+        Self::OtherOs,
+        Self::OtherMachine,
+        Self::MachineNotEstablished,
+        Self::FieldUnreadable,
+        Self::CouldNotCheck,
+    ];
+
+    /// A stable kebab-case id (0.60.0 J-3c: `unlock --format json`'s `liveness_reason`). **Exhaustive on purpose:** a new reason without an id does not compile.
+    #[must_use]
+    pub const fn id(self) -> &'static str {
+        match self {
+            Self::SameProcess => "same-process",
+            Self::ProcessGone => "process-gone",
+            Self::PidReused => "pid-reused",
+            Self::Rebooted => "rebooted",
+            Self::OlderPrikk => "older-prikk",
+            Self::IncompleteBody => "incomplete-body",
+            Self::OtherNamespace => "other-namespace",
+            Self::OtherOs => "other-os",
+            Self::OtherMachine => "other-machine",
+            Self::MachineNotEstablished => "machine-not-established",
+            Self::FieldUnreadable => "field-unreadable",
+            Self::CouldNotCheck => "could-not-check",
+        }
+    }
+
     /// The words the listing and the refusal use.
     #[must_use]
     pub fn sentence(self) -> &'static str {

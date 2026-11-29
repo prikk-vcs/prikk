@@ -523,7 +523,7 @@ pub(crate) const COMMANDS: &[Command] = &[
         summary: "List held locks, or clear a stale one",
         run: crate::run_unlock,
         help_lines: &[
-            "  prikk unlock                              List every currently held lock",
+            "  prikk unlock [--format json]             List every currently held lock; --format json prints unlock-listing-v1 (the listing only)",
             "  prikk unlock --lock <path> [--yes] [--force]  Clear one stale lock: asks to confirm unless --yes; a holder that appears",
             "                                            running or whose liveness is unknown is refused unless --force; the words are defined at",
             "                                            https://prikk.org/docs/reference/concurrency-locking.html#what-the-three-liveness-words-mean",

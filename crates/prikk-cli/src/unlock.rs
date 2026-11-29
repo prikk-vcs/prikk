@@ -26,8 +26,18 @@ pub(crate) fn run_unlock(root: PathBuf, args: Vec<String>) -> std::result::Resul
     let mut target: Option<String> = None;
     let mut yes = false;
     let mut force = false;
+    let mut format_json = false;
     while let Some(arg) = args.next() {
         match arg.as_str() {
+            "--format" => {
+                let value = flag_value(&mut args, "unlock --format")?;
+                if value != "json" {
+                    return Err(CliError::Usage(format!(
+                        "unlock --format does not support {value:?}"
+                    )));
+                }
+                mark_seen(&mut format_json, "--format")?;
+            }
             "--lock" => {
                 let value = flag_value(&mut args, "--lock")?;
                 target.set_once("--lock", value)?;
@@ -38,13 +48,23 @@ pub(crate) fn run_unlock(root: PathBuf, args: Vec<String>) -> std::result::Resul
         }
     }
 
+    // 0.60.0 J-3c: the listing only; `--lock` takes a path as the operating system reads it and clears, so it has no JSON form.
+    if format_json && (target.is_some() || yes || force) {
+        return Err(CliError::Usage(
+            "unlock --format json is the listing; --lock, --yes and --force clear a lock and stay text".to_string(),
+        ));
+    }
     // Opened allowing a lost format marker: a `format upgrade` killed over one leaves its lock, and its refusal names this command (0.59.0 step K4).
     let layout =
         prikk_store::RepositoryLayout::open_allowing_lost_marker(root).map_err(CliError::from)?;
     let locks = list_held_locks(&layout).map_err(CliError::from)?;
 
     let Some(target) = target else {
-        print_locks(&locks);
+        if format_json {
+            crate::output::print_unlock_listing_json(&layout, &locks)?;
+        } else {
+            print_locks(&locks);
+        }
         return Ok(());
     };
 

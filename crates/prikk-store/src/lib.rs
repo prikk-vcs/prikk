@@ -437,7 +437,7 @@ pub use uncommit::{
     OperationFate, RecordOutcome, UncommitOperation, UncommitPlan, plan_uncommit, uncommit,
 };
 pub use unlock::{
-    HeldLock, LivenessReason, PidLiveness, clear_lock, find_held_lock, list_held_locks,
+    HeldLock, LOCK_KINDS, LivenessReason, PidLiveness, clear_lock, find_held_lock, list_held_locks,
 };
 pub use verify::{
     ActiveWalMetadataStatus, ActiveWalOrderingIssue, AppendedFileTailStatus,

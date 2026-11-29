@@ -100,7 +100,7 @@ prikk doctor [path] --recovery-clear [--plan-only]
 prikk doctor [path] --cancel-import <id> [--plan-only]
 prikk ref complete <ref> [--plan-only]
 prikk format upgrade [path]
-prikk unlock
+prikk unlock [--format json]
 prikk unlock --lock <path> [--yes] [--force]
 prikk compact --pointer-index|--received-index|--trust-policy|--all [--plan-only]
 prikk compact --received-index|--trust-policy --keep-slot a|b [--plan-only]
@@ -154,6 +154,13 @@ sealed, and nothing is wrong when you run it: it is not a repair, and it shares 
   was published under a blob.
 - **Output.** Text only, with the other repairs' exit codes: 0 done, 1 refused, 2 usage. No `--format json`: the JSON tier of
   the whole CLI is decided once, not command by command.
+
+**`unlock --format json`: `unlock-listing-v1` (0.60.0), the listing only.** `{schema_version, locks[]}`; each lock is `{path, kind, pid, start, liveness, liveness_reason}`. **`path` is relative to the
+repository's root and starts with `.prikk/`** (spelled with `/`): **`unlock --lock` is unchanged and takes a path as the operating system reads it, so join the listed `path` with the repository's
+path** (the directory that holds `.prikk/`). `kind` is closed (`active`, `ref`, the five `container:…` kinds, and `other` for a body whose kind this version does not name), `pid` and `start` are
+`null` for a body that records none, `liveness` is closed (`appears-running`, `does-not-appear-running`, `unknown`) and `liveness_reason` is closed (twelve values, each the text's reason sentence:
+the page lists them). **Liveness is advisory, as the text says:** `does-not-appear-running` and `unknown` are not proof it is safe to clear a lock. `--lock`, `--yes` and `--force` with `--format json`
+are a usage error (exit `2`).
 
 **`doctor --format json`: `doctor-report-v1` (0.60.0), plain `doctor` only.** The document is `{schema_version, healthy, verify, issues[], summary}`: **`verify`** is a whole
 `verify-report-v1` (or `null` when verification did not run); each of **`issues[]`** is `{code, severity, message, recommendation, repair}`, `severity` closed (`info`, `warning`, `error`), `code` open

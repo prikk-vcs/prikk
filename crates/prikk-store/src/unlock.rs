@@ -175,7 +175,52 @@ fn paths_name_the_same_file(a: &Path, b: &Path) -> bool {
     }
 }
 
+/// The kinds of lock a listing names (0.60.0 J-3c; `unlock --format json`'s `kind`, **closed**): `active` (an active session's), `ref` (one ref's) and the five
+/// container locks, spelled as the lock body spells them (`container:object-store`, …). `other` is a body whose `kind=` this version does not name (a newer prikk's,
+/// or a damaged one): the listing still lists it and says so.
+pub const LOCK_KINDS: [&str; 8] = [
+    "active",
+    "ref",
+    "container:ref-pointer-index",
+    "container:ref-log",
+    "container:received-index",
+    "container:trust-policy",
+    "container:object-store",
+    "other",
+];
+
 impl HeldLock {
+    /// [`HeldLock::kind`] as one of [`LOCK_KINDS`].
+    #[must_use]
+    pub fn kind_id(&self) -> &'static str {
+        LOCK_KINDS
+            .iter()
+            .find(|known| **known == self.kind && **known != "other")
+            .copied()
+            .unwrap_or("other")
+    }
+
+    /// The lock's path relative to the repository's root (the directory that holds `.prikk/`), spelled with `/`: it starts with `.prikk/`. `None` when the lock
+    /// is not under the root. (0.60.0 J-3c.)
+    #[must_use]
+    pub fn path_in_repository(&self, layout: &RepositoryLayout) -> Option<String> {
+        let relative: PathBuf = match self.path.strip_prefix(layout.root()) {
+            Ok(relative) => relative.to_path_buf(),
+            Err(_) => {
+                let root = std::fs::canonicalize(layout.root()).ok()?;
+                let path = std::fs::canonicalize(&self.path).ok()?;
+                path.strip_prefix(&root).ok()?.to_path_buf()
+            }
+        };
+        Some(
+            relative
+                .components()
+                .map(|c| c.as_os_str().to_string_lossy().into_owned())
+                .collect::<Vec<_>>()
+                .join("/"),
+        )
+    }
+
     /// The liveness words, with the reason: one definition for every place that prints them.
     #[must_use]
     pub fn liveness_words(&self) -> String {

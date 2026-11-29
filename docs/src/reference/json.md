@@ -37,6 +37,9 @@ fixture yet**: the test requires such a row *not* to be emitted by its corpus, s
 - `show-report-v1`: `patches[].operations[].content.preimage.kind`
 - `status-report-v1`: `queue.target_ref_status`
 - `status-report-v1`: `queue.threshold_status`
+- `unlock-listing-v1`: `locks[].kind`
+- `unlock-listing-v1`: `locks[].liveness`
+- `unlock-listing-v1`: `locks[].liveness_reason`
 - `verify-report-v1`: `received_unadopted[].object_type`
 - `verify-report-v1`: `stages[].status`
 - `verify-report-v1`: `ways_out[].repair.action`
@@ -931,6 +934,22 @@ Its own (`PRIKK-DOCTOR-*`) and the ones it passes through from `verify`. **Gener
 | `keys[].key_id` | string | P | 0.34.0 |  |
 | `keys[].public_key` | string | P | 0.34.0 |  |
 | `schema_version` | string | P | 0.34.0 | closed: trust-list-v1 |
+
+## `unlock-listing-v1`
+
+**Command:** `prikk unlock --format json` (the listing only: `--lock`, `--yes` and `--force` with it are a usage error). **Exit codes:** 0. **Since:** 0.60.0. The lock files this repository holds, each with what is known about its holder. **`unlock --lock` is unchanged: it takes a path as the operating system reads it, so join a listed `path` with the repository's path** (the directory that holds `.prikk/`). **Liveness is advisory:** `does-not-appear-running` and `unknown` are not proof it is safe to clear a lock, and `appears-running` is a reason not to.
+
+| path | type | presence | since | notes |
+|---|---|---|---|---|
+| `locks` | array | P | 0.60.0 | empty when no lock is held; in the order the text lists them |
+| `locks[]` | object | P | 0.60.0 |  |
+| `locks[].kind` | string | P | 0.60.0 | closed: active, ref, container:ref-pointer-index, container:ref-log, container:received-index, container:trust-policy, container:object-store, other; `other` is a lock body whose kind this version does not name (a newer prikk's, or an incomplete one) |
+| `locks[].liveness` | string | P | 0.60.0 | closed: appears-running, does-not-appear-running, unknown |
+| `locks[].liveness_reason` | string | P | 0.60.0 | closed: same-process, process-gone, pid-reused, rebooted, older-prikk, incomplete-body, other-namespace, other-os, other-machine, machine-not-established, field-unreadable, could-not-check |
+| `locks[].path` | string | P | 0.60.0 | **relative to the repository's root and starting with `.prikk/`** (for example `.prikk/refs/locks/<name>.lock`), spelled with `/` on every platform |
+| `locks[].pid` | integer | N | 0.60.0 | the pid the holder recorded; `null` when the body is incomplete. **For a person to read, never to decide on:** it can name another process in another pid namespace |
+| `locks[].start` | string | N | 0.60.0 | the holder's recorded start time, platform units, opaque beyond equality; `null` for an older prikk's body or an incomplete one |
+| `schema_version` | string | P | 0.60.0 | closed: unlock-listing-v1 |
 
 ## `verify-report-v1`
 
