@@ -2,7 +2,7 @@
 
 #![allow(clippy::indexing_slicing, clippy::unwrap_used)]
 
-use super::{RepairAction, SOUND_COPY, WayOut};
+use super::{RepairAction, SOUND_COPY, WayOut, is_machine_repair};
 
 /// One sample of every way out (a variant with data gets a value of its own).
 fn samples() -> Vec<WayOut> {
@@ -128,32 +128,54 @@ fn kind_ids_are_kebab_and_distinct_per_variant() {
     }
 }
 
-/// **What a machine may run: one list, over every kind of way out** (J-2a2). A `command` repair's first words are one of these, and a new repair command
-/// joins the list **in a reviewed commit, with the reason** (a repair of a state, never a decision: no `trust`, no `seal`, no authoring). The same list is in
-/// the CLI's `a_repair_is_never_a_usage_error`, against the documents a consumer reads.
-const MACHINE_REPAIRS: &[&str] = &[
-    "doctor --rebuild-pointer-index",
-    "doctor --discard-damaged-commits",
-    "doctor --rebuild-caches",
-    "doctor --remove-ref-candidates",
-    "received remove",
-    "ref complete",
-];
-
-/// **Perturb:** give any sampled way out the repair `["trust", "maintainer", "add"]` or `["seal", "--allow-no-audit"]`: this fails.
+/// **What a machine may run: one list, over every kind of way out, and the whole `argv`** (J-2a2 and its review). `is_machine_repair` is the list (exact
+/// shapes, a ref name past its validator); this holds every sampled way out to it. **Perturb:** give any way out `["doctor", "--rebuild-caches",
+/// "--discard-damaged-commits"]` (an allowed command with one more argument), `["trust", "maintainer", "add"]` or `["seal", "--allow-no-audit"]`: this fails.
 #[test]
-fn every_command_repair_is_on_the_allowlist() {
+fn every_command_repair_is_an_allowed_shape() {
     for way_out in samples() {
         let repair = way_out.repair();
         if repair.action == RepairAction::Command {
-            let line = repair.argv.join(" ");
             assert!(
-                MACHINE_REPAIRS
-                    .iter()
-                    .any(|allowed| line.starts_with(allowed)),
-                "{way_out:?}: `prikk {line}` is not a repair a machine may run"
+                is_machine_repair(&repair.argv),
+                "{way_out:?}: `prikk {}` is not a repair a machine may run",
+                repair.argv.join(" ")
             );
         }
+    }
+}
+
+/// The matcher itself: each allowed shape matches, and nothing near it does.
+#[test]
+fn the_allowlist_matches_whole_shapes() {
+    let argv = |words: &[&str]| words.iter().map(|w| (*w).to_string()).collect::<Vec<_>>();
+    for allowed in [
+        &["doctor", "--rebuild-pointer-index"][..],
+        &["doctor", "--discard-damaged-commits"],
+        &["doctor", "--rebuild-caches"],
+        &["doctor", "--remove-ref-candidates"],
+        &["received", "remove", "remotes/heads/main"],
+        &["ref", "complete", "heads/main"],
+        &["ref", "complete", "tags/v1"],
+    ] {
+        assert!(is_machine_repair(&argv(allowed)), "{allowed:?}");
+    }
+    for refused in [
+        &["doctor", "--rebuild-caches", "--discard-damaged-commits"][..],
+        &["doctor", "--rebuild-caches", "--plan-only"],
+        &["doctor"],
+        &["doctor", "--repair-tails"],
+        &["received", "remove", "heads/main"],
+        &["received", "remove", "--plan-only"],
+        &["received", "remove", "remotes/heads/main", "--force"],
+        &["ref", "complete", "remotes/heads/main"],
+        &["ref", "complete", "-x"],
+        &["ref", "complete"],
+        &["seal", "--allow-no-audit"],
+        &["trust", "maintainer", "add"],
+        &[],
+    ] {
+        assert!(!is_machine_repair(&argv(refused)), "{refused:?}");
     }
 }
 

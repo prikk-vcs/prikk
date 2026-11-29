@@ -78,27 +78,18 @@ fn a_repair_is_never_a_usage_error() {
             if repair.get("action").as_str() != "command" {
                 continue;
             }
-            // The allowlist, as the store's `MACHINE_REPAIRS`: a consumer that runs repairs without a person is handed only these.
-            let line: Vec<&str> = repair
+            // The allowlist is the store's one function: a consumer that runs repairs without a person is handed only these exact shapes.
+            let argv: Vec<String> = repair
                 .get("argv")
                 .as_array()
                 .iter()
-                .map(|a| a.as_str())
+                .map(|a| a.as_str().to_string())
                 .collect();
-            let line = line.join(" ");
             assert!(
-                [
-                    "doctor --rebuild-pointer-index",
-                    "doctor --discard-damaged-commits",
-                    "doctor --rebuild-caches",
-                    "doctor --remove-ref-candidates",
-                    "received remove",
-                    "ref complete",
-                ]
-                .iter()
-                .any(|allowed| line.starts_with(allowed)),
-                "{}: prikk {line}",
-                doc.case
+                prikk_store::is_machine_repair(&argv),
+                "{}: prikk {}",
+                doc.case,
+                argv.join(" ")
             );
             let copy = support::unique_repo("j2a-argv-copy");
             std::fs::remove_dir_all(&copy).unwrap();

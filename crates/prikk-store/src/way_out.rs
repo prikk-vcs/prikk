@@ -305,6 +305,32 @@ impl WayOutRepair {
     }
 }
 
+/// **What a machine may run: the whole `argv`, not a prefix** (0.60.0 J-2a2 review). Each entry is an exact `argv` with, where a ref name goes, one typed
+/// placeholder that must pass `prikk`'s validator for its kind of ref. A repair is allowed only if **every element** matches: the literals equal, the
+/// placeholder valid. **A repair of a state, never a decision** (no `trust`, no `seal`, no authoring); **a new repair command joins this list in a
+/// reviewed commit, with the reason.** The CLI's test of the documents a consumer reads asks this same function.
+///
+/// - `doctor --rebuild-pointer-index`, `doctor --rebuild-caches`, `doctor --remove-ref-candidates`: derived state, rebuilt from what is recorded; each has `--plan-only`.
+/// - `doctor --discard-damaged-commits`: removes queued commits the queue no longer holds soundly, saving them to the recovery log first; has `--plan-only`.
+/// - `received remove <received-ref>`: forgets a pointer to what another repository sent, not local history; has `--plan-only`.
+/// - `ref complete <local-ref>`: finishes a publication the user's own command already decided.
+#[must_use]
+pub fn is_machine_repair(argv: &[String]) -> bool {
+    let words: Vec<&str> = argv.iter().map(String::as_str).collect();
+    match words.as_slice() {
+        [
+            "doctor",
+            "--rebuild-pointer-index"
+            | "--discard-damaged-commits"
+            | "--rebuild-caches"
+            | "--remove-ref-candidates",
+        ] => true,
+        ["received", "remove", name] => crate::received::validate_received_ref(name).is_ok(),
+        ["ref", "complete", name] => is_local_ref(name),
+        _ => false,
+    }
+}
+
 /// A ref name that `prikk`'s own rule accepts as a local branch or a tag (`heads/…`, `tags/…`): the only names that enter an `argv` as a local ref.
 fn is_local_ref(name: &str) -> bool {
     crate::refs::validate_local_branch_ref(name).is_ok()
