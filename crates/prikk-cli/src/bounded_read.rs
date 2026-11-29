@@ -311,6 +311,11 @@ pub(crate) fn render_incoming_error(err: PrikkError, object_bound: &SizeBound) -
             object_bound.description
         ));
     }
+    // 0.60.0 J-3a: a held lock is the one error here whose variant carries a refusal id (`lock-conflict`, with its `holder_pid`): `sync accept` (and a bundle
+    // import) under `--format json` prints it, so planeter, which reads the store after a lock conflict, does not meet the fallback.
+    if matches!(err, PrikkError::LockConflict { .. }) {
+        return CliError::from(err);
+    }
     CliError::Failure(err.to_string())
 }
 

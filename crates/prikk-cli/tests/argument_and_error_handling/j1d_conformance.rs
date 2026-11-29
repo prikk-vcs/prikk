@@ -592,12 +592,27 @@ fn build_corpus() -> Corpus {
         "sync build",
     );
     let cl = format!("{w_str}/cl.txt");
-    must(
-        &p(&other)
-            .args(["sync", "accept", &xfile, "--claims-out", &cl])
-            .output()
-            .unwrap(),
-        "sync accept",
+    c.keep(
+        "sync-accept",
+        Corpus::cmd(
+            &other,
+            &[
+                "sync",
+                "accept",
+                &xfile,
+                "--claims-out",
+                &cl,
+                "--format",
+                "json",
+            ],
+        ),
+        &[0],
+    );
+    // The same delivery again: nothing is written, and no claims file is asked for (`claims_file` is `null`).
+    c.keep(
+        "sync-accept-replay",
+        Corpus::cmd(&other, &["sync", "accept", &xfile, "--format", "json"]),
+        &[0],
     );
     c.keep(
         "sync-pending",

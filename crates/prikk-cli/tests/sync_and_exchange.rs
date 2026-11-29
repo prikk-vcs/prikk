@@ -3,6 +3,8 @@
 //! and this grouping file's `mod` line are new. See the module's own file under
 //! `tests/sync_and_exchange/` for its own doc comment.
 
+#[path = "sync_and_exchange/j3a_sync_accept_json.rs"]
+mod j3a_sync_accept_json;
 #[path = "sync_and_exchange/p3b_streaming_accept.rs"]
 mod p3b_streaming_accept;
 #[path = "sync_and_exchange/received.rs"]

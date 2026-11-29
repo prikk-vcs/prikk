@@ -683,6 +683,47 @@ One section per schema, in alphabetical order. A heading is the schema name; the
 | `schema_version` | string | P | 0.35.0 | closed: status-report-v1 |
 | `trailing_partial_wal_bytes` | integer | P | 0.35.0 |  |
 
+## `sync-accept-v1`
+
+**Command:** `prikk sync accept <file> --format json`. **Exit codes:** 0; a refusal is `refusal-v1`. **Since:** 0.60.0. What a delivery of patches, blobs, claims and tags did to this repository, and how each signature it carried checked out. **A refusal is `refusal-v1` and carries no count**: whether the store changed is that refusal id's own row ([the store did not change](#the-store-did-not-change)); `lock-conflict` has it for `sync accept`, held by `sync_accept_meeting_a_held_lock_changes_nothing`.
+
+| path | type | presence | since | notes |
+|---|---|---|---|---|
+| `author_signatures` | array | P | 0.60.0 | one item per carried patch that has an AUTHOR signature (a patch with none is absent): `sound` when key material recorded for the key id verifies it, `unverifiable` when none was ever recorded. **Not a trust decision** |
+| `author_signatures[]` | object | P | 0.60.0 |  |
+| `author_signatures[].patch_id` | string | P | 0.60.0 |  |
+| `author_signatures[].signature` | object | P | 0.60.0 |  |
+| `author_signatures[].signature.key_id` | string | P | 0.60.0 | the AUTHOR key id the signature names |
+| `author_signatures[].signature.outcome` | string | P | 0.60.0 | open: sound, unverifiable |
+| `blob_count` | integer | P | 0.60.0 | blobs the artifact carried |
+| `claim_count` | integer | P | 0.60.0 | recognition claims the artifact carried |
+| `claim_signatures` | array | P | 0.60.0 | one item per carried claim: its MAINTAINER signature against this repository's adopted keys, `sync-pending-v1`'s signature object. **The ids are what `sync seal` takes** (`claims_file` lists the same ids) |
+| `claim_signatures[]` | object | P | 0.60.0 |  |
+| `claim_signatures[].claim_id` | string | P | 0.60.0 |  |
+| `claim_signatures[].signature` | object | P | 0.60.0 |  |
+| `claim_signatures[].signature.key_id` | string | P | 0.60.0 | the MAINTAINER key id the signature names |
+| `claim_signatures[].signature.outcome` | string | P | 0.60.0 | open: sound, unverifiable; an accept refuses an `invalid` claim signature, so none is listed |
+| `claims_file` | string | N | 0.60.0 | the path `--claims-out` named (as given), where the claim ids were written, one per line; `null` without `--claims-out` |
+| `dropped_signatures` | array | P | 0.60.0 | signatures the artifact carried for an object already held here that were not stored; empty when none |
+| `dropped_signatures[]` | object | P | 0.60.0 | [code] here; held by `j3a_sync_accept_json`: `{object_type, object_id, signer_role, key_id, reason}` |
+| `dropped_signatures[].key_id` | string | P | 0.60.0 | [code] here; held by `j3a_sync_accept_json` |
+| `dropped_signatures[].object_id` | string | P | 0.60.0 | [code] here; held by `j3a_sync_accept_json` |
+| `dropped_signatures[].object_type` | string | P | 0.60.0 | [code] here; held by `j3a_sync_accept_json` |
+| `dropped_signatures[].reason` | string | P | 0.60.0 | [code] here; held by `j3a_sync_accept_json`. Prose, not promised |
+| `dropped_signatures[].signer_role` | string | P | 0.60.0 | [code] here; held by `j3a_sync_accept_json`. open: author, maintainer, ci, audit |
+| `merged_object_count` | integer | P | 0.60.0 | **objects the repository already held, to which the artifact added a signature.** No new object was written for them; the held object gained a signature. The text says *objects gaining signatures* |
+| `patch_count` | integer | P | 0.60.0 | patches the artifact carried |
+| `recorded_author_key_count` | integer | P | 0.60.0 | AUTHOR key entries the artifact carried and this run recorded (continuity only, not a trust decision); `0` on a delivery accepted before |
+| `schema_version` | string | P | 0.60.0 | closed: sync-accept-v1 |
+| `tag_count` | integer | P | 0.60.0 | tags the artifact carried |
+| `tag_signatures` | array | P | 0.60.0 | one item per carried tag: its MAINTAINER signature, reported and never gating |
+| `tag_signatures[]` | object | P | 0.60.0 |  |
+| `tag_signatures[].signature` | object | P | 0.60.0 |  |
+| `tag_signatures[].signature.key_id` | string | P | 0.60.0 | the MAINTAINER key id the signature names |
+| `tag_signatures[].signature.outcome` | string | P | 0.60.0 | open: sound, unverifiable |
+| `tag_signatures[].tag_id` | string | P | 0.60.0 |  |
+| `written_object_count` | integer | P | 0.60.0 | **objects this run wrote that the repository did not hold before.** A delivery that was accepted before writes none (`0`) |
+
 ## `sync-pending-v1`
 
 **Command:** `prikk sync pending --format json`. **Exit codes:** 0. **Since:** 0.56.0. The patches a `sync accept` left that no block holds yet, and the claims that recognize them.

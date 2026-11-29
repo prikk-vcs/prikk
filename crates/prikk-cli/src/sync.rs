@@ -240,6 +240,19 @@ fn run_accept(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliEr
     let options = accept_options(&object_bound)?;
     let report = accept_exchange_artifact_streaming(&layout, &mut source, &options)
         .map_err(|err| render_incoming_error(err, &object_bound))?;
+    if parsed.format_json {
+        // 0.60.0 J-3a: the claim ids file is still written, and the one document says where.
+        if let Some(claims_out) = &parsed.claims_out {
+            let mut content = String::new();
+            for (claim_id, _) in &report.claim_signature_outcomes {
+                content.push_str(&claim_id.to_string());
+                content.push('\n');
+            }
+            crate::durable_output::write_new_file_durably(claims_out, content.as_bytes())?;
+        }
+        crate::output::print_sync_accept_json(&report, parsed.claims_out.as_deref());
+        return Ok(());
+    }
     println!("accepted sync artifact");
     println!("patches: {}", report.patch_count);
     println!("blobs: {}", report.blob_count);
@@ -768,6 +781,8 @@ struct AcceptArgs {
     claims_out: Option<PathBuf>,
     force: bool,
     max_object_bytes: Option<u64>,
+    /// 0.60.0 J-3a: `--format json` (`sync-accept-v1`).
+    format_json: bool,
 }
 
 fn parse_accept_args(args: Vec<String>) -> std::result::Result<AcceptArgs, CliError> {
@@ -785,8 +800,18 @@ fn parse_accept_args(args: Vec<String>) -> std::result::Result<AcceptArgs, CliEr
     let mut claims_out = None;
     let mut force = false;
     let mut max_object_bytes = None;
+    let mut format_json = false;
     while let Some(arg) = iter.next() {
         match arg.as_str() {
+            "--format" => {
+                let value = flag_value(&mut iter, "sync accept --format")?;
+                if value != "json" {
+                    return Err(CliError::Usage(format!(
+                        "sync accept --format does not support {value:?}"
+                    )));
+                }
+                mark_seen(&mut format_json, "--format")?;
+            }
             "--claims-out" => {
                 let value = flag_value(&mut iter, "sync accept --claims-out")?;
                 claims_out.set_once("--claims-out", PathBuf::from(value))?;
@@ -805,6 +830,7 @@ fn parse_accept_args(args: Vec<String>) -> std::result::Result<AcceptArgs, CliEr
         claims_out,
         force,
         max_object_bytes,
+        format_json,
     })
 }
 

@@ -38,7 +38,7 @@ pub(crate) use patch_plan::print_patch_plan_content_json;
 pub(crate) use ref_candidates::print_remove_ref_candidates_report;
 pub(crate) use show::{print_show, print_show_json};
 pub(crate) use status::{QueueTarget, QueueThresholdStatus, print_status_json};
-pub(crate) use sync::print_sync_pending_json;
+pub(crate) use sync::{print_sync_accept_json, print_sync_pending_json};
 pub(crate) use tag::{TagListEntry, print_tag_list_json};
 pub(crate) use trust::{
     print_trust_add_json, print_trust_check, print_trust_check_json, print_trust_list,

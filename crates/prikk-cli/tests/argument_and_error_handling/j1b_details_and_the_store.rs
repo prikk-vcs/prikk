@@ -288,10 +288,10 @@ fn an_ordinary_held_lock_is_lock_conflict_with_the_holders_pid_when_one_was_read
     stop(holder);
 }
 
-/// **`lock-conflict` for `sync accept`** (RFC 174 Amendment 2 §2; planeter reads the store after it): `sync accept` has no JSON form yet (the form is a
-/// later step), so what is pinned today is the behaviour behind the id: the object-store lock held by a live process refuses the accept, on stderr with
-/// `lock conflict:`, exit 1, and **no byte of the receiving repository changed**; and the same accept, once the lock is gone, writes (so the snapshot
-/// can see this repository change). The step that gives `sync accept` its form adds the document check to this test.
+/// **`lock-conflict` for `sync accept`** (RFC 174 Amendment 2 §2; planeter reads the store after it): the object-store lock held by a live process refuses the
+/// accept, on stderr with `lock conflict:`, exit 1, and **no byte of the receiving repository changed**; and the same accept, once the lock is gone, writes (so the
+/// snapshot can see this repository change). **0.60.0 J-3a: the same refusal under `--format json` is one `refusal-v1` document, `command` `sync-accept`, id
+/// `lock-conflict`, with no count and no `sync-accept-v1` field, and the store is as unchanged.**
 #[cfg(unix)]
 #[test]
 fn sync_accept_meeting_a_held_lock_changes_nothing() {
@@ -343,6 +343,32 @@ fn sync_accept_meeting_a_held_lock_changes_nothing() {
     let (stdout, stderr, code) = text(&refused);
     assert_eq!(code, 1, "{stdout}\n{stderr}");
     assert!(stderr.contains("lock conflict:"), "{stderr}");
+    assert_eq!(
+        before,
+        snapshot(&receiver),
+        "{}",
+        difference(&before, &snapshot(&receiver))
+    );
+    let json_refused = run(
+        &receiver,
+        &[
+            "sync",
+            "accept",
+            artifact.to_str().unwrap(),
+            "--format",
+            "json",
+        ],
+    );
+    let (json_stdout, _, json_code) = text(&json_refused);
+    assert_eq!(json_code, 1, "{json_stdout}");
+    let document = support::json::parse(&json_stdout);
+    assert_eq!(document.get("schema_version").as_str(), "refusal-v1");
+    assert_eq!(document.get("refusal").as_str(), "lock-conflict");
+    assert_eq!(document.get("command").as_str(), "sync-accept");
+    assert!(
+        !json_stdout.contains("written_object_count"),
+        "a refusal carries no count: {json_stdout}"
+    );
     assert_eq!(
         before,
         snapshot(&receiver),

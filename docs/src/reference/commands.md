@@ -75,7 +75,7 @@ prikk sync summary --output <file>
 prikk sync compare --summary <file>
 prikk sync have <ref> --output <file>
 prikk sync build <ref> --have <file> --output <file> [--force]
-prikk sync accept <file> [--max-object-bytes N] [--claims-out <file>] [--force]
+prikk sync accept <file> [--max-object-bytes N] [--claims-out <file>] [--force] [--format json]
 prikk sync pending [--format json]
 prikk sync seal <ref> --claim <id>
 prikk sync seal <ref> --claims <file>
@@ -809,6 +809,14 @@ log` or `prikk tree` finds it. **An `"unclaimed"` patch is classified before any
 attempted**: since no held claim names it, there is nothing to resolve a path
 through at all, and its own operations are reported unresolved with that reason directly.
 
+**`sync accept --format json`: `sync-accept-v1` (0.60.0).** The one document says what the delivery did: the counts the text prints (`patch_count`, `blob_count`,
+`claim_count`, `tag_count`), **`written_object_count`** (objects this run wrote that the repository did not hold before; `0` for a delivery accepted before) and
+**`merged_object_count`** (objects the repository already held, to which the artifact added a signature: no new object was written for them; the text's *objects gaining
+signatures*), `recorded_author_key_count`, `dropped_signatures[]`, and each carried signature against this repository's keys as `sync-pending-v1`'s `{outcome, key_id}`
+object: `claim_signatures[]` (the ids `sync seal` takes), `author_signatures[]` (the text does not print these) and `tag_signatures[]`. `claims_file` is the path
+`--claims-out` named, where the claim ids are still written, and `null` without it. **A refusal is `refusal-v1` and carries no count**; for `lock-conflict` the store is
+unchanged, held by `sync_accept_meeting_a_held_lock_changes_nothing`.
+
 **`sync pending` and its own `--format json`: `sync-pending-v1`.** `sync pending` lists patches
 this repository holds that are named by a held recognition claim and named by no held Block:
 patch objects present, minus those any held
@@ -1012,7 +1020,7 @@ above are unaffected. `trust maintainer add` is a later adopter (next paragraph)
 
 **Every command with a JSON form prints `refusal-v1` for a refusal (0.60.0).** Under `--format json`, a refusal (exit `1`; never a
 usage error, exit `2`, which prints nothing on stdout) of `status`, `worktree-status`, `log`, `show`, `diff`, `tree`, `cat`, `checkout
---patch-plan`, `extract`, `branch`, `tag`, `key status`, `sync pending`, `verify`, `trust maintainer list|add|check`, `archive
+--patch-plan`, `extract`, `branch`, `tag`, `key status`, `sync pending`, `sync accept`, `verify`, `trust maintainer list|add|check`, `archive
 export|import|verify` and `bundle import|preview` writes exactly one `refusal-v1` document to stdout, with the command's name in
 `command` (`trust-maintainer-add`, `archive-verify`, `bundle-preview`, …); stderr's text, which `message` repeats, and the exit code are
 what they were. It is printed from one place and **only when nothing else was written to stdout**, so a report that exits `1`
