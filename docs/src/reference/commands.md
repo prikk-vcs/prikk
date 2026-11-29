@@ -960,7 +960,7 @@ classified by a fallback, rather than exiting `1` under `--format json` with not
 {"schema_version": "refusal-v1", "command": "extract", "refusal": "<id>", "reason": "<id>|null", "message": "<the stderr text>", "details": null}
 ```
 
-`details` (0.60.0) is the last field, always written: an object for an id that defines one (always an object, never `null`), `null` for every other id, so a reader that ignores it reads
+**The contract for every JSON document, field by field, is [JSON output](json.md).** `details` (0.60.0) is the last field, always written: an object for an id that defines one (always an object, never `null`), `null` for every other id, so a reader that ignores it reads
 the same document it read before. It is built from values the command held when it refused, never from the sentence. The objects
 are listed after the ids of every command, below.
 

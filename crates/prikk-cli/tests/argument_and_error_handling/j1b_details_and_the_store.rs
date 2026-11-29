@@ -30,7 +30,8 @@ use crate::support;
 
 /// The ids whose row says: *a `refusal-v1` with this id means the store did not change*. Each has a case in the table (asserted) and its test below.
 /// `lock-conflict` and `interrupted-publication` are held by their own tests (a live holder, a killed publisher).
-const STORE_UNCHANGED_ROWS: &[&str] = &[
+#[cfg_attr(not(unix), allow(dead_code))]
+pub(crate) const STORE_UNCHANGED_ROWS: &[&str] = &[
     "not-a-repository",
     "point-not-found",
     "object-not-found",

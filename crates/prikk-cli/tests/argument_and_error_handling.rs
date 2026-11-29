@@ -9,6 +9,10 @@ mod j1a_one_json_document;
 mod j1b_details_and_the_store;
 #[path = "argument_and_error_handling/j1c_the_exit_rule.rs"]
 mod j1c_the_exit_rule;
+// The corpus needs a symlink, file modes and the publication pause hook, which are Linux and macOS: the page is checked there.
+#[cfg(unix)]
+#[path = "argument_and_error_handling/j1d_conformance.rs"]
+mod j1d_conformance;
 #[path = "argument_and_error_handling/rfc121_argument_hygiene.rs"]
 mod rfc121_argument_hygiene;
 #[path = "argument_and_error_handling/rfc121_epipe.rs"]

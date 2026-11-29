@@ -1,0 +1,829 @@
+# JSON output: what a consumer may rely on
+
+Every command that takes `--format json` prints **one JSON document** on stdout. This page is the contract for those documents: for each
+schema, every field's type, its **presence class**, the values of an enum-like field and whether the set is closed or open, and the release
+that added it. It is written from the design in RFC 174 and **kept true by a test** (`j1d_conformance`, run with the rest of the suite): the
+test runs every form on real repositories and fails when a document carries a path this page does not list, when a field this page calls
+always-present is missing, when a closed set is missing a value, or when a number or a nesting is past its bound.
+
+**Not every promise is on every row.** A row marked `[code]` in its notes is read from the code that writes it and is **not exercised by a
+fixture yet**: the test requires such a row *not* to be emitted by its corpus, so the day a fixture emits it the flag must come off.
+
+## What a consumer may rely on
+
+- **Presence classes.**
+  - **P** — always present, never `null`.
+  - **N** — always present, and may be `null`. The note says when.
+  - **A** — absent by a stated rule, never `null` when present. The rule is in the notes, in words. A field never moves between N and A.
+- **A closed set** lists every value the field can have (`closed: …`). **A value is added to a closed set only after the consumers are told, and
+  in the release whose `### Output changes` names it.** The closed sets are the ones a consumer decides on: `schema_version`; `status`'s
+  `queue.target_ref_status` and `queue.threshold_status`; `worktree-status`'s `changes[].kind` and `changes[].authoring`; `bundle preview`'s
+  `connectivity`, `conflict`, `effects[].kind` and `sealed_by_signatures[].outcome`; `extract`'s `point_kind`; `verify`'s `stages[].status`;
+  and the `kind` of a content object in `show`, `cat` and `checkout --patch-plan`.
+- **An open set** (`open`, with the values known today) may gain a value in any release, named in that release's `### Output changes`. A
+  reader that meets one it does not know carries it as a string. `log`'s `blocks[].kind` is open and its spellings are shipped: `Root`,
+  `Normal`, `Merge`.
+- **`-v1` changes only additively:** a new field is always written (so P or N), a new value of an open set, a new value of a closed set after
+  notice. A successor schema would be announced with at least two minor releases of overlap; none is proposed.
+- **Numbers** are unsigned integers, at most 2^53 − 1. **Nesting** is at most 12 levels. Both are promised by argument and checked on every
+  document the test produces.
+- **Shipped spellings stay as they are:** `Normal`/`Root`, `not_evaluated`, the `prepo-` schema names, `import_refusals[].id`. **New names:**
+  schema `<thing>-v<N>`, fields `snake_case`, values and ids lower-case kebab.
+- **Not promised:** the wording of any `message`, `detail`, `note` or `reason` that is prose; hunk text; key order and whitespace; array order
+  except where a row says one; and any text (non-JSON) output.
+- **`since`** is the first release whose source contains the field's name in the code that writes the schema, found by searching each release;
+  a field that shows its schema's own release was part of the schema when it shipped. For the first fields of a schema that is the release in
+  its heading.
+- **Where a path is not listed, it is not emitted.** An object whose keys depend on data is listed key by key (`objects.<type>` below).
+
+## Exit codes
+
+The whole promise, and nothing else is promised:
+
+- **0:** the command ran, and the document is the answer. That includes `bundle preview` with `import_refusals[]` (the refusals an import
+  *would* raise are part of the preview, not a failure of it), `checkout --patch-plan` with `not_found[]`, and an empty `tree --prefix` or
+  `diff --path`: a filter that matches nothing is an empty answer, not a refusal.
+- **1:** a refusal (a `refusal-v1` document), or a report whose verdict is "no" (`verify` not ok, `worktree-status` with changes, `trust
+  maintainer check` of an id that is not adopted, `archive verify` that is not consistent). The schema's own name says which.
+- **2:** a usage error, with **nothing on stdout**. **A malformed point or path is exit 2 in every reader** (`log`, `worktree-status`, `diff`,
+  `tree`, `cat`, `extract`, `checkout`, `show`), with the same sentence. A well-formed point that names nothing this command can read at is
+  exit 1, `point-not-found`.
+- **No other code from `prikk`.** A process ended by a signal, or by a wrapper's timeout, is outside the promise.
+- **Exactly one document on stdout** in every case: a report that exits 1 is never followed by a `refusal-v1`. `--format json` on a command
+  that has no JSON form is exit 2.
+
+## Refusals: `refusal-v1`
+
+Every refusal of a command with a JSON form prints `refusal-v1` on stdout and exits 1; the prose stays on stderr beside it. **`message` is
+that prose** (without `error: `) and is not promised. An id is decided from the error's kind, never from its words.
+
+**The ids.** `refusal` is **open**: an id may be added in any release, named in its `### Output changes`; a consumer that does not know one
+treats it as an ordinary refusal.
+
+| id | meaning |
+|---|---|
+| `not-a-repository` | the directory holds no `.prikk` |
+| `point-not-found` | this point names no block this command can read at: an absent ref, a block id the repository does not hold, a block id of another kind (`object <id> is a patch, not a block`), or a block id where the command needs a branch (`log`, `worktree-status`). The message says which |
+| `object-not-found` | `show` of an id the store does not hold |
+| `path-not-found` | `cat`: the point resolves and the path is not a file there |
+| `lock-conflict` | another command holds a lock, or is publishing: wait and run the command again |
+| `interrupted-publication` | a publication stopped before it finished; the message names `prikk ref complete` or `prikk unlock` |
+| `damaged-repository` | a missing or damaged object |
+| `io-failure` | a real I/O or resource failure |
+| `input-not-found` | the named bundle or archive file is not there |
+| `input-undecodable` | the file is there and is not a valid artifact |
+| `destination-exists`, `destination-inside-repository`, `temporary-sibling-exists` | where `extract`, `cat --output` or `archive export` would write |
+| `over-max-bytes`, `over-max-files` | a `--max-bytes` or `--max-files` bound |
+| `claim-not-found`, `not-a-claim`, `claim-has-several-parents`, `claim-parent-not-sealed`, `claim-signature-invalid`, `claim-does-not-fold`, `claim-chain-shared-block`, `claim-chain-cycle` | `extract --claim` |
+| `case-collision`, `no-checkpoint-in-reach` (with `reason`), `outside-version-rule` | `extract` and `cat` |
+| `rollback`, `diverged`, `does-not-connect`, `forged-publication-signature`, `repository-format-too-old` | `bundle import`, `archive import` |
+| `maintainer-key-id-adopted-with-different-key`, `maintainer-key-id-bound-to-removed-key` | `trust maintainer add` |
+| `refused` | the fallback for a refusal no raise site classified; see below |
+
+### `details`, per id
+
+`details` is always written. **An id that defines an object always prints an object; `null` is for the ids that define none.** Every value is
+a value the command held when it refused.
+
+| id | `details` | when |
+|---|---|---|
+| `claim-not-found`, `not-a-claim`, `claim-has-several-parents` | `{"claim_id"}`: the claim `--claim` named | always |
+| `claim-parent-not-sealed` | `{"claim_id", "claim_parent_block_id"}`: the claim, and the parent block it declares that this repository does not hold | always |
+| `claim-signature-invalid`, `claim-does-not-fold` | `{"claim_id"}`: the link that failed, not always the claim named | always |
+| `claim-chain-shared-block` | `{"target_block_id", "candidates": [{"claim_id", "signature": {"outcome", "key_id"}}]}` | always |
+| `claim-chain-cycle` | `{"claim_ids": [...]}`: the loop in walk order, **the claim that closes it named twice** | always |
+| `lock-conflict` | `{"holder_pid"}`: the pid the holder recorded in its lock. **For a person to read, never to decide on:** it can name another process in another pid namespace, or one that is gone | the object is always there; `holder_pid` only when the lock judge read a pid, **never with `PRIKK_LOCK_WAIT_SECONDS=0`**, which refuses without reading the lock |
+| `interrupted-publication` | `{"ref_name"}` | the object is always there; `ref_name` only when the state names a ref (a damaged pointer index or a legacy timestamp gives `{}`) |
+| `over-max-bytes` | `cat`: `{"size", "max_bytes"}` (`size` is a file's byte count, as in `tree` and `show`); `extract`: `{"total_bytes", "max_bytes"}` (`total_bytes` is the point's content, as in `extract-report-v1`) | always |
+| every other id | `null` | |
+
+### "The store did not change"
+
+For each id below, a `refusal-v1` with exit 1 means **no ref moved, no block was sealed and no object became reachable**, and a test holds it
+(`j1b_details_and_the_store`). **`refused`, `io-failure` and `damaged-repository` have no such row**: their cause is not known well enough to
+claim it. The ids that appear in no document of a command that writes (the artifact ids such as `rollback` or the `claim-*` ids) have no row
+either: nothing pins "the store did not change" for them.
+
+<!-- store-unchanged -->
+- `not-a-repository`
+- `point-not-found`
+- `object-not-found`
+- `path-not-found`
+- `input-not-found`
+- `input-undecodable`
+- `destination-exists`
+- `lock-conflict`
+- `interrupted-publication`
+<!-- /store-unchanged -->
+
+### Where `refused` can appear
+
+`refused` is the fallback. **This list is generated from the conformance test's own cases, one line per case that prints it**; a case that
+prints it is a refusal no raise site classified. What no case reaches is not on the list: **`bundle` and `archive` import of an object over
+the size bound** is known to print `refused` and no case builds it.
+
+<!-- refused-list -->
+- `trust-maintainer-add`: trust add, malformed key
+<!-- /refused-list -->
+
+## Consumers' rows
+
+- **`branch --all`'s `received[]`** has two fields, `ref_name` and `ref_state_id`. A received ref is never closed and never current; those
+  two fields never existed on it.
+- **`show`'s path** is `{path}` or, for a node that does not resolve, `{unresolved_node_id, reason}`: an A rule on its rows below.
+
+## Not yet in JSON
+
+`sync accept`, `doctor`, `unlock`, `merge-plan` and `bundle verify` have no JSON form. `--format json` on them is exit 2. When `doctor`
+gets one, its `code` is an **open** set with no exception: every code is named in the `### Output changes` of the release that adds it.
+
+## The schemas
+
+One section per schema, in alphabetical order. A heading is the schema name; the table under it is what the conformance test reads.
+
+## `branch-list-v1`
+
+**Command:** `prikk branch [list] [--all] --format json`. **Exit codes:** 0. **Since:** 0.39.0.
+
+| path | type | presence | since | notes |
+|---|---|---|---|---|
+| `branches` | array | P | 0.39.0 |  |
+| `branches[]` | object | P | 0.39.0 |  |
+| `branches[].closed` | boolean | P | 0.39.0 |  |
+| `branches[].current` | boolean | P | 0.42.0 |  |
+| `branches[].ref_name` | string | P | 0.39.0 |  |
+| `branches[].ref_state_id` | string | P | 0.39.0 |  |
+| `received` | array | P | 0.39.0 |  |
+| `received[]` | object | P | 0.39.0 |  |
+| `received[].ref_name` | string | P | 0.39.0 | **`received[]` has these two fields only**: a received ref is never closed and never current |
+| `received[].ref_state_id` | string | P | 0.39.0 |  |
+| `schema_version` | string | P | 0.39.0 | closed: branch-list-v1 |
+| `unpublished_current_branch` | string | N | 0.47.0 | the current branch when it has never been published, else `null` |
+
+## `bundle-import-report-v1`
+
+**Command:** `prikk bundle import --format json`. **Exit codes:** 0; a refusal is `refusal-v1` (exit 1). **Since:** 0.56.0.
+
+| path | type | presence | since | notes |
+|---|---|---|---|---|
+| `adopted` | boolean | P | 0.56.0 |  |
+| `class` | string | P | 0.56.0 | open: no-local-history, already-at-tip, rollback, fast-forward, diverged, does-not-connect |
+| `dropped_signatures` | array | P | 0.56.0 |  |
+| `dropped_signatures[]` | object | P | 0.56.0 | [code] {object_type, object_id, key_id, reason} |
+| `dropped_signatures[].key_id` | string | P | 0.56.0 | [code] a signature not stored |
+| `dropped_signatures[].object_id` | string | P | 0.56.0 | [code] a signature not stored |
+| `dropped_signatures[].object_type` | string | P | 0.56.0 | [code] a signature not stored |
+| `dropped_signatures[].reason` | string | P | 0.56.0 | [code] a signature not stored |
+| `landed_as` | string | P | 0.56.0 |  |
+| `materialized_deleted_files` | integer | P | 0.56.0 |  |
+| `materialized_into_worktree` | boolean | P | 0.56.0 |  |
+| `materialized_unchanged_files` | integer | P | 0.56.0 |  |
+| `materialized_written_files` | integer | P | 0.56.0 |  |
+| `merged_object_count` | integer | P | 0.56.0 |  |
+| `object_count` | integer | P | 0.56.0 |  |
+| `pointer_updated` | boolean | P | 0.56.0 |  |
+| `recorded_author_key_count` | integer | P | 0.56.0 |  |
+| `ref_name` | string | P | 0.56.0 |  |
+| `ref_state_chain` | string | N | 0.56.0 | open: extends, older, unrelated; `null` when no pointer was compared |
+| `ref_state_id` | string | P | 0.56.0 |  |
+| `remote_reason` | string | N | 0.56.0 | why a delivery was not adopted; `null` otherwise |
+| `schema_version` | string | P | 0.56.0 | closed: bundle-import-report-v1 |
+| `written_object_count` | integer | P | 0.56.0 |  |
+
+## `bundle-preview-v1`
+
+**Command:** `prikk bundle preview --format json`. **Exit codes:** 0 (refusals the import would raise are listed in `import_refusals[]`, still exit 0). **Since:** 0.37.0. What a `bundle import` of a delivery would do, written nothing.
+
+| path | type | presence | since | notes |
+|---|---|---|---|---|
+| `bundle_ref` | string | P | 0.37.0 |  |
+| `class` | string | P | 0.56.0 | open: no-local-history, already-at-tip, rollback, fast-forward, diverged, does-not-connect |
+| `conflict` | string | N | 0.37.0 | closed: applies-cleanly, conflict, undetermined; `null` unless `connectivity` is `fast-forward` or `diverged` |
+| `conflict_detail` | string | N | 0.37.0 | the replay failure or the reason it cannot be told; `null` otherwise |
+| `connectivity` | string | P | 0.37.0 | closed: no-local-history, does-not-connect, already-included, fast-forward, diverged |
+| `effects` | array | P | 0.37.0 |  |
+| `effects[]` | object | P | 0.37.0 |  |
+| `effects[].after_bytes` | integer | N | 0.37.0 | `null` for a deleted path |
+| `effects[].current_bytes` | integer | N | 0.37.0 | `null` for a created path |
+| `effects[].kind` | string | P | 0.37.0 | closed: created, deleted, edited, permission-changed |
+| `effects[].path` | string | P | 0.37.0 |  |
+| `import_adoption` | object | N | 0.58.0 | `null` unless `--adopt` was given |
+| `import_adoption.adopted` | boolean | P | 0.58.0 | [code] whether the delivery would land as a local branch |
+| `import_adoption.landed_as` | string | P | 0.58.0 | [code] where it would land |
+| `import_adoption.reason` | string | N | 0.58.0 | [code] why it would not be adopted; `null` when it would |
+| `import_class` | string | P | 0.56.0 | open: no-local-history, already-at-tip, rollback, fast-forward, diverged, does-not-connect |
+| `import_ref_state_chain` | string | N | 0.56.0 | open: extends, older, unrelated |
+| `import_refusals` | array | P | 0.57.0 |  |
+| `import_refusals[]` | object | P | 0.57.0 | [code] `import_refusals[].id` as it is shipped: the ids are `refusal-v1` ids and `author-key-conflict`, `adoption-refused`, `admission-refused`, `store-refused` |
+| `import_refusals[].id` | string | P | 0.57.0 | [code] open |
+| `import_refusals[].message` | string | P | 0.57.0 | [code] prose, not promised |
+| `import_refusals[].object_id` | string | N | 0.57.0 | [code] `null` when the refusal is about no object |
+| `import_refusals[].object_type` | string | N | 0.57.0 | [code] `null` when the refusal is about no object |
+| `local_ref` | string | P | 0.37.0 |  |
+| `manifest` | object | N | 0.37.0 | `null` when the bundle has no manifest |
+| `manifest.repository_format` | integer | P | 0.37.0 | the format number the bundle was written at |
+| `manifest.tool_version` | string | P | 0.37.0 |  |
+| `ref_state_chain` | string | N | 0.56.0 | open: extends, older, unrelated |
+| `rename_note` | string | P | 0.37.0 |  |
+| `schema_version` | string | P | 0.37.0 | closed: bundle-preview-v1 |
+| `sealed_by` | array | P | 0.37.0 |  |
+| `sealed_by[]` | string | P | 0.37.0 |  |
+| `sealed_by_note` | string | P | 0.37.0 |  |
+| `sealed_by_signatures` | array | P | 0.56.0 |  |
+| `sealed_by_signatures[]` | object | P | 0.56.0 |  |
+| `sealed_by_signatures[].key_id` | string | P | 0.56.0 |  |
+| `sealed_by_signatures[].outcome` | string | P | 0.56.0 | closed: sound, unverifiable, invalid |
+
+## `diff-report-v1`
+
+**Command:** `prikk diff --format json`. **Exit codes:** 0. **Since:** 0.46.0. The entries that differ between two points, or a point and the worktree.
+
+| path | type | presence | since | notes |
+|---|---|---|---|---|
+| `entries` | array | P | 0.46.0 |  |
+| `entries[]` | object | P | 0.46.0 |  |
+| `entries[].from` | object | A | 0.46.0 | A: absent exactly when `status` is `added` |
+| `entries[].from.content_id` | string | A | 0.46.0 | [code] A: present exactly when `encoding` is `binary` |
+| `entries[].from.encoding` | string | P | 0.46.0 | closed: text, binary |
+| `entries[].from.kind` | string | P | 0.46.0 | open: file |
+| `entries[].from.mode` | integer | P | 0.46.0 |  |
+| `entries[].from.size` | integer | P | 0.46.0 |  |
+| `entries[].from_path` | string | A | 0.46.0 | A: present exactly when `status` is `renamed` |
+| `entries[].hunks` | array | P | 0.46.0 |  |
+| `entries[].hunks[]` | string | P | 0.46.0 | a unified hunk; its text is not promised |
+| `entries[].minimal` | boolean | P | 0.46.0 | whether the hunks are a minimal edit |
+| `entries[].path` | string | P | 0.46.0 |  |
+| `entries[].status` | string | P | 0.46.0 | open: added, deleted, modified, renamed |
+| `entries[].to` | object | A | 0.46.0 | A: absent exactly when `status` is `deleted` |
+| `entries[].to.content_id` | string | A | 0.46.0 | [code] A: present exactly when `encoding` is `binary` |
+| `entries[].to.encoding` | string | P | 0.46.0 | closed: text, binary |
+| `entries[].to.kind` | string | P | 0.46.0 | open: file |
+| `entries[].to.mode` | integer | P | 0.46.0 |  |
+| `entries[].to.size` | integer | P | 0.46.0 |  |
+| `from` | object | P | 0.46.0 |  |
+| `from.point` | string | P | 0.46.0 | the point as named; `worktree` for the worktree |
+| `from.queued_patches` | integer | A | 0.46.0 | A: present exactly on the implicit left side of a bare `diff` (a point of the worktree) |
+| `from.target_block_id` | string | N | 0.46.0 | the block id, or `worktree`; `null` for a branch never published |
+| `schema_version` | string | P | 0.46.0 | closed: diff-report-v1 |
+| `to` | object | P | 0.46.0 |  |
+| `to.point` | string | P | 0.46.0 | the point as named; `worktree` for the worktree |
+| `to.target_block_id` | string | N | 0.46.0 | the block id, or `worktree`; `null` for a branch never published |
+| `unsupported_paths` | array | P | 0.46.0 |  |
+| `unsupported_paths[]` | object | P | 0.46.0 |  |
+| `unsupported_paths[].path` | string | P | 0.46.0 |  |
+| `unsupported_paths[].refusal` | string | P | 0.46.0 | why `commit` would refuse this path; the prose is not promised |
+
+## `extract-report-v1`
+
+**Command:** `prikk extract <dir> --format json` (also `--plan-only`). **Exit codes:** 0. **Since:** 0.54.0. What an extract wrote, or with `--plan-only` would write.
+
+| path | type | presence | since | notes |
+|---|---|---|---|---|
+| `chain` | array | P | 0.56.0 | the claim chain from the root link to the foot; empty for a ref or block |
+| `chain[]` | object | P | 0.56.0 |  |
+| `chain[].claim_id` | string | P | 0.56.0 |  |
+| `chain[].other_candidates` | array | P | 0.56.0 |  |
+| `chain[].other_candidates[]` | object | P | 0.56.0 | [code] {claim_id, signature: {outcome, key_id}}: a losing candidate that recognizes the same block |
+| `chain[].other_candidates[].claim_id` | string | P | 0.56.0 | [code] the candidate |
+| `chain[].other_candidates[].signature` | object | P | 0.56.0 | [code] as `chain[].signature` |
+| `chain[].other_candidates[].signature.key_id` | string | N | 0.56.0 | [code] `null` when no key is named |
+| `chain[].other_candidates[].signature.outcome` | string | P | 0.56.0 | [code] closed: sound, unverifiable, invalid |
+| `chain[].parent_block_ids` | array | P | 0.56.0 |  |
+| `chain[].parent_block_ids[]` | string | P | 0.56.0 |  |
+| `chain[].signature` | object | P | 0.56.0 |  |
+| `chain[].signature.key_id` | string | N | 0.56.0 | `null` when no key is named |
+| `chain[].signature.outcome` | string | P | 0.56.0 | closed: sound, unverifiable, invalid |
+| `chain[].target_block_id` | string | P | 0.56.0 |  |
+| `chain_signature` | string | N | 0.56.0 | closed: sound, unverifiable, invalid; the weakest link's outcome; `null` when there is no chain |
+| `claim_parent_block_id` | string | N | 0.54.0 | the claim's declared parent block (`--claim`); `null` otherwise |
+| `extract_repository` | string | P | 0.54.0 |  |
+| `file_count` | integer | P | 0.54.0 |  |
+| `largest_file_bytes` | integer | P | 0.54.0 |  |
+| `point` | string | P | 0.54.0 |  |
+| `point_kind` | string | P | 0.54.0 | closed: ref, block, claim |
+| `provisional` | boolean | P | 0.54.0 |  |
+| `schema_version` | string | P | 0.54.0 | closed: extract-report-v1 |
+| `target_block_id` | string | P | 0.54.0 |  |
+| `total_bytes` | integer | P | 0.54.0 |  |
+| `written` | boolean | P | 0.54.0 | false with `--plan-only` |
+
+## `key-status-v1`
+
+**Command:** `prikk key status --format json`. **Exit codes:** 0. **Since:** 0.41.0.
+
+| path | type | presence | since | notes |
+|---|---|---|---|---|
+| `roles` | array | P | 0.41.0 |  |
+| `roles[]` | object | P | 0.41.0 |  |
+| `roles[].binding` | string | N | 0.41.0 | open: unrecorded, matches, mismatch, not-adopted; `null` when not computed |
+| `roles[].key_id` | string | P | 0.41.0 |  |
+| `roles[].key_id_source` | string | P | 0.41.0 | open: default, key-file, environment; `key-file` is a shipped spelling |
+| `roles[].path` | string | P | 0.41.0 |  |
+| `roles[].public_key` | string | N | 0.41.0 | `null` when the seed cannot be read |
+| `roles[].reason` | string | N | 0.41.0 | why the key is unusable (`missing`, `override-missing`, `undecodable`, `key-id-file-mismatch`, `readable-by-others (mode …)`), else `null`; open |
+| `roles[].role` | string | P | 0.41.0 | open: author, maintainer |
+| `roles[].source` | string | P | 0.41.0 | open: key-directory, seed-file-override |
+| `roles[].usable` | boolean | P | 0.41.0 |  |
+| `schema_version` | string | P | 0.41.0 | closed: key-status-v1 |
+
+## `log-report-v1`
+
+**Command:** `prikk log --format json`. **Exit codes:** 0. **Since:** 0.39.0. A ref's published history, newest first.
+
+| path | type | presence | since | notes |
+|---|---|---|---|---|
+| `blocks` | array | P | 0.39.0 |  |
+| `blocks[]` | object | P | 0.39.0 |  |
+| `blocks[].block_id` | string | P | 0.39.0 |  |
+| `blocks[].kind` | string | P | 0.39.0 | open: Root, Normal, Merge; these capitalised spellings are shipped |
+| `blocks[].parent_block_ids` | array | P | 0.56.0 |  |
+| `blocks[].parent_block_ids[]` | string | P | 0.56.0 |  |
+| `blocks[].parent_count` | integer | P | 0.39.0 |  |
+| `blocks[].patch_count` | integer | P | 0.39.0 |  |
+| `blocks[].patch_messages` | array | P | 0.39.0 |  |
+| `blocks[].patch_messages[]` | object | P | 0.39.0 |  |
+| `blocks[].patch_messages[].message` | string | P | 0.39.0 |  |
+| `blocks[].patch_messages[].patch_id` | string | P | 0.39.0 |  |
+| `blocks[].previous_ref_state_id` | string | N | 0.39.0 | `null` for the first ref state |
+| `blocks[].ref_state_id` | string | P | 0.39.0 |  |
+| `blocks[].required_attestation_count` | integer | P | 0.39.0 |  |
+| `blocks[].rollback_block` | boolean | P | 0.39.0 | true for a block that records a rollback |
+| `blocks[].rollback_patch_count` | integer | P | 0.39.0 |  |
+| `blocks[].sealed_by` | array | P | 0.39.0 |  |
+| `blocks[].sealed_by[]` | string | P | 0.39.0 |  |
+| `blocks[].update_seq` | integer | P | 0.39.0 |  |
+| `current_branch` | string | N | 0.42.0 | `null` when the pointer cannot be resolved |
+| `ref` | string | P | 0.39.0 | the ref that was read |
+| `repository` | string | P | 0.39.0 |  |
+| `schema_version` | string | P | 0.39.0 | closed: log-report-v1 |
+
+## `patch-plan-content-v1`
+
+**Command:** `prikk checkout --patch-plan --content-path <p> --format json`. **Exit codes:** 0 (a path that is not there is listed in `not_found`, still exit 0). **Since:** 0.37.0. The content of the requested paths at a replayed point.
+
+| path | type | presence | since | notes |
+|---|---|---|---|---|
+| `content` | array | P | 0.37.0 |  |
+| `content[]` | object | P | 0.37.0 |  |
+| `content[].content` | object | P | 0.37.0 |  |
+| `content[].content.blob_id` | string | A | 0.37.0 | A: present exactly when `kind` is `binary` |
+| `content[].content.kind` | string | P | 0.37.0 | closed: text, binary, opaque |
+| `content[].content.size` | integer | A | 0.37.0 | A: present exactly when `kind` is `binary` or `opaque` |
+| `content[].content.text` | string | A | 0.37.0 | A: present exactly when `kind` is `text` |
+| `content[].mode` | integer | P | 0.37.0 |  |
+| `content[].path` | string | P | 0.37.0 |  |
+| `coverage` | object | P | 0.37.0 |  |
+| `coverage.applied_operation_kinds` | array | P | 0.37.0 |  |
+| `coverage.applied_operation_kinds[]` | string | P | 0.37.0 | open: create-file, delete-node, edit-text, rename-path, change-perm, replace-binary |
+| `coverage.walk` | string | P | 0.37.0 | open: single-parent |
+| `not_found` | array | P | 0.37.0 |  |
+| `not_found[]` | string | P | 0.37.0 | a requested path with no file at the point |
+| `ref` | string | P | 0.37.0 |  |
+| `schema_version` | string | P | 0.37.0 | closed: patch-plan-content-v1 |
+| `target_block_id` | string | P | 0.37.0 |  |
+
+## `path-content-v1`
+
+**Command:** `prikk cat --path <p> --format json`. **Exit codes:** 0. **Since:** 0.46.0. One file at a point, as metadata; the bytes are never in the document.
+
+| path | type | presence | since | notes |
+|---|---|---|---|---|
+| `content_id` | string | A | 0.46.0 | A: present exactly when `encoding` is `binary` |
+| `encoding` | string | P | 0.46.0 | closed: text, binary |
+| `kind` | string | P | 0.46.0 | closed: file |
+| `mode` | integer | P | 0.46.0 |  |
+| `path` | string | P | 0.46.0 |  |
+| `point` | string | P | 0.46.0 |  |
+| `schema_version` | string | P | 0.46.0 | closed: path-content-v1 |
+| `size` | integer | P | 0.46.0 |  |
+| `target_block_id` | string | N | 0.46.0 | `null` for a branch never published |
+
+## `prepo-export-report-v1`
+
+**Command:** `prikk archive export <file> --format json`. **Exit codes:** 0. **Since:** 0.51.0. The `prepo-` prefix is a shipped spelling (the project's earlier name).
+
+| path | type | presence | since | notes |
+|---|---|---|---|---|
+| `objects` | object | P | 0.51.0 |  |
+| `objects.attestation` | integer | P | 0.51.0 | objects of this type in the archive |
+| `objects.blob` | integer | P | 0.51.0 | objects of this type in the archive |
+| `objects.block` | integer | P | 0.51.0 | objects of this type in the archive |
+| `objects.patch` | integer | P | 0.51.0 | objects of this type in the archive |
+| `objects.recognition-claim` | integer | P | 0.51.0 | objects of this type in the archive |
+| `objects.ref-state` | integer | P | 0.51.0 | objects of this type in the archive |
+| `objects.tag` | integer | P | 0.51.0 | objects of this type in the archive |
+| `ok` | boolean | P | 0.51.0 |  |
+| `output` | string | P | 0.51.0 |  |
+| `refs` | object | P | 0.51.0 |  |
+| `refs.local_branches` | integer | P | 0.51.0 |  |
+| `refs.received` | integer | P | 0.51.0 |  |
+| `refs.tags` | integer | P | 0.51.0 |  |
+| `repository_format` | integer | P | 0.51.0 |  |
+| `schema_version` | string | P | 0.51.0 | closed: prepo-export-report-v1 |
+| `tool_version` | string | P | 0.51.0 |  |
+| `total_bytes` | integer | P | 0.51.0 |  |
+
+## `prepo-import-report-v1`
+
+**Command:** `prikk archive import <file> --format json`. **Exit codes:** 0; a refusal is `refusal-v1` (exit 1). **Since:** 0.51.0. The `prepo-` prefix is a shipped spelling.
+
+| path | type | presence | since | notes |
+|---|---|---|---|---|
+| `already_imported` | boolean | P | 0.51.0 |  |
+| `dropped_signatures` | array | P | 0.51.0 |  |
+| `dropped_signatures[]` | object | P | 0.51.0 | [code] {object_type, object_id, key_id, reason} |
+| `dropped_signatures[].key_id` | string | P | 0.51.0 | [code] a signature not stored |
+| `dropped_signatures[].object_id` | string | P | 0.51.0 | [code] a signature not stored |
+| `dropped_signatures[].object_type` | string | P | 0.51.0 | [code] a signature not stored |
+| `dropped_signatures[].reason` | string | P | 0.51.0 | [code] a signature not stored |
+| `landings` | array | P | 0.51.0 |  |
+| `landings[]` | object | P | 0.51.0 |  |
+| `landings[].adopted` | boolean | P | 0.51.0 |  |
+| `landings[].class` | string | P | 0.56.0 | open: no-local-history, already-at-tip, rollback, fast-forward, diverged, does-not-connect |
+| `landings[].collision_target` | string | N | 0.51.0 | the block a colliding local branch points at; `null` otherwise |
+| `landings[].completed_by_interrupted_run` | boolean | P | 0.56.0 |  |
+| `landings[].landed` | boolean | P | 0.51.0 |  |
+| `landings[].landed_as` | string | P | 0.51.0 |  |
+| `landings[].publication_trusted` | boolean | P | 0.51.0 |  |
+| `landings[].ref_name` | string | P | 0.51.0 |  |
+| `landings[].ref_state_chain` | string | N | 0.56.0 | open: extends, older, unrelated |
+| `landings[].remote_reason` | string | N | 0.51.0 | why a delivery was not adopted; `null` otherwise |
+| `materialized_deleted_files` | integer | P | 0.56.0 |  |
+| `materialized_into_worktree` | boolean | P | 0.56.0 |  |
+| `materialized_unchanged_files` | integer | P | 0.56.0 |  |
+| `materialized_written_files` | integer | P | 0.56.0 |  |
+| `merged_objects` | object | P | 0.51.0 |  |
+| `merged_objects.attestation` | integer | P | 0.51.0 | existing objects of this type that gained a signature |
+| `merged_objects.blob` | integer | P | 0.51.0 | existing objects of this type that gained a signature |
+| `merged_objects.block` | integer | P | 0.51.0 | existing objects of this type that gained a signature |
+| `merged_objects.patch` | integer | P | 0.51.0 | existing objects of this type that gained a signature |
+| `merged_objects.recognition-claim` | integer | P | 0.51.0 | existing objects of this type that gained a signature |
+| `merged_objects.ref-state` | integer | P | 0.51.0 | existing objects of this type that gained a signature |
+| `merged_objects.tag` | integer | P | 0.51.0 | existing objects of this type that gained a signature |
+| `note` | string | N | 0.51.0 | prose, not promised; `null` when there is none |
+| `ok` | boolean | P | 0.51.0 |  |
+| `recorded_author_key_count` | integer | P | 0.51.0 |  |
+| `resumed` | boolean | P | 0.51.0 |  |
+| `schema_version` | string | P | 0.51.0 | closed: prepo-import-report-v1 |
+| `written_objects` | object | P | 0.51.0 |  |
+| `written_objects.attestation` | integer | P | 0.51.0 | new objects of this type |
+| `written_objects.blob` | integer | P | 0.51.0 | new objects of this type |
+| `written_objects.block` | integer | P | 0.51.0 | new objects of this type |
+| `written_objects.patch` | integer | P | 0.51.0 | new objects of this type |
+| `written_objects.recognition-claim` | integer | P | 0.51.0 | new objects of this type |
+| `written_objects.ref-state` | integer | P | 0.51.0 | new objects of this type |
+| `written_objects.tag` | integer | P | 0.51.0 | new objects of this type |
+
+## `prepo-verify-report-v1`
+
+**Command:** `prikk archive verify <file> --format json`. **Exit codes:** 0 consistent; 1 not consistent (the report). **Since:** 0.51.0. The `prepo-` prefix is a shipped spelling.
+
+| path | type | presence | since | notes |
+|---|---|---|---|---|
+| `closure` | object | P | 0.51.0 |  |
+| `closure.ok` | boolean | P | 0.51.0 |  |
+| `damaged` | array | P | 0.51.0 |  |
+| `damaged[]` | string | P | 0.51.0 | [code] a line of prose per damaged item; not promised |
+| `interrupted_appends` | array | P | 0.51.0 |  |
+| `interrupted_appends[]` | string | P | 0.51.0 | [code] a line of prose; not promised |
+| `maintainer_keys` | array | P | 0.51.0 |  |
+| `maintainer_keys[]` | object | P | 0.51.0 |  |
+| `maintainer_keys[].key_id` | string | P | 0.51.0 |  |
+| `maintainer_keys[].public_key` | string | P | 0.51.0 |  |
+| `maintainer_keys[].status` | string | P | 0.51.0 | open: adopted, not-adopted, removed |
+| `note` | string | N | 0.51.0 | prose, not promised; `null` when there is none |
+| `ok` | boolean | P | 0.51.0 |  |
+| `repository_format` | integer | P | 0.51.0 |  |
+| `schema_version` | string | P | 0.51.0 | closed: prepo-verify-report-v1 |
+| `signatures` | object | P | 0.51.0 |  |
+| `signatures.checked` | integer | P | 0.51.0 |  |
+| `signatures.not_checked` | array | P | 0.51.0 |  |
+| `signatures.not_checked[]` | string | P | 0.51.0 | [code] a line of prose; not promised |
+| `signatures.not_checked_count` | integer | P | 0.51.0 |  |
+| `signatures.note` | string | N | 0.51.0 | prose, not promised; `null` when there is none |
+| `signatures.unresolvable` | array | P | 0.51.0 |  |
+| `signatures.unresolvable[]` | string | P | 0.51.0 | [code] a line of prose; not promised |
+| `structure` | object | P | 0.51.0 |  |
+| `structure.ok` | boolean | P | 0.51.0 |  |
+| `tool_version` | string | P | 0.51.0 |  |
+| `unreached_outside_version_rule` | array | P | 0.57.0 |  |
+| `unreached_outside_version_rule[]` | string | P | 0.57.0 | [code] an object id |
+| `unreferenced_remnants` | array | P | 0.52.0 |  |
+| `unreferenced_remnants[]` | object | P | 0.52.0 | [code] {owner_object_id, missing_role, missing_object_id} |
+| `unreferenced_remnants[].missing_object_id` | string | P | 0.52.0 | [code] the missing object |
+| `unreferenced_remnants[].missing_role` | string | P | 0.52.0 | [code] the role of the missing object |
+| `unreferenced_remnants[].owner_object_id` | string | P | 0.52.0 | [code] the object that names the missing one |
+
+## `refusal-v1`
+
+**Command:** every command with a JSON form, when it refuses. **Exit codes:** 1 (always; the prose is on stderr beside it). **Since:** 0.54.0. See "Refusals" above.
+
+| path | type | presence | since | notes |
+|---|---|---|---|---|
+| `command` | string | P | 0.54.0 | the command, with its subcommand where it has one (`bundle-import`, `trust-maintainer-add`, `sync-pending`) |
+| `details` | object | N | 0.54.0 | `null` unless the id defines an object; see "`details`, per id" |
+| `details.candidates` | array | A | 0.54.0 | [code] A: `claim-chain-shared-block`: `[{claim_id, signature: {outcome, key_id}}]` |
+| `details.claim_id` | string | A | 0.56.0 | A: `claim-not-found`, `not-a-claim`, `claim-has-several-parents`, `claim-parent-not-sealed`, `claim-signature-invalid`, `claim-does-not-fold` |
+| `details.claim_ids` | array | A | 0.54.0 | [code] A: `claim-chain-cycle`: the loop in walk order, the closing claim named twice |
+| `details.claim_parent_block_id` | string | A | 0.54.0 | [code] A: `claim-parent-not-sealed` |
+| `details.holder_pid` | integer | A | 0.54.0 | [code] A: `lock-conflict`, only when the lock judge read a pid |
+| `details.max_bytes` | integer | A | 0.54.0 | A: `over-max-bytes` |
+| `details.ref_name` | string | A | 0.54.0 | [code] A: `interrupted-publication`, only when the state names a ref |
+| `details.size` | integer | A | 0.54.0 | A: `over-max-bytes` of `cat` |
+| `details.target_block_id` | string | A | 0.54.0 | [code] A: `claim-chain-shared-block` |
+| `details.total_bytes` | integer | A | 0.54.0 | A: `over-max-bytes` of `extract` |
+| `message` | string | P | 0.54.0 | the text stderr carries without `error: `; prose, not promised |
+| `reason` | string | N | 0.54.0 | `null` except `no-checkpoint-in-reach`: `signer-not-adopted`, `not-recorded`, `no-checkpoint` |
+| `refusal` | string | P | 0.54.0 | the id; open (see the list of ids) |
+| `schema_version` | string | P | 0.54.0 | closed: refusal-v1 |
+
+## `show-report-v1`
+
+**Command:** `prikk show <id> --format json`. **Exit codes:** 0. **Since:** 0.36.0. The patches of a block, or one patch, with their operations and content.
+
+| path | type | presence | since | notes |
+|---|---|---|---|---|
+| `patches` | array | P | 0.36.0 |  |
+| `patches[]` | object | P | 0.36.0 |  |
+| `patches[].operations` | array | P | 0.36.0 |  |
+| `patches[].operations[]` | object | P | 0.36.0 |  |
+| `patches[].operations[].content` | object | P | 0.36.0 |  |
+| `patches[].operations[].content.author_key_id` | string | A | 0.38.0 | A: present exactly when `content.kind` is `rename-path` |
+| `patches[].operations[].content.author_key_ids` | array | A | 0.45.0 | A: present exactly when `content.kind` is `rename-path` |
+| `patches[].operations[].content.author_key_ids[]` | string | P | 0.45.0 |  |
+| `patches[].operations[].content.content` | object | A | 0.36.0 | A: present exactly when `content.kind` is `create-file`; a blob content object |
+| `patches[].operations[].content.content.blob_id` | string | A | 0.36.0 | A: present exactly when `kind` is `binary` or `unavailable` |
+| `patches[].operations[].content.content.kind` | string | P | 0.36.0 | closed: text, binary, unavailable |
+| `patches[].operations[].content.content.size` | integer | A | 0.36.0 | A: present exactly when `kind` is `binary` |
+| `patches[].operations[].content.content.text` | string | A | 0.36.0 | A: present exactly when `kind` is `text` |
+| `patches[].operations[].content.kind` | string | P | 0.36.0 | closed: create-file, edit-text, delete-node, replace-binary, rename-path, change-perm, create-symlink; **the keys below depend on it** |
+| `patches[].operations[].content.mode` | integer | A | 0.36.0 | A: present exactly when `content.kind` is `create-file` |
+| `patches[].operations[].content.new` | object | A | 0.36.0 | A: present exactly when `content.kind` is `replace-binary`; a blob content object |
+| `patches[].operations[].content.new.blob_id` | string | A | 0.36.0 | A: present exactly when `kind` is `binary` or `unavailable` |
+| `patches[].operations[].content.new.kind` | string | P | 0.36.0 | closed: text, binary, unavailable |
+| `patches[].operations[].content.new.size` | integer | A | 0.36.0 | A: present exactly when `kind` is `binary` |
+| `patches[].operations[].content.new.text` | string | A | 0.36.0 | [code] A: present exactly when `kind` is `text` |
+| `patches[].operations[].content.new_mode` | integer | A | 0.36.0 | A: present exactly when `content.kind` is `change-perm` |
+| `patches[].operations[].content.old` | object | A | 0.36.0 | A: present exactly when `content.kind` is `replace-binary`; a blob content object |
+| `patches[].operations[].content.old.blob_id` | string | A | 0.36.0 | A: present exactly when `kind` is `binary` or `unavailable` |
+| `patches[].operations[].content.old.kind` | string | P | 0.36.0 | closed: text, binary, unavailable |
+| `patches[].operations[].content.old.size` | integer | A | 0.36.0 | A: present exactly when `kind` is `binary` |
+| `patches[].operations[].content.old.text` | string | A | 0.36.0 | [code] A: present exactly when `kind` is `text` |
+| `patches[].operations[].content.old_mode` | integer | A | 0.36.0 | A: present exactly when `content.kind` is `change-perm` |
+| `patches[].operations[].content.old_span_text` | string | A | 0.36.0 | A: present exactly when `content.kind` is `edit-text` |
+| `patches[].operations[].content.preimage` | object | A | 0.36.0 | A: present exactly when `content.kind` is `delete-node`: `{kind: "file", content}` or `{kind: "symlink", old_target}` |
+| `patches[].operations[].content.preimage.content` | object | P | 0.36.0 |  |
+| `patches[].operations[].content.preimage.content.blob_id` | string | A | 0.36.0 | [code] A: present exactly when `kind` is `binary` or `unavailable` |
+| `patches[].operations[].content.preimage.content.kind` | string | P | 0.36.0 | closed: text, binary, unavailable |
+| `patches[].operations[].content.preimage.content.size` | integer | A | 0.36.0 | [code] A: present exactly when `kind` is `binary` |
+| `patches[].operations[].content.preimage.content.text` | string | A | 0.36.0 | A: present exactly when `kind` is `text` |
+| `patches[].operations[].content.preimage.kind` | string | P | 0.36.0 | open: file, symlink |
+| `patches[].operations[].content.preimage.old_target` | string | A | 0.36.0 | [code] A: present exactly when `preimage.kind` is `symlink` |
+| `patches[].operations[].content.replacement_text` | string | A | 0.36.0 | A: present exactly when `content.kind` is `edit-text` |
+| `patches[].operations[].content.target` | string | A | 0.36.0 | [code] A: present exactly when `content.kind` is `create-symlink` |
+| `patches[].operations[].kind` | string | P | 0.36.0 | open: create-file, edit-text, delete-node, replace-binary, rename-path, change-perm, create-symlink |
+| `patches[].operations[].paths` | array | P | 0.36.0 |  |
+| `patches[].operations[].paths[]` | object | P | 0.36.0 |  |
+| `patches[].operations[].paths[].path` | string | A | 0.36.0 | A: **a path is `{path}` or `{unresolved_node_id, reason}`**: `path` is present exactly when the node resolved; otherwise `unresolved_node_id` and `reason` are |
+| `patches[].operations[].paths[].reason` | string | N | 0.41.0 | [code] present with `unresolved_node_id`; `null` when no reason is known |
+| `patches[].operations[].paths[].unresolved_node_id` | string | A | 0.36.0 | [code] A: present exactly when `path` is absent |
+| `patches[].patch_id` | string | P | 0.36.0 |  |
+| `patches[].queued` | boolean | P | 0.42.0 |  |
+| `patches[].resolved_through_claim_id` | string | N | 0.56.0 | `null` unless a pending patch's path resolved through a claim |
+| `patches[].state` | string | P | 0.56.0 | open: queued, pending, sealed, unclaimed |
+| `schema_version` | string | P | 0.36.0 | closed: show-report-v1 |
+
+## `status-report-v1`
+
+**Command:** `prikk status --format json`. **Exit codes:** 0. **Since:** 0.35.0. The repository, the active write-ahead log and the queue of commits not yet sealed.
+
+| path | type | presence | since | notes |
+|---|---|---|---|---|
+| `active_wal_records` | integer | P | 0.35.0 |  |
+| `current_branch` | string | N | 0.42.0 | the current branch, `null` when the pointer cannot be resolved |
+| `heads_main_ref_state` | string | N | 0.35.0 | the id of `heads/main`'s current ref state, `null` when `heads/main` has none |
+| `interrupted_materialization` | object | N | 0.43.0 | `null` unless a checkout or switch stopped part-way: `{routes: [string]}`, the commands that finish it |
+| `interrupted_materialization.routes` | array | P | 0.43.0 | [code] two commands, as text |
+| `interrupted_materialization.routes[]` | string | P | 0.43.0 | [code] a command line that finishes the interrupted checkout or switch |
+| `provisional_worktree` | object | N | 0.43.0 | `null` unless the worktree is not replay-verified: `{ref, block_id, replay_verified}` |
+| `provisional_worktree.block_id` | string | P | 0.43.0 | [code] its block |
+| `provisional_worktree.ref` | string | P | 0.43.0 | [code] the ref the worktree was provisionally materialized for |
+| `provisional_worktree.replay_verified` | boolean | P | 0.43.0 | [code] always `false` |
+| `queue` | object | P | 0.35.0 |  |
+| `queue.already_sealed` | object | N | 0.58.0 | `null` unless a `seal` published and stopped before it cleaned the queue: `{block_id, route}` |
+| `queue.already_sealed.block_id` | string | P | 0.58.0 | [code] the block the stopped `seal` published |
+| `queue.already_sealed.route` | string | P | 0.58.0 | [code] the command that finishes it: `prikk seal --allow-no-audit` |
+| `queue.count` | integer | P | 0.35.0 |  |
+| `queue.hard_limit` | integer | N | 0.35.0 | `null` when nothing is queued |
+| `queue.patches` | array | P | 0.35.0 |  |
+| `queue.patches[]` | object | P | 0.35.0 |  |
+| `queue.patches[].message` | string | N | 0.35.0 | `null` when the patch carries no message |
+| `queue.patches[].operations` | array | P | 0.35.0 |  |
+| `queue.patches[].operations[]` | object | P | 0.35.0 |  |
+| `queue.patches[].operations[].kind` | string | P | 0.35.0 | open: create-file, edit-text, delete-node, rename-path, change-perm, replace-binary; `rename-path` is a shipped spelling |
+| `queue.patches[].operations[].paths` | array | P | 0.35.0 |  |
+| `queue.patches[].operations[].paths[]` | object | P | 0.35.0 |  |
+| `queue.patches[].operations[].paths[].path` | string | A | 0.35.0 | A: **a path is `{path}` or `{unresolved_node_id, reason}`**: `path` is present exactly when the node resolved; otherwise `unresolved_node_id` and `reason` are |
+| `queue.patches[].operations[].paths[].unresolved_node_id` | string | A | 0.35.0 | A: present exactly when `path` is absent; **`status` gives no `reason` here, unlike `show`** |
+| `queue.patches[].patch_id` | string | P | 0.35.0 |  |
+| `queue.target_ref` | string | N | 0.35.0 | the ref the queued commits belong to; `null` when nothing is queued or the metadata is missing or malformed |
+| `queue.target_ref_status` | string | N | 0.35.0 | closed: missing-metadata, malformed-metadata; `null` otherwise |
+| `queue.threshold_status` | string | N | 0.35.0 | closed: none, warn, hard-limit; `null` when nothing is queued |
+| `queue.warn_threshold` | integer | N | 0.35.0 | `null` when nothing is queued |
+| `repository` | string | P | 0.35.0 | the repository directory (`.prikk`) as the operating system names it |
+| `schema_version` | string | P | 0.35.0 | closed: status-report-v1 |
+| `trailing_partial_wal_bytes` | integer | P | 0.35.0 |  |
+
+## `sync-pending-v1`
+
+**Command:** `prikk sync pending --format json`. **Exit codes:** 0. **Since:** 0.56.0. The patches a `sync accept` left that no block holds yet, and the claims that recognize them.
+
+| path | type | presence | since | notes |
+|---|---|---|---|---|
+| `patches` | array | P | 0.56.0 |  |
+| `patches[]` | object | P | 0.56.0 |  |
+| `patches[].claims` | array | P | 0.56.0 |  |
+| `patches[].claims[]` | object | P | 0.56.0 |  |
+| `patches[].claims[].claim_id` | string | P | 0.56.0 |  |
+| `patches[].claims[].parent_block_ids` | array | P | 0.56.0 |  |
+| `patches[].claims[].parent_block_ids[]` | string | P | 0.56.0 |  |
+| `patches[].claims[].signature` | object | P | 0.56.0 |  |
+| `patches[].claims[].signature.key_id` | string | N | 0.56.0 | `null` for an `invalid` signature that names no key |
+| `patches[].claims[].signature.outcome` | string | P | 0.56.0 | open: sound, unverifiable, invalid |
+| `patches[].claims[].signature.reason` | string | A | 0.56.0 | [code] A: present exactly when `outcome` is `invalid` |
+| `patches[].claims[].target_block_id` | string | P | 0.56.0 |  |
+| `patches[].patch_id` | string | P | 0.56.0 |  |
+| `schema_version` | string | P | 0.56.0 | closed: sync-pending-v1 |
+
+## `tag-list-v1`
+
+**Command:** `prikk tag [list] --format json`. **Exit codes:** 0. **Since:** 0.39.0.
+
+| path | type | presence | since | notes |
+|---|---|---|---|---|
+| `schema_version` | string | P | 0.39.0 | closed: tag-list-v1 |
+| `tags` | array | P | 0.39.0 |  |
+| `tags[]` | object | P | 0.39.0 |  |
+| `tags[].ref_name` | string | P | 0.39.0 |  |
+| `tags[].target_block_id` | string | P | 0.39.0 |  |
+
+## `tree-listing-v1`
+
+**Command:** `prikk tree --format json`. **Exit codes:** 0. **Since:** 0.46.0. The files at a point.
+
+| path | type | presence | since | notes |
+|---|---|---|---|---|
+| `entries` | array | P | 0.46.0 |  |
+| `entries[]` | object | P | 0.46.0 |  |
+| `entries[].content_id` | string | A | 0.46.0 | A: present exactly when `encoding` is `binary` |
+| `entries[].encoding` | string | P | 0.46.0 | closed: text, binary |
+| `entries[].kind` | string | P | 0.46.0 | open: file |
+| `entries[].mode` | integer | P | 0.46.0 |  |
+| `entries[].path` | string | P | 0.46.0 |  |
+| `entries[].size` | integer | P | 0.46.0 |  |
+| `point` | string | P | 0.46.0 |  |
+| `prefix` | string | N | 0.46.0 | `--prefix` as given, or `null`; **a prefix that matches nothing is an empty `entries`, exit 0, not a refusal** |
+| `schema_version` | string | P | 0.46.0 | closed: tree-listing-v1 |
+| `target_block_id` | string | N | 0.46.0 | `null` for a branch never published |
+
+## `trust-add-v1`
+
+**Command:** `prikk trust maintainer add --format json`. **Exit codes:** 0. **Since:** 0.56.0.
+
+| path | type | presence | since | notes |
+|---|---|---|---|---|
+| `adopted_count` | integer | P | 0.56.0 |  |
+| `key_id` | string | P | 0.56.0 |  |
+| `newly_added` | boolean | P | 0.56.0 |  |
+| `public_key` | string | P | 0.56.0 |  |
+| `schema_version` | string | P | 0.56.0 | closed: trust-add-v1 |
+
+## `trust-check-v1`
+
+**Command:** `prikk trust maintainer check --key-id <id> --format json`. **Exit codes:** 0 trusted; 1 not trusted (the report). **Since:** 0.34.0.
+
+| path | type | presence | since | notes |
+|---|---|---|---|---|
+| `key_id` | string | P | 0.34.0 |  |
+| `public_key` | string | N | 0.34.0 | `null` when the id is not adopted |
+| `schema_version` | string | P | 0.34.0 | closed: trust-check-v1 |
+| `trusted` | boolean | P | 0.34.0 |  |
+
+## `trust-list-v1`
+
+**Command:** `prikk trust maintainer list --format json`. **Exit codes:** 0. **Since:** 0.34.0.
+
+| path | type | presence | since | notes |
+|---|---|---|---|---|
+| `keys` | array | P | 0.34.0 |  |
+| `keys[]` | object | P | 0.34.0 |  |
+| `keys[].key_id` | string | P | 0.34.0 |  |
+| `keys[].public_key` | string | P | 0.34.0 |  |
+| `schema_version` | string | P | 0.34.0 | closed: trust-list-v1 |
+
+## `verify-report-v1`
+
+**Command:** `prikk verify --format json`. **Exit codes:** 0 `verdict.ok`; 1 not ok (the report); a refusal is `refusal-v1`. **Since:** 0.25.0. The repository's verification.
+
+| path | type | presence | since | notes |
+|---|---|---|---|---|
+| `active_sessions` | object | P | 0.27.0 |  |
+| `active_sessions.count` | integer | P | 0.27.0 |  |
+| `active_sessions.verified_count` | integer | P | 0.27.0 |  |
+| `block_seals` | array | P | 0.57.0 |  |
+| `block_seals[]` | object | P | 0.57.0 |  |
+| `block_seals[].block_id` | string | P | 0.57.0 |  |
+| `block_seals[].sealed_by` | array | P | 0.57.0 |  |
+| `block_seals[].sealed_by[]` | string | P | 0.57.0 |  |
+| `block_seals[].sealed_by_signatures` | array | P | 0.57.0 |  |
+| `block_seals[].sealed_by_signatures[]` | object | P | 0.57.0 |  |
+| `block_seals[].sealed_by_signatures[].key_id` | string | P | 0.57.0 |  |
+| `block_seals[].sealed_by_signatures[].outcome` | string | P | 0.57.0 | open: sound, unverifiable, invalid |
+| `block_seals[].trusted_by` | string | N | 0.57.0 | the adopted key whose signature verified; `null` when none did |
+| `failed_objects` | array | P | 0.57.0 |  |
+| `failed_objects[]` | object | P | 0.57.0 | [code] {object_type, object_id, locator, class, message} |
+| `failed_objects[].class` | string | P | 0.57.0 | [code] open: corrupt, outside-version-rule, unclassified |
+| `failed_objects[].locator` | string | P | 0.57.0 | [code] where the object is stored |
+| `failed_objects[].message` | string | P | 0.57.0 | [code] prose, not promised |
+| `failed_objects[].object_id` | string | N | 0.57.0 | [code] `null` when the id could not be read |
+| `failed_objects[].object_type` | string | P | 0.57.0 | [code] the object type |
+| `non_ascii_paths_in_old_format` | array | P | 0.57.0 |  |
+| `non_ascii_paths_in_old_format[]` | object | P | 0.57.0 | [code] {patch_id, path, repository_format}: a warning, not a failure |
+| `non_ascii_paths_in_old_format[].patch_id` | string | P | 0.57.0 | [code] the patch |
+| `non_ascii_paths_in_old_format[].path` | string | P | 0.57.0 | [code] the path |
+| `non_ascii_paths_in_old_format[].repository_format` | integer | P | 0.57.0 | [code] the repository format number |
+| `object_items` | object | P | 0.57.0 |  |
+| `object_items.failed` | integer | P | 0.57.0 |  |
+| `object_items.scanned` | integer | P | 0.57.0 |  |
+| `publication_trust_issues` | array | P | 0.57.0 |  |
+| `publication_trust_issues[]` | object | P | 0.57.0 |  |
+| `publication_trust_issues[].code` | string | P | 0.57.0 | open: PRIKK-TRUST-PUBLICATION-UNTRUSTED |
+| `publication_trust_issues[].key_id` | string | N | 0.57.0 | `null` when no key is named |
+| `publication_trust_issues[].object_id` | string | N | 0.57.0 | `null` for an issue about no object |
+| `publication_trust_issues[].object_type` | string | N | 0.57.0 | `null` for an issue about no object |
+| `publication_trust_issues[].outcome` | string | N | 0.57.0 | `null` for an issue about no object |
+| `schema_version` | string | P | 0.25.0 | closed: verify-report-v1 |
+| `sealed_path_collisions` | array | P | 0.57.0 |  |
+| `sealed_path_collisions[]` | object | P | 0.57.0 | [code] {block_id, first_path, second_path, blocks}: a warning, not a failure |
+| `sealed_path_collisions[].block_id` | string | P | 0.57.0 | [code] the block |
+| `sealed_path_collisions[].blocks` | integer | P | 0.57.0 | [code] how many blocks hold the collision |
+| `sealed_path_collisions[].first_path` | string | P | 0.57.0 | [code] one of the two paths |
+| `sealed_path_collisions[].second_path` | string | P | 0.57.0 | [code] the other |
+| `stages` | array | P | 0.25.0 |  |
+| `stages[]` | object | P | 0.25.0 |  |
+| `stages[].after` | string | A | 0.25.0 | A: present exactly when `status` is `halted`: the stage after which the run stopped |
+| `stages[].blocked_by` | string | A | 0.25.0 | A: present exactly when `status` is `not_evaluated`: the stage that blocked it |
+| `stages[].message` | string | A | 0.25.0 | A: present exactly when `status` is `failed` |
+| `stages[].stage` | string | P | 0.25.0 | the 17 stage names, in the order of the verification; open |
+| `stages[].status` | string | P | 0.25.0 | closed: evaluated, failed, not_evaluated, halted; `not_evaluated` is a shipped spelling |
+| `unreached_objects` | array | P | 0.54.0 |  |
+| `unreached_objects[]` | object | P | 0.54.0 | [code] {object_id, object_type}: an object no ref reaches |
+| `unreached_objects[].object_id` | string | P | 0.54.0 | [code] the object |
+| `unreached_objects[].object_type` | string | P | 0.54.0 | [code] its type |
+| `unverifiable_author_signatures` | integer | P | 0.57.0 |  |
+| `verdict` | object | P | 0.25.0 |  |
+| `verdict.failed_conditions` | array | P | 0.25.0 |  |
+| `verdict.failed_conditions[]` | object | P | 0.25.0 |  |
+| `verdict.failed_conditions[].id` | string | P | 0.25.0 | open: stage-failure, item-failure, active-wal-metadata-integrity, commit-witness-integrity, commit-witness-substituted-earlier-record, blocking-ref-publication, publication-trust, commit-index-divergence, lifecycle-cache-divergence |
+| `verdict.failed_conditions[].message` | string | P | 0.25.0 |  |
+| `verdict.ok` | boolean | P | 0.25.0 |  |
+
+## `worktree-status-report-v1`
+
+**Command:** `prikk worktree-status --format json`. **Exit codes:** 0 clean; 1 changes (the report) or a refusal (`refusal-v1`). **Since:** 0.38.0. The worktree against the replay baseline of a ref.
+
+| path | type | presence | since | notes |
+|---|---|---|---|---|
+| `behind_ref` | string | N | 0.56.0 | the ref the worktree is behind, else `null` |
+| `changes` | array | P | 0.38.0 |  |
+| `changes[]` | object | P | 0.38.0 |  |
+| `changes[].authoring` | string | P | 0.39.0 | closed: authored, refused; `refused` comes with `refusal` |
+| `changes[].detail` | string | P | 0.38.0 |  |
+| `changes[].kind` | string | P | 0.38.0 | closed: missing, modified, untracked, unsupported-path |
+| `changes[].path` | string | P | 0.38.0 |  |
+| `changes[].refusal` | string | N | 0.39.0 | why `commit` would refuse this path; `null` when `authoring` is `authored` |
+| `clean` | boolean | P | 0.38.0 | true when there is no change |
+| `current_branch` | string | N | 0.42.0 | `null` when the pointer cannot be resolved |
+| `declarations` | array | P | 0.38.0 |  |
+| `declarations[]` | object | P | 0.38.0 |  |
+| `declarations[].content_changed` | boolean | N | 0.43.0 | `null` for every resolution but `rename`, and for a rename whose destination is not a regular file |
+| `declarations[].mode_changed` | boolean | N | 0.43.0 | as `content_changed` |
+| `declarations[].new_path` | string | P | 0.38.0 |  |
+| `declarations[].old_path` | string | P | 0.38.0 |  |
+| `declarations[].refusal` | string | N | 0.39.0 | `null` unless `commit` would refuse this declaration |
+| `declarations[].resolution` | string | P | 0.43.0 | open: rename, deletion, deletion-ignored, never-tracked, refused |
+| `queued_elsewhere` | string | N | 0.38.0 | the other ref that holds queued commits, else `null` |
+| `ref` | string | P | 0.38.0 | the ref the worktree was compared with |
+| `refused_count` | integer | P | 0.39.0 |  |
+| `refused_declaration_count` | integer | P | 0.43.0 |  |
+| `repository` | string | P | 0.38.0 |  |
+| `schema_version` | string | P | 0.38.0 | closed: worktree-status-report-v1 |
+| `tracked_files` | integer | P | 0.38.0 |  |
+| `unchanged_files` | integer | P | 0.38.0 |  |
+
+## Reading a row
+
+`path` is the dotted path from the document's root; `[]` is an element of an array. `type` is the type when the value is not `null`
+(`string or integer` where a field can be either). `presence` is P, N or A as above. A row that names an object or an array is the container
+itself; its children have rows of their own.
+
