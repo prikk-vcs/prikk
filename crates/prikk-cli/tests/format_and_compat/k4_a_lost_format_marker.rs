@@ -146,7 +146,17 @@ fn every_state_names_a_command_that_works_and_verify_is_then_clean_at_format_8()
         };
         let (code, text) = run(&repo, refused_args);
         assert_eq!(code, Some(1), "{state:?} {refused_args:?}: {text}");
-        assert_eq!(named(&text), refused_names, "{state:?}: {text}");
+        if populated {
+            // 0.60.0 J-1c2: `init` cannot tell a lost marker from another `init` still making the repository, so its sentence gives both branches; the way
+            // out the state needs, `format upgrade`, is still named, after the branch that says to run `init` again. Every other command's sentence (above) is unchanged.
+            assert!(
+                text.contains("if another `prikk init` is creating this repository now, run `prikk init` again when it has finished; if none is, the format marker is lost"),
+                "{state:?}: {text}"
+            );
+            assert!(text.contains("`prikk format upgrade`"), "{state:?}: {text}");
+        } else {
+            assert_eq!(named(&text), refused_names, "{state:?}: {text}");
+        }
         assert_eq!(
             files(&repo),
             before,

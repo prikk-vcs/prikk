@@ -68,6 +68,19 @@ pub(super) fn marker_state(root: &MutationRoot) -> Result<MarkerState> {
 
 impl RepositoryLayout {
     /// The refusal for a lost marker: the sentence of the state `.prikk` is in. Every command that opens a layout prints it.
+    /// [`Self::lost_marker_refusal`] as **`init`** words it (0.60.0 J-1c2). `init` that finds no marker over a state that is not a killed `init`'s cannot tell
+    /// a repository that lost its marker from one **another `init` is making right now** (that `init` has created names and not yet renamed its marker into
+    /// place), so the sentence gives both branches, each true in its own state, and then today's way out unchanged. No other command's sentence changes:
+    /// no `init` is in question there.
+    pub(crate) fn lost_marker_refusal_for_init(&self, state: MarkerState) -> Result<PrikkError> {
+        Ok(match self.lost_marker_refusal(state)? {
+            PrikkError::Integrity(message) => PrikkError::Integrity(format!(
+                "if another `prikk init` is creating this repository now, run `prikk init` again when it has finished; if none is, {message}"
+            )),
+            other => other,
+        })
+    }
+
     pub(crate) fn lost_marker_refusal(&self, state: MarkerState) -> Result<PrikkError> {
         let words = state.words();
         Ok(if self.holds_only_a_killed_inits_state()? {

@@ -450,7 +450,8 @@ impl AnchoredReader for PosixReader {
             }
             let child = join_relative(relative, &name);
             let kind = inspect_entry(root, &child)?.ok_or_else(|| PrikkError::Io {
-                kind: None,
+                // 0.60.0 J-1c2: the kind a vanished entry has, so a caller that must tell it (`init` meeting another `init`) reads it from the kind.
+                kind: Some(std::io::ErrorKind::NotFound),
                 context: format!("directory entry disappeared: {}", child.display()),
             })?;
             entries.push(RootDirEntry { name, kind });
@@ -584,7 +585,8 @@ impl AnchoredReader for WindowsReader {
             let kind = self
                 .inspect_entry(root, &child)?
                 .ok_or_else(|| PrikkError::Io {
-                    kind: None,
+                    // 0.60.0 J-1c2: as above.
+                    kind: Some(std::io::ErrorKind::NotFound),
                     context: format!("directory entry disappeared: {}", child.display()),
                 })?;
             entries.push(RootDirEntry { name, kind });
@@ -717,7 +719,8 @@ impl AnchoredReader for PathOnlyReader {
             let name = entry.file_name();
             let child = join_relative(relative, &name);
             let kind = inspect_entry(root, &child)?.ok_or_else(|| PrikkError::Io {
-                kind: None,
+                // 0.60.0 J-1c2: the kind a vanished entry has, so a caller that must tell it (`init` meeting another `init`) reads it from the kind.
+                kind: Some(std::io::ErrorKind::NotFound),
                 context: format!("directory entry disappeared: {}", child.display()),
             })?;
             entries.push(RootDirEntry { name, kind });

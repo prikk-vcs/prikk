@@ -191,7 +191,6 @@ fn concurrent_inits_leave_a_loser_who_is_told_to_run_init_again_and_the_rerun_fi
     const STARTED_AT_ONCE: usize = 4;
     let mut losers = 0;
     let mut lost_marker_shape = 0;
-    let mut disappeared_shape = 0;
     let mut trials_with_a_loser = 0;
     let mut shapes: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
     for trial in 0..TRIALS {
@@ -220,22 +219,22 @@ fn concurrent_inits_leave_a_loser_who_is_told_to_run_init_again_and_the_rerun_fi
             assert_eq!(stdout, "", "a loser prints nothing on stdout");
             let shape: String = stderr.chars().take(70).collect();
             *shapes.entry(shape).or_insert(0usize) += 1;
-            if stderr.contains("directory entry disappeared: FORMAT.tmp.") {
-                // **The third shape, reported and not changed here:** the other `init` renamed its marker's temporary while this one listed `.prikk` to judge
-                // the marker (`i/o error: directory entry disappeared: FORMAT.tmp.…`, `kind: None`, so it cannot be told by kind).
-                disappeared_shape += 1;
-                continue;
-            }
-            if stderr.contains("the format marker is lost") {
-                // **The second shape a loser has, reported and not changed here:** `init` meets another `init`'s unfinished state and judges it a repository
-                // whose marker is lost (`integrity error: …`, `damaged-repository`, advice that does not apply). The rerun below finishes it all the same.
+            // **One family of sentences** (J-1c2): the loser met a name the other `init` made (or an entry it renamed), or it found no marker over a state that
+            // is not a killed `init`'s and says both branches. Never `i/o error: File exists`, never `directory entry disappeared`, and never the bare "marker
+            // is lost" advice without the branch that says to run `prikk init` again.
+            if stderr.contains("if another `prikk init` is creating this repository now") {
+                assert!(
+                    stderr.contains("run `prikk init` again when it has finished; if none is, the format marker is lost"),
+                    "the two-branch sentence: {stderr}"
+                );
                 lost_marker_shape += 1;
                 continue;
             }
             assert!(
                 stderr.contains("another `prikk init` was creating")
                     && stderr.contains("run `prikk init` again")
-                    && !stderr.contains("os error 17"),
+                    && !stderr.contains("os error 17")
+                    && !stderr.contains("directory entry disappeared"),
                 "the loser is told what happened and what to do: {stderr}"
             );
         }
@@ -258,7 +257,7 @@ fn concurrent_inits_leave_a_loser_who_is_told_to_run_init_again_and_the_rerun_fi
     if let Ok(log) = std::env::var("PRIKK_J1C_LOG_DIR") {
         std::fs::write(
             std::path::Path::new(&log).join("init-race-sample.txt"),
-            format!("trials {TRIALS}, {STARTED_AT_ONCE} at once, losers {losers} (the lost-marker shape: {lost_marker_shape}, the disappeared-entry shape: {disappeared_shape}), trials with a loser {trials_with_a_loser}\n{shapes:#?}\n"),
+            format!("trials {TRIALS}, {STARTED_AT_ONCE} at once, losers {losers} (the two-branch sentence: {lost_marker_shape}), trials with a loser {trials_with_a_loser}\n{shapes:#?}\n"),
         )
         .unwrap();
     }

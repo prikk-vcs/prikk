@@ -177,23 +177,34 @@ pub(crate) fn point_not_found(message: impl Into<String>) -> CliError {
 /// and never clobbered, and the marker is written last through a rename, so **the other `init` is making the same repository and a rerun of this one finishes
 /// it**. The sentence says that, and says what it means if the rerun fails the same way. Any other error is returned as the ordinary conversion makes it.
 pub(crate) fn init_error(error: PrikkError, root: &std::path::Path) -> CliError {
-    match &error {
+    // `AlreadyExists`: a name was made between `init`'s look and its create. `NotFound` from a directory that exists: an entry `init` was listing vanished
+    // (the other `init` renamed its marker's temporary; the store gives that error this kind). `NotFound` for a directory that is not there is not this: it is
+    // `init` of a path that does not exist, and stays `io-failure`.
+    let raced = match &error {
         PrikkError::Io {
             kind: Some(std::io::ErrorKind::AlreadyExists),
             ..
-        } => CliError::Refused(
-            Refusal::new(
-                CONCURRENT_INIT,
-                format!(
-                    "another `prikk init` was creating {} at the same moment and made a name this one was about to make; run `prikk init` again, which \
-                     finishes the repository (if it fails the same way with no other `prikk init` running, something else made that name)",
-                    root.join(".prikk").display()
-                ),
-            )
-            .with_command("init"),
-        ),
-        _ => CliError::from(error),
+        } => true,
+        PrikkError::Io {
+            kind: Some(std::io::ErrorKind::NotFound),
+            ..
+        } => root.is_dir(),
+        _ => false,
+    };
+    if !raced {
+        return CliError::from(error);
     }
+    CliError::Refused(
+        Refusal::new(
+            CONCURRENT_INIT,
+            format!(
+                "another `prikk init` was creating {} at the same moment and made a name this one was about to make; run `prikk init` again, which \
+                 finishes the repository (if it fails the same way with no other `prikk init` running, something else made that name)",
+                root.join(".prikk").display()
+            ),
+        )
+        .with_command("init"),
+    )
 }
 
 thread_local! {

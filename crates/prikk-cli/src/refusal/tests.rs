@@ -223,6 +223,20 @@ fn the_loser_of_two_concurrent_inits_is_told_to_run_init_again() {
         other => panic!("{other:?}"),
     }
     assert_eq!(lost.exit_code(), 1);
+    // A vanished entry (`NotFound`, the kind the store gives it) in a directory that exists is the other `init`'s doing; `NotFound` for a directory that is
+    // not there is `init` of a path that does not exist.
+    let vanished = || PrikkError::Io {
+        kind: Some(std::io::ErrorKind::NotFound),
+        context: "directory entry disappeared: FORMAT.tmp.1.x".to_string(),
+    };
+    match init_error(vanished(), std::env::temp_dir().as_path()) {
+        CliError::Refused(refusal) => assert_eq!(refusal.id, CONCURRENT_INIT),
+        other => panic!("{other:?}"),
+    }
+    match init_error(vanished(), std::path::Path::new("/no/such/dir/j1c2")) {
+        CliError::Refused(refusal) => assert_eq!(refusal.id, IO_FAILURE),
+        other => panic!("{other:?}"),
+    }
     let other = init_error(
         PrikkError::Io {
             kind: Some(std::io::ErrorKind::PermissionDenied),

@@ -397,7 +397,7 @@ impl RepositoryLayout {
         // 0.59.0 step K4: `init` never labels a repository it did not make. An absent or empty marker over anything but what a killed `init` leaves is
         // a repository whose format number is lost, and `prikk format upgrade` is the verb that proves it and writes the marker. Nothing is written first.
         if state.is_lost() && !layout.holds_only_a_killed_inits_state()? {
-            return Err(layout.lost_marker_refusal(state)?);
+            return Err(layout.lost_marker_refusal_for_init(state)?);
         }
         // Every name `init` creates is one entry of `init_entries`, in the order it is created (`init_set.rs`): that list is also what the question above
         // reads, so the two cannot drift. Each is created once and never clobbered: a missing file and an idempotent re-`init` on an already-initialized
