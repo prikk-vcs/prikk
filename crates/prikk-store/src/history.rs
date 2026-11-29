@@ -14,8 +14,10 @@ use crate::patch_replay::decode::decode_patch_message;
 use crate::refs::{RefStore, resolve_ref_tip_block};
 use crate::rollback::verify::verify_rollback_patch_envelope;
 
+mod ancestry;
 mod operations;
 
+pub use ancestry::{LocalRefName, block_is_in_ref_history};
 pub use operations::{LogOperation, load_history_operations};
 
 /// Default number of history entries shown by the CLI.
@@ -120,25 +122,12 @@ pub fn load_ref_history(
         // is what removes `read_block`'s "is Tag, expected Block" refusal for a valid tag ref --
         // that message stays for a genuinely wrong object type, which is all it ever meant to say.
         let (block_id, _tag_envelope) = resolve_ref_tip_block(&object_store, &ref_state)?;
-        let (block, sealed_by) = read_block(&object_store, block_id)?;
-        let rollback_patch_count =
-            count_rollback_patches(&object_store, block_id, &block.patch_ids)?;
-        let patch_messages = read_patch_messages(&object_store, block_id, &block.patch_ids)?;
-        entries.push(HistoryEntry {
+        entries.push(history_entry(
+            &object_store,
             ref_state_id,
+            &ref_state,
             block_id,
-            update_seq: ref_state.update_seq,
-            previous_ref_state_id: ref_state.previous_ref_state_id,
-            block_kind: block.kind,
-            parent_count: block.parent_block_ids.len(),
-            parent_block_ids: block.parent_block_ids.clone(),
-            sealed_by,
-            patch_count: block.patch_ids.len(),
-            required_attestation_count: ref_state.required_attestation_ids.len(),
-            rollback_patch_count,
-            is_rollback_block: rollback_patch_count != 0,
-            patch_messages,
-        });
+        )?);
         current = ref_state.previous_ref_state_id;
     }
 
@@ -147,6 +136,77 @@ pub fn load_ref_history(
         entries,
         truncated: current.is_some(),
     })
+}
+
+/// What [`load_ref_history_after`] found.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum HistoryAfter {
+    /// The ref lists the named block: the entries after it, newest first (`truncated` as for [`load_ref_history`], over the range after it).
+    Listed(RefHistory),
+    /// The ref's own listing does not contain the named block, so no range "after" it exists. `in_history` says whether the block is in the ref's history
+    /// at all ([`block_is_in_ref_history`]: as a parent of a merge, say) -- the reader's message differs, the refusal does not.
+    NotListed {
+        /// The block is an ancestor of the ref's tip through some parent, but is not one of the ref's own entries.
+        in_history: bool,
+    },
+}
+
+/// Load the entries of a local ref **after** `after`, newest first: the ref's entries from its tip down to, and **not including**, the entry whose block is
+/// `after` (0.60.0 J-2d). `limit` bounds the listing as for [`load_ref_history`], and `truncated` is true iff the range after `after` holds more entries
+/// than were listed. A block the ref does not list as an entry is [`HistoryAfter::NotListed`], never an empty range.
+///
+/// # Errors
+/// Returns an error when the ref's chain cannot be read, or `ref_name` is a received ref.
+pub fn load_ref_history_after(
+    layout: &RepositoryLayout,
+    ref_name: &LocalRefName,
+    after: ObjectId,
+    limit: usize,
+) -> Result<HistoryAfter> {
+    let ref_store = RefStore::new(layout.clone());
+    let mut current = ref_store.read_current_ref_state_id(ref_name.as_str())?;
+    let object_store = ObjectReadSnapshot::open(layout)?;
+    let mut entries = Vec::new();
+    let mut seen = HashSet::new();
+    let mut truncated = false;
+    let mut found = false;
+    while let Some(ref_state_id) = current {
+        if !seen.insert(ref_state_id) {
+            return Err(PrikkError::Integrity(format!(
+                "RefState chain for {} contains a cycle at {ref_state_id}",
+                ref_name.as_str()
+            )));
+        }
+        let ref_state = read_ref_state(&object_store, ref_state_id, ref_name.as_str())?;
+        let (block_id, _tag_envelope) = resolve_ref_tip_block(&object_store, &ref_state)?;
+        if block_id == after {
+            found = true;
+            break;
+        }
+        if entries.len() >= limit {
+            // An entry after `after` that the limit leaves out; the walk goes on only to find `after`.
+            truncated = true;
+        } else {
+            entries.push(history_entry(
+                &object_store,
+                ref_state_id,
+                &ref_state,
+                block_id,
+            )?);
+        }
+        current = ref_state.previous_ref_state_id;
+    }
+    if !found {
+        return Ok(HistoryAfter::NotListed {
+            in_history: block_is_in_ref_history(layout, ref_name, after)?,
+        });
+    }
+    Ok(HistoryAfter::Listed(RefHistory {
+        ref_name: ref_name.as_str().to_string(),
+        entries,
+        truncated,
+    }))
 }
 
 /// Load history for a received ref (DC-78 ruling 4), newest first. Received refs have no ref-log
@@ -192,25 +252,12 @@ pub fn load_received_ref_history(
         // --ref tags/x` then `bundle import` records `remotes/tags/x`), so this path meets the same
         // Tag ref-state the local one does and resolves it the same way.
         let (block_id, _tag_envelope) = resolve_ref_tip_block(&object_store, &ref_state)?;
-        let (block, sealed_by) = read_block(&object_store, block_id)?;
-        let rollback_patch_count =
-            count_rollback_patches(&object_store, block_id, &block.patch_ids)?;
-        let patch_messages = read_patch_messages(&object_store, block_id, &block.patch_ids)?;
-        entries.push(HistoryEntry {
+        entries.push(history_entry(
+            &object_store,
             ref_state_id,
+            &ref_state,
             block_id,
-            update_seq: ref_state.update_seq,
-            previous_ref_state_id: ref_state.previous_ref_state_id,
-            block_kind: block.kind,
-            parent_count: block.parent_block_ids.len(),
-            parent_block_ids: block.parent_block_ids.clone(),
-            sealed_by,
-            patch_count: block.patch_ids.len(),
-            required_attestation_count: ref_state.required_attestation_ids.len(),
-            rollback_patch_count,
-            is_rollback_block: rollback_patch_count != 0,
-            patch_messages,
-        });
+        )?);
         current = ref_state.previous_ref_state_id;
     }
 
@@ -218,6 +265,33 @@ pub fn load_received_ref_history(
         ref_name: received_ref_name.to_string(),
         entries,
         truncated: current.is_some(),
+    })
+}
+
+/// One entry of a ref's history: the RefState, and the facts of the Block it names.
+fn history_entry(
+    object_store: &impl ObjectReader,
+    ref_state_id: ObjectId,
+    ref_state: &RefStatePayload,
+    block_id: ObjectId,
+) -> Result<HistoryEntry> {
+    let (block, sealed_by) = read_block(object_store, block_id)?;
+    let rollback_patch_count = count_rollback_patches(object_store, block_id, &block.patch_ids)?;
+    let patch_messages = read_patch_messages(object_store, block_id, &block.patch_ids)?;
+    Ok(HistoryEntry {
+        ref_state_id,
+        block_id,
+        update_seq: ref_state.update_seq,
+        previous_ref_state_id: ref_state.previous_ref_state_id,
+        block_kind: block.kind,
+        parent_count: block.parent_block_ids.len(),
+        parent_block_ids: block.parent_block_ids.clone(),
+        sealed_by,
+        patch_count: block.patch_ids.len(),
+        required_attestation_count: ref_state.required_attestation_ids.len(),
+        rollback_patch_count,
+        is_rollback_block: rollback_patch_count != 0,
+        patch_messages,
     })
 }
 

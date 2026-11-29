@@ -1,9 +1,11 @@
 // RFC 121 §2.1: shadows the prelude's `println!`/`print!` -- see `crate::stdout`'s module doc.
 use crate::stdout::println;
+use prikk_object::ObjectId;
 use prikk_store::{
-    DeclarationOutcome, DeclarationResolution, HistoryEntry, LogOperation, RefHistory,
-    RepositoryLayout, WorktreeChangeKind, WorktreeStatusReport,
+    DeclarationOutcome, DeclarationResolution, HistoryEntry, LogOperation, RecognizingClaim,
+    RefHistory, RepositoryLayout, WorktreeChangeKind, WorktreeStatusReport,
 };
+use std::collections::BTreeMap;
 
 use super::verification::escape_json_string;
 
@@ -323,6 +325,7 @@ pub(crate) fn print_history(
     history: &RefHistory,
     current_branch: Option<&str>,
     operations: Option<&[Option<Vec<LogOperation>>]>,
+    recognized: &BTreeMap<ObjectId, Vec<RecognizingClaim>>,
 ) {
     println!("history repository: {}", layout.prikk_dir().display());
     println!("ref: {}", history.ref_name);
@@ -351,6 +354,13 @@ pub(crate) fn print_history(
                 "  patch {}: {}",
                 patch_message.patch_id, patch_message.message
             );
+        }
+        // 0.60.0 J-2d (RFC 172 §3E): one line per claim that recognizes the block; none when none does.
+        for claim in recognized
+            .get(&entry.block_id)
+            .map_or(&[][..], Vec::as_slice)
+        {
+            println!("  {}", super::recognized_by::text_line(claim));
         }
         match entry.previous_ref_state_id {
             Some(previous) => println!("  previous-ref-state: {previous}"),
@@ -381,6 +391,7 @@ pub(crate) fn print_history_json(
     history: &RefHistory,
     current_branch: Option<&str>,
     operations: Option<&[Option<Vec<LogOperation>>]>,
+    recognized: &BTreeMap<ObjectId, Vec<RecognizingClaim>>,
 ) {
     let mut json = String::new();
     json.push_str("{\n");
@@ -403,7 +414,10 @@ pub(crate) fn print_history_json(
         let block_operations = operations
             .and_then(|all| all.get(index))
             .and_then(Option::as_deref);
-        push_history_entry(&mut json, entry, block_operations);
+        let claims = recognized
+            .get(&entry.block_id)
+            .map_or(&[][..], Vec::as_slice);
+        push_history_entry(&mut json, entry, block_operations, claims);
     }
     if !history.entries.is_empty() {
         json.push_str("\n  ");
@@ -431,6 +445,7 @@ fn push_history_entry(
     json: &mut String,
     entry: &HistoryEntry,
     operations: Option<&[LogOperation]>,
+    recognized_by: &[RecognizingClaim],
 ) {
     json.push_str("{\n");
     json.push_str(&format!(
@@ -486,6 +501,10 @@ fn push_history_entry(
         json.push_str("\n      ");
     }
     json.push_str("],\n");
+    // 0.60.0 J-2d, additive within `log-report-v1`: always written, `[]` when no held claim recognizes the block.
+    json.push_str("      \"recognized_by\": ");
+    json.push_str(&super::recognized_by::json_array(recognized_by));
+    json.push_str(",\n");
     match entry.previous_ref_state_id {
         Some(previous) => json.push_str(&format!(
             "      \"previous_ref_state_id\": {}",

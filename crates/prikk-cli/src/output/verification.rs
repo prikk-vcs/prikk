@@ -751,18 +751,7 @@ pub(crate) fn print_verify_report(
     for issue in &report.publication_trust_issues {
         println!("publication-trust [{}]: {}", issue.code, issue.message);
     }
-    // 0.60.0 J-2b (RFC 172 §3D): received history this repository has not adopted a key for -- information, not an issue. **Printed only when there is some**:
-    // a repository with none reads the text it always read (a count line that is always there would be one more line, and one more write, for every `verify` and
-    // every `doctor`).
-    if !report.received_unadopted.is_empty() {
-        println!(
-            "received history signed by unadopted keys: {}",
-            report.received_unadopted.len()
-        );
-        for item in &report.received_unadopted {
-            println!("received-unadopted [{}]: {}", item.code, item.message);
-        }
-    }
+    super::verify_additions::print_received_unadopted(report);
     println!("sealed blocks: {}", report.block_seals.len());
     for seal in &report.block_seals {
         println!("sealed-block {}: {}", seal.block_id, seal.sealed_by_key_id);

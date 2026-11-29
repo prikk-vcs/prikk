@@ -27,6 +27,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use prikk_error::Result;
 use prikk_object::{ObjectId, ObjectType, RecognitionClaimPayload, RefStatePayload};
 
+use crate::extract_refusal::ChainSignatureOutcomeKind;
 use crate::foundation::container::decode_container_records;
 use crate::foundation::fsutil::read_file_if_exists;
 use crate::foundation::layout::{ContainerSlot, RepositoryLayout};
@@ -161,8 +162,13 @@ struct ClaimChainCandidate {
 /// start of the walk, never rescanned per hop -- the same container-walk idiom
 /// `claims_naming_patch`/`pending_patches_with_claims` already use, filtering on `payload.block_id`
 /// instead of `payload.patch_ids`/a patch-id membership test).
+///
+/// `only`: when `Some`, the claims of **those blocks alone** are classified (0.60.0 J-2d, RFC 172 E: `log` lists a window of blocks and needs a window's claims, and
+/// a claim's signature costs one Ed25519 verification): a claim for any other block is decoded, to read its `block_id`, and passed over. `None`: every claim, as
+/// the chain walk has always read them.
 fn candidates_by_recognized_block(
     layout: &RepositoryLayout,
+    only: Option<&BTreeSet<ObjectId>>,
 ) -> Result<BTreeMap<ObjectId, Vec<ClaimChainCandidate>>> {
     #[cfg(test)]
     let _whole_read_scope =
@@ -181,6 +187,9 @@ fn candidates_by_recognized_block(
             }
             let payload =
                 RecognitionClaimPayload::decode_canonical(&record.envelope.canonical_payload)?;
+            if only.is_some_and(|blocks| !blocks.contains(&payload.block_id)) {
+                continue;
+            }
             let signature = classify_claim_signature(&record.envelope, &trust_policy);
             by_block
                 .entry(payload.block_id)
@@ -196,6 +205,73 @@ fn candidates_by_recognized_block(
         candidates.sort_by_key(|candidate| candidate.claim_id);
     }
     Ok(by_block)
+}
+
+/// A single claim's own signature outcome, as `extract`'s [`ExtractChainLink`](crate::ExtractChainLink) and `log`/`show`'s [`RecognizingClaim`] report it -- `Invalid` never
+/// reaches this conversion (it already refused the whole command above).
+pub(crate) fn chain_signature_report(
+    outcome: &ClaimChainSignatureOutcome,
+) -> (ChainSignatureOutcomeKind, Option<String>) {
+    match outcome {
+        ClaimChainSignatureOutcome::Sound { key_id } => {
+            (ChainSignatureOutcomeKind::Sound, Some(key_id.clone()))
+        }
+        ClaimChainSignatureOutcome::Unverifiable { key_id } => (
+            ChainSignatureOutcomeKind::Unverifiable,
+            Some(key_id.clone()),
+        ),
+        ClaimChainSignatureOutcome::Invalid { key_id, .. } => {
+            (ChainSignatureOutcomeKind::Invalid, key_id.clone())
+        }
+    }
+}
+
+/// One held claim that recognizes a block, as `log` and `show` print it (0.60.0 J-2d, RFC 172 §3E: **who first sealed a block**): the claim's id and its
+/// MAINTAINER signature's outcome, the shape `extract`'s `chain[].other_candidates[]` already ships.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct RecognizingClaim {
+    /// The claim's own content-addressed id.
+    pub claim_id: ObjectId,
+    /// Its MAINTAINER signature's outcome, against this repository's adopted keys.
+    pub outcome: ChainSignatureOutcomeKind,
+    /// The MAINTAINER key id named, when there is one to name (`None` for a claim that carries no MAINTAINER signature).
+    pub key_id: Option<String>,
+}
+
+/// The held claims that recognize each of `blocks`, sorted by claim id: one scan of the `RecognitionClaim` container, and one signature verification for each
+/// claim of a listed block and none for any other. **No claim-format change**: the container already holds them. A block no claim recognizes has no entry; a
+/// repository with no claim container reads none and writes nothing.
+///
+/// **How many can recognize one block:** one on every honest path (`sync build` and `sync accept` author one claim per prospective block); several when the
+/// container holds more than one for the same block -- the shared-block case `extract --claim` refuses by name -- so the answer is a list, never a single value.
+///
+/// # Errors
+/// Returns an error when the trust policy or the claim container cannot be read.
+pub fn recognizing_claims(
+    layout: &RepositoryLayout,
+    blocks: &BTreeSet<ObjectId>,
+) -> Result<BTreeMap<ObjectId, Vec<RecognizingClaim>>> {
+    if blocks.is_empty() {
+        return Ok(BTreeMap::new());
+    }
+    Ok(candidates_by_recognized_block(layout, Some(blocks))?
+        .into_iter()
+        .map(|(block_id, candidates)| {
+            let claims = candidates
+                .into_iter()
+                .map(|candidate| {
+                    let (outcome, key_id) = chain_signature_report(&candidate.signature);
+                    RecognizingClaim {
+                        claim_id: candidate.claim_id,
+                        outcome,
+                        key_id,
+                    }
+                })
+                .collect();
+            (block_id, claims)
+        })
+        .collect())
 }
 
 /// How many of `candidates` are `Sound` -- D1's own tie-break test.
@@ -235,7 +311,7 @@ pub(crate) fn walk_claim_chain(
     start_payload: RecognitionClaimPayload,
     start_signature: ClaimChainSignatureOutcome,
 ) -> Result<std::result::Result<ClaimChain, ClaimChainWalkError>> {
-    let by_block = candidates_by_recognized_block(layout)?;
+    let by_block = candidates_by_recognized_block(layout, None)?;
 
     let mut links = vec![ClaimChainLink {
         claim_id: start_claim_id,

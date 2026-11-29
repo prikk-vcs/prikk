@@ -41,6 +41,7 @@ mod branch_switch;
 mod bundle;
 mod checkout;
 mod claim_chain;
+pub use claim_chain::{RecognizingClaim, recognizing_claims};
 // RFC 131 §6d.2's first grouping under the lifted §6a prohibition: `active` and `worktree_patch`,
 // two co-designed layers each checking the half of a commit boundary the other owns.
 mod commit_boundary;
@@ -249,8 +250,9 @@ pub use foundation::layout::{
     ContainerSlot, DEFAULT_ACTIVE_NAME, LockableContainer, RepositoryFormat, RepositoryLayout,
 };
 pub use history::{
-    DEFAULT_HISTORY_LIMIT, HistoryEntry, LogOperation, RefHistory, load_history_operations,
-    load_received_ref_history, load_ref_history,
+    DEFAULT_HISTORY_LIMIT, HistoryAfter, HistoryEntry, LocalRefName, LogOperation, RefHistory,
+    block_is_in_ref_history, load_history_operations, load_received_ref_history, load_ref_history,
+    load_ref_history_after,
 };
 #[cfg(feature = "test-support")]
 pub use lifecycle_cache::incremental::{

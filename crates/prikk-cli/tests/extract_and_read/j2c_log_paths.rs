@@ -18,20 +18,20 @@ use std::path::Path;
 use crate::support;
 use crate::support::json::{Value, parse};
 
-fn run(repo: &Path, args: &[&str]) -> std::process::Output {
+pub(super) fn run(repo: &Path, args: &[&str]) -> std::process::Output {
     support::prikk(repo).args(args).output().unwrap()
 }
 
-fn stdout(output: &std::process::Output) -> String {
+pub(super) fn stdout(output: &std::process::Output) -> String {
     String::from_utf8_lossy(&output.stdout).to_string()
 }
 
-fn commit_seal(repo: &Path, message: &str) {
+pub(super) fn commit_seal(repo: &Path, message: &str) {
     support::ok(&support::commit(repo, "heads/main", message), message);
     support::ok(&support::seal(repo, "heads/main"), message);
 }
 
-fn block_id_of(repo: &Path, ref_name: &str) -> String {
+pub(super) fn block_id_of(repo: &Path, ref_name: &str) -> String {
     let log = parse(&stdout(&run(
         repo,
         &["log", "--ref", ref_name, "--limit", "1", "--format", "json"],
@@ -44,7 +44,7 @@ fn block_id_of(repo: &Path, ref_name: &str) -> String {
 
 /// The history the test reads: genesis with a text file, a binary and a file to delete; then one block per kind of operation; a topic branch and its merge;
 /// then two more edits after the merge.
-fn history(tag: &str) -> std::path::PathBuf {
+pub(super) fn history(tag: &str) -> std::path::PathBuf {
     let repo = support::unique_repo(tag);
     support::init(&repo);
     std::fs::write(repo.join("a.txt"), b"one\ntwo\nthree\n").unwrap();
@@ -151,7 +151,7 @@ fn render(paths: &Value) -> String {
     parts.join(" | ")
 }
 
-fn log_json(repo: &Path, extra: &[&str]) -> Value {
+pub(super) fn log_json(repo: &Path, extra: &[&str]) -> Value {
     let mut args = vec!["log", "--format", "json"];
     args.extend_from_slice(extra);
     let output = run(repo, &args);

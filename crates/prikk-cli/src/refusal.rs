@@ -24,6 +24,8 @@ use crate::output::verification::escape_json_string;
 pub(crate) const NOT_A_REPOSITORY: &str = "not-a-repository";
 pub(crate) const POINT_NOT_FOUND: &str = "point-not-found";
 pub(crate) const OBJECT_NOT_FOUND: &str = "object-not-found";
+/// `log --after <block>` named a block the ref's own listing does not contain (0.60.0 J-2d).
+pub(crate) const NOT_AN_ANCESTOR: &str = "not-an-ancestor";
 
 pub(crate) const LOCK_CONFLICT: &str = "lock-conflict";
 pub(crate) const INTERRUPTED_PUBLICATION: &str = "interrupted-publication";
@@ -171,6 +173,11 @@ impl From<PrikkError> for CliError {
 /// message keeps saying which cause, and is the sentence stderr always had.
 pub(crate) fn point_not_found(message: impl Into<String>) -> CliError {
     CliError::Refused(Refusal::new(POINT_NOT_FOUND, message))
+}
+
+/// **`log --after` named a block the ref's listing does not contain** (0.60.0 J-2d): `not-an-ancestor`, `details` `null`. The message says to build from the root.
+pub(crate) fn not_an_ancestor(message: impl Into<String>) -> CliError {
+    CliError::Refused(Refusal::new(NOT_AN_ANCESTOR, message))
 }
 
 /// **`init` met a name another `init` had just made** (0.60.0 J-1c, the 0.59.0 K4 row): the store's `create` of a name that was absent a moment ago found it

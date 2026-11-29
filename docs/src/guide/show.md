@@ -43,6 +43,10 @@ model](../reference/trust-threat-model.md)) — instead of replaying the lineage
 container file of the object store is opened once per `show`, not once per object read. What `show` prints is
 byte-identical either way.
 
+**`recognized by` (0.60.0).** For a block, `show` prints one `recognized by <key id> (<outcome>)` line for each held recognition claim that recognizes it, after `patches: N`
+(none when no claim does), and `--format json` has a top-level `recognized_by[]`, `{claim_id, signature: {outcome, key_id}}`, always written and `[]` when none does. [`prikk log`](history.md)
+describes the claims, the outcomes and the cost; a patch id has none.
+
 **What it still costs, to plan by.** `show <block>` still grows with the block's height, because the checks a
 checkpoint cannot vouch for remain: every block and patch below the checkpoint is read once (the history fields — which
 ids were ever deleted — are not in a checkpoint). Measured on a history of 2,000 one-line edits, release build:
@@ -53,12 +57,16 @@ ids were ever deleted — are not in a checkpoint). Measured on a history of 2,0
 | 1,001 | 18 ms | 6 ms |
 | 2,000 | 36 ms | 9 ms |
 
-Plan by **about 4 µs per block of height, plus about 2 ms**, for one `show`. **A tool that calls `show` once per block
-to index a whole history pays the sum, which grows with the square of its length:** 2,000 blocks took 12 s in 0.60.0
-(41 s in 0.59.0); ten times as many blocks is a hundred times the work. Read the history once with `prikk log` and call
-`show` only for the blocks whose operations you need. With no verified checkpoint — a repository whose record is empty,
+Plan by **about 4 µs per block of height, plus about 2 ms**, for one `show`. With no verified checkpoint — a repository whose record is empty,
 a checkpoint signed by a key not adopted here, a received ref nothing has verified yet — `show` replays from the first
-block, as before, and costs what it did in 0.59.0.
+block, as before, and costs what it did in 0.59.0. **A tool that calls `show` once per block
+to index a whole history pays the sum, which grows with the square of its length:** 2,000 blocks took 12 s in 0.60.0
+(41 s in 0.59.0); ten times as many blocks is a hundred times the work. **A tool that indexes a history by path does not call `show` per block:
+`prikk log --paths` gives every block's operations (kind and paths, no content) from one replay, and `prikk log --after <block-id> --paths` gives only the
+blocks after the one the tool already holds.** Measured on the same 2,000-block history, release build, on tmpfs: `log --limit 2000 --paths` takes 52 to 74 ms
+(against 12.5 s for 2,000 `show` runs, one per block, measured the same way), and `log --after <block> --paths` takes **15 to 19 ms for an increment of 1, 10 or
+100 blocks** (three samples each; the cost is the one derivation of the named block's state, not the length of the increment). Keep `show` for one block, or for
+the content of an operation, which `log --paths` does not carry. [`prikk log`](history.md) says what the flags read and refuse.
 
 **Truncation matters, for a block's own patches too, not only a queue.** Every patch resolves
 against the state *at that patch*, not its block's end: if a later patch in the same block renames a

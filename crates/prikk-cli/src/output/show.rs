@@ -3,7 +3,7 @@
 //! RFC 142 §6: renders `EditText`'s own before/after span, never a synthesized line-oriented
 //! diff -- no hunk header, no line-number gutter, in either the prose or the JSON form.
 
-use prikk_store::{PatchState, ShowOperation, ShowPatch};
+use prikk_store::{PatchState, RecognizingClaim, ShowOperation, ShowPatch};
 use prikk_store::{ShowBlobContent, ShowDeletePreimage, ShowOperationContent, ShowPathResolution};
 
 use crate::stdout::println;
@@ -149,8 +149,12 @@ fn print_operation(index: usize, operation: &ShowOperation) {
 }
 
 /// Print `prikk show`'s prose form.
-pub(crate) fn print_show(patches: &[ShowPatch]) {
+pub(crate) fn print_show(patches: &[ShowPatch], recognized_by: &[RecognizingClaim]) {
     println!("patches: {}", patches.len());
+    // 0.60.0 J-2d (RFC 172 §3E): who first sealed the block, one line per claim that recognizes it; none for a patch id or a block no claim recognizes.
+    for claim in recognized_by {
+        println!("{}", super::recognized_by::text_line(claim));
+    }
     for patch in patches {
         println!();
         println!("patch {}", patch.patch_id);
@@ -295,7 +299,7 @@ fn push_operation(json: &mut String, operation: &ShowOperation) {
 
 /// Print `prikk show --format json`: `show-report-v1`, settling the format for `show` and nothing
 /// else (RFC 142 §5, scoped the same way RFC 138 §7.2 scoped its own).
-pub(crate) fn print_show_json(patches: &[ShowPatch]) {
+pub(crate) fn print_show_json(patches: &[ShowPatch], recognized_by: &[RecognizingClaim]) {
     let mut json = String::new();
     json.push_str("{\n");
     json.push_str("  \"schema_version\": \"show-report-v1\",\n");
@@ -335,7 +339,10 @@ pub(crate) fn print_show_json(patches: &[ShowPatch]) {
     if !patches.is_empty() {
         json.push_str("\n  ");
     }
-    json.push_str("]\n");
-    json.push('}');
+    json.push_str("],\n");
+    // 0.60.0 J-2d, additive within `show-report-v1`: always written, `[]` when no held claim recognizes the block (and for a patch id).
+    json.push_str("  \"recognized_by\": ");
+    json.push_str(&super::recognized_by::json_array(recognized_by));
+    json.push_str("\n}");
     println!("{json}");
 }

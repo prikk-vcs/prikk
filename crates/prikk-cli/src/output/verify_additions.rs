@@ -1,6 +1,7 @@
 //! `verify --format json`'s J-2a additions (0.60.0; RFC 174 §4.1), written beside `verification.rs` (which is at its size limit).
 
 use super::verification::escape_json_string;
+use crate::stdout::println;
 
 /// 0.60.0 J-2a (RFC 174 §4.1), additive within `verify-report-v1`, every field always written: the ref publication findings (an in-flight publication
 /// is `blocking: false` and does not fail the verdict), the way out of each finding with its typed repair, the warning counts, the containers that end in
@@ -108,4 +109,20 @@ pub(super) fn push_j2b_fields(json: &mut String, report: &prikk_store::Repositor
         json.push_str("\n  ");
     }
     json.push(']');
+}
+
+/// The text form of what [`push_j2b_fields`] writes (0.60.0 J-2b; RFC 172 §3D): received history this repository has not adopted a key for -- information, not an
+/// issue. **Printed only when there is some**: a repository with none reads the text it always read (a count line that is always there would be one more line, and
+/// one more write, for every `verify` and every `doctor`).
+pub(super) fn print_received_unadopted(report: &prikk_store::RepositoryVerification) {
+    if report.received_unadopted.is_empty() {
+        return;
+    }
+    println!(
+        "received history signed by unadopted keys: {}",
+        report.received_unadopted.len()
+    );
+    for item in &report.received_unadopted {
+        println!("received-unadopted [{}]: {}", item.code, item.message);
+    }
 }

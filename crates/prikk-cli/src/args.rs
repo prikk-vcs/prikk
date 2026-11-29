@@ -39,6 +39,8 @@ pub(crate) struct LogArgs {
     pub(crate) format_json: bool,
     /// 0.60.0 J-2c: `--paths`, each listed block's operations (kind and paths, no content).
     pub(crate) paths: bool,
+    /// 0.60.0 J-2d: `--after <block-id>`, the blocks after that one, up to the ref's tip.
+    pub(crate) after: Option<prikk_object::ObjectId>,
 }
 
 /// Parsed inverse-plan command arguments.
@@ -237,10 +239,20 @@ pub(crate) fn parse_log_args(args: Vec<String>) -> std::result::Result<LogArgs, 
     let mut limit = None;
     let mut format_json = false;
     let mut paths = false;
+    let mut after = None;
     let mut iter = args.into_iter();
     while let Some(arg) = iter.next() {
         match arg.as_str() {
             "--paths" => mark_seen(&mut paths, "--paths")?,
+            "--after" => {
+                let value = flag_value(&mut iter, "log --after")?;
+                let id = value.parse::<prikk_object::ObjectId>().map_err(|_| {
+                    CliError::Usage(format!(
+                        "log --after {value:?} is not a block id (64 lowercase hex characters)"
+                    ))
+                })?;
+                after.set_once("--after", id)?;
+            }
             "--ref" => {
                 let value = flag_value(&mut iter, "log --ref")?;
                 if value.trim().is_empty() {
@@ -282,6 +294,7 @@ pub(crate) fn parse_log_args(args: Vec<String>) -> std::result::Result<LogArgs, 
         limit: limit.unwrap_or(DEFAULT_HISTORY_LIMIT),
         format_json,
         paths,
+        after,
     })
 }
 

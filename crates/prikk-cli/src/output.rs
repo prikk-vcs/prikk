@@ -16,6 +16,7 @@ mod help;
 mod log_operations;
 mod merge_evidence;
 mod patch_plan;
+mod recognized_by;
 mod ref_candidates;
 mod show;
 mod status;

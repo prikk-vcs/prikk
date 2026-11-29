@@ -117,13 +117,24 @@ fn log_json_digest(receiver: &Path) -> String {
         map.remove("repository").is_some(),
         "`log --format json` carries `repository`: if it stops, this normalization is moot"
     );
-    // 0.60.0 J-2c: `truncated`, which `log` gained after this corpus was recorded (additive within `log-report-v1`), is not what the corpus records: it records what a
-    // seal wrote, and `truncated` says nothing about a seal. It is removed, as `repository` is, and the recorded bytes (the fixtures) are untouched. The assertion keeps
-    // this honest: if the field stops being written, this normalization is moot.
+    // 0.60.0 J-2c/J-2d: the fields `log` gained after this corpus was recorded (`truncated`, and each block's `recognized_by`), additive within `log-report-v1`, are
+    // not what the corpus records: it records what a seal wrote, and these say nothing about a seal. They are removed, as `repository` is, and the recorded bytes
+    // (the fixtures) are untouched. The assertions keep this honest: if a field stops being written, this normalization is moot.
     assert!(
         map.remove("truncated").is_some(),
         "`log --format json` carries `truncated`"
     );
+    if let Some(Value::Array(blocks)) = map.get_mut("blocks") {
+        for block in blocks {
+            let Value::Object(fields) = block else {
+                panic!("a log block is an object");
+            };
+            assert!(
+                fields.remove("recognized_by").is_some(),
+                "every block carries `recognized_by`"
+            );
+        }
+    }
     hex_sha256(canonical(&document).as_bytes())
 }
 

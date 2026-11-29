@@ -124,6 +124,9 @@ pub(crate) struct Fixture {
     pub(crate) garbage: PathBuf,
     /// A repository that holds `remotes/heads/main`, received from `bundle` (0.60.0 J-2c: `log --paths` refuses a received ref).
     pub(crate) received: PathBuf,
+    /// A repository with `heads/main` and a branch `heads/other` whose block is in no history of `heads/main` (0.60.0 J-2d: `log --after` refuses it).
+    pub(crate) diverged: PathBuf,
+    pub(crate) foreign_block: String,
     pub(crate) block: String,
     pub(crate) patch: String,
 }
@@ -183,6 +186,34 @@ pub(crate) fn fixture() -> Fixture {
             .unwrap(),
         "bundle import",
     );
+    let diverged = support::unique_repo("j1a-seam-diverged");
+    support::init(&diverged);
+    support::generation(&diverged, "heads/main", "a.txt", b"one\n", "g1");
+    support::ok(
+        &support::branch_create(&diverged, "heads/other", "heads/main"),
+        "branch other",
+    );
+    std::fs::write(diverged.join("o.txt"), b"other\n").unwrap();
+    support::ok(
+        &support::commit(&diverged, "heads/other", "o1"),
+        "commit other",
+    );
+    support::ok(&support::seal(&diverged, "heads/other"), "seal other");
+    let foreign = support::prikk(&diverged)
+        .args([
+            "log",
+            "--ref",
+            "heads/other",
+            "--limit",
+            "1",
+            "--format",
+            "json",
+        ])
+        .output()
+        .unwrap();
+    let foreign_block = string_field(&String::from_utf8_lossy(&foreign.stdout), "block_id")
+        .unwrap()
+        .to_string();
     Fixture {
         repo,
         not_a_repo: support::unique_repo("j1a-seam-empty"),
@@ -190,6 +221,8 @@ pub(crate) fn fixture() -> Fixture {
         bundle,
         garbage,
         received,
+        diverged,
+        foreign_block,
         block,
         patch,
     }
@@ -725,6 +758,36 @@ pub(crate) fn refusal_cases(f: &Fixture) -> Vec<RefusalCase> {
             &["archive", "export", &archive, "--format", "json"],
             "archive-export",
             "destination-exists",
+        ),
+        r(
+            "log --after, a block of another branch",
+            &f.diverged,
+            &[
+                "log",
+                "--ref",
+                "heads/main",
+                "--after",
+                &f.foreign_block,
+                "--format",
+                "json",
+            ],
+            "log",
+            "not-an-ancestor",
+        ),
+        r(
+            "log --after, a received ref",
+            &f.received,
+            &[
+                "log",
+                "--ref",
+                "remotes/heads/main",
+                "--after",
+                &f.block,
+                "--format",
+                "json",
+            ],
+            "log",
+            "refused",
         ),
         r(
             "log --paths, a received ref",

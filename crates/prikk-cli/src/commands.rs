@@ -263,7 +263,7 @@ pub(crate) const COMMANDS: &[Command] = &[
         summary: "List the sealed blocks of a ref",
         run: crate::run_log,
         help_lines: &[
-            "  prikk log [path] [--limit N] [--ref REF] [--paths] [--format json]  Show sealed ref history including rollback blocks; --paths adds the operations of each block (kind and paths, no content) from one replay, on a ref this repository published",
+            "  prikk log [path] [--limit N] [--ref REF] [--after BLOCK] [--paths] [--format json]  Show sealed ref history including rollback blocks; --after lists only the blocks after BLOCK, and --paths adds the operations of each block (kind and paths, no content) from one replay; both read a ref this repository published",
         ],
     },
     Command {

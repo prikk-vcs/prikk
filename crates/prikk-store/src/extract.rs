@@ -22,7 +22,9 @@ use prikk_error::{PrikkError, Result};
 use prikk_object::{ObjectId, ObjectType, RecognitionClaimPayload};
 
 use crate::anchor_trust::AnchorTrust;
-use crate::claim_chain::{ClaimChain, ClaimChainAnchor, ClaimChainWalkError, walk_claim_chain};
+use crate::claim_chain::{
+    ClaimChain, ClaimChainAnchor, ClaimChainWalkError, chain_signature_report, walk_claim_chain,
+};
 use crate::extract_refusal::{
     ChainCandidateSignature, ChainSignatureOutcomeKind, ClaimChainCycleInfo,
     ClaimChainSharedBlockInfo, ClaimDoesNotFoldInfo, ClaimParentNotSealedInfo,
@@ -362,25 +364,6 @@ pub fn prepare_extract_plan_for_claim(
         chain_signature,
         entries,
     })
-}
-
-/// A single claim's own signature outcome, as [`ExtractChainLink`] reports it -- `Invalid` never
-/// reaches this conversion (it already refused the whole command above).
-fn chain_signature_report(
-    outcome: &ClaimChainSignatureOutcome,
-) -> (ChainSignatureOutcomeKind, Option<String>) {
-    match outcome {
-        ClaimChainSignatureOutcome::Sound { key_id } => {
-            (ChainSignatureOutcomeKind::Sound, Some(key_id.clone()))
-        }
-        ClaimChainSignatureOutcome::Unverifiable { key_id } => (
-            ChainSignatureOutcomeKind::Unverifiable,
-            Some(key_id.clone()),
-        ),
-        ClaimChainSignatureOutcome::Invalid { key_id, .. } => {
-            (ChainSignatureOutcomeKind::Invalid, key_id.clone())
-        }
-    }
 }
 
 /// D2's own `chain_signature`: the weakest outcome across the whole reported chain. `Invalid` never

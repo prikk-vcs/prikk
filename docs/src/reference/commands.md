@@ -33,7 +33,7 @@ prikk uncommit <patch-id> [--plan-only]
 prikk mv <old> <new>
 prikk seal --allow-no-audit [--ref heads/<branch>]
 prikk status [--format json]
-prikk log [path] [--limit N] [--ref REF] [--paths] [--format json]
+prikk log [path] [--limit N] [--ref REF] [--after BLOCK-ID] [--paths] [--format json]
 prikk checkout --plan-only [path] [--ref <ref|block-id>]
 prikk checkout --snapshot-plan [path] [--ref <ref|block-id>]
 prikk checkout --snapshot-materialize [path] [--ref REF]

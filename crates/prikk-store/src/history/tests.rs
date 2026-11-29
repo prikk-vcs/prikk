@@ -303,6 +303,7 @@ fn signed_block_envelope_with_root(
 }
 
 /// Publish `block` as `heads/main`'s next entry and return its ref-state id.
+#[allow(clippy::unwrap_used, clippy::indexing_slicing)]
 fn publish_block(
     layout: &RepositoryLayout,
     block_id: prikk_object::ObjectId,
@@ -325,6 +326,7 @@ fn publish_block(
 }
 
 /// 0.60.0 J-2c: `truncated` is true exactly when the walk stopped with a previous RefState still to read -- at the limit, one under, one over, and `--limit 0`.
+#[allow(clippy::unwrap_used, clippy::indexing_slicing)]
 #[test]
 fn truncated_is_true_exactly_when_more_entries_remain() {
     let root = unique_temp_dir("history-truncated");
@@ -363,6 +365,7 @@ fn truncated_is_true_exactly_when_more_entries_remain() {
 
 /// 0.60.0 J-2c: a block with no single starting state (two parents, no mainline) has no operations -- `None`, never an empty list standing for it -- and a
 /// block with one has `Some`, empty when it has no patches.
+#[allow(clippy::unwrap_used, clippy::indexing_slicing)]
 #[test]
 fn a_block_with_no_single_starting_state_has_no_operations() {
     let root = unique_temp_dir("history-no-starting-state");
@@ -396,5 +399,101 @@ fn a_block_with_no_single_starting_state_has_no_operations() {
         Some(Vec::new()),
         "the root: a starting state, and no patches"
     );
+    let _ = std::fs::remove_dir_all(root);
+}
+
+/// 0.60.0 J-2d: the ancestry function. **A merge's second parent counts**, a block only another branch holds does not, and a received ref's name cannot be
+/// made into the type the function takes.
+#[allow(clippy::unwrap_used, clippy::indexing_slicing)]
+#[test]
+fn the_ancestry_function_counts_every_parent_and_takes_a_local_ref_only() {
+    use crate::{LocalRefName, block_is_in_ref_history};
+    let root = unique_temp_dir("history-ancestry");
+    let layout = RepositoryLayout::init(root.clone()).unwrap();
+    let mut store = FileObjectStore::new(layout.clone());
+    let empty_root = crate::compute_state_root(&[]).unwrap_or(MerkleRoot([0_u8; 32]));
+    let base = signed_block_envelope(BlockKind::Root, Vec::new(), Vec::new());
+    let base_id = base.object_id();
+    store.write_object(&base).unwrap();
+    // Two children of the base that differ only by their state root (a state root is part of the id).
+    let main_one =
+        signed_block_envelope_with_root(BlockKind::Normal, vec![base_id], Vec::new(), empty_root);
+    let main_one_id = main_one.object_id();
+    store.write_object(&main_one).unwrap();
+    let side_one = signed_block_envelope_with_root(
+        BlockKind::Normal,
+        vec![base_id],
+        Vec::new(),
+        MerkleRoot([2_u8; 32]),
+    );
+    let side_one_id = side_one.object_id();
+    store.write_object(&side_one).unwrap();
+    // The merge: mainline `main_one`, second parent `side_one`.
+    let mut parents = vec![main_one_id, side_one_id];
+    parents.sort();
+    let merge_payload = BlockPayload {
+        parent_block_ids: parents,
+        kind: BlockKind::Merge,
+        patch_ids: Vec::new(),
+        state_merkle_root: empty_root,
+        snapshot_blob_ref: None,
+        mainline_parent_id: Some(main_one_id),
+        merge_baseline_block_id: Some(base_id),
+    };
+    let mut merge = ObjectEnvelope::unsigned(
+        ObjectType::Block,
+        2,
+        merge_payload.to_canonical_bytes().unwrap(),
+    );
+    assert!(merge.add_signature(maintainer_signature()).is_ok());
+    let merge_id = merge.object_id();
+    store.write_object(&merge).unwrap();
+
+    // `heads/main`: base, main_one, the merge. `heads/side`: side_one alone.
+    let first = publish_block(&layout, base_id, None, 1);
+    let second = publish_block(&layout, main_one_id, Some(first), 2);
+    publish_block(&layout, merge_id, Some(second), 3);
+    let side_state = signed_ref_state_envelope("heads/side", None, side_one_id, 1);
+    let side_state_id = side_state.object_id();
+    RefStore::new(layout.clone())
+        .publish(&RefPublication {
+            ref_name: "heads/side".to_string(),
+            expected_previous_ref_state_id: None,
+            ref_state: side_state,
+            ref_update: signed_ref_update_envelope(
+                "heads/side",
+                None,
+                side_state_id,
+                side_one_id,
+                1,
+            ),
+        })
+        .unwrap();
+
+    let main = LocalRefName::parse("heads/main").unwrap();
+    let side = LocalRefName::parse("heads/side").unwrap();
+    let held = |name: &LocalRefName, block| block_is_in_ref_history(&layout, name, block).unwrap();
+    assert!(held(&main, merge_id), "the tip is in its own history");
+    assert!(held(&main, main_one_id) && held(&main, base_id));
+    assert!(
+        held(&main, side_one_id),
+        "a merge's second parent is in the history of the ref that merged it"
+    );
+    assert!(held(&side, side_one_id) && held(&side, base_id));
+    assert!(
+        !held(&side, main_one_id) && !held(&side, merge_id),
+        "a block only another branch holds is not in this one"
+    );
+    let nowhere = prikk_object::ObjectId::from_bytes([7_u8; 32]);
+    assert!(
+        !held(&main, nowhere),
+        "a block the repository does not hold"
+    );
+    let none = LocalRefName::parse("heads/none").unwrap();
+    assert!(!held(&none, base_id), "a ref with no tip has no history");
+
+    // The type: a received ref's name is not a `LocalRefName`, and the function takes nothing else.
+    assert!(LocalRefName::parse("remotes/heads/main").is_err());
+    assert!(LocalRefName::parse("").is_err());
     let _ = std::fs::remove_dir_all(root);
 }

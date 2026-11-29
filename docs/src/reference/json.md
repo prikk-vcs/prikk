@@ -90,6 +90,7 @@ treats it as an ordinary refusal.
 | `not-a-repository` | the directory holds no `.prikk` |
 | `point-not-found` | this point names no block this command can read at: an absent ref, a block id the repository does not hold, a block id of another kind (`object <id> is a patch, not a block`), or a block id where the command needs a branch (`log`, `worktree-status`). The message says which |
 | `object-not-found` | `show` of an id the store does not hold |
+| `not-an-ancestor` | `log --after <block>`: the repository holds the block and the ref's own listing does not contain it (a block of another branch, or one that is in the history only as a merge's parent); the message names `prikk log --ref <ref> --paths`, which builds an index from the root |
 | `path-not-found` | `cat`: the point resolves and the path is not a file there |
 | `lock-conflict` | another command holds a lock, or is publishing: wait and run the command again |
 | `interrupted-publication` | a publication stopped before it finished; the message names `prikk ref complete` or `prikk unlock` |
@@ -147,6 +148,7 @@ prints it is a refusal no raise site classified. What no case reaches is not on 
 the size bound** is known to print `refused` and no case builds it.
 
 <!-- refused-list -->
+- `log`: log --after, a received ref
 - `log`: log --paths, a received ref
 - `trust-maintainer-add`: trust add, malformed key
 <!-- /refused-list -->
@@ -361,7 +363,7 @@ One section per schema, in alphabetical order. A heading is the schema name; the
 | `blocks[]` | object | P | 0.39.0 |  |
 | `blocks[].block_id` | string | P | 0.39.0 |  |
 | `blocks[].kind` | string | P | 0.39.0 | open: Root, Normal, Merge; these capitalised spellings are shipped |
-| `blocks[].operations` | array | A | 0.60.0 | A: **present exactly when `--paths` was given and the block has one starting state** (what `show` answers); **never `null`**. A block with none (more than one parent and no mainline) has no `operations` key: its `kind` says why, and `show` refuses it too. **Without `--paths` no block has it and the document is the one `log` printed before, plus `truncated`.** `--paths` reads a ref this repository published and refuses a received one (`prikk show <block>` per block there). One replay for the whole listing, not one per block: about 52 ms for the 2,000 blocks of 2,000 one-line edits (release build, tmpfs, three samples 52, 55 and 52 ms, against 37 ms without `--paths`) |
+| `blocks[].operations` | array | A | 0.60.0 | A: **present exactly when `--paths` was given and the block has one starting state** (what `show` answers); **never `null`**. A block with none (more than one parent and no mainline) has no `operations` key: its `kind` says why, and `show` refuses it too. **Without `--paths` no block has it and the document is the one `log` printed before, plus `truncated`.** `--paths` reads a ref this repository published and refuses a received one (`prikk show <block>` per block there). One replay for the whole listing, not one per block: about 55 ms for the 2,000 blocks of 2,000 one-line edits (release build, tmpfs: 52 to 74 ms over eleven runs, against 37 ms without `--paths`) |
 | `blocks[].operations[]` | object | P | 0.60.0 | one per operation, in the block's patch order: **the `kind` and `paths` `show` prints for it, and no `content`**; a test holds the equality on a history with every kind and a merge |
 | `blocks[].operations[].kind` | string | P | 0.60.0 | open: create-file, edit-text, delete-node, replace-binary, rename-path, change-perm, create-symlink; as `show`'s `operations[].kind` |
 | `blocks[].operations[].patch_id` | string | P | 0.60.0 | the patch the operation is in |
@@ -379,6 +381,12 @@ One section per schema, in alphabetical order. A heading is the schema name; the
 | `blocks[].patch_messages[].message` | string | P | 0.39.0 |  |
 | `blocks[].patch_messages[].patch_id` | string | P | 0.39.0 |  |
 | `blocks[].previous_ref_state_id` | string | N | 0.39.0 | `null` for the first ref state |
+| `blocks[].recognized_by` | array | P | 0.60.0 | **who first sealed the block, from the claim container that already holds it** (RFC 172 E): one item per held claim that recognizes the block, in claim-id order; **empty when none does; always written**. An array serves one claim or several, so a consumer never meets a `null`: one claim on every honest path, several when the container holds more than one for the same block. **No claim-format change.** The text prints one `recognized by <key id> (<outcome>)` line per claim. About 60 ms for 2,000 claims on a 2,000-block listing (99 to 100 ms against 39 to 40 ms without claims: one Ed25519 verification per listed block's claim, and none for a block `--limit` leaves out) |
+| `blocks[].recognized_by[]` | object | P | 0.60.0 | [code] here; held by `j2d_recognized_by`: `{claim_id, signature: {outcome, key_id}}`, the shape `extract`'s `chain[].other_candidates[]` ships |
+| `blocks[].recognized_by[].claim_id` | string | P | 0.60.0 | [code] here; held by `j2d_recognized_by` |
+| `blocks[].recognized_by[].signature` | object | P | 0.60.0 | [code] here; held by `j2d_recognized_by` |
+| `blocks[].recognized_by[].signature.key_id` | string | N | 0.60.0 | [code] here; held by `j2d_recognized_by`. `null` for a claim that carries no MAINTAINER signature |
+| `blocks[].recognized_by[].signature.outcome` | string | P | 0.60.0 | [code] here; held by `j2d_recognized_by`. open: sound, unverifiable, invalid; **not on the consumers' closed list** |
 | `blocks[].ref_state_id` | string | P | 0.39.0 |  |
 | `blocks[].required_attestation_count` | integer | P | 0.39.0 |  |
 | `blocks[].rollback_block` | boolean | P | 0.39.0 | true for a block that records a rollback |
@@ -390,7 +398,7 @@ One section per schema, in alphabetical order. A heading is the schema name; the
 | `ref` | string | P | 0.39.0 | the ref that was read |
 | `repository` | string | P | 0.39.0 |  |
 | `schema_version` | string | P | 0.39.0 | closed: log-report-v1 |
-| `truncated` | boolean | P | 0.60.0 | **true exactly when the ref's history holds more blocks than were listed** (`--limit`): a history of exactly `--limit` blocks is `false`, and `--limit 0` on a history with any block is `true`. Text: unchanged, it prints no such line |
+| `truncated` | boolean | P | 0.60.0 | **true exactly when the ref's history holds more blocks than were listed** (`--limit`; with `--after`, the blocks after that one): a history of exactly `--limit` blocks is `false`, and `--limit 0` on a history with any block is `true`. Text: unchanged, it prints no such line |
 
 ## `patch-plan-content-v1`
 
@@ -626,6 +634,12 @@ One section per schema, in alphabetical order. A heading is the schema name; the
 | `patches[].queued` | boolean | P | 0.42.0 |  |
 | `patches[].resolved_through_claim_id` | string | N | 0.56.0 | `null` unless a pending patch's path resolved through a claim |
 | `patches[].state` | string | P | 0.56.0 | open: queued, pending, sealed, unclaimed |
+| `recognized_by` | array | P | 0.60.0 | **who first sealed the block** (RFC 172 E), as `log`'s `blocks[].recognized_by[]`: one item per held claim that recognizes the block; **`[]` when none does and for a patch id**; always written |
+| `recognized_by[]` | object | P | 0.60.0 | [code] here; held by `j2d_recognized_by`: `{claim_id, signature: {outcome, key_id}}` |
+| `recognized_by[].claim_id` | string | P | 0.60.0 | [code] here; held by `j2d_recognized_by` |
+| `recognized_by[].signature` | object | P | 0.60.0 | [code] here; held by `j2d_recognized_by` |
+| `recognized_by[].signature.key_id` | string | N | 0.60.0 | [code] here; held by `j2d_recognized_by`. `null` for a claim that carries no MAINTAINER signature |
+| `recognized_by[].signature.outcome` | string | P | 0.60.0 | [code] here; held by `j2d_recognized_by`. open: sound, unverifiable, invalid |
 | `schema_version` | string | P | 0.36.0 | closed: show-report-v1 |
 
 ## `status-report-v1`

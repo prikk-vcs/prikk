@@ -1010,28 +1010,93 @@ fn run_log(args: Vec<String>) -> std::result::Result<(), CliError> {
             "log --paths does not read a received ref ({ref_name}); `prikk show <block>` gives the paths of one of its blocks"
         )));
     }
+    // 0.60.0 J-2d: the same for `--after` (a received ref's range is not read as this repository's own).
+    if args.after.is_some() && ref_name.starts_with("remotes/") {
+        return Err(CliError::Failure(format!(
+            "log --after does not read a received ref ({ref_name}); `prikk log --ref {ref_name}` lists it from its tip"
+        )));
+    }
     // Received refs (DC-78 ruling 4) live in their own container (RFC 102 Stage 5:
     // received_index.rs, formerly refs/received/), not the local-ref pointer index, and their
     // RefState objects carry the origin's own name rather than the local "remotes/"-prefixed one
     // — load_ref_history's pointer/name-match check can't resolve them, so route separately.
-    let history = if ref_name.starts_with("remotes/") {
-        load_received_ref_history(&layout, &ref_name, args.limit)
+    let history = if let Some(after) = args.after {
+        load_history_after(&layout, &ref_name, after, args.limit)?
+    } else if ref_name.starts_with("remotes/") {
+        load_received_ref_history(&layout, &ref_name, args.limit).map_err(CliError::from)?
     } else {
-        load_ref_history(&layout, &ref_name, args.limit)
-    }
-    .map_err(CliError::from)?;
+        load_ref_history(&layout, &ref_name, args.limit).map_err(CliError::from)?
+    };
     let current = current_branch::displayed_current_branch(&layout);
+    let held_blocks: std::collections::BTreeSet<prikk_object::ObjectId> =
+        history.entries.iter().map(|entry| entry.block_id).collect();
+    let recognized =
+        prikk_store::recognizing_claims(&layout, &held_blocks).map_err(CliError::from)?;
     let operations = if args.paths {
         Some(prikk_store::load_history_operations(&layout, &history).map_err(CliError::from)?)
     } else {
         None
     };
     if args.format_json {
-        print_history_json(&layout, &history, current.as_deref(), operations.as_deref());
+        print_history_json(
+            &layout,
+            &history,
+            current.as_deref(),
+            operations.as_deref(),
+            &recognized,
+        );
     } else {
-        print_history(&layout, &history, current.as_deref(), operations.as_deref());
+        print_history(
+            &layout,
+            &history,
+            current.as_deref(),
+            operations.as_deref(),
+            &recognized,
+        );
     }
     Ok(())
+}
+
+/// `log --after <block>` (0.60.0 J-2d, RFC 174 Amendment 1 item 3): the entries after the named block, up to the ref's tip. **A block the repository lacks is
+/// `point-not-found`; a block the ref's own listing does not contain is `not-an-ancestor`** (new), whose message names rebuilding from the root.
+fn load_history_after(
+    layout: &prikk_store::RepositoryLayout,
+    ref_name: &str,
+    after: prikk_object::ObjectId,
+    limit: usize,
+) -> std::result::Result<prikk_store::RefHistory, CliError> {
+    use prikk_store::ObjectReader;
+    let held = prikk_store::FileObjectStore::new(layout.clone())
+        .read_typed(after, prikk_object::ObjectType::Block)
+        .map_err(CliError::from)?;
+    if held.is_none() {
+        return Err(crate::refusal::point_not_found(format!(
+            "{after} names no block this repository holds; `log --after` takes a block id `prikk log` listed"
+        )));
+    }
+    let local = prikk_store::LocalRefName::parse(ref_name).map_err(CliError::from)?;
+    match prikk_store::load_ref_history_after(layout, &local, after, limit)
+        .map_err(CliError::from)?
+    {
+        prikk_store::HistoryAfter::Listed(history) => Ok(history),
+        prikk_store::HistoryAfter::NotListed { in_history } => {
+            let why = if in_history {
+                format!(
+                    "block {after} is in the history of {ref_name} only as a parent of a merge, not as one of its entries, so there is no range after it"
+                )
+            } else {
+                format!("block {after} is not in the history of {ref_name}")
+            };
+            Err(crate::refusal::not_an_ancestor(format!(
+                "{why}; to build the index again from the root, run `prikk log --ref {ref_name} --paths` without --after"
+            )))
+        }
+        // `HistoryAfter` is `#[non_exhaustive]`: an answer a later version adds is one this command cannot read.
+        _ => Err(CliError::Failure(
+            "log --after: the history gave an answer this version of prikk does not read"
+                .to_string(),
+        )),
+    }
 }
 
 fn run_merge_evidence(args: Vec<String>) -> std::result::Result<(), CliError> {
@@ -1054,10 +1119,15 @@ fn run_show(args: Vec<String>) -> std::result::Result<(), CliError> {
     let show_args = parse_show_args(args)?;
     let layout = open_repository(current_dir()?)?;
     let patches = show(&layout, show_args.id).map_err(CliError::from)?;
+    // 0.60.0 J-2d (RFC 172 §3E): the claims that recognize this block, from the claim container; none for a patch id.
+    let recognized =
+        prikk_store::recognizing_claims(&layout, &std::collections::BTreeSet::from([show_args.id]))
+            .map_err(CliError::from)?;
+    let recognized_by = recognized.get(&show_args.id).map_or(&[][..], Vec::as_slice);
     if show_args.format_json {
-        print_show_json(&patches);
+        print_show_json(&patches, recognized_by);
     } else {
-        print_show(&patches);
+        print_show(&patches, recognized_by);
     }
     Ok(())
 }
