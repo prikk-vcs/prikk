@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use prikk_object::ObjectId;
 
 use super::optional_path_or_current;
-use crate::arg_scan::{SetOnce, flag_value, unknown_argument};
+use crate::arg_scan::{SetOnce, flag_value, mark_seen, unknown_argument};
 use crate::commands::CliError;
 
 /// Parsed merge-evidence command arguments.
@@ -18,6 +18,8 @@ pub(crate) struct MergeEvidenceArgs {
     pub(crate) left_target: MergeEvidenceTargetArg,
     /// Right target selector.
     pub(crate) right_target: MergeEvidenceTargetArg,
+    /// 0.60.0 J-4a: `--format json` (`merge-plan-v1`); `merge-evidence` has no JSON form.
+    pub(crate) format_json: bool,
 }
 
 /// Parsed merge-plan command arguments.
@@ -53,9 +55,19 @@ fn parse_merge_args(
     let mut baseline_block_id = None;
     let mut left_target = None;
     let mut right_target = None;
+    let mut format_json = false;
     let mut iter = args.into_iter();
     while let Some(arg) = iter.next() {
         match arg.as_str() {
+            "--format" if command == "merge-plan" => {
+                let value = flag_value(&mut iter, "merge-plan --format")?;
+                if value != "json" {
+                    return Err(CliError::Usage(format!(
+                        "merge-plan --format does not support {value:?}"
+                    )));
+                }
+                mark_seen(&mut format_json, "--format")?;
+            }
             "--baseline-block" => {
                 let id = parse_object_id_arg(&mut iter, &format!("{command} --baseline-block"))?;
                 baseline_block_id.set_once("--baseline-block", id)?;
@@ -117,6 +129,7 @@ fn parse_merge_args(
         right_target: right_target.ok_or_else(|| {
             CliError::Usage(format!("{command} requires --right-block or --right-ref"))
         })?,
+        format_json,
     })
 }
 

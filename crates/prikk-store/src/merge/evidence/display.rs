@@ -286,7 +286,7 @@ fn peer_side(side: MergeEvidenceSide) -> MergeEvidenceSide {
     }
 }
 
-fn outcome_name(outcome: MergeEvidenceOutcome) -> &'static str {
+pub(super) fn outcome_name(outcome: MergeEvidenceOutcome) -> &'static str {
     match outcome {
         MergeEvidenceOutcome::Confluent => "Confluent",
         MergeEvidenceOutcome::Conflict => "Conflict",

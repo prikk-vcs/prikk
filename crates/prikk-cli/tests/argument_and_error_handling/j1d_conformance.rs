@@ -796,6 +796,53 @@ fn build_corpus() -> Corpus {
         &[0],
     );
 
+    // ---- merge-plan (0.60.0 J-4a): a confluent plan and a conflicting one
+    {
+        use crate::merge_evidence_support as m;
+        let conf = w.join("mp-confluent");
+        std::fs::create_dir_all(&conf).unwrap();
+        let baseline = m::init_with_sealed_genesis(&conf).unwrap();
+        c.keep(
+            "merge-plan-confluent",
+            Corpus::cmd(
+                &conf,
+                &[
+                    "merge-plan",
+                    "--baseline-block",
+                    &baseline,
+                    "--left-ref",
+                    "heads/main",
+                    "--right-ref",
+                    "heads/main",
+                    "--format",
+                    "json",
+                ],
+            ),
+            &[0],
+        );
+        let confl = w.join("mp-conflict");
+        std::fs::create_dir_all(&confl).unwrap();
+        let (baseline, left, right) = m::write_conflict_fixture(&confl).unwrap();
+        c.keep(
+            "merge-plan-conflict",
+            Corpus::cmd(
+                &confl,
+                &[
+                    "merge-plan",
+                    "--baseline-block",
+                    &baseline,
+                    "--left-block",
+                    &left,
+                    "--right-block",
+                    &right,
+                    "--format",
+                    "json",
+                ],
+            ),
+            &[0],
+        );
+    }
+
     // ---- no keys at all
     let nokeys = w.join("nokeys");
     std::fs::create_dir_all(&nokeys).unwrap();

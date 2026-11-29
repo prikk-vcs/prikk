@@ -274,10 +274,10 @@ pub use lock::{
 pub use maintainer_signing::{Ed25519MaintainerSigner, MaintainerSigner, maintainer_signature};
 pub use memory_store::MemoryObjectStore;
 pub use merge::evidence::{
-    MergeEvidenceDisplay, MergeEvidenceDisplayFoldedThrough, MergeEvidenceDisplayItem,
-    MergeEvidenceDisplayOperation, MergeEvidenceDisplayOperationContent,
-    MergeEvidenceDisplaySelector, MergeEvidenceTarget, MergePlanDisplay, prepare_merge_evidence,
-    prepare_merge_plan,
+    MERGE_PLAN_ROWS, MergeEvidenceDisplay, MergeEvidenceDisplayFoldedThrough,
+    MergeEvidenceDisplayItem, MergeEvidenceDisplayOperation, MergeEvidenceDisplayOperationContent,
+    MergeEvidenceDisplaySelector, MergeEvidenceTarget, MergePlanDisplay, MergePlanRow,
+    merge_operation_kind_id, merge_outcome_id, prepare_merge_evidence, prepare_merge_plan,
 };
 pub use merge::execute::{MergeExecutionReport, execute_merge};
 #[cfg(feature = "test-support")]

@@ -259,6 +259,7 @@ mod tests {
         QueuedPatchEntry {
             patch_id: ObjectId::from_bytes([1; 32]),
             message: None,
+            author: None,
             operations: operations
                 .into_iter()
                 .map(|(kind, paths)| QueuedOperationEntry {

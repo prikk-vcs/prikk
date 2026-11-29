@@ -13,6 +13,8 @@ mod dc75_merge_fold_execution;
 mod dc75_merge_two_edits;
 #[path = "merge/dc85_merge_from_received_ref.rs"]
 mod dc85_merge_from_received_ref;
+#[path = "merge/j4a_merge_plan_json.rs"]
+mod j4a_merge_plan_json;
 #[path = "merge/merge_evidence.rs"]
 mod merge_evidence;
 #[path = "merge_evidence_support/mod.rs"]

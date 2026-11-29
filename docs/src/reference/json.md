@@ -27,6 +27,11 @@ fixture yet**: the test requires such a row *not* to be emitted by its corpus, s
 - `doctor-report-v1`: `issues[].repair.action`
 - `doctor-report-v1`: `issues[].severity`
 - `extract-report-v1`: `point_kind`
+- `merge-plan-v1`: `action`
+- `merge-plan-v1`: `items[].outcome`
+- `merge-plan-v1`: `items[].side`
+- `merge-plan-v1`: `outcome`
+- `merge-plan-v1`: `status`
 - `patch-plan-content-v1`: `content[].content.kind`
 - `path-content-v1`: `kind`
 - `show-report-v1`: `patches[].operations[].content.content.kind`
@@ -166,8 +171,8 @@ the size bound** is known to print `refused` and no case builds it.
 
 ## Not yet in JSON
 
-`sync accept`, `doctor`, `unlock`, `merge-plan` and `bundle verify` have no JSON form. `--format json` on them is exit 2. When `doctor`
-gets one, its `code` is an **open** set with no exception: every code is named in the `### Output changes` of the release that adds it.
+`merge-evidence` and `bundle verify` have no JSON form (`merge-evidence` stays text). `--format json` on them is exit 2. `doctor`'s `code` is an **open** set
+with no exception: every code is named in the `### Output changes` of the release that adds it.
 
 ## The schemas
 
@@ -523,6 +528,69 @@ Its own (`PRIKK-DOCTOR-*`) and the ones it passes through from `verify`. **Gener
 | `repository` | string | P | 0.39.0 |  |
 | `schema_version` | string | P | 0.39.0 | closed: log-report-v1 |
 | `truncated` | boolean | P | 0.60.0 | **true exactly when the ref's history holds more blocks than were listed** (`--limit`; with `--after`, the blocks after that one): a history of exactly `--limit` blocks is `false`, and `--limit 0` on a history with any block is `true`. Text: unchanged, it prints no such line |
+
+## `merge-plan-v1`
+
+**Command:** `prikk merge-plan --format json` (`merge-evidence` has no JSON form and stays text). **Exit codes:** 0 (a blocked plan is a successful plan: the status says it is blocked); a refusal is `refusal-v1`. **Since:** 0.60.0. A read-only plan for a merge: what the two sides do to the baseline, and whether the evidence proves the merge may be executed. **Nothing is written.** **`action_message` is prikk's own words for the next step** (the text's `action:` line, which a screen shows): prose, never promised in its wording, so show it and never paraphrase it; `action` is the closed id to branch on. **The text-to-JSON mapping table is below the schema table:** the text prints `status: BlockedConflict`, the document says `blocked-conflict`.
+
+| path | type | presence | since | notes |
+|---|---|---|---|---|
+| `action` | string | P | 0.60.0 | closed: review-then-merge, inspect-conflict, inspect-ordering, inspect-unsupported, inspect-deferred, inspect-mismatch, select-valid-candidates, repair-evidence |
+| `action_message` | string | P | 0.60.0 | prikk's own words for the next step, the text's `action:` line; **prose, not promised in its wording** |
+| `baseline_block_id` | string | P | 0.60.0 | the sealed baseline block the plan was asked about |
+| `items` | array | P | 0.60.0 | the report's items, in the text's order; may be empty |
+| `items[]` | object | P | 0.60.0 |  |
+| `items[].evidence_scope` | string | N | 0.60.0 | open: sealed-baseline, sealed-candidate, unsealed-candidate; `null` when the item names none |
+| `items[].operation` | object | N | 0.60.0 | the operation the item is about (the left one for `cross`); `null` for a `report` item |
+| `items[].operation.asserted_by` | string | N | 0.60.0 | **the AUTHOR key id that asserted a `rename-path`** (a rename is a claim by its signer); `null` for every other kind |
+| `items[].operation.folded_through` | object | N | 0.60.0 | when the evidence judged a run of this side's operations on one node as their net effect, the run's last operation (`index` and `op_seq` name its first); `null` for an operation judged on its own |
+| `items[].operation.folded_through.index` | integer | P | 0.60.0 | [code] zero-based index of the run's last operation |
+| `items[].operation.folded_through.op_seq` | integer | N | 0.60.0 | [code] its sequence number |
+| `items[].operation.index` | integer | P | 0.60.0 | zero-based position in its side |
+| `items[].operation.kind` | string | P | 0.60.0 | open: create-file, delete-node, edit-text, replace-binary, rename-path, change-perm, create-symlink; the spelling `show` uses |
+| `items[].operation.op_seq` | integer | N | 0.60.0 | one-based sequence recorded by the patch |
+| `items[].operation.path` | string | N | 0.60.0 | the repository-relative path, when the operation has a safe one |
+| `items[].outcome` | string | P | 0.60.0 | closed: confluent, conflict, ordered-dependency, unsupported, deferred, not-confluent, invalid-candidate, evidence-failure; the same ids as the document's `outcome` |
+| `items[].peer_operation` | object | N | 0.60.0 | the right-hand operation of a `cross` item; `null` otherwise |
+| `items[].peer_operation.asserted_by` | string | N | 0.60.0 | as `items[].operation.asserted_by` |
+| `items[].peer_operation.folded_through` | object | N | 0.60.0 | as `items[].operation.folded_through` |
+| `items[].peer_operation.index` | integer | P | 0.60.0 | as `items[].operation.index` |
+| `items[].peer_operation.kind` | string | P | 0.60.0 | open: create-file, delete-node, edit-text, replace-binary, rename-path, change-perm, create-symlink; as `items[].operation.kind` |
+| `items[].peer_operation.op_seq` | integer | N | 0.60.0 | as `items[].operation.op_seq` |
+| `items[].peer_operation.path` | string | N | 0.60.0 | as `items[].operation.path` |
+| `items[].proof_phase` | string | P | 0.60.0 | open: classification, replay-both-orders, flatness, final-state-comparison |
+| `items[].reason_code` | string | P | 0.60.0 | open: proven_confluent, pair_conflict, ordered_dependency, unsupported_operation, same_node_text_transform_deferred, sequence_internal_dependency_deferred, pair_replay_failed, final_state_mismatch, missing_required_evidence, malformed_required_evidence, wrong_type_required_evidence, unreadable_required_evidence, invalid_unsealed_candidate, insufficient_unsealed_candidate_evidence; the underscore spellings are shipped |
+| `items[].side` | string | P | 0.60.0 | closed: left, right, cross, report; `cross` is a pair, one operation from each side |
+| `items[].witness_kind` | string | N | 0.60.0 | the specific reason two operations conflict or order (the text does not print it); `null` for an item with no witness; open, kebab |
+| `items[].witness_node_id` | string | N | 0.60.0 | the node identity two conflicting operations both act on, as 64 hex digits, when the witness recorded one |
+| `items[].witness_path` | string | N | 0.60.0 | the path the conflicting operations share, when the witness recorded one |
+| `left` | object | P | 0.60.0 | the left side: what was asked for and the block it resolved to |
+| `left.operation_count` | integer | P | 0.60.0 | operations on the left side |
+| `left.selector` | string | P | 0.60.0 | what was asked for, as the text prints it (`ref heads/main` or `block <id>`) |
+| `left.target_block_id` | string | P | 0.60.0 | the block the selector resolved to |
+| `outcome` | string | P | 0.60.0 | closed: confluent, conflict, ordered-dependency, unsupported, deferred, not-confluent, invalid-candidate, evidence-failure; the text's `evidence outcome:` |
+| `reason` | string | N | 0.60.0 | the first item's reason code (the text's `reason:`); `null` when the report has no item (the text prints `<none>`); open |
+| `right` | object | P | 0.60.0 | the right side |
+| `right.operation_count` | integer | P | 0.60.0 | operations on the right side |
+| `right.selector` | string | P | 0.60.0 | as `left.selector` |
+| `right.target_block_id` | string | P | 0.60.0 | as `left.target_block_id` |
+| `schema_version` | string | P | 0.60.0 | closed: merge-plan-v1 |
+| `status` | string | P | 0.60.0 | closed: confluent-subset, blocked-conflict, blocked-ordered-dependency, blocked-unsupported, blocked-deferred, blocked-not-confluent, blocked-invalid-candidate, blocked-evidence-failure |
+
+### The text-to-JSON mapping
+
+What the text prints, and the ids the document carries. **Generated from the one table the text itself is read from** (`MERGE_PLAN_ROWS`), and held against it by test (`j4a_merge_plan_json`). The same ids are an `items[].outcome`.
+
+<!-- merge-plan-table -->
+- text `evidence outcome: Confluent` → `outcome` `confluent`; text `status: ConfluentSubset` → `status` `confluent-subset`; `action` `review-then-merge`, with `action_message` "review the evidence, then run 'prikk merge' to execute" (today's wording)
+- text `evidence outcome: Conflict` → `outcome` `conflict`; text `status: BlockedConflict` → `status` `blocked-conflict`; `action` `inspect-conflict`, with `action_message` "inspect evidence; conflict resolution is not implemented" (today's wording)
+- text `evidence outcome: OrderedDependency` → `outcome` `ordered-dependency`; text `status: BlockedOrderedDependency` → `status` `blocked-ordered-dependency`; `action` `inspect-ordering`, with `action_message` "inspect ordering evidence; execution ordering policy is not implemented" (today's wording)
+- text `evidence outcome: Unsupported` → `outcome` `unsupported`; text `status: BlockedUnsupported` → `status` `blocked-unsupported`; `action` `inspect-unsupported`, with `action_message` "inspect unsupported operation evidence" (today's wording)
+- text `evidence outcome: Deferred` → `outcome` `deferred`; text `status: BlockedDeferred` → `status` `blocked-deferred`; `action` `inspect-deferred`, with `action_message` "inspect deferred design evidence" (today's wording)
+- text `evidence outcome: NotConfluent` → `outcome` `not-confluent`; text `status: BlockedNotConfluent` → `status` `blocked-not-confluent`; `action` `inspect-mismatch`, with `action_message` "inspect replay/final-state mismatch evidence" (today's wording)
+- text `evidence outcome: InvalidCandidate` → `outcome` `invalid-candidate`; text `status: BlockedInvalidCandidate` → `status` `blocked-invalid-candidate`; `action` `select-valid-candidates`, with `action_message` "select valid sealed candidates before planning" (today's wording)
+- text `evidence outcome: EvidenceFailure` → `outcome` `evidence-failure`; text `status: BlockedEvidenceFailure` → `status` `blocked-evidence-failure`; `action` `repair-evidence`, with `action_message` "repair or verify repository evidence before planning" (today's wording)
+<!-- /merge-plan-table -->
 
 ## `patch-plan-content-v1`
 

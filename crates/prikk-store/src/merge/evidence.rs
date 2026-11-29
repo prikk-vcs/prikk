@@ -13,7 +13,9 @@ pub use display::{
     MergeEvidenceDisplayOperation, MergeEvidenceDisplayOperationContent,
     MergeEvidenceDisplaySelector,
 };
-pub use merge_plan::MergePlanDisplay;
+pub use merge_plan::{
+    MERGE_PLAN_ROWS, MergePlanDisplay, MergePlanRow, merge_operation_kind_id, merge_outcome_id,
+};
 
 use crate::author::author_signing::require_author_key_id;
 use crate::lifecycle_cache::{ReplayDerivedLifecycleState, replay_derived_state};

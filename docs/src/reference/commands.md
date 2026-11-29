@@ -47,7 +47,7 @@ prikk cat --path <p> [--ref <ref|block-id>] [--output <file> [--force]] [--max-b
 prikk extract (--ref <ref|block-id>|--claim <claim-id>) <dir> [--allow-full-replay] [--plan-only] [--max-bytes N] [--max-files N] [--format json]
 prikk diff [path] [--from <ref|block-id>] [--to <ref|block-id>] [--path <p>]... [--format json]
 prikk merge-evidence --baseline-block ID (--left-block ID|--left-ref REF) (--right-block ID|--right-ref REF) [path]
-prikk merge-plan --baseline-block ID (--left-block ID|--left-ref REF) (--right-block ID|--right-ref REF) [path]
+prikk merge-plan --baseline-block ID (--left-block ID|--left-ref REF) (--right-block ID|--right-ref REF) [--format json] [path]
 prikk merge --allow-no-audit --baseline-block ID --into REF --from REF [path]
 prikk inverse-plan [path] [--ref REF]
 prikk rollback-preview [path] [--ref REF]

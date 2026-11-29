@@ -1142,7 +1142,11 @@ fn run_merge_plan(args: Vec<String>) -> std::result::Result<(), CliError> {
         merge_target_from_arg(args.right_target),
     )
     .map_err(CliError::from)?;
-    print_merge_plan(&plan);
+    if args.format_json {
+        crate::output::print_merge_plan_json(&plan)?;
+    } else {
+        print_merge_plan(&plan);
+    }
     Ok(())
 }
 

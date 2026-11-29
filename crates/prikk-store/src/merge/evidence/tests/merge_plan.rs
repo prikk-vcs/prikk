@@ -170,3 +170,59 @@ fn display_with_outcome(outcome: &'static str) -> MergeEvidenceDisplay {
         items: Vec::new(),
     }
 }
+
+/// 0.60.0 J-4a: **every outcome the text can print maps to exactly one row of the table `merge-plan --format json` is read from, and every row is an outcome the text
+/// can print.** The list below is an exhaustive `match`, so a ninth outcome does not compile until it is listed here, and the assertion then names the row it lacks.
+/// **Red control** (by hand, `.git-exclude/logs/0.60.0-J-3-J-4/red-control-J4a-row-removed.log`): one row removed from `MERGE_PLAN_ROWS`.
+#[test]
+fn every_outcome_the_text_can_print_has_one_row_and_every_row_is_an_outcome() {
+    use crate::MERGE_PLAN_ROWS;
+    use crate::merge::evidence::display::outcome_name;
+    use crate::patch_algebra::MergeEvidenceOutcome as O;
+    fn listed(o: O) -> O {
+        match o {
+            O::Confluent
+            | O::Conflict
+            | O::OrderedDependency
+            | O::Unsupported
+            | O::Deferred
+            | O::NotConfluent
+            | O::EvidenceFailure
+            | O::InvalidCandidate => o,
+        }
+    }
+    let all = [
+        O::Confluent,
+        O::Conflict,
+        O::OrderedDependency,
+        O::Unsupported,
+        O::Deferred,
+        O::NotConfluent,
+        O::EvidenceFailure,
+        O::InvalidCandidate,
+    ]
+    .map(listed);
+    let printed: Vec<&str> = all.iter().map(|o| outcome_name(*o)).collect();
+    for name in &printed {
+        let rows = MERGE_PLAN_ROWS
+            .iter()
+            .filter(|row| row.outcome_text == *name)
+            .count();
+        assert_eq!(rows, 1, "the outcome {name} has {rows} rows, not one");
+    }
+    for row in MERGE_PLAN_ROWS {
+        assert!(
+            printed.contains(&row.outcome_text),
+            "the row for {} is no outcome the text prints",
+            row.outcome_text
+        );
+    }
+    assert_eq!(MERGE_PLAN_ROWS.len(), printed.len());
+    // the text's status and action are the table's: a plan built from each outcome says the row's sentences (the fallback row for a name no row has)
+    for row in MERGE_PLAN_ROWS {
+        assert_eq!(
+            super::super::merge_outcome_id(row.outcome_text),
+            Some(row.outcome_id)
+        );
+    }
+}

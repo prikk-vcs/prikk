@@ -432,7 +432,7 @@ pub(crate) const COMMANDS: &[Command] = &[
         summary: "Show what a merge would do",
         run: crate::run_merge_plan,
         help_lines: &[
-            "  prikk merge-plan --baseline-block ID (--left-block ID|--left-ref REF) (--right-block ID|--right-ref REF) [path]  Show a read-only merge plan",
+            "  prikk merge-plan --baseline-block ID (--left-block ID|--left-ref REF) (--right-block ID|--right-ref REF) [--format json] [path]  Show a read-only merge plan",
         ],
     },
     Command {
