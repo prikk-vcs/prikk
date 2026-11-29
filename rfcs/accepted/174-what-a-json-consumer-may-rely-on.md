@@ -260,6 +260,18 @@ item.**
   promised; **once §3's seam ships, the `lock-conflict` id is,** and the acknowledgement letter says so.
 - planeter builds nothing on this RFC until a release names it in `### Output changes`.
 
+### Amendment 3 (the architect, 2026-11-29): `log --paths`'s `operations` is absent, never `null`
+
+From the J-2 handoff (`rfcs/handoffs/173-the-json-tier/0.60.0-J-2-what-consumers-read-most-handoff-v1.md`, J-2c item 2). **A narrowing.
+The owner is told, and may refuse it.**
+
+- **§4.7 said `operations[]` is "present iff `--paths`, and `null` for a block with no single starting state".** That is a field both
+  absent by a rule and nullable, a fourth presence class that the page (`docs/src/reference/json.md`, J-1d) does not have. Its A class
+  is "absent by a stated rule, never `null` when present".
+- **So `operations` is A: present iff `--paths` and the block has one starting state** (what `show` answers; `show` refuses the others
+  today, `crates/prikk-store/src/show.rs`, `block_starting_state`). The block's `kind` says why it has none.
+- **inklkunn is told in the 0.60.0 letter.** Nothing has shipped, so no reader changes.
+
 ## 8. Decided
 
 1. **Accepted by the owner, 2026-11-28,** with the verification's five corrections folded in (Status).
