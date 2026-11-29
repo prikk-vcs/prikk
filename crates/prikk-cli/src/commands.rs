@@ -500,7 +500,7 @@ pub(crate) const COMMANDS: &[Command] = &[
         summary: "Diagnose problems, and repair damage on request",
         run: crate::run_doctor,
         help_lines: &[
-            "  prikk doctor [path]                       Run health diagnostics",
+            "  prikk doctor [path] [--format json]       Run health diagnostics; --format json prints doctor-report-v1: the verify report, and each issue with a typed repair",
             "  prikk doctor [path] --repair-wal-tail     Truncate incomplete trailing WAL bytes",
             "  prikk doctor [path] --repair-index        Rebuild the object index from the containers",
             "  prikk doctor [path] --repair-pointer-index-tail  Truncate incomplete trailing pointer-index bytes",

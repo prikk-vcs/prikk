@@ -83,7 +83,7 @@ prikk sync tags
 prikk sync adopt-tag <name>
 prikk worktree-status [path] [--ref REF] [--format json]
 prikk verify [path] [--stop-on-first-error] [--format json]
-prikk doctor [path]
+prikk doctor [path] [--format json]
 prikk doctor [path] --repair-wal-tail
 prikk doctor [path] --repair-index
 prikk doctor [path] --repair-pointer-index-tail
@@ -154,6 +154,15 @@ sealed, and nothing is wrong when you run it: it is not a repair, and it shares 
   was published under a blob.
 - **Output.** Text only, with the other repairs' exit codes: 0 done, 1 refused, 2 usage. No `--format json`: the JSON tier of
   the whole CLI is decided once, not command by command.
+
+**`doctor --format json`: `doctor-report-v1` (0.60.0), plain `doctor` only.** The document is `{schema_version, healthy, verify, issues[], summary}`: **`verify`** is a whole
+`verify-report-v1` (or `null` when verification did not run); each of **`issues[]`** is `{code, severity, message, recommendation, repair}`, `severity` closed (`info`, `warning`, `error`), `code` open
+with no exception (the page lists every `PRIKK-*` code `doctor` can print, and a test holds the list against the sources); **`summary`** is `{errors, warnings, info, total}` and adds up. **`repair` is
+typed where the recommendation is written, never read from its words:** the object `verify`'s `ways_out[].repair` is (`{action, argv, plan_first}`). **`argv` is `prikk`'s arguments only and names no
+repository: run it in the repository whose report it is, the directory `doctor` ran in.** The four repairs planeter reads, `doctor --repair-index`, `--repair-wal-tail`,
+`--repair-pointer-index-tail` and `--repair-tails`, are `command` repairs (`plan_first` is true only for `--repair-tails`) and are on the machine-repair list; a recommendation that adopts a key, seals, or needs
+a value a person chooses is `manual`, and one that names a command only as information has no repair. The output of `doctor --repair-…` and of a recovery mode stays text, and `--format json` with one is a usage
+error (exit `2`, nothing on stdout). The exit code is the text's.
 
 **`doctor --remove-ref-candidates` removes the files left in `.prikk/refs/tmp`, saving each in the recovery log first.** They are ref pointer
 candidates from the publication path RFC 102 Stage 4 retired; no version writes one and no code reads one. It refuses at a running publisher of a

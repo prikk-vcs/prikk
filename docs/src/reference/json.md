@@ -24,6 +24,8 @@ fixture yet**: the test requires such a row *not* to be emitted by its corpus, s
 - `bundle-preview-v1`: `connectivity`
 - `bundle-preview-v1`: `effects[].kind`
 - `bundle-preview-v1`: `sealed_by_signatures[].outcome`
+- `doctor-report-v1`: `issues[].repair.action`
+- `doctor-report-v1`: `issues[].severity`
 - `extract-report-v1`: `point_kind`
 - `patch-plan-content-v1`: `content[].content.kind`
 - `path-content-v1`: `kind`
@@ -299,6 +301,125 @@ One section per schema, in alphabetical order. A heading is the schema name; the
 | `unsupported_paths[]` | object | P | 0.46.0 |  |
 | `unsupported_paths[].path` | string | P | 0.46.0 |  |
 | `unsupported_paths[].refusal` | string | P | 0.46.0 | why `commit` would refuse this path; the prose is not promised |
+
+## `doctor-report-v1`
+
+**Command:** `prikk doctor --format json` (plain `doctor` only: the output of `doctor --repair-…` itself stays text, and `--format json` with a repair or recovery mode is a usage error). **Exit codes:** 0 healthy; 1 an error-severity issue (the report); a refusal is `refusal-v1`. **Since:** 0.60.0. What `doctor` found, with a typed `repair` beside each recommendation. **`verify` is a whole `verify-report-v1`** (the rows of that section; `null` when `doctor` did not run verification). **`repair` is typed where the recommendation is written, never read from its words:** the same object as `verify`'s `ways_out[].repair`. **`argv` is `prikk`'s arguments only and names no repository: run it in the repository whose report it is, the directory `doctor` ran in.** Adopting a key and `seal` are never an `argv`, and neither is anything that needs a value a person chooses. **`code` is open with no exception**; every `PRIKK-*` code `doctor` can print is listed below, and a test holds the list against the sources.
+
+| path | type | presence | since | notes |
+|---|---|---|---|---|
+| `healthy` | boolean | P | 0.60.0 | true exactly when no issue has severity `error`; the exit code is `0` then and `1` otherwise |
+| `issues` | array | P | 0.60.0 | in the order the text prints them |
+| `issues[]` | object | P | 0.60.0 |  |
+| `issues[].code` | string | P | 0.60.0 | open with no exception: a release may add a code, naming it in `### Output changes`; a consumer that does not know one treats it by its `severity` |
+| `issues[].message` | string | P | 0.60.0 | prose, not promised |
+| `issues[].recommendation` | string | P | 0.60.0 | the sentence the text prints after `recommendation:`; prose, not promised, and **never read for the repair** |
+| `issues[].repair` | object | N | 0.60.0 | the typed repair; `null` for advice that types no action ("preserve the repository"). **Non-null for every issue whose recommendation tells a user to run a command to repair it: a `command` where the command is a repair of a store state a machine may run, `manual` where it needs a decision or a value a person chooses.** `null` where the sentence names a command only as information (a read such as `prikk verify`, or one it says is not needed) |
+| `issues[].repair.action` | string | P | 0.60.0 | closed: command, sound-copy, wait, manual; **`prikk` never runs a repair** |
+| `issues[].repair.argv` | array | P | 0.60.0 | `prikk`'s arguments only, never a program name or a shell string; empty unless `action` is `command`. **The four `doctor` repairs planeter reads are `command` repairs:** `doctor --repair-index`, `doctor --repair-wal-tail`, `doctor --repair-pointer-index-tail` and `doctor --repair-tails` |
+| `issues[].repair.argv[]` | string | P | 0.60.0 | one argument |
+| `issues[].repair.plan_first` | boolean | P | 0.60.0 | **true means run it with `--plan-only` first;** true for `doctor --repair-tails` and not for the other three |
+| `issues[].severity` | string | P | 0.60.0 | closed: info, warning, error |
+| `schema_version` | string | P | 0.60.0 | closed: doctor-report-v1 |
+| `summary` | object | P | 0.60.0 | counts that add up: `errors + warnings + info == total == the length of issues`, and each is the number of issues of that severity |
+| `summary.errors` | integer | P | 0.60.0 |  |
+| `summary.info` | integer | P | 0.60.0 |  |
+| `summary.total` | integer | P | 0.60.0 |  |
+| `summary.warnings` | integer | P | 0.60.0 |  |
+| `verify` | object | N | 0.60.0 | a whole `verify-report-v1`; `null` when `doctor` did not run verification |
+
+### The codes `doctor` can print
+
+Its own (`PRIKK-DOCTOR-*`) and the ones it passes through from `verify`. **Generated from the sources, one line per code, and held against them by test** (`j3b_doctor_json`).
+
+<!-- doctor-codes -->
+- `PRIKK-DOCTOR-ACTIVE-REF-METADATA-DEBRIS`
+- `PRIKK-DOCTOR-ACTIVE-REF-METADATA-MALFORMED`
+- `PRIKK-DOCTOR-ACTIVE-REF-METADATA-MALFORMED-DEBRIS`
+- `PRIKK-DOCTOR-ACTIVE-REF-METADATA-MISSING`
+- `PRIKK-DOCTOR-ACTIVE-SESSION-COMMIT-WITNESS-ACKNOWLEDGED-DAMAGE`
+- `PRIKK-DOCTOR-ACTIVE-SESSION-COMMIT-WITNESS-ACKNOWLEDGED-LOSS`
+- `PRIKK-DOCTOR-ACTIVE-SESSION-COMMIT-WITNESS-DAMAGED`
+- `PRIKK-DOCTOR-ACTIVE-SESSION-COMMIT-WITNESS-OWNERSHIP-MISSING`
+- `PRIKK-DOCTOR-ACTIVE-SESSION-COMMIT-WITNESS-STALE`
+- `PRIKK-DOCTOR-ACTIVE-SESSION-COMMIT-WITNESS-SUBSTITUTED-RECORD`
+- `PRIKK-DOCTOR-ACTIVE-SESSION-COMMIT-WITNESS-UNKNOWN`
+- `PRIKK-DOCTOR-ACTIVE-SESSION-COMMIT-WITNESS-UNREADABLE`
+- `PRIKK-DOCTOR-ACTIVE-SESSION-REF-METADATA-DEBRIS`
+- `PRIKK-DOCTOR-ACTIVE-SESSION-REF-METADATA-MALFORMED`
+- `PRIKK-DOCTOR-ACTIVE-SESSION-REF-METADATA-MALFORMED-DEBRIS`
+- `PRIKK-DOCTOR-ACTIVE-SESSION-REF-METADATA-MISSING`
+- `PRIKK-DOCTOR-ACTIVE-SESSION-REF-METADATA-UNREADABLE`
+- `PRIKK-DOCTOR-ACTIVE-SESSION-WAL-TRAILING-PARTIAL`
+- `PRIKK-DOCTOR-ACTIVE-SESSION-WAL-UNREADABLE`
+- `PRIKK-DOCTOR-ACTIVE-WAL-ORDERING`
+- `PRIKK-DOCTOR-APPENDED-FILE-INTERIOR-DAMAGE`
+- `PRIKK-DOCTOR-APPENDED-FILE-TRAILING-PARTIAL`
+- `PRIKK-DOCTOR-COMMIT-INDEX-DIVERGENCE`
+- `PRIKK-DOCTOR-COMMIT-WITNESS-ACKNOWLEDGED-DAMAGE`
+- `PRIKK-DOCTOR-COMMIT-WITNESS-ACKNOWLEDGED-LOSS`
+- `PRIKK-DOCTOR-COMMIT-WITNESS-DAMAGED`
+- `PRIKK-DOCTOR-COMMIT-WITNESS-OWNERSHIP-MISSING`
+- `PRIKK-DOCTOR-COMMIT-WITNESS-STALE`
+- `PRIKK-DOCTOR-COMMIT-WITNESS-SUBSTITUTED-EARLIER-RECORD`
+- `PRIKK-DOCTOR-COMMIT-WITNESS-SUBSTITUTED-RECORD`
+- `PRIKK-DOCTOR-COMMIT-WITNESS-UNKNOWN`
+- `PRIKK-DOCTOR-CURRENT-BRANCH`
+- `PRIKK-DOCTOR-GENERATION-LOG-AMBIGUOUS`
+- `PRIKK-DOCTOR-GENERATION-LOG-DEDUCED`
+- `PRIKK-DOCTOR-HELD-LOCK`
+- `PRIKK-DOCTOR-INTERRUPTED-IMPORT`
+- `PRIKK-DOCTOR-INTERRUPTED-MATERIALIZATION`
+- `PRIKK-DOCTOR-LIFECYCLE-CACHE-DIVERGENCE`
+- `PRIKK-DOCTOR-MERGE-BASELINE-DIVERGENCE`
+- `PRIKK-DOCTOR-MISSING-REQUIRED-DIRECTORY`
+- `PRIKK-DOCTOR-NON-ASCII-PATH-IN-OLD-FORMAT`
+- `PRIKK-DOCTOR-OBJECT-CONNECTIVITY`
+- `PRIKK-DOCTOR-OBJECT-CONTAINER-TRAILING-PARTIAL`
+- `PRIKK-DOCTOR-OBJECT-INDEX-INTERIOR-DAMAGE`
+- `PRIKK-DOCTOR-OBJECT-INDEX-TRAILING-PARTIAL`
+- `PRIKK-DOCTOR-OBJECT-INTERRUPTED-APPEND`
+- `PRIKK-DOCTOR-OBJECT-TEMP-DEBRIS`
+- `PRIKK-DOCTOR-POINTER-INDEX-INTERIOR-DAMAGE`
+- `PRIKK-DOCTOR-POINTER-INDEX-TRAILING-PARTIAL`
+- `PRIKK-DOCTOR-PROVISIONAL-WORKTREE`
+- `PRIKK-DOCTOR-RECEIVED-INDEX-INTERIOR-DAMAGE`
+- `PRIKK-DOCTOR-RECEIVED-REF-DAMAGED`
+- `PRIKK-DOCTOR-REQUIRED-DIRECTORY-UNREADABLE`
+- `PRIKK-DOCTOR-REQUIRED-DIRECTORY-WRONG-TYPE`
+- `PRIKK-DOCTOR-RETIRED-SLOT-TAIL`
+- `PRIKK-DOCTOR-SEALED-PATH-COLLISION`
+- `PRIKK-DOCTOR-TRUST-POLICY-INTERIOR-DAMAGE`
+- `PRIKK-DOCTOR-UNREACHED-CONTENT`
+- `PRIKK-DOCTOR-UNREACHED-OBJECT`
+- `PRIKK-DOCTOR-UNREFERENCED-REMNANT`
+- `PRIKK-DOCTOR-VERIFY-BLOCK-STATE-INCOMPLETE`
+- `PRIKK-DOCTOR-VERIFY-BLOCK-STATE-OUTSIDE-VERSION-RULE`
+- `PRIKK-DOCTOR-VERIFY-BLOCK-STATE-UNREACHED-OUTSIDE-VERSION-RULE`
+- `PRIKK-DOCTOR-VERIFY-ERROR`
+- `PRIKK-DOCTOR-VERIFY-OBJECT-INCOMPLETE`
+- `PRIKK-DOCTOR-VERIFY-OBJECT-OUTSIDE-VERSION-RULE`
+- `PRIKK-DOCTOR-VERIFY-OK`
+- `PRIKK-DOCTOR-VERIFY-REF-FILE-INCOMPLETE`
+- `PRIKK-DOCTOR-VERIFY-REF-ITEM-INCOMPLETE`
+- `PRIKK-DOCTOR-VERIFY-STAGE-INCOMPLETE`
+- `PRIKK-DOCTOR-VERIFY-WAL-RECORD-INCOMPLETE`
+- `PRIKK-DOCTOR-WAL-TRAILING-PARTIAL`
+- `PRIKK-DOCTOR-WORKTREE-RECORD-IGNORED`
+- `PRIKK-TRUST-POLICY-INVALID`
+- `PRIKK-TRUST-PUBLICATION-INVALID-SIGNATURE`
+- `PRIKK-TRUST-PUBLICATION-UNTRUSTED`
+- `PRIKK-TRUST-RECEIVED-UNADOPTED`
+- `PRIKK-VERIFY-REF-ACTIVE-CLEANUP-PENDING`
+- `PRIKK-VERIFY-REF-CANDIDATE-DEBRIS`
+- `PRIKK-VERIFY-REF-DIVERGENCE`
+- `PRIKK-VERIFY-REF-LEGACY-LOG-LEADS`
+- `PRIKK-VERIFY-REF-POINTER-LEADS-LOG`
+- `PRIKK-VERIFY-REF-POINTER-MISSING`
+- `PRIKK-VERIFY-SIGNATURE-DUPLICATE`
+- `PRIKK-VERIFY-SIGNATURE-MALFORMED`
+- `PRIKK-VERIFY-SIGNATURE-NONCANONICAL-ORDER`
+<!-- /doctor-codes -->
 
 ## `extract-report-v1`
 

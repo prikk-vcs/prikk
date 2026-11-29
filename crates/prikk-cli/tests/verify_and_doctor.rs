@@ -53,6 +53,8 @@ mod support;
 // (`rustc`'s `nonstandard_style` lint, `-D warnings` under the `clippy*` gates).
 #[path = "verify_and_doctor/j2b_received_unadopted.rs"]
 mod j2b_received_unadopted;
+#[path = "verify_and_doctor/j3b_doctor_json.rs"]
+mod j3b_doctor_json;
 #[path = "verify_and_doctor/k3_a_later_write_after_a_cut_refuses_the_restore.rs"]
 mod k3_a_later_write_after_a_cut_refuses_the_restore;
 #[path = "verify_and_doctor/p3c_plain_doctor_writes_nothing.rs"]

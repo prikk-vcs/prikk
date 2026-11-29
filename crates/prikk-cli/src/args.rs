@@ -108,6 +108,8 @@ pub(crate) struct WorktreeStatusArgs {
 pub(crate) struct DoctorArgs {
     /// Repository root.
     pub(crate) root: PathBuf,
+    /// 0.60.0 J-3b: `--format json` (`doctor-report-v1`), plain `doctor` only.
+    pub(crate) format_json: bool,
     /// Whether to repair incomplete trailing WAL bytes.
     pub(crate) repair_wal_tail: bool,
     /// Whether `--repair-main-ref` was supplied. Always refused -- no repair is implemented.
@@ -537,6 +539,7 @@ pub(crate) fn parse_doctor_args(args: Vec<String>) -> std::result::Result<Doctor
     let mut recovery_clear = false;
     let mut recovery_restore: Option<String> = None;
     let mut cancel_import: Option<String> = None;
+    let mut format_json = false;
     let mut path = None;
     let mut iter = args.into_iter();
     while let Some(arg) = iter.next() {
@@ -579,6 +582,15 @@ pub(crate) fn parse_doctor_args(args: Vec<String>) -> std::result::Result<Doctor
                 mark_seen(&mut not_current_branch, "--not-current-branch")?;
             }
             "--plan-only" => mark_seen(&mut plan_only, "--plan-only")?,
+            "--format" => {
+                let value = flag_value(&mut iter, "doctor --format")?;
+                if value != "json" {
+                    return Err(CliError::Usage(format!(
+                        "doctor --format does not support {value:?}"
+                    )));
+                }
+                mark_seen(&mut format_json, "--format")?;
+            }
             "--recovery-list" => mark_seen(&mut recovery_list, "--recovery-list")?,
             "--recovery-clear" => mark_seen(&mut recovery_clear, "--recovery-clear")?,
             "--recovery-restore" => {
@@ -599,6 +611,31 @@ pub(crate) fn parse_doctor_args(args: Vec<String>) -> std::result::Result<Doctor
                 path = Some(arg);
             }
         }
+    }
+    // 0.60.0 J-3b: plain `doctor` only; the output of a repair or recovery mode stays text.
+    if format_json
+        && (repair_wal_tail
+            || repair_main_ref
+            || repair_index
+            || repair_pointer_index_tail
+            || repair_tails
+            || rebuild_pointer_index
+            || rebuild_caches
+            || remove_ref_candidates
+            || discard_damaged_commits
+            || restore_queue_target
+            || not_current_branch
+            || restore_queue_target_ref.is_some()
+            || plan_only
+            || recovery_list
+            || recovery_clear
+            || recovery_restore.is_some()
+            || cancel_import.is_some())
+    {
+        return Err(CliError::Usage(
+            "doctor --format json is for plain `doctor`; the output of a repair or recovery mode stays text"
+                .to_string(),
+        ));
     }
     if remove_ref_candidates
         && (repair_wal_tail
@@ -801,6 +838,7 @@ pub(crate) fn parse_doctor_args(args: Vec<String>) -> std::result::Result<Doctor
         recovery,
         cancel_import,
         plan_only,
+        format_json,
     })
 }
 

@@ -2000,8 +2000,12 @@ fn run_doctor(args: Vec<String>) -> std::result::Result<(), CliError> {
         }
     } else {
         let report = doctor_repository(&layout);
-        println!("doctor repository: {}", layout.prikk_dir().display());
-        print_doctor_report(&layout, &report);
+        if doctor_args.format_json {
+            crate::output::print_doctor_report_json(&report)?;
+        } else {
+            println!("doctor repository: {}", layout.prikk_dir().display());
+            print_doctor_report(&layout, &report);
+        }
         if report.is_healthy() {
             Ok(())
         } else {

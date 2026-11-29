@@ -170,6 +170,14 @@ pub(crate) fn display_bounded(input: &str) -> String {
 pub(crate) fn print_verify_report_json(
     report: &prikk_store::RepositoryVerification,
 ) -> std::result::Result<(), String> {
+    println!("{}", verify_report_json(report)?);
+    Ok(())
+}
+
+/// The `verify-report-v1` document, as text (`doctor --format json` embeds it whole).
+pub(crate) fn verify_report_json(
+    report: &prikk_store::RepositoryVerification,
+) -> std::result::Result<String, String> {
     let conditions = crate::verify_verdict::all_true_conditions(report);
     let mut json = String::new();
     json.push_str("{\n");
@@ -295,8 +303,7 @@ pub(crate) fn print_verify_report_json(
     super::verify_additions::push_j2a_fields(&mut json, report);
     super::verify_additions::push_j2b_fields(&mut json, report);
     json.push_str("\n}");
-    println!("{json}");
-    Ok(())
+    Ok(json)
 }
 
 /// 0.57.0 step 3 (S3), additive within `verify-report-v1`: the item-level facts `verify`'s text has always

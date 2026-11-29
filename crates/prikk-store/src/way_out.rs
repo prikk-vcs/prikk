@@ -288,7 +288,7 @@ pub struct WayOutRepair {
 }
 
 impl WayOutRepair {
-    fn command(argv: &[&str], plan_first: bool) -> Self {
+    pub(crate) fn command(argv: &[&str], plan_first: bool) -> Self {
         Self {
             action: RepairAction::Command,
             argv: argv.iter().map(|a| (*a).to_string()).collect(),
@@ -296,7 +296,7 @@ impl WayOutRepair {
         }
     }
 
-    fn of(action: RepairAction) -> Self {
+    pub(crate) fn of(action: RepairAction) -> Self {
         Self {
             action,
             argv: Vec::new(),
@@ -314,6 +314,10 @@ impl WayOutRepair {
 /// - `doctor --discard-damaged-commits`: removes queued commits the queue no longer holds soundly, saving them to the recovery log first; has `--plan-only`.
 /// - `received remove <received-ref>`: forgets a pointer to what another repository sent, not local history; has `--plan-only`.
 /// - `ref complete <local-ref>`: finishes a publication the user's own command already decided.
+/// - **0.60.0 J-3b, the four `doctor` repairs planeter reads** (each repairs a store state, decides nothing, and names no key and no ref): `doctor --repair-wal-tail`
+///   truncates only an incomplete final WAL record the verified prefix leaves behind; `doctor --repair-index` rebuilds the object index, a pure cache, from the
+///   containers; `doctor --repair-pointer-index-tail` truncates only an incomplete final pointer-index record; `doctor --repair-tails` truncates every incomplete tail
+///   (a record that was never complete) and has a `--plan-only`.
 #[must_use]
 pub fn is_machine_repair(argv: &[String]) -> bool {
     let words: Vec<&str> = argv.iter().map(String::as_str).collect();
@@ -323,7 +327,11 @@ pub fn is_machine_repair(argv: &[String]) -> bool {
             "--rebuild-pointer-index"
             | "--discard-damaged-commits"
             | "--rebuild-caches"
-            | "--remove-ref-candidates",
+            | "--remove-ref-candidates"
+            | "--repair-wal-tail"
+            | "--repair-index"
+            | "--repair-pointer-index-tail"
+            | "--repair-tails",
         ] => true,
         ["received", "remove", name] => crate::received::validate_received_ref(name).is_ok(),
         ["ref", "complete", name] => is_local_ref(name),

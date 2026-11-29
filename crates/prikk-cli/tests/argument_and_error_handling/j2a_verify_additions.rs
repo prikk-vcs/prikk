@@ -20,7 +20,9 @@ use crate::support;
 use crate::support::json::{Value, parse};
 
 fn verify_docs() -> impl Iterator<Item = &'static Doc> {
-    corpus().iter().filter(|d| d.schema == "verify-report-v1")
+    corpus()
+        .iter()
+        .filter(|d| d.schema == "verify-report-v1" && !d.embedded)
 }
 
 fn plain(doc: &Doc) -> &str {

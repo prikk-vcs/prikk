@@ -35,6 +35,8 @@ pub(crate) struct Doc {
     pub(crate) plain: Option<(i32, String)>,
     pub(crate) schema: String,
     pub(crate) value: Value,
+    /// `true` for a `verify-report-v1` read out of a `doctor-report-v1` (0.60.0 J-3b: `doctor` embeds a whole one): it has no text form of its own.
+    pub(crate) embedded: bool,
 }
 
 fn p(repo: &Path) -> Command {
@@ -91,12 +93,31 @@ impl Corpus {
             let out = plain.output().unwrap();
             (out.status.code().unwrap_or(-1), stdout_of(&out))
         });
+        // 0.60.0 J-3b: `doctor-report-v1` embeds a whole `verify-report-v1` (`verify`, N). The embedded document is read as a `verify-report-v1` of its own, so its rows
+        // are that section's, and `verify` is a leaf of the `doctor-report-v1` (an empty object here, so the walk does not count its rows twice).
+        let mut value = value;
+        if schema == "doctor-report-v1" {
+            if let Value::Object(map) = &mut value {
+                if let Some(Value::Object(inner)) = map.get("verify").cloned() {
+                    map.insert("verify".to_string(), Value::Object(BTreeMap::new()));
+                    self.docs.push(Doc {
+                        dir: dir.clone(),
+                        plain: None,
+                        case: format!("{case} (embedded in doctor)"),
+                        schema: "verify-report-v1".to_string(),
+                        value: Value::Object(inner),
+                        embedded: true,
+                    });
+                }
+            }
+        }
         self.docs.push(Doc {
             dir,
             plain,
             case: case.to_string(),
             schema,
             value,
+            embedded: false,
         });
     }
 
@@ -710,6 +731,45 @@ fn build_corpus() -> Corpus {
         &[0],
     );
 
+    // ---- 0.60.0 J-3b: `doctor`, on a clean repository and on one with a torn WAL tail and a torn pointer-index tail
+    let dclean = setup_repo(&w, "dclean");
+    std::fs::write(dclean.join("a.txt"), b"a\n").unwrap();
+    commit_seal(&dclean, "a");
+    c.keep(
+        "doctor-clean",
+        Corpus::cmd(&dclean, &["doctor", "--format", "json"]),
+        &[0, 1],
+    );
+    let ddamaged = setup_repo(&w, "ddamaged");
+    std::fs::write(ddamaged.join("a.txt"), b"a\n").unwrap();
+    commit_seal(&ddamaged, "a");
+    std::fs::write(ddamaged.join("b.txt"), b"b\n").unwrap();
+    must(
+        &p(&ddamaged)
+            .args(["commit", "-m", "queued"])
+            .output()
+            .unwrap(),
+        "queued commit",
+    );
+    for (file, bytes) in [
+        (".prikk/active/default/queue.wal", 100usize),
+        (".prikk/refs/containers/pointer-index-a.container", 50),
+        (".prikk/containers/index.container", 40),
+    ] {
+        use std::io::Write;
+        std::fs::OpenOptions::new()
+            .append(true)
+            .open(ddamaged.join(file))
+            .unwrap()
+            .write_all(&vec![0xA5u8; bytes])
+            .unwrap();
+    }
+    c.keep(
+        "doctor-damaged",
+        Corpus::cmd(&ddamaged, &["doctor", "--format", "json"]),
+        &[0, 1],
+    );
+
     // ---- no keys at all
     let nokeys = w.join("nokeys");
     std::fs::create_dir_all(&nokeys).unwrap();
@@ -749,6 +809,7 @@ fn build_corpus() -> Corpus {
                 case: format!("extract-claim-{index}"),
                 schema: value.get("schema_version").as_str().to_string(),
                 value,
+                embedded: false,
             });
             extracted += 1;
         }

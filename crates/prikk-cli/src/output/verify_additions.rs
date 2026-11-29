@@ -33,21 +33,13 @@ pub(super) fn push_j2a_fields(json: &mut String, report: &prikk_store::Repositor
         if index > 0 {
             json.push(',');
         }
-        let repair = way_out.repair();
         json.push_str("\n    {\"kind\": ");
         json.push_str(&escape_json_string(way_out.kind_id()));
         json.push_str(", \"message\": ");
         json.push_str(&escape_json_string(&way_out.sentence()));
-        json.push_str(", \"repair\": {\"action\": ");
-        json.push_str(&escape_json_string(repair.action.as_str()));
-        json.push_str(", \"argv\": [");
-        for (arg_index, arg) in repair.argv.iter().enumerate() {
-            if arg_index > 0 {
-                json.push_str(", ");
-            }
-            json.push_str(&escape_json_string(arg));
-        }
-        json.push_str(&format!("], \"plan_first\": {}}}}}", repair.plan_first));
+        json.push_str(", \"repair\": ");
+        push_repair(json, &way_out.repair());
+        json.push('}');
     }
     if !prikk_store::ways_out(report).is_empty() {
         json.push_str("\n  ");
@@ -125,4 +117,18 @@ pub(super) fn print_received_unadopted(report: &prikk_store::RepositoryVerificat
     for item in &report.received_unadopted {
         println!("received-unadopted [{}]: {}", item.code, item.message);
     }
+}
+
+/// A typed repair as a JSON object: `{"action", "argv", "plan_first"}` (`ways_out[].repair` and `doctor`'s `issues[].repair` are this one shape).
+pub(super) fn push_repair(json: &mut String, repair: &prikk_store::WayOutRepair) {
+    json.push_str("{\"action\": ");
+    json.push_str(&escape_json_string(repair.action.as_str()));
+    json.push_str(", \"argv\": [");
+    for (arg_index, arg) in repair.argv.iter().enumerate() {
+        if arg_index > 0 {
+            json.push_str(", ");
+        }
+        json.push_str(&escape_json_string(arg));
+    }
+    json.push_str(&format!("], \"plan_first\": {}}}", repair.plan_first));
 }
