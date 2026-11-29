@@ -257,6 +257,9 @@ pub struct ShowPatch {
     /// signature or a fold failure. A tool can look up that claim id's own signature outcome in
     /// `sync pending`'s own `sync-pending-v1` listing.
     pub resolved_through_claim_id: Option<ObjectId>,
+    /// The AUTHOR key id this patch names, and what this repository can say about it (0.60.0 J-3d, RFC 172 §2 item 5): `None` when the patch carries no AUTHOR
+    /// signature. **The id the signature names, not a verified author** unless the outcome is `sound`.
+    pub author: Option<crate::PatchAuthor>,
 }
 
 /// `prikk show <block-id|patch-id>` (RFC 142): read the target, decode its patch(es), resolve
@@ -277,6 +280,21 @@ pub struct ShowPatch {
 /// searching for a block that contains it would make the answer depend on what else happens to be
 /// sealed -- this is deliberate, not a gap the queued case's fix also closes.
 pub fn show(layout: &RepositoryLayout, id: ObjectId) -> Result<Vec<ShowPatch>> {
+    let mut patches = show_patches(layout, id)?;
+    // 0.60.0 J-3d: the author key each patch names. A queued patch's was classified where its envelope was read (the active WAL).
+    let object_store = ObjectReadSnapshot::open(layout)?;
+    for patch in &mut patches {
+        if patch.queued {
+            continue;
+        }
+        if let Some(envelope) = object_store.read_typed(patch.patch_id, ObjectType::Patch)? {
+            patch.author = crate::patch_author(layout, &envelope)?;
+        }
+    }
+    Ok(patches)
+}
+
+fn show_patches(layout: &RepositoryLayout, id: ObjectId) -> Result<Vec<ShowPatch>> {
     let object_store = ObjectReadSnapshot::open(layout)?;
     let Some(envelope) = object_store.read_object(id)? else {
         return show_queued_patch(layout, &object_store, id);
@@ -543,7 +561,7 @@ fn show_queued_patch(
             "queued patch at index {index} vanished from the active WAL"
         ))
     })?;
-    Ok(vec![patch_from_envelope(
+    let mut patch = patch_from_envelope(
         object_store,
         &record.envelope,
         id,
@@ -554,7 +572,9 @@ fn show_queued_patch(
             state: PatchState::Queued,
             resolved_through_claim_id: None,
         },
-    )?])
+    )?;
+    patch.author = crate::patch_author(layout, &record.envelope)?;
+    Ok(vec![patch])
 }
 
 /// The folded baseline state at one queued patch, for [`show_queued_patch`]. The active WAL holding
@@ -619,6 +639,7 @@ fn patch_from_envelope(
         queued: context.queued,
         state: context.state,
         resolved_through_claim_id: context.resolved_through_claim_id,
+        author: None,
     })
 }
 

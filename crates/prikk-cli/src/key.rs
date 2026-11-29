@@ -26,7 +26,7 @@ pub fn run_key(args: Vec<String>) -> std::result::Result<(), CliError> {
             "unknown key subcommand: {other} (expected generate, public or status)"
         ))),
         None => Err(CliError::Usage(
-            "usage: prikk key generate [--out <path>]\n       \
+            "usage: prikk key generate [--out <path>] [--role author|maintainer]\n       \
              prikk key public [--seed-file <path>] [--role author|maintainer]\n       \
              prikk key status [path] [--role author|maintainer] [--format json]"
                 .to_string(),
@@ -36,6 +36,7 @@ pub fn run_key(args: Vec<String>) -> std::result::Result<(), CliError> {
 
 fn run_generate(args: Vec<String>) -> std::result::Result<(), CliError> {
     let mut out = None;
+    let mut role: Option<Role> = None;
     let mut iter = args.into_iter();
     while let Some(arg) = iter.next() {
         match arg.as_str() {
@@ -43,10 +44,31 @@ fn run_generate(args: Vec<String>) -> std::result::Result<(), CliError> {
                 let value = flag_value(&mut iter, "key generate --out")?;
                 out.set_once("--out", PathBuf::from(value))?;
             }
+            // 0.60.0 J-3d (RFC 172 §2 item 4): the next steps for the role the key is for. A key is the same bytes either way; the role says which steps apply.
+            "--role" => {
+                let value = flag_value(&mut iter, "key generate --role")?;
+                let parsed = match value.as_str() {
+                    "author" => Role::Author,
+                    "maintainer" => Role::Maintainer,
+                    other => {
+                        return Err(CliError::Usage(format!(
+                            "key generate --role does not support {other:?} (expected author or \
+                             maintainer)"
+                        )));
+                    }
+                };
+                role.set_once("--role", parsed)?;
+            }
             other => return Err(unknown_argument("key generate", other)),
         }
     }
 
+    if role.is_some() && out.is_none() {
+        return Err(CliError::Usage(
+            "key generate --role needs --out <path>: the next steps it prints name that file"
+                .to_string(),
+        ));
+    }
     let seed = Ed25519KeyPair::generate_seed().map_err(CliError::from)?;
     let public_key = Ed25519KeyPair::from_seed(&seed).public_key_bytes();
     let public_key_hex = prikk_hash::to_hex(&public_key);
@@ -68,6 +90,11 @@ fn run_generate(args: Vec<String>) -> std::result::Result<(), CliError> {
             println!("public key: {public_key_hex}");
             println!();
             println!("next steps:");
+            // 0.60.0 J-3d: `--role` names which steps apply, whatever the file is called.
+            if let Some(role) = role {
+                print_role_next_steps(role, &path, &key_id, &public_key_hex);
+                return Ok(());
+            }
             // RFC 148 §4: inside the key directory the *file name* is the role, so the next steps
             // are the ones that actually apply to this file. Printing the maintainer trust step
             // beside a file called `author.seed` and then telling the reader to ignore it would be
@@ -148,6 +175,35 @@ fn run_generate(args: Vec<String>) -> std::result::Result<(), CliError> {
         }
     }
     Ok(())
+}
+
+/// The next steps of `key generate --out <path> --role <role>` (0.60.0 J-3d): only the steps that apply to that role, and nothing to un-read.
+fn print_role_next_steps(role: Role, path: &Path, key_id: &str, public_key_hex: &str) {
+    let in_key_directory = key_directory_role(path) == Some(role);
+    match role {
+        Role::Author => {
+            if in_key_directory {
+                println!(
+                    "  nothing -- this is your AUTHOR key, prikk finds it automatically, and an AUTHOR key needs no trust step"
+                );
+            } else {
+                println!("  export PRIKK_AUTHOR_SEED_FILE=\"{}\"", path.display());
+                println!("note: an AUTHOR key needs no trust step");
+            }
+        }
+        Role::Maintainer => {
+            println!(
+                "  prikk trust maintainer add --key-id {key_id} --public-key {public_key_hex}"
+            );
+            if in_key_directory {
+                println!(
+                    "note: prikk finds this seed automatically; the step above adopts it in one repository"
+                );
+            } else {
+                println!("  export PRIKK_MAINTAINER_SEED_FILE=\"{}\"", path.display());
+            }
+        }
+    }
 }
 
 /// `prikk key public [--seed-file <path>] [--role author|maintainer]`.

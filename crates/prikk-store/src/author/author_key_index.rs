@@ -769,5 +769,51 @@ pub(crate) fn verify_one_author_signature(
     Ok((signature.key_id.clone(), true))
 }
 
+/// **The author key a patch names, and what this repository can say about it** (0.60.0 J-3d; RFC 172 §2 item 5): `show`, `status --format json` and `sync pending`
+/// print it, so a reviewer of a delivery sees whose key signed each patch. The mechanism is [`verify_author_signature`]'s, unchanged: `sound` when key material
+/// recorded for the key id verifies the signature, `unverifiable` when none was ever recorded (**not a failure**, and **not a verified author**: the id is the one the
+/// signature names), `invalid` when material is recorded and the signature does not verify, or one key id binds to two keys. `None` when the patch carries no AUTHOR
+/// signature. With several AUTHOR signatures the answer is the mechanism's one-signer shape (the first with no recorded material, else the first).
+///
+/// # Errors
+/// Returns an error only when the recorded key material cannot be read at all.
+pub fn patch_author(
+    layout: &RepositoryLayout,
+    envelope: &ObjectEnvelope,
+) -> Result<Option<PatchAuthor>> {
+    use crate::extract_refusal::ChainSignatureOutcomeKind;
+    match verify_author_signature(layout, envelope) {
+        Ok(Some((key_id, true))) => Ok(Some(PatchAuthor {
+            key_id,
+            outcome: ChainSignatureOutcomeKind::Sound,
+        })),
+        Ok(Some((key_id, false))) => Ok(Some(PatchAuthor {
+            key_id,
+            outcome: ChainSignatureOutcomeKind::Unverifiable,
+        })),
+        Ok(None) => Ok(None),
+        // A signature that does not verify, or a key id bound to two keys: the patch still names its author's key id.
+        Err(PrikkError::InvalidSignature(_) | PrikkError::Integrity(_)) => Ok(envelope
+            .signatures
+            .iter()
+            .find(|signature| signature.signer_role == SignerRole::Author)
+            .map(|signature| PatchAuthor {
+                key_id: signature.key_id.clone(),
+                outcome: ChainSignatureOutcomeKind::Invalid,
+            })),
+        Err(other) => Err(other),
+    }
+}
+
+/// The author key id a patch names and its outcome ([`patch_author`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct PatchAuthor {
+    /// The AUTHOR key id the patch's signature names: **the id it names, not a verified author** unless `outcome` is `sound`.
+    pub key_id: String,
+    /// `sound`, `unverifiable` or `invalid` ([`patch_author`]).
+    pub outcome: crate::extract_refusal::ChainSignatureOutcomeKind,
+}
+
 #[cfg(test)]
 mod tests;

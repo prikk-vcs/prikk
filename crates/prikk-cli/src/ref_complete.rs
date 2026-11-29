@@ -86,8 +86,28 @@ fn run_complete(root: PathBuf, args: Vec<String>) -> std::result::Result<(), Cli
     let parsed = parse_complete_args(args)?;
     let ref_name = validate_ref_name(&parsed.ref_name)?;
     let layout = crate::open_repository(root)?;
-    // K1: `--plan-only` and a real run report the identical "completing key" field, so the signer
-    // is resolved before the plan is even computed, regardless of which mode this is.
+    // 0.60.0 J-3d (RFC 172 §2 item 6): **`--plan-only` needs no seed.** It prints the configured key id (the key-id file beside the seed, or the variable) and what the
+    // real run will need, and exits 0 where it used to refuse for a missing seed; it never opens the seed. The real run still proves the seed: it resolves the signer,
+    // and refuses exactly as before.
+    if parsed.plan_only {
+        let plan = prikk_store::plan_ref_completion(&layout, &ref_name)
+            .map_err(CliError::from)?
+            .map_err(|refusal| format!("{ref_name} {refusal}"))?;
+        let (key_id, seed_path, seed_found) =
+            crate::key_material::configured_maintainer_key_for_a_plan()?;
+        print_plan_fields(&plan, &key_id);
+        println!(
+            "the real run needs: the maintainer seed at {} ({}), which signs as {key_id}",
+            seed_path.display(),
+            if seed_found {
+                "found; a plan does not read it, and the real run refuses if it cannot"
+            } else {
+                "not found"
+            }
+        );
+        return Ok(());
+    }
+    // The signer is resolved before the plan is computed, so the real run refuses for a seed first, as it always has.
     let signer = crate::maintainer_signer_from_env()?;
 
     let plan = prikk_store::plan_ref_completion(&layout, &ref_name)
@@ -95,10 +115,6 @@ fn run_complete(root: PathBuf, args: Vec<String>) -> std::result::Result<(), Cli
         .map_err(|refusal| format!("{ref_name} {refusal}"))?;
 
     print_plan(&plan, &signer);
-
-    if parsed.plan_only {
-        return Ok(());
-    }
 
     let active_lock = ActiveLock::acquire(&layout, DEFAULT_ACTIVE_NAME).map_err(CliError::from)?;
     let mut object_store = ObjectWriteSession::open(&layout).map_err(CliError::from)?;
@@ -117,6 +133,10 @@ fn run_complete(root: PathBuf, args: Vec<String>) -> std::result::Result<(), Cli
 }
 
 fn print_plan(plan: &prikk_store::CompletionPlan, signer: &impl MaintainerSigner) {
+    print_plan_fields(plan, signer.key_id());
+}
+
+fn print_plan_fields(plan: &prikk_store::CompletionPlan, completing_key_id: &str) {
     println!("ref: {}", plan.ref_name);
     println!("leading RefState: {}", plan.leading_ref_state_id);
     println!("original signer: {}", plan.original_signer_key_id);
@@ -126,7 +146,7 @@ fn print_plan(plan: &prikk_store::CompletionPlan, signer: &impl MaintainerSigner
         None => println!("log tip: (none -- first publication for this ref)"),
     }
     println!("sequence: {}", plan.next_sequence);
-    println!("completing key: {}", signer.key_id());
+    println!("completing key: {completing_key_id}");
     println!(
         "partial tail to remove: {} byte(s)",
         plan.removes_partial_tail_bytes

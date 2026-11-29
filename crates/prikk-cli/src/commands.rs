@@ -181,7 +181,7 @@ pub(crate) const COMMANDS: &[Command] = &[
         summary: "Generate a key, show its public half, check signing",
         run: crate::run_key,
         help_lines: &[
-            "  prikk key generate [--out <path>]         Generate an Ed25519 seed; --out writes it (mode 0600) and never prints it",
+            "  prikk key generate [--out <path>] [--role author|maintainer]  Generate an Ed25519 seed; --out writes it (mode 0600) and never prints it; --role (with --out) prints the next steps for that role",
             "  prikk key public [--seed-file <path>] [--role author|maintainer]  Derive a public key from a seed file (default: the role's own file in your key directory)",
             "  prikk key status [path] [--role author|maintainer] [--format json]  Report whether this machine can sign, and with which key -- reads only, signs nothing",
         ],

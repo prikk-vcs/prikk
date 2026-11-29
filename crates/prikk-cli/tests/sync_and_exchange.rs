@@ -5,6 +5,8 @@
 
 #[path = "sync_and_exchange/j3a_sync_accept_json.rs"]
 mod j3a_sync_accept_json;
+#[path = "sync_and_exchange/j3d_authoring_and_delivery.rs"]
+mod j3d_authoring_and_delivery;
 #[path = "sync_and_exchange/p3b_streaming_accept.rs"]
 mod p3b_streaming_accept;
 #[path = "sync_and_exchange/received.rs"]

@@ -178,6 +178,12 @@ pub fn run_setup(args: Vec<String>) -> std::result::Result<(), CliError> {
             Some(hex) => {
                 let status = crate::key_material::status(crate::key_material::Role::Maintainer)?;
                 note_legacy_key_id(&status);
+                // 0.60.0 J-3d (RFC 172 §2 item 2): reusing a key says so, and does not refuse.
+                println!(
+                    "reusing the maintainer key {} from {}",
+                    status.key_id,
+                    status.path.parent().unwrap_or(&status.path).display()
+                );
                 (
                     SeedOutput::DefaultDirectory(status.path.clone()),
                     hex.clone(),

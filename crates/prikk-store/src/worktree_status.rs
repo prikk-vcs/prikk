@@ -668,6 +668,8 @@ pub struct QueuedPatchEntry {
     pub message: Option<String>,
     /// This patch's own operations, in their own canonical (`op_seq`) order.
     pub operations: Vec<QueuedOperationEntry>,
+    /// The AUTHOR key id the patch names, and what this repository can say about it (0.60.0 J-3d): `None` for a patch with no AUTHOR signature.
+    pub author: Option<crate::PatchAuthor>,
 }
 
 /// Enumerate the active WAL's queued patches, in queue order, with node-addressed operations
@@ -758,6 +760,7 @@ pub fn enumerate_queue(layout: &RepositoryLayout) -> Result<QueueEnumeration> {
             record.envelope.schema_version,
         )?;
         entries.push(QueuedPatchEntry {
+            author: crate::patch_author(layout, &record.envelope)?,
             patch_id: record.envelope.object_id(),
             message: decode_patch_message(
                 &record.envelope.canonical_payload,

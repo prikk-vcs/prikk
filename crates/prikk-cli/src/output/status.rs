@@ -184,6 +184,9 @@ pub(crate) fn print_status_json(
             Some(message) => json.push_str(&escape_json_string(message)),
             None => json.push_str("null"),
         }
+        // 0.60.0 J-3d, additive within `status-report-v1`: the author key the patch names (always written, N).
+        json.push_str(", \"author\": ");
+        json.push_str(&super::patch_author::json(patch.author.as_ref()));
         json.push_str(", \"operations\": [");
         for (op_index, operation) in patch.operations.iter().enumerate() {
             if op_index > 0 {

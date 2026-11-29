@@ -7,7 +7,7 @@ use prikk_store::{ChainSignatureOutcomeKind, RecognizingClaim};
 
 use super::verification::escape_json_string;
 
-fn outcome_word(outcome: ChainSignatureOutcomeKind) -> &'static str {
+pub(super) fn outcome_word(outcome: ChainSignatureOutcomeKind) -> &'static str {
     match outcome {
         ChainSignatureOutcomeKind::Sound => "sound",
         ChainSignatureOutcomeKind::Unverifiable => "unverifiable",

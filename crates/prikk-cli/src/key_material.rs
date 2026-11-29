@@ -613,6 +613,17 @@ pub(crate) fn configured_key_id_without_the_seed(
     Ok((key_id, refusal))
 }
 
+/// What a plan needs to say about the maintainer key without opening its seed (0.60.0 J-3d: `ref complete --plan-only`): the key id the real run would sign as, the
+/// seed's path, and whether a file is there. **The seed is never opened.**
+pub(crate) fn configured_maintainer_key_for_a_plan()
+-> std::result::Result<(String, PathBuf, bool), CliError> {
+    let role = Role::Maintainer;
+    let path = seed_path(role)?;
+    let (key_id, _, _) = resolve_key_id(role, &path, &Err(Unusable::Missing))?;
+    let found = path.exists();
+    Ok((key_id, path, found))
+}
+
 /// [`status`] for a seed path already resolved.
 fn status_at(
     role: Role,
@@ -716,9 +727,10 @@ fn refusal_for(status: &KeyStatus, reason: &Unusable) -> CliError {
         Unusable::Missing | Unusable::OverrideMissing => CliError::Failure(format!(
             "{} signing is required: no seed at {shown}. Create one with `prikk key generate --out \
              {shown}`, run `prikk setup` in a new project directory, or set {} to an existing seed \
-             file",
+             file{}",
             status.role.label(),
-            status.role.seed_file_var()
+            status.role.seed_file_var(),
+            author_only_clause(status)
         )),
         Unusable::ReadableByOthers { mode } => CliError::Failure(format!(
             "{shown} is readable by group or other (mode {mode:04o}); run `chmod 600 {shown}`"
@@ -744,6 +756,24 @@ fn refusal_for(status: &KeyStatus, reason: &Unusable) -> CliError {
             status.role.key_id_var()
         )),
     }
+}
+
+/// **The clause for a machine that holds an author key and no maintainer key** (0.60.0 J-3d; RFC 172 §2 item 3): the first step to a maintainer key for this
+/// repository, then the trust line `key generate` prints, then the variable. **True in every state it is shown in:** an author-only machine and a maintainer who
+/// deleted both maintainer files read the same, so it names no "receiving maintainer". Shown only for a maintainer seed missing from the key directory (a missing
+/// override is a path someone named, and the machine may hold a maintainer key elsewhere) and only when the author key is usable.
+fn author_only_clause(status: &KeyStatus) -> String {
+    if status.role != Role::Maintainer || status.source != SeedSource::KeyDirectory {
+        return String::new();
+    }
+    let author_usable = self::status(Role::Author).is_ok_and(|author| author.usable());
+    if !author_usable {
+        return String::new();
+    }
+    "; this machine holds an author key and no maintainer key: to make one for this repository, run \
+     `prikk key generate --role maintainer --out <path>`, then the `prikk trust maintainer add` line \
+     it prints, then set PRIKK_MAINTAINER_SEED_FILE to <path>"
+        .to_string()
 }
 
 /// This role's key id and seed for **signing**, from one [`status`] answer — so the id a signature

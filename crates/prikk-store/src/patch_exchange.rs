@@ -158,6 +158,9 @@ pub struct PendingPatchEntry {
     /// has at least one. A patch no held claim names is `unclaimed`, not listed here at all --
     /// see `show::PatchState::Unclaimed`.
     pub claims: Vec<PendingPatchClaim>,
+    /// The AUTHOR key id the patch names, and what this repository can say about it (0.60.0 J-3d; route 1's review surface): `None` for a patch with no AUTHOR
+    /// signature or one this listing cannot read.
+    pub author: Option<crate::PatchAuthor>,
 }
 
 /// `sync pending`'s own join (0.56.0 step 1 part 1a; planeter letter 2026-10-21 §2; membership
@@ -250,13 +253,42 @@ pub fn pending_patches_with_claims(layout: &RepositoryLayout) -> Result<Vec<Pend
         claims.sort_by_key(|claim| claim.claim_id);
     }
 
+    let mut authors = patch_authors(layout, &pending_ids)?;
     Ok(pending_ids
         .into_iter()
         .map(|patch_id| PendingPatchEntry {
             claims: claims_by_patch.remove(&patch_id).unwrap_or_default(),
+            author: authors.remove(&patch_id),
             patch_id,
         })
         .collect())
+}
+
+/// The author key each of `patch_ids` names, and what this repository can say about it ([`crate::patch_author`]); a patch this repository does not hold, or with no
+/// AUTHOR signature, has no entry (0.60.0 J-3d: `sync pending`, text and JSON).
+///
+/// # Errors
+/// Returns an error when the object store or the recorded author key material cannot be read.
+pub fn patch_authors(
+    layout: &RepositoryLayout,
+    patch_ids: &[ObjectId],
+) -> Result<std::collections::BTreeMap<ObjectId, crate::PatchAuthor>> {
+    let reader = crate::object_store::ObjectReadSnapshot::open(layout)?;
+    let mut authors = std::collections::BTreeMap::new();
+    for patch_id in patch_ids {
+        let Some(envelope) = crate::object_store::ObjectReader::read_typed(
+            &reader,
+            *patch_id,
+            prikk_object::ObjectType::Patch,
+        )?
+        else {
+            continue;
+        };
+        if let Some(author) = crate::patch_author(layout, &envelope)? {
+            authors.insert(*patch_id, author);
+        }
+    }
+    Ok(authors)
 }
 
 #[cfg(test)]

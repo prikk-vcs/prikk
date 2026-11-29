@@ -20,7 +20,7 @@ that does not exist or miss one that does; this page's list below stays a flat i
 
 ```text
 prikk init [path]
-prikk key generate [--out <path>]
+prikk key generate [--out <path>] [--role author|maintainer]
 prikk key public [--seed-file <path>] [--role author|maintainer]
 prikk key status [path] [--role author|maintainer] [--format json]
 prikk setup [repo-path] [--author-seed-out <path>] [--maintainer-seed-out <path>]
@@ -154,6 +154,14 @@ sealed, and nothing is wrong when you run it: it is not a repair, and it shares 
   was published under a blob.
 - **Output.** Text only, with the other repairs' exit codes: 0 done, 1 refused, 2 usage. No `--format json`: the JSON tier of
   the whole CLI is decided once, not command by command.
+
+**Authoring and delivery (0.60.0, RFC 172 §2).**
+- **`setup` reusing a maintainer key says so** (`reusing the maintainer key <id> from <dir>`) and does not refuse.
+- **A machine that holds an author key and no maintainer key**, when it meets a command that signs a publication, is told the first step: `prikk key generate --role maintainer --out <path>`, then the `prikk trust maintainer add` line it prints, then `PRIKK_MAINTAINER_SEED_FILE`. The sentence is the same for an author-only machine and for a maintainer who deleted both maintainer files, and it is not shown when no author key is usable or when a named `PRIKK_MAINTAINER_SEED_FILE` is the one missing.
+- **The "not trusted by policy" refusal lists the adopted ids** (`adopted here: …`), and `key status` prints `adopted here: …` after `binding: not-adopted`.
+- **`key generate --out <path> --role author|maintainer`** prints the next steps of that role (`--role` needs `--out`); with no `--role` the output is what it always was.
+- **The author key per patch:** `show` prints `author <key id> (<outcome>)` under each patch, `sync pending` after each patch id on its line, and `show --format json`, `status --format json` (each queued patch) and `sync pending --format json` carry `author` (`{outcome, key_id}`, `null` for a patch with no AUTHOR signature). **It is the id the signature names, not a verified author**: `sound` means the signature verifies against the key material recorded for the id, and for a patch that arrived in a delivery that material came with it.
+- **`ref complete <ref> --plan-only` needs no seed:** it prints the configured key id (from the `.key-id` file beside the seed, or `PRIKK_MAINTAINER_KEY_ID`) and what the real run needs, never opens the seed, and **exits `0` where it exited `1` for a missing seed**; the real run still proves the seed.
 
 **`unlock --format json`: `unlock-listing-v1` (0.60.0), the listing only.** `{schema_version, locks[]}`; each lock is `{path, kind, pid, start, liveness, liveness_reason}`. **`path` is relative to the
 repository's root and starts with `.prikk/`** (spelled with `/`): **`unlock --lock` is unchanged and takes a path as the operating system reads it, so join the listed `path` with the repository's

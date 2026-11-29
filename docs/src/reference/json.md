@@ -712,6 +712,9 @@ Its own (`PRIKK-DOCTOR-*`) and the ones it passes through from `verify`. **Gener
 |---|---|---|---|---|
 | `patches` | array | P | 0.36.0 |  |
 | `patches[]` | object | P | 0.36.0 |  |
+| `patches[].author` | object | N | 0.60.0 | **the AUTHOR key id the patch's signature names, and what this repository can say about it** (RFC 172 §2): `null` when the patch carries no AUTHOR signature. **`sound` means the signature verifies against the key material recorded for that id, and for a patch that arrived in a delivery that material came with it, so it is not a verified identity** (an author key is continuity, never a trust decision); `unverifiable` is the ordinary state of a patch whose key this repository holds no material for, and says nothing against it; `invalid` is an alarm |
+| `patches[].author.key_id` | string | P | 0.60.0 | the AUTHOR key id the signature names |
+| `patches[].author.outcome` | string | P | 0.60.0 | open: sound, unverifiable, invalid |
 | `patches[].operations` | array | P | 0.36.0 |  |
 | `patches[].operations[]` | object | P | 0.36.0 |  |
 | `patches[].operations[].content` | object | P | 0.36.0 |  |
@@ -790,6 +793,9 @@ Its own (`PRIKK-DOCTOR-*`) and the ones it passes through from `verify`. **Gener
 | `queue.hard_limit` | integer | N | 0.35.0 | `null` when nothing is queued |
 | `queue.patches` | array | P | 0.35.0 |  |
 | `queue.patches[]` | object | P | 0.35.0 |  |
+| `queue.patches[].author` | object | N | 0.60.0 | **the AUTHOR key id the patch's signature names, and what this repository can say about it** (RFC 172 §2): `null` when the patch carries no AUTHOR signature. **`sound` means the signature verifies against the key material recorded for that id, and for a patch that arrived in a delivery that material came with it, so it is not a verified identity** (an author key is continuity, never a trust decision); `unverifiable` is the ordinary state of a patch whose key this repository holds no material for, and says nothing against it; `invalid` is an alarm |
+| `queue.patches[].author.key_id` | string | P | 0.60.0 | the AUTHOR key id the signature names |
+| `queue.patches[].author.outcome` | string | P | 0.60.0 | open: sound, unverifiable, invalid |
 | `queue.patches[].message` | string | N | 0.35.0 | `null` when the patch carries no message |
 | `queue.patches[].operations` | array | P | 0.35.0 |  |
 | `queue.patches[].operations[]` | object | P | 0.35.0 |  |
@@ -856,6 +862,9 @@ Its own (`PRIKK-DOCTOR-*`) and the ones it passes through from `verify`. **Gener
 |---|---|---|---|---|
 | `patches` | array | P | 0.56.0 |  |
 | `patches[]` | object | P | 0.56.0 |  |
+| `patches[].author` | object | N | 0.60.0 | **the AUTHOR key id the patch's signature names, and what this repository can say about it** (RFC 172 §2): `null` when the patch carries no AUTHOR signature. **`sound` means the signature verifies against the key material recorded for that id, and for a patch that arrived in a delivery that material came with it, so it is not a verified identity** (an author key is continuity, never a trust decision); `unverifiable` is the ordinary state of a patch whose key this repository holds no material for, and says nothing against it; `invalid` is an alarm |
+| `patches[].author.key_id` | string | P | 0.60.0 | the AUTHOR key id the signature names |
+| `patches[].author.outcome` | string | P | 0.60.0 | open: sound, unverifiable, invalid |
 | `patches[].claims` | array | P | 0.56.0 |  |
 | `patches[].claims[]` | object | P | 0.56.0 |  |
 | `patches[].claims[].claim_id` | string | P | 0.56.0 |  |

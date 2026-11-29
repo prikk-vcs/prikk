@@ -485,9 +485,23 @@ pub(crate) fn verify_key_identity_trusted(
     // id is simply not among the adopted ones. The public-key comparison below is a different
     // question and keeps `InvalidSignature`: there the id matched and the material did not.
     let Some(matched) = policy.find(key_id) else {
+        // 0.60.0 J-3d (RFC 172 §2 item 3): the ids this repository does trust, so the way out is a choice the sentence shows.
+        let adopted = if policy.keys.is_empty() {
+            "no maintainer key is adopted here".to_string()
+        } else {
+            format!(
+                "adopted here: {}",
+                policy
+                    .keys
+                    .iter()
+                    .map(|key| key.key_id.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            )
+        };
         return Err(PrikkError::Precondition(format!(
             "maintainer signer key id {key_id} is not trusted by policy; run `prikk trust maintainer \
-             add` for it, or export a key id this repository already trusts"
+             add` for it, or export a key id this repository already trusts ({adopted})"
         )));
     };
     if let Some(signer_public_key) = public_key {

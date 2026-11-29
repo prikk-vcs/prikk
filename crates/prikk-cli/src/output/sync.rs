@@ -22,6 +22,9 @@ pub(crate) fn print_sync_pending_json(entries: &[PendingPatchEntry]) {
         }
         json.push_str("\n    {\"patch_id\": ");
         json.push_str(&escape_json_string(&entry.patch_id.to_string()));
+        // 0.60.0 J-3d, additive within `sync-pending-v1`: the author key the patch names (always written, N).
+        json.push_str(", \"author\": ");
+        json.push_str(&super::patch_author::json(entry.author.as_ref()));
         json.push_str(", \"claims\": [");
         for (claim_index, claim) in entry.claims.iter().enumerate() {
             if claim_index > 0 {

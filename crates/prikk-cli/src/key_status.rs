@@ -23,7 +23,8 @@ use crate::stdout::println;
 /// `binding`, computed only when there is a repository to ask.
 enum Binding {
     Author(AuthorKeyBinding),
-    MaintainerNotAdopted,
+    /// The maintainer key is usable and this repository has not adopted its id; the ids it has adopted (0.60.0 J-3d).
+    MaintainerNotAdopted(Vec<String>),
     MaintainerMatches,
     MaintainerMismatch,
 }
@@ -34,7 +35,7 @@ impl Binding {
             Binding::Author(AuthorKeyBinding::Unrecorded) => "unrecorded",
             Binding::Author(AuthorKeyBinding::Matches) | Binding::MaintainerMatches => "matches",
             Binding::Author(AuthorKeyBinding::Mismatch) | Binding::MaintainerMismatch => "mismatch",
-            Binding::MaintainerNotAdopted => "not-adopted",
+            Binding::MaintainerNotAdopted(_) => "not-adopted",
         }
     }
 }
@@ -100,7 +101,9 @@ fn binding_for(
                 .filter(|key| key.key_id == status.key_id)
                 .collect();
             Ok(Some(if adopted.is_empty() {
-                Binding::MaintainerNotAdopted
+                Binding::MaintainerNotAdopted(
+                    policy.keys.iter().map(|key| key.key_id.clone()).collect(),
+                )
             } else if adopted.iter().any(|key| key.public_key == public_key) {
                 Binding::MaintainerMatches
             } else {
@@ -149,6 +152,14 @@ fn print_prose(statuses: &[(KeyStatus, Option<Binding>)]) {
         match binding {
             Some(binding) => println!("binding: {}", binding.as_str()),
             None => println!("binding: <not computed>"),
+        }
+        // 0.60.0 J-3d: in the state the "not trusted by policy" refusal is shown in, the ids this repository has adopted (text only; the JSON keeps `binding`).
+        if let Some(Binding::MaintainerNotAdopted(adopted)) = binding {
+            if adopted.is_empty() {
+                println!("adopted here: no maintainer key");
+            } else {
+                println!("adopted here: {}", adopted.join(", "));
+            }
         }
     }
 }

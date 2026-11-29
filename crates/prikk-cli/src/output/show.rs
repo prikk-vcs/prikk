@@ -158,6 +158,10 @@ pub(crate) fn print_show(patches: &[ShowPatch], recognized_by: &[RecognizingClai
     for patch in patches {
         println!();
         println!("patch {}", patch.patch_id);
+        // 0.60.0 J-3d: the AUTHOR key the patch names -- the id its signature names, not a verified author unless `sound`.
+        if let Some(author) = &patch.author {
+            println!("{}", super::patch_author::text(author));
+        }
         if patch.queued {
             println!("queued: yes");
         }
@@ -323,6 +327,9 @@ pub(crate) fn print_show_json(patches: &[ShowPatch], recognized_by: &[Recognizin
             Some(claim_id) => json.push_str(&escape_json_string(&claim_id.to_string())),
             None => json.push_str("null"),
         }
+        // 0.60.0 J-3d, additive within `show-report-v1`: the author key the patch names (always written, N).
+        json.push_str(", \"author\": ");
+        json.push_str(&super::patch_author::json(patch.author.as_ref()));
         json.push_str(", \"operations\": [");
         for (op_index, operation) in patch.operations.iter().enumerate() {
             if op_index > 0 {

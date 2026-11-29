@@ -341,8 +341,13 @@ fn run_pending(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliE
     let mut patch_ids = patch_ids_pending(&layout).map_err(CliError::from)?;
     patch_ids.sort_unstable();
     println!("pending (accepted, unsealed) patches: {}", patch_ids.len());
+    // 0.60.0 J-3d: each id line carries, after the id and two spaces, the author key the patch names (the line still starts with the id).
+    let authors = prikk_store::patch_authors(&layout, &patch_ids).map_err(CliError::from)?;
     for patch_id in &patch_ids {
-        println!("  {patch_id}");
+        match authors.get(patch_id) {
+            Some(author) => println!("  {patch_id}  {}", crate::output::patch_author_text(author)),
+            None => println!("  {patch_id}"),
+        }
     }
     Ok(())
 }

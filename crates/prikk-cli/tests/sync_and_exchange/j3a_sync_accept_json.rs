@@ -13,15 +13,15 @@ use std::path::{Path, PathBuf};
 use crate::support;
 use crate::support::json::{Value, parse};
 
-fn run(repo: &Path, args: &[&str]) -> std::process::Output {
+pub(super) fn run(repo: &Path, args: &[&str]) -> std::process::Output {
     support::prikk(repo).args(args).output().unwrap()
 }
 
-fn out(output: &std::process::Output) -> String {
+pub(super) fn out(output: &std::process::Output) -> String {
     String::from_utf8_lossy(&output.stdout).to_string()
 }
 
-fn sender() -> PathBuf {
+pub(super) fn sender() -> PathBuf {
     let repo = support::unique_repo("j3a-sender");
     support::init(&repo);
     support::generation(&repo, "heads/main", "a.txt", b"one\n", "gen1");
@@ -29,14 +29,20 @@ fn sender() -> PathBuf {
     repo
 }
 
-fn receiver(tag: &str) -> PathBuf {
+pub(super) fn receiver(tag: &str) -> PathBuf {
     let repo = support::unique_repo(tag);
     support::init(&repo);
     repo
 }
 
 /// `sync build` of `heads/main` for a receiver that holds nothing, signing claims as `key_id` with `seed`.
-fn build(sender: &Path, have_from: &Path, key_id: &str, seed: &[u8; 32], name: &str) -> PathBuf {
+pub(super) fn build(
+    sender: &Path,
+    have_from: &Path,
+    key_id: &str,
+    seed: &[u8; 32],
+    name: &str,
+) -> PathBuf {
     let scratch = support::unique_repo("j3a-files");
     let have = scratch.join("have.bin");
     support::ok(
