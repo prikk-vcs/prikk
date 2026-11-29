@@ -241,7 +241,7 @@ fn every_surface_names_the_seal_first_and_it_ends_in_verify_0() {
     let _ = std::fs::remove_dir_all(&ctx.root);
 }
 
-/// Without a maintainer seed both steps refuse, say so, and leave the state as it was; with the key back, the `seal` finishes it. The sentences
+/// Without a maintainer seed both steps refuse (`ref complete --plan-only` does not: it reads no seed), say so, and leave the state as it was; with the key back, the `seal` finishes it. The sentences
 /// say what the `seal` needs, and offer no way round it (there is none: `ref complete` signs the completing record too).
 #[test]
 fn without_a_maintainer_key_neither_step_runs_and_the_sentence_says_what_the_seal_needs() {
@@ -256,7 +256,6 @@ fn without_a_maintainer_key_neither_step_runs_and_the_sentence_says_what_the_sea
     for argv in [
         vec!["seal", "--allow-no-audit"],
         vec!["ref", "complete", "heads/main"],
-        vec!["ref", "complete", "heads/main", "--plan-only"],
     ] {
         let out = ctx.out(dir, &argv);
         assert!(
@@ -269,6 +268,18 @@ fn without_a_maintainer_key_neither_step_runs_and_the_sentence_says_what_the_sea
             text(&out)
         );
     }
+    // 0.60.0 J-3d: `--plan-only` reads no seed, so it answers (exit 0) and says what the real run needs; it writes nothing either.
+    let plan = ctx.out(dir, &["ref", "complete", "heads/main", "--plan-only"]);
+    assert!(
+        plan.status.success(),
+        "ordinal {n}: --plan-only needs no seed: {}",
+        text(&plan)
+    );
+    assert!(
+        text(&plan).contains("the real run needs: the maintainer seed at"),
+        "ordinal {n}: {}",
+        text(&plan)
+    );
     assert_eq!(snapshot(dir), before, "a refused step wrote nothing");
     let verify = text(&ctx.out(dir, &["verify"]));
     assert!(

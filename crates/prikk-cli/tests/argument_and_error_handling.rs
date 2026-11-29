@@ -16,6 +16,7 @@ mod j1d_conformance;
 #[cfg(unix)]
 #[path = "argument_and_error_handling/j2a_verify_additions.rs"]
 mod j2a_verify_additions;
+#[allow(dead_code)]
 #[path = "merge_evidence_support/mod.rs"]
 mod merge_evidence_support;
 #[path = "argument_and_error_handling/rfc121_argument_hygiene.rs"]
