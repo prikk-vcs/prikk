@@ -65,6 +65,17 @@ fn repository_with_received_block_signed_by(
     tag: &str,
     block_signer: Option<&Ed25519MaintainerSigner>,
 ) -> (PathBuf, ObjectId) {
+    match block_signer {
+        Some(signer) => repository_with_received_block_signed_by_all(tag, &[signer]),
+        None => repository_with_received_block_signed_by_all(tag, &[]),
+    }
+}
+
+/// As above, the block carrying **every** signature in `block_signers`, in order (none: an unsigned block).
+fn repository_with_received_block_signed_by_all(
+    tag: &str,
+    block_signers: &[&Ed25519MaintainerSigner],
+) -> (PathBuf, ObjectId) {
     let repo = support::unique_repo(tag);
     support::init(&repo);
     support::generation(&repo, "heads/main", "README.md", b"genesis\n", "genesis");
@@ -102,19 +113,17 @@ fn repository_with_received_block_signed_by(
         mainline_parent_id: None,
         merge_baseline_block_id: None,
     };
-    let block = match block_signer {
-        Some(signer) => signed(
-            ObjectType::Block,
-            2,
-            block_payload.to_canonical_bytes().unwrap(),
-            signer,
-        ),
-        None => ObjectEnvelope::unsigned(
-            ObjectType::Block,
-            2,
-            block_payload.to_canonical_bytes().unwrap(),
-        ),
-    };
+    let mut block = ObjectEnvelope::unsigned(
+        ObjectType::Block,
+        2,
+        block_payload.to_canonical_bytes().unwrap(),
+    );
+    let signed_id = block.object_id();
+    for signer in block_signers {
+        block
+            .add_signature(maintainer_signature(*signer, ObjectType::Block, signed_id).unwrap())
+            .unwrap();
+    }
     let block_id = store.write_object(&block).unwrap();
     let state_payload = RefStatePayload {
         ref_name: "heads/side".to_string(),
@@ -380,4 +389,59 @@ fn an_unsigned_received_block_is_still_an_issue() {
         !rows.contains(&("block".to_string(), block.to_string())),
         "{rows:?}"
     );
+}
+
+/// J-2 review follow-up 1: **a forged signature on received-only history stays a failure.** A block only a received ref reaches, signed under the **adopted** key's id
+/// with another key's bytes (what a hostile peer sends), is an item of `publication_trust_issues[]` (`PRIKK-TRUST-PUBLICATION-INVALID-SIGNATURE`), never of
+/// `received_unadopted[]`: exit 1 in text and JSON, and `doctor` says `error`. **The same with a second signature, by an unadopted key, on the same block** (the
+/// forgery is not diluted by a signature that alone would only be information).
+///
+/// **Red control** (by hand, `.git-exclude/logs/0.60.0-J-3-J-4/red-control-I0-both-guards-removed.log`): remove both guards in `received_unadopted_of` (the code check
+/// and the outcome check) and this fails.
+#[test]
+fn a_forged_signature_on_received_only_history_stays_a_failure() {
+    let forger =
+        Ed25519MaintainerSigner::from_seed(support::MAINTAINER_KEY_ID, &[5u8; 32]).unwrap();
+    let stranger = stranger();
+    for (tag, signers) in [
+        ("j2b-forged", vec![&forger]),
+        ("j2b-forged-and-unadopted", vec![&forger, &stranger]),
+    ] {
+        let (repo, block) = repository_with_received_block_signed_by_all(tag, &signers);
+        let run = verify(&repo);
+        assert_eq!(run.code, 1, "{tag}: {}", run.text);
+        assert!(!run.json.get("verdict").get("ok").as_bool(), "{tag}");
+        let issues = run.json.get("publication_trust_issues").as_array();
+        assert!(
+            issues.iter().any(|issue| {
+                issue.get("object_id").as_str() == block.to_string()
+                    && issue.get("code").as_str() == "PRIKK-TRUST-PUBLICATION-INVALID-SIGNATURE"
+            }),
+            "{tag}: the forged block is a publication-trust issue: {:?}",
+            run.json.get("publication_trust_issues")
+        );
+        let rows = ids(&run.json, "received_unadopted");
+        assert!(
+            !rows.contains(&("block".to_string(), block.to_string())),
+            "{tag}: a forged block is never information: {rows:?}"
+        );
+        assert!(
+            run.text.contains(&format!(
+                "publication-trust [PRIKK-TRUST-PUBLICATION-INVALID-SIGNATURE]: block {block}"
+            )),
+            "{tag}: {}",
+            run.text
+        );
+        let output = support::prikk(&repo).args(["doctor"]).output().unwrap();
+        let doctor = format!(
+            "{}{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert!(
+            doctor.contains("error [PRIKK-TRUST-PUBLICATION-INVALID-SIGNATURE]"),
+            "{tag}: {doctor}"
+        );
+        assert_ne!(output.status.code(), Some(0), "{tag}: {doctor}");
+    }
 }
