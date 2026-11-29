@@ -217,6 +217,11 @@ fn build_corpus() -> Corpus {
         &[0],
     );
     c.keep(
+        "log-paths",
+        Corpus::cmd(&r, &["log", "--paths", "--format", "json"]),
+        &[0],
+    );
+    c.keep(
         "log-ref-b",
         Corpus::cmd(&r, &["log", "--ref", "heads/b", "--format", "json"]),
         &[0],

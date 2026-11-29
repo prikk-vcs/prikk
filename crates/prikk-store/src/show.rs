@@ -294,31 +294,32 @@ pub fn show(layout: &RepositoryLayout, id: ObjectId) -> Result<Vec<ShowPatch>> {
                 block_starting_state(layout, &object_store, id, &block)?;
             let mut text_cache = TextCache::new();
             let mut patches = Vec::with_capacity(block.patch_ids.len());
-            for patch_id in &block.patch_ids {
-                apply_one_patch_with_materialize_fallback(
-                    Some(layout),
-                    &object_store,
-                    *patch_id,
-                    &mut state,
-                    &mut text_cache,
-                    sealed_lineage,
-                )?;
-                // 0.56.0 step 3g (A1 ruling): every patch in this held block's own `patch_ids` is,
-                // by the new rule, named by a held Block -- this one -- so it is always `sealed`,
-                // regardless of whether any ref still reaches `id` (0.56.0 step 1b2, R2's own
-                // `received remove` case, and A1's rollback row, both read `sealed` for exactly
-                // this reason). No membership check is needed here at all any more: unlike the
-                // old reachability-based rule, this no longer depends on anything outside `block`
-                // itself.
-                patches.push(show_patch(
-                    &object_store,
-                    *patch_id,
-                    Some(&state),
-                    None,
-                    PatchState::Sealed,
-                    None,
-                )?);
-            }
+            fold_block_patches(
+                layout,
+                &object_store,
+                &block.patch_ids,
+                &mut state,
+                &mut text_cache,
+                sealed_lineage,
+                |patch_id, state| {
+                    // 0.56.0 step 3g (A1 ruling): every patch in this held block's own `patch_ids` is,
+                    // by the new rule, named by a held Block -- this one -- so it is always `sealed`,
+                    // regardless of whether any ref still reaches `id` (0.56.0 step 1b2, R2's own
+                    // `received remove` case, and A1's rollback row, both read `sealed` for exactly
+                    // this reason). No membership check is needed here at all any more: unlike the
+                    // old reachability-based rule, this no longer depends on anything outside `block`
+                    // itself.
+                    patches.push(show_patch(
+                        &object_store,
+                        patch_id,
+                        Some(state),
+                        None,
+                        PatchState::Sealed,
+                        None,
+                    )?);
+                    Ok(())
+                },
+            )?;
             Ok(patches)
         }
         ObjectType::Patch => {
@@ -385,6 +386,34 @@ pub fn show(layout: &RepositoryLayout, id: ObjectId) -> Result<Vec<ShowPatch>> {
     }
 }
 
+/// **The one fold of a block's own patches** (0.60.0 J-2c), shared by `show` and `log --paths`: each patch in `patch_ids` order is applied onto `state` (the block's
+/// starting state) by the same per-operation fold, and `each` is called **after** it with the state *at that patch* -- the state its node-addressed paths resolve
+/// against (stikk 020). A caller that wants the content builds a `ShowPatch` there; one that wants the paths alone reads them with
+/// [`operation_kind_and_paths`]. `text_cache` is the replay-local materialized text: a caller folding one block starts it empty, one folding a run of blocks in order
+/// keeps it (a memo; the state it builds is the same).
+pub(crate) fn fold_block_patches(
+    layout: &RepositoryLayout,
+    object_store: &impl ObjectReader,
+    patch_ids: &[ObjectId],
+    state: &mut NodeLifecycleState,
+    text_cache: &mut TextCache,
+    sealed_lineage: Option<(ObjectId, ObjectId)>,
+    mut each: impl FnMut(ObjectId, &NodeLifecycleState) -> Result<()>,
+) -> Result<()> {
+    for patch_id in patch_ids {
+        apply_one_patch_with_materialize_fallback(
+            Some(layout),
+            object_store,
+            *patch_id,
+            state,
+            text_cache,
+            sealed_lineage,
+        )?;
+        each(*patch_id, state)?;
+    }
+    Ok(())
+}
+
 /// The lifecycle state **at** `block_id` (its own patches applied) and its lineage's horizon, derived from the nearest authenticated snapshot when one is in reach, else by the
 /// full replay from the root (0.60.0 S1). **The mechanism is `seal`'s, as it is** (`anchored_parent_state`, RFC 159): an anchor must be in the
 /// replay-verified record, signed by an adopted maintainer key, pass `validate_snapshot_manifest`, and be at most 63 blocks behind; every doubt is `None`,
@@ -420,7 +449,7 @@ fn state_and_horizon_at_block(
 /// lineage_horizon(parent_id))`, the materialize-and-retry fallback's own input (0.54.0 Part 5c).
 /// The horizon comes with the state ([`state_and_horizon_at_block`]): the anchored derivation reaches
 /// genesis on its way, so it is not walked a second time (0.60.0 S1).
-fn block_starting_state(
+pub(crate) fn block_starting_state(
     layout: &RepositoryLayout,
     object_store: &impl ObjectReader,
     block_id: ObjectId,
@@ -593,6 +622,49 @@ fn patch_from_envelope(
     })
 }
 
+/// An operation's kind and paths, **the one place they are decided** (0.60.0 J-2c): `show` renders them beside the content, and `log --paths` prints them alone,
+/// so the two cannot disagree. A path is read from the payload (`CreateFile`, `DeleteNode`, `RenamePath`'s two, `CreateSymlink`) or resolved against `lifecycle`
+/// (the three node-addressed kinds).
+pub(crate) fn operation_kind_and_paths(
+    operation: &DecodedPatchOperation,
+    lifecycle: Option<&NodeLifecycleState>,
+    unresolved_reason: Option<&str>,
+) -> (&'static str, Vec<ShowPathResolution>) {
+    match &operation.kind {
+        DecodedOperationKind::CreateFile { path, .. } => {
+            ("create-file", vec![ShowPathResolution::Path(path.clone())])
+        }
+        DecodedOperationKind::DeleteNode { path, .. } => {
+            ("delete-node", vec![ShowPathResolution::Path(path.clone())])
+        }
+        DecodedOperationKind::EditText { node_id, .. } => (
+            "edit-text",
+            vec![resolve_node_path(*node_id, lifecycle, unresolved_reason)],
+        ),
+        DecodedOperationKind::ReplaceBinary { node_id, .. } => (
+            "replace-binary",
+            vec![resolve_node_path(*node_id, lifecycle, unresolved_reason)],
+        ),
+        DecodedOperationKind::RenamePath {
+            old_path, new_path, ..
+        } => (
+            "rename-path",
+            vec![
+                ShowPathResolution::Path(old_path.clone()),
+                ShowPathResolution::Path(new_path.clone()),
+            ],
+        ),
+        DecodedOperationKind::ChangePerm { node_id, .. } => (
+            "change-perm",
+            vec![resolve_node_path(*node_id, lifecycle, unresolved_reason)],
+        ),
+        DecodedOperationKind::CreateSymlink { path, .. } => (
+            "create-symlink",
+            vec![ShowPathResolution::Path(path.clone())],
+        ),
+    }
+}
+
 /// RFC 142 §6b: fallible again, unlike round 2's infallible shape -- three of the seven kinds may
 /// now propagate a real `PrikkError` (an unreadable blob's *error* case, not its absence), and a
 /// `Result` at this layer is the cleanest way to let that reach `show_patch`'s own `?` rather than
@@ -604,24 +676,15 @@ fn show_operation(
     lifecycle: Option<&NodeLifecycleState>,
     unresolved_reason: Option<&str>,
 ) -> Result<ShowOperation> {
-    Ok(match &operation.kind {
-        DecodedOperationKind::CreateFile {
-            path,
-            blob_id,
-            mode,
-            ..
-        } => {
-            let content = show_blob_content(object_store, *blob_id)?;
-            ShowOperation {
-                kind: "create-file",
-                paths: vec![ShowPathResolution::Path(path.clone())],
-                content: ShowOperationContent::CreateFile {
-                    content,
-                    mode: *mode,
-                },
+    let (kind, paths) = operation_kind_and_paths(operation, lifecycle, unresolved_reason);
+    let content = match &operation.kind {
+        DecodedOperationKind::CreateFile { blob_id, mode, .. } => {
+            ShowOperationContent::CreateFile {
+                content: show_blob_content(object_store, *blob_id)?,
+                mode: *mode,
             }
         }
-        DecodedOperationKind::DeleteNode { path, preimage, .. } => {
+        DecodedOperationKind::DeleteNode { preimage, .. } => {
             let preimage = match preimage {
                 DecodedDeletePreimage::File { old_blob_id, .. } => {
                     ShowDeletePreimage::File(show_blob_content(object_store, *old_blob_id)?)
@@ -630,69 +693,42 @@ fn show_operation(
                     old_target: old_target.clone(),
                 },
             };
-            ShowOperation {
-                kind: "delete-node",
-                paths: vec![ShowPathResolution::Path(path.clone())],
-                content: ShowOperationContent::DeleteNode { preimage },
-            }
+            ShowOperationContent::DeleteNode { preimage }
         }
         DecodedOperationKind::EditText {
-            node_id,
             old_span_text,
             replacement_text,
             ..
-        } => ShowOperation {
-            kind: "edit-text",
-            paths: vec![resolve_node_path(*node_id, lifecycle, unresolved_reason)],
-            content: ShowOperationContent::EditText {
-                old_span_text: old_span_text.clone(),
-                replacement_text: replacement_text.clone(),
-            },
+        } => ShowOperationContent::EditText {
+            old_span_text: old_span_text.clone(),
+            replacement_text: replacement_text.clone(),
         },
         DecodedOperationKind::ReplaceBinary {
-            node_id,
             old_blob_id,
             new_blob_id,
-        } => ShowOperation {
-            kind: "replace-binary",
-            paths: vec![resolve_node_path(*node_id, lifecycle, unresolved_reason)],
-            content: ShowOperationContent::ReplaceBinary {
-                old: show_blob_content(object_store, *old_blob_id)?,
-                new: show_blob_content(object_store, *new_blob_id)?,
-            },
+            ..
+        } => ShowOperationContent::ReplaceBinary {
+            old: show_blob_content(object_store, *old_blob_id)?,
+            new: show_blob_content(object_store, *new_blob_id)?,
         },
-        DecodedOperationKind::RenamePath {
-            old_path, new_path, ..
-        } => ShowOperation {
-            kind: "rename-path",
-            paths: vec![
-                ShowPathResolution::Path(old_path.clone()),
-                ShowPathResolution::Path(new_path.clone()),
-            ],
-            content: ShowOperationContent::RenamePath {
-                author_key_id: require_author_key_id(envelope)?,
-                author_key_ids: author_key_ids(envelope),
-            },
+        DecodedOperationKind::RenamePath { .. } => ShowOperationContent::RenamePath {
+            author_key_id: require_author_key_id(envelope)?,
+            author_key_ids: author_key_ids(envelope),
         },
         DecodedOperationKind::ChangePerm {
-            node_id,
-            old_mode,
-            new_mode,
-        } => ShowOperation {
-            kind: "change-perm",
-            paths: vec![resolve_node_path(*node_id, lifecycle, unresolved_reason)],
-            content: ShowOperationContent::ChangePerm {
-                old_mode: *old_mode,
-                new_mode: *new_mode,
-            },
+            old_mode, new_mode, ..
+        } => ShowOperationContent::ChangePerm {
+            old_mode: *old_mode,
+            new_mode: *new_mode,
         },
-        DecodedOperationKind::CreateSymlink { path, target, .. } => ShowOperation {
-            kind: "create-symlink",
-            paths: vec![ShowPathResolution::Path(path.clone())],
-            content: ShowOperationContent::CreateSymlink {
-                target: target.clone(),
-            },
+        DecodedOperationKind::CreateSymlink { target, .. } => ShowOperationContent::CreateSymlink {
+            target: target.clone(),
         },
+    };
+    Ok(ShowOperation {
+        kind,
+        paths,
+        content,
     })
 }
 

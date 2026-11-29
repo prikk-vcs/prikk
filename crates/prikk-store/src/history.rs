@@ -14,6 +14,10 @@ use crate::patch_replay::decode::decode_patch_message;
 use crate::refs::{RefStore, resolve_ref_tip_block};
 use crate::rollback::verify::verify_rollback_patch_envelope;
 
+mod operations;
+
+pub use operations::{LogOperation, load_history_operations};
+
 /// Default number of history entries shown by the CLI.
 pub const DEFAULT_HISTORY_LIMIT: usize = 20;
 
@@ -24,6 +28,9 @@ pub struct RefHistory {
     pub ref_name: String,
     /// Entries ordered from newest to oldest.
     pub entries: Vec<HistoryEntry>,
+    /// `true` exactly when the ref's history holds more entries than `entries` lists (0.60.0 J-2c): the walk stopped at the limit with a previous
+    /// RefState still to read. `false` when the whole history is listed -- including a history of exactly `limit` entries.
+    pub truncated: bool,
 }
 
 impl RefHistory {
@@ -138,6 +145,7 @@ pub fn load_ref_history(
     Ok(RefHistory {
         ref_name: ref_name.to_string(),
         entries,
+        truncated: current.is_some(),
     })
 }
 
@@ -157,6 +165,7 @@ pub fn load_received_ref_history(
         return Ok(RefHistory {
             ref_name: received_ref_name.to_string(),
             entries: Vec::new(),
+            truncated: false,
         });
     };
     let Some(origin_ref_name) = received_ref_name.strip_prefix("remotes/") else {
@@ -208,6 +217,7 @@ pub fn load_received_ref_history(
     Ok(RefHistory {
         ref_name: received_ref_name.to_string(),
         entries,
+        truncated: current.is_some(),
     })
 }
 

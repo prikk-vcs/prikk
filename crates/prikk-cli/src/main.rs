@@ -1004,6 +1004,12 @@ fn run_log(args: Vec<String>) -> std::result::Result<(), CliError> {
         }
     }
     let ref_name = current_branch::resolve_ref(&layout, args.ref_name)?;
+    // 0.60.0 J-2c (RFC 174 §4.7): `--paths` reads a ref this repository published; a received ref's blocks are read one at a time by `show`.
+    if args.paths && ref_name.starts_with("remotes/") {
+        return Err(CliError::Failure(format!(
+            "log --paths does not read a received ref ({ref_name}); `prikk show <block>` gives the paths of one of its blocks"
+        )));
+    }
     // Received refs (DC-78 ruling 4) live in their own container (RFC 102 Stage 5:
     // received_index.rs, formerly refs/received/), not the local-ref pointer index, and their
     // RefState objects carry the origin's own name rather than the local "remotes/"-prefixed one
@@ -1015,10 +1021,15 @@ fn run_log(args: Vec<String>) -> std::result::Result<(), CliError> {
     }
     .map_err(CliError::from)?;
     let current = current_branch::displayed_current_branch(&layout);
-    if args.format_json {
-        print_history_json(&layout, &history, current.as_deref());
+    let operations = if args.paths {
+        Some(prikk_store::load_history_operations(&layout, &history).map_err(CliError::from)?)
     } else {
-        print_history(&layout, &history, current.as_deref());
+        None
+    };
+    if args.format_json {
+        print_history_json(&layout, &history, current.as_deref(), operations.as_deref());
+    } else {
+        print_history(&layout, &history, current.as_deref(), operations.as_deref());
     }
     Ok(())
 }

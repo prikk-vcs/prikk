@@ -13,6 +13,7 @@ mod branch;
 mod bundle_import;
 mod bundle_preview;
 mod help;
+mod log_operations;
 mod merge_evidence;
 mod patch_plan;
 mod ref_candidates;

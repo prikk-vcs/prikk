@@ -301,3 +301,100 @@ fn signed_block_envelope_with_root(
     assert!(envelope.add_signature(maintainer_signature()).is_ok());
     envelope
 }
+
+/// Publish `block` as `heads/main`'s next entry and return its ref-state id.
+fn publish_block(
+    layout: &RepositoryLayout,
+    block_id: prikk_object::ObjectId,
+    previous: Option<prikk_object::ObjectId>,
+    seq: u64,
+) -> prikk_object::ObjectId {
+    let ref_state = signed_ref_state_envelope("heads/main", previous, block_id, seq);
+    let ref_state_id = ref_state.object_id();
+    let ref_update =
+        signed_ref_update_envelope("heads/main", previous, ref_state_id, block_id, seq);
+    RefStore::new(layout.clone())
+        .publish(&RefPublication {
+            ref_name: "heads/main".to_string(),
+            expected_previous_ref_state_id: previous,
+            ref_state,
+            ref_update,
+        })
+        .unwrap();
+    ref_state_id
+}
+
+/// 0.60.0 J-2c: `truncated` is true exactly when the walk stopped with a previous RefState still to read -- at the limit, one under, one over, and `--limit 0`.
+#[test]
+fn truncated_is_true_exactly_when_more_entries_remain() {
+    let root = unique_temp_dir("history-truncated");
+    let layout = RepositoryLayout::init(root.clone()).unwrap();
+    let mut store = FileObjectStore::new(layout.clone());
+    let mut previous = None;
+    let mut parent = None;
+    for seq in 1..=3_u64 {
+        let block = signed_block_envelope(
+            if parent.is_none() {
+                BlockKind::Root
+            } else {
+                BlockKind::Normal
+            },
+            parent.into_iter().collect(),
+            Vec::new(),
+        );
+        let block_id = block.object_id();
+        store.write_object(&block).unwrap();
+        previous = Some(publish_block(&layout, block_id, previous, seq));
+        parent = Some(block_id);
+    }
+    for (limit, listed, truncated) in [
+        (3, 3, false),
+        (2, 2, true),
+        (4, 3, false),
+        (1, 1, true),
+        (0, 0, true),
+    ] {
+        let history = load_ref_history(&layout, "heads/main", limit).unwrap();
+        assert_eq!(history.entries.len(), listed, "limit {limit}");
+        assert_eq!(history.truncated, truncated, "limit {limit}");
+    }
+    let _ = std::fs::remove_dir_all(root);
+}
+
+/// 0.60.0 J-2c: a block with no single starting state (two parents, no mainline) has no operations -- `None`, never an empty list standing for it -- and a
+/// block with one has `Some`, empty when it has no patches.
+#[test]
+fn a_block_with_no_single_starting_state_has_no_operations() {
+    let root = unique_temp_dir("history-no-starting-state");
+    let layout = RepositoryLayout::init(root.clone()).unwrap();
+    let mut store = FileObjectStore::new(layout.clone());
+    let first = signed_block_envelope(BlockKind::Root, Vec::new(), Vec::new());
+    let first_id = first.object_id();
+    store.write_object(&first).unwrap();
+    // A second root, distinguishable from the first by its state root.
+    let other = signed_block_envelope_with_root(
+        BlockKind::Root,
+        Vec::new(),
+        Vec::new(),
+        MerkleRoot([1_u8; 32]),
+    );
+    let other_id = other.object_id();
+    store.write_object(&other).unwrap();
+    let multi = signed_block_envelope(BlockKind::Normal, vec![first_id, other_id], Vec::new());
+    let multi_id = multi.object_id();
+    store.write_object(&multi).unwrap();
+    let first_state = publish_block(&layout, first_id, None, 1);
+    publish_block(&layout, multi_id, Some(first_state), 2);
+
+    let history = load_ref_history(&layout, "heads/main", 10).unwrap();
+    assert_eq!(history.entries.len(), 2);
+    let operations = crate::load_history_operations(&layout, &history).unwrap();
+    assert_eq!(operations.len(), 2, "index-aligned with the entries");
+    assert_eq!(operations[0], None, "the two-parent block: no operations");
+    assert_eq!(
+        operations[1],
+        Some(Vec::new()),
+        "the root: a starting state, and no patches"
+    );
+    let _ = std::fs::remove_dir_all(root);
+}

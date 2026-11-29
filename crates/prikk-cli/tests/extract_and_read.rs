@@ -5,6 +5,8 @@
 
 #[path = "extract_and_read/extract.rs"]
 mod extract;
+#[path = "extract_and_read/j2c_log_paths.rs"]
+mod j2c_log_paths;
 #[path = "extract_and_read/rfc140_status_json_and_enumeration.rs"]
 mod rfc140_status_json_and_enumeration;
 #[path = "extract_and_read/rfc142_queued_patch_paths.rs"]

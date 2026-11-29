@@ -1,8 +1,8 @@
 // RFC 121 §2.1: shadows the prelude's `println!`/`print!` -- see `crate::stdout`'s module doc.
 use crate::stdout::println;
 use prikk_store::{
-    DeclarationOutcome, DeclarationResolution, HistoryEntry, RefHistory, RepositoryLayout,
-    WorktreeChangeKind, WorktreeStatusReport,
+    DeclarationOutcome, DeclarationResolution, HistoryEntry, LogOperation, RefHistory,
+    RepositoryLayout, WorktreeChangeKind, WorktreeStatusReport,
 };
 
 use super::verification::escape_json_string;
@@ -322,6 +322,7 @@ pub(crate) fn print_history(
     layout: &RepositoryLayout,
     history: &RefHistory,
     current_branch: Option<&str>,
+    operations: Option<&[Option<Vec<LogOperation>>]>,
 ) {
     println!("history repository: {}", layout.prikk_dir().display());
     println!("ref: {}", history.ref_name);
@@ -330,7 +331,7 @@ pub(crate) fn print_history(
         println!("history: <empty>");
         return;
     }
-    for entry in &history.entries {
+    for (index, entry) in history.entries.iter().enumerate() {
         println!("block {}", entry.block_id);
         println!("  ref-state: {}", entry.ref_state_id);
         println!("  update-seq: {}", entry.update_seq);
@@ -355,6 +356,12 @@ pub(crate) fn print_history(
             Some(previous) => println!("  previous-ref-state: {previous}"),
             None => println!("  previous-ref-state: <none>"),
         }
+        // 0.60.0 J-2c: only with `--paths`, and only for a block that has one starting state.
+        if let Some(Some(block_operations)) = operations.and_then(|all| all.get(index)) {
+            for operation in block_operations {
+                super::log_operations::print_operation(operation);
+            }
+        }
     }
 }
 
@@ -373,6 +380,7 @@ pub(crate) fn print_history_json(
     layout: &RepositoryLayout,
     history: &RefHistory,
     current_branch: Option<&str>,
+    operations: Option<&[Option<Vec<LogOperation>>]>,
 ) {
     let mut json = String::new();
     json.push_str("{\n");
@@ -392,12 +400,17 @@ pub(crate) fn print_history_json(
             json.push(',');
         }
         json.push_str("\n    ");
-        push_history_entry(&mut json, entry);
+        let block_operations = operations
+            .and_then(|all| all.get(index))
+            .and_then(Option::as_deref);
+        push_history_entry(&mut json, entry, block_operations);
     }
     if !history.entries.is_empty() {
         json.push_str("\n  ");
     }
-    json.push_str("]\n");
+    json.push_str("],\n");
+    // 0.60.0 J-2c, additive within `log-report-v1`: true exactly when the ref's history holds more blocks than were listed.
+    json.push_str(&format!("  \"truncated\": {}\n", history.truncated));
     json.push('}');
     println!("{json}");
 }
@@ -414,7 +427,11 @@ fn push_json_string_array(json: &mut String, items: impl Iterator<Item = String>
     json.push(']');
 }
 
-fn push_history_entry(json: &mut String, entry: &HistoryEntry) {
+fn push_history_entry(
+    json: &mut String,
+    entry: &HistoryEntry,
+    operations: Option<&[LogOperation]>,
+) {
     json.push_str("{\n");
     json.push_str(&format!(
         "      \"block_id\": {},\n",
@@ -471,10 +488,13 @@ fn push_history_entry(json: &mut String, entry: &HistoryEntry) {
     json.push_str("],\n");
     match entry.previous_ref_state_id {
         Some(previous) => json.push_str(&format!(
-            "      \"previous_ref_state_id\": {}\n",
+            "      \"previous_ref_state_id\": {}",
             escape_json_string(&previous.to_string())
         )),
-        None => json.push_str("      \"previous_ref_state_id\": null\n"),
+        None => json.push_str("      \"previous_ref_state_id\": null"),
     }
-    json.push_str("    }");
+    if let Some(operations) = operations {
+        super::log_operations::push_operations(json, operations);
+    }
+    json.push_str("\n    }");
 }

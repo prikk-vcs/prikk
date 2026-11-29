@@ -122,6 +122,8 @@ pub(crate) struct Fixture {
     pub(crate) archive: PathBuf,
     pub(crate) bundle: PathBuf,
     pub(crate) garbage: PathBuf,
+    /// A repository that holds `remotes/heads/main`, received from `bundle` (0.60.0 J-2c: `log --paths` refuses a received ref).
+    pub(crate) received: PathBuf,
     pub(crate) block: String,
     pub(crate) patch: String,
 }
@@ -172,12 +174,22 @@ pub(crate) fn fixture() -> Fixture {
     );
     let garbage = scratch.join("garbage.bin");
     std::fs::write(&garbage, b"garbage").unwrap();
+    let received = support::unique_repo("j1a-seam-received");
+    support::init(&received);
+    support::ok(
+        &support::prikk(&received)
+            .args(["bundle", "import", "--input", bundle.to_str().unwrap()])
+            .output()
+            .unwrap(),
+        "bundle import",
+    );
     Fixture {
         repo,
         not_a_repo: support::unique_repo("j1a-seam-empty"),
         archive,
         bundle,
         garbage,
+        received,
         block,
         patch,
     }
@@ -713,6 +725,20 @@ pub(crate) fn refusal_cases(f: &Fixture) -> Vec<RefusalCase> {
             &["archive", "export", &archive, "--format", "json"],
             "archive-export",
             "destination-exists",
+        ),
+        r(
+            "log --paths, a received ref",
+            &f.received,
+            &[
+                "log",
+                "--ref",
+                "remotes/heads/main",
+                "--paths",
+                "--format",
+                "json",
+            ],
+            "log",
+            "refused",
         ),
         r(
             "trust add, malformed key",

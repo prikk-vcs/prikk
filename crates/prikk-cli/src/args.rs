@@ -37,6 +37,8 @@ pub(crate) struct LogArgs {
     pub(crate) limit: usize,
     /// RFC 146: `true` for `--format json` (`log-report-v1`).
     pub(crate) format_json: bool,
+    /// 0.60.0 J-2c: `--paths`, each listed block's operations (kind and paths, no content).
+    pub(crate) paths: bool,
 }
 
 /// Parsed inverse-plan command arguments.
@@ -234,9 +236,11 @@ pub(crate) fn parse_log_args(args: Vec<String>) -> std::result::Result<LogArgs, 
     let mut ref_name = None;
     let mut limit = None;
     let mut format_json = false;
+    let mut paths = false;
     let mut iter = args.into_iter();
     while let Some(arg) = iter.next() {
         match arg.as_str() {
+            "--paths" => mark_seen(&mut paths, "--paths")?,
             "--ref" => {
                 let value = flag_value(&mut iter, "log --ref")?;
                 if value.trim().is_empty() {
@@ -277,6 +281,7 @@ pub(crate) fn parse_log_args(args: Vec<String>) -> std::result::Result<LogArgs, 
         ref_name,
         limit: limit.unwrap_or(DEFAULT_HISTORY_LIMIT),
         format_json,
+        paths,
     })
 }
 

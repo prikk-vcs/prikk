@@ -397,7 +397,9 @@ fn control4_an_explicit_absent_ref_refuses_and_the_implicit_fresh_branch_does_no
             "current_branch",
             "ref",
             "repository",
-            "schema_version"
+            "schema_version",
+            // 0.60.0 J-2c: always written.
+            "truncated"
         ]
     );
     assert_eq!(report.get("schema_version").as_str(), "log-report-v1");

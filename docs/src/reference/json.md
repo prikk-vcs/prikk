@@ -147,6 +147,7 @@ prints it is a refusal no raise site classified. What no case reaches is not on 
 the size bound** is known to print `refused` and no case builds it.
 
 <!-- refused-list -->
+- `log`: log --paths, a received ref
 - `trust-maintainer-add`: trust add, malformed key
 <!-- /refused-list -->
 
@@ -360,6 +361,15 @@ One section per schema, in alphabetical order. A heading is the schema name; the
 | `blocks[]` | object | P | 0.39.0 |  |
 | `blocks[].block_id` | string | P | 0.39.0 |  |
 | `blocks[].kind` | string | P | 0.39.0 | open: Root, Normal, Merge; these capitalised spellings are shipped |
+| `blocks[].operations` | array | A | 0.60.0 | A: **present exactly when `--paths` was given and the block has one starting state** (what `show` answers); **never `null`**. A block with none (more than one parent and no mainline) has no `operations` key: its `kind` says why, and `show` refuses it too. **Without `--paths` no block has it and the document is the one `log` printed before, plus `truncated`.** `--paths` reads a ref this repository published and refuses a received one (`prikk show <block>` per block there). One replay for the whole listing, not one per block: about 52 ms for the 2,000 blocks of 2,000 one-line edits (release build, tmpfs, three samples 52, 55 and 52 ms, against 37 ms without `--paths`) |
+| `blocks[].operations[]` | object | P | 0.60.0 | one per operation, in the block's patch order: **the `kind` and `paths` `show` prints for it, and no `content`**; a test holds the equality on a history with every kind and a merge |
+| `blocks[].operations[].kind` | string | P | 0.60.0 | open: create-file, edit-text, delete-node, replace-binary, rename-path, change-perm, create-symlink; as `show`'s `operations[].kind` |
+| `blocks[].operations[].patch_id` | string | P | 0.60.0 | the patch the operation is in |
+| `blocks[].operations[].paths` | array | P | 0.60.0 | one path, or two for `rename-path` (old, new) |
+| `blocks[].operations[].paths[]` | object | P | 0.60.0 | a path is `{path}` or `{unresolved_node_id, reason}`, as in `show` |
+| `blocks[].operations[].paths[].path` | string | A | 0.60.0 | A: **a path is `{path}` or `{unresolved_node_id, reason}`**: `path` is present exactly when the node resolved; otherwise `unresolved_node_id` and `reason` are |
+| `blocks[].operations[].paths[].reason` | string | N | 0.60.0 | [code] present with `unresolved_node_id`; `null` when no reason is known |
+| `blocks[].operations[].paths[].unresolved_node_id` | string | A | 0.60.0 | [code] A: present exactly when `path` is absent |
 | `blocks[].parent_block_ids` | array | P | 0.56.0 |  |
 | `blocks[].parent_block_ids[]` | string | P | 0.56.0 |  |
 | `blocks[].parent_count` | integer | P | 0.39.0 |  |
@@ -380,6 +390,7 @@ One section per schema, in alphabetical order. A heading is the schema name; the
 | `ref` | string | P | 0.39.0 | the ref that was read |
 | `repository` | string | P | 0.39.0 |  |
 | `schema_version` | string | P | 0.39.0 | closed: log-report-v1 |
+| `truncated` | boolean | P | 0.60.0 | **true exactly when the ref's history holds more blocks than were listed** (`--limit`): a history of exactly `--limit` blocks is `false`, and `--limit 0` on a history with any block is `true`. Text: unchanged, it prints no such line |
 
 ## `patch-plan-content-v1`
 

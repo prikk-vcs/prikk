@@ -249,7 +249,8 @@ pub use foundation::layout::{
     ContainerSlot, DEFAULT_ACTIVE_NAME, LockableContainer, RepositoryFormat, RepositoryLayout,
 };
 pub use history::{
-    DEFAULT_HISTORY_LIMIT, HistoryEntry, RefHistory, load_received_ref_history, load_ref_history,
+    DEFAULT_HISTORY_LIMIT, HistoryEntry, LogOperation, RefHistory, load_history_operations,
+    load_received_ref_history, load_ref_history,
 };
 #[cfg(feature = "test-support")]
 pub use lifecycle_cache::incremental::{

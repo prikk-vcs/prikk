@@ -117,6 +117,13 @@ fn log_json_digest(receiver: &Path) -> String {
         map.remove("repository").is_some(),
         "`log --format json` carries `repository`: if it stops, this normalization is moot"
     );
+    // 0.60.0 J-2c: `truncated`, which `log` gained after this corpus was recorded (additive within `log-report-v1`), is not what the corpus records: it records what a
+    // seal wrote, and `truncated` says nothing about a seal. It is removed, as `repository` is, and the recorded bytes (the fixtures) are untouched. The assertion keeps
+    // this honest: if the field stops being written, this normalization is moot.
+    assert!(
+        map.remove("truncated").is_some(),
+        "`log --format json` carries `truncated`"
+    );
     hex_sha256(canonical(&document).as_bytes())
 }
 
