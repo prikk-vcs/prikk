@@ -309,7 +309,7 @@ pub(super) fn verify_objects(
 
     // RFC 164 Rule E: computed once per run, from committed state only, and reused for every
     // object type's own missing-reference classification below.
-    let reachable = super::reachability::compute_reachable_object_ids(
+    let reachability = super::reachability::compute_reachability(
         layout,
         object_store,
         default_wal_replay,
@@ -323,7 +323,7 @@ pub(super) fn verify_objects(
             trust_verifier,
             &mut pending_v3_blocks,
             &indexed_ids,
-            &reachable,
+            &reachability,
         )?);
     }
     summary.collapse_to_latest_record();
@@ -422,7 +422,7 @@ fn verify_object_type_container(
     trust_verifier: &mut PublicationTrustVerifier<'_>,
     pending_v3_blocks: &mut Vec<(ObjectId, BlockPayload)>,
     indexed_ids: &HashSet<ObjectId>,
-    reachable: &std::collections::BTreeSet<ObjectId>,
+    reachability: &super::reachability::Reachability,
 ) -> Result<ObjectSummary> {
     let mut summary = ObjectSummary::empty();
     #[cfg(test)]
@@ -517,7 +517,8 @@ fn verify_object_type_container(
             non_ascii_in_old_format: &mut summary.non_ascii_paths_in_old_format,
             pending_v3_blocks: &mut *pending_v3_blocks,
             classifier: super::ReachabilityClassifier {
-                reachable,
+                reachable: &reachability.all,
+                locally_reached: &reachability.local,
                 remnants: &mut summary.unreferenced_remnants,
                 unreached: &mut summary.unreached_objects,
             },
@@ -636,7 +637,13 @@ fn verify_object_record(
             // trust issue. An object that *is* reached is checked exactly as before this change;
             // nothing here weakens that.
             if ctx.classifier.reachable.contains(&object_id) {
-                let sealed_by_key_id = trust_verifier.verify(envelope)?;
+                // 0.60.0 J-2b (RFC 172 §3D): reached from `remotes/` refs only, signed by an unadopted key: information. Reached from any local root
+                // (a ref that is not under `remotes/`, tags included): checked exactly as before.
+                let sealed_by_key_id = if ctx.classifier.locally_reached.contains(&object_id) {
+                    trust_verifier.verify(envelope)?
+                } else {
+                    trust_verifier.verify_received_only(envelope)?
+                };
                 // 0.57.0 step 3 (S3): a reached Block's recorded sealers, beside the trust verdict.
                 if object_type == ObjectType::Block {
                     block_sealers = Some(super::BlockSealers {

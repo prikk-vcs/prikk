@@ -1335,6 +1335,14 @@ pub fn doctor_repository(layout: &RepositoryLayout) -> DoctorReport {
                     recommendation,
                 ));
             }
+            // 0.60.0 J-2b (RFC 172 §3D): the same classification `verify` makes -- received-only history signed by an unadopted key is information.
+            for item in &verification.received_unadopted {
+                issues.push(DoctorIssue::info(
+                    item.code,
+                    item.message.clone(),
+                    "nothing to repair: adopting the key (the owner's act) is the only change, and doctor will not auto-trust keys",
+                ));
+            }
             for issue in &verification.signature_envelope_issues {
                 issues.push(DoctorIssue::warning(
                     issue.code,

@@ -82,3 +82,30 @@ pub(super) fn push_j2a_fields(json: &mut String, report: &prikk_store::Repositor
         report.unreached_withheld
     ));
 }
+
+/// 0.60.0 J-2b (RFC 172 §3D), additive within `verify-report-v1`, always written: received history signed by a key this repository has not adopted --
+/// information, never in `publication_trust_issues`, never a failure. One row per object and signing key; no repair, no argv (adopting a key is the
+/// owner's act, never an argv).
+pub(super) fn push_j2b_fields(json: &mut String, report: &prikk_store::RepositoryVerification) {
+    json.push_str(",\n  \"received_unadopted\": [");
+    for (index, item) in report.received_unadopted.iter().enumerate() {
+        if index > 0 {
+            json.push(',');
+        }
+        json.push_str("\n    {\"code\": ");
+        json.push_str(&escape_json_string(item.code));
+        json.push_str(", \"object_type\": ");
+        json.push_str(&escape_json_string(&item.object_type.to_string()));
+        json.push_str(", \"object_id\": ");
+        json.push_str(&escape_json_string(&item.object_id.to_string()));
+        json.push_str(", \"key_id\": ");
+        json.push_str(&escape_json_string(&item.key_id));
+        json.push_str(", \"message\": ");
+        json.push_str(&escape_json_string(&item.message));
+        json.push('}');
+    }
+    if !report.received_unadopted.is_empty() {
+        json.push_str("\n  ");
+    }
+    json.push(']');
+}

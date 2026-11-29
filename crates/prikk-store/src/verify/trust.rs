@@ -5,6 +5,10 @@ use prikk_object::ObjectEnvelope;
 
 use crate::foundation::layout::RepositoryLayout;
 use crate::trust::{MaintainerTrustPolicy, PublicationTrustIssue, load_maintainer_trust_policy};
+use crate::verify::ReceivedUnadopted;
+
+/// The code of a finding about received history signed by a key this repository has not adopted (RFC 172 §3D).
+pub(crate) const RECEIVED_UNADOPTED_CODE: &str = "PRIKK-TRUST-RECEIVED-UNADOPTED";
 
 pub(super) struct PublicationTrustVerifier<'a> {
     layout: &'a RepositoryLayout,
@@ -12,6 +16,8 @@ pub(super) struct PublicationTrustVerifier<'a> {
     policy_issue_added: bool,
     pub(super) checked_records: usize,
     pub(super) issues: Vec<PublicationTrustIssue>,
+    /// Received-only objects signed by an unadopted key (RFC 172 §3D): information, never an issue.
+    pub(super) received_unadopted: Vec<ReceivedUnadopted>,
     /// Every MAINTAINER signature's outcome for the envelope the last [`Self::verify`] checked (0.57.0
     /// step 3, S3), from the same single verification pass as its verdict.
     pub(super) last_outcomes: Vec<(String, crate::trust::PublicationSignatureOutcome)>,
@@ -25,6 +31,7 @@ impl<'a> PublicationTrustVerifier<'a> {
             policy_issue_added: false,
             checked_records: 0,
             issues: Vec::new(),
+            received_unadopted: Vec::new(),
             last_outcomes: Vec::new(),
         }
     }
@@ -33,6 +40,25 @@ impl<'a> PublicationTrustVerifier<'a> {
     /// report which key sealed it. `None` covers both a recorded trust-policy failure and an
     /// unmatched signature — either way, nothing to report.
     pub(super) fn verify(&mut self, envelope: &ObjectEnvelope) -> Result<Option<String>> {
+        self.verify_with(envelope, false)
+    }
+
+    /// [`Self::verify`] for an object **reached only from `remotes/` refs** (RFC 172 §3D): the one verdict that changes is "no adopted key signed it, and every
+    /// signature on it is by a key this repository has not adopted" (`PRIKK-TRUST-PUBLICATION-UNTRUSTED` with a key id on every finding): that is
+    /// information (`received_unadopted`), not an issue. **Everything else stays an issue, exactly as for a local object:** an unsigned object, a signature
+    /// by an adopted key that does not verify, an invalid policy.
+    pub(super) fn verify_received_only(
+        &mut self,
+        envelope: &ObjectEnvelope,
+    ) -> Result<Option<String>> {
+        self.verify_with(envelope, true)
+    }
+
+    fn verify_with(
+        &mut self,
+        envelope: &ObjectEnvelope,
+        received_only: bool,
+    ) -> Result<Option<String>> {
         self.last_outcomes.clear();
         self.checked_records = self
             .checked_records
@@ -60,9 +86,37 @@ impl<'a> PublicationTrustVerifier<'a> {
         match verdict {
             Ok(key_id) => Ok(Some(key_id)),
             Err(issue) => {
+                if received_only {
+                    if let Some(found) = received_unadopted_of(&issue) {
+                        self.received_unadopted.extend(found);
+                        return Ok(None);
+                    }
+                }
                 self.issues.push(issue);
                 Ok(None)
             }
         }
     }
+}
+
+/// The `received_unadopted` findings of an `UNTRUSTED` verdict, one per signing key, **only** when every finding names a key (an `unsigned` object has
+/// none, and stays an issue).
+fn received_unadopted_of(issue: &PublicationTrustIssue) -> Option<Vec<ReceivedUnadopted>> {
+    if issue.code != "PRIKK-TRUST-PUBLICATION-UNTRUSTED" {
+        return None;
+    }
+    let subject = issue.subject.as_ref()?;
+    let mut found = Vec::new();
+    for finding in &subject.findings {
+        if finding.outcome != "unverifiable" {
+            return None;
+        }
+        let key_id = finding.key_id.clone()?;
+        found.push(ReceivedUnadopted::new(
+            subject.object_type,
+            subject.object_id,
+            key_id,
+        ));
+    }
+    (!found.is_empty()).then_some(found)
 }

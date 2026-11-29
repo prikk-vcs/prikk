@@ -319,11 +319,12 @@ fn recovery_restore_of_a_removal_refuses_after_a_sound_reimport_of_the_same_name
 }
 
 /// End to end, tying B1 and B2a together, as the handoff asks: an import under a key this
-/// repository never adopts makes `verify` fail; `received remove` makes it pass again, with the
+/// repository never adopts makes `verify` report it (0.60.0 J-2b: information, no longer a failure);
+/// `received remove` makes the report empty, with the
 /// B1 `unreached_objects` warning naming the newly-unreached block and RefState; a recovery-log
 /// restore of that removal makes `verify` fail trust again, back to the original state.
 #[test]
-fn end_to_end_remove_then_restore_round_trips_verifys_own_trust_failure() {
+fn end_to_end_remove_then_restore_round_trips_verifys_own_unadopted_finding() {
     let root = unique_temp_dir("received-remove-end-to-end");
     let layout = RepositoryLayout::init(root.clone()).unwrap();
     let trusted = signer(0x51);
@@ -343,8 +344,12 @@ fn end_to_end_remove_then_restore_round_trips_verifys_own_trust_failure() {
 
     let before = crate::verify_repository(&layout).unwrap();
     assert!(
-        before.has_publication_trust_issues(),
-        "the unadopted-key block must fail publication trust before any removal"
+        before
+            .received_unadopted
+            .iter()
+            .any(|item| item.object_id == block),
+        "the unadopted-key block is reported before any removal: {:?}",
+        before.received_unadopted
     );
 
     remove_received_pointer(&layout, "remotes/heads/main").unwrap();
@@ -390,10 +395,13 @@ fn end_to_end_remove_then_restore_round_trips_verifys_own_trust_failure() {
 
     let after_restore = crate::verify_repository(&layout).unwrap();
     assert!(
-        after_restore.has_publication_trust_issues(),
-        "restoring the removal must bring the pointer back, so verify fails trust again exactly \
-         as before: {:?}",
-        after_restore.publication_trust_issues
+        after_restore
+            .received_unadopted
+            .iter()
+            .any(|item| item.object_id == block),
+        "restoring the removal must bring the pointer back, so verify reports the block again \
+         exactly as before: {:?}",
+        after_restore.received_unadopted
     );
     let _ = std::fs::remove_dir_all(root);
 }

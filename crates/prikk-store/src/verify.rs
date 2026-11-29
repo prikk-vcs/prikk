@@ -686,6 +686,8 @@ pub struct RepositoryVerification {
     /// Publication-trust issues found while structural verification succeeded. Stays a plain `Vec` —
     /// entries genuinely found before an interrupting failure remain real findings.
     pub publication_trust_issues: Vec<PublicationTrustIssue>,
+    /// 0.60.0 J-2b (RFC 172 §3D): received history signed by an unadopted key, as information. Always present, empty when there is none.
+    pub received_unadopted: Vec<ReceivedUnadopted>,
     /// Recognized non-authoritative object publication temps left for explicit maintenance.
     pub object_temp_paths: Vec<PathBuf>,
     /// Frames in object containers that do not parse **and that no index entry names**: interrupted appends, reported as warnings and
@@ -1342,8 +1344,48 @@ impl NonAsciiPathInOldFormat {
 /// *reference*, and the object itself).
 pub(crate) struct ReachabilityClassifier<'a> {
     pub(crate) reachable: &'a std::collections::BTreeSet<ObjectId>,
+    /// The subset of `reachable` a **local** root reaches (0.60.0 J-2b): an object in `reachable` and not here is reached only from `remotes/` refs.
+    pub(crate) locally_reached: &'a std::collections::BTreeSet<ObjectId>,
     pub(crate) remnants: &'a mut Vec<UnreferencedRemnant>,
     pub(crate) unreached: &'a mut Vec<UnreachedObject>,
+}
+
+/// Received history signed by a key this repository has not adopted (0.60.0 J-2b; RFC 172 §3D): an object reachable **only** from `remotes/` refs, every
+/// MAINTAINER signature of which is by an unadopted key. **Information, not a failure**: it is in [`RepositoryVerification::received_unadopted`], never in
+/// `publication_trust_issues` (whose every item blocks). One per signing key of the object.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct ReceivedUnadopted {
+    /// `PRIKK-TRUST-RECEIVED-UNADOPTED`.
+    pub code: &'static str,
+    /// The object's type (`block` or `ref-state`).
+    pub object_type: prikk_object::ObjectType,
+    /// The object's id.
+    pub object_id: ObjectId,
+    /// The signing key this repository has not adopted.
+    pub key_id: String,
+    /// The sentence, which says plainly that the history is not verified, and names the line that adopts the key.
+    pub message: String,
+}
+
+impl ReceivedUnadopted {
+    pub(crate) fn new(
+        object_type: prikk_object::ObjectType,
+        object_id: ObjectId,
+        key_id: String,
+    ) -> Self {
+        let message = format!(
+            "received history signed by {key_id}, which this repository has not adopted, is not verified ({object_type} {object_id}); to trust it, adopt the \
+             key with `prikk trust maintainer add --key-id {key_id} --public-key <hex>` and run `prikk verify` again, or forget it with `prikk received remove`"
+        );
+        Self {
+            code: trust::RECEIVED_UNADOPTED_CODE,
+            object_type,
+            object_id,
+            key_id,
+            message,
+        }
+    }
 }
 
 /// A `Merge` block (DC-75) whose recorded `merge_baseline_block_id` is not a common ancestor of its
@@ -2513,6 +2555,7 @@ pub fn verify_repository_with_options(
         checked_rollback_draft_records,
         checked_publication_trust_records,
         publication_trust_issues: trust_verifier.issues,
+        received_unadopted: trust_verifier.received_unadopted,
         object_temp_paths,
         object_interrupted_appends,
         object_container_tails,

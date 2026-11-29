@@ -85,6 +85,26 @@ pub(super) fn compute_reachable_object_ids(
     default_replay: Option<&WalReplay>,
     pointers_read: &Result<PointerIndexReplay>,
 ) -> Result<BTreeSet<ObjectId>> {
+    compute_reachability(layout, object_store, default_replay, pointers_read)
+        .map(|reached| reached.all)
+}
+
+/// What the one walk reached, and **from where** (0.60.0 J-2b, RFC 172 §3D): `all` is every object any root reaches (the set the walk has always
+/// returned); `local` is the subset reached from a **local** root (a ref that is not under `remotes/`, tags included, a pending patch, a queued
+/// patch's blobs). An object in `all` and not in `local` is **received only**: reached from nothing but `remotes/` refs.
+pub(super) struct Reachability {
+    pub(super) all: BTreeSet<ObjectId>,
+    pub(super) local: BTreeSet<ObjectId>,
+}
+
+/// The one walk, with provenance: the local roots are walked first, then the received roots continue the same walk past what is already reached, so
+/// every object is read once and **there is no second walk**.
+pub(super) fn compute_reachability(
+    layout: &RepositoryLayout,
+    object_store: &impl ObjectReader,
+    default_replay: Option<&WalReplay>,
+    pointers_read: &Result<PointerIndexReplay>,
+) -> Result<Reachability> {
     compute_reachable_object_ids_with_pending_roots(
         layout,
         object_store,
@@ -124,6 +144,7 @@ pub(super) fn compute_reachable_object_ids_excluding_pending_roots_for_test(
         pointers_read,
         false,
     )
+    .map(|reached| reached.all)
 }
 
 fn compute_reachable_object_ids_with_pending_roots(
@@ -132,15 +153,12 @@ fn compute_reachable_object_ids_with_pending_roots(
     default_replay: Option<&WalReplay>,
     pointers_read: &Result<PointerIndexReplay>,
     include_pending_roots: bool,
-) -> Result<BTreeSet<ObjectId>> {
+) -> Result<Reachability> {
     let mut reached: BTreeSet<ObjectId> = BTreeSet::new();
     let mut frontier: Vec<ObjectId> = Vec::new();
 
     // 0.59.0 RS2a: the pointers are the caller's one read, made before `object_store` was opened (`verify`'s ref view).
     for pointer in pointer_summaries_of(pointers_read.as_ref().map_err(Clone::clone))? {
-        frontier.push(pointer.ref_state_id);
-    }
-    for pointer in list_received_pointers(layout)? {
         frontier.push(pointer.ref_state_id);
     }
     // 0.56.0 step 3h (#9): every pending patch (3g's own predicate, reused unmodified) is a root
@@ -179,20 +197,32 @@ fn compute_reachable_object_ids_with_pending_roots(
         }
     }
 
-    while let Some(id) = frontier.pop() {
-        if reached.contains(&id) {
-            continue;
+    let walk = |frontier: &mut Vec<ObjectId>, reached: &mut BTreeSet<ObjectId>| {
+        while let Some(id) = frontier.pop() {
+            if reached.contains(&id) {
+                continue;
+            }
+            let Ok(Some(envelope)) = object_store.read_object(id) else {
+                // Missing, or unreadable: not reachable, and nothing to expand past it. Its own
+                // absence (if this id was itself a dangling reference) is reported by whichever
+                // existing check named it; this walk only ever builds forward from what it can read.
+                continue;
+            };
+            reached.insert(id);
+            frontier.extend(expand_frontier(&envelope));
         }
-        let Ok(Some(envelope)) = object_store.read_object(id) else {
-            // Missing, or unreadable: not reachable, and nothing to expand past it. Its own
-            // absence (if this id was itself a dangling reference) is reported by whichever
-            // existing check named it; this walk only ever builds forward from what it can read.
-            continue;
-        };
-        reached.insert(id);
-        frontier.extend(expand_frontier(&envelope));
+    };
+    // Local roots first; then the received roots continue the same walk, so an object a local root reaches is read once and stays `local`.
+    walk(&mut frontier, &mut reached);
+    let local = reached.clone();
+    for pointer in list_received_pointers(layout)? {
+        frontier.push(pointer.ref_state_id);
     }
-    Ok(reached)
+    walk(&mut frontier, &mut reached);
+    Ok(Reachability {
+        all: reached,
+        local,
+    })
 }
 
 /// The frontier-expansion step (0.52.0 step 0, Part C1): given one already-decoded, already-reached

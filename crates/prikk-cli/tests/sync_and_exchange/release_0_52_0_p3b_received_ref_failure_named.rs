@@ -203,10 +203,11 @@ fn verify_names_a_failed_received_ref_and_never_the_healthy_adopted_one() {
 
     // The trap: the healthy ref's own adopted key must mean nothing about it needed the trust path
     // either -- its own objects' signatures are checked and trusted, not merely silent.
+    // 0.60.0 J-2b (RFC 172 §3D): a received ref's unadopted key is information now, counted on its own line (the trust path still reports it).
     assert!(
-        stdout.contains("publication trust issues:")
-            && !stdout.contains("publication trust issues: 0"),
-        "the damaged ref's own untrusted key must still raise a nonzero publication trust count \
-         (a separate, pre-existing mechanism this fix does not touch): {stdout}"
+        stdout.contains("received history signed by unadopted keys:")
+            && !stdout.contains("received history signed by unadopted keys: 0"),
+        "the damaged ref's own untrusted key must still be reported, as received history signed \
+         by an unadopted key (a separate, pre-existing mechanism this fix does not touch): {stdout}"
     );
 }

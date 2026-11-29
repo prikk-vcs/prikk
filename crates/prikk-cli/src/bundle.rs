@@ -206,8 +206,8 @@ fn print_bundle_import_plain(report: &prikk_store::BundleImportReport) {
         println!(
             "note: no local ref was created or advanced, and no MAINTAINER key was trusted; this \
              repository now holds the received history at {ref_name}, which `prikk log --ref \
-             {ref_name}` and `prikk show` read, and `prikk verify` checks once `trust maintainer \
-             add` trusts the sealing key",
+             {ref_name}` and `prikk show` read, and `prikk verify` reports it as not verified \
+             (without failing) until `trust maintainer add` trusts the sealing key",
             ref_name = report.ref_name
         );
     } else {

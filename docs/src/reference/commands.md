@@ -1263,6 +1263,17 @@ both signature sets, and the local RefState gains nothing. A Block stored twice 
   pair: with it true, `unreached_objects[]` can hold that writer's work in progress, not leftovers.
 There is no severity in `verify`: `blocking` and `verdict.ok` are its decisions.
 
+**Received history signed by a key this repository has not adopted is information, not a failure (0.60.0).** `verify` prints, **only when there is some**,
+`received history signed by unadopted keys: N` and one `received-unadopted [PRIKK-TRUST-RECEIVED-UNADOPTED]: received history signed by <key>, which
+this repository has not adopted, is not verified (…)` line per object and signing key, with the `prikk trust maintainer add` line that adopts the key;
+`--format json` carries the same items in **`received_unadopted[]`** (`{"code", "key_id", "message", "object_id", "object_type"}`, always present, empty
+when there are none; **never an item of `publication_trust_issues[]`, and no `repair` or `argv`**: adopting a key is a person's decision). The rule is
+one: an object that **only `remotes/` refs reach**, signed only by unadopted keys. **Anything a local ref reaches stays a failure, as before**: a
+branch or a tag at that block (any ref that is not under `remotes/`) makes its `publication-trust` finding a failure again, and deleting that local
+ref makes it information again. An object with no MAINTAINER signature, or signed by an adopted key whose signature does not verify, is a failure
+wherever it is reached. A report whose only trust findings are `received_unadopted[]` items exits **`0`**; `doctor` prints each as an `info`, never an
+error. (`archive verify` already says *not checked: signed by a key this archive does not carry*; it has no `remotes/` side to classify.)
+
 **Exit codes.** `0` — the operation succeeded and did what was asked. `1` — operational failure:
 verification findings, an integrity failure, a refusal, a dirty worktree. `2` — usage error: an
 unknown argument, a missing required flag, a duplicate flag. Graded verification results are in

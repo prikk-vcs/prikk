@@ -907,8 +907,10 @@ fn an_unverifiable_sealer_still_imports_for_both_importers() {
         "an unadopted sealer must still import, unchanged: {bundle_out:?}"
     );
     let bundle_verify = verify_text(&bundle_dest);
+    // 0.60.0 J-2b (RFC 172 §3D): received only (a bundle lands under `remotes/`), so the unadopted sealer is information, not a failure.
     assert!(
-        bundle_verify.contains("PRIKK-TRUST-PUBLICATION-UNTRUSTED"),
+        bundle_verify.contains("PRIKK-TRUST-RECEIVED-UNADOPTED")
+            && !bundle_verify.contains("PRIKK-TRUST-PUBLICATION-UNTRUSTED"),
         "{bundle_verify}"
     );
     assert!(
@@ -929,7 +931,8 @@ fn an_unverifiable_sealer_still_imports_for_both_importers() {
     );
     let archive_verify = verify_text(&archive_dest);
     assert!(
-        archive_verify.contains("PRIKK-TRUST-PUBLICATION-UNTRUSTED"),
+        archive_verify.contains("PRIKK-TRUST-RECEIVED-UNADOPTED")
+            && !archive_verify.contains("PRIKK-TRUST-PUBLICATION-UNTRUSTED"),
         "{archive_verify}"
     );
 

@@ -35,6 +35,7 @@ fixture yet**: the test requires such a row *not* to be emitted by its corpus, s
 - `show-report-v1`: `patches[].operations[].content.preimage.kind`
 - `status-report-v1`: `queue.target_ref_status`
 - `status-report-v1`: `queue.threshold_status`
+- `verify-report-v1`: `received_unadopted[].object_type`
 - `verify-report-v1`: `stages[].status`
 - `verify-report-v1`: `ways_out[].repair.action`
 - `worktree-status-report-v1`: `changes[].authoring`
@@ -786,6 +787,13 @@ One section per schema, in alphabetical order. A heading is the schema name; the
 | `publication_trust_issues[].object_id` | string | N | 0.57.0 | `null` for an issue about no object |
 | `publication_trust_issues[].object_type` | string | N | 0.57.0 | `null` for an issue about no object |
 | `publication_trust_issues[].outcome` | string | N | 0.57.0 | `null` for an issue about no object |
+| `received_unadopted` | array | P | 0.60.0 | **received history signed by a key this repository has not adopted: information, never a failure, and never an item of `publication_trust_issues[]`.** An object reachable from `remotes/` refs alone, every MAINTAINER signature of which is by an unadopted key; one that any local ref (a branch or a tag) also reaches is a `publication_trust_issues[]` item and blocks, as before. Empty when there is none. **A report whose only trust findings are here exits `0`** |
+| `received_unadopted[]` | object | P | 0.60.0 | one item per object and signing key; **no `repair` and no `argv`: adopting a key is a decision a person makes**, and the sentence names the line that does it |
+| `received_unadopted[].code` | string | P | 0.60.0 | open: PRIKK-TRUST-RECEIVED-UNADOPTED |
+| `received_unadopted[].key_id` | string | P | 0.60.0 | the signing key this repository has not adopted |
+| `received_unadopted[].message` | string | P | 0.60.0 | prose, not promised: *received history signed by <key>, which this repository has not adopted, is not verified*, with the line that adopts the key |
+| `received_unadopted[].object_id` | string | P | 0.60.0 | the block or ref state |
+| `received_unadopted[].object_type` | string | P | 0.60.0 | closed: block, ref-state |
 | `ref_publication_issues` | array | P | 0.60.0 | every ref-publication finding, blocking or not; empty when there is none |
 | `ref_publication_issues[]` | object | P | 0.60.0 |  |
 | `ref_publication_issues[].blocking` | boolean | P | 0.60.0 | true when it fails the verdict (`verdict.ok` is false). **A publication still in flight is `false`**: `verdict.ok` stays true and the exit code is 0 |

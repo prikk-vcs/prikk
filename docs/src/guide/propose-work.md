@@ -181,11 +181,13 @@ maintainer$ prikk log
 history: <empty>
 maintainer$ prikk verify
 …
-publication trust issues: 4
-error: repository has publication-trust issues
+publication trust issues: 0
+received history signed by unadopted keys: 4
+received-unadopted [PRIKK-TRUST-RECEIVED-UNADOPTED]: received history signed by ed25519-7acc9f06da8228d9, which this repository has not adopted, is not verified (…)
+…
 ```
 
-`--adopt` lands a branch only if the key that signed it is **already adopted**; for a proposal it is not, so nothing lands, and `verify` fails until the maintainer adopts the author's key (a trust decision the proposal flow exists to avoid). **Use `sync build` and `sync accept`.**
+`--adopt` lands a branch only if the key that signed it is **already adopted**; for a proposal it is not, so nothing lands, and `verify` reports the received history as signed by an unadopted key (information, exit 0: it is reachable from `remotes/` only) until the maintainer adopts the author's key (a trust decision the proposal flow exists to avoid). **Use `sync build` and `sync accept`.**
 
 ## If the two must share an account
 

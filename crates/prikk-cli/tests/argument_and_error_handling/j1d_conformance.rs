@@ -683,6 +683,13 @@ fn build_corpus() -> Corpus {
         &[1],
     );
 
+    // ---- 0.60.0 J-2b: received history signed by a key this repository has not adopted: information, exit 0
+    c.keep(
+        "verify-received-unadopted",
+        Corpus::cmd(&recv, &["verify", "--format", "json"]),
+        &[0],
+    );
+
     // ---- no keys at all
     let nokeys = w.join("nokeys");
     std::fs::create_dir_all(&nokeys).unwrap();

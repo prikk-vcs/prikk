@@ -388,7 +388,7 @@ planned for.
   state.
 
 - **Content imported under a key this repository does not adopt (`bundle import`, `archive
-  import`) is stored, and `prikk verify` reports its publication trust until that key is adopted.**
+  import`) is stored, and `prikk verify` reports it as received history signed by an unadopted key (information, exit 0) until that key is adopted; a local ref (a branch or tag) that reaches it is a publication-trust failure.**
   Replacing a received pointer with a later, sound import of the same ref moves the pointer, but
   does not remove the objects the earlier import wrote — there is no command that removes stored
   objects. A copy of this repository's own `.prikk/` directory, taken before the import, is the way

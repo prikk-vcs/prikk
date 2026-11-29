@@ -310,10 +310,13 @@ fn a_reached_untrusted_block_via_a_branch_still_fails_trust() -> Result<()> {
     Ok(())
 }
 
-/// Shape 1: a received pointer's own `target_object_id` names an untrusted Block directly --
-/// still fails, since a received ref's current RefState is itself a root.
+/// Shape 1: a received pointer's own `target_object_id` names an untrusted Block directly -- the
+/// received ref's current RefState is itself a root, so the Block is **reached** (never unreached);
+/// 0.60.0 J-2b (RFC 172 §3D): reached from `remotes/` alone, signed by an unadopted key, it is
+/// information (`received_unadopted`), not a publication-trust failure.
 #[test]
-fn a_block_reached_only_through_a_received_pointer_still_fails_trust() -> Result<()> {
+fn a_block_reached_only_through_a_received_pointer_is_received_unadopted_information() -> Result<()>
+{
     let root = unique_temp_dir("unreached-shape1-received");
     let layout = RepositoryLayout::init(root.clone())?;
     let trusted = signer(0x05)?;
@@ -333,8 +336,24 @@ fn a_block_reached_only_through_a_received_pointer_still_fails_trust() -> Result
 
     let report = verify_repository(&layout)?;
     assert!(
-        report.has_publication_trust_issues(),
-        "a Block reached only through a received pointer must still fail publication trust"
+        !report.has_publication_trust_issues(),
+        "received-only history signed by an unadopted key is information, not a failure: {:?}",
+        report.publication_trust_issues
+    );
+    assert!(
+        report
+            .received_unadopted
+            .iter()
+            .any(|item| item.object_id == block && item.key_id == untrusted.key_id()),
+        "the block is reported as received history signed by an unadopted key: {:?}",
+        report.received_unadopted
+    );
+    assert!(
+        !report
+            .unreached_objects
+            .iter()
+            .any(|unreached| unreached.object_id == block),
+        "reached, so never unreached"
     );
     let _ = std::fs::remove_dir_all(root);
     Ok(())
@@ -370,7 +389,8 @@ fn a_block_reached_only_through_a_tag_still_fails_trust() -> Result<()> {
 /// `a_sound_import_from_a_different_lineage_replaces_an_untrusted_one_and_verify_passes_with_a_warning`
 /// below, where the second import does *not* continue the chain.
 #[test]
-fn a_superseding_import_continuing_the_earlier_lineage_still_fails_trust() -> Result<()> {
+fn a_superseding_import_continuing_the_earlier_lineage_keeps_the_earlier_block_reached()
+-> Result<()> {
     let root = unique_temp_dir("unreached-continuing-lineage");
     let layout = RepositoryLayout::init(root.clone())?;
     let trusted = signer(0x09)?;
@@ -392,8 +412,12 @@ fn a_superseding_import_continuing_the_earlier_lineage_still_fails_trust() -> Re
     // unadopted-key Block fails trust (the 0.52.0 shape).
     let before = verify_repository(&layout)?;
     assert!(
-        before.has_publication_trust_issues(),
-        "fixture bug: the unadopted-key import must fail trust before replacement"
+        before
+            .received_unadopted
+            .iter()
+            .any(|item| item.object_id == first_block),
+        "fixture bug: the unadopted-key import must be reported before replacement: {:?}",
+        before.received_unadopted
     );
 
     let second_block = write_root_block(&mut store, &trusted, 0xA5)?;
@@ -408,9 +432,17 @@ fn a_superseding_import_continuing_the_earlier_lineage_still_fails_trust() -> Re
 
     let after = verify_repository(&layout)?;
     assert!(
-        after.has_publication_trust_issues(),
-        "a continuing lineage must keep the earlier, untrusted RefState/Block reached, and must \
-         still fail trust: {:?}",
+        after
+            .received_unadopted
+            .iter()
+            .any(|item| item.object_id == first_block),
+        "a continuing lineage must keep the earlier, unadopted-key Block reached, and still \
+         report it: {:?}",
+        after.received_unadopted
+    );
+    assert!(
+        !after.has_publication_trust_issues(),
+        "received-only: information, not a failure: {:?}",
         after.publication_trust_issues
     );
     assert!(
@@ -453,8 +485,12 @@ fn a_sound_import_from_a_different_lineage_replaces_an_untrusted_one_and_verify_
 
     let before = verify_repository(&layout)?;
     assert!(
-        before.has_publication_trust_issues(),
-        "the unadopted-key import must fail publication trust before any replacement"
+        before
+            .received_unadopted
+            .iter()
+            .any(|item| item.object_id == first_block),
+        "the unadopted-key import is reported before any replacement: {:?}",
+        before.received_unadopted
     );
 
     let second_block = write_root_block(&mut store, &trusted, 0xA7)?;
@@ -472,6 +508,11 @@ fn a_sound_import_from_a_different_lineage_replaces_an_untrusted_one_and_verify_
         !after.has_publication_trust_issues(),
         "once the pointer is replaced by an unrelated, sound lineage, verify must pass: {:?}",
         after.publication_trust_issues
+    );
+    assert!(
+        after.received_unadopted.is_empty(),
+        "nothing reaches the earlier Block any more, so nothing is reported for it: {:?}",
+        after.received_unadopted
     );
     assert_unreached_object(&after, first_block, ObjectType::Block);
     assert_unreached_object(&after, first_ref_state, ObjectType::RefState);

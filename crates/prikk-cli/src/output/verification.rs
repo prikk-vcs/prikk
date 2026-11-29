@@ -293,6 +293,7 @@ pub(crate) fn print_verify_report_json(
     json.push_str("],\n");
     push_item_level_fields(&mut json, report);
     super::verify_additions::push_j2a_fields(&mut json, report);
+    super::verify_additions::push_j2b_fields(&mut json, report);
     json.push_str("\n}");
     println!("{json}");
     Ok(())
@@ -749,6 +750,18 @@ pub(crate) fn print_verify_report(
     );
     for issue in &report.publication_trust_issues {
         println!("publication-trust [{}]: {}", issue.code, issue.message);
+    }
+    // 0.60.0 J-2b (RFC 172 §3D): received history this repository has not adopted a key for -- information, not an issue. **Printed only when there is some**:
+    // a repository with none reads the text it always read (a count line that is always there would be one more line, and one more write, for every `verify` and
+    // every `doctor`).
+    if !report.received_unadopted.is_empty() {
+        println!(
+            "received history signed by unadopted keys: {}",
+            report.received_unadopted.len()
+        );
+        for item in &report.received_unadopted {
+            println!("received-unadopted [{}]: {}", item.code, item.message);
+        }
     }
     println!("sealed blocks: {}", report.block_seals.len());
     for seal in &report.block_seals {

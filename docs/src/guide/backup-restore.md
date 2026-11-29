@@ -238,7 +238,7 @@ objects: 9
 new objects: 9
 author key material: 1 recorded (continuity only, not a trust decision)
 class: no-local-history
-note: no local ref was created or advanced, and no MAINTAINER key was trusted; this repository now holds the received history at remotes/heads/main, which `prikk log --ref remotes/heads/main` and `prikk show` read, and `prikk verify` checks once `trust maintainer add` trusts the sealing key
+note: no local ref was created or advanced, and no MAINTAINER key was trusted; this repository now holds the received history at remotes/heads/main, which `prikk log --ref remotes/heads/main` and `prikk show` read, and `prikk verify` reports it as not verified (without failing) until `trust maintainer add` trusts the sealing key
 ```
 
 **Restoring into a repository that already holds some of the history** stores nothing twice. An object

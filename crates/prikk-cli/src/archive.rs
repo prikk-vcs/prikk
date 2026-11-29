@@ -706,12 +706,12 @@ fn publication_trust_note(landing_outcomes: &[prikk_store::LandingOutcome]) -> O
     };
     parts.push(if adopt_hint_applies {
         format!(
-            "`prikk verify` will fail {pronoun} publication trust until `trust maintainer add` \
+            "`prikk verify` reports {pronoun} as received history that is not verified (it does not fail) until `trust maintainer add` \
              adopts the signing {key_noun} (or re-run with --adopt {once_clause})"
         )
     } else {
         format!(
-            "`prikk verify` will fail {pronoun} publication trust until `trust maintainer add` \
+            "`prikk verify` reports {pronoun} as received history that is not verified (it does not fail) until `trust maintainer add` \
              adopts the signing {key_noun}"
         )
     });
