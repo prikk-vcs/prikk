@@ -67,7 +67,7 @@ prikk config list
 prikk bundle export --ref REF --output <file> [--force]
 prikk bundle import --input <file> [--adopt] [--max-object-bytes N] [--allow-non-fast-forward] [--format json]
 prikk bundle preview --input <file> [--ref REF] [--adopt] [--max-object-bytes N] [--allow-non-fast-forward] [--format json]
-prikk bundle verify --input <file> [--max-object-bytes N]
+prikk bundle verify --input <file> [--max-object-bytes N] [--format json]
 prikk archive export <file> [--format json]
 prikk archive verify <file> [--format json]
 prikk archive import <file> [--adopt] [--allow-non-fast-forward] [--format json]

@@ -171,8 +171,8 @@ the size bound** is known to print `refused` and no case builds it.
 
 ## Not yet in JSON
 
-`merge-evidence` and `bundle verify` have no JSON form (`merge-evidence` stays text). `--format json` on them is exit 2. `doctor`'s `code` is an **open** set
-with no exception: every code is named in the `### Output changes` of the release that adds it.
+`merge-evidence` has no JSON form and stays text: `--format json` on it is exit 2. `doctor`'s `code` is an **open** set with no exception: every code is named
+in the `### Output changes` of the release that adds it.
 
 ## The schemas
 
@@ -270,6 +270,23 @@ One section per schema, in alphabetical order. A heading is the schema name; the
 | `sealed_by_signatures[]` | object | P | 0.56.0 |  |
 | `sealed_by_signatures[].key_id` | string | P | 0.56.0 |  |
 | `sealed_by_signatures[].outcome` | string | P | 0.56.0 | closed: sound, unverifiable, invalid |
+
+## `bundle-verify-v1`
+
+**Command:** `prikk bundle verify --input <file> --format json` (needs no repository). **Exit codes:** 0 the bundle verifies; a bundle that does not is `refusal-v1`, exit 1 (`input-undecodable` for a file that is not a valid bundle). **Since:** 0.60.0. Whether a bundle file is internally sound, without a repository and without writing anything. **It verifies structure and internal consistency only, and never a signature:** a standalone bundle carries no trust material to check one against, so `verifies` is not `trusted`. To trust a bundle, import it and run `prikk verify`. `note` says so in prikk's own words (as the text's `note:` line does).
+
+| path | type | presence | since | notes |
+|---|---|---|---|---|
+| `author_key_count` | integer | P | 0.60.0 | AUTHOR key entries in the bundle's author-key section: **recorded, never verified** (continuity only, not a trust decision) |
+| `manifest` | object | N | 0.60.0 | `bundle-preview-v1`'s `manifest`: `null` for a bundle that predates the manifest section (the text says `manifest: not present`) |
+| `manifest.repository_format` | integer | P | 0.60.0 | the format number the bundle was written at |
+| `manifest.tool_version` | string | P | 0.60.0 | the prikk that wrote it |
+| `note` | string | P | 0.60.0 | **prose, not promised in its wording:** that this checks structure and internal consistency only, that no signature is cryptographically verified, and that a verified bundle is not yet a trusted one |
+| `object_count` | integer | P | 0.60.0 | objects the bundle carries |
+| `ref_name` | string | P | 0.60.0 | the exported ref's own name in the source repository |
+| `ref_state_id` | string | P | 0.60.0 | the exported ref's RefState object |
+| `schema_version` | string | P | 0.60.0 | closed: bundle-verify-v1 |
+| `tip_block_id` | string | P | 0.60.0 | the ref's tip block |
 
 ## `diff-report-v1`
 

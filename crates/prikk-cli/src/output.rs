@@ -12,6 +12,7 @@ use prikk_store::{
 mod branch;
 mod bundle_import;
 mod bundle_preview;
+mod bundle_verify;
 mod doctor_json;
 mod help;
 mod log_operations;
@@ -34,6 +35,7 @@ mod worktree;
 pub(crate) use branch::{BranchListEntry, ReceivedListEntry, print_branch_list_json};
 pub(crate) use bundle_import::print_bundle_import_json;
 pub(crate) use bundle_preview::{print_bundle_preview_json, print_bundle_preview_plain};
+pub(crate) use bundle_verify::{VERIFY_NOTE, print_bundle_verify_json};
 pub(crate) use doctor_json::print_doctor_report_json;
 #[cfg(test)]
 pub(crate) use help::help_text;

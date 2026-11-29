@@ -418,8 +418,13 @@ fn run_verify(args: Vec<String>) -> std::result::Result<(), CliError> {
         DEFAULT_BUNDLE_MAX_OBJECT_BYTES,
     )?;
     let options = bundle_import_options(&object_bound)?;
+    // 0.60.0 J-4b: a damaged bundle is `input-undecodable` under `--format json`, the id `bundle import` and `bundle preview` give it (the same function).
     let report = verify_bundle(&mut source, &options)
-        .map_err(|err| render_incoming_error(err, &object_bound))?;
+        .map_err(|err| importer_error(err, &object_bound, "bundle-verify"))?;
+    if parsed.format_json {
+        crate::output::print_bundle_verify_json(&report);
+        return Ok(());
+    }
     println!("bundle verifies: {}", report.ref_name);
     println!("RefState: {}", report.ref_state_id);
     println!("tip block: {}", report.tip_block_id);
@@ -435,13 +440,7 @@ fn run_verify(args: Vec<String>) -> std::result::Result<(), CliError> {
              repository format, tool version, and scope are unknown)"
         ),
     }
-    println!(
-        "note: this checks structural and internal consistency only -- no signature is \
-         cryptographically verified (a standalone bundle carries no trust material to check one \
-         against), and this bundle's own author-key section is recorded here, never \
-         independently verified, the same as at import. A verified bundle is not yet a trusted \
-         one -- import it and run `prikk verify` for that."
-    );
+    println!("note: {}", crate::output::VERIFY_NOTE);
     Ok(())
 }
 
@@ -463,14 +462,26 @@ fn print_manifest(manifest: &BundleManifest) {
 struct VerifyArgs {
     input: PathBuf,
     max_object_bytes: Option<u64>,
+    /// 0.60.0 J-4b: `--format json` (`bundle-verify-v1`).
+    format_json: bool,
 }
 
 fn parse_verify_args(args: Vec<String>) -> std::result::Result<VerifyArgs, CliError> {
     let mut input = None;
     let mut max_object_bytes = None;
+    let mut format_json = false;
     let mut iter = args.into_iter();
     while let Some(arg) = iter.next() {
         match arg.as_str() {
+            "--format" => {
+                let value = flag_value(&mut iter, "bundle verify --format")?;
+                if value != "json" {
+                    return Err(CliError::Usage(format!(
+                        "bundle verify --format only accepts \"json\", got {value:?}"
+                    )));
+                }
+                mark_seen(&mut format_json, "--format")?;
+            }
             "--input" => {
                 let value = flag_value(&mut iter, "bundle verify --input")?;
                 input.set_once("--input", PathBuf::from(value))?;
@@ -488,6 +499,7 @@ fn parse_verify_args(args: Vec<String>) -> std::result::Result<VerifyArgs, CliEr
     Ok(VerifyArgs {
         input,
         max_object_bytes,
+        format_json,
     })
 }
 

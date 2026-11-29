@@ -219,6 +219,8 @@ note: this bundle contains one ref's closure only -- other refs in the source re
 note: this checks structural and internal consistency only -- no signature is cryptographically verified (a standalone bundle carries no trust material to check one against), and this bundle's own author-key section is recorded here, never independently verified, the same as at import. A verified bundle is not yet a trusted one -- import it and run `prikk verify` for that.
 ```
 
+A script reads the same answer with `--format json` (0.60.0, `bundle-verify-v1`): `ref_name`, `ref_state_id`, `tip_block_id`, `object_count`, `author_key_count`, `manifest` (`null` for a bundle that predates the manifest section) and `note`. **It verifies structure only, as the text says: no signature is checked, so a `bundle-verify-v1` document means the file is intact, never that its history is trusted.** A file that is not a valid bundle is a `refusal-v1` with the id `input-undecodable`, and exit 1. Fields: the [JSON reference](../reference/json.md#bundle-verify-v1).
+
 ## Restore
 
 Restoring means importing into a repository and then checking the result — import alone is

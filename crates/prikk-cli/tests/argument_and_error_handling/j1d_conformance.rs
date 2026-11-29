@@ -449,6 +449,14 @@ fn build_corpus() -> Corpus {
         &[0],
     );
     c.keep(
+        "bundle-verify",
+        Corpus::cmd(
+            &r,
+            &["bundle", "verify", "--input", &bundle, "--format", "json"],
+        ),
+        &[0],
+    );
+    c.keep(
         "verify-clean",
         Corpus::cmd(&r, &["verify", "--format", "json"]),
         &[0, 1],
