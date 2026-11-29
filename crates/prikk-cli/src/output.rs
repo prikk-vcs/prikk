@@ -36,7 +36,9 @@ pub(crate) use branch::{BranchListEntry, ReceivedListEntry, print_branch_list_js
 pub(crate) use bundle_import::print_bundle_import_json;
 pub(crate) use bundle_preview::{print_bundle_preview_json, print_bundle_preview_plain};
 pub(crate) use bundle_verify::{VERIFY_NOTE, print_bundle_verify_json};
-pub(crate) use doctor_json::print_doctor_report_json;
+pub(crate) use doctor_json::{
+    print_active_session_repairs, print_doctor_report, print_doctor_report_json,
+};
 #[cfg(test)]
 pub(crate) use help::help_text;
 pub(crate) use help::{print_command_help, print_help};
@@ -55,8 +57,7 @@ pub(crate) use trust::{
 };
 pub(crate) use unlock_json::print_unlock_listing_json;
 pub(crate) use verification::{
-    print_active_session_repairs, print_doctor_report, print_repair_tails_report,
-    print_verify_report, print_verify_report_json,
+    print_repair_tails_report, print_verify_report, print_verify_report_json,
 };
 pub(crate) use worktree::{
     print_history, print_history_json, print_worktree_status, print_worktree_status_json,
