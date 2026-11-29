@@ -1248,6 +1248,44 @@ fn closed_set(notes: &str) -> Option<BTreeSet<String>> {
     )
 }
 
+/// The release a field not yet released ships in: **the next minor of the workspace version** (in v0 a new field is a runtime change, and every runtime
+/// change is a minor).
+fn next_minor() -> (u64, u64, u64) {
+    let manifest =
+        std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../Cargo.toml")).unwrap();
+    let version = manifest
+        .lines()
+        .find_map(|line| {
+            let rest = line
+                .strip_prefix("version")?
+                .trim_start()
+                .strip_prefix('=')?
+                .trim();
+            rest.strip_prefix('"')?
+                .strip_suffix('"')
+                .map(str::to_string)
+        })
+        .expect("the workspace version");
+    let parts: Vec<u64> = version.split('.').map(|p| p.parse().unwrap()).collect();
+    (parts[0], parts[1] + 1, 0)
+}
+
+fn release_tuple(text: &str) -> Option<(u64, u64, u64)> {
+    if !is_release(text) {
+        return None;
+    }
+    let parts: Vec<u64> = text.split('.').map(|p| p.parse().unwrap()).collect();
+    Some((parts[0], parts[1], parts[2]))
+}
+
+/// The path of the row that holds `path`: an element's holder is its array, a field's holder is its object (`a[].b` is held by `a[]`).
+fn parent_path(path: &str) -> Option<String> {
+    if let Some(array) = path.strip_suffix("[]") {
+        return Some(array.to_string()).filter(|p| !p.is_empty());
+    }
+    path.rsplit_once('.').map(|(parent, _)| parent.to_string())
+}
+
 fn is_release(text: &str) -> bool {
     let parts: Vec<&str> = text.split('.').collect();
     parts.len() == 3
@@ -1326,8 +1364,32 @@ pub(crate) fn check(page: &Page, facts: &BTreeMap<String, SchemaFacts>) -> Vec<S
             if !flagged && !emitted {
                 problems.push(format!("{schema}: `{path}` is on the page, is not flagged [code], and no fixture emits it"));
             }
-            if !is_release(&row.since) {
-                problems.push(format!("{schema}: `{path}` has the since {:?}", row.since));
+            match release_tuple(&row.since) {
+                None => problems.push(format!("{schema}: `{path}` has the since {:?}", row.since)),
+                Some(since) => {
+                    if since > next_minor() {
+                        problems.push(format!(
+                            "{schema}: `{path}` is since {}, later than the next release",
+                            row.since
+                        ));
+                    }
+                    // No row is earlier than the row that holds it (the nearest holder that has a row).
+                    let mut holder = parent_path(path);
+                    while let Some(held_by) = holder {
+                        if let Some(parent_row) = rows.get(&held_by) {
+                            if let Some(parent_since) = release_tuple(&parent_row.since) {
+                                if since < parent_since {
+                                    problems.push(format!(
+                                        "{schema}: `{path}` is since {}, earlier than `{held_by}`, which holds it, since {}",
+                                        row.since, parent_row.since
+                                    ));
+                                }
+                            }
+                            break;
+                        }
+                        holder = parent_path(&held_by);
+                    }
+                }
             }
             if !["P", "N", "A"].contains(&row.class.as_str()) {
                 problems.push(format!("{schema}: `{path}` has the class {:?}", row.class));
@@ -1770,5 +1832,42 @@ fn control_a_closed_set_a_type_and_a_flag_fail() {
             .iter()
             .any(|p| p.contains("`queue.hard_limit` is P and is absent 0 times and null")),
         "a null where the page says P"
+    );
+}
+
+/// **The `since` column has two checks** (J-1d review): no row is later than the next release, and no row is earlier than its parent. **Red control:**
+/// `details` at 0.60.0 with `details.holder_pid` at 0.54.0 (the error the first page had), and a row dated after the next release.
+#[test]
+fn control_a_since_earlier_than_its_parent_or_later_than_the_next_release_fails() {
+    let page = page_with(|text| {
+        text.replace(
+            "| `details.holder_pid` | integer | A | 0.60.0 |",
+            "| `details.holder_pid` | integer | A | 0.54.0 |",
+        )
+    });
+    let problems = check(&page, &facts());
+    assert!(
+        problems
+            .iter()
+            .any(|p| p.contains("`details.holder_pid` is since 0.54.0, earlier than `details`")),
+        "{problems:?}"
+    );
+    let page = page_with(|text| {
+        text.replace(
+            "| `details` | object | N | 0.60.0 |",
+            "| `details` | object | N | 0.61.0 |",
+        )
+    });
+    let problems = check(&page, &facts());
+    assert!(
+        problems
+            .iter()
+            .any(|p| p.contains("`details` is since 0.61.0, later than the next release")),
+        "{problems:?}"
+    );
+    assert_eq!(
+        next_minor(),
+        (0, 60, 0),
+        "the workspace is 0.59.0 until the cut"
     );
 }

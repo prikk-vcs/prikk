@@ -2,7 +2,7 @@
 
 Every command that takes `--format json` prints **one JSON document** on stdout. This page is the contract for those documents: for each
 schema, every field's type, its **presence class**, the values of an enum-like field and whether the set is closed or open, and the release
-that added it. It is written from the design in RFC 174 and **kept true by a test** (`j1d_conformance`, run with the rest of the suite): the
+that added it. It is written from the design in RFC 174 and **kept true by a test** (`j1d_conformance`, run with the suite **on Linux and macOS**; the emitters are the same code on every system, and the test checks shapes): the
 test runs every form on real repositories and fails when a document carries a path this page does not list, when a field this page calls
 always-present is missing, when a closed set is missing a value, or when a number or a nesting is past its bound.
 
@@ -31,9 +31,12 @@ fixture yet**: the test requires such a row *not* to be emitted by its corpus, s
   schema `<thing>-v<N>`, fields `snake_case`, values and ids lower-case kebab.
 - **Not promised:** the wording of any `message`, `detail`, `note` or `reason` that is prose; hunk text; key order and whitespace; array order
   except where a row says one; and any text (non-JSON) output.
-- **`since`** is the first release whose source contains the field's name in the code that writes the schema, found by searching each release;
-  a field that shows its schema's own release was part of the schema when it shipped. For the first fields of a schema that is the release in
-  its heading.
+- **`since`** is the release a field came in:
+  - **for a released field,** the first release whose code that writes the schema holds the field's name, **never earlier than the row that
+    holds it**; a field that shows its schema's own release was part of the schema when it shipped;
+  - **for a field not yet released,** the release it ships in (`0.60.0` for the `details` rows);
+  - **it can read early** where the same name was written earlier for something else.
+  The test checks that every `since` is a release no later than the next one, and that no row is earlier than its parent row.
 - **Where a path is not listed, it is not emitted.** An object whose keys depend on data is listed key by key (`objects.<type>` below).
 
 ## Exit codes
@@ -54,7 +57,7 @@ The whole promise, and nothing else is promised:
 
 ## Refusals: `refusal-v1`
 
-Every refusal of a command with a JSON form prints `refusal-v1` on stdout and exits 1; the prose stays on stderr beside it. **`message` is
+**Under `--format json`,** every refusal of a command with a JSON form prints `refusal-v1` on stdout and exits 1; the prose stays on stderr beside it. Without `--format json` nothing is printed on stdout for a refusal. **`message` is
 that prose** (without `error: `) and is not promised. An id is decided from the error's kind, never from its words.
 
 **The ids.** `refusal` is **open**: an id may be added in any release, named in its `### Output changes`; a consumer that does not know one
@@ -101,8 +104,7 @@ a value the command held when it refused.
 
 For each id below, a `refusal-v1` with exit 1 means **no ref moved, no block was sealed and no object became reachable**, and a test holds it
 (`j1b_details_and_the_store`). **`refused`, `io-failure` and `damaged-repository` have no such row**: their cause is not known well enough to
-claim it. The ids that appear in no document of a command that writes (the artifact ids such as `rollback` or the `claim-*` ids) have no row
-either: nothing pins "the store did not change" for them.
+claim it. **Every other id has no row either, because no test pins it for that id.**
 
 <!-- store-unchanged -->
 - `not-a-repository`
@@ -521,17 +523,17 @@ One section per schema, in alphabetical order. A heading is the schema name; the
 | path | type | presence | since | notes |
 |---|---|---|---|---|
 | `command` | string | P | 0.54.0 | the command, with its subcommand where it has one (`bundle-import`, `trust-maintainer-add`, `sync-pending`) |
-| `details` | object | N | 0.54.0 | `null` unless the id defines an object; see "`details`, per id" |
-| `details.candidates` | array | A | 0.54.0 | [code] A: `claim-chain-shared-block`: `[{claim_id, signature: {outcome, key_id}}]` |
-| `details.claim_id` | string | A | 0.56.0 | A: `claim-not-found`, `not-a-claim`, `claim-has-several-parents`, `claim-parent-not-sealed`, `claim-signature-invalid`, `claim-does-not-fold` |
-| `details.claim_ids` | array | A | 0.54.0 | [code] A: `claim-chain-cycle`: the loop in walk order, the closing claim named twice |
-| `details.claim_parent_block_id` | string | A | 0.54.0 | [code] A: `claim-parent-not-sealed` |
-| `details.holder_pid` | integer | A | 0.54.0 | [code] A: `lock-conflict`, only when the lock judge read a pid |
-| `details.max_bytes` | integer | A | 0.54.0 | A: `over-max-bytes` |
-| `details.ref_name` | string | A | 0.54.0 | [code] A: `interrupted-publication`, only when the state names a ref |
-| `details.size` | integer | A | 0.54.0 | A: `over-max-bytes` of `cat` |
-| `details.target_block_id` | string | A | 0.54.0 | [code] A: `claim-chain-shared-block` |
-| `details.total_bytes` | integer | A | 0.54.0 | A: `over-max-bytes` of `extract` |
+| `details` | object | N | 0.60.0 | `null` unless the id defines an object; see "`details`, per id" |
+| `details.candidates` | array | A | 0.60.0 | [code] here; held by `step3f_claim_chain_report`. A: `claim-chain-shared-block`: `[{claim_id, signature: {outcome, key_id}}]` |
+| `details.claim_id` | string | A | 0.60.0 | A: `claim-not-found`, `not-a-claim`, `claim-has-several-parents`, `claim-parent-not-sealed`, `claim-signature-invalid`, `claim-does-not-fold` |
+| `details.claim_ids` | array | A | 0.60.0 | [code] here; held by `step3f_claim_chain_report`. A: `claim-chain-cycle`: the loop in walk order, the closing claim named twice |
+| `details.claim_parent_block_id` | string | A | 0.60.0 | [code] here; held by `j1b_details_and_the_store`. A: `claim-parent-not-sealed` |
+| `details.holder_pid` | integer | A | 0.60.0 | [code] here; held by `j1b_details_and_the_store`. A: `lock-conflict`, only when the lock judge read a pid |
+| `details.max_bytes` | integer | A | 0.60.0 | A: `over-max-bytes` |
+| `details.ref_name` | string | A | 0.60.0 | [code] here; held by `j1b_details_and_the_store`. A: `interrupted-publication`, only when the state names a ref |
+| `details.size` | integer | A | 0.60.0 | A: `over-max-bytes` of `cat` |
+| `details.target_block_id` | string | A | 0.60.0 | [code] here; held by `step3f_claim_chain_report`. A: `claim-chain-shared-block` |
+| `details.total_bytes` | integer | A | 0.60.0 | A: `over-max-bytes` of `extract` |
 | `message` | string | P | 0.54.0 | the text stderr carries without `error: `; prose, not promised |
 | `reason` | string | N | 0.54.0 | `null` except `no-checkpoint-in-reach`: `signer-not-adopted`, `not-recorded`, `no-checkpoint` |
 | `refusal` | string | P | 0.54.0 | the id; open (see the list of ids) |
