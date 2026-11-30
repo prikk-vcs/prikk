@@ -844,6 +844,14 @@ pub(crate) fn print_verify_report(
     // `verify`); interior damage is a failure, naming its own offset (the message this file's own
     // decode already produced, e.g. "... checksum mismatch at byte offset N").
     for status in &report.appended_file_tails {
+        // 0.61.0 Series 2 part 4: **`verify` prints nothing about the trust chain while it is whole** (RFC 172 §3A: a line that decides nothing is noise, and consumers
+        // parse `verify`'s text): its row speaks only for a torn tail or damage, as the two findings do.
+        if status.label == "trust chain"
+            && status.trailing_partial_bytes == 0
+            && status.interior_damage.is_none()
+        {
+            continue;
+        }
         println!(
             "trailing partial {} bytes: {}",
             status.label, status.trailing_partial_bytes

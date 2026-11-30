@@ -315,13 +315,32 @@ fn relative(layout: &RepositoryLayout) -> Result<std::path::PathBuf> {
     layout.repository_relative(&layout.trust_transitions_container_path())
 }
 
-/// Read the whole container; an absent file is an empty chain.
+/// Read the whole container; an absent file is an empty chain. **Only a format-9 repository has a chain**: in a format-6, 7 or 8 repository the container is never
+/// read (a file planted there is not a chain).
 pub(crate) fn replay_transitions(layout: &RepositoryLayout) -> Result<ChainReplay> {
+    if !layout.format().has_trust_chain() {
+        return Ok(ChainReplay::empty());
+    }
     let Some(bytes) = read_file_if_exists(layout.repository_mutation_root(), &relative(layout)?)?
     else {
         return Ok(ChainReplay::empty());
     };
     decode_chain_records(&bytes)
+}
+
+/// The container's own tail and damage, as `verify`'s tails row reports them (0.61.0): `(trailing partial bytes, where they begin, the first damaged frame's message)`.
+/// A read that fails is reported as damage, as every other row does.
+pub(crate) fn tail_status(layout: &RepositoryLayout) -> (usize, usize, Option<String>) {
+    match replay_transitions(layout) {
+        Ok(replay) => (
+            replay.trailing_partial_bytes,
+            replay.tail_offset,
+            replay.first_failure().map(|(offset, message)| {
+                format!("a record at byte offset {offset} does not read: {message}")
+            }),
+        ),
+        Err(error) => (0, 0, Some(error.to_string())),
+    }
 }
 
 fn ensure_container_exists(layout: &RepositoryLayout, relative: &Path) -> Result<()> {

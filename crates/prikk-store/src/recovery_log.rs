@@ -528,6 +528,8 @@ pub(crate) fn repairable_sources(layout: &RepositoryLayout) -> Result<Vec<String
     paths.push(layout.trust_policy_generation_log_path());
     paths.push(layout.received_index_generation_log_path());
     paths.push(layout.trust_key_container_path());
+    // 0.61.0: the trust chain's container, which `doctor --repair-tails` truncates the tail of (read by its own frames: no meaning files).
+    paths.push(layout.trust_transitions_container_path());
     paths.push(layout.author_key_container_path());
     // RFC 155 Part I-A: `archive import`'s cancel is the first writer ever to truncate an object
     // container (Rule B's own "object containers... report only" has held everywhere else) --

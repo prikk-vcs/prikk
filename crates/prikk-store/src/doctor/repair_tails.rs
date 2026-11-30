@@ -14,7 +14,10 @@
 //! before this repair touches the ref log at all; a lead anywhere routes through the same all-or-nothing
 //! refusal below as any other file's interior damage, not a silent skip.
 //!
-//! **All or nothing on interior damage.** Every one of the ten files is read once, up front, before
+//! **The trust chain (0.61.0) is the ninth appended file** (`trust/transitions.container`): its torn tail is a prefix of one frame and is truncated here, saving it first; a
+//! damaged record inside it is interior damage and refuses, naming the sound-copy sequence (nothing repairs a chain automatically: that would change what is trusted).
+//!
+//! **All or nothing on interior damage.** Every one of the eleven files is read once, up front, before
 //! anything is touched. If any one of them has interior damage (a sound record follows a damaged
 //! one -- RFC 164 Rule A's own "not a tail" case, extended to the ref log by RFC 165 §9.2), or the ref
 //! log's own tail cannot yet be confirmed lead-free, this refuses immediately, naming every such file
@@ -321,6 +324,9 @@ fn appended_file_relative_path(layout: &RepositoryLayout, label: &'static str) -
             layout.trust_policy_container_slot_path(slot)
         }
         "author keys" => layout.author_key_container_path(),
+        // 0.61.0 Series 2 part 5 (RFC 172 §4): the trust chain's torn tail is truncated like every other; `ActiveLock` and the `TrustPolicy` container lock held
+        // above are the two locks a transition's writer takes, so a truncation cannot meet an append.
+        "trust chain" => layout.trust_transitions_container_path(),
         "received index" => {
             let slot = resolve_live_slot(
                 layout,

@@ -780,6 +780,89 @@ pub fn compact_received_index(ctx: &Ctx) -> Shape {
     )
 }
 
+/// A valid public key the trust-chain sweeps adopt (the key of a seed nothing else here uses).
+const SWEPT_KEY: &str = "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c";
+
+/// Whether `id` is among the adopted keys, from `trust maintainer list --format json` (the `keys` section only: the chain's history names removed ids too).
+fn adopts(ctx: &Ctx, dir: &Path, id: &str) -> bool {
+    let listed = text(&ctx.out(dir, &["trust", "maintainer", "list", "--format", "json"]));
+    let keys = listed.split("\"trust_tip\"").next().unwrap_or_default();
+    keys.contains(&format!("\"key_id\": \"{id}\""))
+}
+
+/// **A trust change in a format-9 repository is one append to the trust chain** (0.61.0 Series 2 part 5, RFC 172 §4). The base is a repository that already has a chain
+/// (its first transition adopted a key), so the swept append is a later one: killed before it, nothing changed and the command is repeated; killed inside it, the
+/// tail is torn and a writer refuses naming `doctor --repair-tails` (which the sweep then follows); killed after it, the repeat finds the key adopted and writes
+/// nothing. Whatever the ordinal, the repository verifies afterwards and holds the key.
+pub fn trust_maintainer_add(ctx: &Ctx) -> Shape {
+    let base = ctx.repo("base-trust-add");
+    ctx.gens(&base, 1, true, 1);
+    ctx.ok(
+        &base,
+        &[
+            "trust",
+            "maintainer",
+            "add",
+            "--key-id",
+            "swept-first",
+            "--public-key",
+            &swept_other_key(),
+        ],
+    );
+    assert!(
+        base.join(".prikk/trust/transitions.container").exists(),
+        "the base already has a chain"
+    );
+    shape(
+        "trust maintainer add",
+        base,
+        args(&[
+            "trust",
+            "maintainer",
+            "add",
+            "--key-id",
+            "swept-second",
+            "--public-key",
+            SWEPT_KEY,
+        ]),
+        |ctx, d| {
+            ctx.exit(d, &["verify"]) == 0
+                && adopts(ctx, d, "swept-second")
+                && adopts(ctx, d, "swept-first")
+        },
+    )
+}
+
+/// `trust maintainer remove`: the same append, of a `Remove` record.
+pub fn trust_maintainer_remove(ctx: &Ctx) -> Shape {
+    let base = ctx.repo("base-trust-remove");
+    ctx.gens(&base, 1, true, 1);
+    ctx.ok(
+        &base,
+        &[
+            "trust",
+            "maintainer",
+            "add",
+            "--key-id",
+            "swept-second",
+            "--public-key",
+            SWEPT_KEY,
+        ],
+    );
+    assert!(adopts(ctx, &base, "swept-second"));
+    shape(
+        "trust maintainer remove",
+        base,
+        args(&["trust", "maintainer", "remove", "--key-id", "swept-second"]),
+        |ctx, d| ctx.exit(d, &["verify"]) == 0 && !adopts(ctx, d, "swept-second"),
+    )
+}
+
+/// Another valid public key (a second one the base adopts first).
+fn swept_other_key() -> String {
+    "7932d43f16f14de409b93577edb2c40ddc55f475e50a260a4d8ed40cc58e9164".to_string()
+}
+
 pub fn compact_trust_policy(ctx: &Ctx) -> Shape {
     let base = ctx.repo("base-compact-trust");
     ctx.gens(&base, 2, true, 1);

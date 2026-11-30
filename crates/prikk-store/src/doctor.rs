@@ -1479,10 +1479,16 @@ pub fn doctor_repository(layout: &RepositoryLayout) -> DoctorReport {
                     ));
                 }
                 if let Some(message) = &status.interior_damage {
+                    // 0.61.0: a damaged record in the trust chain has its own way out, the sound-copy sequence (the same one `PRIKK-TRUST-CHAIN-BROKEN` names).
+                    let way_out = if status.label == "trust chain" {
+                        crate::way_out::WayOut::TrustChain
+                    } else {
+                        crate::way_out::WayOut::AppendedFileInterior
+                    };
                     issues.push(DoctorIssue::error_with(
                         "PRIKK-DOCTOR-APPENDED-FILE-INTERIOR-DAMAGE",
                         format!("{}: {message}", status.label),
-                        Advice::way_out(&crate::way_out::WayOut::AppendedFileInterior),
+                        Advice::way_out(&way_out),
                     ));
                 }
             }

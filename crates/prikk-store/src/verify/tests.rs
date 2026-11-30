@@ -821,7 +821,7 @@ fn verify_repository_counts_objects_and_wal_records() {
 /// review's own control 2) fails this test rather than only a `#[non_exhaustive]` struct compiling
 /// regardless.
 #[test]
-fn verify_repository_reports_all_eight_appended_files() -> Result<()> {
+fn verify_repository_reports_all_nine_appended_files() -> Result<()> {
     let root = unique_temp_dir("verify-rule-b-eight-files");
     let layout = RepositoryLayout::init(root.clone())?;
     let report = verify_repository(&layout)?;
@@ -841,8 +841,9 @@ fn verify_repository_reports_all_eight_appended_files() -> Result<()> {
             "received index generation log",
             "trust policy generation log",
             "ref log",
+            "trust chain",
         ],
-        "Rule B must report exactly these eight files, in this order, every run"
+        "Rule B must report exactly these nine files (the trust chain, 0.61.0, last), in this order, every run"
     );
     let _ = std::fs::remove_dir_all(root);
     Ok(())

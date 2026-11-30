@@ -187,6 +187,17 @@ fn compact_received_index() {
     sweep("compact_received_index", shapes::compact_received_index);
 }
 
+/// 0.61.0 Series 2 part 5 (RFC 172 §4): a trust change in a format-9 repository is one append to the chain; every ordinal of `trust maintainer add` and `remove`.
+#[test]
+fn trust_maintainer_add() {
+    sweep("trust_maintainer_add", shapes::trust_maintainer_add);
+}
+
+#[test]
+fn trust_maintainer_remove() {
+    sweep("trust_maintainer_remove", shapes::trust_maintainer_remove);
+}
+
 #[test]
 fn compact_trust_policy() {
     sweep("compact_trust_policy", shapes::compact_trust_policy);
@@ -426,7 +437,8 @@ fn the_driver_counts_what_the_kit_counted_and_the_chmod_the_kit_missed() {
         (
             "--repair-tails",
             harness::dry_count(&ctx, &shapes::repair_tails(&ctx)),
-            116,
+            // 0.61.0 Series 2 part 5: 116 -> 117: `--repair-tails` prints one line per file it covers, and the trust chain is the eleventh.
+            117,
         ),
     ];
     for (name, got, _) in &counts {
@@ -435,6 +447,6 @@ fn the_driver_counts_what_the_kit_counted_and_the_chmod_the_kit_missed() {
     for (name, got, want) in &counts {
         assert_eq!(got, want, "{name}");
     }
-    assert_eq!(counts.iter().map(|c| c.1).sum::<u64>(), 625);
+    assert_eq!(counts.iter().map(|c| c.1).sum::<u64>(), 626);
     let _ = std::fs::remove_dir_all(&ctx.root);
 }

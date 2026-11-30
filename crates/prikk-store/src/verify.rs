@@ -1800,7 +1800,7 @@ pub(crate) fn check_appended_file_tails(
     layout: &RepositoryLayout,
     ref_log: &Result<Option<DecodedRefLog>>,
 ) -> Result<Vec<AppendedFileTailStatus>> {
-    let mut rows = Vec::with_capacity(8);
+    let mut rows = Vec::with_capacity(9);
 
     match replay_trust_keys(layout) {
         Ok(replay) => rows.push(AppendedFileTailStatus {
@@ -1956,6 +1956,16 @@ pub(crate) fn check_appended_file_tails(
             interior_damage: Some(error.to_string()),
         }),
     }
+
+    // 0.61.0 Series 2 part 5: the trust chain, the ninth row (always present, empty outside format 9).
+    let (trailing_partial_bytes, tail_offset, interior_damage) =
+        crate::trust_chain::container::tail_status(layout);
+    rows.push(AppendedFileTailStatus {
+        label: "trust chain",
+        trailing_partial_bytes,
+        tail_offset,
+        interior_damage,
+    });
 
     Ok(rows)
 }

@@ -49,6 +49,8 @@ mod rfc164_rule_d_refuse_before_first_write;
 mod rfc165_addendum1_wedge_and_entry_points;
 #[path = "verify_and_doctor/s1p4_stale_temps.rs"]
 mod s1p4_stale_temps;
+#[path = "verify_and_doctor/s2p5_trust_chain_crash_rows.rs"]
+mod s2p5_trust_chain_crash_rows;
 #[path = "support/mod.rs"]
 mod support;
 // The file itself keeps its own name; the `mod` identifier is adjusted to snake_case
