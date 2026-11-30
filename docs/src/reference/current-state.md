@@ -33,7 +33,7 @@ Prikk is not yet the right tool if you need:
 - a production replacement for Git;
 - stable repository-format compatibility;
 - Git object compatibility or transparent Git interoperability;
-- a network transport, named remotes, or hosting inside prikk itself: **prikk has no network transport, by design** (`guide/sync.md`: prikk stays off the network). Repositories exchange files (bundles, archives and `sync` artifacts), a received history is kept under `remotes/` and never adopted silently, and a forge such as [planeter](https://github.com/prikk-vcs/planeter) does the hosting;
+- a network transport, a stored remote address to fetch from or push to, or hosting inside prikk itself: **prikk has no network transport, by design** (`guide/sync.md`: prikk stays off the network). Repositories exchange files (bundles, archives and `sync` artifacts), a received history is kept under `remotes/` and never adopted silently, and a forge such as [planeter](https://github.com/prikk-vcs/planeter) does the hosting;
 - complete branch management, or semantic merge;
 - plugin/audit execution, attestations, or automated publication controls;
 - mature key lifecycle features such as revocation, rotation, hardware signing, or thresholds;
