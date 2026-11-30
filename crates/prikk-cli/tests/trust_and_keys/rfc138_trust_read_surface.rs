@@ -41,6 +41,12 @@ fn parse_value(chars: &mut Peekable<Chars<'_>>) {
         Some('t') => parse_literal(chars, "true"),
         Some('f') => parse_literal(chars, "false"),
         Some('n') => parse_literal(chars, "null"),
+        // 0.61.0 Series 2 part 4: `chain[].seq` is an integer.
+        Some(digit) if digit.is_ascii_digit() => {
+            while matches!(chars.peek(), Some(c) if c.is_ascii_digit()) {
+                chars.next();
+            }
+        }
         other => panic!("unexpected JSON token starting with {other:?}"),
     }
 }

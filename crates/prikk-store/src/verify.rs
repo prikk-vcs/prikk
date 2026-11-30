@@ -2001,6 +2001,8 @@ pub fn verify_repository_with_options(
     // enumeration `unlock`/`doctor` already use -- never a second, independently derived count.
     let active_session_count = layout.active_session_names()?.len();
     let mut trust_verifier = PublicationTrustVerifier::new(layout);
+    // 0.61.0 Series 2 part 4: a defective trust chain is found here, once, before any object is checked against the set it would derive.
+    trust_verifier.check_chain();
     let mut pipeline = StagePipeline::new(options.stop_on_first_error);
 
     // RFC 167 D5: decoded once, here, ahead of both the stages below that each used to decode it

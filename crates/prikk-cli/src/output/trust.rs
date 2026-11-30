@@ -8,7 +8,7 @@
 //! count.
 
 use crate::stdout::println;
-use prikk_store::{AdoptedMaintainerKey, MaintainerTrustPolicy};
+use prikk_store::{AdoptedMaintainerKey, MaintainerTrustPolicy, TransitionView, TrustChainView};
 
 use super::verification::escape_json_string;
 
@@ -18,7 +18,61 @@ const NOT_REF_AUTHORITY_NOTE: &str = "note: this is object trust, not ref author
 
 /// `prikk trust maintainer list`, prose. An empty policy is a successful, empty answer (RFC 138
 /// control 3), never an error.
-pub(crate) fn print_trust_list(policy: &MaintainerTrustPolicy) {
+pub(crate) fn print_trust_list(
+    policy: &MaintainerTrustPolicy,
+    chain: &TrustChainView,
+    tip_block: Option<&str>,
+) {
+    print_adopted_keys(policy);
+    // 0.61.0 Series 2 part 4: a format-9 repository shows its chain, the trust tip, and what a statement is made from. A format-6, 7 or 8 repository has no chain and
+    // its list reads as it always did.
+    if chain.format_has_a_chain {
+        print_chain(chain, tip_block);
+    }
+}
+
+/// The chain's lines (RFC 172 §3A): each transition marked `unsigned` or `signed by <id>`, then **`trust tip: <hash>`**, then the one line a statement is made from.
+fn print_chain(chain: &TrustChainView, tip_block: Option<&str>) {
+    if chain.records.is_empty() {
+        println!("trust chain: no transitions yet");
+    } else {
+        println!(
+            "trust chain, {} transition(s), oldest first:",
+            chain.records.len()
+        );
+        for record in &chain.records {
+            println!(
+                "  {}. {}  {}",
+                record.seq,
+                describe_transition(record),
+                match &record.signed_by {
+                    Some(signer) => format!("signed by {signer}"),
+                    None => "unsigned".to_string(),
+                }
+            );
+        }
+    }
+    println!("trust tip: {}", chain.trust_tip);
+    match tip_block {
+        Some(block) => println!(
+            "for a statement: --trust-tip {} --in-history {block}",
+            chain.trust_tip
+        ),
+        None => println!(
+            "for a statement: --trust-tip {} (a statement cannot be made here yet: it names a block a local branch holds, and no branch has one)",
+            chain.trust_tip
+        ),
+    }
+}
+
+fn describe_transition(record: &TransitionView) -> String {
+    match (record.action, &record.to) {
+        ("rotate", Some(to)) => format!("rotate {} to {to}", record.key_id),
+        (action, _) => format!("{action} {}", record.key_id),
+    }
+}
+
+fn print_adopted_keys(policy: &MaintainerTrustPolicy) {
     if policy.keys.is_empty() {
         println!("no maintainer keys adopted");
         return;
@@ -43,7 +97,11 @@ pub(crate) fn print_trust_list(policy: &MaintainerTrustPolicy) {
 /// `prikk trust maintainer list --format json`: `trust-list-v1`, named for the tool (`trust`), the
 /// question (`list`), and versioned like `verify-report-v1` and this project's other
 /// schema-versioned reports -- same idiom, not the same name (RFC 138 §2).
-pub(crate) fn print_trust_list_json(policy: &MaintainerTrustPolicy) {
+pub(crate) fn print_trust_list_json(
+    policy: &MaintainerTrustPolicy,
+    chain: &TrustChainView,
+    tip_block: Option<&str>,
+) {
     let mut json = String::new();
     json.push_str("{\n");
     json.push_str("  \"schema_version\": \"trust-list-v1\",\n");
@@ -71,8 +129,74 @@ pub(crate) fn print_trust_list_json(policy: &MaintainerTrustPolicy) {
     if !policy.keys.is_empty() {
         json.push_str("\n  ");
     }
-    json.push_str("]\n}");
+    json.push_str("],\n");
+    // 0.61.0 Series 2 part 4 (additive, always present): the trust tip, the chain (empty with none), and what a statement is made from.
+    json.push_str(&format!(
+        "  \"trust_tip\": {},\n",
+        escape_json_string(&chain.trust_tip)
+    ));
+    json.push_str("  \"chain\": [");
+    for (index, record) in chain.records.iter().enumerate() {
+        if index > 0 {
+            json.push(',');
+        }
+        json.push_str("\n    ");
+        json.push_str(&transition_json(record));
+    }
+    if !chain.records.is_empty() {
+        json.push_str("\n  ");
+    }
+    json.push_str("],\n");
+    json.push_str(&format!(
+        "  \"for_a_statement\": {{\"trust_tip\": {}, \"in_history\": {}}}\n}}",
+        escape_json_string(&chain.trust_tip),
+        tip_block.map_or_else(|| "null".to_string(), escape_json_string)
+    ));
     println!("{json}");
+}
+
+fn optional_json(value: Option<&String>) -> String {
+    value.map_or_else(|| "null".to_string(), |text| escape_json_string(text))
+}
+
+/// One chain record: the same keys for every action (`null` where an action has no such field), so a reader never meets a missing key.
+fn transition_json(record: &TransitionView) -> String {
+    let point = record.point.as_ref().map_or_else(
+        || "null".to_string(),
+        |refs| {
+            let items: Vec<String> = refs
+                .iter()
+                .map(|entry| {
+                    format!(
+                        "{{\"ref\": {}, \"tip_block\": {}, \"tip_ref_state\": {}}}",
+                        escape_json_string(&entry.ref_name),
+                        escape_json_string(&entry.tip_block),
+                        optional_json(entry.tip_ref_state.as_ref())
+                    )
+                })
+                .collect();
+            format!("[{}]", items.join(", "))
+        },
+    );
+    let statement = record.statement.as_ref().map_or_else(
+        || "null".to_string(),
+        |(tip, block)| {
+            format!(
+                "{{\"trust_tip\": {}, \"in_history\": {}}}",
+                escape_json_string(tip),
+                escape_json_string(block)
+            )
+        },
+    );
+    format!(
+        "{{\"seq\": {}, \"action\": {}, \"key_id\": {}, \"to\": {}, \"public_key\": {}, \"point\": {point}, \"signed_by\": {}, \"statement\": {statement}}}",
+        record.seq,
+        escape_json_string(record.action),
+        escape_json_string(&record.key_id),
+        optional_json(record.to.as_ref()),
+        optional_json(record.public_key.as_ref()),
+        optional_json(record.signed_by.as_ref()),
+    )
 }
 
 /// `prikk trust maintainer check --key-id <ID>`, prose. Exits `0` whichever way the question

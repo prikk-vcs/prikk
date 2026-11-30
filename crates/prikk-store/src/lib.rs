@@ -113,7 +113,6 @@ mod sync_negotiation;
 mod tag_travel;
 mod text_span;
 mod trust;
-#[allow(dead_code)] // part 1 defines the encoding; parts 2 and 3 use it
 mod trust_chain;
 mod trust_index;
 // 0.57.0 step 3, S5b: `prikk uncommit`, the inverse of `commit` for work that has not been sealed.
@@ -447,6 +446,7 @@ pub use trust::{
     refuse_forged_publication_signature, remove_trusted_maintainer, verify_signer_trusted,
     verify_trusted_publication_envelope,
 };
+pub use trust_chain::view::{PointRefView, TransitionView, TrustChainView, trust_chain_view};
 pub use uncommit::{
     OperationFate, RecordOutcome, UncommitOperation, UncommitPlan, plan_uncommit, uncommit,
 };

@@ -36,6 +36,21 @@ impl<'a> PublicationTrustVerifier<'a> {
         }
     }
 
+    /// **The chain, checked once** (0.61.0 Series 2 part 4): a record that does not link (`PRIKK-TRUST-CHAIN-BROKEN`) or a signature that does not verify against the
+    /// key adopted at that point (`PRIKK-TRUST-TRANSITION-INVALID`) is one blocking issue, found whether or not any signed object is ever checked. **A whole chain says
+    /// nothing, and an unsigned transition is never a finding** (nothing clears a past transition, so a warning for it would be unactionable). The finding also stands
+    /// for the policy's own check, which would fail on the same chain: it is not reported twice.
+    ///
+    /// **Only the chain's own defects are reported here.** A failure of the policy or key container (damage, an ambiguous generation log) is the policy's own, reported
+    /// where it always was: lazily, as `PRIKK-TRUST-POLICY-INVALID`, when an object is checked, and by the container rows; so it is not an error of this stage.
+    pub(super) fn check_chain(&mut self) {
+        if let Ok(Err(defect)) = crate::trust_chain::derive::derive_detailed(self.layout) {
+            self.policy_issue_added = true;
+            self.issues
+                .push(PublicationTrustIssue::new(defect.code(), defect.sentence()));
+        }
+    }
+
     /// Returns the matched adopted key id on success (DC-78 §D3), so a caller checking a Block can
     /// report which key sealed it. `None` covers both a recorded trust-policy failure and an
     /// unmatched signature — either way, nothing to report.

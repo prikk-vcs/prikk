@@ -28,6 +28,7 @@ fn samples() -> Vec<WayOut> {
         WayOut::CommitIndex,
         WayOut::LifecycleCache,
         WayOut::PublicationTrust,
+        WayOut::TrustChain,
         WayOut::PublicationKeyNotAdopted,
         WayOut::RefLogLeadsPointer,
         WayOut::RefStateMissing,

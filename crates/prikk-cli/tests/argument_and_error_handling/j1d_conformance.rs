@@ -894,6 +894,60 @@ fn build_corpus() -> Corpus {
         );
     }
 
+    // ---- 0.61.0 Series 2 part 4: the trust chain (a list with a chain, and a chain with a damaged record)
+    {
+        let key = |seed: u8| {
+            support::hex(&prikk_crypto::Ed25519KeyPair::from_seed(&[seed; 32]).public_key_bytes())
+        };
+        let build = |name: &str| {
+            let repo = setup_repo(&w, name);
+            std::fs::write(repo.join("a.txt"), b"x\n").unwrap();
+            commit_seal(&repo, "g");
+            for (verb, id, seed) in [
+                ("add", "second", 41u8),
+                ("add", "third", 42),
+                ("remove", "second", 41),
+            ] {
+                let mut args = vec!["trust", "maintainer", verb, "--key-id", id];
+                let hex = key(seed);
+                if verb == "add" {
+                    args.extend(["--public-key", &hex]);
+                }
+                must(&p(&repo).args(&args).output().unwrap(), verb);
+            }
+            repo
+        };
+        let chained = build("chained");
+        c.keep(
+            "trust-list-chain",
+            Corpus::cmd(
+                &chained,
+                &["trust", "maintainer", "list", "--format", "json"],
+            ),
+            &[0],
+        );
+        c.keep(
+            "verify-chain-whole",
+            Corpus::cmd(&chained, &["verify", "--format", "json"]),
+            &[0],
+        );
+        let broken = build("chain-broken");
+        let container = broken.join(".prikk/trust/transitions.container");
+        let mut bytes = std::fs::read(&container).unwrap();
+        bytes[60] ^= 0xFF;
+        std::fs::write(&container, bytes).unwrap();
+        c.keep(
+            "verify-chain-broken",
+            Corpus::cmd(&broken, &["verify", "--format", "json"]),
+            &[1],
+        );
+        c.keep(
+            "doctor-chain-broken",
+            Corpus::cmd(&broken, &["doctor", "--format", "json"]),
+            &[1],
+        );
+    }
+
     // ---- no keys at all
     let nokeys = w.join("nokeys");
     std::fs::create_dir_all(&nokeys).unwrap();

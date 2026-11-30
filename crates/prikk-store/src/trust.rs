@@ -663,6 +663,15 @@ fn policy_of(derived: crate::trust_chain::derive::DerivedTrust) -> MaintainerTru
     }
 }
 
+/// Whether `code` is one of the two findings about the trust chain (0.61.0): `PRIKK-TRUST-CHAIN-BROKEN` and `PRIKK-TRUST-TRANSITION-INVALID`.
+#[must_use]
+pub(crate) fn is_trust_chain_code(code: &str) -> bool {
+    matches!(
+        code,
+        "PRIKK-TRUST-CHAIN-BROKEN" | "PRIKK-TRUST-TRANSITION-INVALID"
+    )
+}
+
 /// Whether any maintainer key was ever adopted here (a policy snapshot exists, or the chain has a record), judged by the one derivation function. `false` is "never
 /// configured": a normal state, not damage. A damaged policy or chain is an error.
 ///

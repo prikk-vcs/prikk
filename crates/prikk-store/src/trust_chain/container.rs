@@ -69,6 +69,7 @@ impl ChainReplay {
     }
 
     /// Whether any frame failed to decode (a damaged record inside the chain).
+    #[cfg(test)]
     #[must_use]
     pub(crate) fn has_item_failure(&self) -> bool {
         self.record_outcomes

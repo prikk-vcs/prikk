@@ -42,6 +42,7 @@ fixture yet**: the test requires such a row *not* to be emitted by its corpus, s
 - `show-report-v1`: `patches[].operations[].content.preimage.kind`
 - `status-report-v1`: `queue.target_ref_status`
 - `status-report-v1`: `queue.threshold_status`
+- `trust-list-v1`: `chain[].action`
 - `unlock-listing-v1`: `locks[].kind`
 - `unlock-listing-v1`: `locks[].liveness`
 - `unlock-listing-v1`: `locks[].liveness_reason`
@@ -434,10 +435,12 @@ Its own (`PRIKK-DOCTOR-*`) and the ones it passes through from `verify`. **Gener
 - `PRIKK-DOCTOR-VERIFY-WAL-RECORD-INCOMPLETE`
 - `PRIKK-DOCTOR-WAL-TRAILING-PARTIAL`
 - `PRIKK-DOCTOR-WORKTREE-RECORD-IGNORED`
+- `PRIKK-TRUST-CHAIN-BROKEN`
 - `PRIKK-TRUST-POLICY-INVALID`
 - `PRIKK-TRUST-PUBLICATION-INVALID-SIGNATURE`
 - `PRIKK-TRUST-PUBLICATION-UNTRUSTED`
 - `PRIKK-TRUST-RECEIVED-UNADOPTED`
+- `PRIKK-TRUST-TRANSITION-INVALID`
 - `PRIKK-VERIFY-REF-ACTIVE-CLEANUP-PENDING`
 - `PRIKK-VERIFY-REF-CANDIDATE-DEBRIS`
 - `PRIKK-VERIFY-REF-DIVERGENCE`
@@ -1028,6 +1031,19 @@ What the text prints, and the ids the document carries. **Generated from the one
 
 | path | type | presence | since | notes |
 |---|---|---|---|---|
+| `chain` | array | P | 0.61.0 | the chain's records, oldest first; **empty when there is none**, and always in a format-6, 7 or 8 repository (they record trust changes as snapshots and have no chain) |
+| `chain[]` | object | P | 0.61.0 |  |
+| `chain[].action` | string | P | 0.61.0 | closed: add, remove, retire, rotate; a format-9 repository today records only `add` and `remove` |
+| `chain[].key_id` | string | P | 0.61.0 | the key the action is about (a `rotate`'s `from`) |
+| `chain[].point` | array | N | 0.61.0 | a `retire`'s or `rotate`'s snapshot of ref tips, each `{ref, tip_block, tip_ref_state}` (`tip_ref_state` is `null` for `--at <ref>=<block>`); `null` for an `add` and a `remove` |
+| `chain[].public_key` | string | N | 0.61.0 | the public key an `add` or a `rotate` adopts (64 hex digits); `null` for a `remove` and a `retire` |
+| `chain[].seq` | integer | P | 0.61.0 | `1` for the first record, then `+1` |
+| `chain[].signed_by` | string | N | 0.61.0 | **the signer's key id, or `null` for an unsigned record, which is what every one-step verb writes** (`trust maintainer add` and `remove` never sign) |
+| `chain[].statement` | object | N | 0.61.0 | a signed record's statement `{trust_tip, in_history}`, both under its signature; `null` for an unsigned record |
+| `chain[].to` | string | N | 0.61.0 | a `rotate`'s new key id; `null` for every other action |
+| `for_a_statement` | object | P | 0.61.0 | **what a statement is made from**, read here because this command reads no seed: `{trust_tip, in_history}` |
+| `for_a_statement.in_history` | string | N | 0.61.0 | the tip block of the current branch (64 hex digits): the block a statement names, which a local ref's history must hold; **`null` when the repository has no block yet** (a statement cannot be made there), and in a format-6, 7 or 8 repository, where no statement can be applied |
+| `for_a_statement.trust_tip` | string | P | 0.61.0 | the same trust tip as `trust_tip` |
 | `keys` | array | P | 0.34.0 |  |
 | `keys[]` | object | P | 0.34.0 |  |
 | `keys[].defect` | string | N | 0.61.0 | open: id-looks-derived-but-is-not-the-keys, public-key-cannot-verify; **`null` for a binding with nothing to say** (every label, and every key that verifies). A binding `trust maintainer add` would now refuse (0.61.0): an id of the shape `ed25519-` and 16 hex digits that is not the key's own, or a public key that cannot verify anything. **Reading is unchanged**: what such a binding signed verifies as before |
@@ -1035,6 +1051,7 @@ What the text prints, and the ids the document carries. **Generated from the one
 | `keys[].key_id` | string | P | 0.34.0 |  |
 | `keys[].public_key` | string | P | 0.34.0 |  |
 | `schema_version` | string | P | 0.34.0 | closed: trust-list-v1 |
+| `trust_tip` | string | P | 0.61.0 | **the trust tip** (0.61.0, RFC 172 §3A): the SHA-256 of the last chain record, as 64 lowercase hex digits, or of the root epoch while there is no chain, so every repository has one. A statement is made for exactly one trust tip |
 
 ## `unlock-listing-v1`
 

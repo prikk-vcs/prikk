@@ -135,8 +135,13 @@ fn a_removed_id_with_a_different_key_is_refused_truthfully_with_its_own_id() {
         "remove x",
     );
     let list_before = list_json(&repo);
+    // The adopted keys, not the chain's history (a format-9 repository's chain still names `x`, in the transition that removed it).
+    let adopted_before = list_before
+        .split("\"trust_tip\"")
+        .next()
+        .unwrap_or_default();
     assert!(
-        !list_before.contains("\"x\""),
+        !adopted_before.contains("\"x\""),
         "x is not adopted: {list_before}"
     );
     let before = support::store_bytes(&repo);

@@ -63,6 +63,9 @@ pub enum WayOut {
     LifecycleCache,
     /// An adopted key's signature on a publication object does not verify, or no trusted key signed.
     PublicationTrust,
+    /// 0.61.0 Series 2 part 4: the trust chain is damaged (`PRIKK-TRUST-CHAIN-BROKEN`) or a transition's signature does not verify (`PRIKK-TRUST-TRANSITION-INVALID`).
+    /// **No automatic repair: it would change what is trusted.** The sentence names the sound-copy sequence.
+    TrustChain,
     /// 0.59.0 step G2a: the signature verifies, but its key is not adopted here (`PRIKK-TRUST-PUBLICATION-UNTRUSTED`): a key never adopted, or
     /// one `trust maintainer remove` revoked. Adding it back with its original public key restores everything it signed (measured).
     PublicationKeyNotAdopted,
@@ -243,6 +246,10 @@ impl WayOut {
                  key restores it; doctor will not auto-trust keys or repair signatures"
                     .to_string()
             }
+            Self::TrustChain => "the trust chain is damaged, and nothing repairs it automatically (that would change what is trusted); the way out is the sound-copy \
+                 sequence: start from a copy of this repository's own `.prikk/` taken before the damage, run `prikk verify` on that copy, and re-apply the trust \
+                 changes made since with `prikk trust maintainer add` and `remove`; until then every command that reads or writes the adopted set refuses"
+                .to_string(),
             Self::PublicationTrust => {
                 "configure trusted MAINTAINER keys with `prikk trust maintainer add --key-id <id> --public-key \
                  <hex>` and run `prikk verify` again; doctor will not auto-trust keys or repair signatures"
@@ -379,6 +386,7 @@ impl WayOut {
             Self::CommitIndex => "commit-index",
             Self::LifecycleCache => "lifecycle-cache",
             Self::PublicationTrust => "publication-trust",
+            Self::TrustChain => "trust-chain",
             Self::PublicationKeyNotAdopted => "publication-key-not-adopted",
             Self::RefLogLeadsPointer => "ref-log-leads-pointer",
             Self::RefStateMissing => "ref-state-missing",
@@ -460,7 +468,9 @@ impl WayOut {
             Self::StaleTemps => WayOutRepair::command(&["doctor", "--remove-stale-temps"], true),
             Self::UnjudgeableTemps => WayOutRepair::of(Manual),
             // A trust decision, never an argv.
-            Self::PublicationKeyNotAdopted | Self::PublicationTrust => WayOutRepair::of(Manual),
+            Self::PublicationKeyNotAdopted | Self::PublicationTrust | Self::TrustChain => {
+                WayOutRepair::of(Manual)
+            }
         }
     }
 }
@@ -638,11 +648,18 @@ pub fn ways_out(report: &RepositoryVerification) -> Vec<(&'static str, WayOut)> 
             WayOut::PublicationKeyNotAdopted,
         ));
     }
+    // 0.61.0 Series 2 part 4: a defective chain is its own heading, with the sound-copy sequence.
     if report
         .publication_trust_issues
         .iter()
-        .any(|issue| issue.code != "PRIKK-TRUST-PUBLICATION-UNTRUSTED")
+        .any(|issue| crate::trust::is_trust_chain_code(issue.code))
     {
+        out.push(("the trust chain is damaged", WayOut::TrustChain));
+    }
+    if report.publication_trust_issues.iter().any(|issue| {
+        issue.code != "PRIKK-TRUST-PUBLICATION-UNTRUSTED"
+            && !crate::trust::is_trust_chain_code(issue.code)
+    }) {
         out.push((
             "a publication signature did not verify",
             WayOut::PublicationTrust,

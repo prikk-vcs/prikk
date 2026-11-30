@@ -1331,6 +1331,9 @@ pub fn doctor_repository(layout: &RepositoryLayout) -> DoctorReport {
                     None if issue.code == "PRIKK-TRUST-PUBLICATION-UNTRUSTED" => {
                         Advice::way_out(&crate::way_out::WayOut::PublicationKeyNotAdopted)
                     }
+                    None if crate::trust::is_trust_chain_code(issue.code) => {
+                        Advice::way_out(&crate::way_out::WayOut::TrustChain)
+                    }
                     None => Advice::way_out(&crate::way_out::WayOut::PublicationTrust),
                 };
                 issues.push(DoctorIssue::error_with(

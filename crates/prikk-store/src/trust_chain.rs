@@ -54,9 +54,9 @@ use prikk_object::ObjectId;
 use crate::foundation::byte_cursor::ByteCursor;
 use crate::foundation::file_codec::{push_string_u16, push_u32, push_u64};
 
-#[allow(dead_code)] // wired by part 2 (the derivation function), part 3 (the writers)
 pub(crate) mod container;
 pub(crate) mod derive;
+pub(crate) mod view;
 
 #[cfg(test)]
 mod tests;
@@ -376,6 +376,7 @@ pub fn decode_record_body(body: &[u8]) -> Result<TransitionRecord> {
 ///
 /// # Errors
 /// As [`encode_record_body`].
+#[cfg(test)]
 pub fn record_hash(record: &TransitionRecord) -> Result<TrustHash> {
     Ok(record_hash_of_body(&encode_record_body(record)?))
 }

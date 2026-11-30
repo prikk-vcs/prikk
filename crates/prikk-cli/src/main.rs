@@ -657,10 +657,23 @@ fn run_trust(args: Vec<String>) -> std::result::Result<(), CliError> {
             let layout = open_repository(root)?;
             let policy =
                 load_maintainer_trust_policy_or_empty(&layout).map_err(CliError::from)?;
-            if format_json {
-                print_trust_list_json(&policy);
+            // 0.61.0 Series 2 part 4: the chain and the trust tip, and the block a statement names (the tip block of the current branch). **No seed is read.**
+            let chain = prikk_store::trust_chain_view(&layout).map_err(CliError::from)?;
+            let tip_block = if chain.format_has_a_chain {
+                let branch =
+                    current_branch::resolve_ref(&layout, None).map_err(CliError::from)?;
+                prikk_store::load_ref_history(&layout, &branch, 1)
+                    .map_err(CliError::from)?
+                    .entries
+                    .first()
+                    .map(|entry| entry.block_id.to_hex())
             } else {
-                print_trust_list(&policy);
+                None
+            };
+            if format_json {
+                print_trust_list_json(&policy, &chain, tip_block.as_deref());
+            } else {
+                print_trust_list(&policy, &chain, tip_block.as_deref());
             }
             Ok(())
         }
