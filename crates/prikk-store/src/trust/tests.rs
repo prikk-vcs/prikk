@@ -219,7 +219,7 @@ fn policy_rejects_unsafe_key_id() {
 #[test]
 fn a_corrupt_policy_container_fails_closed_rather_than_resolving_stale_or_empty() {
     let root = unique_temp_dir("trust-corrupt-policy");
-    let layout = RepositoryLayout::init(root.clone());
+    let layout = crate::test_gates::test_support::init_at_format_8(root.clone());
     assert!(layout.is_ok());
     if let Ok(layout) = layout {
         let key = public_key_hex(&[1_u8; 32]);
@@ -370,7 +370,7 @@ fn failed_key_append_keeps_previous_effective_policy() {
 #[test]
 fn failed_policy_append_exposes_retryable_new_effective_policy() {
     let root = unique_temp_dir("trust-policy-append-failure");
-    let layout = RepositoryLayout::init(root.clone());
+    let layout = crate::test_gates::test_support::init_at_format_8(root.clone());
     assert!(layout.is_ok());
     if let Ok(layout) = layout {
         let old_key = public_key_hex(&[7_u8; 32]);
@@ -452,7 +452,7 @@ fn trust_reads_and_updates_remain_on_retained_repository_root() -> prikk_error::
 fn trust_append_failures_pin_effective_state_and_retry() -> prikk_error::Result<()> {
     for (boundary, skip) in [("key", 0), ("policy", 1)] {
         let root = unique_temp_dir(&format!("trust-append-failure-{boundary}"));
-        let layout = RepositoryLayout::init(root.clone())?;
+        let layout = crate::test_gates::test_support::init_at_format_8(root.clone())?;
         let old_key = public_key_hex(&[7_u8; 32]);
         let new_key = public_key_hex(&[8_u8; 32]);
         assert!(add_trusted_maintainer(&layout, "old", &old_key).is_ok());

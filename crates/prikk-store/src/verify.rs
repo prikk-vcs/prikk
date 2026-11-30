@@ -1331,7 +1331,7 @@ impl NonAsciiPathInOldFormat {
         format!(
             "this format-{format} repository holds the non-ASCII path {path} in patch {patch}{others}, which format {format} does \
              not admit; it reads fine here, but a prikk older than this one would meet history it cannot read. Run `prikk \
-             format upgrade` to move it to format 8, after which an older prikk refuses the repository cleanly instead (and \
+             format upgrade` to move it to format 9, after which an older prikk refuses the repository cleanly instead (and \
              cannot open it at all)",
             format = self.repository_format,
             path = prikk_error::escape_non_ascii(&self.path),
@@ -2972,7 +2972,10 @@ fn verify_block_payload(
     let is_remnant = classifier.remnants.len() > remnants_before;
     let merge_baseline_divergence = if matches!(
         format,
-        RepositoryFormat::CurrentV6 | RepositoryFormat::V7 | RepositoryFormat::V8
+        RepositoryFormat::CurrentV6
+            | RepositoryFormat::V7
+            | RepositoryFormat::V8
+            | RepositoryFormat::V9
     ) && !is_remnant
     {
         verify_merge_baseline(object_store, block_id, &payload)?
@@ -2981,7 +2984,10 @@ fn verify_block_payload(
     };
     if matches!(
         format,
-        RepositoryFormat::CurrentV6 | RepositoryFormat::V7 | RepositoryFormat::V8
+        RepositoryFormat::CurrentV6
+            | RepositoryFormat::V7
+            | RepositoryFormat::V8
+            | RepositoryFormat::V9
     ) && !is_remnant
     {
         pending_v3_blocks.push((block_id, payload));

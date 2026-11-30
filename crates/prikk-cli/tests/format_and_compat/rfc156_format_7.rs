@@ -71,8 +71,17 @@ fn store_bytes(repo: &Path) -> std::collections::BTreeMap<PathBuf, Vec<u8>> {
 
 /// `a.txt` committed and sealed on `heads/main`. Returns the tip block.
 fn sealed_repository(tag: &str) -> (PathBuf, ObjectId) {
+    sealed_repository_at(tag, None)
+}
+
+/// [`sealed_repository`], built at an older format from the start (`Some(number)`): since 0.61.0 an adoption in a format-9 repository is a chain record, which a
+/// repository marked 6 afterwards would not read, so an older repository is made older **before** it adopts anything.
+fn sealed_repository_at(tag: &str, format: Option<u8>) -> (PathBuf, ObjectId) {
     let repo = support::unique_repo(tag);
-    support::init(&repo);
+    match format {
+        Some(number) => support::init_at_format(&repo, number),
+        None => support::init(&repo),
+    }
     support::trust_maintainer(&repo);
     std::fs::write(repo.join("a.txt"), b"alpha\n").unwrap();
     support::ok(&support::commit(&repo, "heads/main", "a"), "commit");
@@ -86,11 +95,11 @@ fn sealed_repository(tag: &str) -> (PathBuf, ObjectId) {
 }
 
 #[test]
-fn a_new_repository_is_created_at_format_8() {
+fn a_new_repository_is_created_at_format_9() {
     let repo = support::unique_repo("rfc156-2a-new");
     support::init(&repo);
-    // 0.57.0: new repositories are format 8 (format 7 plus non-ASCII repository paths).
-    assert_eq!(marker(&repo), b"8\n");
+    // 0.57.0: new repositories were format 8 (format 7 plus non-ASCII repository paths); 0.61.0: format 9 (format 8 plus the trust chain).
+    assert_eq!(marker(&repo), b"9\n");
     let _ = std::fs::remove_dir_all(&repo);
 }
 
@@ -99,7 +108,7 @@ fn a_new_repository_is_created_at_format_8() {
 #[test]
 fn a_format_7_repository_with_a_superseding_block_record_verifies_clean() {
     let (repo, block_id) = sealed_repository("rfc156-2a-superseding-block");
-    assert_eq!(marker(&repo), b"8\n");
+    assert_eq!(marker(&repo), b"9\n");
     let second =
         Ed25519MaintainerSigner::from_seed(SECOND_MAINTAINER_KEY_ID, &SECOND_MAINTAINER_SEED)
             .unwrap();
@@ -138,28 +147,27 @@ fn a_format_7_repository_with_a_superseding_block_record_verifies_clean() {
 /// Controls 3 and 4 (CLI half): a verified format-6 repository upgrades in place, a second upgrade
 /// changes nothing, and the repository still verifies.
 #[test]
-fn format_upgrade_moves_a_verified_format_6_repository_to_8_once() {
-    let (repo, _) = sealed_repository("rfc156-2a-upgrade");
-    // A repository this binary created holds nothing format 6 could not: marking it 6 makes a genuine
-    // format-6 repository, as a 0.44.0 binary would have created it.
-    std::fs::write(repo.join(".prikk").join("FORMAT"), b"6\n").unwrap();
+fn format_upgrade_moves_a_verified_format_6_repository_to_9_once() {
+    // A repository this binary created at format 6 from the start holds nothing a 0.44.0 binary would not have made.
+    let (repo, _) = sealed_repository_at("rfc156-2a-upgrade", Some(6));
+    assert_eq!(marker(&repo), b"6\n");
     support::ok(&run(&repo, &["verify"]), "verify at format 6");
 
     let upgraded = run(&repo, &["format", "upgrade"]);
     support::ok(&upgraded, "format upgrade");
     assert!(
-        text(&upgraded).contains("repository format: upgraded from 6 to 8"),
+        text(&upgraded).contains("repository format: upgraded from 6 to 9"),
         "{}",
         text(&upgraded)
     );
-    assert_eq!(marker(&repo), b"8\n");
-    support::ok(&run(&repo, &["verify"]), "verify at format 8");
+    assert_eq!(marker(&repo), b"9\n");
+    support::ok(&run(&repo, &["verify"]), "verify at format 9");
 
     let before = store_bytes(&repo);
     let again = run(&repo, &["format", "upgrade"]);
     support::ok(&again, "second format upgrade");
     assert!(
-        text(&again).contains("repository format: already 8; nothing changed"),
+        text(&again).contains("repository format: already 9; nothing changed"),
         "{}",
         text(&again)
     );
@@ -173,8 +181,7 @@ fn format_upgrade_moves_a_verified_format_6_repository_to_8_once() {
 /// Control 3: an upgrade refuses on a repository that fails verification, and writes nothing.
 #[test]
 fn format_upgrade_refuses_a_repository_that_fails_verification() {
-    let (repo, _) = sealed_repository("rfc156-2a-upgrade-damaged");
-    std::fs::write(repo.join(".prikk").join("FORMAT"), b"6\n").unwrap();
+    let (repo, _) = sealed_repository_at("rfc156-2a-upgrade-damaged", Some(6));
     let container = repo
         .join(".prikk")
         .join("containers")
@@ -206,14 +213,14 @@ fn format_upgrade_refuses_a_repository_that_fails_verification() {
 /// Control 6: a format refusal names the version it read — 0.44.0 said `unsupported format version: 0`.
 #[test]
 fn a_format_refusal_names_the_version_found() {
-    let repo = support::unique_repo("rfc156-2a-format-9");
+    let repo = support::unique_repo("rfc156-2a-format-10");
     support::init(&repo);
-    std::fs::write(repo.join(".prikk").join("FORMAT"), b"9\n").unwrap();
+    std::fs::write(repo.join(".prikk").join("FORMAT"), b"10\n").unwrap();
     for args in [vec!["status"], vec!["verify"], vec!["log"]] {
         let refused = run(&repo, &args);
         assert_eq!(refused.status.code(), Some(1), "{}", text(&refused));
         assert!(
-            text(&refused).contains("unsupported format version: 9"),
+            text(&refused).contains("unsupported format version: 10"),
             "prikk {}: {}",
             args.join(" "),
             text(&refused)

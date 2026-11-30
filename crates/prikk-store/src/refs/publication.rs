@@ -169,7 +169,10 @@ fn publish_body(
     // an append-only record has no candidate value to stage, the append *is* the publish. `refs/tmp/`
     // is never written by this function again.
     match store.layout.format() {
-        RepositoryFormat::CurrentV6 | RepositoryFormat::V7 | RepositoryFormat::V8 => {
+        RepositoryFormat::CurrentV6
+        | RepositoryFormat::V7
+        | RepositoryFormat::V8
+        | RepositoryFormat::V9 => {
             object_store.write_object(&publication.ref_state)?;
         }
     }

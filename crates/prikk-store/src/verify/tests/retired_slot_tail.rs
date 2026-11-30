@@ -50,7 +50,7 @@ fn build_cut_short_compaction(layout: &RepositoryLayout) {
 #[test]
 fn a_cut_short_compaction_reports_the_retired_slots_own_tail() {
     let root = unique_temp_dir("rfc165-step1-b4-retired-slot-tail");
-    let layout = RepositoryLayout::init(root.clone()).unwrap();
+    let layout = crate::test_gates::test_support::init_at_format_8(root.clone()).unwrap();
     build_cut_short_compaction(&layout);
 
     // Confirm the fixture's own premise directly: the generation log still names B, untouched by

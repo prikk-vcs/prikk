@@ -95,7 +95,7 @@ fn public_key_hex(seed: &[u8; 32]) -> String {
 #[test]
 fn verify_ok_is_absent_beside_the_generation_log_ambiguity_error() -> prikk_error::Result<()> {
     let root = unique_temp_dir("doctor-verify-ok-beside-ambiguity");
-    let layout = RepositoryLayout::init(root.clone())?;
+    let layout = crate::test_gates::test_support::init_at_format_8(root.clone())?;
     let k_key = public_key_hex(&[55_u8; 32]);
     let l_key = public_key_hex(&[56_u8; 32]);
 
@@ -1300,7 +1300,7 @@ fn signed_publication_envelope(
 #[test]
 fn appended_file_interior_damage_defers_to_the_ambiguity_issue() -> prikk_error::Result<()> {
     let root = unique_temp_dir("doctor-ambiguity-not-interior-damage");
-    let layout = RepositoryLayout::init(root.clone())?;
+    let layout = crate::test_gates::test_support::init_at_format_8(root.clone())?;
     let k_key = public_key_hex(&[71_u8; 32]);
     let l_key = public_key_hex(&[72_u8; 32]);
     add_trusted_maintainer(&layout, "k", &k_key)?;

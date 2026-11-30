@@ -20,7 +20,9 @@ use prikk_error::{PrikkError, Result};
 use crate::foundation::layout::RepositoryFormat;
 
 /// Every format a real export can write: the inverse of [`RepositoryFormat::number`], enumerated rather than
-/// re-guessed as a numeric range, so a future variant must be added here deliberately.
+/// re-guessed as a numeric range, so a future variant must be added here deliberately. **Format 9 is not here, on purpose** (0.61.0): a format-9 repository's
+/// bundle and archive declare 8 (`repository_format_number` in `bundle.rs` and `archive.rs`), because the trust chain never travels (RFC 172 §8 item 2) and
+/// nothing else differs. A declared 9 is therefore a number no real export writes, and a receiver refuses it as unknown, as a 0.60.0 receiver would.
 const KNOWN: [RepositoryFormat; 3] = [
     RepositoryFormat::CurrentV6,
     RepositoryFormat::V7,
@@ -77,7 +79,8 @@ pub(crate) fn require_receiver_can_hold(
         return Ok(());
     }
     let have = receiver.number();
-    let want = first_non_ascii_format.number();
+    // The upgrade moves a repository to the current format, which holds everything format 8 does.
+    let upgrade_to = RepositoryFormat::V9.number();
     let noun = kind.noun();
     Err(PrikkError::RepositoryFormatTooOld {
         artifact: noun,
@@ -86,7 +89,7 @@ pub(crate) fn require_receiver_can_hold(
         message: format!(
             "this {noun} declares repository format {declared}, and this repository is format {have}; a format-{declared} \
              repository may hold non-ASCII paths, which format {have} cannot. Run `prikk format upgrade` to move this \
-             repository to format {want} (a prikk older than this one cannot open a format-{want} repository), then \
+             repository to format {upgrade_to} (a prikk older than this one cannot open a format-{upgrade_to} repository), then \
              import again; nothing was written"
         ),
     })
@@ -113,6 +116,7 @@ pub(crate) fn require_receiver_can_hold_paths(
     let noun = kind.noun();
     let have = receiver.number();
     let want = first_non_ascii_format.number();
+    let upgrade_to = RepositoryFormat::V9.number();
     for operation in operations {
         if let Some(path) = operation
             .kind
@@ -126,8 +130,8 @@ pub(crate) fn require_receiver_can_hold_paths(
                 have,
                 message: format!(
                     "this {noun} carries the non-ASCII path {path}, and this repository is format {have}, which cannot hold \
-                     non-ASCII paths. Run `prikk format upgrade` to move this repository to format {want} (a prikk older \
-                     than this one cannot open a format-{want} repository), then import again; nothing was written"
+                     non-ASCII paths. Run `prikk format upgrade` to move this repository to format {upgrade_to} (a prikk older \
+                     than this one cannot open a format-{upgrade_to} repository), then import again; nothing was written"
                 ),
             });
         }

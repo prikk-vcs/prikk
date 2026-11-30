@@ -103,7 +103,7 @@ retired format specifically.
 
 ## Repository Format Transitions
 
-New repositories use format **8** and schema-2 Blocks with replay-derived clean-state Merkle roots.
+New repositories use format **9** and schema-2 Blocks with replay-derived clean-state Merkle roots.
 Format 7 is format 6 plus one rule: an object id may hold several container records, and the last one
 is authoritative — which is how one object carries several signers. Format 8 is format 7 plus one rule:
 **a repository path may be non-ASCII** (0.57.0). Nothing stored differs between 7 and 8, so the format's job
@@ -111,18 +111,33 @@ is to cut older binaries off cleanly: a prikk that does not know format 8 refuse
 uniformly, with `unsupported format version: 8`, instead of reading a non-ASCII path as damage (0.55.0) or
 silently admitting it from an archive. An ASCII-only repository never needs to move.
 
+**Format 9 is format 8 plus one rule: a trust change is a record appended to `trust/transitions.container`** (0.61.0, the trust chain, RFC 172 §3A). In a format-9
+repository `prikk trust maintainer add` and `remove` record an **unsigned** transition at the trust tip, with the arguments, exit codes and output they always had, and
+they never read a seed; the policy and key containers keep the **root epoch** (the adopted set the chain began from) and are not rewritten once a chain exists. In a
+format-6, 7 or 8 repository they write exactly what they always wrote. Nothing stored differs between 8 and 9, so **`prikk format upgrade` writes the marker only**: no
+record and not even the container, which the first trust change after the upgrade creates. The format's job is, as format 8's, to cut older binaries off cleanly: a prikk
+that does not know format 9 (**0.60.0 and earlier**) refuses the repository at open, uniformly, with `unsupported format version: 9` (measured on the published 0.60.0),
+instead of reading the root epoch and trusting a key that was removed, or refusing one that was added. **New repositories are format 9**; an existing one moves only by
+`prikk format upgrade`, so a server's prikk can be rolled back until a repository is upgraded or made by 0.61.0 or later.
+
+**A format-9 repository's artifacts declare format 8.** The chain never travels: `bundle export`, `archive export` and `sync` carry no transition, and `import`,
+`bundle import --adopt`, `sync accept` and `sync seal` never adopt a key, a transition or a retirement from an artifact. Nothing else an artifact carries differs, so a
+bundle or an archive from a format-9 repository is imported by a 0.60.0 receiver and by a receiver of any format (measured: the published 0.60.0 imports both). **An
+archive from a repository with a chain carries the adopted set the chain derives** in its trust sections (one policy snapshot and the key material of every key the
+repository bound), which `archive verify` reads as the carried, never-adopted keys; one from a repository with no chain carries its containers' bytes as before.
+
 **Formats 1 through 5 are rejected at open.** Each is refused with an error naming the format found. The
 earlier bounded legacy read-only mode for format 1 no longer exists — it was retired when format 1 was,
 and there is no read-only fallback for any superseded format.
 
 **Format 6 stays openable, and upgrades in place.** A format-6 repository opens and works as before,
 holding one record per id: a second signer's copy of a stored object is refused, naming the upgrade.
-`prikk format upgrade` moves it to the current format, 8, in place, in one step from 6 or from 7: it takes the writer lock, refuses — changing
+`prikk format upgrade` moves it to the current format, 9, in place, in one step from 6, 7 or 8: it takes the writer lock, refuses — changing
 nothing — unless `prikk verify` would pass, and then overwrites only the one byte of the `FORMAT` marker, in place and flushed (RFC 168 §3.3; no rename).
 Nothing stored is rewritten, because every format-6 repository is already a valid format-7 one, and every format-7 repository
-a valid format-8 one. (The same verb restores a **lost marker** on a populated repository, as format 8: `init` never labels a repository it did not
-make. See `commands.md`.) The upgrade is explicit, never automatic, idempotent, and one-way: **prikk 0.56.0 and earlier refuse a
-format-8 repository at open** (0.44.0 and earlier already refuse format 7), so upgrade only once every prikk that opens the
+a valid format-8 one, and every format-8 repository a valid format-9 one with no chain yet. (The same verb restores a **lost marker** on a populated repository, as format 9: `init` never labels a repository it did not
+make. See `commands.md`.) The upgrade is explicit, never automatic, idempotent, and one-way: **prikk 0.60.0 and earlier refuse a
+format-9 repository at open** (0.56.0 and earlier refuse format 8, and 0.44.0 and earlier format 7), so upgrade only once every prikk that opens the
 repository is newer. **For non-ASCII paths, prikk suggests the upgrade in three places only:** the refusal to author a non-ASCII path in a
 format-6 or format-7 repository (`commit`, and `worktree-status` as `authoring: refused`), the refusal of an artifact that
 carries one (`bundle import`, `bundle preview`, `archive import`, `sync accept`), and the one warning `verify` and `doctor` give when such a
@@ -131,9 +146,9 @@ older binaries off for nothing, so nothing prompts it.
 
 The format has moved repeatedly and deliberately: 1→2 (state Merkle roots), 2→3 (object containers),
 3→4 (ref containers), 4→5 (trust containers, received-ref index, active ref metadata), 5→6 (compaction
-slots and generation logs), 6→7 (several records per object id), 7→8 (non-ASCII repository paths). Prikk is early implementation software
+slots and generation logs), 6→7 (several records per object id), 7→8 (non-ASCII repository paths), 8→9 (the trust chain). Prikk is early implementation software
 and has not committed to format stability. Bumps up to 6 each made every older repository unopenable,
-with no in-place migration; 6→7 and 7→8 are crossed in place.
+with no in-place migration; 6→7, 7→8 and 8→9 are crossed in place.
 
 To carry work across one of the earlier transitions, use `prikk bundle export` on a version that still
 opens the old repository and `prikk bundle import` into a new one. **Never edit `FORMAT` by hand** —
@@ -155,7 +170,9 @@ informational before): `bundle verify`, `bundle preview` and `bundle import` ref
 preview`, `bundle import` and `archive import` refuse an artifact that declares format 8 when the receiving repository is format 6 or 7,
 naming `prikk format upgrade` and writing nothing. An artifact declares its sending repository's format, so every artifact from a
 format-8 repository declares 8 and is refused by 0.55.0 and 0.56.0 (an archive at once, before any write; a bundle, whose declaration
-those versions ignore, only if it carries a non-ASCII path).
+those versions ignore, only if it carries a non-ASCII path). **A format-9 repository declares 8 too** (0.61.0): format 9 adds only the chain, which never travels, so
+nothing an artifact carries needs 9, and a receiver that knows format 8 imports it. No export writes a 9, and a receiver refuses a declared 9 as a number it does not
+know.
 
 **`PBNDL001` and `PBNDL002` bundles are still accepted on import** (`PBNDL001` acceptance corrected
 shortly after the `PBNDL002` bump shipped — `bundle-v1-import-regression-v1.md`; `PBNDL002`

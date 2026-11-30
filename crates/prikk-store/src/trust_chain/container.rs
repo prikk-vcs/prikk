@@ -59,7 +59,7 @@ pub(crate) struct ChainReplay {
 }
 
 impl ChainReplay {
-    fn empty() -> Self {
+    pub(crate) fn empty() -> Self {
         Self {
             transitions: Vec::new(),
             trailing_partial_bytes: 0,

@@ -60,6 +60,8 @@ pub(crate) mod derive;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod writers_tests;
 
 /// The frame magic of `trust/transitions.container`.
 pub(crate) const TRANSITION_MAGIC: &[u8; 8] = b"PTRUTRN1";

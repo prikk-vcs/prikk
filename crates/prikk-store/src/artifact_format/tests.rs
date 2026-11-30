@@ -114,7 +114,7 @@ fn the_refusal_names_both_formats_the_command_and_the_cost() {
             "{said}"
         );
         assert!(
-            said.contains("a prikk older than this one cannot open a format-8 repository"),
+            said.contains("a prikk older than this one cannot open a format-9 repository"),
             "{said}"
         );
         assert!(said.contains("nothing was written"), "{said}");

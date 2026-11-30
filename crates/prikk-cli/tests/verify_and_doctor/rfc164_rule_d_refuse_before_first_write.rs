@@ -194,7 +194,7 @@ fn run_matrix(
 
 fn seal_repository(tag: &str) -> PathBuf {
     let repo = support::unique_repo(tag);
-    support::init(&repo);
+    support::init_at_format(&repo, 8);
     std::fs::write(repo.join("a.txt"), "a\n".repeat(20)).unwrap();
     support::ok(&support::commit(&repo, "heads/main", "first"), "commit");
     support::ok(&support::seal(&repo, "heads/main"), "seal");
@@ -218,7 +218,7 @@ fn seal_refuses_on_every_pointer_index_fault_before_any_write() {
 
 fn branch_repository(tag: &str) -> PathBuf {
     let repo = support::unique_repo(tag);
-    support::init(&repo);
+    support::init_at_format(&repo, 8);
     std::fs::write(repo.join("a.txt"), "a\n".repeat(20)).unwrap();
     support::ok(&support::commit(&repo, "heads/main", "first"), "commit");
     support::ok(&support::seal(&repo, "heads/main"), "seal");
@@ -263,7 +263,7 @@ fn tag_create_refuses_on_every_pointer_index_fault_before_any_write() {
 
 fn merge_repository(tag: &str) -> PathBuf {
     let repo = support::unique_repo(tag);
-    support::init(&repo);
+    support::init_at_format(&repo, 8);
     std::fs::write(repo.join("a.txt"), "a\n".repeat(20)).unwrap();
     support::ok(&support::commit(&repo, "heads/main", "first"), "commit");
     support::ok(&support::seal(&repo, "heads/main"), "seal");
@@ -349,11 +349,11 @@ fn merge_refuses_on_every_pointer_index_fault_before_any_write() {
 
 fn sync_seal_repository(tag: &str) -> PathBuf {
     let sender = support::unique_repo(&format!("{tag}-sender"));
-    support::init(&sender);
+    support::init_at_format(&sender, 8);
     support::generation(&sender, "heads/main", "a.txt", b"first\n", "first");
 
     let repo = support::unique_repo(tag);
-    support::init(&repo);
+    support::init_at_format(&repo, 8);
     // `heads/main` itself gets its very first pointer-index entry only when the accepted claim is
     // sealed below -- an unrelated ref is sealed here first, so the shared pointer-index container
     // already has a real framed record for the fault functions to corrupt (the tail check reads the
@@ -458,7 +458,7 @@ const NEW_AUTHOR_SEED_HEX: &str =
 
 fn author_key_repository(tag: &str) -> PathBuf {
     let repo = support::unique_repo(tag);
-    support::init(&repo);
+    support::init_at_format(&repo, 8);
     std::fs::write(repo.join("a.txt"), "a\n".repeat(20)).unwrap();
     support::ok(&support::commit(&repo, "heads/main", "first"), "commit");
     repo
@@ -495,7 +495,7 @@ fn a_new_authors_first_commit_refuses_on_every_author_key_fault_before_any_write
 
 fn compact_repository(tag: &str) -> PathBuf {
     let repo = support::unique_repo(tag);
-    support::init(&repo);
+    support::init_at_format(&repo, 8);
     // Pointer index: a real sealed commit.
     std::fs::write(repo.join("a.txt"), "a\n".repeat(20)).unwrap();
     support::ok(&support::commit(&repo, "heads/main", "first"), "commit");
@@ -503,7 +503,7 @@ fn compact_repository(tag: &str) -> PathBuf {
 
     // Received index: import a bundle from an independent sender.
     let sender = support::unique_repo(&format!("{tag}-sender"));
-    support::init(&sender);
+    support::init_at_format(&sender, 8);
     std::fs::write(sender.join("s.txt"), "s\n".repeat(20)).unwrap();
     support::ok(&support::commit(&sender, "heads/main", "s"), "commit");
     support::ok(&support::seal(&sender, "heads/main"), "seal");
@@ -660,7 +660,7 @@ const ROLLBACK_AUTHOR_SEED_HEX: &str =
 
 fn rollback_repository(tag: &str) -> PathBuf {
     let repo = support::unique_repo(tag);
-    support::init(&repo);
+    support::init_at_format(&repo, 8);
     std::fs::write(repo.join("a.txt"), "a\n".repeat(20)).unwrap();
     support::ok(&support::commit(&repo, "heads/main", "first"), "commit");
     support::ok(&support::seal(&repo, "heads/main"), "seal");

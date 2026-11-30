@@ -94,7 +94,9 @@ fn keep_slot_bad_value_refuses() {
 fn smoke_section_28_trust_policy_keep_slot_end_to_end() {
     let repo = support::unique_repo("rfc165-step1-c-smoke28");
     std::fs::create_dir_all(&repo).unwrap();
-    init(&repo);
+    // Format 8: the trust-policy container's own history (snapshots, compactions, a lost generation log) is what this test is about; a format-9 repository keeps
+    // its changes in the chain, which never compacts.
+    support::init_at_format(&repo, 8);
 
     let k_key = maintainer_public_key_hex_for_seed(&[91_u8; 32]);
     let l_key = maintainer_public_key_hex_for_seed(&[92_u8; 32]);

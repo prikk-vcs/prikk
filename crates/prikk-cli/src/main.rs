@@ -467,7 +467,7 @@ fn run_unlock(args: Vec<String>) -> std::result::Result<(), CliError> {
     Ok(())
 }
 
-/// `prikk format upgrade [path]` (RFC 156 §5b; 0.57.0): move a format-6 or format-7 repository to format 8 in place.
+/// `prikk format upgrade [path]` (RFC 156 §5b; 0.57.0): move a format-6, 7 or 8 repository to format 9 in place.
 fn run_format(args: Vec<String>) -> std::result::Result<(), CliError> {
     let mut args = args.into_iter();
     if args.next().as_deref() != Some("upgrade") {
@@ -504,7 +504,7 @@ fn run_format(args: Vec<String>) -> std::result::Result<(), CliError> {
         prikk_store::FormatUpgradeOutcome::Upgraded { from, to } => {
             println!("repository format: upgraded from {from} to {to}");
             println!(
-                "note: nothing stored was rewritten; prikk 0.56.0 and earlier refuse a format-{to} \
+                "note: nothing stored was rewritten; prikk 0.60.0 and earlier refuse a format-{to} \
                  repository at open, and there is no downgrade"
             );
         }
@@ -513,7 +513,7 @@ fn run_format(args: Vec<String>) -> std::result::Result<(), CliError> {
                 "repository format: the format marker was lost; the number it held is not known, and the repository is now format {to}"
             );
             println!(
-                "note: nothing stored was rewritten; prikk 0.56.0 and earlier refuse a format-{to} \
+                "note: nothing stored was rewritten; prikk 0.60.0 and earlier refuse a format-{to} \
                  repository at open, and there is no downgrade"
             );
         }

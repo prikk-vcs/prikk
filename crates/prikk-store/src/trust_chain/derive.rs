@@ -18,7 +18,7 @@ use std::collections::BTreeMap;
 use prikk_crypto::ED25519_KEY_LEN;
 use prikk_error::{PrikkError, Result};
 
-use super::container::{StoredTransition, damaged_chain_error, replay_transitions};
+use super::container::{ChainReplay, StoredTransition, damaged_chain_error, replay_transitions};
 use super::{TransitionAction, TrustHash, root_epoch_hash, signature_preimage};
 use crate::foundation::layout::RepositoryLayout;
 use crate::trust_index::{
@@ -135,7 +135,12 @@ pub(crate) fn derive_detailed(
 ) -> Result<std::result::Result<DerivedTrust, ChainDefect>> {
     let (snapshot, policy_trailing, policy_offset) =
         read_current_trust_policy_snapshot_with_tail(layout)?;
-    let replay = replay_transitions(layout)?;
+    // **Only a format-9 repository has a chain** (a format-6, 7 or 8 one reads exactly as before, and a container planted there is never read).
+    let replay = if layout.format().has_trust_chain() {
+        replay_transitions(layout)?
+    } else {
+        ChainReplay::empty()
+    };
     let mut epoch: Vec<KeyBinding> = Vec::new();
     let configured_by_policy = snapshot.is_some();
     for key_id in snapshot.unwrap_or_default() {

@@ -1699,7 +1699,8 @@ fn carry_forward_story_end_to_end_and_round_trip() {
 
     // `init` repository 2.
     let dest_dir = unique_temp_dir("archive-ib-carry-forward-dest");
-    let dest_layout = RepositoryLayout::init(&dest_dir).expect("init repository 2");
+    let dest_layout =
+        crate::test_gates::test_support::init_at_format_8(&dest_dir).expect("init repository 2");
 
     // verify lists the maintainer keys.
     let verify_report = {

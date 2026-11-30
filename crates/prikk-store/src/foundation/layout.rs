@@ -26,7 +26,9 @@ pub(crate) const FORMAT_7_VERSION: &[u8] = b"7\n";
 /// The format new repositories are created at. Visible at `pub(crate)` so `format_stability_gate.rs`'s
 /// pinning test can assert this byte form and `CURRENT_FORMAT_VERSION_NUMERIC` against literal expected
 /// values side by side.
-pub(crate) const CURRENT_FORMAT_VERSION: &[u8] = b"8\n";
+pub(crate) const CURRENT_FORMAT_VERSION: &[u8] = b"9\n";
+/// Format 8 (0.57.0): still read and written -- a format-8 repository stays format 8 until `prikk format upgrade` changes its marker.
+pub(crate) const FORMAT_8_VERSION: &[u8] = b"8\n";
 /// RFC 168 §3.1: the recovery log's path under `.prikk/`. Named here, not in `recovery_log`, so the layout layer does not depend on
 /// the recovery module that depends on it.
 pub(crate) const RECOVERY_LOG_RELATIVE: &str = "recovery/log";
@@ -35,7 +37,7 @@ pub(crate) const RECOVERY_LOG_RELATIVE: &str = "recovery/log";
 /// `CURRENT_FORMAT_VERSION` at compile or test time -- see
 /// `format_stability_gate::current_format_version_byte_and_numeric_forms_agree` for why.
 #[cfg(test)]
-pub(crate) const CURRENT_FORMAT_VERSION_NUMERIC: u32 = 8;
+pub(crate) const CURRENT_FORMAT_VERSION_NUMERIC: u32 = 9;
 
 /// Repository format selected by the authoritative `.prikk/FORMAT` marker.
 ///
@@ -73,8 +75,13 @@ pub enum RepositoryFormat {
     /// `prikk format upgrade` changes only the marker. Its job is to cut off older binaries cleanly: one
     /// of them meeting such a path reads damage or silently admits it (measured, 0.55.0), where a
     /// marker they do not know is refused at open, uniformly, before any command's own logic runs.
-    /// New repositories are created at format 8; an ASCII-only repository never needs to move.
+    /// New repositories were created at format 8 until 0.60.0; an ASCII-only repository never needed to move.
     V8,
+    /// Format 9 (0.61.0, the trust chain, RFC 172 §3A): format 8 plus **"every change to the adopted keys is a record appended to `trust/transitions.container`"**.
+    /// Nothing stored differs at the upgrade, so `prikk format upgrade` changes only the marker (the chain begins with the first transition after it), and an older
+    /// prikk, which would trust a removed key from the root epoch alone, refuses the repository at open. **An artifact's declared format stays 8** (the chain never
+    /// travels, RFC 172 §8 item 2). New repositories are created at format 9.
+    V9,
 }
 
 impl RepositoryFormat {
@@ -85,13 +92,14 @@ impl RepositoryFormat {
             Self::CurrentV6 => 6,
             Self::V7 => 7,
             Self::V8 => 8,
+            Self::V9 => 9,
         }
     }
 
     /// Whether this format permits several records for one object id (RFC 156 §5b).
     #[must_use]
     pub const fn holds_several_records_per_id(self) -> bool {
-        matches!(self, Self::V7 | Self::V8)
+        matches!(self, Self::V7 | Self::V8 | Self::V9)
     }
 
     /// Whether a repository path may be non-ASCII to **author** in this format (0.57.0). Authoring is
@@ -99,7 +107,13 @@ impl RepositoryFormat {
     /// upgrade`, because writing such a path there would hand older binaries history they misread.
     #[must_use]
     pub const fn admits_non_ascii_paths(self) -> bool {
-        matches!(self, Self::V8)
+        matches!(self, Self::V8 | Self::V9)
+    }
+
+    /// Whether a trust change is a chain record (0.61.0): format 9 only; a format-6, 7 or 8 repository writes the snapshot it always did and never reads a chain.
+    #[must_use]
+    pub const fn has_trust_chain(self) -> bool {
+        matches!(self, Self::V9)
     }
 }
 
@@ -273,7 +287,7 @@ impl RepositoryLayout {
             prikk_dir,
             worktree_mutation,
             repository_mutation,
-            format: RepositoryFormat::V8,
+            format: RepositoryFormat::V9,
             marker_lost: false,
         };
         if state.is_lost() {
@@ -340,7 +354,7 @@ impl RepositoryLayout {
             prikk_dir,
             worktree_mutation,
             repository_mutation,
-            format: RepositoryFormat::V8,
+            format: RepositoryFormat::V9,
             marker_lost: false,
         };
         layout.holds_nothing_yet_checked()
@@ -367,6 +381,7 @@ impl RepositoryLayout {
         };
         if let Some(version) = &existing {
             if version.as_slice() != CURRENT_FORMAT_VERSION
+                && version.as_slice() != FORMAT_8_VERSION
                 && version.as_slice() != FORMAT_7_VERSION
                 && version.as_slice() != FORMAT_6_VERSION
             {
@@ -379,20 +394,22 @@ impl RepositoryLayout {
                 // command) for the detailed migration message rather than duplicating it here.
                 return Err(PrikkError::Integrity(
                     "refusing to initialize an existing Prikk repository that is none of formats 6, \
-                     7 and 8 (open it with any other command for a detailed unsupported-format \
+                     7, 8 and 9 (open it with any other command for a detailed unsupported-format \
                      message)"
                         .to_string(),
                 ));
             }
         }
         // An existing repository keeps its own format — re-running `init` never upgrades one (RFC 156
-        // §5b: the upgrade is explicit). A new one is created at format 8.
+        // §5b: the upgrade is explicit). A new one is created at format 9.
         let format = if existing.as_deref() == Some(FORMAT_6_VERSION) {
             RepositoryFormat::CurrentV6
         } else if existing.as_deref() == Some(FORMAT_7_VERSION) {
             RepositoryFormat::V7
-        } else {
+        } else if existing.as_deref() == Some(FORMAT_8_VERSION) {
             RepositoryFormat::V8
+        } else {
+            RepositoryFormat::V9
         };
         let layout = Self {
             root,
@@ -992,8 +1009,7 @@ impl RepositoryLayout {
         self.trust_dir().join("keys.container")
     }
 
-    /// Return the trust chain's container path (0.61.0 Series 2, RFC 172 §3A): `trust/transitions.container`, append-only, never compacted, created by the first
-    /// transition of a format-9 repository (not by `init`, and not by `format upgrade`, which writes the marker only).
+    /// The trust chain's container (0.61.0, RFC 172 §3A): append-only, never compacted, created by the first transition (not by `init` or `format upgrade`).
     #[must_use]
     pub fn trust_transitions_container_path(&self) -> PathBuf {
         self.trust_dir().join("transitions.container")

@@ -15,7 +15,7 @@
 use std::path::{Path, PathBuf};
 
 use prikk_store::{
-    RepositoryLayout, add_trusted_maintainer, load_maintainer_trust_policy_or_empty,
+    RepositoryLayout, add_trusted_maintainer_at_setup, load_maintainer_trust_policy_or_empty,
 };
 
 use crate::arg_scan::{SetOnce, flag_value, unknown_argument};
@@ -232,7 +232,7 @@ pub fn run_setup(args: Vec<String>) -> std::result::Result<(), CliError> {
     // the composed sequence that is a trust act, and `setup` must print it exactly as `trust
     // maintainer add` itself would, not fold it silently into "repository ready."
     let (adopted, _newly_added) =
-        add_trusted_maintainer(&layout, &maintainer_key_id, &maintainer_public_key_hex)
+        add_trusted_maintainer_at_setup(&layout, &maintainer_key_id, &maintainer_public_key_hex)
             .map_err(CliError::from)?;
     println!("trusted maintainer key: {}", adopted.key_id);
     // RFC 138 §4.2 carried-defects B: a derived count, not the `policy: required=1` literal that

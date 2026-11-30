@@ -134,7 +134,7 @@ fn assert_refused_naming_the_upgrade(output: &Output, noun: &str, receiver_forma
         "{said}"
     );
     assert!(
-        said.contains("a prikk older than this one cannot open a format-8 repository"),
+        said.contains("a prikk older than this one cannot open a format-9 repository"),
         "the cost is named: {said}"
     );
     assert!(said.contains("nothing was written"), "{said}");

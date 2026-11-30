@@ -2,7 +2,7 @@
 //!
 //! Two states look alike from the marker and differ in everything else (`init_set.rs`): an `init` that did not finish (`.prikk` holds only what a
 //! killed `init` leaves: `prikk init` finishes it) and a repository that lost its marker (the format number is gone: `prikk format upgrade` verifies
-//! it and writes format 8, or a sound copy is restored). Before K4 the first was `required root-relative file is absent: FORMAT`, the empty marker a
+//! it and writes format 9, or a sound copy is restored). Before K4 the first was `required root-relative file is absent: FORMAT`, the empty marker a
 //! killed `init` could leave was `holds "", which is not a format number`, and neither named a command.
 
 use std::path::Path;
@@ -90,7 +90,7 @@ impl RepositoryLayout {
         } else {
             PrikkError::Integrity(format!(
                 "the format marker is lost (.prikk/FORMAT is {words}): \
-                 `prikk format upgrade` verifies the repository and writes format 8 (prikk before 0.57.0 does not open format 8); or {SOUND_COPY}"
+                 `prikk format upgrade` verifies the repository and writes format 9 (prikk before 0.61.0 does not open format 9); or {SOUND_COPY}"
             ))
         })
     }

@@ -79,7 +79,7 @@ const SECOND_AUTHOR_SEED_HEX: &str =
 
 fn unsealed_repository(tag: &str) -> PathBuf {
     let repo = support::unique_repo(tag);
-    support::init(&repo);
+    support::init_at_format(&repo, 8);
     for index in 0..3 {
         std::fs::write(
             repo.join(format!("f{index}.txt")),

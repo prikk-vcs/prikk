@@ -169,8 +169,8 @@ as repository damage rather than as a correctable argument.
   a release before 0.59.0 whose `init` was killed, reads the same and is finished the same way.)
 - **`error: integrity error: the format marker is lost (.prikk/FORMAT is absent): `prikk format upgrade` verifies the repository and writes format 8 …`.**
   The repository holds more than `init` creates, so the format number it had (6, 7 or 8) cannot be read back, and `init` refuses
-  rather than label it. Run `prikk format upgrade`: it runs `prikk verify`'s own check and, if that passes, writes format 8. Nothing
-  stored changes, and prikk before 0.57.0 does not open format 8. If it refuses, `prikk verify` cannot say why (it needs the marker too):
+  rather than label it. Run `prikk format upgrade`: it runs `prikk verify`'s own check and, if that passes, writes format 9. Nothing
+  stored changes, and prikk before 0.61.0 does not open format 9. If it refuses, `prikk verify` cannot say why (it needs the marker too):
   restore a sound copy, as the sentence says. If a `format upgrade` was killed and left its lock, `prikk unlock` clears it.
 
 ## `error: cannot write the seed to <path>: the directory <dir> does not exist; create it first`

@@ -440,11 +440,12 @@ pub use trust::adopt_unchecked_for_test_support;
 pub use trust::{
     AdoptedMaintainerKey, BindingDefect, CarriedKeyRepositoryStatus, GatedOperation,
     MaintainerTrustPolicy, PublicationSignatureOutcome, PublicationTrustFinding,
-    PublicationTrustIssue, PublicationTrustSubject, add_trusted_maintainer, binding_defect,
-    classify_carried_key_against_repository, classify_publication_signatures,
-    load_maintainer_trust_policy, load_maintainer_trust_policy_or_empty,
-    refuse_a_misleading_binding, refuse_forged_publication_signature, remove_trusted_maintainer,
-    verify_signer_trusted, verify_trusted_publication_envelope,
+    PublicationTrustIssue, PublicationTrustSubject, add_trusted_maintainer,
+    add_trusted_maintainer_at_setup, binding_defect, classify_carried_key_against_repository,
+    classify_publication_signatures, load_maintainer_trust_policy,
+    load_maintainer_trust_policy_or_empty, refuse_a_misleading_binding,
+    refuse_forged_publication_signature, remove_trusted_maintainer, verify_signer_trusted,
+    verify_trusted_publication_envelope,
 };
 pub use uncommit::{
     OperationFate, RecordOutcome, UncommitOperation, UncommitPlan, plan_uncommit, uncommit,

@@ -535,6 +535,10 @@ fn no_reader_reads_the_policy_containers_except_through_the_derivation() {
         ),
         ("archive.rs", "export carries the containers as sections"),
         (
+            "archive/carried_trust.rs",
+            "export of a repository with a chain carries the set it derives, built from the epoch's key material and the chain's adds",
+        ),
+        (
             "archive/verify.rs",
             "decodes the archive's own carried sections (never this repository's)",
         ),

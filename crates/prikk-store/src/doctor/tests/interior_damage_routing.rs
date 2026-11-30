@@ -136,7 +136,7 @@ fn received_index_interior_damage_says_no_repair_exists() -> Result<()> {
 #[test]
 fn trust_policy_interior_damage_says_no_repair_exists() -> Result<()> {
     let root = unique_temp_dir("p3c-trust-policy-interior-damage");
-    let layout = RepositoryLayout::init(root.clone())?;
+    let layout = crate::test_gates::test_support::init_at_format_8(root.clone())?;
     add_trusted_maintainer(&layout, "only", &"11".repeat(32))?;
     flip_a_body_byte(&layout.trust_policy_container_slot_path(ContainerSlot::A))?;
 
@@ -163,7 +163,7 @@ fn trust_policy_interior_damage_says_no_repair_exists() -> Result<()> {
 #[test]
 fn an_unrelated_stage_failure_still_says_inspect() -> Result<()> {
     let root = unique_temp_dir("p3c-unrelated-stage-failure-still-inspect");
-    let layout = RepositoryLayout::init(root.clone())?;
+    let layout = crate::test_gates::test_support::init_at_format_8(root.clone())?;
     add_trusted_maintainer(&layout, "only", &"11".repeat(32))?;
     // The trust *key* container (not the policy, one of this round's three) -- out of scope for
     // every fix this round makes, so its own stage failure must still read as the generic
@@ -280,7 +280,7 @@ fn the_damage_issue_is_printed_before_current_branch_and_stage_incomplete() -> R
 #[test]
 fn publication_trust_invalid_names_the_ambiguous_issue_when_that_is_the_cause() -> Result<()> {
     let root = unique_temp_dir("q2-publication-trust-invalid-names-ambiguous");
-    let layout = RepositoryLayout::init(root.clone())?;
+    let layout = crate::test_gates::test_support::init_at_format_8(root.clone())?;
     // A real committed Block, so `PublicationTrustVerifier` is actually invoked (verify's own
     // Objects stage calls it per checked record) -- without one, the trust-policy read this test
     // is about never runs at all, and `Objects` simply fails on its own for an unrelated reason.

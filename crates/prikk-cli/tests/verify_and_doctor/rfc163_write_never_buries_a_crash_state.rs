@@ -174,7 +174,7 @@ fn pointer_index_path(repo: &Path) -> PathBuf {
 /// create --from heads/main` and `tag create --target heads/main` both have a real target too.
 fn pointer_index_repository(tag: &str) -> PathBuf {
     let repo = support::unique_repo(tag);
-    support::init(&repo);
+    support::init_at_format(&repo, 8);
     std::fs::write(repo.join("a.txt"), "a\n".repeat(20)).unwrap();
     support::ok(&support::commit(&repo, "heads/main", "first"), "commit");
     support::ok(&support::seal(&repo, "heads/main"), "seal");
@@ -338,7 +338,7 @@ fn add_second_maintainer(repo: &Path) -> (Option<i32>, String) {
 /// trust-policy containers are non-empty (one entry each) before the fault is applied.
 fn trust_repository(tag: &str) -> PathBuf {
     let repo = support::unique_repo(tag);
-    support::init(&repo);
+    support::init_at_format(&repo, 8);
     support::trust_maintainer(&repo);
     repo
 }
@@ -568,7 +568,7 @@ fn commit_by_second_author(repo: &Path, message: &str) -> (Option<i32>, String) 
 /// One commit by the fixed (first) author, so the author-key container is non-empty before the fault.
 fn author_key_repository(tag: &str) -> PathBuf {
     let repo = support::unique_repo(tag);
-    support::init(&repo);
+    support::init_at_format(&repo, 8);
     std::fs::write(repo.join("a.txt"), "a\n".repeat(20)).unwrap();
     support::ok(&support::commit(&repo, "heads/main", "first"), "commit");
     repo
@@ -683,7 +683,7 @@ fn export_a_bundle(tag: &str) -> PathBuf {
 /// the same bundle, which writes none).
 fn export_a_bundle_named(tag: &str, file_name: &str, bundle_name: &str) -> PathBuf {
     let sender = support::unique_repo(&format!("{tag}-sender-{file_name}"));
-    support::init(&sender);
+    support::init_at_format(&sender, 8);
     std::fs::write(sender.join(file_name), format!("{file_name}\n").repeat(20)).unwrap();
     support::ok(
         &support::commit(
@@ -717,7 +717,7 @@ fn export_a_bundle_named(tag: &str, file_name: &str, bundle_name: &str) -> PathB
 fn received_index_repository(tag: &str) -> (PathBuf, PathBuf) {
     let bundle = export_a_bundle(tag);
     let receiver = support::unique_repo(&format!("{tag}-receiver"));
-    support::init(&receiver);
+    support::init_at_format(&receiver, 8);
     // The sender sealed under the fixed `support::MAINTAINER_KEY_ID`; the receiver must trust the
     // same key for `verify` to accept the received history's publication trust -- unrelated to the
     // received index itself, but needed for the later `verify exits 0` check to mean anything.
@@ -936,7 +936,7 @@ fn received_index_refuses_on_a_damaged_entry_before_the_first_write() {
 
 fn generation_log_repository_for(target: &str, tag: &str) -> (PathBuf, PathBuf) {
     let repo = support::unique_repo(tag);
-    support::init(&repo);
+    support::init_at_format(&repo, 8);
     let log_path = match target {
         "pointer index" => {
             std::fs::write(repo.join("a.txt"), "a\n".repeat(20)).unwrap();

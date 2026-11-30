@@ -1025,12 +1025,12 @@ pub fn init(ctx: &Ctx) -> Shape {
     let _ = std::fs::remove_dir_all(&base);
     std::fs::create_dir_all(&base).unwrap();
     shape("init", base, args(&["init"]), |ctx, d| {
-        ctx.exit(d, &["verify"]) == 0 && std::fs::read(d.join(".prikk/FORMAT")).unwrap() == b"8\n"
+        ctx.exit(d, &["verify"]) == 0 && std::fs::read(d.join(".prikk/FORMAT")).unwrap() == b"9\n"
     })
 }
 
-/// `prikk format upgrade` over a format-7 repository: the marker's one byte is overwritten in place, so a kill leaves 7 or 8, and the command run again
-/// leaves 8. (A new repository holds nothing a format-7 repository could not, so this is a genuine format 7.)
+/// `prikk format upgrade` over a format-7 repository: the marker's one byte is overwritten in place, so a kill leaves 7 or 9, and the command run again
+/// leaves 9. (A new repository holds nothing a format-7 repository could not, so this is a genuine format 7.)
 pub fn format_upgrade(ctx: &Ctx) -> Shape {
     let base = ctx.repo("base-format-upgrade");
     std::fs::write(base.join("a.txt"), "a\n").unwrap();
@@ -1043,13 +1043,13 @@ pub fn format_upgrade(ctx: &Ctx) -> Shape {
         args(&["format", "upgrade"]),
         |ctx, d| {
             ctx.exit(d, &["verify"]) == 0
-                && std::fs::read(d.join(".prikk/FORMAT")).unwrap() == b"8\n"
+                && std::fs::read(d.join(".prikk/FORMAT")).unwrap() == b"9\n"
         },
     )
 }
 
 /// `prikk format upgrade` over a populated repository whose marker is gone: the marker is written through a temporary and a rename, so a kill leaves it
-/// absent (every command then names `prikk format upgrade`) or format 8, never a part of it. The temporary a kill leaves is counted.
+/// absent (every command then names `prikk format upgrade`) or format 9, never a part of it. The temporary a kill leaves is counted.
 pub fn format_upgrade_lost_marker(ctx: &Ctx) -> Shape {
     let base = ctx.repo("base-format-upgrade-lost");
     std::fs::write(base.join("a.txt"), "a\n").unwrap();
@@ -1062,7 +1062,7 @@ pub fn format_upgrade_lost_marker(ctx: &Ctx) -> Shape {
         args(&["format", "upgrade"]),
         |ctx, d| {
             ctx.exit(d, &["verify"]) == 0
-                && std::fs::read(d.join(".prikk/FORMAT")).unwrap() == b"8\n"
+                && std::fs::read(d.join(".prikk/FORMAT")).unwrap() == b"9\n"
         },
     )
 }

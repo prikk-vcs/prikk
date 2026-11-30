@@ -246,12 +246,13 @@ the locks still held and changes nothing.
 
 **`format upgrade` is explicit, verified and one-way.** A repository created by 0.44.0 or earlier is
 format 6, one created by 0.45.0 to 0.56.0 is format 7 ("an object id may hold several records, the last
-authoritative"), and new repositories are format 8 (format 7 plus "a repository path may be non-ASCII").
-`prikk format upgrade` moves a format-6 or format-7 repository to 8 in one step. It takes the writer lock, runs the same verification as
+authoritative"), 0.57.0 to 0.60.0 created format 8 (format 7 plus "a repository path may be non-ASCII"), and **new repositories are format 9** (0.61.0: format 8 plus
+"a trust change is a record in the trust chain"; see `trust maintainer add` and Release Compatibility).
+`prikk format upgrade` moves a format-6, 7 or 8 repository to 9 in one step. It takes the writer lock, runs the same verification as
 `prikk verify` and refuses — changing nothing — unless it would exit 0, then overwrites the one byte
-of the `.prikk/FORMAT` marker in place and flushes it (no rename; RFC 168 §3.3, `crates/prikk-store/src/format_upgrade.rs:81-88`). Nothing stored is rewritten. It is idempotent on a format-8
-repository, never runs by itself, and has no inverse: prikk 0.56.0 and earlier refuse a format-8
-repository at open. For non-ASCII paths, `commit` and `worktree-status` suggest it in one situation only: a non-ASCII path in a
+of the `.prikk/FORMAT` marker in place and flushes it (no rename; RFC 168 §3.3, `crates/prikk-store/src/format_upgrade.rs:81-88`). Nothing stored is rewritten. **It writes the marker only: no chain record and not even the chain's container** (the first trust change after it creates it). It is idempotent on a format-9
+repository, never runs by itself, and has no inverse: prikk 0.60.0 and earlier refuse a format-9
+repository at open (`unsupported format version: 9`). For non-ASCII paths, `commit` and `worktree-status` suggest it in one situation only: a non-ASCII path in a
 format-6 or format-7 repository is refused, naming the path, the format needed and `prikk format upgrade`.
 See [Release Compatibility](release-compatibility.md).
 
@@ -259,13 +260,13 @@ See [Release Compatibility](release-compatibility.md).
 finish** (`.prikk` holds only what `init` creates, each file empty or with the bytes `init` writes there, and nothing else): the sentence names
 `prikk init`, which finishes it and writes the marker last. A **repository that lost its marker** (anything else, an unknown file included):
 `init` refuses and writes nothing, and the sentence names `prikk format upgrade`, which takes the writer lock, runs the same verification, and
-writes format 8 through a temporary file and a rename. **Two `init`s started at once** in one directory can leave a loser: when it met a
+writes format 9 through a temporary file and a rename. **Two `init`s started at once** in one directory can leave a loser: when it met a
 name the other had just made, or an entry the other had just renamed, it exits `1` and says so (`another `prikk init` was creating <path> at the same moment; run `prikk init`
 again, which finishes the repository (if it fails the same way with no other `prikk init` running, something else is changing <path>)`; the id `concurrent-init` is on the error, and `init` has no `--format json`, so no document carries
 it); a rerun of `init` finishes the repository. A loser that finds no marker over a state that is not a killed `init`'s says both branches:
 *if another `prikk init` is creating this repository now, run `prikk init` again when it has finished; if none is, the format marker is
 lost* (and the way out above). No other command's lost-marker sentence says this. It claims no earlier number, because none can be read back; formats 6 and 7 are subsets of 8,
-so nothing stored changes, and prikk before 0.57.0 does not open format 8. A failed verification refuses, naming a sound copy to restore
+so nothing stored changes, and prikk before 0.61.0 does not open format 9. A failed verification refuses, naming a sound copy to restore
 (`prikk verify` cannot run without a marker). `prikk unlock` opens such a repository too, because a killed `format upgrade` leaves its lock.
 
 **Non-ASCII repository paths (0.57.0).** `commit` records a non-ASCII name in a format-8 repository **if the name is in Unicode
@@ -535,14 +536,15 @@ history relates to the pointer it would replace, which can disagree with the cla
 - **A bundle or archive declares its sending repository's format, and the receiver checks it (0.57.0).** `bundle import`,
   `bundle preview` and `archive import` refuse an artifact from a **format-8** repository when the receiving repository is format 6 or
   7, before any object, journal or pointer is written: the message names both formats, `prikk format upgrade`, and that a prikk
-  older than this one cannot open a format-8 repository. It is a precondition (exit `1`), not damage, and an upgrade followed by the
+  older than this one cannot open a format-9 repository (the upgrade moves a repository to the current format, 9). It is a precondition (exit `1`), not damage, and an upgrade followed by the
   same import succeeds. An artifact from a format-6 or format-7 repository is received by every format. A declared format this build
   does not know is refused by `bundle verify`, `bundle preview` and `bundle import` as `archive verify` always refused it (the
   bundle's declared format was informational before 0.57.0). That refusal is **not damage**: the file's checksum was sound and a
   different version of `prikk` may have written it, so the sentence says so (`… which this build does not know how to read; that is
   outside what this version … so this is not damage`; an archive's used to begin `malformed persisted data:`).
   `verify` has no receiving repository, so it checks only the number.
-  Every artifact from a format-8 repository declares 8, even one with only ASCII paths (the declaration is the repository's, which
+  Every artifact from a format-8 repository declares 8, even one with only ASCII paths, **and so does one from a format-9 repository** (0.61.0: the trust chain never travels, so
+  nothing an artifact carries needs 9) (the declaration is the repository's, which
   costs nothing to read; the archive writer does not decode history). Under `--format json`, `bundle import`, `bundle preview` and
   `archive import` print a `refusal-v1` document for both refusals, with `"refusal": "repository-format-too-old"` for the first and
   `"refusal": "outside-version-rule"` for an unknown declared number (the table below); stderr and exit `1` are unchanged.

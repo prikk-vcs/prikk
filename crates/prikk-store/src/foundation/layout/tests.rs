@@ -70,7 +70,7 @@ fn init_allocates_every_container_index_and_generation_log_name_once() -> Result
         assert!(path.is_file());
         assert_eq!(std::fs::metadata(path)?.len(), 0);
     }
-    assert_eq!(reopened.format(), RepositoryFormat::V8);
+    assert_eq!(reopened.format(), RepositoryFormat::V9);
 
     let expected: HashSet<PathBuf> = container_paths.into_iter().collect();
     assert_eq!(files_under(&layout.containers_dir())?, expected);
@@ -140,7 +140,7 @@ fn init_allocates_every_ref_container_name_once() -> Result<()> {
         assert!(path.is_file());
         assert_eq!(std::fs::metadata(path)?.len(), 0);
     }
-    assert_eq!(reopened.format(), RepositoryFormat::V8);
+    assert_eq!(reopened.format(), RepositoryFormat::V9);
 
     let expected: HashSet<PathBuf> = ref_container_paths.into_iter().collect();
     assert_eq!(files_under(&layout.refs_containers_dir())?, expected);
@@ -220,22 +220,33 @@ fn init_allocates_every_trust_container_name_once() -> Result<()> {
         assert!(path.is_file());
         assert_eq!(std::fs::metadata(path)?.len(), 0);
     }
-    assert_eq!(reopened.format(), RepositoryFormat::V8);
+    assert_eq!(reopened.format(), RepositoryFormat::V9);
 
     let expected: HashSet<PathBuf> = trust_container_paths.into_iter().collect();
     assert_eq!(files_under(&layout.trust_dir())?, expected);
 
     let key = "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a";
-    crate::add_trusted_maintainer(&layout, "maintainer", key)?;
-    // A second key id, adopted well after init -- the same "mints one later" scenario the ref
-    // container test proves, applied here.
-    crate::add_trusted_maintainer(&layout, "second", key)?;
+    // `setup`'s adoption writes the root epoch, into the containers `init` made.
+    crate::add_trusted_maintainer_at_setup(&layout, "maintainer", key)?;
     assert_eq!(
         files_under(&layout.trust_dir())?,
         expected,
-        "ordinary adoptions -- including a second key id well after init -- must grow existing \
-         container files, never create a new one"
+        "the root epoch grows the existing container files, never creates a new one"
     );
+    // A second key id, adopted well after init -- the same "mints one later" scenario the ref
+    // container test proves, applied here. **In format 9 this is a transition, and the one container
+    // `init` does not make is the chain's: the first transition creates it** (RFC 172 §6: `init` and
+    // `format upgrade` create none), and every later one grows it.
+    crate::add_trusted_maintainer(&layout, "second", key)?;
+    let mut with_the_chain = expected.clone();
+    with_the_chain.insert(layout.trust_transitions_container_path());
+    assert_eq!(
+        files_under(&layout.trust_dir())?,
+        with_the_chain,
+        "the first transition creates the chain's container, and nothing else is created"
+    );
+    crate::add_trusted_maintainer(&layout, "third", key)?;
+    assert_eq!(files_under(&layout.trust_dir())?, with_the_chain);
 
     let _ = std::fs::remove_dir_all(root);
     Ok(())

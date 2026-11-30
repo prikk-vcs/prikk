@@ -307,7 +307,7 @@ fn a_crash_then_ordinary_writes_to_a_still_resolve_to_a() -> Result<()> {
 #[test]
 fn trust_policy_crash_then_an_ordinary_revocation_still_resolves_to_a() -> Result<()> {
     let root = unique_temp_dir("part-e4-trust-policy-crash-then-writes-to-a");
-    let layout = RepositoryLayout::init(root.clone())?;
+    let layout = crate::test_gates::test_support::init_at_format_8(root.clone())?;
     let first_key = public_key_hex(&[31_u8; 32]);
     let second_key = public_key_hex(&[32_u8; 32]);
     add_trusted_maintainer(&layout, "first", &first_key)?;
@@ -713,7 +713,7 @@ fn received_index_compaction_refuses_on_a_live_slot_tail_and_touches_nothing() -
 #[test]
 fn compacting_the_trust_policy_container_keeps_only_the_last_snapshot() -> Result<()> {
     let root = unique_temp_dir("compact-trust-policy");
-    let layout = RepositoryLayout::init(root.clone())?;
+    let layout = crate::test_gates::test_support::init_at_format_8(root.clone())?;
     let first_key = public_key_hex(&[7_u8; 32]);
     let second_key = public_key_hex(&[8_u8; 32]);
     add_trusted_maintainer(&layout, "first", &first_key)?;
@@ -738,7 +738,7 @@ fn compacting_the_trust_policy_container_keeps_only_the_last_snapshot() -> Resul
 #[test]
 fn trust_policy_compaction_refuses_on_a_live_slot_tail_and_touches_nothing() -> Result<()> {
     let root = unique_temp_dir("compact-trust-policy-live-tail");
-    let layout = RepositoryLayout::init(root.clone())?;
+    let layout = crate::test_gates::test_support::init_at_format_8(root.clone())?;
     let key = public_key_hex(&[9_u8; 32]);
     add_trusted_maintainer(&layout, "only", &key)?;
 
@@ -850,7 +850,7 @@ fn received_index_lost_generation_log_after_a_write_resolves_to_the_newer_slot()
 #[test]
 fn trust_policy_lost_generation_log_with_no_write_since_resolves_silently() -> Result<()> {
     let root = unique_temp_dir("part-e2-trust-policy-lost-generation-log-no-write-since");
-    let layout = RepositoryLayout::init(root.clone())?;
+    let layout = crate::test_gates::test_support::init_at_format_8(root.clone())?;
     let key = public_key_hex(&[11_u8; 32]);
     add_trusted_maintainer(&layout, "only", &key)?;
 
@@ -1009,7 +1009,7 @@ fn a_partly_written_slot_b_resolves_to_the_old_generation() -> Result<()> {
 #[test]
 fn trust_policy_un_revocation_sequence_refuses_rather_than_pick_a_side() -> Result<()> {
     let root = unique_temp_dir("part-e3-trust-policy-un-revocation");
-    let layout = RepositoryLayout::init(root.clone())?;
+    let layout = crate::test_gates::test_support::init_at_format_8(root.clone())?;
     let k_key = public_key_hex(&[21_u8; 32]);
     let l_key = public_key_hex(&[22_u8; 32]);
 
@@ -1413,7 +1413,7 @@ fn handoff_165_row_13_a_cut_short_compaction_output_then_writes_to_the_live_slot
 #[test]
 fn handoff_165_row_14_trust_policy_revoke_retrust_revoke_across_two_compactions() -> Result<()> {
     let root = unique_temp_dir("handoff-165-row14-trust-policy");
-    let layout = RepositoryLayout::init(root.clone())?;
+    let layout = crate::test_gates::test_support::init_at_format_8(root.clone())?;
     let k_key = public_key_hex(&[51_u8; 32]);
     let l_key = public_key_hex(&[52_u8; 32]);
 
@@ -1456,7 +1456,7 @@ fn handoff_165_row_14_trust_policy_revoke_retrust_revoke_across_two_compactions(
 #[test]
 fn row_14b_h1_and_h2_leave_byte_identical_slots_with_opposite_answers() -> Result<()> {
     let root = unique_temp_dir("handoff-165-row14b-h1-h2");
-    let layout = RepositoryLayout::init(root.clone())?;
+    let layout = crate::test_gates::test_support::init_at_format_8(root.clone())?;
     let k2_key = public_key_hex(&[53_u8; 32]);
 
     add_trusted_maintainer(&layout, "base", &public_key_hex(&[54_u8; 32]))?;
@@ -1718,7 +1718,7 @@ fn handoff_165_q1b_item_3_a_received_tip_can_recur_and_the_ambiguity_follows() -
 #[test]
 fn compaction_over_a_deduced_live_slot_saves_what_it_overwrites() -> Result<()> {
     let root = unique_temp_dir("handoff-165-q2-compaction-saves-deduced-state");
-    let layout = RepositoryLayout::init(root.clone())?;
+    let layout = crate::test_gates::test_support::init_at_format_8(root.clone())?;
     let k_key = public_key_hex(&[71_u8; 32]);
     let l_key = public_key_hex(&[72_u8; 32]);
 
@@ -1854,7 +1854,7 @@ fn a_crash_at_the_truncate_still_restores_the_deduced_compactions_save_received_
 fn a_crash_at_the_truncate_still_restores_the_deduced_compactions_save_trust_policy() -> Result<()>
 {
     let root = unique_temp_dir("handoff-165-q2b-h1-crash-at-truncate-trust-policy");
-    let layout = RepositoryLayout::init(root.clone())?;
+    let layout = crate::test_gates::test_support::init_at_format_8(root.clone())?;
 
     add_trusted_maintainer(&layout, "k", &public_key_hex(&[74_u8; 32]))?;
     compact_trust_policy(&layout)?; // ordinary: the log records live here
@@ -2106,7 +2106,7 @@ fn keep_slot_k11_refuses_when_never_compacted() -> Result<()> {
 #[test]
 fn keep_slot_k2_the_ambiguous_twin_keep_a() -> Result<()> {
     let root = unique_temp_dir("keep-slot-k2");
-    let layout = RepositoryLayout::init(root.clone())?;
+    let layout = crate::test_gates::test_support::init_at_format_8(root.clone())?;
     build_ambiguous_twin(&layout)?;
 
     let plan = plan_compact_trust_policy_keep_slot(&layout, ContainerSlot::A)?;
@@ -2149,7 +2149,7 @@ fn keep_slot_k2_the_ambiguous_twin_keep_a() -> Result<()> {
 #[test]
 fn keep_slot_k3_the_ambiguous_twin_keep_b() -> Result<()> {
     let root = unique_temp_dir("keep-slot-k3");
-    let layout = RepositoryLayout::init(root.clone())?;
+    let layout = crate::test_gates::test_support::init_at_format_8(root.clone())?;
     build_ambiguous_twin(&layout)?;
 
     let report = compact_trust_policy_keep_slot(&layout, ContainerSlot::B)?;
@@ -2166,7 +2166,7 @@ fn keep_slot_k3_the_ambiguous_twin_keep_b() -> Result<()> {
 #[test]
 fn keep_slot_k4_deduced_a_keep_a_matches() -> Result<()> {
     let root = unique_temp_dir("keep-slot-k4");
-    let layout = RepositoryLayout::init(root.clone())?;
+    let layout = crate::test_gates::test_support::init_at_format_8(root.clone())?;
     build_deduced_both_agree(&layout)?;
 
     let plan = plan_compact_trust_policy_keep_slot(&layout, ContainerSlot::A)?;
@@ -2193,7 +2193,7 @@ fn keep_slot_k4_deduced_a_keep_a_matches() -> Result<()> {
 #[test]
 fn keep_slot_k5_deduced_a_keep_b_differs() -> Result<()> {
     let root = unique_temp_dir("keep-slot-k5");
-    let layout = RepositoryLayout::init(root.clone())?;
+    let layout = crate::test_gates::test_support::init_at_format_8(root.clone())?;
     build_deduced_both_agree(&layout)?;
 
     let plan = plan_compact_trust_policy_keep_slot(&layout, ContainerSlot::B)?;
@@ -2215,7 +2215,7 @@ fn keep_slot_k5_deduced_a_keep_b_differs() -> Result<()> {
 #[test]
 fn keep_slot_k6_the_chosen_slot_is_damaged_refuses() -> Result<()> {
     let root = unique_temp_dir("keep-slot-k6");
-    let layout = RepositoryLayout::init(root.clone())?;
+    let layout = crate::test_gates::test_support::init_at_format_8(root.clone())?;
     build_lost_log_with_slot_b_damaged(&layout)?;
     let before = std::fs::read(layout.trust_policy_container_slot_path(ContainerSlot::A))?;
 
@@ -2241,7 +2241,7 @@ fn keep_slot_k6_the_chosen_slot_is_damaged_refuses() -> Result<()> {
 #[test]
 fn keep_slot_k7_the_other_slot_is_damaged_chosen_is_sound_allowed() -> Result<()> {
     let root = unique_temp_dir("keep-slot-k7");
-    let layout = RepositoryLayout::init(root.clone())?;
+    let layout = crate::test_gates::test_support::init_at_format_8(root.clone())?;
     build_lost_log_with_slot_b_damaged(&layout)?;
     let damaged_before = std::fs::read(layout.trust_policy_container_slot_path(ContainerSlot::B))?;
 
@@ -2277,7 +2277,7 @@ fn keep_slot_k7_the_other_slot_is_damaged_chosen_is_sound_allowed() -> Result<()
 #[test]
 fn keep_slot_k8_the_chosen_slot_holds_no_entries() -> Result<()> {
     let root = unique_temp_dir("keep-slot-k8");
-    let layout = RepositoryLayout::init(root.clone())?;
+    let layout = crate::test_gates::test_support::init_at_format_8(root.clone())?;
     build_lost_log_with_empty_chosen_slot(&layout)?;
 
     let Err(err) = compact_trust_policy_keep_slot(&layout, ContainerSlot::A) else {
@@ -2301,7 +2301,7 @@ fn keep_slot_k8_the_chosen_slot_holds_no_entries() -> Result<()> {
 #[test]
 fn keep_slot_k12_a_crash_at_the_truncate_still_restores() -> Result<()> {
     let root = unique_temp_dir("keep-slot-k12");
-    let layout = RepositoryLayout::init(root.clone())?;
+    let layout = crate::test_gates::test_support::init_at_format_8(root.clone())?;
     build_ambiguous_twin(&layout)?;
 
     let target_slot_path = layout.trust_policy_container_slot_path(ContainerSlot::B);
@@ -2345,7 +2345,7 @@ fn keep_slot_k12_a_crash_at_the_truncate_still_restores() -> Result<()> {
 #[test]
 fn keep_slot_k13_a_write_after_keep_slot_then_a_restore_of_its_run_refuses() -> Result<()> {
     let root = unique_temp_dir("keep-slot-k13");
-    let layout = RepositoryLayout::init(root.clone())?;
+    let layout = crate::test_gates::test_support::init_at_format_8(root.clone())?;
     build_ambiguous_twin(&layout)?;
 
     compact_trust_policy_keep_slot(&layout, ContainerSlot::A)?;
@@ -2391,7 +2391,7 @@ fn keep_slot_k13_a_write_after_keep_slot_then_a_restore_of_its_run_refuses() -> 
 #[test]
 fn keep_slot_k14_plan_only_writes_nothing() -> Result<()> {
     let root = unique_temp_dir("keep-slot-k14");
-    let layout = RepositoryLayout::init(root.clone())?;
+    let layout = crate::test_gates::test_support::init_at_format_8(root.clone())?;
     build_ambiguous_twin(&layout)?;
     let before = snapshot_tree_bytes(&layout);
 

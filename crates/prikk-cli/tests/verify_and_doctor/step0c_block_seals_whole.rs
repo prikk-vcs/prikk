@@ -81,7 +81,7 @@ fn failed_object_types(document: &Value) -> Vec<String> {
 /// Three sealed Blocks on `heads/main`.
 fn three_blocks(tag: &str) -> std::path::PathBuf {
     let repo = support::unique_repo(tag);
-    support::init(&repo);
+    support::init_at_format(&repo, 8);
     support::generation(&repo, "heads/main", "f.txt", b"one\n", "one");
     support::generation(&repo, "heads/main", "f.txt", b"two\n", "two");
     support::generation(&repo, "heads/main", "f.txt", b"three\n", "three");

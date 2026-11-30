@@ -3,7 +3,7 @@
 //! The states, by what `.prikk` holds and what the marker is: **(b)** an `init` that did not finish, no marker; **(c)** a populated repository, no
 //! marker; **(d)** an `init` of a release before K4 killed after creating the marker, which is empty; **(e)** a populated repository whose marker is empty.
 //! (State (a), nothing there, is `init`'s ordinary run.) For each: an ordinary command prints the sentence of its state, `init` and `format upgrade`
-//! do what the state allows and refuse the rest writing nothing, the command the sentence names exits 0, and `verify` is then clean at format 8.
+//! do what the state allows and refuse the rest writing nothing, the command the sentence names exits 0, and `verify` is then clean at format 9.
 
 #![allow(clippy::expect_used, clippy::unwrap_used, clippy::indexing_slicing)]
 
@@ -91,7 +91,7 @@ fn named(sentence: &str) -> String {
 }
 
 #[test]
-fn every_state_names_a_command_that_works_and_verify_is_then_clean_at_format_8() {
+fn every_state_names_a_command_that_works_and_verify_is_then_clean_at_format_9() {
     for state in [
         State::KilledInitAbsent,
         State::PopulatedAbsent,
@@ -121,7 +121,7 @@ fn every_state_names_a_command_that_works_and_verify_is_then_clean_at_format_8()
                 );
                 assert_eq!(named(&text), "format upgrade", "{state:?}: {text}");
                 assert!(
-                    text.contains("prikk before 0.57.0 does not open format 8"),
+                    text.contains("prikk before 0.61.0 does not open format 9"),
                     "{text}"
                 );
                 assert!(text.contains("restore a sound copy"), "{text}");
@@ -162,7 +162,7 @@ fn every_state_names_a_command_that_works_and_verify_is_then_clean_at_format_8()
             before,
             "{state:?}: {refused_args:?} wrote nothing"
         );
-        // The one it names exits 0, and the repository is format 8 and verifies.
+        // The one it names exits 0, and the repository is format 9 and verifies.
         let (_, sentence) = run(&repo, &["status"]);
         let command = named(&sentence);
         let words: Vec<&str> = command.split_whitespace().collect();
@@ -170,13 +170,13 @@ fn every_state_names_a_command_that_works_and_verify_is_then_clean_at_format_8()
         assert_eq!(code, Some(0), "{state:?} `prikk {command}`: {text}");
         if populated {
             assert!(text.contains("the format marker was lost"), "{text}");
-            assert!(text.contains("is now format 8"), "{text}");
+            assert!(text.contains("is now format 9"), "{text}");
             assert!(
                 !text.contains("from"),
                 "no earlier number is claimed: {text}"
             );
         }
-        assert_eq!(std::fs::read(marker(&repo)).unwrap(), b"8\n", "{state:?}");
+        assert_eq!(std::fs::read(marker(&repo)).unwrap(), b"9\n", "{state:?}");
         let (code, text) = run(&repo, &["verify"]);
         assert_eq!(code, Some(0), "{state:?}: {text}");
         // And the repository kept everything it held: `format upgrade` moved nothing but the marker.
@@ -230,7 +230,7 @@ fn an_init_killed_by_a_release_before_k4_is_finished_by_this_one() {
     let repo = make(State::KilledInitEmpty, "k4-old-kill");
     let (code, text) = run(&repo, &["init"]);
     assert_eq!(code, Some(0), "{text}");
-    assert_eq!(std::fs::read(marker(&repo)).unwrap(), b"8\n");
+    assert_eq!(std::fs::read(marker(&repo)).unwrap(), b"9\n");
     assert_eq!(run(&repo, &["verify"]).0, Some(0));
     let _ = std::fs::remove_dir_all(&repo);
 }

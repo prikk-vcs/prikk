@@ -369,6 +369,15 @@ pub fn init(repo: &Path) {
     ok(&prikk(repo).arg("init").output().unwrap(), "init");
 }
 
+/// `prikk init` in `repo`, then the marker set to format `number` (6, 7 or 8) **before anything is adopted**: the repository an older prikk made. Setting the marker
+/// *after* `trust maintainer add` is not that repository since 0.61.0: in format 9 an adoption is a chain record, which a format-6, 7 or 8 reader never reads, so
+/// the blocks it signed would verify as signed by an unadopted key. A test of an older format builds it older from the start.
+pub fn init_at_format(repo: &Path, number: u8) {
+    init(repo);
+    std::fs::write(repo.join(".prikk").join("FORMAT"), [b'0' + number, b'\n'])
+        .expect("write the format marker");
+}
+
 /// Commit on `ref_name` (repository-relative, e.g. `"heads/main"`).
 pub fn commit(repo: &Path, ref_name: &str, message: &str) -> Output {
     prikk(repo)

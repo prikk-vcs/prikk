@@ -92,7 +92,7 @@ fn an_older_format_refuses_a_non_ascii_path_and_names_the_upgrade() {
             "need repository format 8",
             &format!("this repository is format {format}"),
             "run `prikk format upgrade`",
-            "cannot open a format-8 repository",
+            "cannot open a format-9 repository",
         ] {
             assert!(
                 said.contains(part),
@@ -183,17 +183,17 @@ fn format_upgrade_moves_format_7_to_8_and_the_suggestion_is_followed() {
     let upgraded = run(&repo, &["format", "upgrade"]);
     support::ok(&upgraded, "format upgrade");
     assert!(
-        text(&upgraded).contains("repository format: upgraded from 7 to 8"),
+        text(&upgraded).contains("repository format: upgraded from 7 to 9"),
         "{}",
         text(&upgraded)
     );
     assert!(
-        text(&upgraded).contains("prikk 0.56.0 and earlier refuse a format-8 repository"),
+        text(&upgraded).contains("prikk 0.60.0 and earlier refuse a format-9 repository"),
         "the cost is stated: {}",
         text(&upgraded)
     );
-    assert_eq!(marker(&repo), b"8\n");
-    support::ok(&run(&repo, &["verify"]), "verify at format 8");
+    assert_eq!(marker(&repo), b"9\n");
+    support::ok(&run(&repo, &["verify"]), "verify at format 9");
 
     let after = run(&repo, &["commit", "-m", "add the non-ASCII file"]);
     assert!(
@@ -205,7 +205,7 @@ fn format_upgrade_moves_format_7_to_8_and_the_suggestion_is_followed() {
     let again = run(&repo, &["format", "upgrade"]);
     support::ok(&again, "second format upgrade");
     assert!(
-        text(&again).contains("repository format: already 8; nothing changed"),
+        text(&again).contains("repository format: already 9; nothing changed"),
         "{}",
         text(&again)
     );
@@ -217,7 +217,7 @@ fn format_upgrade_moves_format_7_to_8_and_the_suggestion_is_followed() {
 fn init_never_upgrades_an_existing_repository() {
     let repo = support::unique_repo("u1-init-keeps");
     support::init(&repo);
-    assert_eq!(marker(&repo), b"8\n", "a new repository is format 8");
+    assert_eq!(marker(&repo), b"9\n", "a new repository is format 9");
     set_marker(&repo, 7);
     support::init(&repo);
     assert_eq!(marker(&repo), b"7\n");

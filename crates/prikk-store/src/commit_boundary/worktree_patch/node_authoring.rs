@@ -216,7 +216,7 @@ pub(in crate::commit_boundary) fn authoring_refusal(
 /// **The format gate on authoring a non-ASCII path** (0.57.0, format 8): `Some(reason)` when `path` is
 /// non-ASCII and `format` does not admit such paths. The caller can fix it and nothing else can --
 /// `prikk format upgrade` -- so it is a precondition, not damage. The reason names the format, the
-/// command, and what the upgrade costs (an older prikk cannot open a format-8 repository): **the only
+/// command, and what the upgrade costs (an older prikk cannot open a format-9 repository): **the only
 /// place prikk suggests the upgrade**, because upgrading an ASCII-only repository would cut older
 /// binaries off for nothing.
 pub(crate) fn non_ascii_path_needs_upgrade(path: &str, format: RepositoryFormat) -> Option<String> {
@@ -228,8 +228,8 @@ pub(crate) fn non_ascii_path_needs_upgrade(path: &str, format: RepositoryFormat)
     (!path.is_ascii() && !format.admits_non_ascii_paths()).then(|| {
         format!(
             "{path}: non-ASCII repository paths need repository format 8, and this repository is \
-             format {}; run `prikk format upgrade` to move it to format 8 (a prikk older than this \
-             one cannot open a format-8 repository)",
+             format {}; run `prikk format upgrade` to move it to format 9 (a prikk older than this \
+             one cannot open a format-9 repository)",
             format.number()
         )
     })

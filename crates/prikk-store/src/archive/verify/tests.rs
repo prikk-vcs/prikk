@@ -171,7 +171,7 @@ fn verify_names_every_not_carried_signature_without_failing_structure_or_closure
 #[test]
 fn verify_resolves_a_genuinely_signed_maintainer_signature() {
     let dir = unique_temp_dir("archive-verify-real-signature");
-    let layout = RepositoryLayout::init(&dir).expect("init");
+    let layout = crate::test_gates::test_support::init_at_format_8(&dir).expect("init");
     let signer = crate::Ed25519MaintainerSigner::from_seed("archive-verify-real", &[0x42; 32])
         .expect("signer");
     let public_key_hex: String = signer
@@ -250,7 +250,7 @@ fn verify_resolves_a_genuinely_signed_maintainer_signature() {
 #[test]
 fn verify_shows_both_signature_counts_when_the_key_section_is_stripped() {
     let dir = unique_temp_dir("archive-verify-stripped-key-section");
-    let layout = RepositoryLayout::init(&dir).expect("init");
+    let layout = crate::test_gates::test_support::init_at_format_8(&dir).expect("init");
     let signer = crate::Ed25519MaintainerSigner::from_seed("archive-verify-stripped", &[0x53; 32])
         .expect("signer");
     let public_key_hex: String = signer
@@ -337,7 +337,7 @@ fn verify_shows_both_signature_counts_when_the_key_section_is_stripped() {
 #[test]
 fn verify_names_a_carried_key_signature_that_does_not_verify_as_damage() {
     let dir = unique_temp_dir("archive-verify-carried-invalid-signature");
-    let layout = RepositoryLayout::init(&dir).expect("init");
+    let layout = crate::test_gates::test_support::init_at_format_8(&dir).expect("init");
     let adopted_signer =
         crate::Ed25519MaintainerSigner::from_seed("archive-verify-carried", &[0x43; 32])
             .expect("signer");
@@ -611,7 +611,7 @@ fn verify_never_treats_a_carried_string_as_a_path() {
 #[test]
 fn verify_lists_carried_maintainer_keys_as_carried_not_adopted() {
     let dir = unique_temp_dir("archive-verify-maintainer-keys");
-    let layout = RepositoryLayout::init(&dir).expect("init");
+    let layout = crate::test_gates::test_support::init_at_format_8(&dir).expect("init");
     seal_one_block(&layout).expect("seal");
     let (_, added) = crate::trust::add_trusted_maintainer(
         &layout,

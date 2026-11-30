@@ -11,6 +11,23 @@ use prikk_object::{
 use crate::{FileObjectStore, ObjectWriter, RefPublication, RefStore, RepositoryLayout};
 use prikk_object::{BlobKind, BlobPayload};
 
+/// **A repository at format 8**, for a test whose subject is the policy and key containers themselves (their compaction, their tails, their damage, the carried
+/// sections of an archive): format 9 records a trust change in the chain, not in the snapshot, so a test of the snapshot's own behaviour builds the repository the
+/// way every format-6, 7 and 8 repository is built. (0.61.0 Series 2: the chain's own behaviour has its own tests.)
+pub(crate) fn init_at_format_8(
+    root: impl Into<std::path::PathBuf>,
+) -> prikk_error::Result<RepositoryLayout> {
+    let root = root.into();
+    let layout = RepositoryLayout::init(root.clone())?;
+    crate::foundation::fsutil::overwrite_in_place_required(
+        layout.repository_mutation_root(),
+        std::path::Path::new("FORMAT"),
+        0,
+        b"8",
+    )?;
+    RepositoryLayout::open(root)
+}
+
 /// A signed `Patch` envelope with one create operation, for fixtures that only need a valid patch.
 pub(crate) fn signed_patch_envelope() -> ObjectEnvelope {
     let blob_id = signed_patch_blob_envelope().object_id();

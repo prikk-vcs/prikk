@@ -238,6 +238,36 @@ pub fn add_trusted_maintainer(
     key_id: &str,
     public_key_hex: &str,
 ) -> Result<(AdoptedMaintainerKey, bool)> {
+    adopt_maintainer(layout, key_id, public_key_hex, AdoptionRoute::TrustCommand)
+}
+
+/// **`prikk setup`'s adoption** (0.61.0 Series 2 part 3): in a format-9 repository with **no chain yet** it writes the root epoch exactly as it always did (the key
+/// material and the policy snapshot, and **no chain record**); once a chain exists the snapshot is never rewritten, so it appends a transition like `add`. In a format-6,
+/// 7 or 8 repository it is `add_trusted_maintainer`.
+///
+/// # Errors
+/// As [`add_trusted_maintainer`].
+pub fn add_trusted_maintainer_at_setup(
+    layout: &RepositoryLayout,
+    key_id: &str,
+    public_key_hex: &str,
+) -> Result<(AdoptedMaintainerKey, bool)> {
+    adopt_maintainer(layout, key_id, public_key_hex, AdoptionRoute::Setup)
+}
+
+/// Which command is adopting a key: it decides whether a format-9 repository with no chain records a transition or writes the root epoch.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum AdoptionRoute {
+    TrustCommand,
+    Setup,
+}
+
+fn adopt_maintainer(
+    layout: &RepositoryLayout,
+    key_id: &str,
+    public_key_hex: &str,
+    route: AdoptionRoute,
+) -> Result<(AdoptedMaintainerKey, bool)> {
     layout.require_current_format()?;
     let _active_lock = ActiveLock::acquire_for_write(layout, DEFAULT_ACTIVE_NAME)?;
     // RFC 102 Stage 6 Step 2, design-v1.md §15.8: `TrustPolicy` gets its own container-scoped lock,
@@ -252,8 +282,12 @@ pub fn add_trusted_maintainer(
     Signature::validate_key_id(key_id)?;
     validate_maintainer_key_id_storage_safety(key_id)?;
     let public_key = decode_public_key_hex(public_key_hex)?;
-    // 0.61.0 Series 1 part 2: the two misleading cases are refused before anything is read or written.
+    // 0.61.0 Series 1 part 2: the two misleading cases are refused before anything is read or written. (Series 2: they apply to a chain's `Add` records too.)
     refuse_a_misleading_binding(key_id, Some(&public_key))?;
+
+    if records_as_a_transition(layout, route)? {
+        return add_by_transition(layout, key_id, public_key);
+    }
 
     let (mut key_ids, policy_trailing_partial_bytes, policy_tail_offset) =
         current_adopted_key_ids(layout)?;
@@ -341,6 +375,117 @@ pub fn add_trusted_maintainer(
     Ok((adopted, true))
 }
 
+/// Whether this adoption is a chain record. **In format 9 `trust maintainer add` always is** (the one-step verbs write unsigned records and never read a seed, RFC 172
+/// §3A); `setup` is the root epoch until a chain exists, because the snapshot is never rewritten once one does. In formats 6, 7 and 8 nothing is.
+fn records_as_a_transition(layout: &RepositoryLayout, route: AdoptionRoute) -> Result<bool> {
+    if !layout.format().has_trust_chain() {
+        return Ok(false);
+    }
+    match route {
+        AdoptionRoute::TrustCommand => Ok(true),
+        AdoptionRoute::Setup => Ok(!derive_trust_set(layout)?.chain.is_empty()),
+    }
+}
+
+/// Append one unsigned transition at the trust tip: **the one durable write of a trust change.** The caller holds the locks and has read `derived` under them.
+fn append_transition(
+    layout: &RepositoryLayout,
+    derived: &crate::trust_chain::derive::DerivedTrust,
+    action: crate::trust_chain::TransitionAction,
+) -> Result<()> {
+    crate::foundation::tail_guard::require_no_unclean_tail(
+        "the trust chain",
+        derived.chain_tail.trailing_partial_bytes,
+        derived.chain_tail.tail_offset,
+        "run `prikk doctor --repair-tails`, which truncates it (nothing was applied)",
+    )?;
+    let seq = u64::try_from(derived.chain.len())
+        .ok()
+        .and_then(|len| len.checked_add(1))
+        .ok_or_else(|| PrikkError::Integrity("the trust chain is too long".to_string()))?;
+    crate::trust_chain::container::append_record(
+        layout,
+        &crate::trust_chain::TransitionRecord {
+            seq,
+            previous_record_hash: derived.trust_tip,
+            action,
+            signing: None,
+        },
+    )
+}
+
+/// `add` in a format-9 repository: judged against the derived set, recorded as one `Add` transition. The rules are today's: an id stays bound to its first key (a removed
+/// id too), re-adding with its key works, and a different key under a bound id is refused.
+fn add_by_transition(
+    layout: &RepositoryLayout,
+    key_id: &str,
+    public_key: [u8; ED25519_KEY_LEN],
+) -> Result<(AdoptedMaintainerKey, bool)> {
+    let derived = derive_trust_set(layout)?;
+    let adopted_ids: Vec<String> = derived
+        .adopted
+        .iter()
+        .map(|key| key.key_id.clone())
+        .collect();
+    validate_no_maintainer_key_id_collision(&adopted_ids, key_id)?;
+    let bound = match derived.chain_bindings.get(key_id) {
+        Some(key) => Some(*key),
+        None => lookup_trust_key_entry_with_tail(layout, key_id)?
+            .0
+            .map(|entry| entry.public_key),
+    };
+    let currently_adopted = adopted_ids.iter().any(|existing| existing == key_id);
+    match bound {
+        Some(existing) if existing != public_key => {
+            return Err(PrikkError::MaintainerKeyIdBound {
+                key_id: key_id.to_string(),
+                currently_adopted,
+                message: key_id_bound_message(key_id, currently_adopted),
+            });
+        }
+        _ => {}
+    }
+    let adopted = AdoptedMaintainerKey {
+        key_id: key_id.to_string(),
+        public_key,
+    };
+    if currently_adopted {
+        return Ok((adopted, false));
+    }
+    append_transition(
+        layout,
+        &derived,
+        crate::trust_chain::TransitionAction::Add {
+            key_id: key_id.to_string(),
+            public_key,
+        },
+    )?;
+    Ok((adopted, true))
+}
+
+/// `remove` in a format-9 repository: one `Remove` transition, or nothing for an id that is not adopted, or a refusal for the last key (as always).
+fn remove_by_transition(layout: &RepositoryLayout, key_id: &str) -> Result<bool> {
+    let derived = derive_trust_set(layout)?;
+    if !derived.adopted.iter().any(|key| key.key_id == key_id) {
+        return Ok(false);
+    }
+    if derived.adopted.len() == 1 {
+        return Err(PrikkError::Integrity(
+            "cannot remove the last trusted maintainer key; a repository policy must not be \
+             explicitly empty"
+                .to_string(),
+        ));
+    }
+    append_transition(
+        layout,
+        &derived,
+        crate::trust_chain::TransitionAction::Remove {
+            key_id: key_id.to_string(),
+        },
+    )?;
+    Ok(true)
+}
+
 /// **A test fixture, not a command:** adopt `key_id` bound to `public_key` **without** the 0.61.0 checks, as a 0.60.0 or earlier `trust maintainer add` could. It is how a
 /// test makes the binding that `trust maintainer list` must mark and `verify` must keep verifying.
 ///
@@ -410,6 +555,9 @@ pub fn remove_trusted_maintainer(layout: &RepositoryLayout, key_id: &str) -> Res
     // additional to `ActiveLock`, per design-v1.md §15.7/§15.8.
     let _trust_policy_lock = acquire_container_locks(layout, &[LockableContainer::TrustPolicy])?;
     crate::refs::ensure_no_incomplete_publication(layout)?;
+    if layout.format().has_trust_chain() {
+        return remove_by_transition(layout, key_id);
+    }
     let (mut key_ids, trailing_partial_bytes, tail_offset) = current_adopted_key_ids(layout)?;
     let original_len = key_ids.len();
     key_ids.retain(|existing| existing != key_id);

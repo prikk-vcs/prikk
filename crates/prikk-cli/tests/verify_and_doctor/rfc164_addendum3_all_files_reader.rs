@@ -98,7 +98,7 @@ fn run(repo: &Path, args: &[&str]) -> (Option<i32>, String) {
 /// exactly (compactions before the trust churn, so the generation logs get real records too).
 fn build_fixture(tag: &str) -> PathBuf {
     let src = support::unique_repo(&format!("{tag}-src"));
-    support::init(&src);
+    support::init_at_format(&src, 8);
     std::fs::write(src.join("a.txt"), "a\n").unwrap();
     support::ok(&support::commit(&src, "heads/main", "a"), "commit a");
     support::ok(&support::seal(&src, "heads/main"), "seal a");
@@ -137,7 +137,7 @@ fn build_fixture(tag: &str) -> PathBuf {
     );
 
     let base = support::unique_repo(&format!("{tag}-base"));
-    support::init(&base);
+    support::init_at_format(&base, 8);
     std::fs::write(base.join("f1.txt"), "1\n").unwrap();
     support::ok(&support::commit(&base, "heads/main", "c1"), "commit c1");
     support::ok(&support::seal(&base, "heads/main"), "seal c1");

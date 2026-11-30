@@ -146,7 +146,7 @@ fn received_index_lost_generation_log_after_a_write_names_received_index_flag() 
 #[test]
 fn trust_policy_lost_generation_log_after_a_write_names_trust_policy_flag() -> Result<()> {
     let root = unique_temp_dir("p2b-f2-trust-policy-lost-generation-log");
-    let layout = RepositoryLayout::init(root.clone())?;
+    let layout = crate::test_gates::test_support::init_at_format_8(root.clone())?;
     add_trusted_maintainer(&layout, "first", &"11".repeat(32))?;
 
     compact_trust_policy(&layout)?;

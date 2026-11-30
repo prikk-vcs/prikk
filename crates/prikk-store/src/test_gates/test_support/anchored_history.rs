@@ -70,7 +70,10 @@ pub(crate) struct AnchoredHistory {
 
 impl AnchoredHistory {
     pub(crate) fn new(name: &str) -> Self {
-        let layout = RepositoryLayout::init(unique_temp_dir(name)).unwrap();
+        // Format 8: `retro_sign(Mismatched)` plants a second key entry under an adopted id in the key container, which is where a format-8 repository keeps its keys; a
+        // format-9 repository keeps a key adopted by a transition in the chain, whose records cannot be altered without breaking the chain (and that is tested there).
+        let layout =
+            crate::test_gates::test_support::init_at_format_8(unique_temp_dir(name)).unwrap();
         let maintainer =
             Ed25519MaintainerSigner::from_seed("rfc136-2c-maintainer", &[0x2C; 32]).unwrap();
         add_trusted_maintainer(

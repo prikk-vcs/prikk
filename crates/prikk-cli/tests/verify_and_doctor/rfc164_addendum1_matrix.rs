@@ -332,7 +332,7 @@ fn trust_policy_path(repo: &Path) -> PathBuf {
 /// and trust-policy containers each hold two real records before the fault.
 fn trust_repository_two_records(tag: &str) -> PathBuf {
     let repo = support::unique_repo(tag);
-    support::init(&repo);
+    support::init_at_format(&repo, 8);
     support::trust_maintainer(&repo);
     let (code, text) = add_maintainer(&repo, SECOND_MAINTAINER_KEY_ID, SECOND_MAINTAINER_SEED);
     assert_eq!(code, Some(0), "second maintainer adopt: {text}");
@@ -397,7 +397,7 @@ fn commit_by(repo: &Path, key_id: &str, seed_hex: &str, message: &str) -> (Optio
 /// author-key container holds two real records before the fault.
 fn author_key_repository_two_records(tag: &str) -> PathBuf {
     let repo = support::unique_repo(tag);
-    support::init(&repo);
+    support::init_at_format(&repo, 8);
     std::fs::write(repo.join("first.txt"), "first\n".repeat(20)).unwrap();
     support::ok(
         &support::commit(&repo, "heads/main", "by the first author"),
@@ -442,7 +442,7 @@ fn received_index_path(repo: &Path) -> PathBuf {
 
 fn export_a_bundle(tag: &str, file_name: &str) -> PathBuf {
     let sender = support::unique_repo(&format!("{tag}-sender-{file_name}"));
-    support::init(&sender);
+    support::init_at_format(&sender, 8);
     std::fs::write(sender.join(file_name), format!("{file_name}\n").repeat(20)).unwrap();
     support::ok(
         &support::commit(
@@ -498,7 +498,7 @@ fn import_bundle(repo: &Path, bundle: &Path) -> (Option<i32>, String) {
 /// directory itself (`third.bundle`) so `commit_third_bundle` below can find it without extra state.
 fn received_index_repository_two_records(tag: &str) -> PathBuf {
     let repo = support::unique_repo(tag);
-    support::init(&repo);
+    support::init_at_format(&repo, 8);
     support::trust_maintainer(&repo);
     let first = export_a_bundle(tag, "first.txt");
     let (code, text) = import_bundle(&repo, &first);
@@ -533,7 +533,7 @@ fn pointer_index_generation_log_path(repo: &Path) -> PathBuf {
 
 fn pointer_index_generation_repository_two_records(tag: &str) -> PathBuf {
     let repo = support::unique_repo(tag);
-    support::init(&repo);
+    support::init_at_format(&repo, 8);
     for file_name in ["a.txt", "b.txt"] {
         std::fs::write(repo.join(file_name), format!("{file_name}\n").repeat(20)).unwrap();
         support::ok(
@@ -574,7 +574,7 @@ fn received_index_generation_log_path(repo: &Path) -> PathBuf {
 
 fn received_index_generation_repository_two_records(tag: &str) -> PathBuf {
     let repo = support::unique_repo(tag);
-    support::init(&repo);
+    support::init_at_format(&repo, 8);
     support::trust_maintainer(&repo);
     for file_name in ["a.txt", "b.txt"] {
         let bundle = export_a_bundle(tag, file_name);
@@ -606,7 +606,7 @@ fn trust_policy_generation_log_path(repo: &Path) -> PathBuf {
 
 fn trust_policy_generation_repository_two_records(tag: &str) -> PathBuf {
     let repo = support::unique_repo(tag);
-    support::init(&repo);
+    support::init_at_format(&repo, 8);
     support::trust_maintainer(&repo);
     let (code, text) = run(&repo, &["compact", "--trust-policy"]);
     assert_eq!(code, Some(0), "first compact --trust-policy: {text}");

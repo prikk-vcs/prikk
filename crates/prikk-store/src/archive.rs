@@ -25,6 +25,7 @@
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
+mod carried_trust;
 mod import;
 mod verify;
 
@@ -273,6 +274,8 @@ fn export_archive_body(
     let pointer_index_source = resolve_pointer_index_source(layout)?;
     let received_index_source = resolve_received_index_source(layout)?;
     let trust_policy_source = resolve_trust_policy_source(layout)?;
+    // 0.61.0: a repository with a trust chain carries the set it derives, not its root epoch (`carried_trust`); with none, its containers' bytes as before.
+    let derived_trust = carried_trust::derived_sections(layout)?;
 
     out.write_all(ARCHIVE_MAGIC)?;
     let mut offset: u64 = 8;
@@ -312,22 +315,46 @@ fn export_archive_body(
     for (kind, (path, body_len)) in [
         (ArchiveSectionKind::RefPointerIndex, pointer_index_source),
         (ArchiveSectionKind::ReceivedIndex, received_index_source),
-        (ArchiveSectionKind::TrustPolicy, trust_policy_source),
     ] {
         let entry = write_section(out, kind, &path, body_len, offset)?;
         offset += section_total_len(entry.length)?;
         manifest.push(entry);
     }
 
-    let maintainer_keys_path = layout.trust_key_container_path();
-    let maintainer_keys_len = stat_len(&maintainer_keys_path)?;
-    let entry = write_section(
-        out,
-        ArchiveSectionKind::MaintainerKeys,
-        &maintainer_keys_path,
-        maintainer_keys_len,
-        offset,
-    )?;
+    let entry = match &derived_trust {
+        Some((policy, _)) => {
+            write_section_bytes(out, ArchiveSectionKind::TrustPolicy, policy, offset)?
+        }
+        None => {
+            let (path, body_len) = trust_policy_source;
+            write_section(
+                out,
+                ArchiveSectionKind::TrustPolicy,
+                &path,
+                body_len,
+                offset,
+            )?
+        }
+    };
+    offset += section_total_len(entry.length)?;
+    manifest.push(entry);
+
+    let entry = match &derived_trust {
+        Some((_, keys)) => {
+            write_section_bytes(out, ArchiveSectionKind::MaintainerKeys, keys, offset)?
+        }
+        None => {
+            let maintainer_keys_path = layout.trust_key_container_path();
+            let maintainer_keys_len = stat_len(&maintainer_keys_path)?;
+            write_section(
+                out,
+                ArchiveSectionKind::MaintainerKeys,
+                &maintainer_keys_path,
+                maintainer_keys_len,
+                offset,
+            )?
+        }
+    };
     offset += section_total_len(entry.length)?;
     manifest.push(entry);
 
@@ -816,6 +843,34 @@ fn write_section(
     })
 }
 
+/// [`write_section`] for a body held in memory (a derived trust section, 0.61.0): the same header, the same checksum over header and body.
+fn write_section_bytes(
+    out: &mut dyn Write,
+    kind: ArchiveSectionKind,
+    body: &[u8],
+    offset: u64,
+) -> Result<ManifestEntry> {
+    let code = kind.wire_code();
+    let body_len = len_to_u64(body.len())?;
+    out.write_all(SECTION_MAGIC)?;
+    out.write_all(&code.to_be_bytes())?;
+    out.write_all(&body_len.to_be_bytes())?;
+    out.write_all(body)?;
+    let mut hasher = IncrementalSha256::new();
+    hasher.update(SECTION_MAGIC);
+    hasher.update(&code.to_be_bytes());
+    hasher.update(&body_len.to_be_bytes());
+    hasher.update(body);
+    let checksum = hasher.finalize();
+    out.write_all(&checksum)?;
+    Ok(ManifestEntry {
+        kind,
+        offset,
+        length: body_len,
+        checksum,
+    })
+}
+
 /// Copy exactly `len` bytes of `source`, from its start, in `STREAM_CHUNK_BYTES` chunks, feeding
 /// each chunk to `hasher` and `out`. Never opens more than one chunk buffer at a time, independent
 /// of `len`. A source shorter than `len` returns the shorter count rather than erroring -- the
@@ -908,6 +963,9 @@ const fn repository_format_number(format: RepositoryFormat) -> u32 {
         RepositoryFormat::CurrentV6 => 6,
         RepositoryFormat::V7 => 7,
         RepositoryFormat::V8 => 8,
+        // 0.61.0: **a format-9 repository's archive declares format 8**: format 9 adds the trust chain, which never travels (RFC 172 §8 item 2), so nothing an archive carries
+        // needs 9 and a 0.60.0 receiver imports it. `known_repository_format_numbers` therefore never lists 9.
+        RepositoryFormat::V9 => 8,
     }
 }
 
