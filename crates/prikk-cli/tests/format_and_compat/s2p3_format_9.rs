@@ -392,7 +392,8 @@ fn importing_an_artifact_adopts_nothing_and_leaves_the_trust_tip_alone() {
             // may record into, which is not an adoption.)
             .filter(|(path, _)| {
                 let name = path.file_name().unwrap().to_string_lossy().to_string();
-                path.to_string_lossy().contains("/trust/") && name != "author-keys.container"
+                path.components().any(|part| part.as_os_str() == "trust")
+                    && name != "author-keys.container"
             })
             .collect()
     };
