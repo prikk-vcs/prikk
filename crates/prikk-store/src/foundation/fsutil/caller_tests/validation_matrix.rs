@@ -95,7 +95,7 @@ fn ref_observed_component_sync_propagates_and_retries() -> prikk_error::Result<(
 fn trust_observed_component_sync_propagates_and_retries() -> prikk_error::Result<()> {
     let root = unique_temp_dir("trust-observed-component");
     let layout = RepositoryLayout::init(root.clone())?;
-    let key = "0707070707070707070707070707070707070707070707070707070707070707";
+    let key = "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a";
     fail_once_for_test(TestFailPoint::ObservedDirectoryParentSync);
     assert!(add_trusted_maintainer(&layout, "maintainer", key).is_err());
     assert!(add_trusted_maintainer(&layout, "maintainer", key).is_ok());

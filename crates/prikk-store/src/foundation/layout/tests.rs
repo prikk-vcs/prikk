@@ -225,7 +225,7 @@ fn init_allocates_every_trust_container_name_once() -> Result<()> {
     let expected: HashSet<PathBuf> = trust_container_paths.into_iter().collect();
     assert_eq!(files_under(&layout.trust_dir())?, expected);
 
-    let key = "0707070707070707070707070707070707070707070707070707070707070707";
+    let key = "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a";
     crate::add_trusted_maintainer(&layout, "maintainer", key)?;
     // A second key id, adopted well after init -- the same "mints one later" scenario the ref
     // container test proves, applied here.

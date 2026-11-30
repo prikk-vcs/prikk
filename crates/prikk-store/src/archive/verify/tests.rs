@@ -613,9 +613,12 @@ fn verify_lists_carried_maintainer_keys_as_carried_not_adopted() {
     let dir = unique_temp_dir("archive-verify-maintainer-keys");
     let layout = RepositoryLayout::init(&dir).expect("init");
     seal_one_block(&layout).expect("seal");
-    let (_, added) =
-        crate::trust::add_trusted_maintainer(&layout, "verify-test-key", &"ab".repeat(32))
-            .expect("adopt a maintainer key");
+    let (_, added) = crate::trust::add_trusted_maintainer(
+        &layout,
+        "verify-test-key",
+        "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a",
+    )
+    .expect("adopt a maintainer key");
     assert!(added);
 
     let mut bytes = Vec::new();
@@ -626,7 +629,7 @@ fn verify_lists_carried_maintainer_keys_as_carried_not_adopted() {
     assert_eq!(report.maintainer_keys[0].key_id, "verify-test-key");
     assert_eq!(
         report.maintainer_keys[0].public_key_hex,
-        "ab".repeat(32),
+        "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a",
         "the carried key's own public key round-trips"
     );
 }

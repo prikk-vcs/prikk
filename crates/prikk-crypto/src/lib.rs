@@ -132,5 +132,72 @@ pub fn verify_ed25519(
         .map_err(|e| PrikkError::InvalidSignature(format!("signature verification failed: {e}")))
 }
 
+/// Why a 32-byte public key cannot verify anything (0.61.0 Series 1 part 2). **Decided by the library's own checks, never by a list of bad points here.**
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum PublicKeyDefect {
+    /// The bytes are not a valid Ed25519 public key (they do not decode to a point on the curve).
+    NotAPoint,
+    /// A point of small order (the all-zero key among them): strict verification rejects every signature under it.
+    SmallOrder,
+}
+
+impl PublicKeyDefect {
+    /// A stable kebab id of the defect.
+    #[must_use]
+    pub const fn id(self) -> &'static str {
+        match self {
+            Self::NotAPoint => "not-a-point",
+            Self::SmallOrder => "small-order",
+        }
+    }
+
+    /// What is wrong, in a sentence a person can act on.
+    #[must_use]
+    pub const fn describe(self) -> &'static str {
+        match self {
+            Self::NotAPoint => {
+                "it is not a valid Ed25519 public key (its bytes decode to no point on the curve)"
+            }
+            Self::SmallOrder => {
+                "it is a small-order point, which strict verification rejects for every signature"
+            }
+        }
+    }
+}
+
+/// `None` when `public_key` can verify a signature; otherwise why it cannot. **The same strictness [`verify_ed25519`] applies:** the key must decode
+/// (`VerifyingKey::from_bytes`) and must not be weak (`VerifyingKey::is_weak`, the check `verify_strict` makes of a key).
+#[must_use]
+pub fn public_key_defect(public_key: &[u8; ED25519_KEY_LEN]) -> Option<PublicKeyDefect> {
+    match VerifyingKey::from_bytes(public_key) {
+        Err(_) => Some(PublicKeyDefect::NotAPoint),
+        Ok(key) if key.is_weak() => Some(PublicKeyDefect::SmallOrder),
+        Ok(_) => None,
+    }
+}
+
+/// The id prikk derives for a key: `ed25519-` and the first 16 lowercase hex characters of its public key. A name, not a security property: binding one
+/// id to one public key is what enforces identity. **One function for both doors** (signing's key-id file check and `trust maintainer add`).
+#[must_use]
+pub fn derived_key_id(public_key: &[u8; ED25519_KEY_LEN]) -> String {
+    let mut hex = String::with_capacity(ED25519_KEY_LEN * 2);
+    for byte in public_key.iter().take(8) {
+        hex.push_str(&format!("{byte:02x}"));
+    }
+    format!("ed25519-{hex}")
+}
+
+/// Whether `key_id` has the shape of a derived id (`ed25519-` and exactly 16 lowercase hex characters): the shape a reader takes for a fingerprint.
+#[must_use]
+pub fn has_derived_key_id_shape(key_id: &str) -> bool {
+    key_id.strip_prefix("ed25519-").is_some_and(|rest| {
+        rest.len() == 16
+            && rest
+                .bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    })
+}
+
 #[cfg(test)]
 mod tests;

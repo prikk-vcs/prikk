@@ -19,7 +19,7 @@ fn trust_a_key(repo: &Path) -> Output {
             "--key-id",
             "compact-test-key",
             "--public-key",
-            &"07".repeat(32),
+            "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a",
         ])
         .output()
         .unwrap()

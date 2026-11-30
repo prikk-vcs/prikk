@@ -44,6 +44,11 @@ pub enum RefusalKind {
         /// The pid the holder recorded, when one was read.
         holder_pid: Option<u32>,
     },
+    /// `trust maintainer add` (and `setup`) refused a key id that has the shape of a derived id (`ed25519-` and 16 hex digits) and is not the key's own (0.61.0
+    /// Series 1 part 2): a reader takes that shape for a fingerprint.
+    MaintainerKeyIdNotTheKeys,
+    /// `trust maintainer add` refused a public key that cannot verify anything: not a valid Ed25519 point, or a small-order key (0.61.0 Series 1 part 2).
+    MaintainerPublicKeyUnusable,
     /// An interrupted publication that names the ref it left behind (0.60.0 J-1b); the states that name no ref stay
     /// [`PrikkError::IncompletePublication`]. `Display` is `Precondition`'s.
     InterruptedPublication {

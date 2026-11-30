@@ -120,6 +120,106 @@ impl MaintainerTrustPolicy {
     }
 }
 
+/// What is wrong with a key-id and public-key pair that `trust maintainer add` would adopt, or that a repository already adopted (0.61.0 Series 1 part 2). **Only the
+/// two cases that mislead**: a key id is a name by design (`legacy-maintainer`, `author` and `maintainer` claim nothing and stay accepted), so a label is never a defect.
+/// Reading is unchanged: a repository that already binds such a pair keeps verifying exactly as before, and `trust maintainer list` marks it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum BindingDefect {
+    /// The id has the shape of a derived id (`ed25519-` and 16 lowercase hex digits) and is not this key's own, which is `derived`: a reader takes that shape for a
+    /// fingerprint.
+    IdLooksDerived {
+        /// The id prikk derives for the key.
+        derived: String,
+    },
+    /// The public key cannot verify any signature (the library's own check, `prikk_crypto::public_key_defect`).
+    PublicKeyCannotVerify(prikk_crypto::PublicKeyDefect),
+}
+
+impl BindingDefect {
+    /// A stable kebab id of the defect (the `defect` of `trust-list-v1`).
+    #[must_use]
+    pub const fn id(&self) -> &'static str {
+        match self {
+            Self::IdLooksDerived { .. } => "id-looks-derived-but-is-not-the-keys",
+            Self::PublicKeyCannotVerify(_) => "public-key-cannot-verify",
+        }
+    }
+
+    /// What is wrong, for a person reading `key_id`'s row of `trust maintainer list`. It does not call the repository damaged: what the id binds still verifies as it did.
+    #[must_use]
+    pub fn describe_binding(&self, key_id: &str) -> String {
+        match self {
+            Self::IdLooksDerived { derived } => format!(
+                "{key_id} has the shape of a fingerprint but is not this key's own id, which is {derived}; what it signed verifies as before, and a reader may take the id for a fingerprint"
+            ),
+            Self::PublicKeyCannotVerify(defect) => format!(
+                "this public key cannot verify any signature ({}), so every signature under {key_id} reads as invalid",
+                defect.describe()
+            ),
+        }
+    }
+}
+
+/// The defect of `key_id` bound to `public_key`, if it has one. **One function for the refusal at `add` and the mark in `list`.** A key that cannot verify is
+/// reported before an id that looks derived (its own derived id means nothing).
+#[must_use]
+pub fn binding_defect(key_id: &str, public_key: &[u8; ED25519_KEY_LEN]) -> Option<BindingDefect> {
+    if let Some(defect) = prikk_crypto::public_key_defect(public_key) {
+        return Some(BindingDefect::PublicKeyCannotVerify(defect));
+    }
+    let derived = prikk_crypto::derived_key_id(public_key);
+    (prikk_crypto::has_derived_key_id_shape(key_id) && key_id != derived)
+        .then_some(BindingDefect::IdLooksDerived { derived })
+}
+
+/// Refuse the two misleading cases before anything is written (`trust maintainer add`; `setup` too, with `public_key: None` when the key does not exist yet).
+/// With no key to compare, an id of the derived shape is refused outright: a key not yet made cannot own a specific fingerprint-shaped name.
+///
+/// # Errors
+/// [`PrikkError::Refusal`] of kind `MaintainerPublicKeyUnusable` or `MaintainerKeyIdNotTheKeys`, naming what to type.
+pub fn refuse_a_misleading_binding(
+    key_id: &str,
+    public_key: Option<&[u8; ED25519_KEY_LEN]>,
+) -> Result<()> {
+    match public_key {
+        Some(public_key) => match binding_defect(key_id, public_key) {
+            None => Ok(()),
+            Some(BindingDefect::PublicKeyCannotVerify(defect)) => Err(PrikkError::Refusal {
+                kind: prikk_error::RefusalKind::MaintainerPublicKeyUnusable,
+                message: format!(
+                    "public key {} cannot verify any signature: {}; adopt the key `prikk key public` prints for the seed, with its own id",
+                    prikk_hash::to_hex(public_key),
+                    defect.describe()
+                ),
+            }),
+            Some(BindingDefect::IdLooksDerived { derived }) => {
+                Err(not_the_keys_own(key_id, Some(&derived)))
+            }
+        },
+        None => {
+            if prikk_crypto::has_derived_key_id_shape(key_id) {
+                Err(not_the_keys_own(key_id, None))
+            } else {
+                Ok(())
+            }
+        }
+    }
+}
+
+fn not_the_keys_own(key_id: &str, derived: Option<&str>) -> PrikkError {
+    let way = match derived {
+        Some(derived) => format!("adopt it as `--key-id {derived}` (`prikk key public` prints it)"),
+        None => "unset the variable (a new key's own id is derived from it), or name it with a label that does not look like one".to_string(),
+    };
+    PrikkError::Refusal {
+        kind: prikk_error::RefusalKind::MaintainerKeyIdNotTheKeys,
+        message: format!(
+            "key id {key_id} has the shape of a fingerprint (`ed25519-` and 16 hex digits) but is not this key's own id; {way}, or use a label that does not start with `ed25519-` (`legacy-maintainer`, `author` and `maintainer` are accepted)"
+        ),
+    }
+}
+
 /// Adopt a MAINTAINER key (DC-78 §D2/§D5): add it if the key id is new; succeed idempotently,
 /// changing nothing, if it is already adopted with the *same* public key; **refuse** if it is
 /// already adopted with a *different* public key. This is DC-78's TOFU enforcement — "a changed key
@@ -152,6 +252,8 @@ pub fn add_trusted_maintainer(
     Signature::validate_key_id(key_id)?;
     validate_maintainer_key_id_storage_safety(key_id)?;
     let public_key = decode_public_key_hex(public_key_hex)?;
+    // 0.61.0 Series 1 part 2: the two misleading cases are refused before anything is read or written.
+    refuse_a_misleading_binding(key_id, Some(&public_key))?;
 
     let (mut key_ids, policy_trailing_partial_bytes, policy_tail_offset) =
         current_adopted_key_ids(layout)?;
@@ -237,6 +339,31 @@ pub fn add_trusted_maintainer(
     key_ids.push(key_id.to_string());
     append_trust_policy_snapshot(layout, &key_ids)?;
     Ok((adopted, true))
+}
+
+/// **A test fixture, not a command:** adopt `key_id` bound to `public_key` **without** the 0.61.0 checks, as a 0.60.0 or earlier `trust maintainer add` could. It is how a
+/// test makes the binding that `trust maintainer list` must mark and `verify` must keep verifying.
+///
+/// # Errors
+/// Returns the store's own errors (a lock, a torn container).
+#[cfg(feature = "test-support")]
+pub fn adopt_unchecked_for_test_support(
+    layout: &RepositoryLayout,
+    key_id: &str,
+    public_key: [u8; ED25519_KEY_LEN],
+) -> Result<()> {
+    let _active_lock = ActiveLock::acquire_for_write(layout, DEFAULT_ACTIVE_NAME)?;
+    let _trust_policy_lock = acquire_container_locks(layout, &[LockableContainer::TrustPolicy])?;
+    let (mut key_ids, _, _) = current_adopted_key_ids(layout)?;
+    append_trust_key_entry(
+        layout,
+        &TrustKeyEntry {
+            key_id: key_id.to_string(),
+            public_key,
+        },
+    )?;
+    key_ids.push(key_id.to_string());
+    append_trust_policy_snapshot(layout, &key_ids)
 }
 
 /// The route both causes of [`PrikkError::MaintainerKeyIdBound`] share: adopting the other key under

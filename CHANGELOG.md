@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+### Upgrading
+
+- **If you call `prikk-store`'s `add_trusted_maintainer`, or run `prikk trust maintainer add`:** it now refuses two things it used to store, before anything is written: **a key id of the derived shape** (`ed25519-` and 16 lowercase hex digits) **that is not the key's own**, and **a public key that can verify nothing** (not an Ed25519 point, or a small-order key). **Every other label is still accepted** (`legacy-maintainer`, `author`, `maintainer`, any name not of that shape). A repository that already binds such an id or key keeps verifying exactly as before. New in the library: `prikk-crypto`'s `public_key_defect`, `PublicKeyDefect`, `derived_key_id` and `has_derived_key_id_shape`; `prikk-store`'s `BindingDefect`, `binding_defect` and `refuse_a_misleading_binding`; two new kinds of the `#[non_exhaustive]` `prikk_error::RefusalKind` (`MaintainerKeyIdNotTheKeys`, `MaintainerPublicKeyUnusable`).
+
+### Output changes
+
+- **`trust maintainer add` refuses two misleading cases, and each has a `refusal-v1` id of its own** (exit `1`, nothing written; `--format json` prints the document): **`maintainer-key-id-not-the-keys`** (a key id of the derived shape that is not the key's own; the message names the id to type, which `prikk key public` prints) and **`maintainer-public-key-unusable`** (a public key that cannot verify anything). The two existing ids, `maintainer-key-id-adopted-with-different-key` and `maintainer-key-id-bound-to-removed-key`, keep their spelling. **`setup` applies the id check to `PRIKK_MAINTAINER_KEY_ID`, before it creates anything.**
+- **`trust maintainer list` marks such a binding that an earlier prikk adopted** (and `trust-list-v1` gains `keys[].defect` and `keys[].defect_message`, always written, `null` when there is nothing to say; additive within `trust-list-v1`): a `note:` line under the key in the text, in words that say what is wrong and do not call the repository damaged.
+
+### Fixed — `block_is_in_ref_history` answered `true` for a block the repository never held
+
+`prikk-store`'s `block_is_in_ref_history` compared a block's id before it read the block, so a block that a held block names as a parent, but that the repository does not hold, was reported as in the ref's history. It now reads the target first: a block the repository does not hold is `Ok(false)`, and a held block beyond a parent the walk cannot read is still an error, never `false`. (`log --after` was not affected on a repository that holds its history; the function is part of the library, and RFC 172's `--in-history` is to use it.)
+
 ## 0.60.0 — 2026-11-30
 
 ### Security

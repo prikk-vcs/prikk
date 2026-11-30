@@ -136,3 +136,64 @@ fn verify_rejects_a_small_order_r_signature() {
         "a signature whose R is a small-order point must be rejected, not silently accepted"
     );
 }
+
+/// 0.61.0 Series 1 part 2: a public key that cannot verify anything is named by the library's own checks. A key made from a seed has no defect; the all-zero key
+/// and the other small-order points are `SmallOrder`; a y-coordinate the curve has no point for is `NotAPoint` (found by search here, not listed). **And a key with
+/// a defect verifies nothing**: `verify_ed25519` rejects a signature under it, so the refusal at `add` names exactly the keys `verify` could never accept.
+#[test]
+fn a_public_key_that_cannot_verify_is_named_by_the_library_not_by_a_list() {
+    use super::{PublicKeyDefect, public_key_defect};
+    let good = Ed25519KeyPair::from_seed(&[5_u8; 32]).public_key_bytes();
+    assert_eq!(public_key_defect(&good), None);
+    assert_eq!(
+        public_key_defect(&[0_u8; 32]),
+        Some(PublicKeyDefect::SmallOrder)
+    );
+    // The identity point (y = 1) is small order too.
+    let mut identity = [0_u8; 32];
+    identity[0] = 1;
+    assert_eq!(
+        public_key_defect(&identity),
+        Some(PublicKeyDefect::SmallOrder)
+    );
+    // Some y has no point on the curve: find one by asking the library, so no bad point is written down here.
+    let not_a_point = (2_u8..=250)
+        .map(|y| {
+            let mut bytes = [0_u8; 32];
+            bytes[0] = y;
+            bytes
+        })
+        .find(|bytes| public_key_defect(bytes) == Some(PublicKeyDefect::NotAPoint))
+        .expect("some small y has no point");
+    // A defective key verifies nothing: a signature made by any real key, offered under it, is rejected.
+    let signer = Ed25519KeyPair::from_seed(&[6_u8; 32]);
+    let signature = signer.sign(b"m");
+    for bad in [[0_u8; 32], identity, not_a_point] {
+        assert!(verify_ed25519(&bad, b"m", &signature).is_err());
+    }
+}
+
+/// The derived id and its shape: `ed25519-` and 16 lowercase hex characters, and only that shape.
+#[test]
+fn the_derived_id_has_one_shape() {
+    use super::{derived_key_id, has_derived_key_id_shape};
+    let public = Ed25519KeyPair::from_seed(&[8_u8; 32]).public_key_bytes();
+    let derived = derived_key_id(&public);
+    assert!(derived.starts_with("ed25519-") && derived.len() == 8 + 16);
+    let hex: String = public.iter().map(|b| format!("{b:02x}")).collect();
+    assert_eq!(derived, format!("ed25519-{}", &hex[..16]));
+    assert!(has_derived_key_id_shape(&derived));
+    for label in [
+        "legacy-maintainer",
+        "author",
+        "maintainer",
+        "ed25519-",
+        "ed25519-0123456789abcde",
+        "ed25519-0123456789abcdef0",
+        "ed25519-0123456789ABCDEF",
+        "ed25519-0123456789abcdeg",
+        "bob",
+    ] {
+        assert!(!has_derived_key_id_shape(label), "{label}");
+    }
+}

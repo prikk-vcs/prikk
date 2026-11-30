@@ -159,7 +159,7 @@ a seed **file** (`PRIKK_AUTHOR_SEED_FILE`, else the key directory's `author.seed
 (`PRIKK_AUTHOR_KEY_ID`, else the key-id file beside the seed, else the legacy `author`), and MAINTAINER
 key material the same way.
 
-**A key id is a name, not an identity.** A new key's default id is `ed25519-` and the first 16 hex
+**A key id is a name, not an identity.** Since 0.61.0 `trust maintainer add` refuses the two ways a name misleads: an id of the derived shape that is not the key's own, and a public key that can verify nothing; every other label is accepted, and a binding adopted earlier keeps verifying and is marked in `trust maintainer list`. A new key's default id is `ed25519-` and the first 16 hex
 characters of its public key, so two installations do not collide by default. Nothing makes an id
 unforgeable: anyone can sign under any id. What enforces identity is binding: a repository binds one key
 id to one public key (trust-on-first-use for AUTHOR material, explicit adoption for MAINTAINER keys), and

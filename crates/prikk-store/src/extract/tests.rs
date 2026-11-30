@@ -893,7 +893,10 @@ fn adopt_bogus_maintainer_key_named_maintainer_key(layout: &RepositoryLayout) {
     add_trusted_maintainer(
         layout,
         "maintainer-key",
-        &prikk_hash::to_hex(&[0x42_u8; 32]),
+        // A real key (0.61.0 Series 1 part 2: `add` refuses bytes that are no key), not the one that made the fixed fake signature, so that signature fails to verify.
+        &prikk_hash::to_hex(
+            &prikk_crypto::Ed25519KeyPair::from_seed(&[0x42_u8; 32]).public_key_bytes(),
+        ),
     )
     .unwrap();
 }

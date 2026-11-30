@@ -245,9 +245,8 @@ impl KeyIdSource {
 /// Role-neutral: one seed has one id, whichever role uses it. A name, not a security property — binding
 /// one id to one public key is what enforces identity.
 pub(crate) fn derived_key_id(seed: &[u8; prikk_crypto::ED25519_KEY_LEN]) -> String {
-    let public_key = prikk_crypto::Ed25519KeyPair::from_seed(seed).public_key_bytes();
-    let hex = prikk_hash::to_hex(&public_key);
-    format!("ed25519-{}", hex.get(..16).unwrap_or(&hex))
+    // 0.61.0 Series 1 part 2: the one function both doors share (`trust maintainer add` checks an id against it too).
+    prikk_crypto::derived_key_id(&prikk_crypto::Ed25519KeyPair::from_seed(seed).public_key_bytes())
 }
 
 /// The key-id file that belongs to the seed at `seed_path`: `<role>.key-id` for the key directory's own

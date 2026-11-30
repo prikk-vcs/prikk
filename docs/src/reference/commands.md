@@ -1084,6 +1084,12 @@ adopted, but bound to the key it was first adopted with* (it was removed). Re-ad
 signs under one (`prikk key generate --out <path>`, or `PRIKK_MAINTAINER_KEY_ID`) and you adopt it with
 `trust maintainer add --key-id <that id> --public-key <its public key>`.
 
+**Two cases are refused before anything is written (0.61.0), because they mislead; every other key id is accepted.** A key id is a name: `legacy-maintainer`, `author`, `maintainer` and any label that is not of the next shape claim nothing, and stay accepted.
+- **A key id of the shape prikk derives** (`ed25519-` and 16 lowercase hex digits) **that is not this key's own** (`error: precondition not met: key id … has the shape of a fingerprint … but is not this key's own id; adopt it as --key-id <the derived id> (prikk key public prints it)`, `refusal-v1` id **`maintainer-key-id-not-the-keys`**). A reader takes that shape for a fingerprint; signing already refuses a key-id file that holds such an id. **`setup` applies the same check** to `PRIKK_MAINTAINER_KEY_ID`, before it creates anything.
+- **A public key that can verify nothing** (not a valid Ed25519 point, or a small-order key such as the all-zero one: strict verification rejects every signature under it): `refusal-v1` id **`maintainer-public-key-unusable`**, the message naming that `prikk key public` prints the key to adopt. The library decides it (`prikk-crypto`), not a list of bad keys here.
+
+**Reading is unchanged.** A repository that already binds such an id or key (adopted by an earlier prikk) keeps verifying exactly as before. `trust maintainer list` marks the binding: a `note:` line under it, in words that say what is wrong and do not call the repository damaged, and `keys[].defect` (`id-looks-derived-but-is-not-the-keys` or `public-key-cannot-verify`, else `null`) with `defect_message` in `trust-list-v1`.
+
 `--format json` prints one document and nothing else. On success it is `trust-add-v1`:
 `{"schema_version": "trust-add-v1", "key_id": "…", "public_key": "<lowercase hex>", "newly_added": true,
 "adopted_count": N}`. `newly_added` is `false` only for the idempotent re-add of an id that is already

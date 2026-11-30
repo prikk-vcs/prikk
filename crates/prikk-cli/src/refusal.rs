@@ -34,6 +34,10 @@ pub(crate) const IO_FAILURE: &str = "io-failure";
 pub(crate) const DESTINATION_EXISTS: &str = "destination-exists";
 pub(crate) const INPUT_NOT_FOUND: &str = "input-not-found";
 pub(crate) const INPUT_UNDECODABLE: &str = "input-undecodable";
+/// `trust maintainer add` / `setup`: a key id with the shape of a derived id that is not the key's own (0.61.0 Series 1 part 2).
+pub(crate) const MAINTAINER_KEY_ID_NOT_THE_KEYS: &str = "maintainer-key-id-not-the-keys";
+/// `trust maintainer add`: a public key that can verify nothing (0.61.0 Series 1 part 2).
+pub(crate) const MAINTAINER_PUBLIC_KEY_UNUSABLE: &str = "maintainer-public-key-unusable";
 /// Another `prikk init` was creating the repository at the same moment: it made a name this one was about to create, or renamed an entry this one was reading
 /// (0.60.0 J-1c). A rerun of `init` finishes the repository.
 pub(crate) const CONCURRENT_INIT: &str = "concurrent-init";
@@ -120,6 +124,10 @@ pub(crate) fn classify_with_details(error: &PrikkError) -> Option<(&'static str,
     match error {
         PrikkError::Refusal { kind, .. } => match kind {
             RefusalKind::NotARepository => Some((NOT_A_REPOSITORY, None)),
+            RefusalKind::MaintainerKeyIdNotTheKeys => Some((MAINTAINER_KEY_ID_NOT_THE_KEYS, None)),
+            RefusalKind::MaintainerPublicKeyUnusable => {
+                Some((MAINTAINER_PUBLIC_KEY_UNUSABLE, None))
+            }
             RefusalKind::PointNotFound => Some((POINT_NOT_FOUND, None)),
             RefusalKind::ObjectNotFound => Some((OBJECT_NOT_FOUND, None)),
             RefusalKind::LockConflict { holder_pid } => {

@@ -66,7 +66,7 @@ fixture yet**: the test requires such a row *not* to be emitted by its corpus, s
 - **`since`** is the release a field came in:
   - **for a released field,** the first release whose code that writes the schema holds the field's name, **never earlier than the row that
     holds it**; a field that shows its schema's own release was part of the schema when it shipped;
-  - **for a field not yet released,** the release it ships in (`0.60.0` for the `details` rows and `verify`'s additions of J-2a);
+  - **for a field not yet released,** the release it ships in (`0.61.0` for `trust-list-v1`'s `defect` rows);
   - **it can read early** where the same name was written earlier for something else.
   The test checks that every `since` is a release no later than the next one, and that no row is earlier than its parent row.
 - **Where a path is not listed, it is not emitted.** An object whose keys depend on data is listed key by key (`objects.<type>` below).
@@ -114,6 +114,7 @@ treats it as an ordinary refusal.
 | `case-collision`, `no-checkpoint-in-reach` (with `reason`), `outside-version-rule` | `extract` and `cat` |
 | `rollback`, `diverged`, `does-not-connect`, `forged-publication-signature`, `repository-format-too-old` | `bundle import`, `archive import` |
 | `maintainer-key-id-adopted-with-different-key`, `maintainer-key-id-bound-to-removed-key` | `trust maintainer add` |
+| `maintainer-key-id-not-the-keys`, `maintainer-public-key-unusable` | `trust maintainer add` (0.61.0): a key id of the shape `ed25519-` and 16 hex digits that is not the key's own (the message names the id to type), and a public key that can verify nothing (not a point, or small order) |
 | `refused` | the fallback for a refusal no raise site classified; see below |
 
 ### `details`, per id
@@ -1025,6 +1026,8 @@ What the text prints, and the ids the document carries. **Generated from the one
 |---|---|---|---|---|
 | `keys` | array | P | 0.34.0 |  |
 | `keys[]` | object | P | 0.34.0 |  |
+| `keys[].defect` | string | N | 0.61.0 | open: id-looks-derived-but-is-not-the-keys, public-key-cannot-verify; **`null` for a binding with nothing to say** (every label, and every key that verifies). A binding `trust maintainer add` would now refuse (0.61.0): an id of the shape `ed25519-` and 16 hex digits that is not the key's own, or a public key that cannot verify anything. **Reading is unchanged**: what such a binding signed verifies as before |
+| `keys[].defect_message` | string | N | 0.61.0 | `null` when `defect` is; otherwise what is wrong, in prikk's own words, never calling the repository damaged (prose, not promised in its wording) |
 | `keys[].key_id` | string | P | 0.34.0 |  |
 | `keys[].public_key` | string | P | 0.34.0 |  |
 | `schema_version` | string | P | 0.34.0 | closed: trust-list-v1 |

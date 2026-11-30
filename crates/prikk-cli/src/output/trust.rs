@@ -31,6 +31,11 @@ pub(crate) fn print_trust_list(policy: &MaintainerTrustPolicy) {
             key.key_id,
             prikk_hash::to_hex(&key.public_key)
         );
+        // 0.61.0 Series 1 part 2: a binding `trust maintainer add` would now refuse is marked, in words that say what is wrong and do not call the repository
+        // damaged: what it binds verifies exactly as before.
+        if let Some(defect) = prikk_store::binding_defect(&key.key_id, &key.public_key) {
+            println!("     note: {}", defect.describe_binding(&key.key_id));
+        }
     }
     println!("{NOT_REF_AUTHORITY_NOTE}");
 }
@@ -51,6 +56,16 @@ pub(crate) fn print_trust_list_json(policy: &MaintainerTrustPolicy) {
         json.push_str(&escape_json_string(&key.key_id));
         json.push_str(", \"public_key\": ");
         json.push_str(&escape_json_string(&prikk_hash::to_hex(&key.public_key)));
+        // 0.61.0 Series 1 part 2: always written; `null` for a binding with nothing to say.
+        match prikk_store::binding_defect(&key.key_id, &key.public_key) {
+            Some(defect) => {
+                json.push_str(", \"defect\": ");
+                json.push_str(&escape_json_string(defect.id()));
+                json.push_str(", \"defect_message\": ");
+                json.push_str(&escape_json_string(&defect.describe_binding(&key.key_id)));
+            }
+            None => json.push_str(", \"defect\": null, \"defect_message\": null"),
+        }
         json.push('}');
     }
     if !policy.keys.is_empty() {

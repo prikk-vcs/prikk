@@ -116,6 +116,30 @@ pub fn run_setup(args: Vec<String>) -> std::result::Result<(), CliError> {
         require_new_role_paths(&maintainer_seed_out, crate::key_material::Role::Maintainer)?;
     }
 
+    // 0.61.0 Series 1 part 2: `PRIKK_MAINTAINER_KEY_ID` set to a fingerprint-shaped id that is not the key's own is refused here, before anything is created, by the
+    // same function `trust maintainer add` uses. A reused key is compared with its own derived id; a key not yet made cannot own a specific fingerprint-shaped name.
+    if let Ok(chosen) = std::env::var(crate::key_material::Role::Maintainer.key_id_var()) {
+        let chosen = chosen.trim();
+        let reused_public: Option<[u8; prikk_crypto::ED25519_KEY_LEN]> = existing_keys
+            .maintainer_public_key_hex
+            .as_deref()
+            .and_then(|hex| {
+                let mut out = [0_u8; prikk_crypto::ED25519_KEY_LEN];
+                if hex.len() != out.len() * 2 {
+                    return None;
+                }
+                for (slot, pair) in out.iter_mut().zip(hex.as_bytes().chunks_exact(2)) {
+                    *slot = u8::from_str_radix(std::str::from_utf8(pair).ok()?, 16).ok()?;
+                }
+                Some(out)
+            });
+        let known_key = existing_keys.maintainer_public_key_hex.is_some();
+        if !chosen.is_empty() && (!known_key || reused_public.is_some()) {
+            prikk_store::refuse_a_misleading_binding(chosen, reused_public.as_ref())
+                .map_err(CliError::from)?;
+        }
+    }
+
     // Property 1: one command reaches a working repository, without the user running anything
     // else first -- `RepositoryLayout::init` itself does not create a missing leading directory
     // (the same is true of plain `prikk init`), so `setup` must, or naming a path that does not
