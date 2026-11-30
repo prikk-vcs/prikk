@@ -104,6 +104,13 @@ fn unsupported_format_marker(marker: &[u8]) -> PrikkError {
     let text = String::from_utf8_lossy(marker);
     let trimmed = text.trim_end_matches('\n');
     match trimmed.parse::<u32>() {
+        // 0.61.0 Series 4 part 0 (inklkunn, 2026-11-30): **a number this version reads, without its newline, is a damaged marker, not a newer prikk's.** `unsupported
+        // format version: 8` told an operator to upgrade prikk when the marker was what was damaged; it now says what `8\r` always said, with the same kind. A number
+        // this version does not read stays unsupported.
+        Ok(version) if (6..=9).contains(&version) => PrikkError::Integrity(format!(
+            "the repository format marker .prikk/FORMAT holds {trimmed:?}, which is not a format \
+             number this version reads (it reads formats 6, 7, 8 and 9)"
+        )),
         Ok(version) => PrikkError::UnsupportedFormatVersion(version),
         Err(_) => PrikkError::Integrity(format!(
             "the repository format marker .prikk/FORMAT holds {trimmed:?}, which is not a format \

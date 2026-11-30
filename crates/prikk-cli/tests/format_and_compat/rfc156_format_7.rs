@@ -228,3 +228,46 @@ fn a_format_refusal_names_the_version_found() {
     }
     let _ = std::fs::remove_dir_all(&repo);
 }
+
+/// 0.61.0 Series 4 part 0 (inklkunn, 2026-11-30): **a marker holding a number this version reads, without its newline, says the marker is damaged**, in the words `8\r` always
+/// had and with the same kind (`damaged-repository`); a number this version does not read, with its newline, stays *unsupported*.
+#[test]
+fn a_marker_without_its_newline_is_damaged_and_an_unknown_number_stays_unsupported() {
+    let repo = support::unique_repo("s4p0-marker");
+    support::init(&repo);
+    let marker = repo.join(".prikk").join("FORMAT");
+    for held in [&b"6"[..], b"7", b"8", b"9", b"8\r"] {
+        std::fs::write(&marker, held).unwrap();
+        let refused = run(&repo, &["status", "--format", "json"]);
+        assert_eq!(
+            refused.status.code(),
+            Some(1),
+            "{held:?}: {}",
+            text(&refused)
+        );
+        let said = text(&refused);
+        let shown = String::from_utf8_lossy(held).replace('\r', "\\r");
+        assert!(
+            said.contains(&format!(
+                "holds \"{shown}\", which is not a format number this version reads"
+            )),
+            "{held:?}: {said}"
+        );
+        assert!(
+            !said.contains("unsupported format version"),
+            "{held:?}: {said}"
+        );
+        assert!(said.contains("damaged-repository"), "{held:?}: {said}");
+    }
+    for (held, version) in [(&b"10\n"[..], "10"), (b"10", "10"), (b"11\n", "11")] {
+        std::fs::write(&marker, held).unwrap();
+        let refused = run(&repo, &["status"]);
+        assert_eq!(refused.status.code(), Some(1), "{held:?}");
+        assert!(
+            text(&refused).contains(&format!("unsupported format version: {version}")),
+            "{held:?}: {}",
+            text(&refused)
+        );
+    }
+    let _ = std::fs::remove_dir_all(&repo);
+}
