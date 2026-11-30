@@ -1033,7 +1033,7 @@ What the text prints, and the ids the document carries. **Generated from the one
 |---|---|---|---|---|
 | `chain` | array | P | 0.61.0 | the chain's records, oldest first; **empty when there is none**, and always in a format-6, 7 or 8 repository (they record trust changes as snapshots and have no chain) |
 | `chain[]` | object | P | 0.61.0 |  |
-| `chain[].action` | string | P | 0.61.0 | closed: add, remove, retire, rotate; a format-9 repository today records only `add` and `remove` |
+| `chain[].action` | string | P | 0.61.0 | closed: add, remove, retire, rotate; the one-step verbs write all four, unsigned |
 | `chain[].key_id` | string | P | 0.61.0 | the key the action is about (a `rotate`'s `from`) |
 | `chain[].point` | array | N | 0.61.0 | a `retire`'s or `rotate`'s snapshot of ref tips, each `{ref, tip_block, tip_ref_state}` (`tip_ref_state` is `null` for `--at <ref>=<block>`); `null` for an `add` and a `remove` |
 | `chain[].public_key` | string | N | 0.61.0 | the public key an `add` or a `rotate` adopts (64 hex digits); `null` for a `remove` and a `retire` |
@@ -1106,7 +1106,7 @@ What the text prints, and the ids the document carries. **Generated from the one
 | `object_items.scanned` | integer | P | 0.57.0 |  |
 | `publication_trust_issues` | array | P | 0.57.0 |  |
 | `publication_trust_issues[]` | object | P | 0.57.0 |  |
-| `publication_trust_issues[].code` | string | P | 0.57.0 | open: PRIKK-TRUST-PUBLICATION-UNTRUSTED |
+| `publication_trust_issues[].code` | string | P | 0.57.0 | open: PRIKK-TRUST-PUBLICATION-UNTRUSTED, PRIKK-TRUST-SIGNED-AFTER-RETIREMENT |
 | `publication_trust_issues[].key_id` | string | N | 0.57.0 | `null` when no key is named |
 | `publication_trust_issues[].message` | string | P | 0.60.0 | prose, not promised; **every item of this array blocks**: `verdict.ok` is false while it holds one |
 | `publication_trust_issues[].object_id` | string | N | 0.57.0 | `null` for an issue about no object |

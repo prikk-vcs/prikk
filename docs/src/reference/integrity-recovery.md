@@ -112,7 +112,7 @@ holds (`crates/prikk-cli/src/verify_verdict.rs`, `VERDICT_CONDITIONS`):
   hash at a record before the last acknowledged one;
 - `blocking-ref-publication`: a one-transition pointer lead, matching active state retained after
   completed publication, or an unproved pointer/log divergence;
-- `publication-trust`: publication-trust issues are present (since 0.61.0 the way out `trust-chain`, `manual`, names the sound-copy sequence for `PRIKK-TRUST-CHAIN-BROKEN` and `PRIKK-TRUST-TRANSITION-INVALID`);
+- `publication-trust`: publication-trust issues are present (since 0.61.0 the way out `trust-chain`, `manual`, names the sound-copy sequence for `PRIKK-TRUST-CHAIN-BROKEN` and `PRIKK-TRUST-TRANSITION-INVALID`; and the way out `signed-after-retirement`, `manual`, names the sound-copy sequence from a retirement's point for `PRIKK-TRUST-SIGNED-AFTER-RETIREMENT`);
 - `commit-index-divergence`, `lifecycle-cache-divergence`, `merge-baseline-divergence`, or
   `active-wal-ordering`: the named check fails.
 

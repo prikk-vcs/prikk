@@ -61,8 +61,9 @@ Prikk is not yet the right tool if you need:
   repository (every new one; `prikk format upgrade` moves an older one) writes each `trust maintainer add` and `remove` as an unsigned,
   hash-linked transition in a trust chain, shows it and its **trust tip** in `trust maintainer list`, and has `verify` find a chain that
   is broken or carries a signature that does not verify, naming a way out. **That is evidence, not a lock:** a chain checked only from its own
-  root is self-attesting, so whoever can write `.prikk` can write the chain, and nothing is adopted from a bundle or an archive. What is not
-  built: who may adopt a key, retiring a key from a recorded point, rotating one so that history keeps verifying, and statements.
+  root is self-attesting, so whoever can write `.prikk` can write the chain, and nothing is adopted from a bundle or an archive. **Retiring a key from a recorded point and rotating one are built**
+  (`trust maintainer retire` and `rotate`, each one unsigned record, with `--plan-only` first): what the key signed up to the point keeps verifying, what it signs after does not, and a ref whose history
+  passes through such an object has a named way out, the sound-copy sequence. What is not built: who may adopt a key, and statements (a record signed beforehand and applied later).
 
 Other projects are built around prikk; see [Related projects](#related-projects).
 

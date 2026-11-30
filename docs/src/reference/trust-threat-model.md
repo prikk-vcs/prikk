@@ -205,7 +205,7 @@ function that every reader goes through** (`trust maintainer list` and `check`, 
 this repository trusts). Once a chain exists the policy snapshot is never rewritten, so a transition is one durable append and no second state can fall behind it.
 
 - **A record** is `{ seq, previous_record_hash, action, signed_by, signature, statement }`. **The actions** are `Add { key_id, public_key }`, `Remove { key_id }`, `Retire { key_id,
-  point }` and `Rotate { from, to, public_key, point }`; this release writes `add` and `remove`. `signed_by`, `signature` and `statement` (`{ trust_tip, in_history }`) are absent in an
+  point, reason }` and `Rotate { from, to, public_key, point }`; the one-step verbs write all four (`add`, `remove`, `retire`, `rotate`). `signed_by`, `signature` and `statement` (`{ trust_tip, in_history }`) are absent in an
   unsigned record, **which is every record `trust maintainer add` and `remove` write: the one-step verbs never sign and never read a seed.** A signed record is a portable
   authorization, so only an explicit command for it will write one; no command does yet, and one planted in the container is checked.
 - **The trust tip** is the SHA-256 of the last record, or of the root epoch while there is no chain, so every repository has one (`trust maintainer list` prints it, and `trust-list-v1`
@@ -214,7 +214,7 @@ this repository trusts). Once a chain exists the policy snapshot is never rewrit
   know and the hash chain fixes).
 - **`verify` says nothing about a whole chain, and an unsigned transition is never a warning** (nothing clears a past transition, so a warning would be unactionable). **Two blocking findings:**
   `PRIKK-TRUST-CHAIN-BROKEN` (a record that does not decode, does not link, or cannot apply: a wrong `seq`, a previous hash that is not the record before it or, for the first, the root epoch's,
-  a different key under an id bound to another, a retire or rotate this version does not apply) and `PRIKK-TRUST-TRANSITION-INVALID` (a signature that does not verify against the key adopted at
+  a different key under an id bound to another, a retire or rotate of a key that is not adopted at that point, an adoption of a retired key) and `PRIKK-TRUST-TRANSITION-INVALID` (a signature that does not verify against the key adopted at
   that point, or a statement for another trust tip). **A damaged chain fails closed: every reader and writer of the adopted set refuses, naming the sound-copy sequence** (start from a copy of `.prikk/`
   taken before the damage, run `verify` on it, re-apply the trust changes since). **Nothing repairs a chain automatically: that would change what is trusted.** A torn tail (an append killed
   inside) is different: writers refuse naming `prikk doctor --repair-tails`, which truncates exactly it, saving the bytes first.
@@ -227,6 +227,47 @@ this repository trusts). Once a chain exists the policy snapshot is never rewrit
   the inert record it has always carried. Importing leaves the importer's adopted set and trust tip as they were (a test holds it). **A format-9 repository's artifacts declare format 8.**
 - **A repository that was never upgraded keeps today's behaviour:** `trust maintainer add` and `remove` write the snapshots they always wrote, and no chain exists. `prikk format upgrade` writes the
   marker only; the chain begins with the first trust change after it.
+
+## Retiring and Rotating a Key (0.61.0, format 9)
+
+`trust maintainer remove` keeps its meaning: **this key's signatures never count**, so everything it signed stops verifying (`verify` lists it). Two verbs say something finer, each
+**one unsigned record in the trust chain** that never reads a seed (RFC 172 §3C). **In a format-6, 7 or 8 repository both refuse, naming `prikk format upgrade`, and write nothing.**
+
+- **`prikk trust maintainer retire --key-id K [--at REF=BLOCK ...] [--reason TEXT] [--plan-only]`** ends K's authority **from a point**. The point is a snapshot of ref tips: with no `--at`
+  **every local ref's current tip** (heads and tags, each with its tip block and tip ref-state), so **at the default point nothing already in the repository stops verifying**; with `--at`,
+  only the named refs, each at the latest ref-state whose target is the named block (a block that was never the tip of its ref is refused, naming `prikk log --ref`). `--reason` is recorded
+  (1 to 1,024 bytes of UTF-8, no control character) and shown by `trust maintainer list`. A key that is not adopted (unknown, removed, or already retired) and the last adopted key are refused.
+- **`prikk trust maintainer rotate --from K1 --to K2 --public-key HEX [--at REF=BLOCK ...]`** is one record: K1 is retired at the point and K2 adopted from it on. K2 passes the two checks
+  `add` does (an id of the derived shape must be the key's own; the key must be able to verify). **A retired key is never adopted again**, by `add` or as a rotation's target; its id stays bound to its key.
+- **What counts: an object signed by the retired key counts if and only if the point reaches it.** A **block** that is an ancestor-or-equal of a recorded tip, **through every parent** (a merge's
+  baseline names no parent and is not followed); a **ref-state or ref-update** in that ref's own log up to the recorded ref-state (a ref the point lists without a ref-state counts none); a **tag the
+  point lists**. **Nothing after the point counts: a new block, a fork, a new tag, and a rollback record** (a ref-state after the point that moves a ref back to an old block is not counted,
+  though the block it names is, being an ancestor of the recorded tip).
+- **What `verify` says.** A signature by a retired key on an object the point does not reach is treated as a signature by a key not adopted *for that object*, and **only when no other signature on
+  it counts**. For an object **a local ref reaches** (a branch or a tag) that is **`PRIKK-TRUST-SIGNED-AFTER-RETIREMENT`**, blocking, naming the key, the transition and point, and the object; its way
+  out is `signed-after-retirement` (`manual`). For history **only `remotes/` reaches** it is the information RFC 172 D already gives an unadopted key (`received_unadopted[]`, exit 0), not widened:
+  the object must have no other signature that counts. **`seal` refuses a retired key** (it is not adopted). The walk that decides this is made once per point per run, and only when an object a retired key
+  signed is judged.
+- **The way out after an earlier point is the sound-copy sequence from the point; nothing re-signs history.** After `retire --at` an earlier point, **a ref whose history passes through an object K signed after it
+  fails `verify` for good**: the object stays in that ref's history. The sequence, **run end to end to `verify` 0 by a test**: (1) `prikk branch create heads/sound --from <the point's block>` under an adopted key;
+  (2) `prikk bundle export --ref heads/sound --output sound.bundle`; (3) in a new empty directory `prikk init`, `prikk trust maintainer add` for the retired key and for one that stays adopted,
+  `prikk bundle import --input sound.bundle --adopt`, then `prikk trust maintainer retire --key-id <the retired key>`; (4) the later work written again under an adopted key (`prikk extract --ref <the old tip> <dir>`,
+  `prikk branch switch heads/sound`, copy the files in, `prikk commit`, `prikk seal`). `verify`, `doctor` and a refused `merge` of such a block name it.
+- **`--plan-only` first.** `retire --plan-only` and `remove --plan-only` print, **by object kind** (`block`, `ref-state`, `tag`, `ref-update`), what would stop verifying and **every ref that holds it**, and
+  write nothing. At the default point `retire --plan-only` says nothing would stop verifying. The plan is the verdict `verify` gives afterwards, kind by kind (a test holds it).
+- **Without the chain** (a bundle, an archive, `sync`), **a retirement is local to the repository that recorded it**: nothing is adopted from an artifact, and a receiver that has not adopted the key
+  still sees its signatures as unadopted ones.
+
+**What each consumer case gets, and what stays impossible** (RFC 172 §5):
+
+| case | served by | what stays impossible |
+|---|---|---|
+| inklkunn 1: a rotation, the old key not kept adopted | `prikk trust maintainer rotate --from K1 --to K2 --public-key HEX` | **Without the chain, a receiver must still adopt K1 to verify old blocks**: a retirement is local. A hand-over signed by K1 is a statement, which no command writes yet. |
+| inklkunn 2: a lost key as a recorded state | `prikk trust maintainer retire --key-id K --reason lost` (unsigned) | **A lost key cannot sign its own retirement.** The record is unsigned, made by whoever can write the repository. |
+| inklkunn 3: a stolen key, from a point on | `prikk trust maintainer retire --key-id K --at heads/main=<last good block> ...` (every ref that matters; the rollback rule holds), after `--plan-only` | **prikk cannot know when the theft was.** Work the key legitimately signed after the point stops verifying, and only the sound-copy sequence recovers it. |
+| inklkunn 4: permanent removal, re-created and re-signed | a new repository is a new root | **Linking the old to the new: repositories have no identity.** |
+| planeter 1: `remove` fails `verify` | `retire` at the default point keeps every existing object verifying; `remove --plan-only` says first what removal would stop | `remove` keeps its meaning. |
+| planeter 2: every key lost: is the repository frozen? | **never frozen:** an unsigned record is always possible (`add` a new key, then `retire` the lost one) | Whoever can write `.prikk` can do it: that is the trust boundary, not a defect. |
 
 ## What Seal Checks
 
