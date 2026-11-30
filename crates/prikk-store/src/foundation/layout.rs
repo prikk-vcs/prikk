@@ -243,7 +243,9 @@ impl RepositoryLayout {
         // builds on it. A reader does not need that; the writers that share this open do (nothing else ever syncs the worktree root's
         // entry for `.prikk`), and this function cannot tell which it is serving. Removing the sync for readers is a read-only open,
         // a new API; it is the architect's to rule (P1 report), not a one-line deletion.
-        let repository_mutation = worktree_mutation.open_root(Path::new(REPO_DIR))?;
+        let repository_mutation = worktree_mutation
+            .open_root(Path::new(REPO_DIR))?
+            .with_writer_token(crate::lock_holder::writer_token());
         Self::opened(
             root,
             prikk_dir,
@@ -304,7 +306,9 @@ impl RepositoryLayout {
             }
         }
         let worktree_mutation = MutationRoot::open(&root)?;
-        let repository_mutation = worktree_mutation.open_root(Path::new(REPO_DIR))?;
+        let repository_mutation = worktree_mutation
+            .open_root(Path::new(REPO_DIR))?
+            .with_writer_token(crate::lock_holder::writer_token());
         Self::opened(
             root,
             prikk_dir,
@@ -328,7 +332,9 @@ impl RepositoryLayout {
             return Ok(false);
         }
         let worktree_mutation = MutationRoot::open(&root)?;
-        let repository_mutation = worktree_mutation.open_root(Path::new(REPO_DIR))?;
+        let repository_mutation = worktree_mutation
+            .open_root(Path::new(REPO_DIR))?
+            .with_writer_token(crate::lock_holder::writer_token());
         let layout = Self {
             root,
             prikk_dir,
@@ -350,7 +356,9 @@ impl RepositoryLayout {
         let root = root.into();
         let prikk_dir = root.join(REPO_DIR);
         let worktree_mutation = MutationRoot::open(&root)?;
-        let repository_mutation = worktree_mutation.ensure_root(Path::new(REPO_DIR))?;
+        let repository_mutation = worktree_mutation
+            .ensure_root(Path::new(REPO_DIR))?
+            .with_writer_token(crate::lock_holder::writer_token());
         let state = lost_marker::marker_state(&repository_mutation)?;
         let existing = if state.is_lost() {
             None

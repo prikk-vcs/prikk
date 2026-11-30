@@ -14,3 +14,4 @@ pub(crate) mod index;
 pub(crate) mod kept_file;
 pub(crate) mod layout;
 pub(crate) mod tail_guard;
+pub mod temp_files;

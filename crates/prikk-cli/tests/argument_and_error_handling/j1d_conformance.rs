@@ -857,6 +857,43 @@ fn build_corpus() -> Corpus {
         );
     }
 
+    // ---- 0.61.0 Series 1 part 4: temporary files of an atomic replace (a gone writer's, and one whose writer cannot be judged)
+    {
+        let temps = setup_repo(&w, "temps");
+        let gone = {
+            let mut child = Command::new(env!("CARGO_BIN_EXE_prikk"))
+                .arg("--version")
+                .stdout(std::process::Stdio::null())
+                .spawn()
+                .unwrap();
+            let pid = child.id();
+            child.wait().unwrap();
+            pid
+        };
+        let token = prikk_store::writer_token_for_test_support().unwrap();
+        let random = "0123456789abcdef0123456789abcdef";
+        std::fs::create_dir_all(temps.join(".prikk/cache")).unwrap();
+        std::fs::write(
+            temps.join(format!(
+                ".prikk/cache/commit-index.v1.tmp.{gone}.{token}.{random}"
+            )),
+            b"x",
+        )
+        .unwrap();
+        std::fs::write(
+            temps.join(format!(
+                ".prikk/cache/lifecycle-state.v1.tmp.{gone}.{random}"
+            )),
+            b"x",
+        )
+        .unwrap();
+        c.keep(
+            "verify-temp-files",
+            Corpus::cmd(&temps, &["verify", "--format", "json"]),
+            &[0],
+        );
+    }
+
     // ---- no keys at all
     let nokeys = w.join("nokeys");
     std::fs::create_dir_all(&nokeys).unwrap();

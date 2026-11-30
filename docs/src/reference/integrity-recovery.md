@@ -89,7 +89,7 @@ rebuilds this index.
 The current CLI prints, among other lines (0.57.0: and, for each kind of finding it fails on, one `way out [<finding>]: …` line, the same sentence `doctor` recommends for that finding): stage outcomes; object, block-state, ref-file, and ref item
 counts; checked objects, Blocks, rollback Blocks, sealed rollback Patches, refs, ref-log records, WAL
 records, persisted WAL Patches, and rollback draft WAL records; ref-publication issues; publication
-trust records and issues; sealed Blocks; object temp warnings; connectivity issues; interrupted appends;
+trust records and issues; sealed Blocks; one `warning:` line per temporary file left by an atomic replace (0.61.0; the `object temp warnings` count is retired); connectivity issues; interrupted appends;
 unreferenced remnants; trailing partial WAL, object-index, and pointer-index bytes; one line per appended
 file and per object container tail; the active WAL metadata state; the acknowledged-commit (commit
 witness) verdict; and commit-index, lifecycle-cache, and merge-baseline divergence counts. Object findings
@@ -176,7 +176,8 @@ Current doctor severities are `info`, `warning`, and `error`.
 | `PRIKK-DOCTOR-OBJECT-INTERRUPTED-APPEND` | `warning` | An object container has a frame that does not parse. If connectivity reports a missing object of this container's type, the message names it as possibly held by that frame and says not to treat it as a harmless remnant; the connectivity finding is what needs repair. Otherwise no repair is required: an interrupted append that nothing still needs was never committed. |
 | `PRIKK-DOCTOR-OBJECT-CONTAINER-TRAILING-PARTIAL` | `warning` | An object container ends in an incomplete final frame. No automated repair; connectivity reports whether anything still needs what the frame may hold. |
 | `PRIKK-DOCTOR-UNREFERENCED-REMNANT` | `warning` | A stored object references a missing object, but nothing reachable from committed state needs it. The message reads `object <owner> references missing <role> <id>`. Harmless; no repair. |
-| `PRIKK-DOCTOR-OBJECT-TEMP-DEBRIS` | `warning` | A non-authoritative object publication temp remains. Doctor preserves it and does not remove it. |
+| `PRIKK-DOCTOR-STALE-TEMP-FILES` | `warning` | (0.61.0) Temporary files an atomic replace left remain, whose writer is judged gone (made on this machine, its pid not running). `prikk doctor --remove-stale-temps` removes them (plan first); each destination holds the real bytes, so nothing is saved or lost. Replaces `PRIKK-DOCTOR-OBJECT-TEMP-DEBRIS`, retired with the counter it reported (a class nothing has written since format 3). |
+| `PRIKK-DOCTOR-UNJUDGEABLE-TEMP-FILES` | `warning` | (0.61.0) Temporary files remain whose writer cannot be judged from their names (an earlier prikk, another machine or pid namespace); `manual`: `--remove-stale-temps --force` is a person's decision. |
 | `PRIKK-DOCTOR-OBJECT-INDEX-TRAILING-PARTIAL` | `warning` | The object index has trailing bytes that look like an incomplete final record. The object index is a pure cache (readers rescan the containers when it is damaged), so this is never a failure; `--repair-index` rebuilds it. |
 | `PRIKK-DOCTOR-OBJECT-INDEX-INTERIOR-DAMAGE` | `warning` | The object index has an interior record that failed to decode. Same non-failure reasoning as the trailing-partial row; `--repair-index` rebuilds it. |
 | `PRIKK-DOCTOR-POINTER-INDEX-TRAILING-PARTIAL` | `warning` | The pointer index has trailing bytes that look like an incomplete final record. `--repair-pointer-index-tail` truncates exactly these; unlike the object index, a *damaged* pointer-index entry (not merely a trailing partial) already fails the `Refs` stage outright rather than reaching this code. |

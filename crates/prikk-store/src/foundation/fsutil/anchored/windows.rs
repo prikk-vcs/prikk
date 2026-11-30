@@ -305,7 +305,7 @@ impl DurabilityContract for WindowsDurability {
         let name = required_file_name(relative)?;
         let resolved_parent = prepare_windows_directory_required(root, parent)?;
         let destination = resolved_parent.join(name);
-        let temp_path = temporary_path(relative)?;
+        let temp_path = temporary_path(relative, root.writer_token())?;
         let temp_name = required_file_name(&temp_path)?;
         let temp_full = resolved_parent.join(temp_name);
         let mut file = open_no_follow(

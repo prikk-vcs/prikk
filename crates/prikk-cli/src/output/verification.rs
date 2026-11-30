@@ -688,14 +688,9 @@ pub(crate) fn print_verify_report(
     for seal in &report.block_seals {
         println!("sealed-block {}: {}", seal.block_id, seal.sealed_by_key_id);
     }
-    println!("object temp warnings: {}", report.object_temp_paths.len());
-    for path in &report.object_temp_paths {
-        let name = path
-            .file_name()
-            .and_then(|value| value.to_str())
-            .unwrap_or("<non-UTF-8 object temp>");
-        println!("warning: non-authoritative object publication temp: {name}");
-    }
+    // 0.61.0 Series 1 part 4: the temporary files of an atomic replace, one `warning:` line each and nothing at zero; the retired `object temp warnings: N` line
+    // (a class nothing has written since format 3) is gone.
+    super::print_stale_temp_warnings(&report.temp_files);
     // RFC 162 rule 2: an object a queued patch's own operations reference but cannot be read.
     println!("connectivity issues: {}", report.connectivity_issues.len());
     for issue in &report.connectivity_issues {

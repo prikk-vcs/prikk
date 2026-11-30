@@ -37,7 +37,11 @@ impl RepositoryVerification {
                     })
                     .count(),
             ),
-            ("object_temp_files", self.object_temp_paths.len()),
+            // Retired in 0.61.0: nothing has written an object publication temporary since format 3, and the text no longer counts them. The key stays at `0` so a
+            // `verify-report-v1` reader of 0.60.0 keeps an integer there.
+            ("object_temp_files", 0),
+            ("stale_temp_files", self.temp_files.stale.len()),
+            ("unjudgeable_temp_files", self.temp_files.unjudgeable.len()),
             ("unreferenced_remnants", self.unreferenced_remnants.len()),
             (
                 "non_ascii_paths_in_old_format",

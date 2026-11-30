@@ -264,9 +264,10 @@ Object publication is an append to the object's type container, not the install 
 index entry, see *An interrupted append in an object container* above). A write of an id the repository already holds is a no-op
 when the stored envelope is byte-identical to the candidate, a merge of signatures outside format 6 (RFC 156), and a refusal when the
 payload differs, or when the signatures differ in a format-6 repository. No object temp file exists in the current layout.
-`verify` and `doctor` still name a leftover `.pobj.tmp.` file under an object-type directory (`PRIKK-DOCTOR-OBJECT-TEMP-DEBRIS`, a
-warning that preserves the file), a diagnostic kept from the retired loose-file layout; nothing in this version creates one, and no
-test holds that warning. (Until 0.58.0 this paragraph described a no-clobber temp-and-install operation that was retired in DC-98.)
+Since 0.61.0 `verify` and `doctor` no longer name a leftover `.pobj.tmp.` file under an object-type directory (the `object temp warnings` count and
+`PRIKK-DOCTOR-OBJECT-TEMP-DEBRIS` are retired: a diagnostic kept from the retired loose-file layout, which nothing creates). **The temporary files that do exist are the atomic
+replace's** (`<file>.tmp.<pid>.<writer token>.<random>` beside `FORMAT`, the caches and the object index): `verify` counts the ones whose writer is gone and
+`doctor --remove-stale-temps` removes them (see the command reference). (Until 0.58.0 this paragraph described a no-clobber temp-and-install operation that was retired in DC-98.)
 
 Worktree writes and removals use separately named strict operations. Their errors propagate and may
 leave partial worktree effects, but the worktree does not become repository authority. Lock removal
@@ -760,7 +761,7 @@ defect found by running anything):
   log during `--repair-wal-tail`; a kill or failpoint on the received-pointer append and on `bundle import --adopt`'s publish; the
   archive import journal read by `verify`, and a torn or damaged journal; a crash during the atomic replace of the verified-blocks
   record, the commit index or the lifecycle cache on its own; `sync accept` killed for real; `compact` killed for real and
-  `compact --plan-only` over a tail; crash-left object temp files (above).
+  `compact --plan-only` over a tail; a temporary file an atomic replace left (`doctor --remove-stale-temps`).
 
 ## Deferred Work
 

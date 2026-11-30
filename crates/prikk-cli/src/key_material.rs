@@ -241,6 +241,34 @@ impl KeyIdSource {
     }
 }
 
+/// **The temporary files a `setup` or `key generate` that stopped left beside this seed and its key-id file** (0.61.0 Series 1 part 4): `<seed>.tmp.<pid>.<nanos>` and
+/// `<key-id file>.tmp.<pid>.<nanos>`. **No prikk command deletes key material, and that stays:** `key status` lists them as the user's to remove. Sorted; empty when none.
+pub(crate) fn key_temporaries(seed_path: &Path) -> Vec<PathBuf> {
+    let Some(directory) = seed_path.parent() else {
+        return Vec::new();
+    };
+    let mut prefixes = Vec::new();
+    if let Some(name) = seed_path.file_name() {
+        prefixes.push(format!("{}.tmp.", name.to_string_lossy()));
+    }
+    if let Some(name) = key_id_path(seed_path).file_name() {
+        prefixes.push(format!("{}.tmp.", name.to_string_lossy()));
+    }
+    let Ok(entries) = std::fs::read_dir(directory) else {
+        return Vec::new();
+    };
+    let mut found: Vec<PathBuf> = entries
+        .flatten()
+        .filter(|entry| {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            prefixes.iter().any(|prefix| name.starts_with(prefix))
+        })
+        .map(|entry| entry.path())
+        .collect();
+    found.sort();
+    found
+}
+
 /// The default id of a new key: `ed25519-` and the first 16 lowercase hex characters of its public key.
 /// Role-neutral: one seed has one id, whichever role uses it. A name, not a security property — binding
 /// one id to one public key is what enforces identity.

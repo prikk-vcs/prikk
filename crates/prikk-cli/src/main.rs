@@ -1854,6 +1854,21 @@ fn run_doctor(args: Vec<String>) -> std::result::Result<(), CliError> {
         }
         return Ok(());
     }
+    // 0.61.0 Series 1 part 4: `--remove-stale-temps [--plan-only] [--force]`: its own verb, run alone (args.rs refuses every combination).
+    if doctor_args.remove_stale_temps {
+        let report = if doctor_args.plan_only {
+            prikk_store::plan_remove_stale_temps(&layout, doctor_args.force)
+        } else {
+            prikk_store::remove_stale_temps(&layout, doctor_args.force)
+        }
+        .map_err(CliError::from)?;
+        println!("doctor repository: {}", layout.prikk_dir().display());
+        crate::output::print_remove_stale_temps_report(&report, doctor_args.force);
+        if doctor_args.plan_only {
+            println!("plan only -- nothing written");
+        }
+        return Ok(());
+    }
     // RFC 164 Rule C: handled first and returns immediately -- args.rs already refuses to combine
     // it with any other repair flag, so nothing below this block runs when it is set.
     if doctor_args.repair_tails {

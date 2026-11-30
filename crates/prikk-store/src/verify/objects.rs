@@ -100,7 +100,6 @@ pub(super) struct ObjectSummary {
     /// state-dependency order `verify_blocks_topological` resolved them (DC-92 §4.2) -- not scan
     /// order.
     pub(super) topological_outcomes: Vec<BlockStateOutcome>,
-    pub(super) temp_paths: Vec<PathBuf>,
     pub(super) signature_issues: Vec<SignatureEnvelopeIssue>,
     pub(super) merge_baseline_divergences: Vec<super::MergeBaselineDivergence>,
     pub(super) block_seals: Vec<BlockSealVerification>,
@@ -144,7 +143,6 @@ impl ObjectSummary {
         Self {
             item_outcomes: Vec::new(),
             topological_outcomes: Vec::new(),
-            temp_paths: Vec::new(),
             signature_issues: Vec::new(),
             merge_baseline_divergences: Vec::new(),
             block_seals: Vec::new(),
@@ -183,7 +181,6 @@ impl ObjectSummary {
     fn add(&mut self, other: Self) {
         self.item_outcomes.extend(other.item_outcomes);
         self.topological_outcomes.extend(other.topological_outcomes);
-        self.temp_paths.extend(other.temp_paths);
         self.signature_issues.extend(other.signature_issues);
         self.merge_baseline_divergences
             .extend(other.merge_baseline_divergences);
@@ -363,7 +360,7 @@ pub(super) fn verify_objects(
             },
         });
     }
-    summary.temp_paths = scan_loose_file_temp_debris(layout)?;
+    scan_loose_file_temp_debris(layout)?;
 
     let mut topological =
         verify_blocks_topological(object_store, &pending_v3_blocks, &mut lineage_memo)?;
@@ -748,15 +745,11 @@ fn verify_object_record(
     ))
 }
 
-/// Scan every persisted object type's **loose-file** directory tree for `.pobj.tmp.` debris only
-/// (design-v1.md §12.3 item 3: `object_temp_paths`/`PRIKK-DOCTOR-OBJECT-TEMP-DEBRIS` are kept,
-/// dormant -- a format-3 repository can no longer produce this debris via `FileObjectStore`, which
-/// now writes containers, but retiring the diagnostic is an RFC-level act alongside G5, not a side
-/// effect of this stage). A real (non-temp) `.pobj` file found here is unconditionally unexpected
-/// under format-3 -- nothing writes one -- and fails closed exactly like the pre-existing structural
-/// checks below already do for a non-directory/non-file in the wrong place.
-fn scan_loose_file_temp_debris(layout: &RepositoryLayout) -> Result<Vec<PathBuf>> {
-    let mut temp_paths = Vec::new();
+/// The structural check of every persisted object type's **loose-file** directory tree. **The `.pobj.tmp.` temporaries it used to count are retired** (0.61.0 Series 1
+/// part 4: nothing has written one since format 3, and the counter's recommendation was unactionable): one is skipped here, silently, as it always was for the
+/// count. A real (non-temp) `.pobj` file found here is unconditionally unexpected under format-3 -- nothing writes one -- and fails closed exactly like the
+/// pre-existing structural checks below do for a non-directory/non-file in the wrong place.
+fn scan_loose_file_temp_debris(layout: &RepositoryLayout) -> Result<()> {
     for object_type in persisted_object_types() {
         let dir = layout.object_type_dir(object_type);
         let relative_dir = layout.repository_relative(&dir)?;
@@ -800,7 +793,6 @@ fn scan_loose_file_temp_debris(layout: &RepositoryLayout) -> Result<Vec<PathBuf>
                     )));
                 }
                 if is_object_temp_path(&path) {
-                    temp_paths.push(path);
                     continue;
                 }
                 return Err(PrikkError::Integrity(format!(
@@ -811,7 +803,7 @@ fn scan_loose_file_temp_debris(layout: &RepositoryLayout) -> Result<Vec<PathBuf>
             }
         }
     }
-    Ok(temp_paths)
+    Ok(())
 }
 
 fn is_object_temp_path(path: &Path) -> bool {

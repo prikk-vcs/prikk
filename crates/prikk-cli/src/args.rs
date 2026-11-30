@@ -133,6 +133,10 @@ pub(crate) struct DoctorArgs {
     pub(crate) rebuild_caches: bool,
     /// 0.59.0 step G2d: remove the files left in `refs/tmp` (saving each first). Mutually exclusive with every other repair and recovery flag.
     pub(crate) remove_ref_candidates: bool,
+    /// 0.61.0 Series 1 part 4: remove the temporary files whose writer is judged gone (`--force`: and those whose writer cannot be judged). Run alone, with `--plan-only` and `--force` only.
+    pub(crate) remove_stale_temps: bool,
+    /// `--force`, accepted only with `--remove-stale-temps`.
+    pub(crate) force: bool,
     /// RFC 166 D5, §13 item 14: remove acknowledged damage or declare an acknowledged loss (RFC
     /// 166 §5 rows 4, 5 and 7). Mutually exclusive with every other repair flag -- its own write
     /// touches the active WAL and the commit witness, not the ref-pointer index or the Rule-A files.
@@ -530,6 +534,8 @@ pub(crate) fn parse_doctor_args(args: Vec<String>) -> std::result::Result<Doctor
     let mut rebuild_pointer_index = false;
     let mut rebuild_caches = false;
     let mut remove_ref_candidates = false;
+    let mut remove_stale_temps = false;
+    let mut force = false;
     let mut discard_damaged_commits = false;
     let mut restore_queue_target = false;
     let mut restore_queue_target_ref: Option<String> = None;
@@ -563,6 +569,10 @@ pub(crate) fn parse_doctor_args(args: Vec<String>) -> std::result::Result<Doctor
             "--remove-ref-candidates" => {
                 mark_seen(&mut remove_ref_candidates, "--remove-ref-candidates")?;
             }
+            "--remove-stale-temps" => {
+                mark_seen(&mut remove_stale_temps, "--remove-stale-temps")?;
+            }
+            "--force" => mark_seen(&mut force, "--force")?,
             "--discard-damaged-commits" => {
                 mark_seen(&mut discard_damaged_commits, "--discard-damaged-commits")?;
             }
@@ -622,6 +632,8 @@ pub(crate) fn parse_doctor_args(args: Vec<String>) -> std::result::Result<Doctor
             || rebuild_pointer_index
             || rebuild_caches
             || remove_ref_candidates
+            || remove_stale_temps
+            || force
             || discard_damaged_commits
             || restore_queue_target
             || not_current_branch
@@ -635,6 +647,35 @@ pub(crate) fn parse_doctor_args(args: Vec<String>) -> std::result::Result<Doctor
         return Err(CliError::Usage(
             "doctor --format json is for plain `doctor`; the output of a repair or recovery mode stays text"
                 .to_string(),
+        ));
+    }
+    // 0.61.0 Series 1 part 4: `--remove-stale-temps` is run alone (only `--plan-only` and `--force` go with it), and `--force` goes with nothing else.
+    if remove_stale_temps
+        && (repair_wal_tail
+            || repair_main_ref
+            || repair_index
+            || repair_pointer_index_tail
+            || repair_tails
+            || rebuild_pointer_index
+            || rebuild_caches
+            || remove_ref_candidates
+            || discard_damaged_commits
+            || restore_queue_target
+            || not_current_branch
+            || restore_queue_target_ref.is_some()
+            || recovery_list
+            || recovery_clear
+            || recovery_restore.is_some()
+            || cancel_import.is_some())
+    {
+        return Err(CliError::Usage(
+            "--remove-stale-temps cannot be combined with another repair or recovery flag -- run it alone (only --plan-only and --force go with it)"
+                .to_string(),
+        ));
+    }
+    if force && !remove_stale_temps {
+        return Err(CliError::Usage(
+            "doctor --force is only accepted with --remove-stale-temps".to_string(),
         ));
     }
     if remove_ref_candidates
@@ -799,6 +840,7 @@ pub(crate) fn parse_doctor_args(args: Vec<String>) -> std::result::Result<Doctor
         && !rebuild_pointer_index
         && !rebuild_caches
         && !remove_ref_candidates
+        && !remove_stale_temps
         && !discard_damaged_commits
         && !restore_queue_target
         && !repair_tails
@@ -808,7 +850,7 @@ pub(crate) fn parse_doctor_args(args: Vec<String>) -> std::result::Result<Doctor
     {
         return Err(CliError::Usage(
             "--plan-only is only accepted alongside --rebuild-pointer-index, \
-             --rebuild-caches, --remove-ref-candidates, --discard-damaged-commits, --restore-queue-target, \
+             --rebuild-caches, --remove-ref-candidates, --remove-stale-temps, --discard-damaged-commits, --restore-queue-target, \
              --repair-tails, --recovery-restore, --recovery-clear or --cancel-import"
                 .to_string(),
         ));
@@ -832,6 +874,8 @@ pub(crate) fn parse_doctor_args(args: Vec<String>) -> std::result::Result<Doctor
         rebuild_pointer_index,
         rebuild_caches,
         remove_ref_candidates,
+        remove_stale_temps,
+        force,
         discard_damaged_commits,
         restore_queue_target_ref,
         not_current_branch,

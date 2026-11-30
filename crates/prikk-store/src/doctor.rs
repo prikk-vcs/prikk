@@ -24,6 +24,7 @@ use crate::wal::{Wal, WalRecordStatus, WalRepair};
 mod advice;
 mod discard_damaged_commits;
 mod remove_ref_candidates;
+mod remove_stale_temps;
 mod repair_tails;
 mod restore_queue_target;
 pub use advice::Advice;
@@ -33,6 +34,10 @@ pub use discard_damaged_commits::{
 pub use remove_ref_candidates::{
     RefCandidateAction, RefCandidateKind, RefCandidateOutcome, RemoveRefCandidatesReport,
     plan_remove_ref_candidates, remove_ref_candidates,
+};
+pub use remove_stale_temps::{
+    RemoveStaleTempsReport, StaleTempAction, StaleTempOutcome, plan_remove_stale_temps,
+    remove_stale_temps,
 };
 pub use repair_tails::{
     RepairTailsFileOutcome, RepairTailsReport, plan_repair_tails, repair_tails,
@@ -1608,15 +1613,25 @@ pub fn doctor_repository(layout: &RepositoryLayout) -> DoctorReport {
                     "the bytes stay; no command removes them yet",
                 ));
             }
-            for path in &verification.object_temp_paths {
-                let name = path
-                    .file_name()
-                    .and_then(|value| value.to_str())
-                    .unwrap_or("<non-UTF-8 object temp>");
+            // 0.61.0 Series 1 part 4: the temporary files of an atomic replace, one issue per kind (the retired object-temp issue is gone).
+            if !verification.temp_files.stale.is_empty() {
                 issues.push(DoctorIssue::warning_with(
-                    "PRIKK-DOCTOR-OBJECT-TEMP-DEBRIS",
-                    format!("non-authoritative object publication temp remains: {name}"),
-                    "preserve it for inspection; doctor does not infer ownership or remove object temps",
+                    "PRIKK-DOCTOR-STALE-TEMP-FILES",
+                    format!(
+                        "{} temporary file(s) remain whose writer is gone",
+                        verification.temp_files.stale.len()
+                    ),
+                    Advice::way_out(&crate::way_out::WayOut::StaleTemps),
+                ));
+            }
+            if !verification.temp_files.unjudgeable.is_empty() {
+                issues.push(DoctorIssue::warning_with(
+                    "PRIKK-DOCTOR-UNJUDGEABLE-TEMP-FILES",
+                    format!(
+                        "{} temporary file(s) remain whose writer cannot be judged",
+                        verification.temp_files.unjudgeable.len()
+                    ),
+                    Advice::way_out(&crate::way_out::WayOut::UnjudgeableTemps),
                 ));
             }
             for issue in &verification.ref_publication_issues {

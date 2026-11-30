@@ -154,6 +154,8 @@ fn the_allowlist_matches_whole_shapes() {
         &["doctor", "--discard-damaged-commits"],
         &["doctor", "--rebuild-caches"],
         &["doctor", "--remove-ref-candidates"],
+        // 0.61.0 Series 1 part 4: it removes only the temporaries whose writer is judged gone, saves nothing (the destination holds the bytes), never a live writer's.
+        &["doctor", "--remove-stale-temps"],
         &["doctor", "--repair-wal-tail"],
         &["doctor", "--repair-index"],
         &["doctor", "--repair-pointer-index-tail"],
@@ -173,6 +175,9 @@ fn the_allowlist_matches_whole_shapes() {
         &["doctor", "--repair-wal-tail", "--repair-tails"],
         &["doctor", "--repair-main-ref"],
         &["doctor", "--recovery-clear"],
+        // 0.61.0 Series 1 part 4: `--force` removes the temporaries that cannot be judged: a person's decision, never a machine repair.
+        &["doctor", "--remove-stale-temps", "--force"],
+        &["doctor", "--force"],
         &["received", "remove", "heads/main"],
         &["received", "remove", "--plan-only"],
         &["received", "remove", "remotes/heads/main", "--force"],
@@ -185,6 +190,20 @@ fn the_allowlist_matches_whole_shapes() {
     ] {
         assert!(!is_machine_repair(&argv(refused)), "{refused:?}");
     }
+}
+
+/// 0.61.0 Series 1 part 4: the stale-temps way out is a command repair, planned first, and the unjudgeable one is a person's decision.
+#[test]
+fn the_temp_way_outs_are_a_planned_command_and_a_person_s_decision() {
+    let stale = WayOut::StaleTemps.repair();
+    assert_eq!(stale.action, RepairAction::Command);
+    assert_eq!(stale.argv, ["doctor", "--remove-stale-temps"]);
+    assert!(stale.plan_first);
+    let unjudgeable = WayOut::UnjudgeableTemps.repair();
+    assert_eq!(unjudgeable.action, RepairAction::Manual);
+    assert!(unjudgeable.argv.is_empty());
+    assert_eq!(WayOut::StaleTemps.kind_id(), "stale-temps");
+    assert_eq!(WayOut::UnjudgeableTemps.kind_id(), "unjudgeable-temps");
 }
 
 /// **`seal` is never a machine repair** (it signs queued commits into history with the user's key, and `--allow-no-audit` waives a check), whatever the code

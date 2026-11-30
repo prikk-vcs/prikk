@@ -92,6 +92,7 @@ prikk doctor [path] --repair-main-ref
 prikk doctor [path] --rebuild-pointer-index [--plan-only]
 prikk doctor [path] --rebuild-caches [--plan-only]
 prikk doctor [path] --remove-ref-candidates [--plan-only]
+prikk doctor [path] --remove-stale-temps [--plan-only] [--force]
 prikk doctor [path] --discard-damaged-commits [--plan-only]
 prikk doctor [path] --restore-queue-target --ref <ref> [--not-current-branch] [--plan-only]
 prikk doctor [path] --recovery-list
@@ -185,6 +186,8 @@ ref a candidate names (it never waits), and at a non-file in the directory. `--p
 nothing; a repeat prints `no ref pointer candidate remains`. It also removes an empty directory in `refs/tmp` (nothing is saved for it); a directory
 that holds something, a symbolic link or anything else makes it refuse, naming the entry: prikk never wrote it, so no prikk command removes it. It runs alone. `prikk doctor --recovery-restore <run>` recreates a removed file where
 nothing is.
+
+**`doctor --remove-stale-temps` removes the temporary files an atomic replace left behind (0.61.0).** `commit`, `seal`, **`verify`** (it writes the replay-verified record with no writer lock), `init`, `format upgrade` and `doctor --rebuild-caches` write a file whole beside its destination (`<file>.tmp.<pid>.<writer token>.<random>`, in `.prikk/`, `.prikk/cache/` and `.prikk/containers/`) and rename it over the destination; a command killed in between leaves the copy. **The destination holds the real bytes, so removing a temporary loses nothing and the verb saves nothing** (it writes no recovery-log entry). **The rule:** a temporary is removed only when its **name proves it was made on this machine** (the token is a hash of the machine identity and pid namespace the lock judge reads, never the identity itself) **and the pid in it is not running**; the judgement is made again, under the lock, just before each removal, and **a pid that is running, a reused one included, keeps the file.** `verify` prints one `warning:` line per such file (nothing at zero) and `temp_files.stale` in JSON; `--plan-only` lists what would be removed. **A temporary whose writer cannot be judged** (a name from a prikk before 0.61.0, another machine's, another pid namespace's) is listed as such (`temp_files.unjudgeable`, with its reason) and removed only with **`--force`**, which is a person's decision, as for `unlock`. `--remove-stale-temps` without `--force` is on the machine-repair list (`is_machine_repair`); with `--force` it is not. It refuses at a running holder of the active lock (it never waits) and runs alone (only `--plan-only` and `--force` go with it). **No prikk command deletes key material:** a `setup` or `key generate` that stopped may leave `<seed>.tmp.<pid>.<nanos>` beside a key, which `key status` lists as the user's to remove (`temporary file: <path> (…)`; `roles[].temporary_files` in JSON). The retired `object temp warnings: N` line of `verify` (a class nothing has written since format 3) and `PRIKK-DOCTOR-OBJECT-TEMP-DEBRIS` are gone; `warning_counts.object_temp_files` stays in `verify-report-v1` at `0`.
 
 **`doctor --rebuild-caches` rebuilds every derived cache that has a divergence check.** There are two,
 `.prikk/cache/commit-index.v1` and `.prikk/cache/lifecycle-state.v1`; both only save `commit` work and hold

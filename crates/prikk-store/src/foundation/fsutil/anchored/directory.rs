@@ -63,6 +63,10 @@ pub(crate) struct MutationRoot {
     authority: Authority,
     /// Directories kept open while a lock is held (0.58.0 P2a); see `held_directories`. Shared by every clone of this root.
     held: Arc<HeldDirectories>,
+    /// What a temporary file's name carries to prove where its writer ran (0.61.0 Series 1 part 4): set by the layout that opens the repository's root, from the lock
+    /// judge's machine identity. **Held here, as data, so `fsutil` reaches no other module** (it has no production out-edge). `None` for a root nobody gave one: its
+    /// temporaries are named the old way and cannot be judged.
+    writer_token: Option<Arc<str>>,
 }
 
 impl fmt::Debug for MutationRoot {
@@ -74,6 +78,18 @@ impl fmt::Debug for MutationRoot {
 }
 
 impl MutationRoot {
+    /// This root, with the writer token its temporary files' names carry.
+    #[must_use]
+    pub(crate) fn with_writer_token(mut self, token: Option<String>) -> Self {
+        self.writer_token = token.map(Arc::from);
+        self
+    }
+
+    /// The writer token for a temporary file's name, when this root has one.
+    pub(crate) fn writer_token(&self) -> Option<&str> {
+        self.writer_token.as_deref()
+    }
+
     pub(crate) fn same_authority(&self, other: &Self) -> bool {
         self.authority
             .same_as(&self.path, &other.authority, &other.path)
@@ -146,6 +162,7 @@ impl MutationRoot {
             path: Arc::new(path.to_path_buf()),
             authority: Authority::bind(path)?,
             held: HeldDirectories::new(),
+            writer_token: None,
         })
     }
 
@@ -155,6 +172,7 @@ impl MutationRoot {
             path: Arc::new(self.fallback_path(relative)?),
             authority: self.authority.ensure_child(relative)?,
             held: HeldDirectories::new(),
+            writer_token: None,
         })
     }
 
@@ -164,6 +182,7 @@ impl MutationRoot {
             path: Arc::new(self.fallback_path(relative)?),
             authority: self.authority.open_child(relative)?,
             held: HeldDirectories::new(),
+            writer_token: None,
         })
     }
 

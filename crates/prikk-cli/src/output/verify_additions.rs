@@ -55,6 +55,33 @@ pub(super) fn push_j2a_fields(json: &mut String, report: &prikk_store::Repositor
     }
     json.push('}');
 
+    // 0.61.0 Series 1 part 4: the temporary files of an atomic replace, always written. `stale` are the ones whose writer is judged gone; `unjudgeable` carry the reason.
+    json.push_str(",\n  \"temp_files\": {\"stale\": [");
+    for (index, file) in report.temp_files.stale.iter().enumerate() {
+        if index > 0 {
+            json.push_str(", ");
+        }
+        json.push_str(&format!(
+            "{{\"path\": {}, \"pid\": {}}}",
+            escape_json_string(&format!(".prikk/{}", file.relative)),
+            file.pid
+        ));
+    }
+    json.push_str("], \"unjudgeable\": [");
+    for (index, file) in report.temp_files.unjudgeable.iter().enumerate() {
+        if index > 0 {
+            json.push_str(", ");
+        }
+        json.push_str(&format!(
+            "{{\"path\": {}, \"pid\": {}, \"reason\": {}}}",
+            escape_json_string(&format!(".prikk/{}", file.relative)),
+            file.pid,
+            file.unjudgeable
+                .map_or_else(|| "null".to_string(), |why| escape_json_string(why.id()))
+        ));
+    }
+    json.push_str("]}");
+
     json.push_str(",\n  \"trailing_partial_bytes\": [");
     for (index, (container, bytes)) in report.trailing_partial_containers().iter().enumerate() {
         if index > 0 {

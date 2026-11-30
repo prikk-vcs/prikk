@@ -228,10 +228,11 @@ pub use doctor::{
     ActiveSessionRepairOutcome, ActiveSessionRepairStatus, CommitSummary,
     DiscardDamagedCommitsPlan, DoctorIssue, DoctorRepairOptions, DoctorRepairReport, DoctorReport,
     DoctorSeverity, RefCandidateAction, RefCandidateKind, RefCandidateOutcome,
-    RemoveRefCandidatesReport, RepairTailsFileOutcome, RepairTailsReport, RestoreQueueTargetPlan,
-    discard_damaged_commits, doctor_repository, plan_discard_damaged_commits,
-    plan_remove_ref_candidates, plan_repair_tails, plan_restore_queue_target,
-    remove_ref_candidates, repair_object_index, repair_pointer_index_tail, repair_repository,
+    RemoveRefCandidatesReport, RemoveStaleTempsReport, RepairTailsFileOutcome, RepairTailsReport,
+    RestoreQueueTargetPlan, StaleTempAction, StaleTempOutcome, discard_damaged_commits,
+    doctor_repository, plan_discard_damaged_commits, plan_remove_ref_candidates,
+    plan_remove_stale_temps, plan_repair_tails, plan_restore_queue_target, remove_ref_candidates,
+    remove_stale_temps, repair_object_index, repair_pointer_index_tail, repair_repository,
     repair_tails, restore_queue_target,
 };
 pub use extract::{
@@ -398,6 +399,10 @@ pub use way_out::{RepairAction, SOUND_COPY, WayOut, WayOutRepair, is_machine_rep
 // `sync seal`'s own batch orchestration (the clean check, the in-the-way check, the marker, the
 // materialize call) lives in `prikk-cli`'s `run_seal`, per this round's own ruling, so the CLI
 // needs both named here.
+pub use foundation::temp_files::{TempFile, TempFindings};
+#[cfg(feature = "test-support")]
+pub use lock_holder::writer_token_for_test_support;
+pub use lock_holder::{TempUnjudgeable, TempWriter};
 #[cfg(feature = "test-support")]
 pub use lock_holder::{lock_body_naming_pid_for_test, lock_body_naming_running_process_for_test};
 pub use seal_from_accepted::{

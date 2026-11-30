@@ -31,7 +31,7 @@ impl DurabilityContract for LinuxDurability {
         let parent = required_parent(relative)?;
         let destination = required_file_name(relative)?;
         let directory = prepare_directory_required(root, parent)?;
-        let temp_path = temporary_path(relative)?;
+        let temp_path = temporary_path(relative, root.writer_token())?;
         let temp_name = required_file_name(&temp_path)?;
         let fd = open_new_regular(&directory.fd, temp_name).map_err(io_error)?;
         let mut file = File::from(fd);

@@ -153,6 +153,13 @@ fn print_prose(statuses: &[(KeyStatus, Option<Binding>)]) {
             Some(binding) => println!("binding: {}", binding.as_str()),
             None => println!("binding: <not computed>"),
         }
+        // 0.61.0 Series 1 part 4: a temporary a stopped `setup` or `key generate` left beside this key. No prikk command deletes key material.
+        for temporary in crate::key_material::key_temporaries(&status.path) {
+            println!(
+                "temporary file: {} (left by a `setup` or `key generate` that stopped while it wrote a key; no prikk command deletes key material, so it is yours to look at and remove)",
+                temporary.display()
+            );
+        }
         // 0.60.0 J-3d: in the state the "not trusted by policy" refusal is shown in, the ids this repository has adopted (text only; the JSON keeps `binding`).
         if let Some(Binding::MaintainerNotAdopted(adopted)) = binding {
             if adopted.is_empty() {
@@ -213,11 +220,23 @@ fn print_json(statuses: &[(KeyStatus, Option<Binding>)]) {
         }
         match binding {
             Some(binding) => json.push_str(&format!(
-                "      \"binding\": {}\n",
+                "      \"binding\": {},\n",
                 escape_json_string(binding.as_str())
             )),
-            None => json.push_str("      \"binding\": null\n"),
+            None => json.push_str("      \"binding\": null,\n"),
         }
+        // 0.61.0 Series 1 part 4: always written; the paths of the temporaries beside this key (empty when none).
+        json.push_str("      \"temporary_files\": [");
+        for (n, temporary) in crate::key_material::key_temporaries(&status.path)
+            .iter()
+            .enumerate()
+        {
+            if n > 0 {
+                json.push_str(", ");
+            }
+            json.push_str(&escape_json_string(&temporary.display().to_string()));
+        }
+        json.push_str("]\n");
         json.push_str("    }");
     }
     if !statuses.is_empty() {

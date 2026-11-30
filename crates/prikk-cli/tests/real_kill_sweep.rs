@@ -416,15 +416,17 @@ fn the_driver_counts_what_the_kit_counted_and_the_chmod_the_kit_missed() {
             harness::dry_count(&ctx, &shapes::uncommit(&ctx)),
             35,
         ),
+        // 0.61.0 Series 1 part 4: 89 and 117 before, one fewer each: `doctor` prints `verify`'s text, and the retired `object temp warnings: 0` line was one `write`
+        // of the standard output (a mutating syscall the driver counts), which a repository with no temporary file no longer prints.
         (
             "--repair-wal-tail",
             harness::dry_count(&ctx, &shapes::repair_wal_tail(&ctx)),
-            89,
+            88,
         ),
         (
             "--repair-tails",
             harness::dry_count(&ctx, &shapes::repair_tails(&ctx)),
-            117,
+            116,
         ),
     ];
     for (name, got, _) in &counts {
@@ -433,6 +435,6 @@ fn the_driver_counts_what_the_kit_counted_and_the_chmod_the_kit_missed() {
     for (name, got, want) in &counts {
         assert_eq!(got, want, "{name}");
     }
-    assert_eq!(counts.iter().map(|c| c.1).sum::<u64>(), 627);
+    assert_eq!(counts.iter().map(|c| c.1).sum::<u64>(), 625);
     let _ = std::fs::remove_dir_all(&ctx.root);
 }

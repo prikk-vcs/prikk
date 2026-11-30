@@ -85,6 +85,11 @@ pub enum WayOut {
     /// 0.59.0 step G3: a pointer one transition ahead of the log **and** an active queue already sealed into that lead (a `seal` stopped between its
     /// pointer and its log record). Chosen by the issue's typed `seal_due`, never by its words.
     RefLeadWithSealedQueue(String),
+    /// 0.61.0 Series 1 part 4: temporary files an atomic replace left, whose writer is judged gone (made on this machine, its pid not running).
+    /// `prikk doctor --remove-stale-temps` removes them; the destinations hold the real bytes, so nothing is lost.
+    StaleTemps,
+    /// 0.61.0 Series 1 part 4: temporary files whose writer cannot be judged (an old-style name, another machine or pid namespace). A person's decision: `--force`.
+    UnjudgeableTemps,
     /// A ref's pointer and log disagree, by the code `verify` gives that state.
     RefPublication {
         /// The `PRIKK-VERIFY-REF-*` code.
@@ -216,6 +221,8 @@ impl WayOut {
                 "`.prikk/refs/tmp/{name}` is not a file or an empty directory; no prikk command removes it: prikk never wrote it, and nothing in prikk \
                  reads it. Look at what it holds, then remove it yourself"
             ),
+            Self::StaleTemps => "a command that stopped left temporary files whose writer is gone (each is a copy written beside its destination before a rename, and the destination holds the real bytes, so nothing is lost): run `prikk doctor --remove-stale-temps --plan-only`, then `prikk doctor --remove-stale-temps`".to_string(),
+            Self::UnjudgeableTemps => "these temporary files' writer cannot be judged from their names (an earlier prikk, another machine, or another pid namespace wrote them); each is a copy beside a destination that holds the real bytes. When nothing else is writing this repository, `prikk doctor --remove-stale-temps --force` removes them, which is your decision, not prikk's".to_string(),
             Self::RefLeadUnproved => format!(
                 "`prikk ref complete` refuses it (the retained evidence does not prove the lead). Run `prikk doctor --rebuild-pointer-index \
                  --plan-only`: it names the lead it would drop, a publication the ref log never confirmed; without `--plan-only` it drops that \
@@ -328,6 +335,10 @@ pub fn is_machine_repair(argv: &[String]) -> bool {
             | "--discard-damaged-commits"
             | "--rebuild-caches"
             | "--remove-ref-candidates"
+            // 0.61.0 Series 1 part 4: **without `--force` only.** It removes the temporaries whose writer is judged gone (made on this machine, its pid not running)
+            // and saves nothing, because each destination holds the real bytes; a machine that runs it unattended loses nothing and cannot remove a live writer's
+            // file. `--force` (the ones that cannot be judged) is a person's decision and is never a machine repair.
+            | "--remove-stale-temps"
             | "--repair-wal-tail"
             | "--repair-index"
             | "--repair-pointer-index-tail"
@@ -372,6 +383,8 @@ impl WayOut {
             Self::RefLogLeadsPointer => "ref-log-leads-pointer",
             Self::RefStateMissing => "ref-state-missing",
             Self::RefTmpNonFile { .. } => "ref-tmp-non-file",
+            Self::StaleTemps => "stale-temps",
+            Self::UnjudgeableTemps => "unjudgeable-temps",
             Self::RefLeadUnproved => "ref-lead-unproved",
             Self::RefLeadWithSealedQueue(_) => "ref-lead-with-sealed-queue",
             Self::RefPublication { .. } => "ref-publication",
@@ -443,6 +456,9 @@ impl WayOut {
             Self::RefTmpNonFile {
                 removable: false, ..
             } => WayOutRepair::of(Manual),
+            // `--force` is a person's decision (the writer cannot be judged), never an argv; without it the repair removes only what is judged gone.
+            Self::StaleTemps => WayOutRepair::command(&["doctor", "--remove-stale-temps"], true),
+            Self::UnjudgeableTemps => WayOutRepair::of(Manual),
             // A trust decision, never an argv.
             Self::PublicationKeyNotAdopted | Self::PublicationTrust => WayOutRepair::of(Manual),
         }
@@ -476,6 +492,18 @@ pub fn ways_out(report: &RepositoryVerification) -> Vec<(&'static str, WayOut)> 
         out.push((
             "a verification stage did not complete",
             WayOut::StageIncomplete,
+        ));
+    }
+    if !report.temp_files.stale.is_empty() {
+        out.push((
+            "temporary files remain whose writer is gone",
+            WayOut::StaleTemps,
+        ));
+    }
+    if !report.temp_files.unjudgeable.is_empty() {
+        out.push((
+            "temporary files remain whose writer cannot be judged",
+            WayOut::UnjudgeableTemps,
         ));
     }
     if let Some(entry) = &report.ref_tmp_non_file {

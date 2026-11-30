@@ -504,7 +504,10 @@ fn extract_claim_refuses_claim_signature_invalid_via_bogus_adopted_key() {
 
     // A bogus (shape-valid, wrong) 32-byte public key, adopted under the *real* key id, after
     // accept.
-    let bogus_public_key_hex = prikk_hash::to_hex(&[0x42_u8; 32]);
+    // A real key that did not sign (0.61.0 Series 1 part 2: `trust maintainer add` refuses bytes that are no key), so the claim's signature fails to verify under it.
+    let bogus_public_key_hex = prikk_hash::to_hex(
+        &prikk_crypto::Ed25519KeyPair::from_seed(&[0x42_u8; 32]).public_key_bytes(),
+    );
     support::ok(
         &support::prikk(&repo_b)
             .args([

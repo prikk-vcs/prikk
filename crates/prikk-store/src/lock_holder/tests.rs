@@ -845,3 +845,79 @@ mod holder_exiting_at_the_look {
         }
     }
 }
+
+/// 0.61.0 Series 1 part 4: **the rule for a temporary file's writer, case by case** (`judge_temp_writer`). A token equal to ours means this machine and this pid
+/// namespace; only then does the pid decide, and **a pid that is running keeps the file, a reused one included** (the safe direction).
+#[test]
+fn a_temporary_writer_is_gone_only_when_its_name_proves_this_machine_and_its_pid_is_not_running() {
+    use super::{TempUnjudgeable, TempWriter, judge_temp_writer, token_of};
+    let ours = linux_facts();
+    let mine = token_of(&ours).expect("a machine with an identity has a token");
+    assert_eq!(mine.len(), 16);
+    let machine = |process: ProcessRead| FakeMachine {
+        ours: ours.clone(),
+        process,
+    };
+    // Made here, pid not running: gone.
+    assert_eq!(
+        judge_temp_writer(77, Some(&mine), &machine(ProcessRead::Gone)),
+        TempWriter::Gone
+    );
+    // Made here, pid running (a live writer, or a reused pid): kept.
+    assert_eq!(
+        judge_temp_writer(
+            77,
+            Some(&mine),
+            &machine(ProcessRead::Alive(Some("1".into())))
+        ),
+        TempWriter::Running
+    );
+    assert_eq!(
+        judge_temp_writer(77, Some(&mine), &machine(ProcessRead::Alive(None))),
+        TempWriter::Running
+    );
+    // The system will not say: cannot judge.
+    assert_eq!(
+        judge_temp_writer(77, Some(&mine), &machine(ProcessRead::Unreadable)),
+        TempWriter::Unjudgeable(TempUnjudgeable::PidUnreadable)
+    );
+    // An old-style name carries no token.
+    assert_eq!(
+        judge_temp_writer(77, None, &machine(ProcessRead::Gone)),
+        TempWriter::Unjudgeable(TempUnjudgeable::OldStyleName)
+    );
+    // Another machine, and another pid namespace of this one: the token differs, and a pid that "is gone" here means nothing.
+    let mut other_machine = linux_facts();
+    other_machine.machine = Some("machine-B".to_string());
+    let theirs = token_of(&other_machine).unwrap();
+    assert_ne!(theirs, mine);
+    assert_eq!(
+        judge_temp_writer(77, Some(&theirs), &machine(ProcessRead::Gone)),
+        TempWriter::Unjudgeable(TempUnjudgeable::OtherMachineOrNamespace)
+    );
+    let mut other_namespace = linux_facts();
+    other_namespace.pidns = Some("pid:[4026532000]".to_string());
+    let in_a_container = token_of(&other_namespace).unwrap();
+    assert_ne!(in_a_container, mine);
+    assert_eq!(
+        judge_temp_writer(77, Some(&in_a_container), &machine(ProcessRead::Gone)),
+        TempWriter::Unjudgeable(TempUnjudgeable::OtherMachineOrNamespace)
+    );
+    // This machine's own identity unreadable: no token to compare, and none is written.
+    let mut nameless = linux_facts();
+    nameless.machine = None;
+    assert_eq!(token_of(&nameless), None);
+    assert_eq!(
+        judge_temp_writer(
+            77,
+            Some(&mine),
+            &FakeMachine {
+                ours: nameless,
+                process: ProcessRead::Gone
+            }
+        ),
+        TempWriter::Unjudgeable(TempUnjudgeable::MachineNotEstablished)
+    );
+    // The token is a hash: it does not contain the machine id.
+    assert!(!mine.contains("machine-A"));
+}

@@ -194,7 +194,7 @@ pub(in crate::foundation::fsutil) use anchored::set_anchor_verification_barrier_
 
 /// Return a process-unique temporary path next to the destination.
 #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
-pub(crate) fn temporary_path(path: &Path) -> Result<PathBuf> {
+pub(crate) fn temporary_path(path: &Path, writer_token: Option<&str>) -> Result<PathBuf> {
     let Some(file_name) = path.file_name() else {
         return Err(PrikkError::Io {
             kind: None,
@@ -207,11 +207,21 @@ pub(crate) fn temporary_path(path: &Path) -> Result<PathBuf> {
         context: format!("temporary path randomness failed: {error}"),
     })?;
     let mut name = file_name.to_os_string();
-    name.push(format!(
-        ".tmp.{}.{:032x}",
-        std::process::id(),
-        u128::from_le_bytes(random)
-    ));
+    // 0.61.0 Series 1 part 4: `<file>.tmp.<pid>.<writer token>.<random>`. The token (16 hex digits of a hash of this machine's identity and pid namespace) is what lets
+    // `verify` judge a temporary left behind: an equal token means it was made here, and a pid that is not running then means its writer is gone. Where the platform
+    // has no machine identity the name is the old `<file>.tmp.<pid>.<random>`, which cannot be judged (`foundation::temp_files`).
+    match writer_token {
+        Some(token) => name.push(format!(
+            ".tmp.{}.{token}.{:032x}",
+            std::process::id(),
+            u128::from_le_bytes(random)
+        )),
+        None => name.push(format!(
+            ".tmp.{}.{:032x}",
+            std::process::id(),
+            u128::from_le_bytes(random)
+        )),
+    }
     Ok(path.with_file_name(name))
 }
 

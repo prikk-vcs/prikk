@@ -319,6 +319,113 @@ pub(crate) fn own_facts() -> &'static HolderFacts {
     })
 }
 
+/// **What a temporary file's name carries to prove where its writer ran** (0.61.0 Series 1 part 4): the first 8 bytes, in hex, of a SHA-256 over the machine
+/// identity the lock judge reads (`/etc/machine-id`, `gethostuuid`, `MachineGuid`) and the pid namespace, under a context string. **A hash, not the
+/// identity:** a file name in a shared repository should not publish a machine id. `None` where the platform has no machine identity: such a name is
+/// the old shape, which cannot be judged.
+fn token_of(facts: &HolderFacts) -> Option<String> {
+    let machine = facts.machine.as_deref()?;
+    let digest = prikk_hash::sha256_parts(&[
+        b"prikk temporary-file writer v1\0",
+        machine.as_bytes(),
+        b"\0",
+        facts.pidns.as_deref().unwrap_or("").as_bytes(),
+    ]);
+    Some(prikk_hash::to_hex(digest.get(..8)?))
+}
+
+/// **A test fixture:** this process's writer token (a test builds the temporary names a live or a gone writer would have made).
+#[cfg(feature = "test-support")]
+#[must_use]
+pub fn writer_token_for_test_support() -> Option<String> {
+    writer_token()
+}
+
+/// This process's writer token, read once (see [`token_of`]).
+pub(crate) fn writer_token() -> Option<String> {
+    static TOKEN: OnceLock<Option<String>> = OnceLock::new();
+    TOKEN.get_or_init(|| token_of(own_facts())).clone()
+}
+
+/// Why a temporary file's writer cannot be judged here.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TempUnjudgeable {
+    /// The name carries no writer token: it was made by a prikk before 0.61.0, or on a platform with no machine identity.
+    OldStyleName,
+    /// The name's token is not this process's: another machine, or another pid namespace of this one (whose pids mean nothing here).
+    OtherMachineOrNamespace,
+    /// This machine's identity cannot be read, so no token can be compared.
+    MachineNotEstablished,
+    /// The token matches and the operating system would not say whether the pid is running.
+    PidUnreadable,
+}
+
+impl TempUnjudgeable {
+    /// A stable kebab id.
+    #[must_use]
+    pub const fn id(self) -> &'static str {
+        match self {
+            Self::OldStyleName => "old-style-name",
+            Self::OtherMachineOrNamespace => "other-machine-or-namespace",
+            Self::MachineNotEstablished => "machine-not-established",
+            Self::PidUnreadable => "pid-unreadable",
+        }
+    }
+
+    /// A sentence that says why.
+    #[must_use]
+    pub const fn sentence(self) -> &'static str {
+        match self {
+            Self::OldStyleName => {
+                "its name does not say which machine wrote it (made by an earlier prikk)"
+            }
+            Self::OtherMachineOrNamespace => {
+                "its name says another machine, or another pid namespace, wrote it"
+            }
+            Self::MachineNotEstablished => {
+                "this machine's identity cannot be read, so the name's cannot be compared"
+            }
+            Self::PidUnreadable => {
+                "the operating system would not say whether its writer is running"
+            }
+        }
+    }
+}
+
+/// The answer for one temporary file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TempWriter {
+    /// Made on this machine, and its writer's pid is not running: **cannot be in use.**
+    Gone,
+    /// Made on this machine, and a process with that pid is running. **A reused pid reads like this too, and keeps the file: the safe direction.**
+    Running,
+    /// The name cannot prove the writer is gone.
+    Unjudgeable(TempUnjudgeable),
+}
+
+/// Judge a temporary file by the pid and the writer token in its name (`token` is `None` for an old-style name). Pure over the probe, so a test can supply any machine.
+pub(crate) fn judge_temp_writer(pid: u32, token: Option<&str>, probe: &dyn Probe) -> TempWriter {
+    let Some(token) = token else {
+        return TempWriter::Unjudgeable(TempUnjudgeable::OldStyleName);
+    };
+    let Some(ours) = token_of(probe.ours()) else {
+        return TempWriter::Unjudgeable(TempUnjudgeable::MachineNotEstablished);
+    };
+    if token != ours {
+        return TempWriter::Unjudgeable(TempUnjudgeable::OtherMachineOrNamespace);
+    }
+    match probe.read(pid) {
+        ProcessRead::Gone => TempWriter::Gone,
+        ProcessRead::Alive(_) => TempWriter::Running,
+        ProcessRead::Unreadable => TempWriter::Unjudgeable(TempUnjudgeable::PidUnreadable),
+    }
+}
+
+/// [`judge_temp_writer`] on this machine.
+pub(crate) fn judge_temp_writer_here(pid: u32, token: Option<&str>) -> TempWriter {
+    judge_temp_writer(pid, token, &SystemProbe)
+}
+
 /// The body of a lock file for `pid`, holding `kind`.
 pub(crate) fn render_body(kind: &str, pid: u32, facts: &HolderFacts) -> String {
     let mut body = format!("{VERSION_LINE}\npid={pid}\nkind={kind}\nos={}\n", facts.os);

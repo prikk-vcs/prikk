@@ -688,8 +688,11 @@ pub struct RepositoryVerification {
     pub publication_trust_issues: Vec<PublicationTrustIssue>,
     /// 0.60.0 J-2b (RFC 172 §3D): received history signed by an unadopted key, as information. Always present, empty when there is none.
     pub received_unadopted: Vec<ReceivedUnadopted>,
-    /// Recognized non-authoritative object publication temps left for explicit maintenance.
-    pub object_temp_paths: Vec<PathBuf>,
+    /// 0.61.0 Series 1 part 4: the temporary files an atomic replace left behind (`foundation::temp_files`): **`stale`** are the ones whose writer is judged gone (made on this
+    /// machine, its pid not running), which `prikk doctor --remove-stale-temps` removes; **`unjudgeable`** are the ones a name cannot clear (an old-style name, another
+    /// machine or pid namespace) and only `--force` removes. **A live writer's temporary is in neither.** This replaces `object_temp_paths`, a class nothing has
+    /// written since format 3.
+    pub temp_files: crate::foundation::temp_files::TempFindings,
     /// Frames in object containers that do not parse **and that no index entry names**: interrupted appends, reported as warnings and
     /// never as damage (RFC 160 F3 Addendum 1). Empty when the objects stage did not evaluate.
     pub object_interrupted_appends: Vec<InterruptedAppend>,
@@ -2132,7 +2135,6 @@ pub fn verify_repository_with_options(
         checked_blocks,
         checked_rollback_blocks,
         checked_sealed_rollback_patches,
-        object_temp_paths,
         merge_baseline_divergences,
         block_seals,
         block_sealers,
@@ -2147,7 +2149,6 @@ pub fn verify_repository_with_options(
                 Some(counts.blocks),
                 Some(counts.rollback_blocks),
                 Some(counts.rollback_patches),
-                summary.temp_paths,
                 summary.merge_baseline_divergences,
                 summary.block_seals,
                 summary.block_sealers,
@@ -2165,9 +2166,10 @@ pub fn verify_repository_with_options(
             Vec::new(),
             Vec::new(),
             Vec::new(),
-            Vec::new(),
         ),
     };
+    // 0.61.0 Series 1 part 4: read the names once, here; a listing that cannot be made reports nothing (the stages above are what fail on a damaged directory).
+    let temp_files = crate::foundation::temp_files::scan_temp_files(layout).unwrap_or_default();
 
     // Stage: Refs. No upstream stage dependency.
     #[cfg(test)]
@@ -2556,7 +2558,7 @@ pub fn verify_repository_with_options(
         checked_publication_trust_records,
         publication_trust_issues: trust_verifier.issues,
         received_unadopted: trust_verifier.received_unadopted,
-        object_temp_paths,
+        temp_files,
         object_interrupted_appends,
         object_container_tails,
         unreferenced_remnants,

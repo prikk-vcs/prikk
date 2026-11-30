@@ -47,6 +47,7 @@ fixture yet**: the test requires such a row *not* to be emitted by its corpus, s
 - `unlock-listing-v1`: `locks[].liveness_reason`
 - `verify-report-v1`: `received_unadopted[].object_type`
 - `verify-report-v1`: `stages[].status`
+- `verify-report-v1`: `temp_files.unjudgeable[].reason`
 - `verify-report-v1`: `ways_out[].repair.action`
 - `worktree-status-report-v1`: `changes[].authoring`
 - `worktree-status-report-v1`: `changes[].kind`
@@ -405,7 +406,6 @@ Its own (`PRIKK-DOCTOR-*`) and the ones it passes through from `verify`. **Gener
 - `PRIKK-DOCTOR-OBJECT-INDEX-INTERIOR-DAMAGE`
 - `PRIKK-DOCTOR-OBJECT-INDEX-TRAILING-PARTIAL`
 - `PRIKK-DOCTOR-OBJECT-INTERRUPTED-APPEND`
-- `PRIKK-DOCTOR-OBJECT-TEMP-DEBRIS`
 - `PRIKK-DOCTOR-POINTER-INDEX-INTERIOR-DAMAGE`
 - `PRIKK-DOCTOR-POINTER-INDEX-TRAILING-PARTIAL`
 - `PRIKK-DOCTOR-PROVISIONAL-WORKTREE`
@@ -415,7 +415,9 @@ Its own (`PRIKK-DOCTOR-*`) and the ones it passes through from `verify`. **Gener
 - `PRIKK-DOCTOR-REQUIRED-DIRECTORY-WRONG-TYPE`
 - `PRIKK-DOCTOR-RETIRED-SLOT-TAIL`
 - `PRIKK-DOCTOR-SEALED-PATH-COLLISION`
+- `PRIKK-DOCTOR-STALE-TEMP-FILES`
 - `PRIKK-DOCTOR-TRUST-POLICY-INTERIOR-DAMAGE`
+- `PRIKK-DOCTOR-UNJUDGEABLE-TEMP-FILES`
 - `PRIKK-DOCTOR-UNREACHED-CONTENT`
 - `PRIKK-DOCTOR-UNREACHED-OBJECT`
 - `PRIKK-DOCTOR-UNREFERENCED-REMNANT`
@@ -497,6 +499,8 @@ Its own (`PRIKK-DOCTOR-*`) and the ones it passes through from `verify`. **Gener
 | `roles[].reason` | string | N | 0.41.0 | why the key is unusable (`missing`, `override-missing`, `undecodable`, `key-id-file-mismatch`, `readable-by-others (mode …)`), else `null`; open |
 | `roles[].role` | string | P | 0.41.0 | open: author, maintainer |
 | `roles[].source` | string | P | 0.41.0 | open: key-directory, seed-file-override |
+| `roles[].temporary_files` | array | P | 0.61.0 | **the paths of the temporary files a `setup` or `key generate` that stopped left beside this key** (`<seed>.tmp.<pid>.<nanos>`, `<key-id file>.tmp.…`); empty when there is none. **No prikk command deletes key material**: they are the user's to look at and remove (0.61.0) |
+| `roles[].temporary_files[]` | string | P | 0.61.0 | [code] one path |
 | `roles[].usable` | boolean | P | 0.41.0 |  |
 | `schema_version` | string | P | 0.41.0 | closed: key-status-v1 |
 
@@ -1117,6 +1121,16 @@ What the text prints, and the ids the document carries. **Generated from the one
 | `stages[].message` | string | A | 0.25.0 | A: present exactly when `status` is `failed` |
 | `stages[].stage` | string | P | 0.25.0 | the 17 stage names, in the order of the verification; open |
 | `stages[].status` | string | P | 0.25.0 | closed: evaluated, failed, not_evaluated, halted; `not_evaluated` is a shipped spelling |
+| `temp_files` | object | P | 0.61.0 | **the temporary files an atomic replace left beside `FORMAT`, `cache/` and `containers/`** (0.61.0): a file written whole beside its destination and renamed over it, so removing one loses nothing. **A live writer's temporary is in neither list** |
+| `temp_files.stale` | array | P | 0.61.0 | the temporaries whose writer is **judged gone** (their name proves they were made on this machine and the pid in it is not running); `prikk doctor --remove-stale-temps` removes them, and the way out `stale-temps` says so; empty when there is none |
+| `temp_files.stale[]` | object | P | 0.61.0 | one temporary |
+| `temp_files.stale[].path` | string | P | 0.61.0 | its path, from the repository's root: `.prikk/cache/commit-index.v1.tmp.<pid>.<token>.<random>` |
+| `temp_files.stale[].pid` | integer | P | 0.61.0 | the pid in its name |
+| `temp_files.unjudgeable` | array | P | 0.61.0 | the temporaries whose writer **cannot be judged** (an old-style name, another machine or pid namespace); only `doctor --remove-stale-temps --force` removes them, a person's decision (the way out `unjudgeable-temps`, `manual`); empty when there is none |
+| `temp_files.unjudgeable[]` | object | P | 0.61.0 | one temporary |
+| `temp_files.unjudgeable[].path` | string | P | 0.61.0 | its path, from the repository's root |
+| `temp_files.unjudgeable[].pid` | integer | P | 0.61.0 | the pid in its name |
+| `temp_files.unjudgeable[].reason` | string | P | 0.61.0 | closed: old-style-name, other-machine-or-namespace, machine-not-established, pid-unreadable; why its writer cannot be judged |
 | `trailing_partial_bytes` | array | P | 0.60.0 | the containers that end in a trailing partial record; empty when there is none |
 | `trailing_partial_bytes[]` | object | P | 0.60.0 |  |
 | `trailing_partial_bytes[].bytes` | integer | P | 0.60.0 | the bytes after the last sound record; never `0` (a container without a tail is not listed) |
@@ -1144,11 +1158,13 @@ What the text prints, and the ids the document carries. **Generated from the one
 | `warning_counts.object_container_tails` | integer | P | 0.60.0 | an object container with an incomplete tail |
 | `warning_counts.object_index_interior_damage` | integer | P | 0.60.0 | `0` or `1` |
 | `warning_counts.object_index_trailing_partial` | integer | P | 0.60.0 | `0` or `1` |
-| `warning_counts.object_temp_files` | integer | P | 0.60.0 | a non-authoritative object publication temporary |
+| `warning_counts.object_temp_files` | integer | P | 0.60.0 | **retired (0.61.0): always `0`.** A non-authoritative object publication temporary, a class nothing has written since format 3; the key stays so a 0.60.0 reader keeps an integer there |
 | `warning_counts.pointer_index_trailing_partial` | integer | P | 0.60.0 | `0` or `1` |
 | `warning_counts.retired_slot_tails` | integer | P | 0.60.0 | a retired slot left an incomplete tail by a compaction cut short |
 | `warning_counts.sealed_path_collisions` | integer | P | 0.60.0 | a sealed block holding two paths that are one name |
 | `warning_counts.signature_envelope` | integer | P | 0.60.0 | a signature envelope warning |
+| `warning_counts.stale_temp_files` | integer | P | 0.61.0 | a temporary file an atomic replace left, whose writer is judged gone: made on this machine, its pid not running (0.61.0) |
+| `warning_counts.unjudgeable_temp_files` | integer | P | 0.61.0 | a temporary file whose writer cannot be judged: an old-style name, another machine or pid namespace (0.61.0) |
 | `warning_counts.unreached_objects` | integer | P | 0.60.0 | a block or ref state nothing reaches (`0` while a writer holds the lock: see `unreached_withheld`) |
 | `warning_counts.unreferenced_remnants` | integer | P | 0.60.0 | an unreachable object that names a missing one |
 | `warning_counts.wal_trailing_partial` | integer | P | 0.60.0 | `0` or `1`: the active WAL ends in an incomplete record |
