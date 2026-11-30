@@ -165,9 +165,11 @@ fn log_paths_equals_show_per_block_without_content() {
     let repo = history("j2c-equals-show");
     let log = log_json(&repo, &["--paths", "--limit", "1000"]);
     let blocks = log.get("blocks").as_array();
+    // The mode change is a block on unix only (`history`), so the count is derived, never typed.
+    let expected_blocks = if cfg!(unix) { 11 } else { 10 };
     assert!(
-        blocks.len() >= 11,
-        "the history has its blocks: {}",
+        blocks.len() >= expected_blocks,
+        "the history has its blocks: {} (expected at least {expected_blocks})",
         blocks.len()
     );
     let mut kinds_seen = std::collections::BTreeSet::new();
