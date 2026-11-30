@@ -131,7 +131,7 @@ pub enum TransitionAction {
         key_id: String,
         /// The snapshot of ref tips the retirement counts from.
         point: TrustPoint,
-        /// Why, as the maintainer wrote it: 1 to [`MAX_REASON_BYTES`] bytes of UTF-8 with no control character, or `None`.
+        /// Why, as the maintainer wrote it: 1 to 1,024 bytes of UTF-8 with no control character, or `None`.
         reason: Option<String>,
     },
     /// Hand `from`'s place to `to` from `point` (Series 3 writes it).
@@ -176,7 +176,7 @@ pub struct Signing {
     pub signed_by: String,
     /// The statement, covered by the signature.
     pub statement: Statement,
-    /// The Ed25519 signature over [`signature_preimage`].
+    /// The Ed25519 signature over the record's signature preimage (the page `trust_chain.rs` documents).
     pub signature: [u8; ED25519_SIGNATURE_LEN],
 }
 

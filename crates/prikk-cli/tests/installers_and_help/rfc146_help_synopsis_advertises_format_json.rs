@@ -62,7 +62,8 @@ const UNKNOWN_FLAG: &str = "--zzz-not-a-real-flag";
 /// Invocations whose parser refuses any flag that comes before its positional argument (`sync accept requires a file path before any flags`), so the probe
 /// gives them one: without it both arms fail with that one sentence and the flag could not be told from an unknown one (0.60.0, when `sync accept` gained
 /// `--format json`). The file is never opened (the directory is not a repository) and nothing is written.
-const LEADING_POSITIONAL: [(&str, &str); 1] = [("sync accept", "probe.bin")];
+const LEADING_POSITIONAL: [(&str, &str); 2] =
+    [("sync accept", "probe.bin"), ("trust apply", "probe.bin")];
 
 fn first_stderr_line(cwd: &Path, path: &[String], flag: &str) -> String {
     let mut command = Command::new(env!("CARGO_BIN_EXE_prikk"));

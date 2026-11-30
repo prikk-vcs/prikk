@@ -87,7 +87,7 @@ impl StatementFile {
     /// The file's bytes: one frame.
     ///
     /// # Errors
-    /// A field too long for its prefix, or a body over [`MAX_BODY_LEN`].
+    /// A field too long for its prefix, or a body over 16 MiB.
     pub fn encode(&self) -> Result<Vec<u8>> {
         let mut body = Vec::new();
         push_action(&mut body, &self.action)?;
