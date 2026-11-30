@@ -533,9 +533,8 @@ fn an_absent_target_is_false_even_as_a_named_parent_and_a_held_block_beyond_a_mi
     let main = LocalRefName::parse("heads/main").unwrap();
 
     // 1. The target is the absent parent a held block names: not held, so `Ok(false)`.
-    assert_eq!(
-        block_is_in_ref_history(&layout, &main, missing_parent).unwrap(),
-        false,
+    assert!(
+        !block_is_in_ref_history(&layout, &main, missing_parent).unwrap(),
         "an absent target is nowhere, even where a held block names it"
     );
     // 2. A held target the walk does not meet before it needs the missing parent: an error, never `false`.

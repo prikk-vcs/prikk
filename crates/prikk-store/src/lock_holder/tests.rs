@@ -889,7 +889,7 @@ fn a_temporary_writer_is_gone_only_when_its_name_proves_this_machine_and_its_pid
     // Another machine, and another pid namespace of this one: the token differs, and a pid that "is gone" here means nothing.
     let mut other_machine = linux_facts();
     other_machine.machine = Some("machine-B".to_string());
-    let theirs = token_of(&other_machine).unwrap();
+    let theirs = token_of(&other_machine).expect("a token");
     assert_ne!(theirs, mine);
     assert_eq!(
         judge_temp_writer(77, Some(&theirs), &machine(ProcessRead::Gone)),
@@ -897,7 +897,7 @@ fn a_temporary_writer_is_gone_only_when_its_name_proves_this_machine_and_its_pid
     );
     let mut other_namespace = linux_facts();
     other_namespace.pidns = Some("pid:[4026532000]".to_string());
-    let in_a_container = token_of(&other_namespace).unwrap();
+    let in_a_container = token_of(&other_namespace).expect("a token");
     assert_ne!(in_a_container, mine);
     assert_eq!(
         judge_temp_writer(77, Some(&in_a_container), &machine(ProcessRead::Gone)),
