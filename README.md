@@ -24,7 +24,7 @@ Prikk is designed to be:
 - easy to use for ordinary local development workflows;
 - safe and secure by default, with role-bound signatures and fail-closed validation;
 - resilient against corruption, interrupted operations, and lost mutable pointers;
-- flexible enough for local, peer, and future hosted workflows;
+- flexible enough for local and peer workflows, and for a forge built on its command line ([planeter](https://github.com/prikk-vcs/planeter) hosts repositories that exchange files with prikk);
 - fast for long-lived repositories by separating active patch reasoning from sealed block history;
 - explainable when patch reasoning cannot prove a safe result.
 

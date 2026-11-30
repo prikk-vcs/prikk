@@ -235,4 +235,4 @@ Same-account separation is the weakest the guidance allows: a process of the acc
 
 ## What is proposed, and not yet part of prikk
 
-How a repository's trust changes (who may adopt a key, retiring a key from a recorded point, keeping history verifying across a rotation) is **proposed in RFC 172**. It is a proposal: nothing in it is built, and nothing on this page depends on it.
+How a repository's trust changes (who may adopt a key, retiring a key from a recorded point, keeping history verifying across a rotation) is **proposed in RFC 172**. What 0.60.0 built of it is on this page (the authoring sentences, the author key each patch names, and received history signed by an unadopted key reported as information); who may adopt a key, retiring a key from a recorded point and rotating one are **not built**, and nothing on this page depends on them.

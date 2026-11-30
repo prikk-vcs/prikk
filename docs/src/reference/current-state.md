@@ -33,7 +33,7 @@ Prikk is not yet the right tool if you need:
 - a production replacement for Git;
 - stable repository-format compatibility;
 - Git object compatibility or transparent Git interoperability;
-- hosted forge workflows, or remotes;
+- a network transport, named remotes, or hosting inside prikk itself: **prikk has no network transport, by design** (`guide/sync.md`: prikk stays off the network). Repositories exchange files (bundles, archives and `sync` artifacts), a received history is kept under `remotes/` and never adopted silently, and a forge such as [planeter](https://github.com/prikk-vcs/planeter) does the hosting;
 - complete branch management, or semantic merge;
 - plugin/audit execution, attestations, or automated publication controls;
 - mature key lifecycle features such as revocation, rotation, hardware signing, or thresholds;
@@ -50,10 +50,15 @@ Prikk is not yet the right tool if you need:
   at …") and `prikk key status` reads `usable: false` for the maintainer role. But a process that can
   write the repository can `key generate` a new key, `trust maintainer add` it (no signature is needed)
   and seal under it, so the authoring process needs a repository of its own, with the receiving one out
-  of its reach. A copy that trusts only the owner's key reports such a seal: `verify` exits 1 with
-  "publication trust issues" (the import into that copy exits 0, as an untrusted received pointer).
-  How a repository's trust changes (who may adopt a key, retiring one from a point) is proposed in
-  RFC 172, and nothing in it is built.
+  of its reach. A copy that trusts only the owner's key does not trust such a seal: measured on
+  0.60.0, a `bundle import` or an `archive import` of that history into such a copy exits 0 (an untrusted received pointer),
+  and `verify` there exits 0 too, printing `received history signed by unadopted keys: 2` and, for each object, `received
+  history signed by <key id>, which this repository has not adopted, is not verified` with the command that adopts the key.
+  It is information, not a failure, because only a `remotes/` ref reaches it; **a seal that a local branch or tag of the copy
+  reaches stays a `verify` failure** (exit 1, "publication trust issues"). Nothing in the copy treats the foreign seal as its own.
+  What 0.60.0 built of how a repository's trust changes: the sentences that tell an author-only machine its first step, the author
+  key each patch names, and received history signed by an unadopted key as information. What is not built: who may adopt a key,
+  retiring a key from a recorded point, rotating one so that history keeps verifying, and statements.
 
 Other projects are built around prikk; see [Related projects](#related-projects).
 
