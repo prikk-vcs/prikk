@@ -1066,13 +1066,29 @@ fn load_history_after(
     limit: usize,
 ) -> std::result::Result<prikk_store::RefHistory, CliError> {
     use prikk_store::ObjectReader;
-    let held = prikk_store::FileObjectStore::new(layout.clone())
-        .read_typed(after, prikk_object::ObjectType::Block)
-        .map_err(CliError::from)?;
-    if held.is_none() {
-        return Err(crate::refusal::point_not_found(format!(
-            "{after} names no block this repository holds; `log --after` takes a block id `prikk log` listed"
-        )));
+    // 0.61.0 Series 1 part 3 (external 061 §3.2): an object of another kind (a patch id, a RefState id) is `point-not-found`, as in every other reader (J-1c); it was
+    // an object-type mismatch, which no raise site classified (`refused`).
+    match prikk_store::FileObjectStore::new(layout.clone())
+        .read_object(after)
+        .map_err(CliError::from)?
+    {
+        None => {
+            return Err(crate::refusal::point_not_found(format!(
+                "{after} names no block this repository holds; `log --after` takes a block id `prikk log` listed"
+            )));
+        }
+        Some(envelope) if envelope.object_type != prikk_object::ObjectType::Block => {
+            let type_name = envelope.object_type.name();
+            let article = if type_name.starts_with(['a', 'e', 'i', 'o', 'u']) {
+                "an"
+            } else {
+                "a"
+            };
+            return Err(crate::refusal::point_not_found(format!(
+                "object {after} is {article} {type_name}, not a block; `log --after` takes a block id `prikk log` listed"
+            )));
+        }
+        Some(_) => {}
     }
     let local = prikk_store::LocalRefName::parse(ref_name).map_err(CliError::from)?;
     match prikk_store::load_ref_history_after(layout, &local, after, limit)
@@ -1080,6 +1096,12 @@ fn load_history_after(
     {
         prikk_store::HistoryAfter::Listed(history) => Ok(history),
         prikk_store::HistoryAfter::NotListed { in_history } => {
+            // 0.61.0 Series 1 part 3 (external 063 §2): a tag names one block, so it has no range of entries after any block; the merge-parent sentence is about a branch.
+            if in_history && ref_name.starts_with("tags/") {
+                return Err(crate::refusal::not_an_ancestor(format!(
+                    "{ref_name} is a tag: it names one block and has no range of entries after {after}; to list what follows a block, run `prikk log --ref <branch> --after {after}`"
+                )));
+            }
             let why = if in_history {
                 format!(
                     "block {after} is in the history of {ref_name} only as a parent of a merge, not as one of its entries, so there is no range after it"

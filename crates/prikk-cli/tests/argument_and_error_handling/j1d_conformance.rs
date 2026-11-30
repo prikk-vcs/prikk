@@ -242,6 +242,12 @@ fn build_corpus() -> Corpus {
         Corpus::cmd(&r, &["log", "--paths", "--format", "json"]),
         &[0],
     );
+    // 0.61.0 Series 1 part 3: a patch id is `point-not-found` for `--after`, as in every other reader (so the generated list of `refused` stays true).
+    c.keep(
+        "log-after-a-patch-id",
+        Corpus::cmd(&r, &["log", "--after", &ps, "--format", "json"]),
+        &[1],
+    );
     c.keep(
         "log-ref-b",
         Corpus::cmd(&r, &["log", "--ref", "heads/b", "--format", "json"]),

@@ -79,13 +79,13 @@ operation and a merge). In text, one `operation <patch id>: <kind>: <path>[ -> <
 **`--after <block-id>` (0.60.0): only what is new.** `prikk log --after <block-id>` lists the blocks **after** the named one, newest first, up to the ref's tip, and
 does not list the named block. A tool that keeps an index and its head asks for the blocks after the head, puts them in front, and keeps the newest as its head. With
 `--paths`, the walk starts from the named block's state (its nearest checkpoint), not from the root, so an increment costs what one derivation of that state costs
-(15 to 19 ms for 1, 10 or 100 new blocks on the 2,000-block history above) and not the history's length. `truncated` is then about the range after the named block.
+(14 to 19 ms for 1, 10 or 100 new blocks on the 2,000-block history above) and not the history's length. `truncated` is then about the range after the named block.
 A test holds that an index built from the root and one built increment by increment are the same list.
 
-- **A block this repository does not hold** is refused as `point-not-found`.
+- **A block this repository does not hold, or an object that is not a block** (a patch id, a RefState id; the message says which kind), is refused as `point-not-found`, as in every reader.
 - **A block the ref's own listing does not contain** is refused as **`not-an-ancestor`**: a block of another branch, or one that is in the ref's history only as a
   parent of a merge (that is a different answer to "is it in the history", and the message says which). **The message names the way on: `prikk log --ref <ref> --paths`,
-  without `--after`, builds the index from the root.**
+  without `--after`, builds the index from the root.** **On a tag ref** (`tags/…`), which names one block and has no range of entries, an ancestor of that block gets the sentence that says so (the id stays `not-an-ancestor`).
 - **A received ref** (`remotes/…`) is refused, as it is for `--paths`.
 - **Without `--after`, `log` is unchanged.**
 

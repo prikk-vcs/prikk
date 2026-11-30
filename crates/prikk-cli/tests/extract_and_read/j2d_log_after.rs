@@ -231,3 +231,67 @@ fn a_received_ref_refuses_after() {
     assert_eq!(document.get("refusal").as_str(), "refused");
     let _ = std::fs::remove_file(&bundle);
 }
+
+/// 0.61.0 Series 1 part 3 (external 061 §3.2): **a patch id or a RefState id given to `--after` is `point-not-found`**, as in every other reader (J-1c's rule), with a
+/// sentence that says what kind of object it is (it was an object-type mismatch no raise site classified: `refused`). **Red control**
+/// (`.git-exclude/logs/0.61.0-series-1/red-control-part3-after-another-kind.log`): the old `read_typed` check.
+#[test]
+fn a_patch_id_or_a_ref_state_id_is_point_not_found() {
+    let repo = history("s1p3-kinds");
+    let log = log_json(&repo, &[]);
+    let patch = log.get("blocks").as_array()[0]
+        .get("patch_messages")
+        .as_array()[0]
+        .get("patch_id")
+        .as_str()
+        .to_string();
+    let branches = parse(&stdout(&run(
+        &repo,
+        &["branch", "--all", "--format", "json"],
+    )));
+    let ref_state = branches.get("branches").as_array()[0]
+        .get("ref_state_id")
+        .as_str()
+        .to_string();
+    for (id, kind) in [(&patch, "a patch"), (&ref_state, "a ref-state")] {
+        let document = refusal(&repo, &["--after", id]);
+        assert_eq!(document.get("refusal").as_str(), "point-not-found", "{id}");
+        let message = document.get("message").as_str();
+        assert!(
+            message.contains(&format!("is {kind}, not a block")) && message.contains(id.as_str()),
+            "{message}"
+        );
+    }
+}
+
+/// **On a tag ref, an ancestor of the block the tag names** gets the sentence that says a tag has no range, not the merge-parent one; the id stays `not-an-ancestor`.
+/// A branch's merge-parent sentence is unchanged (the test above). **Red control** (`…part3-tag-sentence.log`): the tag sentence removed.
+#[test]
+fn on_a_tag_a_mainline_ancestor_is_told_a_tag_has_no_range() {
+    let repo = history("s1p3-tag");
+    let log = log_json(&repo, &[]);
+    let blocks = log.get("blocks").as_array();
+    let older = blocks[blocks.len() - 1]
+        .get("block_id")
+        .as_str()
+        .to_string();
+    support::ok(
+        &support::tag_create(&repo, "tags/v1", "heads/main"),
+        "tag create",
+    );
+    let document = refusal(&repo, &["--ref", "tags/v1", "--after", &older]);
+    assert_eq!(document.get("refusal").as_str(), "not-an-ancestor");
+    let message = document.get("message").as_str();
+    assert!(
+        message.contains("tags/v1 is a tag") && message.contains("no range"),
+        "{message}"
+    );
+    assert!(
+        !message.contains("merge"),
+        "a tag's sentence does not talk about a merge's parent: {message}"
+    );
+    // A block that is in no history of the tag keeps the ordinary sentence.
+    let nowhere = "ab".repeat(32);
+    let lacking = refusal(&repo, &["--ref", "tags/v1", "--after", &nowhere]);
+    assert_eq!(lacking.get("refusal").as_str(), "point-not-found");
+}
