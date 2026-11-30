@@ -41,6 +41,8 @@ mod s4p1_trust_statement;
 mod s4p2_trust_apply;
 #[path = "trust_and_keys/s4p3_what_a_person_reads.rs"]
 mod s4p3_what_a_person_reads;
+#[path = "trust_and_keys/s4p5_the_forge.rs"]
+mod s4p5_the_forge;
 #[path = "trust_and_keys/step_t_trust_add_known_key_id.rs"]
 mod step_t_trust_add_known_key_id;
 #[path = "support/mod.rs"]
