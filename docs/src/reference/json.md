@@ -1037,6 +1037,7 @@ What the text prints, and the ids the document carries. **Generated from the one
 | `chain[].key_id` | string | P | 0.61.0 | the key the action is about (a `rotate`'s `from`) |
 | `chain[].point` | array | N | 0.61.0 | a `retire`'s or `rotate`'s snapshot of ref tips, each `{ref, tip_block, tip_ref_state}` (`tip_ref_state` is `null` for `--at <ref>=<block>`); `null` for an `add` and a `remove` |
 | `chain[].public_key` | string | N | 0.61.0 | the public key an `add` or a `rotate` adopts (64 hex digits); `null` for a `remove` and a `retire` |
+| `chain[].reason` | string | N | 0.61.0 | a `retire`'s reason, as the maintainer wrote it (1 to 1,024 bytes of UTF-8, no control character); `null` when none was given, and for every other action |
 | `chain[].seq` | integer | P | 0.61.0 | `1` for the first record, then `+1` |
 | `chain[].signed_by` | string | N | 0.61.0 | **the signer's key id, or `null` for an unsigned record, which is what every one-step verb writes** (`trust maintainer add` and `remove` never sign) |
 | `chain[].statement` | object | N | 0.61.0 | a signed record's statement `{trust_tip, in_history}`, both under its signature; `null` for an unsigned record |

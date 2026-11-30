@@ -36,6 +36,8 @@ pub struct TransitionView {
     pub public_key: Option<String>,
     /// A `retire`'s or `rotate`'s point.
     pub point: Option<Vec<PointRefView>>,
+    /// A `retire`'s reason, when it gave one.
+    pub reason: Option<String>,
     /// The signer's key id; `None` for an unsigned record.
     pub signed_by: Option<String>,
     /// A signed record's statement: the trust tip and the block it names, in hex.
@@ -77,6 +79,7 @@ pub fn trust_chain_view(layout: &RepositoryLayout) -> Result<TrustChainView> {
         .iter()
         .map(|stored| {
             let record = &stored.record;
+            let mut reason = None;
             let (action, key_id, to, public_key, point) = match &record.action {
                 TransitionAction::Add { key_id, public_key } => (
                     record.action.id(),
@@ -88,13 +91,20 @@ pub fn trust_chain_view(layout: &RepositoryLayout) -> Result<TrustChainView> {
                 TransitionAction::Remove { key_id } => {
                     (record.action.id(), key_id.clone(), None, None, None)
                 }
-                TransitionAction::Retire { key_id, point } => (
-                    record.action.id(),
-                    key_id.clone(),
-                    None,
-                    None,
-                    Some(point_view(point)),
-                ),
+                TransitionAction::Retire {
+                    key_id,
+                    point,
+                    reason: why,
+                } => {
+                    reason.clone_from(why);
+                    (
+                        record.action.id(),
+                        key_id.clone(),
+                        None,
+                        None,
+                        Some(point_view(point)),
+                    )
+                }
                 TransitionAction::Rotate {
                     from,
                     to,
@@ -115,6 +125,7 @@ pub fn trust_chain_view(layout: &RepositoryLayout) -> Result<TrustChainView> {
                 to,
                 public_key,
                 point,
+                reason,
                 signed_by: record.signing.as_ref().map(|s| s.signed_by.clone()),
                 statement: record.signing.as_ref().map(|s| {
                     (

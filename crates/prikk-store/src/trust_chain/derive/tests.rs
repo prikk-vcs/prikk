@@ -275,6 +275,7 @@ fn a_record_that_does_not_link_breaks_the_chain() {
         r.action = TransitionAction::Retire {
             key_id: "b".to_string(),
             point: crate::trust_chain::TrustPoint { refs: Vec::new() },
+            reason: None,
         }
     });
     assert_eq!(defect.kind, ChainDefectKind::Broken);

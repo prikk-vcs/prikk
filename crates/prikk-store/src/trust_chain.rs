@@ -20,8 +20,10 @@
 //! | *if signed:* `trust_tip`, `in_history` | 32 bytes each: the statement |
 //! | *if signed:* `signature` | 64 bytes |
 //!
-//! **Actions:** `1` `Add { key_id, public_key }` (`u16`-prefixed id, 32 bytes); `2` `Remove { key_id }`; `3` `Retire { key_id, point }`; `4`
-//! `Rotate { from, to, public_key, point }`. **A point** (RFC 172 §3C's snapshot of ref tips) is a `u32` count, then per ref a `u16`-prefixed ref name, the 32-byte
+//! **Actions:** `1` `Add { key_id, public_key }` (`u16`-prefixed id, 32 bytes); `2` `Remove { key_id }`; `3` `Retire { key_id, point, reason }`; `4`
+//! `Rotate { from, to, public_key, point }`. **A retire's `reason`** follows its point: a `u8` `0` (none) or `1`, and, if `1`, a `u16`-prefixed UTF-8 string of
+//! 1 to [`MAX_REASON_BYTES`] bytes with no control character (a writer refuses one, a decoder calls it damage); it is inside the action's bytes, so a
+//! signature covers it. **A point** (RFC 172 §3C's snapshot of ref tips) is a `u32` count, then per ref a `u16`-prefixed ref name, the 32-byte
 //! tip block, a `u8` `0` or `1`, and, if `1`, the 32-byte tip ref-state (`--at <ref>=<block>` names a block and no ref-state).
 //!
 //! **The three signing fields travel together.** A record is signed (`signed_by`, the statement and the signature) or it is not; the type
@@ -72,6 +74,8 @@ pub(crate) const MAX_POINT_REFS: usize = 65_535;
 /// The longest body a record may have, so a header that claims more is damage and never a torn tail: a point of [`MAX_POINT_REFS`] refs, each a `u16`-prefixed
 /// name (at most 65,535 bytes), two ids and a flag, is far below a gigabyte, and a real point is kilobytes; this is the bound the format promises.
 pub(crate) const MAX_BODY_LEN: u64 = 16 * 1024 * 1024;
+/// The longest `reason` a `Retire` may carry, in bytes (a sentence or two: `lost`, `laptop stolen, reported 2026-11-30`).
+pub const MAX_REASON_BYTES: usize = 1024;
 
 const RECORD_DOMAIN: &[u8] = b"prikk.trust.transition.record.v1\0";
 const ROOT_EPOCH_DOMAIN: &[u8] = b"prikk.trust.root-epoch.v1\0";
@@ -119,12 +123,14 @@ pub enum TransitionAction {
         /// The id removed.
         key_id: String,
     },
-    /// Retire `key_id` from `point` (Series 3 writes it).
+    /// Retire `key_id` from `point`, optionally saying why (RFC 172 §3C: `retire --reason lost`).
     Retire {
         /// The id retired.
         key_id: String,
         /// The snapshot of ref tips the retirement counts from.
         point: TrustPoint,
+        /// Why, as the maintainer wrote it: 1 to [`MAX_REASON_BYTES`] bytes of UTF-8 with no control character, or `None`.
+        reason: Option<String>,
     },
     /// Hand `from`'s place to `to` from `point` (Series 3 writes it).
     Rotate {
@@ -212,6 +218,31 @@ fn push_point(out: &mut Vec<u8>, point: &TrustPoint) -> Result<()> {
     Ok(())
 }
 
+/// Whether `reason` may be recorded: non-empty, at most [`MAX_REASON_BYTES`] bytes, and no control character (a newline, a tab and an escape included).
+///
+/// # Errors
+/// [`PrikkError::MalformedData`] naming which rule it breaks.
+pub fn check_reason(reason: &str) -> Result<()> {
+    if reason.is_empty() {
+        return Err(PrikkError::MalformedData(
+            "a retirement's reason is not empty (leave it out to give none)".to_string(),
+        ));
+    }
+    if reason.len() > MAX_REASON_BYTES {
+        return Err(PrikkError::MalformedData(format!(
+            "a retirement's reason is at most {MAX_REASON_BYTES} bytes, this one {}",
+            reason.len()
+        )));
+    }
+    if reason.chars().any(char::is_control) {
+        return Err(PrikkError::MalformedData(
+            "a retirement's reason holds a control character (a newline, a tab or an escape)"
+                .to_string(),
+        ));
+    }
+    Ok(())
+}
+
 fn push_action(out: &mut Vec<u8>, action: &TransitionAction) -> Result<()> {
     match action {
         TransitionAction::Add { key_id, public_key } => {
@@ -223,10 +254,22 @@ fn push_action(out: &mut Vec<u8>, action: &TransitionAction) -> Result<()> {
             out.push(TAG_REMOVE);
             push_string_u16(out, key_id)?;
         }
-        TransitionAction::Retire { key_id, point } => {
+        TransitionAction::Retire {
+            key_id,
+            point,
+            reason,
+        } => {
             out.push(TAG_RETIRE);
             push_string_u16(out, key_id)?;
             push_point(out, point)?;
+            match reason {
+                None => out.push(0),
+                Some(text) => {
+                    check_reason(text)?;
+                    out.push(1);
+                    push_string_u16(out, text)?;
+                }
+            }
         }
         TransitionAction::Rotate {
             from,
@@ -312,10 +355,28 @@ fn read_action(cursor: &mut ByteCursor<'_>) -> Result<TransitionAction> {
         TAG_REMOVE => Ok(TransitionAction::Remove {
             key_id: cursor.read_string_u16()?,
         }),
-        TAG_RETIRE => Ok(TransitionAction::Retire {
-            key_id: cursor.read_string_u16()?,
-            point: read_point(cursor)?,
-        }),
+        TAG_RETIRE => {
+            let key_id = cursor.read_string_u16()?;
+            let point = read_point(cursor)?;
+            let reason = match cursor.read_array::<1>()?[0] {
+                0 => None,
+                1 => {
+                    let text = cursor.read_string_u16()?;
+                    check_reason(&text)?;
+                    Some(text)
+                }
+                other => {
+                    return Err(PrikkError::MalformedData(format!(
+                        "a retirement's reason flag is {other}, not 0 or 1"
+                    )));
+                }
+            };
+            Ok(TransitionAction::Retire {
+                key_id,
+                point,
+                reason,
+            })
+        }
         TAG_ROTATE => Ok(TransitionAction::Rotate {
             from: cursor.read_string_u16()?,
             to: cursor.read_string_u16()?,

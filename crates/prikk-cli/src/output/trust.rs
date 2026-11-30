@@ -66,9 +66,10 @@ fn print_chain(chain: &TrustChainView, tip_block: Option<&str>) {
 }
 
 fn describe_transition(record: &TransitionView) -> String {
-    match (record.action, &record.to) {
-        ("rotate", Some(to)) => format!("rotate {} to {to}", record.key_id),
-        (action, _) => format!("{action} {}", record.key_id),
+    match (record.action, &record.to, &record.reason) {
+        ("rotate", Some(to), _) => format!("rotate {} to {to}", record.key_id),
+        ("retire", _, Some(reason)) => format!("retire {} (reason: {reason})", record.key_id),
+        (action, _, _) => format!("{action} {}", record.key_id),
     }
 }
 
@@ -189,12 +190,13 @@ fn transition_json(record: &TransitionView) -> String {
         },
     );
     format!(
-        "{{\"seq\": {}, \"action\": {}, \"key_id\": {}, \"to\": {}, \"public_key\": {}, \"point\": {point}, \"signed_by\": {}, \"statement\": {statement}}}",
+        "{{\"seq\": {}, \"action\": {}, \"key_id\": {}, \"to\": {}, \"public_key\": {}, \"point\": {point}, \"reason\": {}, \"signed_by\": {}, \"statement\": {statement}}}",
         record.seq,
         escape_json_string(record.action),
         escape_json_string(&record.key_id),
         optional_json(record.to.as_ref()),
         optional_json(record.public_key.as_ref()),
+        optional_json(record.reason.as_ref()),
         optional_json(record.signed_by.as_ref()),
     )
 }
