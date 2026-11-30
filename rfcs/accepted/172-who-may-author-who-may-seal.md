@@ -460,3 +460,16 @@ convention file. They asked three questions. **The owner is told, and may refuse
 
 **The 0.60.0 scope proposal's notice for 0.61.0 is corrected by item 1:** a trust change does not move a repository's format. Only
 `format upgrade` does.
+
+## 9. Amendment 2 (the architect, 2026-11-30): `sync pending`'s text keeps its shape
+
+From the 0.60.0 J-3/J-4 series review (`.git-exclude/reviewed/0.60.0-J-3-J-4-series-review-v1.md`). **A narrowing of §2 item 5. The owner is
+told, and may refuse it.**
+
+- **§2 item 5 asked for the author key per patch "in text and JSON" in `show`, `status --format json` and `sync pending`.**
+- **We promised planeter in writing** (`.git-exclude/upstream/planeter/send/2026-10-31-reply-three-answers-and-the-fixed-strings.md`) that
+  `sync pending`'s text form keeps its shape: the header line `pending (accepted, unsealed) patches: N`, then **one id per line**. Their
+  driver compares the list before and after a `sync accept`.
+- **So `sync pending` carries the author key in `sync-pending-v1` only** (`patches[].author`), and its text is unchanged. `show <patch>` prints
+  the author line in text for a person reviewing one patch.
+- `show` and `status --format json` are as §2 item 5 says.
