@@ -59,6 +59,7 @@ pub(crate) fn fingerprint_line(tag: &str) -> String {
 /// The labels `release-build.yml` writes into a Linux `.build-info.txt` for the system's compiler and linker and for the binary's own `.comment` lines, and
 /// that the page's sentence about the build-info names. **One list, two readers:** a test holds the workflow to it (each Linux packaging step writes each label,
 /// and writes no other `system-` or `binary-` label) and holds the sentence to it (each label is named, in backticks), so neither can say what the other does not.
+#[cfg(test)]
 pub(crate) const BUILD_INFO_LABELS: [&str; 3] = ["system-cc:", "system-ld:", "binary-comment:"];
 
 const RELEASE_AUTHORITY: &str = "## Release authority — read before relying on this release\n\
