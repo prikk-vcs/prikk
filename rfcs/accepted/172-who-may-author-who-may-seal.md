@@ -477,3 +477,15 @@ told, and may refuse it.**
 - **So `sync pending` carries the author key in `sync-pending-v1` only** (`patches[].author`), and its text is unchanged. `show <patch>` prints
   the author line in text for a person reviewing one patch.
 - `show` and `status --format json` are as §2 item 5 says.
+
+## 10. Amendment 3 (the architect, 2026-12-01; written in the build's commit, wording for the architect's review): what `statement` prints and what `apply` prints
+
+**A settling of an inconsistency between §3B and §7 item 4.**
+
+- §3B has `trust statement` print *"the number of transitions under it, the adopted keys at it"*. §7 item 4 says it *"opens no repository"*. **It cannot know either.**
+- **So `trust statement` prints only what it was given and signs:** the action, the signer, the trust tip, the block, and the coverage sentence *"applies where the trust record is
+  this one and a local branch or tag holds block B: this repository and its copies"*.
+- **`trust apply`, which opens the repository, prints the rest before it appends:** the transitions under the tip the statement names, the adopted keys at it, and what it adds.
+  (`trust-apply-v1` carries the same: `transitions_before`, `adopted_before`, `adopted_after`.)
+- **A retire or rotate point is given too:** `retire --plan-only` prints a `for a statement: --at <ref>=<block>:<ref-state> …` line, and `trust statement retire` and `rotate`
+  require `--at` in that form, so the point is fixed under the signature without the statement reading a ref.

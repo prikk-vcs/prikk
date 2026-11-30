@@ -269,6 +269,30 @@ this repository trusts). Once a chain exists the policy snapshot is never rewrit
 | planeter 1: `remove` fails `verify` | `retire` at the default point keeps every existing object verifying; `remove --plan-only` says first what removal would stop | `remove` keeps its meaning. |
 | planeter 2: every key lost: is the repository frozen? | **never frozen:** an unsigned record is always possible (`add` a new key, then `retire` the lost one) | Whoever can write `.prikk` can do it: that is the trust boundary, not a defect. |
 
+## Statements: a Trust Change Signed Beforehand (0.61.0, format 9)
+
+**`prikk trust statement add|remove|retire|rotate … --trust-tip HASH --in-history BLOCK --out FILE` signs one trust change for one repository with no repository open** (RFC 172 §3B), and
+**`prikk trust apply FILE [--format json]` appends it, reading no seed.** The two halves are meant for two machines: the one that holds a maintainer seed reads no repository, and the one that holds the
+repository (planeter's forge) holds no seed.
+
+- **What a statement signs** is the chain's own signed record (the action, the signer, the trust tip, the block, and for a retire or rotate the point), under the preimage Series 2 documents; the file is
+  a framed artifact (`PTRUSTM1`, strictly decoded). **Every value is copied by the maintainer** from a read-only command in the repository the statement is for: `--trust-tip` and `--in-history` from
+  `trust maintainer list`'s `for a statement:` line, a point from `retire --plan-only`'s `for a statement: --at …` line. **`--in-history` is required.**
+- **What a statement covers:** *it applies where the trust record is this one and a local branch or tag holds block B: this repository and its copies.* **A copy shares its original's trust tip until
+  either moves, so a statement made for a copy is also a statement for the original**: that is by design, and why only an explicit command writes one. **Two unrelated repositories can share a trust tip**
+  (two set up from one key directory, no transition since); the block is what tells them apart: it is in the history of one and not of the other, so the statement applies to the first and is
+  refused by the second (`block-not-in-history`).
+- **`apply`'s checks, in order, all before the first write** (a refusal leaves `.prikk` byte for byte as it was; each has a `refusal-v1` id): format 9 (`chain-needs-upgrade`); the file decodes
+  (`input-undecodable`); **the signer is adopted at this repository's current trust tip, not removed and not retired** (`statement-signer-not-adopted`) **and the signature verifies**
+  (`statement-signature-invalid`: a changed file, or another key); **the statement's trust tip is this repository's** (`statement-trust-tip-mismatch`: a replay into a later state, or a reordering);
+  **a local branch or tag holds the block** (`block-not-in-history`: a block only `remotes/` holds does not count); **the action is valid now**, by the one-step verbs' rules (`statement-action-invalid`,
+  or the verbs' own ids). Then one append. **A repeat after a kill finds the statement's own record last and writes nothing**; any other repeat finds the tip moved and is refused.
+- **`verify` checks the signature, the block id included, and never re-checks that the block is still held.** A block that later leaves every ref's history (a ref moved back) must not turn a past
+  binding into a finding no command clears.
+- **What binding cannot separate, and what it does not stop.** **A copy** (a `.prikk` copy is the repository, and so is its trust tip and its history): a statement for one is a statement for the other.
+  **And whoever can write the forge's `.prikk`** can write the chain directly; a statement stops a stolen web token adding a key, not that. **The forge should apply only statements signed by a key its
+  repository already adopts**, which `apply` checks for it.
+
 ## What Seal Checks
 
 Seal requires `--allow-no-audit`, a valid local branch ref, a non-empty active WAL, valid active ref
