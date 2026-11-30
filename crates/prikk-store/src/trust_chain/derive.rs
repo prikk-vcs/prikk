@@ -413,6 +413,57 @@ fn take_adopted(
     Ok(derived.adopted.remove(position))
 }
 
+/// **The derivation, over a trust record held in memory** (0.61.0 Series 5): the root epoch from `snapshot` and `entries` (the key container, an id's first key first), then the
+/// chain folded exactly as [`derive_detailed`] folds it. `trust import` judges a file's record with this **before it writes anything**, so a chain that does not derive
+/// leaves the stage as it was. Tails are zero: a file holds none.
+///
+/// # Errors
+/// A trusted id the entries do not bind (the same error the containers' own read gives).
+pub(crate) fn derive_from_parts(
+    snapshot: Option<&[String]>,
+    entries: &[(String, [u8; ED25519_KEY_LEN])],
+    chain: Vec<StoredTransition>,
+) -> Result<std::result::Result<DerivedTrust, ChainDefect>> {
+    let mut epoch: Vec<KeyBinding> = Vec::new();
+    for key_id in snapshot.unwrap_or_default() {
+        let (_, public_key) = entries.iter().find(|(id, _)| id == key_id).ok_or_else(|| {
+            PrikkError::Integrity(format!(
+                "trusted maintainer key {key_id} is missing or unreadable"
+            ))
+        })?;
+        epoch.push(KeyBinding {
+            key_id: key_id.clone(),
+            public_key: *public_key,
+        });
+    }
+    let epoch_pairs: Vec<(String, [u8; ED25519_KEY_LEN])> = epoch
+        .iter()
+        .map(|key| (key.key_id.clone(), key.public_key))
+        .collect();
+    let epoch_hash = root_epoch_hash(&epoch_pairs)?;
+    let mut derived = DerivedTrust {
+        configured: snapshot.is_some() || !chain.is_empty(),
+        adopted: epoch,
+        epoch_hash,
+        trust_tip: epoch_hash,
+        retired: Vec::new(),
+        chain: Vec::new(),
+        policy_tail: TailStatus::default(),
+        chain_tail: TailStatus::default(),
+        chain_bindings: BTreeMap::new(),
+    };
+    if chain.is_empty() {
+        return Ok(Ok(derived));
+    }
+    for (id, key) in entries {
+        derived.chain_bindings.entry(id.clone()).or_insert(*key);
+    }
+    if let Err(defect) = fold_chain(&mut derived, chain) {
+        return Ok(Err(defect));
+    }
+    Ok(Ok(derived))
+}
+
 /// **The one derivation function.** Fails closed: a defective chain is an error naming the sound-copy sequence, so no reader acts on a set it cannot trust.
 ///
 /// # Errors

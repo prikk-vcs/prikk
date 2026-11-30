@@ -59,6 +59,7 @@ use crate::foundation::file_codec::{push_string_u16, push_u32, push_u64};
 pub(crate) mod container;
 pub(crate) mod derive;
 pub(crate) mod point_reach;
+pub(crate) mod record_file;
 pub(crate) mod statement;
 pub(crate) mod view;
 

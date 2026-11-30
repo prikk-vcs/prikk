@@ -13,10 +13,12 @@ use crate::trust_chain::{TransitionAction, TrustPoint, check_reason};
 mod apply;
 mod plan;
 mod point;
+mod transfer;
 
 pub use self::apply::{AppliedStatement, apply_statement};
 pub use self::plan::{Departure, DeparturePlan, plan_departure};
 use self::point::{current_point, point_at};
+pub use self::transfer::export_trust_record;
 use crate::foundation::layout::{
     DEFAULT_ACTIVE_NAME, LockableContainer, RepositoryLayout,
     validate_maintainer_key_id_storage_safety,
