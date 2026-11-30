@@ -434,6 +434,10 @@ convention file. They asked three questions. **The owner is told, and may refuse
    - **A verb that needs the chain refuses there, naming `prikk format upgrade`, and writes nothing:** `retire`, `rotate`, `trust apply`,
      and `--plan-only` where it reads the chain.
    - **So a server's prikk can be rolled back until a repository is upgraded,** and hosted repositories are not all moved at once.
+   - **A repository made by 0.61.0 or later is format 9 from the start** (`init` writes the current format, as format 8's precedent; the
+     owner, 2026-11-30, with the 0.61.0 scope, `.git-exclude/scratch/0.61.0-scope-proposal-v2.md` decision 2). The rollback above holds
+     for every existing repository. **A format-9 repository's bundles and archives declare format 8,** since nothing they carry needs 9
+     (item 2: the chain never travels), so a 0.60.0 receiver imports them.
    - **§6 is read so:** the transitions container is a format step, and `format upgrade` writes only the marker. The chain begins with
      the first transition after the upgrade.
 2. **No chain section in archives.** §6's "14th section kind" had one reader, B1 (`archive verify --extends`), which is not built.

@@ -110,6 +110,10 @@ over the runs give both in minutes.
    `SECURITY.md` for a sentence that says that feature is missing, not yet available or not implemented,
    and fix it. Minutes, not hours; the pages' mechanical checks cover the rest.
 
+9. **The positioning lists, re-read whole against the release's binary** (added 2026-11-30, after the owner found README's *"future
+   hosted workflows"* and `current-state.md`'s *"hosted forge workflows, or remotes"* stale): README's "Project Goals", and
+   `current-state.md`'s "Not a good fit yet" and the paragraphs under it. Item 8 greps for sentences that call a feature missing; these lists
+   go stale without naming one.
 Report: `.git-exclude/review-request/release-<version>-prep-report-v1.md`, with anything found and fixed
 (as its own commit, reviewed normally) separated from what remains.
 
