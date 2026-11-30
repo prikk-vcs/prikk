@@ -357,14 +357,14 @@ fn the_author_key_is_printed_per_patch_in_show_status_and_sync_pending() {
         assert!(["sound", "unverifiable"].contains(&author.get("outcome").as_str()));
         assert!(!author.get("key_id").as_str().is_empty());
     }
-    // The text: the id still starts each line, and the author follows it.
-    let text_pending = out(&run(&receiver, &["sync", "pending"]));
+    // The text keeps its shipped shape (RFC 172 §9, Amendment 2): the author is in `show <patch>`, not on these lines.
     let first_id = patches[0].get("patch_id").as_str();
+    let shown_patch = out(&run(&receiver, &["show", first_id]));
     assert!(
-        text_pending
+        shown_patch
             .lines()
-            .any(|l| l.starts_with(&format!("  {first_id}  author "))),
-        "{text_pending}"
+            .any(|l| l.starts_with("author ") && l.contains("(")),
+        "{shown_patch}"
     );
     // With no key material recorded for the key id, `unverifiable`, and it says the id the signature names.
     let layout = prikk_store::RepositoryLayout::open(&receiver).unwrap();
@@ -424,4 +424,47 @@ fn ref_complete_plan_only_needs_no_seed_and_the_real_run_still_proves_it() {
     );
     let real = run_with_directory(&["ref", "complete", "heads/topic"]);
     assert_eq!(real.status.code(), Some(1), "{}", text(&real));
+}
+
+/// **`sync pending`'s text is the shape promised to planeter on 2026-10-31 (RFC 172 §9, Amendment 2): the header, then exactly one patch id per line, nothing after
+/// it.** Their driver diffs the list around a `sync accept`, so no line carries anything but the id. **Red control** (by hand,
+/// `.git-exclude/logs/release-0.60.0-prep/red-control-P0-pending-author-on-line.log`): J-3d's `  <id>  author …` line fails it.
+#[test]
+fn sync_pending_text_is_the_header_then_one_id_per_line() {
+    let sender = sender();
+    let receiver = receiver("p0-pending-shape");
+    let artifact = build(
+        &sender,
+        &receiver,
+        support::MAINTAINER_KEY_ID,
+        &support::MAINTAINER_SEED,
+        "shape.bin",
+    );
+    support::ok(
+        &run(&receiver, &["sync", "accept", artifact.to_str().unwrap()]),
+        "accept",
+    );
+    let text = out(&run(&receiver, &["sync", "pending"]));
+    let mut lines = text.lines();
+    let header = lines.next().expect("a header");
+    let count: usize = header
+        .strip_prefix("pending (accepted, unsealed) patches: ")
+        .unwrap_or_else(|| panic!("the header: {header}"))
+        .parse()
+        .unwrap();
+    assert!(count > 0, "the fixture has pending patches");
+    let rest: Vec<&str> = lines.collect();
+    assert_eq!(rest.len(), count, "one line per patch: {text}");
+    for line in &rest {
+        let id = line
+            .strip_prefix("  ")
+            .unwrap_or_else(|| panic!("{line:?}"));
+        assert!(
+            id.len() == 64 && id.bytes().all(|b| b.is_ascii_hexdigit()),
+            "a line is exactly one id: {line:?}"
+        );
+    }
+    let mut sorted = rest.clone();
+    sorted.sort_unstable();
+    assert_eq!(rest, sorted, "in patch-id order");
 }

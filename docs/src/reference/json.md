@@ -59,7 +59,7 @@ fixture yet**: the test requires such a row *not* to be emitted by its corpus, s
   notice. A successor schema would be announced with at least two minor releases of overlap; none is proposed.
 - **Numbers** are unsigned integers, at most 2^53 − 1. **Nesting** is at most 12 levels. Both are promised by argument and checked on every
   document the test produces.
-- **Shipped spellings stay as they are:** `Normal`/`Root`, `not_evaluated`, the `prepo-` schema names, `import_refusals[].id`. **New names:**
+- **Shipped spellings stay as they are:** `Normal`/`Root`, `not_evaluated`, the `prepo-` schema names, `import_refusals[].id`, **and `unlock-listing-v1`'s `locks[].kind` values with a colon** (`container:ref-pointer-index`, `container:ref-log`, `container:received-index`, `container:trust-policy`, `container:object-store`): they are the spellings `unlock`'s text already prints and inklkunn reads today, kept so the JSON and the text name a lock alike. **New names:**
   schema `<thing>-v<N>`, fields `snake_case`, values and ids lower-case kebab.
 - **Not promised:** the wording of any `message`, `detail`, `note` or `reason` that is prose; hunk text; key order and whitespace; array order
   except where a row says one; and any text (non-JSON) output.
@@ -599,6 +599,7 @@ Its own (`PRIKK-DOCTOR-*`) and the ones it passes through from `verify`. **Gener
 What the text prints, and the ids the document carries. **Generated from the one table the text itself is read from** (`MERGE_PLAN_ROWS`), and held against it by test (`j4a_merge_plan_json`). The same ids are an `items[].outcome`.
 
 <!-- merge-plan-table -->
+- text `evidence outcome: EvidenceFailure` → `outcome` `evidence-failure`; text `status: BlockedEvidenceFailure` → `status` `blocked-evidence-failure`; `action` `repair-evidence`, with `action_message` "repair or verify repository evidence before planning" (today's wording)
 - text `evidence outcome: Confluent` → `outcome` `confluent`; text `status: ConfluentSubset` → `status` `confluent-subset`; `action` `review-then-merge`, with `action_message` "review the evidence, then run 'prikk merge' to execute" (today's wording)
 - text `evidence outcome: Conflict` → `outcome` `conflict`; text `status: BlockedConflict` → `status` `blocked-conflict`; `action` `inspect-conflict`, with `action_message` "inspect evidence; conflict resolution is not implemented" (today's wording)
 - text `evidence outcome: OrderedDependency` → `outcome` `ordered-dependency`; text `status: BlockedOrderedDependency` → `status` `blocked-ordered-dependency`; `action` `inspect-ordering`, with `action_message` "inspect ordering evidence; execution ordering policy is not implemented" (today's wording)
@@ -606,7 +607,6 @@ What the text prints, and the ids the document carries. **Generated from the one
 - text `evidence outcome: Deferred` → `outcome` `deferred`; text `status: BlockedDeferred` → `status` `blocked-deferred`; `action` `inspect-deferred`, with `action_message` "inspect deferred design evidence" (today's wording)
 - text `evidence outcome: NotConfluent` → `outcome` `not-confluent`; text `status: BlockedNotConfluent` → `status` `blocked-not-confluent`; `action` `inspect-mismatch`, with `action_message` "inspect replay/final-state mismatch evidence" (today's wording)
 - text `evidence outcome: InvalidCandidate` → `outcome` `invalid-candidate`; text `status: BlockedInvalidCandidate` → `status` `blocked-invalid-candidate`; `action` `select-valid-candidates`, with `action_message` "select valid sealed candidates before planning" (today's wording)
-- text `evidence outcome: EvidenceFailure` → `outcome` `evidence-failure`; text `status: BlockedEvidenceFailure` → `status` `blocked-evidence-failure`; `action` `repair-evidence`, with `action_message` "repair or verify repository evidence before planning" (today's wording)
 <!-- /merge-plan-table -->
 
 ## `patch-plan-content-v1`

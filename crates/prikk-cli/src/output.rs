@@ -44,7 +44,6 @@ pub(crate) use help::help_text;
 pub(crate) use help::{print_command_help, print_help};
 pub(crate) use merge_evidence::{print_merge_evidence, print_merge_plan};
 pub(crate) use merge_plan_json::print_merge_plan_json;
-pub(crate) use patch_author::text as patch_author_text;
 pub(crate) use patch_plan::print_patch_plan_content_json;
 pub(crate) use ref_candidates::print_remove_ref_candidates_report;
 pub(crate) use show::{print_show, print_show_json};
