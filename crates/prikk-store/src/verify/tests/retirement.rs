@@ -195,3 +195,34 @@ fn a_rollback_ref_state_after_the_point_is_not_counted_though_its_block_is() -> 
     let _ = std::fs::remove_dir_all(root);
     Ok(())
 }
+
+/// **Part 2's cost measurement** (an instrument, `#[ignore]`d: it needs a release build and a repository named by `PRIKK_COST_REPO`, made by
+/// `.git-exclude/logs/0.61.0-series-3/cost-build.py`). It times, three times each, **one walk of the point** (`PointReach::compute`, what a retirement adds) and a whole
+/// `verify_repository`, so the added cost can be read against the walk it is bounded by.
+#[test]
+#[ignore = "an instrument: needs PRIKK_COST_REPO and a release build"]
+fn measure_one_walk_and_a_verify() {
+    let Ok(path) = std::env::var("PRIKK_COST_REPO") else {
+        return;
+    };
+    let layout = RepositoryLayout::open(std::path::PathBuf::from(path)).unwrap();
+    let point = crate::trust_retirement::current_point_for_test(&layout).unwrap();
+    for sample in 1..=3 {
+        let started = std::time::Instant::now();
+        let reach = crate::trust_chain::point_reach::PointReach::compute(&layout, &point).unwrap();
+        println!(
+            "sample {sample}: one walk of the point: {:?}",
+            started.elapsed()
+        );
+        drop(reach);
+    }
+    for sample in 1..=3 {
+        let started = std::time::Instant::now();
+        let report = verify_repository(&layout).unwrap();
+        println!(
+            "sample {sample}: verify_repository: {:?} (trust issues {})",
+            started.elapsed(),
+            report.publication_trust_issues.len()
+        );
+    }
+}

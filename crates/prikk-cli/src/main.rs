@@ -606,8 +606,10 @@ fn run_trust(args: Vec<String>) -> std::result::Result<(), CliError> {
         // makes this representable without a tombstone record.
         (Some("maintainer"), Some("remove")) => {
             let mut key_id = None;
+            let mut plan_only = false;
             while let Some(arg) = args.next() {
                 match arg.as_str() {
+                    "--plan-only" => mark_seen(&mut plan_only, "--plan-only")?,
                     "--key-id" => {
                         let value = flag_value(&mut args, "--key-id")?;
                         key_id.set_once("--key-id", value)?;
@@ -620,6 +622,22 @@ fn run_trust(args: Vec<String>) -> std::result::Result<(), CliError> {
             })?;
             let root = current_dir()?;
             let layout = open_repository(root)?;
+            if plan_only {
+                // 0.61.0 Series 3 part 3: what removal would stop verifying, by object kind. Writes nothing.
+                let adopted = load_maintainer_trust_policy_or_empty(&layout)
+                    .map_err(CliError::from)?
+                    .keys
+                    .iter()
+                    .any(|key| key.key_id == key_id);
+                if !adopted {
+                    println!("maintainer key was not trusted: {key_id}");
+                    return Ok(());
+                }
+                let plan = prikk_store::plan_departure(&layout, &key_id, prikk_store::Departure::Remove)
+                    .map_err(CliError::from)?;
+                crate::trust_retire::print_plan(&plan, "remove", true);
+                return Ok(());
+            }
             let removed = remove_trusted_maintainer(&layout, &key_id)
                 .map_err(|err| prikk_store::refine_incomplete_publication(&layout, err, None).to_string())?;
             if removed {

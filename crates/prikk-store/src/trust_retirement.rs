@@ -10,8 +10,10 @@ use prikk_object::{ObjectId, Signature};
 use crate::trust_chain::derive::{DerivedTrust, derive_trust_set};
 use crate::trust_chain::{TransitionAction, TrustPoint, check_reason};
 
+mod plan;
 mod point;
 
+pub use self::plan::{Departure, DeparturePlan, plan_departure};
 use self::point::{current_point, point_at};
 use crate::foundation::layout::{
     DEFAULT_ACTIVE_NAME, LockableContainer, RepositoryLayout,
@@ -45,7 +47,7 @@ fn require_a_chain(layout: &RepositoryLayout, verb: &str) -> Result<()> {
 }
 
 /// Why `key_id` cannot be retired or rotated from: it is not in the adopted set, said as the way it left it.
-fn not_adopted(derived: &DerivedTrust, key_id: &str, verb: &str) -> PrikkError {
+pub(super) fn not_adopted(derived: &DerivedTrust, key_id: &str, verb: &str) -> PrikkError {
     let why = if let Some(gone) = derived.retired.iter().find(|key| key.key_id == key_id) {
         format!(
             "{key_id} was already retired by transition {}; a retired key is not retired again",
@@ -61,7 +63,16 @@ fn not_adopted(derived: &DerivedTrust, key_id: &str, verb: &str) -> PrikkError {
     ))
 }
 
-fn the_point(layout: &RepositoryLayout, at: &[(String, ObjectId)]) -> Result<TrustPoint> {
+/// The default point, for the cost instrument in `verify::tests::retirement`.
+#[cfg(test)]
+pub(crate) fn current_point_for_test(layout: &RepositoryLayout) -> Result<TrustPoint> {
+    current_point(layout)
+}
+
+pub(super) fn the_point(
+    layout: &RepositoryLayout,
+    at: &[(String, ObjectId)],
+) -> Result<TrustPoint> {
     if at.is_empty() {
         current_point(layout)
     } else {

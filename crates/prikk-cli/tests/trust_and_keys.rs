@@ -31,6 +31,8 @@ mod s2p4_the_chain_read_surface;
 mod s3p1_retire_and_rotate;
 #[path = "trust_and_keys/s3p2_what_verify_decides.rs"]
 mod s3p2_what_verify_decides;
+#[path = "trust_and_keys/s3p3_plan_only.rs"]
+mod s3p3_plan_only;
 #[path = "trust_and_keys/step_t_trust_add_known_key_id.rs"]
 mod step_t_trust_add_known_key_id;
 #[path = "support/mod.rs"]

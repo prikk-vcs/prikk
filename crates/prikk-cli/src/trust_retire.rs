@@ -2,9 +2,9 @@
 //! seed**. In a format-6, 7 or 8 repository both refuse, naming `prikk format upgrade`, and write nothing.
 
 use prikk_object::ObjectId;
-use prikk_store::RecordedTransition;
+use prikk_store::{DeparturePlan, RecordedTransition};
 
-use crate::arg_scan::{SetOnce, flag_value, unknown_argument};
+use crate::arg_scan::{SetOnce, flag_value, mark_seen, unknown_argument};
 use crate::commands::CliError;
 use crate::stdout::println;
 
@@ -41,9 +41,11 @@ fn describe_point(recorded: &RecordedTransition, at: &[(String, ObjectId)]) -> S
 pub(crate) fn run_retire(args: &mut std::vec::IntoIter<String>) -> Result<(), CliError> {
     let mut key_id = None;
     let mut reason = None;
+    let mut plan_only = false;
     let mut at = Vec::new();
     while let Some(arg) = args.next() {
         match arg.as_str() {
+            "--plan-only" => mark_seen(&mut plan_only, "--plan-only")?,
             "--key-id" => {
                 let value = flag_value(args, "--key-id")?;
                 key_id.set_once("--key-id", value)?;
@@ -59,6 +61,16 @@ pub(crate) fn run_retire(args: &mut std::vec::IntoIter<String>) -> Result<(), Cl
     let key_id = key_id
         .ok_or_else(|| CliError::Usage("trust maintainer retire requires --key-id".to_string()))?;
     let layout = crate::open_repository(crate::args::current_dir()?)?;
+    if plan_only {
+        let plan = prikk_store::plan_departure(
+            &layout,
+            &key_id,
+            prikk_store::Departure::Retire { at: &at },
+        )
+        .map_err(CliError::from)?;
+        print_plan(&plan, "retire", at.is_empty());
+        return Ok(());
+    }
     let recorded = prikk_store::retire_trusted_maintainer(&layout, &key_id, &at, reason.as_deref())
         .map_err(|err| {
             CliError::from(prikk_store::refine_incomplete_publication(
@@ -112,4 +124,40 @@ pub(crate) fn run_rotate(args: &mut std::vec::IntoIter<String>) -> Result<(), Cl
     println!("{to} is adopted from this record on");
     println!("trust tip: {}", recorded.trust_tip);
     Ok(())
+}
+
+/// What a departure would stop, by object kind, with every ref that holds such an object. **Written for `--plan-only`: nothing was written.**
+pub(crate) fn print_plan(plan: &DeparturePlan, verb: &str, default_point: bool) {
+    let key = &plan.key_id;
+    if plan.stops.is_empty() {
+        match (verb, default_point) {
+            ("retire", true) => println!(
+                "plan: retiring {key} from the current tips stops nothing verifying: everything {key} signed is before the point"
+            ),
+            ("retire", false) => println!(
+                "plan: retiring {key} from the point you named stops nothing verifying: everything {key} signed is reached by it, or another adopted key signed it too"
+            ),
+            _ => println!(
+                "plan: removing {key} stops nothing verifying: no object a local ref reaches depends on {key}"
+            ),
+        }
+    } else {
+        let total: usize = plan.stops.values().sum();
+        let what = if verb == "retire" {
+            format!("retiring {key} from the point you named")
+        } else {
+            format!("removing {key} (its signatures never count)")
+        };
+        println!("plan: {what} stops {total} object(s) verifying, by kind:");
+        for (kind, count) in &plan.stops {
+            println!("  {kind}: {count}");
+        }
+        println!("refs that hold them: {}", plan.refs.join(", "));
+        if verb == "retire" {
+            println!(
+                "work {key} signed after the point stays in those refs' history and nothing re-signs it: the way out is the sound-copy sequence from the point (`prikk verify` names it)"
+            );
+        }
+    }
+    println!("nothing was written");
 }

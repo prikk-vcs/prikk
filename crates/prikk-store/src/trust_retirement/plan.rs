@@ -1,0 +1,204 @@
+//! **`retire --plan-only` and `remove --plan-only`** (RFC 172 §3C; 0.61.0 Series 3 part 3): what would stop verifying, by object kind, and every ref that holds it.
+//! **They write nothing**, and read no seed.
+//!
+//! The plan is the verdict `verify` would give, asked of a policy that has already lost the key: every object a local ref reaches (blocks, ref-states, tags and
+//! ref-updates, the four kinds publication trust judges) is judged against the repository's policy now and against the policy after the departure, and **an
+//! object that verifies now and would not afterwards is listed**. An object that fails today is not the plan's to name (`verify` says it already).
+//!
+//! * **`remove` K:** the policy without K. Everything K signed that no other adopted key also signed stops verifying.
+//! * **`retire` K [`--at …`]:** the policy with K retired at the point the command would record. **At the default point nothing stops verifying**, and the plan says so.
+
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+
+use prikk_error::Result;
+use prikk_object::{
+    BlockPayload, ObjectEnvelope, ObjectId, ObjectType, RefStatePayload, TagPayload,
+};
+
+use super::{not_adopted, the_point};
+use crate::foundation::layout::RepositoryLayout;
+use crate::object_store::{ObjectReadSnapshot, ObjectReader};
+use crate::refs::RefStore;
+use crate::trust::{
+    MaintainerTrustPolicy, RetiredAdoption, load_maintainer_trust_policy,
+    verify_trusted_publication_envelope,
+};
+use crate::trust_chain::derive::derive_trust_set;
+
+/// What a departure of a key would do to what verifies.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct DeparturePlan {
+    /// The key.
+    pub key_id: String,
+    /// How many objects of each kind (`block`, `ref-state`, `tag`, `ref-update`) would stop verifying. Empty: nothing would.
+    pub stops: BTreeMap<&'static str, usize>,
+    /// Every local ref whose history holds such an object, sorted.
+    pub refs: Vec<String>,
+}
+
+/// Which departure to plan.
+#[derive(Debug, Clone, Copy)]
+pub enum Departure<'a> {
+    /// `trust maintainer remove`: this key's signatures never count.
+    Remove,
+    /// `trust maintainer retire [--at …]`: what the key signed counts up to the point (every local tip when `at` is empty).
+    Retire {
+        /// The `--at <ref>=<block>` pairs.
+        at: &'a [(String, ObjectId)],
+    },
+}
+
+fn kind_of(object_type: ObjectType) -> Option<&'static str> {
+    match object_type {
+        ObjectType::Block => Some("block"),
+        ObjectType::RefState => Some("ref-state"),
+        ObjectType::Tag => Some("tag"),
+        ObjectType::RefUpdate => Some("ref-update"),
+        _ => None,
+    }
+}
+
+/// Plan `departure` of `key_id`. **Writes nothing and takes no lock.**
+///
+/// # Errors
+/// [`prikk_error::PrikkError::Precondition`] for a key that is not adopted, or an `--at` that names no tip; the store's own errors for an unreadable ref or object.
+pub fn plan_departure(
+    layout: &RepositoryLayout,
+    key_id: &str,
+    departure: Departure<'_>,
+) -> Result<DeparturePlan> {
+    layout.require_current_format()?;
+    let derived = derive_trust_set(layout)?;
+    let Some(key) = derived.adopted.iter().find(|key| key.key_id == key_id) else {
+        return Err(not_adopted(
+            &derived,
+            key_id,
+            match departure {
+                Departure::Remove => "remove",
+                Departure::Retire { .. } => "retire",
+            },
+        ));
+    };
+    let now = load_maintainer_trust_policy(layout)?;
+    let mut after = MaintainerTrustPolicy {
+        keys: now
+            .keys
+            .iter()
+            .filter(|adopted| adopted.key_id != key_id)
+            .cloned()
+            .collect(),
+        retired: now.retired.clone(),
+    };
+    if let Departure::Retire { at } = departure {
+        let point = the_point(layout, at)?;
+        after.retired.push(RetiredAdoption::proposed(
+            layout,
+            key_id,
+            key.public_key,
+            point,
+        ));
+    }
+    let store = ObjectReadSnapshot::open(layout)?;
+    let mut judged: HashMap<ObjectId, Option<&'static str>> = HashMap::new();
+    let mut parents: HashMap<ObjectId, Vec<ObjectId>> = HashMap::new();
+    let mut stops: BTreeMap<&'static str, BTreeSet<ObjectId>> = BTreeMap::new();
+    let mut refs = BTreeSet::new();
+    let ref_store = RefStore::new(layout.clone());
+    for pointer in ref_store.list_ref_pointers()? {
+        if pointer.ref_name.starts_with("remotes/") {
+            continue;
+        }
+        let mut frontier = vec![pointer.ref_state_id];
+        let mut seen = BTreeSet::new();
+        let mut holds = false;
+        // A ref-update lives in the ref's log, not in the object store: it is judged from there.
+        for record in ref_store.replay_log(&pointer.ref_name)?.records {
+            let id = record.envelope.object_id();
+            let verdict = *judged
+                .entry(id)
+                .or_insert_with(|| departed(&now, &after, &record.envelope));
+            if let Some(kind) = verdict {
+                stops.entry(kind).or_default().insert(id);
+                holds = true;
+            }
+        }
+        while let Some(id) = frontier.pop() {
+            if !seen.insert(id) {
+                continue;
+            }
+            let Some(envelope) = store.read_object(id)? else {
+                continue;
+            };
+            let verdict = *judged
+                .entry(id)
+                .or_insert_with(|| departed(&now, &after, &envelope));
+            if let Some(kind) = verdict {
+                stops.entry(kind).or_default().insert(id);
+                holds = true;
+            }
+            frontier.extend(next_of(&envelope, &mut parents));
+        }
+        if holds {
+            refs.insert(pointer.ref_name);
+        }
+    }
+    Ok(DeparturePlan {
+        key_id: key_id.to_string(),
+        stops: stops
+            .into_iter()
+            .map(|(kind, ids)| (kind, ids.len()))
+            .collect(),
+        refs: refs.into_iter().collect(),
+    })
+}
+
+/// The kind of `envelope` when it verifies against `now` and not against `after`.
+fn departed(
+    now: &MaintainerTrustPolicy,
+    after: &MaintainerTrustPolicy,
+    envelope: &ObjectEnvelope,
+) -> Option<&'static str> {
+    let kind = kind_of(envelope.object_type)?;
+    let verifies_now = verify_trusted_publication_envelope(now, envelope).is_ok();
+    (verifies_now && verify_trusted_publication_envelope(after, envelope).is_err()).then_some(kind)
+}
+
+/// What a walk of one object goes on to: a ref-state's target and previous state, a tag's block, a block's parents (every parent).
+fn next_of(
+    envelope: &ObjectEnvelope,
+    parents: &mut HashMap<ObjectId, Vec<ObjectId>>,
+) -> Vec<ObjectId> {
+    let mut next = Vec::new();
+    match envelope.object_type {
+        ObjectType::RefState => {
+            if let Ok(payload) = RefStatePayload::decode_canonical(
+                &envelope.canonical_payload,
+                envelope.schema_version,
+            ) {
+                next.push(payload.target_object_id);
+                next.extend(payload.previous_ref_state_id);
+            }
+        }
+        ObjectType::Tag => {
+            if let Ok(payload) = TagPayload::decode_canonical(&envelope.canonical_payload) {
+                next.push(payload.target_block_id);
+            }
+        }
+        ObjectType::Block => {
+            let id = envelope.object_id();
+            let listed = parents.entry(id).or_insert_with(|| {
+                BlockPayload::decode_canonical(&envelope.canonical_payload)
+                    .map(|payload| {
+                        let mut all = payload.parent_block_ids;
+                        all.extend(payload.mainline_parent_id);
+                        all
+                    })
+                    .unwrap_or_default()
+            });
+            next.extend(listed.iter().copied());
+        }
+        _ => {}
+    }
+    next
+}

@@ -47,6 +47,24 @@ impl PartialEq for RetiredAdoption {
 impl Eq for RetiredAdoption {}
 
 impl RetiredAdoption {
+    /// A retirement **not yet recorded**: what `retire --plan-only` judges a policy with (`seq` `0`: it has no record).
+    pub(crate) fn proposed(
+        layout: &RepositoryLayout,
+        key_id: &str,
+        public_key: [u8; ED25519_KEY_LEN],
+        point: TrustPoint,
+    ) -> Self {
+        Self {
+            key_id: key_id.to_string(),
+            public_key,
+            seq: 0,
+            point,
+            rotated_to: None,
+            layout: layout.clone(),
+            walk: Arc::new(OnceLock::new()),
+        }
+    }
+
     pub(crate) fn new(layout: &RepositoryLayout, key: &RetiredKey) -> Self {
         Self {
             key_id: key.key_id.clone(),
