@@ -19,7 +19,7 @@ use prikk_crypto::ED25519_KEY_LEN;
 use prikk_error::{PrikkError, Result};
 
 use super::container::{StoredTransition, damaged_chain_error, replay_transitions};
-use super::{TransitionAction, TrustHash, root_epoch_hash, signature_preimage};
+use super::{TransitionAction, TrustHash, TrustPoint, root_epoch_hash, signature_preimage};
 use crate::foundation::layout::RepositoryLayout;
 use crate::trust_index::{
     lookup_trust_key_entry, read_current_trust_policy_snapshot_with_tail, replay_trust_keys,
@@ -30,6 +30,20 @@ use crate::trust_index::{
 pub(crate) struct KeyBinding {
     pub(crate) key_id: String,
     pub(crate) public_key: [u8; ED25519_KEY_LEN],
+}
+
+/// A key a `Retire` or `Rotate` took out of the adopted set, with the snapshot its objects are counted against (RFC 172 §3C; 0.61.0 Series 3).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct RetiredKey {
+    pub(crate) key_id: String,
+    pub(crate) public_key: [u8; ED25519_KEY_LEN],
+    /// The record that retired it.
+    pub(crate) seq: u64,
+    pub(crate) point: TrustPoint,
+    /// A retirement's reason; `None` for a rotation's hand-over and for a retirement that gave none.
+    pub(crate) reason: Option<String>,
+    /// The id a rotation handed its place to.
+    pub(crate) rotated_to: Option<String>,
 }
 
 /// Where a container's torn tail begins, when it has one.
@@ -112,6 +126,9 @@ pub(crate) struct DerivedTrust {
     pub(crate) adopted: Vec<KeyBinding>,
     /// The root epoch's hash (the trust tip while there is no chain).
     pub(crate) epoch_hash: TrustHash,
+    /// The keys retired or rotated away, in the order the chain did it. **Not adopted** (nothing they sign after their point counts), and not forgotten: what
+    /// they signed up to the point still counts (`verify`'s per-object judgement).
+    pub(crate) retired: Vec<RetiredKey>,
     /// The chain's records, in order, each with the hash of its body.
     pub(crate) chain: Vec<StoredTransition>,
     /// The hash of the last record, or the root epoch's hash.
@@ -175,6 +192,7 @@ pub(crate) fn derive_detailed(
         adopted: epoch,
         epoch_hash,
         trust_tip: epoch_hash,
+        retired: Vec::new(),
         chain: Vec::new(),
         policy_tail,
         chain_tail,
@@ -272,20 +290,16 @@ fn apply(
 ) -> std::result::Result<(), ChainDefect> {
     match action {
         TransitionAction::Add { key_id, public_key } => {
-            match derived.chain_bindings.get(key_id) {
-                Some(bound) if bound != public_key => {
-                    return Err(ChainDefect::broken(
-                        Some(seq),
-                        format!(
-                            "it adopts {key_id} with a key other than the one {key_id} is bound to"
-                        ),
-                    ));
-                }
-                Some(_) => {}
-                None => {
-                    derived.chain_bindings.insert(key_id.clone(), *public_key);
-                }
+            if let Some(gone) = derived.retired.iter().find(|key| &key.key_id == key_id) {
+                return Err(ChainDefect::broken(
+                    Some(seq),
+                    format!(
+                        "it adopts {key_id} again, but {key_id} was retired by transition {}: a retired key is never adopted again",
+                        gone.seq
+                    ),
+                ));
             }
+            bind(derived, seq, key_id, public_key)?;
             if !derived.adopted.iter().any(|key| &key.key_id == key_id) {
                 derived.adopted.push(KeyBinding {
                     key_id: key_id.clone(),
@@ -296,17 +310,107 @@ fn apply(
         TransitionAction::Remove { key_id } => {
             derived.adopted.retain(|key| &key.key_id != key_id);
         }
-        other => {
-            return Err(ChainDefect::broken(
-                Some(seq),
-                format!(
-                    "it is a `{}` record, which this version of prikk does not apply",
-                    other.id()
-                ),
-            ));
+        TransitionAction::Retire {
+            key_id,
+            point,
+            reason,
+        } => {
+            let key = take_adopted(derived, seq, "retires", key_id)?;
+            derived.retired.push(RetiredKey {
+                key_id: key.key_id,
+                public_key: key.public_key,
+                seq,
+                point: point.clone(),
+                reason: reason.clone(),
+                rotated_to: None,
+            });
+        }
+        TransitionAction::Rotate {
+            from,
+            to,
+            public_key,
+            point,
+        } => {
+            if from == to {
+                return Err(ChainDefect::broken(
+                    Some(seq),
+                    format!("it rotates {from} to itself"),
+                ));
+            }
+            if derived.adopted.iter().any(|key| &key.key_id == to) {
+                return Err(ChainDefect::broken(
+                    Some(seq),
+                    format!("it rotates to {to}, which is already adopted"),
+                ));
+            }
+            if let Some(gone) = derived.retired.iter().find(|key| &key.key_id == to) {
+                return Err(ChainDefect::broken(
+                    Some(seq),
+                    format!(
+                        "it rotates to {to}, which was retired by transition {}: a retired key is never adopted again",
+                        gone.seq
+                    ),
+                ));
+            }
+            let key = take_adopted(derived, seq, "rotates", from)?;
+            bind(derived, seq, to, public_key)?;
+            derived.retired.push(RetiredKey {
+                key_id: key.key_id,
+                public_key: key.public_key,
+                seq,
+                point: point.clone(),
+                reason: None,
+                rotated_to: Some(to.clone()),
+            });
+            derived.adopted.push(KeyBinding {
+                key_id: to.clone(),
+                public_key: *public_key,
+            });
         }
     }
     Ok(())
+}
+
+/// An id stays bound to the first key it was adopted with (a removed or retired id too): bind it now, or find it bound to the same key.
+fn bind(
+    derived: &mut DerivedTrust,
+    seq: u64,
+    key_id: &str,
+    public_key: &[u8; ED25519_KEY_LEN],
+) -> std::result::Result<(), ChainDefect> {
+    match derived.chain_bindings.get(key_id) {
+        Some(bound) if bound != public_key => Err(ChainDefect::broken(
+            Some(seq),
+            format!("it adopts {key_id} with a key other than the one {key_id} is bound to"),
+        )),
+        Some(_) => Ok(()),
+        None => {
+            derived
+                .chain_bindings
+                .insert(key_id.to_string(), *public_key);
+            Ok(())
+        }
+    }
+}
+
+/// Take `key_id` out of the adopted set, or say the record names a key that is not adopted at that point.
+fn take_adopted(
+    derived: &mut DerivedTrust,
+    seq: u64,
+    verb: &str,
+    key_id: &str,
+) -> std::result::Result<KeyBinding, ChainDefect> {
+    let position = derived
+        .adopted
+        .iter()
+        .position(|key| key.key_id == key_id)
+        .ok_or_else(|| {
+            ChainDefect::broken(
+                Some(seq),
+                format!("it {verb} {key_id}, which is not adopted at that point"),
+            )
+        })?;
+    Ok(derived.adopted.remove(position))
 }
 
 /// **The one derivation function.** Fails closed: a defective chain is an error naming the sound-copy sequence, so no reader acts on a set it cannot trust.

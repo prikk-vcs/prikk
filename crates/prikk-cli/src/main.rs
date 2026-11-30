@@ -50,6 +50,7 @@ mod stdout;
 mod sync;
 mod tag;
 mod tree;
+mod trust_retire;
 mod uncommit;
 mod unlock;
 mod verify_verdict;
@@ -633,6 +634,9 @@ fn run_trust(args: Vec<String>) -> std::result::Result<(), CliError> {
             }
             Ok(())
         }
+        // 0.61.0 Series 3: one unsigned record each; neither reads a seed (`trust_retire.rs`).
+        (Some("maintainer"), Some("retire")) => crate::trust_retire::run_retire(&mut args),
+        (Some("maintainer"), Some("rotate")) => crate::trust_retire::run_rotate(&mut args),
         // RFC 138: a read surface over a policy already loaded on every seal -- no new read, no
         // new state, no change to adoption, revocation, or what `seal` requires. An empty policy
         // is a successful empty result (§7.3), never an error, which is why this reads through

@@ -27,6 +27,8 @@ mod rfc150_key_status;
 mod s1p2_misleading_bindings;
 #[path = "trust_and_keys/s2p4_the_chain_read_surface.rs"]
 mod s2p4_the_chain_read_surface;
+#[path = "trust_and_keys/s3p1_retire_and_rotate.rs"]
+mod s3p1_retire_and_rotate;
 #[path = "trust_and_keys/step_t_trust_add_known_key_id.rs"]
 mod step_t_trust_add_known_key_id;
 #[path = "support/mod.rs"]

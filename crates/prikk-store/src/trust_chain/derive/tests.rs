@@ -273,13 +273,13 @@ fn a_record_that_does_not_link_breaks_the_chain() {
     );
     let defect = tamper("derive-retire", &|r| {
         r.action = TransitionAction::Retire {
-            key_id: "b".to_string(),
+            key_id: "never-adopted".to_string(),
             point: crate::trust_chain::TrustPoint { refs: Vec::new() },
             reason: None,
         }
     });
     assert_eq!(defect.kind, ChainDefectKind::Broken);
-    assert!(defect.detail.contains("retire"), "{defect:?}");
+    assert!(defect.detail.contains("not adopted"), "{defect:?}");
     // The first record against the root epoch.
     let layout = repository("derive-bad-first", &[("a", 1)]);
     append_record(
@@ -605,5 +605,89 @@ fn no_reader_reads_the_policy_containers_except_through_the_derivation() {
     assert!(
         offenders.is_empty(),
         "a reader of the trust set that does not go through `trust_chain::derive::derive_trust_set`: {offenders:?}"
+    );
+}
+
+fn empty_point() -> crate::trust_chain::TrustPoint {
+    crate::trust_chain::TrustPoint { refs: Vec::new() }
+}
+
+/// 0.61.0 Series 3 part 1: **`Retire` and `Rotate` change the adopted set** (and keep the key as retired, with its point); an id retired is never adopted again, by
+/// an `Add` or as a rotation's target; and a record that retires a key that is not adopted at that point breaks the chain.
+#[test]
+fn retire_and_rotate_change_the_set_and_a_retired_key_stays_retired() {
+    let layout = repository("derive-retire-rotate", &[("a", 1), ("b", 2)]);
+    append_unsigned(
+        &layout,
+        TransitionAction::Retire {
+            key_id: "b".to_string(),
+            point: empty_point(),
+            reason: Some("lost".to_string()),
+        },
+    );
+    let derived = derive_trust_set(&layout).unwrap();
+    let ids = |d: &super::DerivedTrust| -> Vec<String> {
+        d.adopted.iter().map(|k| k.key_id.clone()).collect()
+    };
+    assert_eq!(ids(&derived), vec!["a"]);
+    assert_eq!(derived.retired.len(), 1);
+    assert_eq!(derived.retired[0].key_id, "b");
+    assert_eq!(derived.retired[0].seq, 1);
+    assert_eq!(derived.retired[0].reason.as_deref(), Some("lost"));
+    assert_eq!(derived.retired[0].public_key, public(2));
+    // A rotation: a retired, c adopted, with the point it names.
+    append_unsigned(
+        &layout,
+        TransitionAction::Rotate {
+            from: "a".to_string(),
+            to: "c".to_string(),
+            public_key: public(3),
+            point: empty_point(),
+        },
+    );
+    let derived = derive_trust_set(&layout).unwrap();
+    assert_eq!(ids(&derived), vec!["c"]);
+    assert_eq!(
+        derived.retired.iter().map(|k| k.key_id.as_str()).collect::<Vec<_>>(),
+        vec!["b", "a"]
+    );
+    assert_eq!(derived.retired[1].rotated_to.as_deref(), Some("c"));
+    // Each of these chains is broken at its last record: the key is retired for good, the target is adopted already, the source is not adopted.
+    let broken = |tag: &str, action: TransitionAction| {
+        let other = repository(tag, &[("a", 1), ("b", 2)]);
+        append_unsigned(
+            &other,
+            TransitionAction::Retire {
+                key_id: "b".to_string(),
+                point: empty_point(),
+                reason: None,
+            },
+        );
+        append_unsigned(&other, action);
+        derive_detailed(&other).unwrap().unwrap_err()
+    };
+    let defect = broken("derive-readd-retired", add("b", 2));
+    assert_eq!(defect.kind, ChainDefectKind::Broken);
+    assert!(defect.detail.contains("retired"), "{defect:?}");
+    let rotate = |from: &str, to: &str, seed: u8| TransitionAction::Rotate {
+        from: from.to_string(),
+        to: to.to_string(),
+        public_key: public(seed),
+        point: empty_point(),
+    };
+    assert!(broken("derive-rotate-to-retired", rotate("a", "b", 2)).detail.contains("retired"));
+    assert!(broken("derive-rotate-to-itself", rotate("a", "a", 1)).detail.contains("itself"));
+    assert!(broken("derive-rotate-from-retired", rotate("b", "c", 3)).detail.contains("not adopted"));
+    assert!(
+        broken(
+            "derive-retire-twice",
+            TransitionAction::Retire {
+                key_id: "b".to_string(),
+                point: empty_point(),
+                reason: None,
+            }
+        )
+        .detail
+        .contains("not adopted")
     );
 }

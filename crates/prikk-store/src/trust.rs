@@ -388,7 +388,7 @@ fn records_as_a_transition(layout: &RepositoryLayout, route: AdoptionRoute) -> R
 }
 
 /// Append one unsigned transition at the trust tip: **the one durable write of a trust change.** The caller holds the locks and has read `derived` under them.
-fn append_transition(
+pub(crate) fn append_transition(
     layout: &RepositoryLayout,
     derived: &crate::trust_chain::derive::DerivedTrust,
     action: crate::trust_chain::TransitionAction,
@@ -428,6 +428,13 @@ fn add_by_transition(
         .map(|key| key.key_id.clone())
         .collect();
     validate_no_maintainer_key_id_collision(&adopted_ids, key_id)?;
+    // 0.61.0 Series 3: a retired key is never adopted again (what it signed after its point must not start counting by a later `add`).
+    if let Some(gone) = derived.retired.iter().find(|key| key.key_id == key_id) {
+        return Err(PrikkError::Precondition(format!(
+            "cannot adopt {key_id}: it was retired by transition {}, and a retired key is never adopted again. Adopt its successor's key under a new id",
+            gone.seq
+        )));
+    }
     let bound = match derived.chain_bindings.get(key_id) {
         Some(key) => Some(*key),
         None => lookup_trust_key_entry_with_tail(layout, key_id)?
@@ -522,7 +529,7 @@ const DISTINCT_ID_ROUTE: &str = "A key id travels in every signature, so adoptin
 /// The text of [`PrikkError::MaintainerKeyIdBound`]. The adopted case is the long-standing sentence;
 /// the removed case says what is true: the id is not adopted now, but `trust maintainer remove`
 /// never forgets which key it first belonged to.
-fn key_id_bound_message(key_id: &str, currently_adopted: bool) -> String {
+pub(crate) fn key_id_bound_message(key_id: &str, currently_adopted: bool) -> String {
     if currently_adopted {
         format!(
             "maintainer key id {key_id} is already adopted with a different public key. \
@@ -617,7 +624,7 @@ fn current_adopted_key_ids(layout: &RepositoryLayout) -> Result<(Vec<String>, us
 /// its tests were rewritten rather than ported. Folds through `prikk_object::ascii_fold`, the one
 /// shared folding definition (DC-72 design ruling, `rfcs/accepted/DC-72-PATH-SAFETY-CONFORMANCE.md`
 /// §3.5) — see its doc comment for the recorded NFC/NFD limitation this inherits.
-fn validate_no_maintainer_key_id_collision(key_ids: &[String], key_id: &str) -> Result<()> {
+pub(crate) fn validate_no_maintainer_key_id_collision(key_ids: &[String], key_id: &str) -> Result<()> {
     let folded = ascii_fold(key_id);
     for existing_id in key_ids {
         if existing_id != key_id && ascii_fold(existing_id) == folded {
@@ -1135,7 +1142,7 @@ pub(crate) fn verify_trusted_signature(
     verify_ed25519(&matched.public_key, &preimage, &signature.signature_bytes)
 }
 
-fn decode_public_key_hex(hex: &str) -> Result<[u8; ED25519_KEY_LEN]> {
+pub(crate) fn decode_public_key_hex(hex: &str) -> Result<[u8; ED25519_KEY_LEN]> {
     if hex.len() != ED25519_KEY_LEN * 2 {
         return Err(PrikkError::MalformedData(format!(
             "maintainer public key must be {} lowercase hex characters",
