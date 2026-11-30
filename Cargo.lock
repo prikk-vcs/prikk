@@ -1025,6 +1025,7 @@ dependencies = [
  "ed25519-dalek",
  "getrandom 0.4.3",
  "prikk-error",
+ "sha2",
 ]
 
 [[package]]
