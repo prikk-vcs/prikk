@@ -295,20 +295,21 @@ fn a_merge_that_meets_the_object_names_the_sequence() {
             .unwrap(),
         "export",
     );
-    for args in [vec![
-        "trust",
-        "maintainer",
-        "add",
-        "--key-id",
-        "ops",
-        "--public-key",
-        &key_hex(0x22)[..],
-    ]] {
-        support::ok(
-            &support::prikk(&a).args(&args).output().unwrap(),
-            "adopt ops",
-        );
-    }
+    support::ok(
+        &support::prikk(&a)
+            .args([
+                "trust",
+                "maintainer",
+                "add",
+                "--key-id",
+                "ops",
+                "--public-key",
+                &key_hex(0x22),
+            ])
+            .output()
+            .unwrap(),
+        "adopt ops",
+    );
     support::ok(
         &support::prikk(&a)
             .args(["bundle", "import", "--input", bundle.to_str().unwrap()])
