@@ -45,6 +45,8 @@ mod s4p3_what_a_person_reads;
 mod s4p5_the_forge;
 #[path = "trust_and_keys/s5p0_trust_export.rs"]
 mod s5p0_trust_export;
+#[path = "trust_and_keys/s5p1_trust_import.rs"]
+mod s5p1_trust_import;
 #[path = "trust_and_keys/step_t_trust_add_known_key_id.rs"]
 mod step_t_trust_add_known_key_id;
 #[path = "support/mod.rs"]

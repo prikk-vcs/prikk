@@ -259,6 +259,8 @@ pub(crate) fn command_label(args: &[String]) -> String {
         Some("trust") => match (word(1), word(2)) {
             // `trust apply <file>`: the file is not part of the command's name.
             (Some("apply"), _) => "trust-apply".to_owned(),
+            (Some("import"), _) => "trust-import".to_owned(),
+            (Some("export"), _) => "trust-export".to_owned(),
             (Some(second), Some(third)) => format!("trust-{second}-{third}"),
             (Some(second), None) => format!("trust-{second}"),
             _ => "trust".to_owned(),

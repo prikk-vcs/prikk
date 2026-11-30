@@ -657,6 +657,7 @@ fn run_trust(args: Vec<String>) -> std::result::Result<(), CliError> {
         // 0.61.0 Series 3: one unsigned record each; neither reads a seed (`trust_retire.rs`).
         // 0.61.0 Series 4: a statement is signed with no repository open; `apply` reads no seed.
         (Some("statement"), Some(action)) => crate::trust_statement::run_statement(action, &mut args),
+        (Some("import"), Some(file)) => crate::trust_record::run_import(file, &mut args),
         (Some("export"), Some(file)) => crate::trust_record::run_export(file, &mut args),
         (Some("apply"), Some(file)) => crate::trust_statement::run_apply(file, &mut args),
         (Some("maintainer"), Some("retire")) => crate::trust_retire::run_retire(&mut args),
