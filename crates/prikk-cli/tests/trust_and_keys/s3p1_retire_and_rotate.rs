@@ -267,6 +267,19 @@ fn only_an_adopted_key_can_be_retired() {
         text(&output)
     );
     support::ok(&trust(&repo, &["retire", "--key-id", "second"]), "retire");
+    // A repeat of the very same command (nothing moved since) is the idempotent "after the append" row: it succeeds and writes nothing.
+    let before = std::fs::read(container(&repo)).unwrap();
+    support::ok(
+        &trust(&repo, &["retire", "--key-id", "second"]),
+        "the repeat",
+    );
+    assert_eq!(
+        std::fs::read(container(&repo)).unwrap(),
+        before,
+        "a repeat writes nothing"
+    );
+    // Once a ref has moved, the same command is a different record, and the key is retired already.
+    support::generation(&repo, "heads/main", "later.txt", b"later\n", "later");
     let output = trust(&repo, &["retire", "--key-id", "second"]);
     assert_eq!(output.status.code(), Some(1));
     assert!(

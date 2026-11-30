@@ -102,6 +102,16 @@ pub fn retire_trusted_maintainer(
     let _trust_policy_lock = acquire_container_locks(layout, &[LockableContainer::TrustPolicy])?;
     crate::refs::ensure_no_incomplete_publication(layout)?;
     let derived = derive_trust_set(layout)?;
+    let point = the_point(layout, at)?;
+    let action = TransitionAction::Retire {
+        key_id: key_id.to_string(),
+        point: point.clone(),
+        reason: reason.map(str::to_string),
+    };
+    // RFC 172 §4, "after the append": a repeat finds the identical record at the trust tip and writes nothing.
+    if already_recorded(&derived, &action) {
+        return recorded(layout, point);
+    }
     if !derived.adopted.iter().any(|key| key.key_id == key_id) {
         return Err(not_adopted(&derived, key_id, "retire"));
     }
@@ -111,16 +121,7 @@ pub fn retire_trusted_maintainer(
              (`prikk trust maintainer add`), or hand its place over in one step with `prikk trust maintainer rotate --from {key_id} --to <id> --public-key <hex>`"
         )));
     }
-    let point = the_point(layout, at)?;
-    append_transition(
-        layout,
-        &derived,
-        TransitionAction::Retire {
-            key_id: key_id.to_string(),
-            point: point.clone(),
-            reason: reason.map(str::to_string),
-        },
-    )?;
+    append_transition(layout, &derived, action)?;
     recorded(layout, point)
 }
 
@@ -151,6 +152,16 @@ pub fn rotate_trusted_maintainer(
         )));
     }
     let derived = derive_trust_set(layout)?;
+    let point = the_point(layout, at)?;
+    let action = TransitionAction::Rotate {
+        from: from.to_string(),
+        to: to.to_string(),
+        public_key,
+        point: point.clone(),
+    };
+    if already_recorded(&derived, &action) {
+        return recorded(layout, point);
+    }
     if !derived.adopted.iter().any(|key| key.key_id == from) {
         return Err(not_adopted(&derived, from, "rotate"));
     }
@@ -181,18 +192,16 @@ pub fn rotate_trusted_maintainer(
         }
         _ => {}
     }
-    let point = the_point(layout, at)?;
-    append_transition(
-        layout,
-        &derived,
-        TransitionAction::Rotate {
-            from: from.to_string(),
-            to: to.to_string(),
-            public_key,
-            point: point.clone(),
-        },
-    )?;
+    append_transition(layout, &derived, action)?;
     recorded(layout, point)
+}
+
+/// Whether the last record at the trust tip is exactly `action`: the command already ran to its append, and a repeat has nothing to write.
+fn already_recorded(derived: &DerivedTrust, action: &TransitionAction) -> bool {
+    derived
+        .chain
+        .last()
+        .is_some_and(|stored| &stored.record.action == action)
 }
 
 fn recorded(layout: &RepositoryLayout, point: TrustPoint) -> Result<RecordedTransition> {

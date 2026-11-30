@@ -858,6 +858,78 @@ pub fn trust_maintainer_remove(ctx: &Ctx) -> Shape {
     )
 }
 
+/// `trust maintainer retire`: the same append, of a `Retire` record whose point is every local tip. Killed after the append, the repeat finds the record at the trust
+/// tip and writes nothing. Whatever the ordinal, the repository verifies afterwards and the key is retired (no longer adopted).
+pub fn trust_maintainer_retire(ctx: &Ctx) -> Shape {
+    let base = ctx.repo("base-trust-retire");
+    ctx.gens(&base, 1, true, 1);
+    ctx.ok(
+        &base,
+        &[
+            "trust",
+            "maintainer",
+            "add",
+            "--key-id",
+            "swept-second",
+            "--public-key",
+            SWEPT_KEY,
+        ],
+    );
+    assert!(adopts(ctx, &base, "swept-second"));
+    shape(
+        "trust maintainer retire",
+        base,
+        args(&[
+            "trust",
+            "maintainer",
+            "retire",
+            "--key-id",
+            "swept-second",
+            "--reason",
+            "swept",
+        ]),
+        |ctx, d| ctx.exit(d, &["verify"]) == 0 && !adopts(ctx, d, "swept-second"),
+    )
+}
+
+/// `trust maintainer rotate`: one `Rotate` record, from one adopted key to another.
+pub fn trust_maintainer_rotate(ctx: &Ctx) -> Shape {
+    let base = ctx.repo("base-trust-rotate");
+    ctx.gens(&base, 1, true, 1);
+    ctx.ok(
+        &base,
+        &[
+            "trust",
+            "maintainer",
+            "add",
+            "--key-id",
+            "swept-second",
+            "--public-key",
+            SWEPT_KEY,
+        ],
+    );
+    shape(
+        "trust maintainer rotate",
+        base,
+        args(&[
+            "trust",
+            "maintainer",
+            "rotate",
+            "--from",
+            "swept-second",
+            "--to",
+            "swept-successor",
+            "--public-key",
+            &swept_other_key(),
+        ]),
+        |ctx, d| {
+            ctx.exit(d, &["verify"]) == 0
+                && adopts(ctx, d, "swept-successor")
+                && !adopts(ctx, d, "swept-second")
+        },
+    )
+}
+
 /// Another valid public key (a second one the base adopts first).
 fn swept_other_key() -> String {
     "7932d43f16f14de409b93577edb2c40ddc55f475e50a260a4d8ed40cc58e9164".to_string()

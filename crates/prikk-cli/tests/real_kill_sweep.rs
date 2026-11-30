@@ -198,6 +198,17 @@ fn trust_maintainer_remove() {
     sweep("trust_maintainer_remove", shapes::trust_maintainer_remove);
 }
 
+/// 0.61.0 Series 3 part 5 (RFC 172 §4): the same append for a `Retire` and a `Rotate` record; every ordinal.
+#[test]
+fn trust_maintainer_retire() {
+    sweep("trust_maintainer_retire", shapes::trust_maintainer_retire);
+}
+
+#[test]
+fn trust_maintainer_rotate() {
+    sweep("trust_maintainer_rotate", shapes::trust_maintainer_rotate);
+}
+
 #[test]
 fn compact_trust_policy() {
     sweep("compact_trust_policy", shapes::compact_trust_policy);

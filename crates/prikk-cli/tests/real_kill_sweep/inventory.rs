@@ -98,8 +98,13 @@ pub const VERBS: &[(&str, Status)] = &[
     (
         "trust",
         Partly(
-            &["trust_maintainer_add", "trust_maintainer_remove"],
-            "`trust maintainer add` and `remove` in a format-9 repository (one append to the chain, 0.61.0) are swept; the same verbs in a format-6, 7 or 8 repository (a snapshot appended to the policy and its generation log) are not measured",
+            &[
+                "trust_maintainer_add",
+                "trust_maintainer_remove",
+                "trust_maintainer_retire",
+                "trust_maintainer_rotate",
+            ],
+            "`trust maintainer add`, `remove`, `retire` and `rotate` in a format-9 repository (one append to the chain, 0.61.0) are swept; the same verbs in a format-6, 7 or 8 repository (a snapshot appended to the policy and its generation log) are not measured",
         ),
     ),
     ("merge-plan", NotSwept(READS)),
