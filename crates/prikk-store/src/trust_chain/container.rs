@@ -315,7 +315,7 @@ fn relative(layout: &RepositoryLayout) -> Result<std::path::PathBuf> {
 }
 
 /// Read the whole container; an absent file is an empty chain.
-pub(crate) fn replay_chain(layout: &RepositoryLayout) -> Result<ChainReplay> {
+pub(crate) fn replay_transitions(layout: &RepositoryLayout) -> Result<ChainReplay> {
     let Some(bytes) = read_file_if_exists(layout.repository_mutation_root(), &relative(layout)?)?
     else {
         return Ok(ChainReplay::empty());
@@ -346,6 +346,6 @@ pub(crate) fn append_record(layout: &RepositoryLayout, record: &TransitionRecord
 /// The message a writer refuses with over an unusable chain container (shared by every call site, so the way out is said once).
 pub(crate) fn damaged_chain_error(detail: &str) -> PrikkError {
     PrikkError::Integrity(format!(
-        "the trust chain is damaged ({detail}); no writer trusts a damaged chain, and nothing repairs one automatically (that would change what is trusted). The way out is the sound-copy sequence: copy the repository's `.prikk/` from a backup taken before the damage, run `prikk verify` on the copy, and re-apply the trust changes made since"
+        "the trust chain is damaged ({detail}); no writer trusts a damaged chain, and nothing repairs one automatically (that would change what is trusted). The way out is the sound-copy sequence: start from a copy of this repository's own `.prikk/` taken before the damage, run `prikk verify` on that copy, and re-apply the trust changes made since (`prikk trust maintainer add` and `remove`)"
     ))
 }

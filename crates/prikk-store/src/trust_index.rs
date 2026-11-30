@@ -950,21 +950,11 @@ pub(crate) fn replay_trust_policy(layout: &RepositoryLayout) -> Result<TrustPoli
     decode_trust_policy_records(&bytes)
 }
 
-/// Read the current policy: the last complete snapshot record. `Ok(None)` means no snapshot has ever
-/// been appended -- a repository where no maintainer has ever been adopted -- which callers must treat
-/// as a missing policy, not an empty one (see module doc). Fails closed on any damaged record, so a
-/// corrupt latest snapshot never silently resolves to an older, stale one. A reader: never refuses on
-/// the container's own trailing-partial tail (unlike the write path, below).
-pub(crate) fn read_current_trust_policy_snapshot(
-    layout: &RepositoryLayout,
-) -> Result<Option<Vec<String>>> {
-    Ok(read_current_trust_policy_snapshot_with_tail(layout)?.0)
-}
-
-/// Like [`read_current_trust_policy_snapshot`], but also returns the container's own tail status from
-/// the same replay -- RFC 163's write-side guard (`trust.rs::current_adopted_key_ids`, its sole
-/// caller) is built on this call so it never pays for a second whole read just to learn what this one
-/// already decoded.
+/// Read the current policy -- the last complete snapshot record -- **and the container's own tail status from the same replay**. `Ok(None)` means no snapshot has
+/// ever been appended -- a repository where no maintainer has ever been adopted -- which callers must treat as a missing policy, not an empty one (see module doc).
+/// Fails closed on any damaged record, so a corrupt latest snapshot never silently resolves to an older, stale one. A reader: never refuses on the container's own
+/// trailing-partial tail (unlike the write path). **Since 0.61.0 this is the root epoch, read by the derivation (`trust_chain::derive`) and by the writers that append
+/// to it; no other reader asks it** (RFC 163's write-side guard is built on the tail status so it never pays for a second whole read).
 pub(crate) fn read_current_trust_policy_snapshot_with_tail(
     layout: &RepositoryLayout,
 ) -> Result<(Option<Vec<String>>, usize, usize)> {

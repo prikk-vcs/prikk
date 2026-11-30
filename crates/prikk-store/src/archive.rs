@@ -587,7 +587,7 @@ fn first_over_bound_record(
 ///   bother, and `plan_ref_completion`'s own fresh condition (a) still refuses if that specific
 ///   lead's own signature does not verify. The narrow, correct, and cheap question this path asks
 ///   instead is **whether a trust policy actually exists and replays without damage** --
-///   `crate::trust_index::read_current_trust_policy_snapshot(layout)` (already `pub(crate)`,
+///   `crate::trust::trust_is_configured(layout)` (since 0.61.0 the derivation's answer, over the root epoch and the chain; it was `trust_index::read_current_trust_policy_snapshot`, already `pub(crate)`,
 ///   already O(trust-key-container): it is `replay_trust_policy` plus the one fact this narrow path
 ///   needs, `Ok(None)` meaning no maintainer key was ever adopted here), `.is_some()`. Found
 ///   empirically, not assumed: `replay_trust_policy(layout)?.has_item_failure()` alone reads `false`
@@ -618,7 +618,7 @@ fn refuse_on_blocking_ref_publication(layout: &RepositoryLayout) -> Result<()> {
     // has_item_failure()` alone reads `false` for an empty, never-adopted policy too, which let
     // `plan_ref_completion` run and hard-fail on `load_maintainer_trust_policy`'s own "no maintainer
     // key is adopted" precondition instead of this function cleanly marking the issue unproved.
-    let trust_is_valid = crate::trust_index::read_current_trust_policy_snapshot(layout)?.is_some();
+    let trust_is_valid = crate::trust::trust_is_configured(layout)?;
     crate::verify::require_retained_evidence(
         layout,
         &records,

@@ -21,10 +21,10 @@ use crate::foundation::layout::{
 };
 use crate::lock::{ActiveLock, acquire_container_locks};
 use crate::maintainer_signing::MaintainerSigner;
+use crate::trust_chain::derive::derive_trust_set;
 use crate::trust_index::{
-    TrustKeyEntry, append_trust_key_entry, append_trust_policy_snapshot, lookup_trust_key_entry,
-    lookup_trust_key_entry_with_tail, read_current_trust_policy_snapshot,
-    read_current_trust_policy_snapshot_with_tail,
+    TrustKeyEntry, append_trust_key_entry, append_trust_policy_snapshot,
+    lookup_trust_key_entry_with_tail, read_current_trust_policy_snapshot_with_tail,
 };
 
 /// One publication-trust issue found during repository verification.
@@ -486,34 +486,42 @@ fn validate_no_maintainer_key_id_collision(key_ids: &[String], key_id: &str) -> 
 /// every publication, exactly as the old missing-`policy.toml` case was
 /// (`PublicationTrustVerifier`'s `PRIKK-TRUST-POLICY-INVALID`).
 pub fn load_maintainer_trust_policy(layout: &RepositoryLayout) -> Result<MaintainerTrustPolicy> {
-    // RFC 147 §2d / RFC 132's per-site practice: this arm fires on `Ok(None)` -- nothing adopted
-    // yet -- which is a caller precondition, not damage. The `?` above already propagates a real
-    // read failure, and a damaged snapshot has its own message
-    // (`trust_index.rs`'s "damaged snapshot; run doctor before reading"), so `Integrity` here sent
-    // every second project looking for corruption instead of running `trust maintainer add`. The
-    // parenthetical stays: a container truncated below its own header length replays empty and is
+    // 0.61.0 Series 2 part 2: **every reader of the trust set goes through the one derivation function** (`trust_chain::derive`): the root epoch plus the chain. With no
+    // chain it is the legacy read, with its errors: the missing-policy arm below fires on "nothing adopted yet" -- a caller precondition, not damage (RFC 147 §2d; a
+    // damaged snapshot has its own message in `trust_index.rs`). The parenthetical stays: a container truncated below its own header length replays empty and is
     // indistinguishable from never-adopted at this read, so the message must not claim otherwise.
-    let key_ids = read_current_trust_policy_snapshot(layout)?.ok_or_else(|| {
-        PrikkError::Precondition(
+    let derived = derive_trust_set(layout)?;
+    if !derived.configured {
+        return Err(PrikkError::Precondition(
             "no maintainer key is adopted in this repository yet; run `prikk trust maintainer add` \
              (a trust policy container that replays empty reads the same way -- run `prikk doctor` \
              if a key was adopted here before)"
                 .to_string(),
-        )
-    })?;
-    let mut keys = Vec::with_capacity(key_ids.len());
-    for key_id in key_ids {
-        let entry = lookup_trust_key_entry(layout, &key_id)?.ok_or_else(|| {
-            PrikkError::Integrity(format!(
-                "trusted maintainer key {key_id} is missing or unreadable"
-            ))
-        })?;
-        keys.push(AdoptedMaintainerKey {
-            key_id: entry.key_id,
-            public_key: entry.public_key,
-        });
+        ));
     }
-    Ok(MaintainerTrustPolicy { keys })
+    Ok(policy_of(derived))
+}
+
+fn policy_of(derived: crate::trust_chain::derive::DerivedTrust) -> MaintainerTrustPolicy {
+    MaintainerTrustPolicy {
+        keys: derived
+            .adopted
+            .into_iter()
+            .map(|key| AdoptedMaintainerKey {
+                key_id: key.key_id,
+                public_key: key.public_key,
+            })
+            .collect(),
+    }
+}
+
+/// Whether any maintainer key was ever adopted here (a policy snapshot exists, or the chain has a record), judged by the one derivation function. `false` is "never
+/// configured": a normal state, not damage. A damaged policy or chain is an error.
+///
+/// # Errors
+/// As [`load_maintainer_trust_policy`], less the missing-policy precondition.
+pub(crate) fn trust_is_configured(layout: &RepositoryLayout) -> Result<bool> {
+    Ok(derive_trust_set(layout)?.configured)
 }
 
 /// Load the trust policy for a read-only question ("what does this repository currently trust?"),
@@ -538,9 +546,11 @@ pub fn load_maintainer_trust_policy(layout: &RepositoryLayout) -> Result<Maintai
 pub fn load_maintainer_trust_policy_or_empty(
     layout: &RepositoryLayout,
 ) -> Result<MaintainerTrustPolicy> {
-    match read_current_trust_policy_snapshot(layout)? {
-        Some(_) => load_maintainer_trust_policy(layout),
-        None => Ok(MaintainerTrustPolicy { keys: Vec::new() }),
+    let derived = derive_trust_set(layout)?;
+    if derived.configured {
+        Ok(policy_of(derived))
+    } else {
+        Ok(MaintainerTrustPolicy { keys: Vec::new() })
     }
 }
 
