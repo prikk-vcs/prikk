@@ -30,6 +30,7 @@ prikk trust maintainer retire --key-id ID [--reason TEXT] [--at REF=BLOCK ...] [
 prikk trust maintainer rotate --from ID --to ID --public-key HEX [--at REF=BLOCK ...]
 prikk trust statement add|remove|retire|rotate ... --trust-tip HASH --in-history BLOCK --out FILE
 prikk trust apply FILE [--format json]
+prikk trust export FILE
 prikk trust maintainer list [--format json]
 prikk trust maintainer check --key-id ID [--format json]
 prikk commit [--from-worktree] [--text-edits] [--ref heads/<branch>] -m <message>
