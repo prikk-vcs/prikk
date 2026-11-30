@@ -27,6 +27,7 @@ pub(super) fn allowed(tokens: &[String], index: usize, head: &str) -> bool {
         // very target being packaged: one exact tail per target, never a blanket approval (`cc` can compile and run arbitrary programs under other
         // arguments, `ld` can write arbitrary files).
         "cc" | "ld" => version_into_linux_build_info(tail),
+        "readelf" => comment_into_linux_build_info(tail),
         // DC-70, added per architect review (B1): `tar`, `rustc`, and `gh` can each execute
         // another program (tar via --to-command/-I, rustc via proc macros and build scripts,
         // gh as a general-purpose API client), so — unlike the inert set — they need an
@@ -246,6 +247,14 @@ fn version_into_linux_build_info(tail: &[String]) -> bool {
     LINUX_BUILD_INFO
         .iter()
         .any(|file| tail == ["--version", ">>", file])
+}
+
+/// `readelf -p .comment stage/prikk >> dist/prikk-<linux triple>.build-info.txt`: the shipped binary's own compiler and linker lines (0.61.0 Series 1 part 6).
+/// `readelf` only reads a file, but it is accepted in this one form, the file named, the output going to a build-info file.
+fn comment_into_linux_build_info(tail: &[String]) -> bool {
+    LINUX_BUILD_INFO
+        .iter()
+        .any(|file| tail == ["-p", ".comment", "stage/prikk", ">>", file])
 }
 
 /// `python3 scripts/second_build_check.py <triple> dist/prikk-<triple>.build-info.txt`, for the two Linux triples, the file named after its own triple.

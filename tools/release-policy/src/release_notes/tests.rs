@@ -492,10 +492,78 @@ fn the_page_claims_a_rebuild_only_for_a_target_whose_build_info_records_one() {
             "{rendered}"
         );
         assert!(
-            rendered.contains("`cc` and `ld` that linked the binary"),
-            "{rendered}"
+            !rendered.contains("`cc` and `ld` that linked the binary"),
+            "the 0.60.0 sentence (the system's `ld` linked it) is back: {rendered}"
         );
     }
+}
+
+/// 0.61.0 Series 1 part 6 (external 063 section 1): **the page says what `.build-info.txt` records, and the workflow records exactly that.** The `x86_64` asset of 0.60.0
+/// was linked by rustc's bundled `rust-lld` while its build-info recorded the runner's GNU `ld`, and the page said the recorded `ld` *linked the binary*. Now each
+/// Linux packaging step writes `system-cc:`, `system-ld:` and `binary-comment:` (the output of `readelf -p .comment` of the file it ships), and the sentence names
+/// those three, in backticks, and says the system's `ld` is not always the linker that linked the binary. **Both directions:** every label in `BUILD_INFO_LABELS`
+/// is written by each Linux step and named by the page; and a `system-` or `binary-` label the workflow writes that is not in the list fails (a line added to
+/// the workflow without the sentence).
+/// **Perturb (1):** remove the `binary-comment:` echo from one Linux step: the first assertion fails naming the step. **Perturb (2):** add `echo "system-as:"` to a
+/// step: the unlisted-label assertion fails. **Perturb (3):** drop `(`binary-comment:`...)` from the sentence: the page assertion fails.
+#[test]
+fn the_page_names_the_build_info_lines_the_workflow_writes() {
+    use super::BUILD_INFO_LABELS;
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .and_then(std::path::Path::parent)
+        .unwrap();
+    let workflow =
+        std::fs::read_to_string(root.join(".github/workflows/release-build.yml")).unwrap();
+    // The two Linux packaging steps.
+    let steps: Vec<&str> = workflow
+        .split("      - name: ")
+        .filter(|step| step.starts_with("Package (") && step.contains("-unknown-linux-gnu)"))
+        .collect();
+    assert_eq!(steps.len(), 2, "two Linux packaging steps");
+    for step in &steps {
+        let name = step.lines().next().unwrap();
+        for label in BUILD_INFO_LABELS {
+            assert!(
+                step.contains(&format!("echo \"{label}\" >> dist/")),
+                "{name} does not write `{label}`"
+            );
+        }
+        assert!(
+            step.contains("readelf -p .comment stage/prikk >> dist/"),
+            "{name} does not record the shipped binary's own `.comment` lines"
+        );
+        // No label of the same family the page does not name.
+        for line in step.lines() {
+            let line = line.trim();
+            if let Some(rest) = line.strip_prefix("echo \"") {
+                if let Some(label) = rest.split('"').next() {
+                    if (label.starts_with("system-") || label.starts_with("binary-"))
+                        && label.ends_with(':')
+                    {
+                        assert!(
+                            BUILD_INFO_LABELS.contains(&label),
+                            "{name} writes `{label}`, which the page does not name"
+                        );
+                    }
+                }
+            }
+        }
+    }
+    let temporary = tempfile::tempdir().unwrap();
+    write_target(temporary.path(), "x86_64-unknown-linux-gnu");
+    let page = platform_paragraph(temporary.path()).unwrap();
+    for label in BUILD_INFO_LABELS {
+        assert!(
+            page.contains(&format!("`{label}`")),
+            "the page does not name `{label}`: {page}"
+        );
+    }
+    assert!(page.contains("`readelf -p .comment prikk`"), "{page}");
+    assert!(
+        page.contains("is not always the linker that linked the binary"),
+        "{page}"
+    );
 }
 
 /// 0.59.0 RH1: `scripts/reproducible_rustflags.py`, the one thing the appendix's command and `release.yml` both run. Its output names the three

@@ -666,7 +666,7 @@ fn recognizes_rfc126_scheduled_audit_procedure_narrowly() {
 
 /// 0.60.0 RB: the Linux build-info records (`cc --version`, `ld --version`) and the second-build step are accepted **only in the exact form
 /// `release.yml` uses**, per target. `cc` and `python3` can run any program under other arguments, so a blanket approval would be a hole.
-/// **Perturb:** make `version_into_linux_build_info` accept any tail (`true`): the rejected list below goes red.
+/// **Perturb:** make `version_into_linux_build_info` or `comment_into_linux_build_info` accept any tail (`true`): the rejected list below goes red.
 #[test]
 fn rb_the_c_toolchain_records_and_the_second_build_need_their_exact_form() {
     for command in [
@@ -676,6 +676,9 @@ fn rb_the_c_toolchain_records_and_the_second_build_need_their_exact_form() {
         "ld --version >> dist/prikk-aarch64-unknown-linux-gnu.build-info.txt",
         "python3 scripts/second_build_check.py x86_64-unknown-linux-gnu dist/prikk-x86_64-unknown-linux-gnu.build-info.txt",
         "python3 scripts/second_build_check.py aarch64-unknown-linux-gnu dist/prikk-aarch64-unknown-linux-gnu.build-info.txt",
+        // 0.61.0 Series 1 part 6: the shipped binary's own `.comment` lines
+        "readelf -p .comment stage/prikk >> dist/prikk-x86_64-unknown-linux-gnu.build-info.txt",
+        "readelf -p .comment stage/prikk >> dist/prikk-aarch64-unknown-linux-gnu.build-info.txt",
     ] {
         for scan in [scan_shell(command), scan_yaml(&format!("- run: {command}"))] {
             assert!(scan.errors.is_empty(), "{command}: {:?}", scan.errors);
@@ -689,6 +692,12 @@ fn rb_the_c_toolchain_records_and_the_second_build_need_their_exact_form() {
         "cc --version >> /etc/passwd",
         "ld --version >> evil.txt",
         "ld -o /tmp/x a.o",
+        // 0.61.0 Series 1 part 6: `readelf` only in its one form (another file, another section, another sink, the other platform's build-info)
+        "readelf -p .comment stage/prikk",
+        "readelf -p .comment /etc/passwd >> dist/prikk-x86_64-unknown-linux-gnu.build-info.txt",
+        "readelf -a stage/prikk >> dist/prikk-x86_64-unknown-linux-gnu.build-info.txt",
+        "readelf -p .comment stage/prikk >> evil.txt",
+        "readelf -p .comment stage/prikk.exe >> dist/prikk-x86_64-pc-windows-msvc.build-info.txt",
         // a triple whose build-info file belongs to the other triple
         "python3 scripts/second_build_check.py x86_64-unknown-linux-gnu dist/prikk-aarch64-unknown-linux-gnu.build-info.txt",
         "python3 scripts/second_build_check.py aarch64-apple-darwin dist/prikk-aarch64-apple-darwin.build-info.txt",

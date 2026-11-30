@@ -56,6 +56,11 @@ pub(crate) fn fingerprint_line(tag: &str) -> String {
 
 /// RFC 169 §3.1 and Addendum 1: says only what the mechanism gives. The tag covers the source; the binaries are built from
 /// it and are not signed; a checksum detects a damaged download, not a substituted one.
+/// The labels `release-build.yml` writes into a Linux `.build-info.txt` for the system's compiler and linker and for the binary's own `.comment` lines, and
+/// that the page's sentence about the build-info names. **One list, two readers:** a test holds the workflow to it (each Linux packaging step writes each label,
+/// and writes no other `system-` or `binary-` label) and holds the sentence to it (each label is named, in backticks), so neither can say what the other does not.
+pub(crate) const BUILD_INFO_LABELS: [&str; 3] = ["system-cc:", "system-ld:", "binary-comment:"];
+
 const RELEASE_AUTHORITY: &str = "## Release authority — read before relying on this release\n\
 \n\
 This release's tag is signed by the project's one maintainer key. The tag covers the source at the tagged commit. The\n\
@@ -218,6 +223,8 @@ fn second_build_records(dist_dir: &Path) -> Result<BTreeMap<String, String>> {
 /// claim at all. The macOS and Windows binaries are built with the plain command and embed the runner's paths, so the sentence says that a rebuild gives
 /// the same source and toolchain, not the same bytes. `.sha256` is the checksum of the *archive*, whose own bytes carry file times, so the comparison is
 /// of the `prikk` file inside it.
+/// **The labels the page's sentence names are the labels the workflow writes** (0.61.0 Series 1 part 6): see [`BUILD_INFO_LABELS`] and the test that holds the
+/// two together.
 fn reproduce_paragraph(
     linux_architectures: &[String],
     second_builds: &BTreeMap<String, String>,
@@ -240,8 +247,10 @@ fn reproduce_paragraph(
              The flags remap the three absolute paths a build embeds (the registry under `CARGO_HOME`, the toolchain's source, the checkout) to fixed names, so the \
              hash does not depend on the directory the checkout is in, on `CARGO_HOME`, or on whether `rust-src` is installed. **It does depend on the `rustc`, on \
              those flags, and on the system's C toolchain** (the C runtime objects the linker adds). `.build-info.txt` records the `rustc`, the flags, the runner \
-             image, and the versions of `cc` and `ld` that linked the binary; the binary itself names its compiler (`readelf -p .comment prikk`). A different \
-             `rustc`, or a different C toolchain, gives a different binary.",
+             image, the versions of the system's `cc` (`system-cc:`) and `ld` (`system-ld:`), and the binary's own `.comment` lines (`binary-comment:`, from \
+             `readelf -p .comment prikk`). **The system's `ld` is not always the linker that linked the binary:** the `.comment` lines name the compiler and, \
+             where one is named, the linker (rustc's bundled `rust-lld` appears as a `Linker:` line). A different `rustc`, or a different C toolchain, gives a \
+             different binary.",
         );
         for architecture in linux_architectures {
             let target = format!("{architecture}-unknown-linux-gnu");

@@ -255,7 +255,7 @@ CI. The procedure ([RFC 152 §3](https://github.com/prikk-vcs/prikk/blob/main/rf
    (the archive's own bytes carry file times, so the archive's checksum is not the comparison). The page claims equality only for a target whose `.build-info.txt` records `second-build: equal`
    (the release job rebuilt it at a second checkout path **on the same runner image** and failed unless the two values were equal, `scripts/second_build_check.py`),
    **and only on that image: the bytes also depend on the system's C toolchain** (0.59.0's `x86_64` asset, linked by GCC 15.2.0, differs from a rebuild with GCC 16.2.1). So
-   rebuild on a system with the same `cc`, `ld` and `.comment` (the build-info names the first two, `readelf -p .comment prikk` the compiler); a different hash on a different C
+   rebuild on a system with the same `cc`, `ld` and `.comment` (a build-info from 0.61.0 labels the first two as the system's, `system-cc:` and `system-ld:`, and records the binary's own `.comment` lines as `binary-comment:`; the system's `ld` is not always the linker that linked the binary, and `readelf -p .comment prikk` names the compiler and, where it names one, the linker); a different hash on a different C
    toolchain is not a finding. **Do the same for each Linux asset**, including one whose build-info records no rebuild. If a pair the page claims is not equal on the same C toolchain, the sentence on
    the page is false, and the release's notes are not corrected in place: the next patch release says so.
 6. **Publish on the owner's word, per release.** The eight crates in dependency order from a detached
