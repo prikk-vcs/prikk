@@ -146,6 +146,20 @@ fn commit_seal(repo: &Path, message: &str) {
     );
 }
 
+/// A copy of a repository's tree (its worktree and `.prikk`), so a command can run against a state the first copy has already changed.
+fn copy_tree_for_corpus(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).unwrap();
+    for entry in std::fs::read_dir(from).unwrap() {
+        let entry = entry.unwrap();
+        let target = to.join(entry.file_name());
+        if entry.path().is_dir() {
+            copy_tree_for_corpus(&entry.path(), &target);
+        } else {
+            std::fs::copy(entry.path(), &target).unwrap();
+        }
+    }
+}
+
 fn field(value: &Value, key: &str) -> String {
     value.get(key).as_str().to_string()
 }
@@ -945,6 +959,80 @@ fn build_corpus() -> Corpus {
             "doctor-chain-broken",
             Corpus::cmd(&broken, &["doctor", "--format", "json"]),
             &[1],
+        );
+    }
+
+    // ---- 0.61.0 Series 4 part 3: a chain with a signed record (a statement made by an adopted maintainer, applied)
+    {
+        let signed = setup_repo(&w, "signed-chain");
+        std::fs::write(signed.join("a.txt"), b"x\n").unwrap();
+        commit_seal(&signed, "g");
+        let listed = p(&signed)
+            .args(["trust", "maintainer", "list", "--format", "json"])
+            .output()
+            .unwrap();
+        must(&listed, "list");
+        let doc = parse(&String::from_utf8_lossy(&listed.stdout));
+        let (tip, block) = (
+            doc.get("for_a_statement")
+                .get("trust_tip")
+                .as_str()
+                .to_string(),
+            doc.get("for_a_statement")
+                .get("in_history")
+                .as_str()
+                .to_string(),
+        );
+        let file = w.join("signed-chain.statement");
+        let newcomer =
+            support::hex(&prikk_crypto::Ed25519KeyPair::from_seed(&[43; 32]).public_key_bytes());
+        // Made by the repository's own maintainer key, with no repository read (the command runs where the keys are, and opens nothing).
+        must(
+            &p(&signed)
+                .args([
+                    "trust",
+                    "statement",
+                    "add",
+                    "--key-id",
+                    "newcomer",
+                    "--public-key",
+                    &newcomer,
+                    "--trust-tip",
+                    &tip,
+                    "--in-history",
+                    &block,
+                    "--out",
+                    file.to_str().unwrap(),
+                ])
+                .output()
+                .unwrap(),
+            "statement",
+        );
+        must(
+            &p(&signed)
+                .args(["trust", "apply", file.to_str().unwrap()])
+                .output()
+                .unwrap(),
+            "apply",
+        );
+        c.keep(
+            "trust-list-signed-chain",
+            Corpus::cmd(
+                &signed,
+                &["trust", "maintainer", "list", "--format", "json"],
+            ),
+            &[0],
+        );
+        // `trust-apply-v1`: applied, then the repeat (nothing written).
+        let again = w.join("signed-chain-again");
+        copy_tree_for_corpus(&signed, &again);
+        c.keep(
+            "trust-apply-repeat",
+            Corpus::cmd(
+                &again,
+                &["trust", "apply", file.to_str().unwrap(), "--format", "json"],
+            ),
+            &[0],
         );
     }
 

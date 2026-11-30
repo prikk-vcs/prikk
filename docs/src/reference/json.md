@@ -42,6 +42,7 @@ fixture yet**: the test requires such a row *not* to be emitted by its corpus, s
 - `show-report-v1`: `patches[].operations[].content.preimage.kind`
 - `status-report-v1`: `queue.target_ref_status`
 - `status-report-v1`: `queue.threshold_status`
+- `trust-apply-v1`: `action`
 - `trust-list-v1`: `chain[].action`
 - `unlock-listing-v1`: `locks[].kind`
 - `unlock-listing-v1`: `locks[].liveness`
@@ -117,6 +118,7 @@ treats it as an ordinary refusal.
 | `rollback`, `diverged`, `does-not-connect`, `forged-publication-signature`, `repository-format-too-old` | `bundle import`, `archive import` |
 | `maintainer-key-id-adopted-with-different-key`, `maintainer-key-id-bound-to-removed-key` | `trust maintainer add` |
 | `maintainer-key-id-not-the-keys`, `maintainer-public-key-unusable` | `trust maintainer add` (0.61.0): a key id of the shape `ed25519-` and 16 hex digits that is not the key's own (the message names the id to type), and a public key that can verify nothing (not a point, or small order) |
+| `chain-needs-upgrade`, `statement-signer-not-adopted`, `statement-signature-invalid`, `statement-trust-tip-mismatch`, `block-not-in-history`, `statement-action-invalid` | `trust apply` (0.61.0): the repository is not format 9; the statement's signer is not adopted at this repository's trust tip (unknown, removed or retired); its signature does not verify; it was made for another trust tip; no local branch or tag holds the block it names (a block only `remotes/` holds does not count); or its action is not valid now (the verbs' own ids, such as `maintainer-key-id-not-the-keys`, are used where they apply). **Nothing is written before any of them**; a file that is not a statement is `input-undecodable` |
 | `refused` | the fallback for a refusal no raise site classified; see below |
 
 ### `details`, per id
@@ -1014,6 +1016,28 @@ What the text prints, and the ids the document carries. **Generated from the one
 | `public_key` | string | P | 0.56.0 |  |
 | `schema_version` | string | P | 0.56.0 | closed: trust-add-v1 |
 
+## `trust-apply-v1`
+
+**Command:** `prikk trust apply <file> --format json`. **Exit codes:** 0 applied, or a repeat that found the statement's record already the last; a refusal is `refusal-v1` (exit 1: see the ids above). **Since:** 0.61.0. A statement a maintainer signed beforehand with `prikk trust statement`, appended after its checks: **nothing is written before any of them**, and `apply` reads no seed.
+
+| path | type | presence | since | notes |
+|---|---|---|---|---|
+| `action` | string | P | 0.61.0 | closed: add, remove, retire, rotate |
+| `adopted_after` | array | P | 0.61.0 | the adopted key ids now |
+| `adopted_after[]` | string | P | 0.61.0 | a key id |
+| `adopted_before` | array | P | 0.61.0 | the adopted key ids at the tip the statement names, in adoption order |
+| `adopted_before[]` | string | P | 0.61.0 | a key id |
+| `applied` | boolean | P | 0.61.0 | `true`: a record was appended. `false`: the statement's record was already the last one (a repeat after a kill); nothing was written |
+| `in_history` | string | P | 0.61.0 | the block the statement names (`--in-history`), 64 hex digits |
+| `key_id` | string | P | 0.61.0 | the key the action is about (a rotation's `from`) |
+| `schema_version` | string | P | 0.61.0 | closed: trust-apply-v1 |
+| `seq` | integer | P | 0.61.0 | the record's place in the chain |
+| `signed_by` | string | P | 0.61.0 | the maintainer who signed the statement |
+| `to` | string | N | 0.61.0 | a rotation's new key id; `null` for every other action |
+| `transitions_before` | integer | P | 0.61.0 | how many transitions were under the trust tip the statement names |
+| `trust_tip_after` | string | P | 0.61.0 | the trust tip after the record (equal to `trust_tip_before` for a repeat) |
+| `trust_tip_before` | string | P | 0.61.0 | the trust tip the statement names, 64 hex digits |
+
 ## `trust-check-v1`
 
 **Command:** `prikk trust maintainer check --key-id <id> --format json`. **Exit codes:** 0 trusted; 1 not trusted (the report). **Since:** 0.34.0.
@@ -1041,6 +1065,8 @@ What the text prints, and the ids the document carries. **Generated from the one
 | `chain[].seq` | integer | P | 0.61.0 | `1` for the first record, then `+1` |
 | `chain[].signed_by` | string | N | 0.61.0 | **the signer's key id, or `null` for an unsigned record, which is what every one-step verb writes** (`trust maintainer add` and `remove` never sign) |
 | `chain[].statement` | object | N | 0.61.0 | a signed record's statement `{trust_tip, in_history}`, both under its signature; `null` for an unsigned record |
+| `chain[].statement.in_history` | string | N | 0.61.0 | the block the statement names, which a local ref held when it was applied; `verify` never re-checks it |
+| `chain[].statement.trust_tip` | string | N | 0.61.0 | the trust tip the statement was made for (64 hex digits): the record's previous hash |
 | `chain[].to` | string | N | 0.61.0 | a `rotate`'s new key id; `null` for every other action |
 | `for_a_statement` | object | P | 0.61.0 | **what a statement is made from**, read here because this command reads no seed: `{trust_tip, in_history}` |
 | `for_a_statement.in_history` | string | N | 0.61.0 | the tip block of the current branch (64 hex digits): the block a statement names, which a local ref's history must hold; **`null` when the repository has no block yet** (a statement cannot be made there), and in a format-6, 7 or 8 repository, where no statement can be applied |

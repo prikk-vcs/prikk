@@ -45,9 +45,12 @@ fn print_chain(chain: &TrustChainView, tip_block: Option<&str>) {
                 "  {}. {}  {}",
                 record.seq,
                 describe_transition(record),
-                match &record.signed_by {
-                    Some(signer) => format!("signed by {signer}"),
-                    None => "unsigned".to_string(),
+                match (&record.signed_by, &record.statement) {
+                    (Some(signer), Some((tip, block))) => {
+                        format!("signed by {signer} (block {block}, trust tip {tip})")
+                    }
+                    (Some(signer), None) => format!("signed by {signer}"),
+                    (None, _) => "unsigned".to_string(),
                 }
             );
         }

@@ -35,6 +35,9 @@ pub struct DeparturePlan {
     pub stops: BTreeMap<&'static str, usize>,
     /// Every local ref whose history holds such an object, sorted.
     pub refs: Vec<String>,
+    /// For a retirement: the point, one `<ref>=<block>:<ref-state>` per ref, as `trust statement retire --at` takes it (0.61.0 Series 4: a statement cannot read the refs, so
+    /// the point it fixes under its signature is copied from here). Empty for a removal.
+    pub statement_point: Vec<String>,
 }
 
 /// Which departure to plan.
@@ -81,6 +84,7 @@ pub fn plan_departure(
         ));
     };
     let now = load_maintainer_trust_policy(layout)?;
+    let mut statement_point = Vec::new();
     let mut after = MaintainerTrustPolicy {
         keys: now
             .keys
@@ -92,6 +96,20 @@ pub fn plan_departure(
     };
     if let Departure::Retire { at } = departure {
         let point = the_point(layout, at)?;
+        statement_point = point
+            .refs
+            .iter()
+            .map(|entry| {
+                format!(
+                    "{}={}:{}",
+                    entry.ref_name,
+                    entry.tip_block.to_hex(),
+                    entry
+                        .tip_ref_state
+                        .map_or_else(String::new, |state| state.to_hex())
+                )
+            })
+            .collect();
         after.retired.push(RetiredAdoption::proposed(
             layout,
             key_id,
@@ -150,6 +168,7 @@ pub fn plan_departure(
             .map(|(kind, ids)| (kind, ids.len()))
             .collect(),
         refs: refs.into_iter().collect(),
+        statement_point,
     })
 }
 

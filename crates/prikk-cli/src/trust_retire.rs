@@ -159,5 +159,13 @@ pub(crate) fn print_plan(plan: &DeparturePlan, verb: &str, default_point: bool) 
             );
         }
     }
+    if !plan.statement_point.is_empty() {
+        let at: Vec<String> = plan
+            .statement_point
+            .iter()
+            .map(|entry| format!("--at {entry}"))
+            .collect();
+        println!("for a statement: {}", at.join(" "));
+    }
     println!("nothing was written");
 }
