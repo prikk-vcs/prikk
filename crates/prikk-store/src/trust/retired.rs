@@ -159,6 +159,16 @@ pub(super) fn policy_of(layout: &RepositoryLayout, derived: DerivedTrust) -> Mai
     }
 }
 
+/// **The sound-copy sequence from a retirement's point** (RFC 172 §3C): the way out of a ref whose history passes through an object a retired key signed after the point.
+/// Nothing re-signs history, so the history up to the point is carried to a new repository and the later work is written again under a trusted key. **Every command in it
+/// is run end to end, to `verify` 0, by `trust_and_keys/s3p4_the_way_out_after_an_earlier_point.rs`.**
+pub(crate) const SOUND_COPY_FROM_THE_POINT: &str = "(1) here, under an adopted key, `prikk branch create heads/sound --from <point block>` (the block the retirement names: `prikk trust maintainer list` shows the point); \
+     (2) `prikk bundle export --ref heads/sound --output sound.bundle`; \
+     (3) in a new empty directory, `prikk init`, `prikk trust maintainer add --key-id <id> --public-key <hex>` for the retired key and for a key that stays adopted, \
+     `prikk bundle import --input sound.bundle --adopt`, then `prikk trust maintainer retire --key-id <the retired key>`; \
+     (4) the later work, written again under an adopted key: `prikk extract --ref <the old tip> <dir>` here, then in the new directory `prikk branch switch heads/sound`, \
+     copy the files in, `prikk commit` and `prikk seal`";
+
 /// The code of a finding about an object signed by a retired key that the retirement's point does not reach (RFC 172 §3C).
 pub(crate) const SIGNED_AFTER_RETIREMENT_CODE: &str = "PRIKK-TRUST-SIGNED-AFTER-RETIREMENT";
 
@@ -184,7 +194,8 @@ impl MaintainerTrustPolicy {
         Some(PublicationTrustIssue::about(
             SIGNED_AFTER_RETIREMENT_CODE,
             format!(
-                "{} {} is signed by {}, which {} retired at {}, and the point does not reach it, so the signature does not count{walked}",
+                "{} {} is signed by {}, which {} retired at {}, and the point does not reach it, so the signature does not count{walked}; nothing re-signs history, \
+                 and the way out is the sound-copy sequence from the point: {SOUND_COPY_FROM_THE_POINT}",
                 subject.object_type,
                 subject.object_id,
                 retired.key_id,

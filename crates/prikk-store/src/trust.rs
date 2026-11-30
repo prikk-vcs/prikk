@@ -25,7 +25,7 @@ use crate::trust_chain::derive::derive_trust_set;
 
 mod retired;
 pub use self::retired::RetiredAdoption;
-pub(crate) use self::retired::SIGNED_AFTER_RETIREMENT_CODE;
+pub(crate) use self::retired::{SIGNED_AFTER_RETIREMENT_CODE, SOUND_COPY_FROM_THE_POINT};
 use crate::trust_index::{
     TrustKeyEntry, append_trust_key_entry, append_trust_policy_snapshot,
     lookup_trust_key_entry_with_tail, read_current_trust_policy_snapshot_with_tail,

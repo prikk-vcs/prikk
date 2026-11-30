@@ -249,9 +249,11 @@ impl WayOut {
                  key restores it; doctor will not auto-trust keys or repair signatures"
                     .to_string()
             }
-            Self::SignedAfterRetirement => "a key was retired from an earlier point, and a ref's history passes through an object it signed after that point; nothing re-signs \
-                 history, and nothing here repairs it. The way out is the sound-copy sequence from the point: make a new repository from the history up to the point, and \
-                 re-author the later work under a trusted key".to_string(),
+            Self::SignedAfterRetirement => format!(
+                "a key was retired from an earlier point, and a ref's history passes through an object it signed after that point; nothing re-signs history, and nothing here \
+                 repairs it. The way out is the sound-copy sequence from the point: {}",
+                crate::trust::SOUND_COPY_FROM_THE_POINT
+            ),
             Self::TrustChain => "the trust chain is damaged, and nothing repairs it automatically (that would change what is trusted); the way out is the sound-copy \
                  sequence: start from a copy of this repository's own `.prikk/` taken before the damage, run `prikk verify` on that copy, and re-apply the trust \
                  changes made since with `prikk trust maintainer add` and `remove`; until then every command that reads or writes the adopted set refuses"

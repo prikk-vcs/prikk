@@ -435,6 +435,8 @@ pub(crate) fn verify_candidate_blocks_trusted(
             .read_typed(block_id, ObjectType::Block)?
             .ok_or_else(|| PrikkError::Integrity(format!("missing Block {block_id}")))?;
         verify_trusted_publication_envelope(policy, &envelope).map_err(|issue| {
+            // 0.61.0 Series 3 part 4: a block a retired key signed after its point says so, and names the sound-copy sequence (the finding's own sentence).
+            let issue = policy.after_retirement(&issue).unwrap_or(issue);
             PrikkError::InvalidSignature(format!(
                 "adopted Block {block_id} has no trusted MAINTAINER signature ({}: {})",
                 issue.code, issue.message
