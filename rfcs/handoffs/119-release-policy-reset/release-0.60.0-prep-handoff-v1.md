@@ -130,3 +130,19 @@ As written in `.git-exclude/reviewed/0.60.0-J-3-J-4-series-review-v1.md`, "Follo
 - verifying the shipped artifact;
 - crates.io;
 - **the consumer release letters** (the owner sends them after the release; each claim is measured on the release binary first).
+
+**P0 to P3 delivered 2026-11-30** (report `.git-exclude/review-request/release-0.60.0-prep-series-report.md`; review
+`.git-exclude/reviewed/release-0.60.0-prep-series-review-v1.md`). **The eight commits `f97e7ba2` … `93a1d68c` are accepted and pushed.**
+The candidate `5a7f5d08` is remade after P4; it is kept on the local branch `release-0.60.0-candidate-1`, and `main` is back at `93a1d68c`.
+
+## P4: the advisory and one signature, then the candidate again (30 min, stop at 60; report `release-0.60.0-prep-P4-report.md`)
+
+As the review's "P4" says:
+1. **`curve25519-dalek` 5.0.0 → 5.1.0** (`RUSTSEC-2026-0620`) as its own commit, with the `### Security` bullet and the upstream's change
+   summary.
+2. **`DoctorIssue::error`/`warning`/`info` take `impl Into<String>` again** (0.59.0's signature); the typed advice goes through a
+   `pub(crate)` constructor. Its own commit.
+3. **The release commit again** (three files), then the 15 gates with `audit` green, and the smoke on a fresh release build with its
+   sha256.
+
+**Commit locally, never push.**
