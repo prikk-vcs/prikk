@@ -278,6 +278,13 @@ runaway_guard_case!(
         .unwrap()
 );
 runaway_guard_case!(
+    r3_trust_transition,
+    formats()
+        .into_iter()
+        .find(|format| format.name == "trust transition")
+        .unwrap()
+);
+runaway_guard_case!(
     r3_trust_policy,
     formats()
         .into_iter()
@@ -328,6 +335,7 @@ fn every_format_has_a_runaway_guard_case() {
         }
         let name = match *registry_name {
             "trust index: key entries" => "trust key",
+            "trust chain: transitions" => "trust transition",
             "trust index: policy snapshots" => "trust policy",
             "author-key index" => "author key",
             "generation file" => "generation",

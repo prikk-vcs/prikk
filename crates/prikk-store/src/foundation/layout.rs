@@ -992,6 +992,13 @@ impl RepositoryLayout {
         self.trust_dir().join("keys.container")
     }
 
+    /// Return the trust chain's container path (0.61.0 Series 2, RFC 172 §3A): `trust/transitions.container`, append-only, never compacted, created by the first
+    /// transition of a format-9 repository (not by `init`, and not by `format upgrade`, which writes the marker only).
+    #[must_use]
+    pub fn trust_transitions_container_path(&self) -> PathBuf {
+        self.trust_dir().join("transitions.container")
+    }
+
     /// Return the AUTHOR key-material container path (DC-53 Stage 1,
     /// `.git-exclude/reviewed/DC-53-stage-1-report-ruling-v1.md` §5). Its own container, not a
     /// third role folded into `trust_key_container_path` -- that one is MAINTAINER key material

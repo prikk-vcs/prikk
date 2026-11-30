@@ -145,6 +145,33 @@ fn trust_key_valid() -> Vec<u8> {
     .expect("encoding")
 }
 
+fn trust_transition_valid() -> Vec<u8> {
+    crate::trust_chain::container::encode_frame(&crate::trust_chain::TransitionRecord {
+        seq: 1,
+        previous_record_hash: [3; 32],
+        action: crate::trust_chain::TransitionAction::Add {
+            key_id: "maintainer-key".to_string(),
+            public_key: [7; 32],
+        },
+        signing: None,
+    })
+    .expect("encoding")
+}
+
+fn trust_transition_decode(bytes: &[u8]) -> Result<Seen> {
+    use crate::trust_chain::container::{TransitionFrameStatus, decode_chain_records};
+    let replay = decode_chain_records(bytes)?;
+    Ok(Seen {
+        records: replay.transitions.len(),
+        trailing_partial_bytes: replay.trailing_partial_bytes,
+        failed: replay
+            .record_outcomes
+            .iter()
+            .filter(|outcome| matches!(outcome.status, TransitionFrameStatus::Failed { .. }))
+            .count(),
+    })
+}
+
 fn trust_key_decode(bytes: &[u8]) -> Result<Seen> {
     use crate::trust_index::{TrustKeyRecordStatus, decode_trust_key_records};
     let replay = decode_trust_key_records(bytes)?;
@@ -315,6 +342,13 @@ pub(crate) fn formats() -> Vec<Format> {
             valid: trust_key_valid,
             decode: trust_key_decode,
             hostile_bodies: u16_length_bodies,
+        },
+        Format {
+            name: "trust transition",
+            pre: 0,
+            valid: trust_transition_valid,
+            decode: trust_transition_decode,
+            hostile_bodies: no_bodies,
         },
         Format {
             name: "trust policy",
@@ -501,6 +535,9 @@ fn trust_key() {
 fn trust_policy() {
     check_named("trust policy");
 }
+fn trust_transition() {
+    check_named("trust transition");
+}
 fn author_key() {
     check_named("author key");
 }
@@ -610,6 +647,7 @@ hostile_case!(hostile_length_object_index, object_index);
 hostile_case!(hostile_length_wal, wal);
 hostile_case!(hostile_length_trust_key, trust_key);
 hostile_case!(hostile_length_trust_policy, trust_policy);
+hostile_case!(hostile_length_trust_transition, trust_transition);
 hostile_case!(hostile_length_author_key, author_key);
 hostile_case!(hostile_length_received_index, received_index);
 hostile_case!(hostile_length_generation, generation_file);
@@ -695,6 +733,10 @@ pub(crate) const FRAMED_FORMAT_CASES: &[(&str, &str)] = &[
     (
         "trust index: policy snapshots",
         "hostile_length_trust_policy",
+    ),
+    (
+        "trust chain: transitions",
+        "hostile_length_trust_transition",
     ),
     ("author-key index", "hostile_length_author_key"),
     ("pointer index", "hostile_length_pointer_index"),

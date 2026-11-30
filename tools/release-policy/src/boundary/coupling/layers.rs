@@ -94,7 +94,7 @@ pub(super) const UPPER_LAYER: [&str; 35] = [
 /// A new top-level module appears on neither list and fails the gate until someone decides which
 /// side it belongs on. That decision is the growth-direction control: without it, a new module lands
 /// on whichever side a default puts it and the rule silently stops describing the store.
-pub(super) const LOWER_LAYER: [&str; 43] = [
+pub(super) const LOWER_LAYER: [&str; 44] = [
     // The core: the five modules of the declared cycles.
     "commit_boundary",
     "lifecycle_cache",
@@ -127,6 +127,9 @@ pub(super) const LOWER_LAYER: [&str; 43] = [
     "signature_diagnostics",
     "snapshot",
     "text_span",
+    // 0.61.0 Series 2: the trust chain (RFC 172 §3A): the transitions container, its records, and the one function that derives the adopted set from the root epoch and the
+    // chain. Depends on `trust_index` (the root epoch), `foundation` and `lock_holder`-free leaves; `trust` (lower) reaches it, and it reaches nothing above.
+    "trust_chain",
     "trust_index",
     "wal",
     "worktree_marker",
