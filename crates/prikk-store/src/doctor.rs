@@ -91,7 +91,7 @@ pub struct DoctorIssue {
 impl DoctorIssue {
     /// Construct an informational diagnostic. Repository-wide (`active_session: None`) unless
     /// `for_active_session` is chained onto the result. **The signature is 0.59.0's** (`recommendation: impl Into<String>`), with no typed repair
-    /// (`repair: None`): the typed advice of this crate's own sites goes through [`Self::info_with`].
+    /// (`repair: None`): the typed advice of this crate's own sites goes through `info_with`.
     #[must_use]
     pub fn info(
         code: &'static str,
