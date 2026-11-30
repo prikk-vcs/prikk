@@ -1347,3 +1347,23 @@ fn appended_file_interior_damage_defers_to_the_ambiguity_issue() -> prikk_error:
     let _ = std::fs::remove_dir_all(&root);
     Ok(())
 }
+
+/// 0.60.0 prep P4: **the public constructors have 0.59.0's signature** (`recommendation: impl Into<String>`, a `&str` or a `String`), and a caller's sentence is its own:
+/// it is typed as nothing (`repair: None`) and is not held to the rule that a text naming a command has a typed repair (that rule is for this crate's sites, through
+/// the `_with` constructors). The assertion is a compile-time one as much as a runtime one: a signature taking `impl Into<Advice>` fails to compile with a `String`
+/// that is neither of the two it names, and this test names both.
+#[test]
+fn the_public_constructors_take_a_string_and_type_no_repair() {
+    use crate::{DoctorIssue, DoctorSeverity};
+    let from_str = DoctorIssue::error("X-1", "a message", "run `prikk verify` and read it");
+    assert_eq!(from_str.recommendation, "run `prikk verify` and read it");
+    assert!(from_str.repair.is_none());
+    assert_eq!(from_str.severity, DoctorSeverity::Error);
+    let owned: String = "owned advice".to_string();
+    let from_string = DoctorIssue::warning("X-2", String::from("m"), owned);
+    assert_eq!(from_string.recommendation, "owned advice");
+    assert!(from_string.repair.is_none());
+    let info = DoctorIssue::info("X-3", "m", "r");
+    assert_eq!(info.severity, DoctorSeverity::Info);
+    assert!(info.active_session.is_none());
+}

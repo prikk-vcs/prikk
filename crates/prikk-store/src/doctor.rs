@@ -90,47 +90,64 @@ pub struct DoctorIssue {
 
 impl DoctorIssue {
     /// Construct an informational diagnostic. Repository-wide (`active_session: None`) unless
-    /// `for_active_session` is chained onto the result.
+    /// `for_active_session` is chained onto the result. **The signature is 0.59.0's** (`recommendation: impl Into<String>`), with no typed repair
+    /// (`repair: None`): the typed advice of this crate's own sites goes through [`Self::info_with`].
     #[must_use]
     pub fn info(
         code: &'static str,
         message: impl Into<String>,
-        recommendation: impl Into<Advice>,
+        recommendation: impl Into<String>,
     ) -> Self {
-        let advice = recommendation.into();
-        Self {
-            code,
-            severity: DoctorSeverity::Info,
-            message: message.into(),
-            recommendation: advice.text,
-            repair: advice.repair,
-            active_session: None,
-        }
+        Self::info_with(code, message, Advice::plain(recommendation))
     }
 
-    /// Construct a warning diagnostic. Repository-wide (`active_session: None`) unless
-    /// `for_active_session` is chained onto the result.
+    /// Construct a warning diagnostic (0.59.0's signature, `repair: None`; see [`Self::info`]).
     #[must_use]
     pub fn warning(
         code: &'static str,
         message: impl Into<String>,
-        recommendation: impl Into<Advice>,
+        recommendation: impl Into<String>,
     ) -> Self {
-        let advice = recommendation.into();
-        Self {
-            code,
-            severity: DoctorSeverity::Warning,
-            message: message.into(),
-            recommendation: advice.text,
-            repair: advice.repair,
-            active_session: None,
-        }
+        Self::warning_with(code, message, Advice::plain(recommendation))
     }
 
-    /// Construct an error diagnostic. Repository-wide (`active_session: None`) unless
-    /// `for_active_session` is chained onto the result.
+    /// Construct an error diagnostic (0.59.0's signature, `repair: None`; see [`Self::info`]).
     #[must_use]
     pub fn error(
+        code: &'static str,
+        message: impl Into<String>,
+        recommendation: impl Into<String>,
+    ) -> Self {
+        Self::error_with(code, message, Advice::plain(recommendation))
+    }
+
+    /// The constructors of this crate's own sites: the recommendation and its typed repair decided together (`Advice`, which no caller outside the crate can name).
+    pub(crate) fn info_with(
+        code: &'static str,
+        message: impl Into<String>,
+        recommendation: impl Into<Advice>,
+    ) -> Self {
+        Self::with_severity(DoctorSeverity::Info, code, message, recommendation)
+    }
+
+    pub(crate) fn warning_with(
+        code: &'static str,
+        message: impl Into<String>,
+        recommendation: impl Into<Advice>,
+    ) -> Self {
+        Self::with_severity(DoctorSeverity::Warning, code, message, recommendation)
+    }
+
+    pub(crate) fn error_with(
+        code: &'static str,
+        message: impl Into<String>,
+        recommendation: impl Into<Advice>,
+    ) -> Self {
+        Self::with_severity(DoctorSeverity::Error, code, message, recommendation)
+    }
+
+    fn with_severity(
+        severity: DoctorSeverity,
         code: &'static str,
         message: impl Into<String>,
         recommendation: impl Into<Advice>,
@@ -138,7 +155,7 @@ impl DoctorIssue {
         let advice = recommendation.into();
         Self {
             code,
-            severity: DoctorSeverity::Error,
+            severity,
             message: message.into(),
             recommendation: advice.text,
             repair: advice.repair,
@@ -299,7 +316,7 @@ fn push_missing_required_directory_issues(
         let relative = match layout.repository_relative(&dir) {
             Ok(relative) => relative,
             Err(err) => {
-                issues.push(DoctorIssue::error(
+                issues.push(DoctorIssue::error_with(
                     "PRIKK-DOCTOR-REQUIRED-DIRECTORY-UNREADABLE",
                     format!(
                         "could not resolve required directory {}: {err}",
@@ -311,14 +328,14 @@ fn push_missing_required_directory_issues(
             }
         };
         match inspect_entry(layout.repository_mutation_root(), &relative) {
-            Ok(None) => issues.push(DoctorIssue::error(
+            Ok(None) => issues.push(DoctorIssue::error_with(
                 "PRIKK-DOCTOR-MISSING-REQUIRED-DIRECTORY",
                 format!("required directory is missing: {}", dir.display()),
                 "recreate the directory matching a fresh `init`'s own layout, or restore the \
                  repository from backup; doctor does not create required directories automatically",
             )),
             Ok(Some(EntryKind::Directory)) => {}
-            Ok(Some(_)) => issues.push(DoctorIssue::error(
+            Ok(Some(_)) => issues.push(DoctorIssue::error_with(
                 "PRIKK-DOCTOR-REQUIRED-DIRECTORY-WRONG-TYPE",
                 format!(
                     "required directory location is occupied by something other than a directory: {}",
@@ -327,7 +344,7 @@ fn push_missing_required_directory_issues(
                 "preserve the repository for inspection; doctor does not replace unexpected \
                  filesystem entries",
             )),
-            Err(err) => issues.push(DoctorIssue::error(
+            Err(err) => issues.push(DoctorIssue::error_with(
                 "PRIKK-DOCTOR-REQUIRED-DIRECTORY-UNREADABLE",
                 format!("could not check required directory {}: {err}", dir.display()),
                 "preserve the repository and inspect its layout before attempting repair",
@@ -382,7 +399,7 @@ fn push_non_default_active_session_wal_issues(
             Ok(replay) => {
                 if replay.trailing_partial_bytes != 0 {
                     issues.push(
-                        DoctorIssue::warning(
+                        DoctorIssue::warning_with(
                             "PRIKK-DOCTOR-ACTIVE-SESSION-WAL-TRAILING-PARTIAL",
                             format!(
                                 "active session {name:?} has {} trailing byte(s) that look like \
@@ -408,7 +425,7 @@ fn push_non_default_active_session_wal_issues(
                             }
                             Err(error) => {
                                 issues.push(
-                                    DoctorIssue::error(
+                                    DoctorIssue::error_with(
                                         "PRIKK-DOCTOR-ACTIVE-SESSION-COMMIT-WITNESS-UNREADABLE",
                                         format!(
                                             "active session {name:?}'s own acknowledgment history \
@@ -424,7 +441,7 @@ fn push_non_default_active_session_wal_issues(
                     }
                     Err(error) => {
                         issues.push(
-                            DoctorIssue::error(
+                            DoctorIssue::error_with(
                                 "PRIKK-DOCTOR-ACTIVE-SESSION-REF-METADATA-UNREADABLE",
                                 format!(
                                     "active session {name:?}'s ref metadata failed to read: {error}"
@@ -439,7 +456,7 @@ fn push_non_default_active_session_wal_issues(
             }
             Err(error) => {
                 issues.push(
-                    DoctorIssue::error(
+                    DoctorIssue::error_with(
                         "PRIKK-DOCTOR-ACTIVE-SESSION-WAL-UNREADABLE",
                         format!("active session {name:?}'s WAL failed to read: {error}"),
                         "preserve the repository and inspect the active session's WAL before \
@@ -466,7 +483,7 @@ fn push_active_session_ref_metadata_issue(
 ) {
     match status {
         ActiveWalMetadataStatus::MissingForNonEmptyWal => issues.push(
-            DoctorIssue::error(
+            DoctorIssue::error_with(
                 "PRIKK-DOCTOR-ACTIVE-SESSION-REF-METADATA-MISSING",
                 format!("active session {name:?} has WAL records but its ref metadata is missing"),
                 "preserve the repository and inspect the active session's WAL before attempting \
@@ -475,7 +492,7 @@ fn push_active_session_ref_metadata_issue(
             .for_active_session(name.to_os_string()),
         ),
         ActiveWalMetadataStatus::InvalidForNonEmptyWal { reason } => issues.push(
-            DoctorIssue::error(
+            DoctorIssue::error_with(
                 "PRIKK-DOCTOR-ACTIVE-SESSION-REF-METADATA-MALFORMED",
                 format!(
                     "active session {name:?} has WAL records but its ref metadata is malformed: \
@@ -487,7 +504,7 @@ fn push_active_session_ref_metadata_issue(
             .for_active_session(name.to_os_string()),
         ),
         ActiveWalMetadataStatus::ValidForEmptyWal { ref_name } => issues.push(
-            DoctorIssue::info(
+            DoctorIssue::info_with(
                 "PRIKK-DOCTOR-ACTIVE-SESSION-REF-METADATA-DEBRIS",
                 format!(
                     "active session {name:?}'s WAL is empty but stale ref metadata remains for \
@@ -498,7 +515,7 @@ fn push_active_session_ref_metadata_issue(
             .for_active_session(name.to_os_string()),
         ),
         ActiveWalMetadataStatus::InvalidForEmptyWal { reason } => issues.push(
-            DoctorIssue::info(
+            DoctorIssue::info_with(
                 "PRIKK-DOCTOR-ACTIVE-SESSION-REF-METADATA-MALFORMED-DEBRIS",
                 format!(
                     "active session {name:?}'s WAL is empty but malformed ref metadata remains: \
@@ -528,7 +545,7 @@ fn push_active_session_commit_witness_issue(
         // RFC 166 §13 item 16: same reasoning as `add_commit_witness_issues`'s own arm -- silent in
         // `status`, a note here only.
         Verdict::NoWitness { stale: true, .. } => issues.push(
-            DoctorIssue::info(
+            DoctorIssue::info_with(
                 "PRIKK-DOCTOR-ACTIVE-SESSION-COMMIT-WITNESS-STALE",
                 format!(
                     "active session {name:?}'s own acknowledgment history is stale (an older \
@@ -543,7 +560,7 @@ fn push_active_session_commit_witness_issue(
         | Verdict::Pending { .. }
         | Verdict::CrashTail { .. } => {}
         Verdict::AcknowledgedDamage { witnessed_seq } => issues.push(
-            DoctorIssue::error(
+            DoctorIssue::error_with(
                 "PRIKK-DOCTOR-ACTIVE-SESSION-COMMIT-WITNESS-ACKNOWLEDGED-DAMAGE",
                 format!(
                     "active session {name:?} has a queued commit you were told had succeeded \
@@ -555,7 +572,7 @@ fn push_active_session_commit_witness_issue(
             .for_active_session(name.to_os_string()),
         ),
         Verdict::AcknowledgedLoss { witnessed_seq } => issues.push(
-            DoctorIssue::error(
+            DoctorIssue::error_with(
                 "PRIKK-DOCTOR-ACTIVE-SESSION-COMMIT-WITNESS-ACKNOWLEDGED-LOSS",
                 format!(
                     "active session {name:?} has a queued commit you were told had succeeded \
@@ -567,7 +584,7 @@ fn push_active_session_commit_witness_issue(
             .for_active_session(name.to_os_string()),
         ),
         Verdict::SubstitutedRecord { witnessed_seq } => issues.push(
-            DoctorIssue::error(
+            DoctorIssue::error_with(
                 "PRIKK-DOCTOR-ACTIVE-SESSION-COMMIT-WITNESS-SUBSTITUTED-RECORD",
                 format!(
                     "sequence {witnessed_seq} in active session {name:?}'s WAL does not match the \
@@ -578,7 +595,7 @@ fn push_active_session_commit_witness_issue(
             .for_active_session(name.to_os_string()),
         ),
         Verdict::UnknownWithDamagedWitness => issues.push(
-            DoctorIssue::error(
+            DoctorIssue::error_with(
                 "PRIKK-DOCTOR-ACTIVE-SESSION-COMMIT-WITNESS-UNKNOWN",
                 format!(
                     "active session {name:?}'s WAL has an unexplained tail, and its own \
@@ -591,7 +608,7 @@ fn push_active_session_commit_witness_issue(
             .for_active_session(name.to_os_string()),
         ),
         Verdict::WitnessDamaged => issues.push(
-            DoctorIssue::warning(
+            DoctorIssue::warning_with(
                 "PRIKK-DOCTOR-ACTIVE-SESSION-COMMIT-WITNESS-DAMAGED",
                 format!(
                     "active session {name:?}'s own acknowledgment history is unreadable, but its \
@@ -611,7 +628,7 @@ fn push_active_session_commit_witness_issue(
                 ActiveWalMetadataStatus::ValidForNonEmptyWal { .. }
             ) {
                 issues.push(
-                    DoctorIssue::error(
+                    DoctorIssue::error_with(
                         "PRIKK-DOCTOR-ACTIVE-SESSION-COMMIT-WITNESS-OWNERSHIP-MISSING",
                         format!(
                             "active session {name:?}'s ref metadata names an owner its own \
@@ -709,21 +726,21 @@ fn push_container_interior_damage_issues(
     // damage -- the one message that explains the state comes before the current-branch warning
     // and the stage errors the same ambiguity also causes.
     if let Some(message) = &ambiguity.pointer_index {
-        issues.push(DoctorIssue::error(
+        issues.push(DoctorIssue::error_with(
             "PRIKK-DOCTOR-GENERATION-LOG-AMBIGUOUS",
             message.clone(),
             advice::rebuild_the_pointer_index(Some("the ref log decides, not either slot")),
         ));
     }
     if let Some(message) = &ambiguity.received_index {
-        issues.push(DoctorIssue::error(
+        issues.push(DoctorIssue::error_with(
             "PRIKK-DOCTOR-GENERATION-LOG-AMBIGUOUS",
             message.clone(),
             advice::choose_the_slot("--received-index", ""),
         ));
     }
     if let Some(message) = &ambiguity.trust_policy {
-        issues.push(DoctorIssue::error(
+        issues.push(DoctorIssue::error_with(
             "PRIKK-DOCTOR-GENERATION-LOG-AMBIGUOUS",
             message.clone(),
             advice::choose_the_slot(
@@ -733,14 +750,14 @@ fn push_container_interior_damage_issues(
         ));
     }
     if let Some(message) = &damage.pointer_index {
-        issues.push(DoctorIssue::error(
+        issues.push(DoctorIssue::error_with(
             "PRIKK-DOCTOR-POINTER-INDEX-INTERIOR-DAMAGE",
             message.clone(),
             advice::rebuild_the_pointer_index(None),
         ));
     }
     if let Some(message) = &damage.received_index {
-        issues.push(DoctorIssue::error(
+        issues.push(DoctorIssue::error_with(
             "PRIKK-DOCTOR-RECEIVED-INDEX-INTERIOR-DAMAGE",
             message.clone(),
             "preserve the repository; the way out is a copy of this repository's own `.prikk/` \
@@ -748,7 +765,7 @@ fn push_container_interior_damage_issues(
         ));
     }
     if let Some(message) = &damage.trust_policy {
-        issues.push(DoctorIssue::error(
+        issues.push(DoctorIssue::error_with(
             "PRIKK-DOCTOR-TRUST-POLICY-INTERIOR-DAMAGE",
             message.clone(),
             "preserve the repository; the way out is a copy of this repository's own `.prikk/` \
@@ -773,7 +790,7 @@ fn push_current_branch_issue(layout: &RepositoryLayout, issues: &mut Vec<DoctorI
         } else {
             advice::switch_or_create_the_branch()
         };
-        issues.push(DoctorIssue::warning(
+        issues.push(DoctorIssue::warning_with(
             "PRIKK-DOCTOR-CURRENT-BRANCH",
             err.to_string(),
             recommendation,
@@ -786,7 +803,7 @@ fn push_current_branch_issue(layout: &RepositoryLayout, issues: &mut Vec<DoctorI
 fn push_provisional_worktree_issue(layout: &RepositoryLayout, issues: &mut Vec<DoctorIssue>) {
     match crate::worktree_marker::provisional_worktree(layout) {
         Ok(None) => {}
-        Ok(Some(provisional)) => issues.push(DoctorIssue::warning(
+        Ok(Some(provisional)) => issues.push(DoctorIssue::warning_with(
             "PRIKK-DOCTOR-PROVISIONAL-WORKTREE",
             format!(
                 "the worktree was materialized from the snapshot of Block {} on {} and is not \
@@ -795,7 +812,7 @@ fn push_provisional_worktree_issue(layout: &RepositoryLayout, issues: &mut Vec<D
             ),
             advice::run_verify_until_it_passes(),
         )),
-        Err(err) => issues.push(DoctorIssue::warning(
+        Err(err) => issues.push(DoctorIssue::warning_with(
             "PRIKK-DOCTOR-PROVISIONAL-WORKTREE",
             format!("the provisional-worktree marker could not be read: {err}"),
             advice::run_verify(),
@@ -814,14 +831,14 @@ fn push_interrupted_materialization_issue(
         Ok(true) => {
             let branch = crate::refs::current_branch(layout)
                 .unwrap_or_else(|_| "<the current branch>".to_string());
-            issues.push(DoctorIssue::warning(
+            issues.push(DoctorIssue::warning_with(
                 "PRIKK-DOCTOR-INTERRUPTED-MATERIALIZATION",
                 "a checkout or branch switch stopped part-way, so the worktree is not verified \
                  against its baseline and `commit` refuses",
                 advice::finish_the_interrupted_checkout(&branch),
             ));
         }
-        Err(err) => issues.push(DoctorIssue::warning(
+        Err(err) => issues.push(DoctorIssue::warning_with(
             "PRIKK-DOCTOR-INTERRUPTED-MATERIALIZATION",
             format!("the worktree dirty marker could not be read: {err}"),
             advice::finish_the_interrupted_checkout_unread(),
@@ -837,7 +854,7 @@ fn push_interrupted_import_issue(layout: &RepositoryLayout, issues: &mut Vec<Doc
     match crate::archive::interrupted_import_short_id(layout) {
         Ok(None) => {}
         Ok(Some(id)) => {
-            issues.push(DoctorIssue::error(
+            issues.push(DoctorIssue::error_with(
                 "PRIKK-DOCTOR-INTERRUPTED-IMPORT",
                 format!(
                     "an archive import did not finish (id {id}); it may have written some \
@@ -846,7 +863,7 @@ fn push_interrupted_import_issue(layout: &RepositoryLayout, issues: &mut Vec<Doc
                 import_interrupted_way_out(layout, &id),
             ));
         }
-        Err(err) => issues.push(DoctorIssue::error(
+        Err(err) => issues.push(DoctorIssue::error_with(
             "PRIKK-DOCTOR-INTERRUPTED-IMPORT",
             format!("the archive import journal could not be read: {err}"),
             "preserve the repository and inspect `.prikk/import/journal`".to_string(),
@@ -900,7 +917,7 @@ fn push_held_lock_issues(layout: &RepositoryLayout, issues: &mut Vec<DoctorIssue
             || "(not read: the lock body is incomplete)".to_string(),
             |pid| pid.to_string(),
         );
-        issues.push(DoctorIssue::info(
+        issues.push(DoctorIssue::info_with(
             "PRIKK-DOCTOR-HELD-LOCK",
             format!(
                 "a {} lock is held: {} (recorded pid: {pid}, liveness: {liveness})",
@@ -994,7 +1011,7 @@ pub fn doctor_repository(layout: &RepositoryLayout) -> DoctorReport {
                         )
                     }
                 };
-                let issue = DoctorIssue::error(
+                let issue = DoctorIssue::error_with(
                     "PRIKK-DOCTOR-VERIFY-STAGE-INCOMPLETE",
                     message,
                     stage_incomplete_recommendation.clone(),
@@ -1029,7 +1046,7 @@ pub fn doctor_repository(layout: &RepositoryLayout) -> DoctorReport {
                             Advice::way_out(&crate::way_out::WayOut::StoredObject),
                         ),
                     };
-                    issues.push(DoctorIssue::error(
+                    issues.push(DoctorIssue::error_with(
                         code,
                         format!(
                             "object {} ({}) failed verification: {message}",
@@ -1046,7 +1063,7 @@ pub fn doctor_repository(layout: &RepositoryLayout) -> DoctorReport {
                     // 0.57.0 U4: a block nothing reaches whose state this version cannot read. A warning like every
                     // other unreached object, so a repository `received remove` cleaned up is not red over it.
                     BlockStateStatus::UnreachedOutsideVersionRule { message } => {
-                        issues.push(DoctorIssue::warning(
+                        issues.push(DoctorIssue::warning_with(
                             "PRIKK-DOCTOR-VERIFY-BLOCK-STATE-UNREACHED-OUTSIDE-VERSION-RULE",
                             format!(
                                 "Block {} state root not verified: {message}; nothing reaches this block",
@@ -1093,7 +1110,7 @@ pub fn doctor_repository(layout: &RepositoryLayout) -> DoctorReport {
                         Advice::way_out(&crate::way_out::WayOut::BlockState),
                     ),
                 };
-                issues.push(DoctorIssue::error(code, message, recommendation));
+                issues.push(DoctorIssue::error_with(code, message, recommendation));
             }
             // DC-95 Stage 2 Level 2 (refs half): same reasoning as the two loops above, one level
             // in for `verify_refs`'s own items -- a single ref's pointer file, log file, or
@@ -1104,7 +1121,7 @@ pub fn doctor_repository(layout: &RepositoryLayout) -> DoctorReport {
                 .chain(&verification.log_outcomes)
             {
                 if let RefFileStatus::Failed { message } = &outcome.status {
-                    issues.push(DoctorIssue::error(
+                    issues.push(DoctorIssue::error_with(
                         "PRIKK-DOCTOR-VERIFY-REF-FILE-INCOMPLETE",
                         format!(
                             "ref file {} failed verification: {message}",
@@ -1116,7 +1133,7 @@ pub fn doctor_repository(layout: &RepositoryLayout) -> DoctorReport {
             }
             for outcome in &verification.ref_item_outcomes {
                 if let RefItemStatus::Failed { message } = &outcome.status {
-                    issues.push(DoctorIssue::error(
+                    issues.push(DoctorIssue::error_with(
                         "PRIKK-DOCTOR-VERIFY-REF-ITEM-INCOMPLETE",
                         format!("ref {} failed verification: {message}", outcome.ref_name),
                         Advice::way_out(&crate::way_out::WayOut::RefFile),
@@ -1133,7 +1150,7 @@ pub fn doctor_repository(layout: &RepositoryLayout) -> DoctorReport {
             for outcome in &verification.wal_record_outcomes {
                 if let WalRecordStatus::Failed { message } = &outcome.status {
                     issues.push(
-                        DoctorIssue::error(
+                        DoctorIssue::error_with(
                             "PRIKK-DOCTOR-VERIFY-WAL-RECORD-INCOMPLETE",
                             format!(
                                 "WAL record at offset {} failed verification: {message}{}",
@@ -1159,7 +1176,7 @@ pub fn doctor_repository(layout: &RepositoryLayout) -> DoctorReport {
                 .is_some_and(|n| n != 0)
             {
                 issues.push(
-                    DoctorIssue::warning(
+                    DoctorIssue::warning_with(
                         "PRIKK-DOCTOR-WAL-TRAILING-PARTIAL",
                         format!(
                             concat!(
@@ -1180,7 +1197,7 @@ pub fn doctor_repository(layout: &RepositoryLayout) -> DoctorReport {
             // cache and holds no history, and a repository-wide error would refuse every
             // `doctor --repair-*` (`repair_repository`'s gate) over a file that is only a cache.
             for divergence in &verification.commit_index_divergences {
-                issues.push(DoctorIssue::warning(
+                issues.push(DoctorIssue::warning_with(
                     "PRIKK-DOCTOR-COMMIT-INDEX-DIVERGENCE",
                     format!(
                         "commit-index entry for {} records content hash {}, but the file's \
@@ -1203,7 +1220,7 @@ pub fn doctor_repository(layout: &RepositoryLayout) -> DoctorReport {
                 if crate::branch_switch::worktree_record_restorable_by_switch(layout, &branch)
                     .unwrap_or(false)
                 {
-                    issues.push(DoctorIssue::warning(
+                    issues.push(DoctorIssue::warning_with(
                         "PRIKK-DOCTOR-WORKTREE-RECORD-IGNORED",
                         format!(
                             ".prikk/worktree.baseline is absent or unreadable, so the check that \
@@ -1221,7 +1238,7 @@ pub fn doctor_repository(layout: &RepositoryLayout) -> DoctorReport {
             // affected -- and an error scoped to the one active session it is about, so it refuses
             // that session's repair and not every other one's.
             for divergence in &verification.lifecycle_cache_divergences {
-                issues.push(DoctorIssue::warning(
+                issues.push(DoctorIssue::warning_with(
                     "PRIKK-DOCTOR-LIFECYCLE-CACHE-DIVERGENCE",
                     format!(
                         "the lifecycle-state cache (.prikk/cache/lifecycle-state.v1), which claims to \
@@ -1232,7 +1249,7 @@ pub fn doctor_repository(layout: &RepositoryLayout) -> DoctorReport {
                 ));
             }
             for divergence in &verification.merge_baseline_divergences {
-                issues.push(DoctorIssue::error(
+                issues.push(DoctorIssue::error_with(
                     "PRIKK-DOCTOR-MERGE-BASELINE-DIVERGENCE",
                     format!(
                         "merge block {} records baseline {}, which is not a common ancestor of its \
@@ -1247,7 +1264,7 @@ pub fn doctor_repository(layout: &RepositoryLayout) -> DoctorReport {
             }
             for violation in &verification.active_wal_ordering_issues {
                 issues.push(
-                    DoctorIssue::error(
+                    DoctorIssue::error_with(
                         "PRIKK-DOCTOR-ACTIVE-WAL-ORDERING",
                         format!(
                             "the active WAL's record {} has sequence {}, not greater than the \
@@ -1261,7 +1278,7 @@ pub fn doctor_repository(layout: &RepositoryLayout) -> DoctorReport {
             }
             if verification.has_commit_witness_substituted_earlier_record() {
                 issues.push(
-                    DoctorIssue::error(
+                    DoctorIssue::error_with(
                         "PRIKK-DOCTOR-COMMIT-WITNESS-SUBSTITUTED-EARLIER-RECORD",
                         "a record before the last acknowledged one in the active WAL was substituted \
                          for a different one after the fact: the last record is itself sound, but the \
@@ -1274,7 +1291,7 @@ pub fn doctor_repository(layout: &RepositoryLayout) -> DoctorReport {
             }
             for outcome in &verification.received_ref_item_outcomes {
                 if let RefItemStatus::Failed { message } = &outcome.status {
-                    issues.push(DoctorIssue::warning(
+                    issues.push(DoctorIssue::warning_with(
                         "PRIKK-DOCTOR-RECEIVED-REF-DAMAGED",
                         format!(
                             "received ref {} failed verification: {message}",
@@ -1311,7 +1328,7 @@ pub fn doctor_repository(layout: &RepositoryLayout) -> DoctorReport {
                     }
                     None => Advice::way_out(&crate::way_out::WayOut::PublicationTrust),
                 };
-                issues.push(DoctorIssue::error(
+                issues.push(DoctorIssue::error_with(
                     issue.code,
                     issue.message.clone(),
                     recommendation,
@@ -1319,14 +1336,14 @@ pub fn doctor_repository(layout: &RepositoryLayout) -> DoctorReport {
             }
             // 0.60.0 J-2b (RFC 172 §3D): the same classification `verify` makes -- received-only history signed by an unadopted key is information.
             for item in &verification.received_unadopted {
-                issues.push(DoctorIssue::info(
+                issues.push(DoctorIssue::info_with(
                     item.code,
                     item.message.clone(),
                     "nothing to repair: adopting the key (the owner's act) is the only change, and doctor will not auto-trust keys",
                 ));
             }
             for issue in &verification.signature_envelope_issues {
-                issues.push(DoctorIssue::warning(
+                issues.push(DoctorIssue::warning_with(
                     issue.code,
                     format!("{}: {}", issue.source, issue.message),
                     "preserve the format-1 bytes for inspection; do not normalize or reuse the envelope for mutation",
@@ -1337,7 +1354,7 @@ pub fn doctor_repository(layout: &RepositoryLayout) -> DoctorReport {
             // above already does.
             for issue in &verification.connectivity_issues {
                 issues.push(
-                    DoctorIssue::error(
+                    DoctorIssue::error_with(
                         "PRIKK-DOCTOR-OBJECT-CONNECTIVITY",
                         format!(
                             "{} {} cannot be read ({}), referenced by {}",
@@ -1362,7 +1379,7 @@ pub fn doctor_repository(layout: &RepositoryLayout) -> DoctorReport {
                     .filter(|issue| issue.object_type == append.object_type)
                     .collect();
                 if possibly_missing.is_empty() {
-                    issues.push(DoctorIssue::warning(
+                    issues.push(DoctorIssue::warning_with(
                         "PRIKK-DOCTOR-OBJECT-INTERRUPTED-APPEND",
                         format!(
                             "object container {:?} has a frame at {} that does not parse ({})",
@@ -1380,7 +1397,7 @@ pub fn doctor_repository(layout: &RepositoryLayout) -> DoctorReport {
                         .map(|issue| issue.object_id.to_string())
                         .collect::<Vec<_>>()
                         .join(", ");
-                    issues.push(DoctorIssue::warning(
+                    issues.push(DoctorIssue::warning_with(
                         "PRIKK-DOCTOR-OBJECT-INTERRUPTED-APPEND",
                         format!(
                             "object container {:?} has a frame at {} that does not parse ({}); \
@@ -1403,7 +1420,7 @@ pub fn doctor_repository(layout: &RepositoryLayout) -> DoctorReport {
                 .trailing_partial_object_index_bytes
                 .is_some_and(|n| n != 0)
             {
-                issues.push(DoctorIssue::warning(
+                issues.push(DoctorIssue::warning_with(
                     "PRIKK-DOCTOR-OBJECT-INDEX-TRAILING-PARTIAL",
                     format!(
                         "object index has {} trailing byte(s) that look like an incomplete final \
@@ -1416,7 +1433,7 @@ pub fn doctor_repository(layout: &RepositoryLayout) -> DoctorReport {
                 ));
             }
             if verification.object_index_interior_damage == Some(true) {
-                issues.push(DoctorIssue::warning(
+                issues.push(DoctorIssue::warning_with(
                     "PRIKK-DOCTOR-OBJECT-INDEX-INTERIOR-DAMAGE",
                     "object index has an interior record that failed to decode",
                     advice::rebuild_the_object_index_if_desired("no repair is required: readers already rescan the containers in memory when the index is damaged (rule 1)"),
@@ -1426,7 +1443,7 @@ pub fn doctor_repository(layout: &RepositoryLayout) -> DoctorReport {
                 .trailing_partial_pointer_index_bytes
                 .is_some_and(|n| n != 0)
             {
-                issues.push(DoctorIssue::warning(
+                issues.push(DoctorIssue::warning_with(
                     "PRIKK-DOCTOR-POINTER-INDEX-TRAILING-PARTIAL",
                     format!(
                         "ref pointer index has {} trailing byte(s) that look like an incomplete \
@@ -1443,7 +1460,7 @@ pub fn doctor_repository(layout: &RepositoryLayout) -> DoctorReport {
             // seven files' own shape.
             for status in &verification.appended_file_tails {
                 if status.trailing_partial_bytes != 0 {
-                    issues.push(DoctorIssue::warning(
+                    issues.push(DoctorIssue::warning_with(
                         "PRIKK-DOCTOR-APPENDED-FILE-TRAILING-PARTIAL",
                         format!(
                             "{} has {} trailing byte(s) at offset {} that look like an incomplete \
@@ -1454,7 +1471,7 @@ pub fn doctor_repository(layout: &RepositoryLayout) -> DoctorReport {
                     ));
                 }
                 if let Some(message) = &status.interior_damage {
-                    issues.push(DoctorIssue::error(
+                    issues.push(DoctorIssue::error_with(
                         "PRIKK-DOCTOR-APPENDED-FILE-INTERIOR-DAMAGE",
                         format!("{}: {message}", status.label),
                         Advice::way_out(&crate::way_out::WayOut::AppendedFileInterior),
@@ -1477,7 +1494,7 @@ pub fn doctor_repository(layout: &RepositoryLayout) -> DoctorReport {
                 } else {
                     advice::record_the_deduced_slot(note.compact_flag)
                 };
-                issues.push(DoctorIssue::warning(
+                issues.push(DoctorIssue::warning_with(
                     "PRIKK-DOCTOR-GENERATION-LOG-DEDUCED",
                     format!(
                         "{}'s generation log names no live slot; slot {} was deduced from the \
@@ -1493,7 +1510,7 @@ pub fn doctor_repository(layout: &RepositoryLayout) -> DoctorReport {
             // next ordinary compaction overwrites it (truncate-then-append, the same as any other
             // run), so that is the way out named here, not a repair verb.
             for note in &verification.retired_slot_tails {
-                issues.push(DoctorIssue::warning(
+                issues.push(DoctorIssue::warning_with(
                     "PRIKK-DOCTOR-RETIRED-SLOT-TAIL",
                     format!(
                         "{}'s retired slot has an incomplete tail at byte offset {} ({} byte(s)) \
@@ -1507,7 +1524,7 @@ pub fn doctor_repository(layout: &RepositoryLayout) -> DoctorReport {
             // repaired -- Rule B only makes these report, per the review's ruling).
             for status in &verification.object_container_tails {
                 if status.trailing_partial_bytes != 0 {
-                    issues.push(DoctorIssue::warning(
+                    issues.push(DoctorIssue::warning_with(
                         "PRIKK-DOCTOR-OBJECT-CONTAINER-TRAILING-PARTIAL",
                         format!(
                             "{} container has {} trailing byte(s) that look like an incomplete final record",
@@ -1521,7 +1538,7 @@ pub fn doctor_repository(layout: &RepositoryLayout) -> DoctorReport {
             // RFC 164 Rule E: a stored object's own dangling reference, when the object making it
             // is not itself reachable from committed state -- never repaired or removed in 0.49.0.
             for remnant in &verification.unreferenced_remnants {
-                issues.push(DoctorIssue::warning(
+                issues.push(DoctorIssue::warning_with(
                     "PRIKK-DOCTOR-UNREFERENCED-REMNANT",
                     // RFC 165 R6: the same canonical form `verify.rs::ensure_object_exists` already
                     // uses for a missing reference -- `missing_role` already names what kind of thing
@@ -1553,14 +1570,14 @@ pub fn doctor_repository(layout: &RepositoryLayout) -> DoctorReport {
             // never an error, naming the first path and `prikk format upgrade` (the same sentence `verify` prints).
             // 0.57.0 U3b: a sealed block whose paths collide under this version's rule: valid history, one warning per pair.
             for collision in &verification.sealed_path_collisions {
-                issues.push(DoctorIssue::warning(
+                issues.push(DoctorIssue::warning_with(
                     "PRIKK-DOCTOR-SEALED-PATH-COLLISION",
                     collision.warning(),
                     advice::rename_one_of_the_paths(),
                 ));
             }
             if let Some(first) = verification.non_ascii_paths_in_old_format.first() {
-                issues.push(DoctorIssue::warning(
+                issues.push(DoctorIssue::warning_with(
                     "PRIKK-DOCTOR-NON-ASCII-PATH-IN-OLD-FORMAT",
                     first.warning(verification.non_ascii_paths_in_old_format.len()),
                     advice::upgrade_the_format(),
@@ -1571,7 +1588,7 @@ pub fn doctor_repository(layout: &RepositoryLayout) -> DoctorReport {
             if let Some(content) =
                 crate::verify::UnreachedContent::of(&verification.unreached_objects)
             {
-                issues.push(DoctorIssue::info(
+                issues.push(DoctorIssue::info_with(
                     "PRIKK-DOCTOR-UNREACHED-CONTENT",
                     content.sentence(),
                     "nothing to do; the bytes stay until a command that reclaims them exists",
@@ -1582,7 +1599,7 @@ pub fn doctor_repository(layout: &RepositoryLayout) -> DoctorReport {
                 !verification.unreached_withheld
                     && !crate::verify::UnreachedContent::counts(object.object_type)
             }) {
-                issues.push(DoctorIssue::warning(
+                issues.push(DoctorIssue::warning_with(
                     "PRIKK-DOCTOR-UNREACHED-OBJECT",
                     format!(
                         "{} {} is reached by nothing in this repository; its publication trust was not checked",
@@ -1596,7 +1613,7 @@ pub fn doctor_repository(layout: &RepositoryLayout) -> DoctorReport {
                     .file_name()
                     .and_then(|value| value.to_str())
                     .unwrap_or("<non-UTF-8 object temp>");
-                issues.push(DoctorIssue::warning(
+                issues.push(DoctorIssue::warning_with(
                     "PRIKK-DOCTOR-OBJECT-TEMP-DEBRIS",
                     format!("non-authoritative object publication temp remains: {name}"),
                     "preserve it for inspection; doctor does not infer ownership or remove object temps",
@@ -1615,12 +1632,12 @@ pub fn doctor_repository(layout: &RepositoryLayout) -> DoctorReport {
                 // only reproduce it, not resolve it.
                 let recommendation = Advice::way_out(&crate::way_out::for_ref_issue(issue));
                 let doctor_issue = if issue.blocking {
-                    DoctorIssue::error(issue.code, issue.message.clone(), recommendation)
+                    DoctorIssue::error_with(issue.code, issue.message.clone(), recommendation)
                 } else if issue.code == crate::refs::in_flight::IN_FLIGHT_CODE {
                     // 0.58.0 F2: a publication still running is information, not a finding to act on.
-                    DoctorIssue::info(issue.code, issue.message.clone(), recommendation)
+                    DoctorIssue::info_with(issue.code, issue.message.clone(), recommendation)
                 } else {
-                    DoctorIssue::warning(issue.code, issue.message.clone(), recommendation)
+                    DoctorIssue::warning_with(issue.code, issue.message.clone(), recommendation)
                 };
                 issues.push(doctor_issue);
             }
@@ -1635,7 +1652,7 @@ pub fn doctor_repository(layout: &RepositoryLayout) -> DoctorReport {
                     .iter()
                     .any(|issue| issue.severity == DoctorSeverity::Error)
             {
-                issues.push(DoctorIssue::info(
+                issues.push(DoctorIssue::info_with(
                     "PRIKK-DOCTOR-VERIFY-OK",
                     "repository structural verification scan completed",
                     "review the remaining diagnostics before deciding whether action is required",
@@ -1872,7 +1889,7 @@ fn add_active_wal_metadata_issues(
     // as `default`'s own, not repository-wide.
     match status {
         ActiveWalMetadataStatus::MissingForNonEmptyWal => issues.push(
-            DoctorIssue::error(
+            DoctorIssue::error_with(
                 "PRIKK-DOCTOR-ACTIVE-REF-METADATA-MISSING",
                 "active WAL has records but active ref metadata is missing",
                 Advice::way_out(&crate::way_out::WayOut::ActiveMetadata),
@@ -1881,7 +1898,7 @@ fn add_active_wal_metadata_issues(
         ),
         ActiveWalMetadataStatus::InvalidForNonEmptyWal { reason } => {
             issues.push(
-                DoctorIssue::error(
+                DoctorIssue::error_with(
                     "PRIKK-DOCTOR-ACTIVE-REF-METADATA-MALFORMED",
                     format!(
                         "active WAL has records but active ref metadata is malformed: {reason}"
@@ -1894,7 +1911,7 @@ fn add_active_wal_metadata_issues(
         ActiveWalMetadataStatus::ValidForEmptyWal { ref_name } => issues.push(
             // 0.58.0 step 0b: information, not a warning -- nothing is wrong and nothing needs doing; the next `prikk commit`
             // replaces it (measured).
-            DoctorIssue::info(
+            DoctorIssue::info_with(
                 "PRIKK-DOCTOR-ACTIVE-REF-METADATA-DEBRIS",
                 format!("active WAL is empty but stale ref metadata remains for {ref_name}"),
                 advice::the_next_commit_replaces_it(),
@@ -1902,7 +1919,7 @@ fn add_active_wal_metadata_issues(
             .for_active_session(DEFAULT_ACTIVE_NAME),
         ),
         ActiveWalMetadataStatus::InvalidForEmptyWal { reason } => issues.push(
-            DoctorIssue::info(
+            DoctorIssue::info_with(
                 "PRIKK-DOCTOR-ACTIVE-REF-METADATA-MALFORMED-DEBRIS",
                 format!("active WAL is empty but malformed ref metadata remains: {reason}"),
                 advice::the_next_commit_replaces_it(),
@@ -1932,7 +1949,7 @@ fn add_commit_witness_issues(verification: &RepositoryVerification, issues: &mut
         // connectivity-confirmed) is silent in `status` -- same as a genuinely absent one -- but
         // `doctor` alone notes it, since the next commit or `--repair-tails` replaces it.
         Verdict::NoWitness { stale: true, .. } => issues.push(
-            DoctorIssue::info(
+            DoctorIssue::info_with(
                 "PRIKK-DOCTOR-COMMIT-WITNESS-STALE",
                 "this session's own acknowledgment history is stale (an older binary's own seal \
                  drained the queue it covered)",
@@ -1945,7 +1962,7 @@ fn add_commit_witness_issues(verification: &RepositoryVerification, issues: &mut
         | Verdict::Pending { .. }
         | Verdict::CrashTail { .. } => {}
         Verdict::AcknowledgedDamage { witnessed_seq } => issues.push(
-            DoctorIssue::error(
+            DoctorIssue::error_with(
                 "PRIKK-DOCTOR-COMMIT-WITNESS-ACKNOWLEDGED-DAMAGE",
                 format!("a queued commit you were told had succeeded (sequence {witnessed_seq}) is damaged"),
                 Advice::way_out(&crate::way_out::WayOut::AcknowledgedCommit),
@@ -1953,7 +1970,7 @@ fn add_commit_witness_issues(verification: &RepositoryVerification, issues: &mut
             .for_active_session(DEFAULT_ACTIVE_NAME),
         ),
         Verdict::AcknowledgedLoss { witnessed_seq } => issues.push(
-            DoctorIssue::error(
+            DoctorIssue::error_with(
                 "PRIKK-DOCTOR-COMMIT-WITNESS-ACKNOWLEDGED-LOSS",
                 format!("a queued commit you were told had succeeded (sequence {witnessed_seq}) is no longer present at all"),
                 Advice::way_out(&crate::way_out::WayOut::AcknowledgedCommit),
@@ -1961,7 +1978,7 @@ fn add_commit_witness_issues(verification: &RepositoryVerification, issues: &mut
             .for_active_session(DEFAULT_ACTIVE_NAME),
         ),
         Verdict::SubstitutedRecord { witnessed_seq } => issues.push(
-            DoctorIssue::error(
+            DoctorIssue::error_with(
                 "PRIKK-DOCTOR-COMMIT-WITNESS-SUBSTITUTED-RECORD",
                 format!("sequence {witnessed_seq} does not match the queued commit you were told had succeeded"),
                 Advice::way_out(&crate::way_out::WayOut::SubstitutedRecord),
@@ -1969,7 +1986,7 @@ fn add_commit_witness_issues(verification: &RepositoryVerification, issues: &mut
             .for_active_session(DEFAULT_ACTIVE_NAME),
         ),
         Verdict::UnknownWithDamagedWitness => issues.push(
-            DoctorIssue::error(
+            DoctorIssue::error_with(
                 "PRIKK-DOCTOR-COMMIT-WITNESS-UNKNOWN",
                 "the queue has an unexplained tail, and this session's own acknowledgment history is unreadable, so the tail cannot be shown to be a crash leftover",
                 Advice::way_out(&crate::way_out::WayOut::AcknowledgedCommit),
@@ -1977,7 +1994,7 @@ fn add_commit_witness_issues(verification: &RepositoryVerification, issues: &mut
             .for_active_session(DEFAULT_ACTIVE_NAME),
         ),
         Verdict::WitnessDamaged => issues.push(
-            DoctorIssue::warning(
+            DoctorIssue::warning_with(
                 "PRIKK-DOCTOR-COMMIT-WITNESS-DAMAGED",
                 "this session's own acknowledgment history is unreadable, but the active WAL it covers is wholly sound",
                 advice::rebuild_the_acknowledgment_history(),
@@ -1997,7 +2014,7 @@ fn add_commit_witness_issues(verification: &RepositoryVerification, issues: &mut
                 Some(ActiveWalMetadataStatus::ValidForNonEmptyWal { .. })
             ) {
                 issues.push(
-                    DoctorIssue::error(
+                    DoctorIssue::error_with(
                         "PRIKK-DOCTOR-COMMIT-WITNESS-OWNERSHIP-MISSING",
                         "the active ref metadata names an owner this session's own acknowledgment \
                          history does not recognize as its own",
@@ -2028,7 +2045,7 @@ fn sound_after_damage_note(outcomes: &[crate::wal::WalRecordOutcome], offset: us
 }
 
 fn issue_for_verification_error(error: PrikkError) -> DoctorIssue {
-    DoctorIssue::error(
+    DoctorIssue::error_with(
         "PRIKK-DOCTOR-VERIFY-ERROR",
         format!("repository verification failed: {error}"),
         "do not run seal or publish operations; preserve the repository and inspect the \

@@ -29,6 +29,17 @@ pub struct Advice {
 }
 
 impl Advice {
+    /// The text of a caller outside this crate (the public `DoctorIssue` constructors, 0.59.0's `impl Into<String>`): **not checked** for a command it names,
+    /// and typed as nothing (`repair: None`), because this crate cannot know what a caller's sentence means.
+    #[must_use]
+    pub(crate) fn plain(text: impl Into<String>) -> Self {
+        Self {
+            text: text.into(),
+            repair: None,
+            exception: None,
+        }
+    }
+
     /// Advice that names no command. **Checked** in debug builds and by the scan test: a text that names a command is built by one of the constructors below.
     #[must_use]
     pub fn prose(text: impl Into<String>) -> Self {
