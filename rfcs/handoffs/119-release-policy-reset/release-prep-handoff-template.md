@@ -120,6 +120,9 @@ Exactly three files: `Cargo.toml` (workspace `version` and the seven internal pi
 (`## Unreleased` → `## <version> — <date the architect gives>`, em-dash). One-line message
 `Release <version>: <theme>`. Full gate set on that commit; state it.
 
+**A dependency change lands before the release commit, in its own commit, with `THIRD-PARTY-NOTICES`** (`cargo run -p prikk-release-policy --
+notices-generate`; the `notices-check` gate fails without it). Added 2026-11-30, after 0.60.0's P4.
+
 ## 3. The release-build rehearsal (architect, after the push, before the tag)
 
 **Added 2026-11-28 (0.60.0 RB2).** The Release workflow runs on a tag, a tag is never moved, and the Linux jobs fail the whole release unless
