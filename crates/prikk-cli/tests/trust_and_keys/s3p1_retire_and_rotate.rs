@@ -45,7 +45,10 @@ fn trust(repo: &Path, args: &[&str]) -> Output {
 
 fn add(repo: &Path, key_id: &str, seed: u8) {
     support::ok(
-        &trust(repo, &["add", "--key-id", key_id, "--public-key", &key_hex(seed)]),
+        &trust(
+            repo,
+            &["add", "--key-id", key_id, "--public-key", &key_hex(seed)],
+        ),
         "add",
     );
 }
@@ -111,7 +114,13 @@ fn retire_records_the_current_tips_and_the_reason() {
     );
     let output = trust(
         &repo,
-        &["retire", "--key-id", "second", "--reason", "lost with the laptop"],
+        &[
+            "retire",
+            "--key-id",
+            "second",
+            "--reason",
+            "lost with the laptop",
+        ],
     );
     support::ok(&output, "retire at the current tips");
     let said = text(&output);
@@ -129,14 +138,27 @@ fn retire_records_the_current_tips_and_the_reason() {
     assert!(retire.get("signed_by").is_null(), "unsigned");
     let point = retire.get("point").as_array();
     let names: Vec<&str> = point.iter().map(|r| r.get("ref").as_str()).collect();
-    assert_eq!(names, vec!["heads/main", "tags/v1"], "heads and tags, sorted");
+    assert_eq!(
+        names,
+        vec!["heads/main", "tags/v1"],
+        "heads and tags, sorted"
+    );
     let main = &point[0];
-    assert_eq!(main.get("tip_block").as_str(), tip_block(&repo, "heads/main"));
-    assert!(!main.get("tip_ref_state").is_null(), "a point carries its ref-state");
+    assert_eq!(
+        main.get("tip_block").as_str(),
+        tip_block(&repo, "heads/main")
+    );
+    assert!(
+        !main.get("tip_ref_state").is_null(),
+        "a point carries its ref-state"
+    );
     assert!(!point[1].get("tip_ref_state").is_null());
     // The text list says why.
     let listed = text(&trust(&repo, &["list"]));
-    assert!(listed.contains("retire second (reason: lost with the laptop)"), "{listed}");
+    assert!(
+        listed.contains("retire second (reason: lost with the laptop)"),
+        "{listed}"
+    );
 }
 
 /// A retirement with no reason has none; an empty or control-character reason is refused and writes nothing.
@@ -147,13 +169,27 @@ fn a_reason_is_optional_and_clean() {
     for bad in ["", "two\nlines", "tab\there"] {
         let output = trust(&repo, &["retire", "--key-id", "second", "--reason", bad]);
         assert_eq!(output.status.code(), Some(1), "{bad:?}: {}", text(&output));
-        assert!(text(&output).contains("reason"), "{bad:?}: {}", text(&output));
+        assert!(
+            text(&output).contains("reason"),
+            "{bad:?}: {}",
+            text(&output)
+        );
     }
     let too_long = "x".repeat(1025);
-    let output = trust(&repo, &["retire", "--key-id", "second", "--reason", &too_long]);
+    let output = trust(
+        &repo,
+        &["retire", "--key-id", "second", "--reason", &too_long],
+    );
     assert_eq!(output.status.code(), Some(1), "{}", text(&output));
-    assert_eq!(std::fs::read(container(&repo)).unwrap(), before, "nothing was written");
-    support::ok(&trust(&repo, &["retire", "--key-id", "second"]), "no reason");
+    assert_eq!(
+        std::fs::read(container(&repo)).unwrap(),
+        before,
+        "nothing was written"
+    );
+    support::ok(
+        &trust(&repo, &["retire", "--key-id", "second"]),
+        "no reason",
+    );
     assert!(record(&repo, 3).get("reason").is_null());
 }
 
@@ -170,13 +206,26 @@ fn at_names_a_tip_the_ref_once_held() {
     let bogus = "ab".repeat(32);
     let output = trust(
         &repo,
-        &["retire", "--key-id", "second", "--at", &format!("heads/main={bogus}")],
+        &[
+            "retire",
+            "--key-id",
+            "second",
+            "--at",
+            &format!("heads/main={bogus}"),
+        ],
     );
     assert_eq!(output.status.code(), Some(1), "{}", text(&output));
     let said = text(&output);
-    assert!(said.contains(&format!("{bogus} was never the tip of heads/main")), "{said}");
+    assert!(
+        said.contains(&format!("{bogus} was never the tip of heads/main")),
+        "{said}"
+    );
     assert!(said.contains("prikk log --ref heads/main"), "{said}");
-    assert_eq!(std::fs::read(container(&repo)).unwrap(), before, "nothing was written");
+    assert_eq!(
+        std::fs::read(container(&repo)).unwrap(),
+        before,
+        "nothing was written"
+    );
     // A malformed one is a usage error.
     for bad in ["heads/main", "heads/main=zz", "=abc"] {
         let output = trust(&repo, &["retire", "--key-id", "second", "--at", bad]);
@@ -185,10 +234,20 @@ fn at_names_a_tip_the_ref_once_held() {
     // An earlier tip is accepted: the point names that block, and only that ref.
     let output = trust(
         &repo,
-        &["retire", "--key-id", "second", "--at", &format!("heads/main={first}")],
+        &[
+            "retire",
+            "--key-id",
+            "second",
+            "--at",
+            &format!("heads/main={first}"),
+        ],
     );
     support::ok(&output, "retire at an earlier tip");
-    assert!(text(&output).contains("point you named"), "{}", text(&output));
+    assert!(
+        text(&output).contains("point you named"),
+        "{}",
+        text(&output)
+    );
     let point = record(&repo, 3).get("point").clone();
     let refs = point.as_array();
     assert_eq!(refs.len(), 1, "only the named ref");
@@ -202,11 +261,19 @@ fn only_an_adopted_key_can_be_retired() {
     let repo = repository("s3p1-not-adopted");
     let output = trust(&repo, &["retire", "--key-id", "stranger"]);
     assert_eq!(output.status.code(), Some(1));
-    assert!(text(&output).contains("not an adopted key"), "{}", text(&output));
+    assert!(
+        text(&output).contains("not an adopted key"),
+        "{}",
+        text(&output)
+    );
     support::ok(&trust(&repo, &["retire", "--key-id", "second"]), "retire");
     let output = trust(&repo, &["retire", "--key-id", "second"]);
     assert_eq!(output.status.code(), Some(1));
-    assert!(text(&output).contains("already retired"), "{}", text(&output));
+    assert!(
+        text(&output).contains("already retired"),
+        "{}",
+        text(&output)
+    );
     add(&repo, "third", 0x33);
     support::ok(&trust(&repo, &["remove", "--key-id", "third"]), "remove");
     let output = trust(&repo, &["retire", "--key-id", "third"]);
@@ -216,7 +283,10 @@ fn only_an_adopted_key_can_be_retired() {
     let output = trust(&repo, &["retire", "--key-id", support::MAINTAINER_KEY_ID]);
     assert_eq!(output.status.code(), Some(1));
     let said = text(&output);
-    assert!(said.contains("last adopted key") && said.contains("rotate"), "{said}");
+    assert!(
+        said.contains("last adopted key") && said.contains("rotate"),
+        "{said}"
+    );
     assert_eq!(adopted(&repo), vec![support::MAINTAINER_KEY_ID]);
     // A retired key is never adopted again, by `add` either.
     let output = trust(
@@ -234,7 +304,15 @@ fn rotate_hands_a_place_over_in_one_record() {
     let before = chain_actions(&repo).len();
     let output = trust(
         &repo,
-        &["rotate", "--from", "second", "--to", "successor", "--public-key", &key_hex(0x44)],
+        &[
+            "rotate",
+            "--from",
+            "second",
+            "--to",
+            "successor",
+            "--public-key",
+            &key_hex(0x44),
+        ],
     );
     support::ok(&output, "rotate");
     assert_eq!(chain_actions(&repo).len(), before + 1, "one record");
@@ -244,25 +322,61 @@ fn rotate_hands_a_place_over_in_one_record() {
     assert_eq!(rotate.get("to").as_str(), "successor");
     assert_eq!(rotate.get("public_key").as_str(), key_hex(0x44));
     assert!(!rotate.get("point").is_null());
-    assert_eq!(adopted(&repo), vec![support::MAINTAINER_KEY_ID, "successor"]);
+    assert_eq!(
+        adopted(&repo),
+        vec![support::MAINTAINER_KEY_ID, "successor"]
+    );
     // K2's two checks: a fingerprint-shaped id that is not the key's own (Series 1 part 2).
     let output = trust(
         &repo,
-        &["rotate", "--from", support::MAINTAINER_KEY_ID, "--to", "ed25519-0123456789abcdef", "--public-key", &key_hex(0x55)],
+        &[
+            "rotate",
+            "--from",
+            support::MAINTAINER_KEY_ID,
+            "--to",
+            "ed25519-0123456789abcdef",
+            "--public-key",
+            &key_hex(0x55),
+        ],
     );
     assert_eq!(output.status.code(), Some(1), "{}", text(&output));
     // To an id already adopted, to itself, from one that is not adopted.
-    for (from, to) in [(support::MAINTAINER_KEY_ID, "successor"), (support::MAINTAINER_KEY_ID, support::MAINTAINER_KEY_ID), ("second", "other")] {
+    for (from, to) in [
+        (support::MAINTAINER_KEY_ID, "successor"),
+        (support::MAINTAINER_KEY_ID, support::MAINTAINER_KEY_ID),
+        ("second", "other"),
+    ] {
         let output = trust(
             &repo,
-            &["rotate", "--from", from, "--to", to, "--public-key", &key_hex(0x66)],
+            &[
+                "rotate",
+                "--from",
+                from,
+                "--to",
+                to,
+                "--public-key",
+                &key_hex(0x66),
+            ],
         );
-        assert_eq!(output.status.code(), Some(1), "{from} to {to}: {}", text(&output));
+        assert_eq!(
+            output.status.code(),
+            Some(1),
+            "{from} to {to}: {}",
+            text(&output)
+        );
     }
     // The old id stays bound: it cannot come back as a rotation target either.
     let output = trust(
         &repo,
-        &["rotate", "--from", support::MAINTAINER_KEY_ID, "--to", "second", "--public-key", &key_hex(0x22)],
+        &[
+            "rotate",
+            "--from",
+            support::MAINTAINER_KEY_ID,
+            "--to",
+            "second",
+            "--public-key",
+            &key_hex(0x22),
+        ],
     );
     assert_eq!(output.status.code(), Some(1));
     assert!(text(&output).contains("retired"), "{}", text(&output));
@@ -295,15 +409,41 @@ fn older_formats_refuse_and_write_nothing() {
         let before = snapshot(&repo);
         for args in [
             vec!["retire", "--key-id", "second"],
-            vec!["rotate", "--from", "second", "--to", "new", "--public-key", &key_hex(0x77)],
+            vec![
+                "rotate",
+                "--from",
+                "second",
+                "--to",
+                "new",
+                "--public-key",
+                &key_hex(0x77),
+            ],
         ] {
             let output = trust(&repo, &args);
-            assert_eq!(output.status.code(), Some(1), "format {format} {args:?}: {}", text(&output));
+            assert_eq!(
+                output.status.code(),
+                Some(1),
+                "format {format} {args:?}: {}",
+                text(&output)
+            );
             let said = text(&output);
-            assert!(said.contains("prikk format upgrade"), "format {format}: {said}");
-            assert!(said.contains(&format!("format-{format}")), "format {format}: {said}");
+            assert!(
+                said.contains("prikk format upgrade"),
+                "format {format}: {said}"
+            );
+            assert!(
+                said.contains(&format!("format-{format}")),
+                "format {format}: {said}"
+            );
         }
-        assert_eq!(snapshot(&repo), before, "format {format}: nothing was written");
-        assert!(!container(&repo).exists(), "format {format}: no chain container");
+        assert_eq!(
+            snapshot(&repo),
+            before,
+            "format {format}: nothing was written"
+        );
+        assert!(
+            !container(&repo).exists(),
+            "format {format}: no chain container"
+        );
     }
 }

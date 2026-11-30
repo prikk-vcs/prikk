@@ -648,7 +648,11 @@ fn retire_and_rotate_change_the_set_and_a_retired_key_stays_retired() {
     let derived = derive_trust_set(&layout).unwrap();
     assert_eq!(ids(&derived), vec!["c"]);
     assert_eq!(
-        derived.retired.iter().map(|k| k.key_id.as_str()).collect::<Vec<_>>(),
+        derived
+            .retired
+            .iter()
+            .map(|k| k.key_id.as_str())
+            .collect::<Vec<_>>(),
         vec!["b", "a"]
     );
     assert_eq!(derived.retired[1].rotated_to.as_deref(), Some("c"));
@@ -675,9 +679,21 @@ fn retire_and_rotate_change_the_set_and_a_retired_key_stays_retired() {
         public_key: public(seed),
         point: empty_point(),
     };
-    assert!(broken("derive-rotate-to-retired", rotate("a", "b", 2)).detail.contains("retired"));
-    assert!(broken("derive-rotate-to-itself", rotate("a", "a", 1)).detail.contains("itself"));
-    assert!(broken("derive-rotate-from-retired", rotate("b", "c", 3)).detail.contains("not adopted"));
+    assert!(
+        broken("derive-rotate-to-retired", rotate("a", "b", 2))
+            .detail
+            .contains("retired")
+    );
+    assert!(
+        broken("derive-rotate-to-itself", rotate("a", "a", 1))
+            .detail
+            .contains("itself")
+    );
+    assert!(
+        broken("derive-rotate-from-retired", rotate("b", "c", 3))
+            .detail
+            .contains("not adopted")
+    );
     assert!(
         broken(
             "derive-retire-twice",

@@ -1,0 +1,109 @@
+//! **What a point reaches** (RFC 172 §3C; 0.61.0 Series 3 part 2): the objects a retired key signed that **still count**.
+//!
+//! An object signed by the retired key counts **if and only if the point's snapshot reaches it**:
+//!
+//! * **a block** that is an ancestor-or-equal of a recorded tip, **through every parent** (`parent_block_ids` and `mainline_parent_id`; a merge's baseline names no
+//!   parent and is not followed: it is reached only where a parent reaches it);
+//! * **a ref-state or ref-update** in that ref's own log **up to the recorded ref-state**: the recorded ref-state and every `previous_ref_state_id` behind it. A ref
+//!   whose point entry has no ref-state (`--at` as an older decoder reads it) counts none of its ref-states, the safe reading;
+//! * **a tag** the snapshot lists: the Tag object a listed ref-state up to the recorded one targets.
+//!
+//! **Nothing after the point counts**: a new block, a fork from a block the point holds, a new tag, and **a rollback record** (a ref-state after the recorded one
+//! that moves a ref back), though the block it names does (it is an ancestor of the recorded tip).
+//!
+//! **One walk per point.** [`PointReach::compute`] reads every block under the point's tips once, and every ref-state under its recorded ones; the caller keeps the
+//! result for the whole run. An unreadable or missing object is never expanded past, the rule `verify`'s own reachability walk follows.
+
+use std::collections::BTreeSet;
+
+use prikk_error::Result;
+use prikk_object::{
+    BlockPayload, ObjectEnvelope, ObjectId, ObjectType, RefKind, RefStatePayload, RefUpdatePayload,
+};
+
+use super::TrustPoint;
+use crate::foundation::layout::RepositoryLayout;
+use crate::object_store::{ObjectReadSnapshot, ObjectReader};
+
+/// The objects a point reaches.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct PointReach {
+    blocks: BTreeSet<ObjectId>,
+    ref_states: BTreeSet<ObjectId>,
+    tags: BTreeSet<ObjectId>,
+}
+
+impl PointReach {
+    /// The one walk of `point`.
+    ///
+    /// # Errors
+    /// An object read that fails (the store's own error); a missing or undecodable object is not an error, only the end of that branch of the walk.
+    pub(crate) fn compute(layout: &RepositoryLayout, point: &TrustPoint) -> Result<Self> {
+        let store = ObjectReadSnapshot::open(layout)?;
+        let mut blocks = BTreeSet::new();
+        let mut frontier: Vec<ObjectId> = point.refs.iter().map(|entry| entry.tip_block).collect();
+        while let Some(id) = frontier.pop() {
+            if !blocks.insert(id) {
+                continue;
+            }
+            let Some(envelope) = store.read_object(id)? else {
+                continue;
+            };
+            if envelope.object_type != ObjectType::Block {
+                continue;
+            }
+            let Ok(payload) = BlockPayload::decode_canonical(&envelope.canonical_payload) else {
+                continue;
+            };
+            frontier.extend(payload.parent_block_ids.iter().copied());
+            frontier.extend(payload.mainline_parent_id);
+        }
+        let mut ref_states = BTreeSet::new();
+        let mut tags = BTreeSet::new();
+        for entry in &point.refs {
+            let mut next = entry.tip_ref_state;
+            while let Some(id) = next.take() {
+                if !ref_states.insert(id) {
+                    break;
+                }
+                let Some(envelope) = store.read_object(id)? else {
+                    break;
+                };
+                if envelope.object_type != ObjectType::RefState {
+                    break;
+                }
+                let Ok(payload) = RefStatePayload::decode_canonical(
+                    &envelope.canonical_payload,
+                    envelope.schema_version,
+                ) else {
+                    break;
+                };
+                if payload.kind == RefKind::Tag {
+                    tags.insert(payload.target_object_id);
+                }
+                next = payload.previous_ref_state_id;
+            }
+        }
+        Ok(Self {
+            blocks,
+            ref_states,
+            tags,
+        })
+    }
+
+    /// Whether the point reaches `envelope`: a block, a ref-state, a ref-update or a tag it counts. **Any other object type is not reached** (no other object is
+    /// judged by publication trust).
+    pub(crate) fn reaches(&self, envelope: &ObjectEnvelope) -> bool {
+        let id = envelope.object_id();
+        match envelope.object_type {
+            ObjectType::Block => self.blocks.contains(&id),
+            ObjectType::RefState => self.ref_states.contains(&id),
+            ObjectType::Tag => self.tags.contains(&id),
+            ObjectType::RefUpdate => {
+                RefUpdatePayload::decode_canonical(&envelope.canonical_payload)
+                    .is_ok_and(|update| self.ref_states.contains(&update.new_ref_state_id))
+            }
+            _ => false,
+        }
+    }
+}

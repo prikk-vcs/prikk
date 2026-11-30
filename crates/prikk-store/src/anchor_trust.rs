@@ -164,8 +164,12 @@ impl AnchorTrust {
     pub(crate) fn load(layout: &RepositoryLayout) -> Self {
         Self {
             verified: load_verified_blocks(layout),
-            policy: load_maintainer_trust_policy_or_empty(layout)
-                .unwrap_or(MaintainerTrustPolicy { keys: Vec::new() }),
+            policy: load_maintainer_trust_policy_or_empty(layout).unwrap_or(
+                MaintainerTrustPolicy {
+                    keys: Vec::new(),
+                    retired: Vec::new(),
+                },
+            ),
         }
     }
 

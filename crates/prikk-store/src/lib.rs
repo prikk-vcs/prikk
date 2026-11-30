@@ -114,8 +114,8 @@ mod tag_travel;
 mod text_span;
 mod trust;
 mod trust_chain;
-mod trust_retirement;
 mod trust_index;
+mod trust_retirement;
 // 0.57.0 step 3, S5b: `prikk uncommit`, the inverse of `commit` for work that has not been sealed.
 mod uncommit;
 mod unlock;
@@ -447,8 +447,10 @@ pub use trust::{
     refuse_forged_publication_signature, remove_trusted_maintainer, verify_signer_trusted,
     verify_trusted_publication_envelope,
 };
-pub use trust_retirement::{RecordedTransition, retire_trusted_maintainer, rotate_trusted_maintainer};
 pub use trust_chain::view::{PointRefView, TransitionView, TrustChainView, trust_chain_view};
+pub use trust_retirement::{
+    RecordedTransition, retire_trusted_maintainer, rotate_trusted_maintainer,
+};
 pub use uncommit::{
     OperationFate, RecordOutcome, UncommitOperation, UncommitPlan, plan_uncommit, uncommit,
 };

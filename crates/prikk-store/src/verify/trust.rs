@@ -107,6 +107,13 @@ impl<'a> PublicationTrustVerifier<'a> {
                         return Ok(None);
                     }
                 }
+                // 0.61.0 Series 3: a local object signed by a retired key past its point is a finding of its own (RFC 172 §3C); received-only history stays
+                // information (the branch above), and nothing else about the verdict changes.
+                let issue = self
+                    .policy
+                    .as_ref()
+                    .and_then(|policy| policy.after_retirement(&issue))
+                    .unwrap_or(issue);
                 self.issues.push(issue);
                 Ok(None)
             }

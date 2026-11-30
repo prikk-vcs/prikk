@@ -13,10 +13,10 @@ use std::collections::BTreeSet;
 use prikk_error::{PrikkError, Result};
 use prikk_object::ObjectId;
 
-use crate::trust_chain::{MAX_POINT_REFS, PointRef, TrustPoint};
 use crate::foundation::layout::RepositoryLayout;
 use crate::history::load_ref_history;
 use crate::refs::RefStore;
+use crate::trust_chain::{MAX_POINT_REFS, PointRef, TrustPoint};
 
 /// Whether `ref_name` is one this repository made (a head or a tag), as opposed to a received ref.
 fn is_local(ref_name: &str) -> bool {
@@ -77,7 +77,11 @@ pub fn point_at(layout: &RepositoryLayout, at: &[(String, ObjectId)]) -> Result<
             )));
         }
         // Newest first: the first match is the latest ref-state whose target is the block (a ref that went back to a block has two).
-        let Some(entry) = history.entries.iter().find(|entry| entry.block_id == *block) else {
+        let Some(entry) = history
+            .entries
+            .iter()
+            .find(|entry| entry.block_id == *block)
+        else {
             return Err(PrikkError::Precondition(format!(
                 "{block} was never the tip of {ref_name}; `prikk log --ref {ref_name}` lists the blocks it was"
             )));
@@ -89,9 +93,7 @@ pub fn point_at(layout: &RepositoryLayout, at: &[(String, ObjectId)]) -> Result<
         });
     }
     if refs.is_empty() {
-        return Err(PrikkError::Precondition(
-            "--at names no ref".to_string(),
-        ));
+        return Err(PrikkError::Precondition("--at names no ref".to_string()));
     }
     refs.sort_by(|a, b| a.ref_name.cmp(&b.ref_name));
     Ok(TrustPoint { refs })

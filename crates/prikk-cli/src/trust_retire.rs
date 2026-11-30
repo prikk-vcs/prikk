@@ -27,7 +27,9 @@ fn parse_at(value: &str) -> Result<(String, ObjectId), CliError> {
 fn describe_point(recorded: &RecordedTransition, at: &[(String, ObjectId)]) -> String {
     let refs = recorded.point.refs.len();
     if at.is_empty() {
-        format!("from the current tip of {refs} ref(s): everything in this repository now stays verifying")
+        format!(
+            "from the current tip of {refs} ref(s): everything in this repository now stays verifying"
+        )
     } else {
         format!(
             "from the point you named, {refs} ref(s): what the key signed after it stops verifying, and no command re-signs history (`prikk trust maintainer list` shows the point)"
@@ -54,12 +56,15 @@ pub(crate) fn run_retire(args: &mut std::vec::IntoIter<String>) -> Result<(), Cl
             other => return Err(unknown_argument("trust maintainer retire", other)),
         }
     }
-    let key_id = key_id.ok_or_else(|| {
-        CliError::Usage("trust maintainer retire requires --key-id".to_string())
-    })?;
+    let key_id = key_id
+        .ok_or_else(|| CliError::Usage("trust maintainer retire requires --key-id".to_string()))?;
     let layout = crate::open_repository(crate::args::current_dir()?)?;
     let recorded = prikk_store::retire_trusted_maintainer(&layout, &key_id, &at, reason.as_deref())
-        .map_err(|err| CliError::from(prikk_store::refine_incomplete_publication(&layout, err, None)))?;
+        .map_err(|err| {
+            CliError::from(prikk_store::refine_incomplete_publication(
+                &layout, err, None,
+            ))
+        })?;
     println!("retired maintainer key: {key_id}");
     println!("{}", describe_point(&recorded, &at));
     println!("trust tip: {}", recorded.trust_tip);
@@ -88,17 +93,20 @@ pub(crate) fn run_rotate(args: &mut std::vec::IntoIter<String>) -> Result<(), Cl
             other => return Err(unknown_argument("trust maintainer rotate", other)),
         }
     }
-    let from = from
-        .ok_or_else(|| CliError::Usage("trust maintainer rotate requires --from".to_string()))?;
+    let from =
+        from.ok_or_else(|| CliError::Usage("trust maintainer rotate requires --from".to_string()))?;
     let to =
         to.ok_or_else(|| CliError::Usage("trust maintainer rotate requires --to".to_string()))?;
     let public_key: String = public_key.ok_or_else(|| {
         CliError::Usage("trust maintainer rotate requires --public-key".to_string())
     })?;
     let layout = crate::open_repository(crate::args::current_dir()?)?;
-    let recorded =
-        prikk_store::rotate_trusted_maintainer(&layout, &from, &to, &public_key, &at)
-            .map_err(|err| CliError::from(prikk_store::refine_incomplete_publication(&layout, err, None)))?;
+    let recorded = prikk_store::rotate_trusted_maintainer(&layout, &from, &to, &public_key, &at)
+        .map_err(|err| {
+            CliError::from(prikk_store::refine_incomplete_publication(
+                &layout, err, None,
+            ))
+        })?;
     println!("rotated maintainer key: {from} to {to}");
     println!("{from} is retired {}", describe_point(&recorded, &at));
     println!("{to} is adopted from this record on");

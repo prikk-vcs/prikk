@@ -22,6 +22,10 @@ use crate::foundation::layout::{
 use crate::lock::{ActiveLock, acquire_container_locks};
 use crate::maintainer_signing::MaintainerSigner;
 use crate::trust_chain::derive::derive_trust_set;
+
+mod retired;
+pub use self::retired::RetiredAdoption;
+pub(crate) use self::retired::SIGNED_AFTER_RETIREMENT_CODE;
 use crate::trust_index::{
     TrustKeyEntry, append_trust_key_entry, append_trust_policy_snapshot,
     lookup_trust_key_entry_with_tail, read_current_trust_policy_snapshot_with_tail,
@@ -112,6 +116,8 @@ pub struct AdoptedMaintainerKey {
 pub struct MaintainerTrustPolicy {
     /// Every currently adopted key, in the order it was adopted.
     pub keys: Vec<AdoptedMaintainerKey>,
+    /// Keys a `retire` or `rotate` took out of the set: not adopted, and what each signed up to its point still counts (0.61.0 Series 3).
+    pub retired: Vec<RetiredAdoption>,
 }
 
 impl MaintainerTrustPolicy {
@@ -431,7 +437,7 @@ fn add_by_transition(
     // 0.61.0 Series 3: a retired key is never adopted again (what it signed after its point must not start counting by a later `add`).
     if let Some(gone) = derived.retired.iter().find(|key| key.key_id == key_id) {
         return Err(PrikkError::Precondition(format!(
-            "cannot adopt {key_id}: it was retired by transition {}, and a retired key is never adopted again. Adopt its successor's key under a new id",
+            "cannot adopt {key_id}: it was retired by transition {}, and a retired key is never adopted again; adopt its successor under a new id",
             gone.seq
         )));
     }
@@ -624,7 +630,10 @@ fn current_adopted_key_ids(layout: &RepositoryLayout) -> Result<(Vec<String>, us
 /// its tests were rewritten rather than ported. Folds through `prikk_object::ascii_fold`, the one
 /// shared folding definition (DC-72 design ruling, `rfcs/accepted/DC-72-PATH-SAFETY-CONFORMANCE.md`
 /// §3.5) — see its doc comment for the recorded NFC/NFD limitation this inherits.
-pub(crate) fn validate_no_maintainer_key_id_collision(key_ids: &[String], key_id: &str) -> Result<()> {
+pub(crate) fn validate_no_maintainer_key_id_collision(
+    key_ids: &[String],
+    key_id: &str,
+) -> Result<()> {
     let folded = ascii_fold(key_id);
     for existing_id in key_ids {
         if existing_id != key_id && ascii_fold(existing_id) == folded {
@@ -654,20 +663,7 @@ pub fn load_maintainer_trust_policy(layout: &RepositoryLayout) -> Result<Maintai
                 .to_string(),
         ));
     }
-    Ok(policy_of(derived))
-}
-
-fn policy_of(derived: crate::trust_chain::derive::DerivedTrust) -> MaintainerTrustPolicy {
-    MaintainerTrustPolicy {
-        keys: derived
-            .adopted
-            .into_iter()
-            .map(|key| AdoptedMaintainerKey {
-                key_id: key.key_id,
-                public_key: key.public_key,
-            })
-            .collect(),
-    }
+    Ok(retired::policy_of(layout, derived))
 }
 
 /// Whether `code` is one of the two findings about the trust chain (0.61.0): `PRIKK-TRUST-CHAIN-BROKEN` and `PRIKK-TRUST-TRANSITION-INVALID`.
@@ -712,9 +708,12 @@ pub fn load_maintainer_trust_policy_or_empty(
 ) -> Result<MaintainerTrustPolicy> {
     let derived = derive_trust_set(layout)?;
     if derived.configured {
-        Ok(policy_of(derived))
+        Ok(retired::policy_of(layout, derived))
     } else {
-        Ok(MaintainerTrustPolicy { keys: Vec::new() })
+        Ok(MaintainerTrustPolicy {
+            keys: Vec::new(),
+            retired: Vec::new(),
+        })
     }
 }
 
@@ -874,7 +873,7 @@ pub fn verify_trusted_publication_envelope_with_outcomes(
         .iter()
         .filter(|signature| signature.signer_role == SignerRole::Maintainer)
     {
-        let outcome = if policy.find(&signature.key_id).is_none() {
+        let outcome = if policy.counting_key(envelope, &signature.key_id).is_none() {
             PublicationSignatureOutcome::Unverifiable
         } else {
             match verify_trusted_signature(policy, envelope, signature, object_id) {
@@ -1043,7 +1042,7 @@ pub fn classify_publication_signatures(
         .iter()
         .filter(|signature| signature.signer_role == SignerRole::Maintainer)
         .map(|signature| {
-            let outcome = if policy.find(&signature.key_id).is_none() {
+            let outcome = if policy.counting_key(envelope, &signature.key_id).is_none() {
                 PublicationSignatureOutcome::Unverifiable
             } else {
                 match verify_trusted_signature(policy, envelope, signature, object_id) {
@@ -1127,7 +1126,7 @@ pub(crate) fn verify_trusted_signature(
     }
     // O(adopted keys) string comparisons to find which key this signature claims, then at most one
     // Ed25519 verification (DC-78 §D7.4) — never one verification per adopted key.
-    let Some(matched) = policy.find(&signature.key_id) else {
+    let Some(public_key) = policy.counting_key(envelope, &signature.key_id) else {
         return Err(PrikkError::InvalidSignature(
             "publication signature key id is not trusted".to_string(),
         ));
@@ -1139,7 +1138,7 @@ pub(crate) fn verify_trusted_signature(
         SignerRole::Maintainer,
         &signature.key_id,
     )?;
-    verify_ed25519(&matched.public_key, &preimage, &signature.signature_bytes)
+    verify_ed25519(&public_key, &preimage, &signature.signature_bytes)
 }
 
 pub(crate) fn decode_public_key_hex(hex: &str) -> Result<[u8; ED25519_KEY_LEN]> {

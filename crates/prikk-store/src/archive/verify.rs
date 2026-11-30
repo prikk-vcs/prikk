@@ -1228,7 +1228,10 @@ fn read_maintainer_policy<R: Read + Seek>(
             })
         })
         .collect();
-    Ok(MaintainerTrustPolicy { keys })
+    Ok(MaintainerTrustPolicy {
+        keys,
+        retired: Vec::new(),
+    })
 }
 
 /// `pub(super)`: RFC 155 Part I-A's own stage 2 needs the identical carried author-key material

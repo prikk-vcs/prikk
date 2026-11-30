@@ -661,6 +661,7 @@ mod classify_carried_key_against_repository_tests {
     #[test]
     fn a_key_id_with_no_entry_is_not_adopted() {
         let policy = MaintainerTrustPolicy {
+            retired: Vec::new(),
             keys: vec![AdoptedMaintainerKey {
                 key_id: "someone-else".to_string(),
                 public_key: [9_u8; 32],
@@ -679,6 +680,7 @@ mod classify_carried_key_against_repository_tests {
     fn a_key_id_with_the_identical_public_key_is_adopted() {
         let seed = [2_u8; 32];
         let policy = MaintainerTrustPolicy {
+            retired: Vec::new(),
             keys: vec![AdoptedMaintainerKey {
                 key_id: "maintainer".to_string(),
                 public_key: prikk_crypto::Ed25519KeyPair::from_seed(&seed).public_key_bytes(),
@@ -695,6 +697,7 @@ mod classify_carried_key_against_repository_tests {
         let adopted_seed = [3_u8; 32];
         let carried_seed = [4_u8; 32];
         let policy = MaintainerTrustPolicy {
+            retired: Vec::new(),
             keys: vec![AdoptedMaintainerKey {
                 key_id: "maintainer".to_string(),
                 public_key: prikk_crypto::Ed25519KeyPair::from_seed(&adopted_seed)
@@ -726,6 +729,7 @@ mod classify_carried_key_against_repository_tests {
 
         let seed = [5_u8; 32];
         let policy = MaintainerTrustPolicy {
+            retired: Vec::new(),
             keys: vec![AdoptedMaintainerKey {
                 key_id: "maintainer".to_string(),
                 public_key: prikk_crypto::Ed25519KeyPair::from_seed(&seed).public_key_bytes(),

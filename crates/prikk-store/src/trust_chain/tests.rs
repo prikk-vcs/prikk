@@ -7,9 +7,9 @@ use prikk_object::ObjectId;
 
 use super::container::{TransitionFrameStatus, decode_chain_records, encode_frame};
 use super::{
-    PointRef, Signing, Statement, TransitionAction, TransitionRecord, TrustPoint,
-    MAX_REASON_BYTES, check_reason, decode_record_body, encode_record_body, record_hash,
-    root_epoch_hash, signature_preimage, signature_preimage_of,
+    MAX_REASON_BYTES, PointRef, Signing, Statement, TransitionAction, TransitionRecord, TrustPoint,
+    check_reason, decode_record_body, encode_record_body, record_hash, root_epoch_hash,
+    signature_preimage, signature_preimage_of,
 };
 
 fn id(byte: u8) -> ObjectId {
@@ -419,7 +419,10 @@ fn a_retirements_reason_is_bounded_clean_and_strict() {
     assert!(decode_record_body(&bad).is_err(), "a newline in the reason");
     let mut bad = good.clone();
     bad[flag_at + 3] = 0xFF;
-    assert!(decode_record_body(&bad).is_err(), "a reason that is not UTF-8");
+    assert!(
+        decode_record_body(&bad).is_err(),
+        "a reason that is not UTF-8"
+    );
     // An empty reason behind a flag of 1 is damage, so there is one way to say "none".
     let mut bad = good[..flag_at].to_vec();
     bad.extend_from_slice(&[1, 0, 0, 0]);

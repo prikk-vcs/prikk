@@ -66,6 +66,9 @@ pub enum WayOut {
     /// 0.61.0 Series 2 part 4: the trust chain is damaged (`PRIKK-TRUST-CHAIN-BROKEN`) or a transition's signature does not verify (`PRIKK-TRUST-TRANSITION-INVALID`).
     /// **No automatic repair: it would change what is trusted.** The sentence names the sound-copy sequence.
     TrustChain,
+    /// 0.61.0 Series 3: an object a local ref reaches is signed by a key that was retired, past the point the retirement counts from
+    /// (`PRIKK-TRUST-SIGNED-AFTER-RETIREMENT`). **Nothing re-signs history**: the sound-copy sequence from the point is the way out, and it is manual.
+    SignedAfterRetirement,
     /// 0.59.0 step G2a: the signature verifies, but its key is not adopted here (`PRIKK-TRUST-PUBLICATION-UNTRUSTED`): a key never adopted, or
     /// one `trust maintainer remove` revoked. Adding it back with its original public key restores everything it signed (measured).
     PublicationKeyNotAdopted,
@@ -246,6 +249,9 @@ impl WayOut {
                  key restores it; doctor will not auto-trust keys or repair signatures"
                     .to_string()
             }
+            Self::SignedAfterRetirement => "a key was retired from an earlier point, and a ref's history passes through an object it signed after that point; nothing re-signs \
+                 history, and nothing here repairs it. The way out is the sound-copy sequence from the point: make a new repository from the history up to the point, and \
+                 re-author the later work under a trusted key".to_string(),
             Self::TrustChain => "the trust chain is damaged, and nothing repairs it automatically (that would change what is trusted); the way out is the sound-copy \
                  sequence: start from a copy of this repository's own `.prikk/` taken before the damage, run `prikk verify` on that copy, and re-apply the trust \
                  changes made since with `prikk trust maintainer add` and `remove`; until then every command that reads or writes the adopted set refuses"
@@ -387,6 +393,7 @@ impl WayOut {
             Self::LifecycleCache => "lifecycle-cache",
             Self::PublicationTrust => "publication-trust",
             Self::TrustChain => "trust-chain",
+            Self::SignedAfterRetirement => "signed-after-retirement",
             Self::PublicationKeyNotAdopted => "publication-key-not-adopted",
             Self::RefLogLeadsPointer => "ref-log-leads-pointer",
             Self::RefStateMissing => "ref-state-missing",
@@ -468,9 +475,10 @@ impl WayOut {
             Self::StaleTemps => WayOutRepair::command(&["doctor", "--remove-stale-temps"], true),
             Self::UnjudgeableTemps => WayOutRepair::of(Manual),
             // A trust decision, never an argv.
-            Self::PublicationKeyNotAdopted | Self::PublicationTrust | Self::TrustChain => {
-                WayOutRepair::of(Manual)
-            }
+            Self::PublicationKeyNotAdopted
+            | Self::PublicationTrust
+            | Self::TrustChain
+            | Self::SignedAfterRetirement => WayOutRepair::of(Manual),
         }
     }
 }
@@ -656,9 +664,20 @@ pub fn ways_out(report: &RepositoryVerification) -> Vec<(&'static str, WayOut)> 
     {
         out.push(("the trust chain is damaged", WayOut::TrustChain));
     }
+    if report
+        .publication_trust_issues
+        .iter()
+        .any(|issue| issue.code == crate::trust::SIGNED_AFTER_RETIREMENT_CODE)
+    {
+        out.push((
+            "an object was signed by a key after it was retired",
+            WayOut::SignedAfterRetirement,
+        ));
+    }
     if report.publication_trust_issues.iter().any(|issue| {
         issue.code != "PRIKK-TRUST-PUBLICATION-UNTRUSTED"
             && !crate::trust::is_trust_chain_code(issue.code)
+            && issue.code != crate::trust::SIGNED_AFTER_RETIREMENT_CODE
     }) {
         out.push((
             "a publication signature did not verify",
