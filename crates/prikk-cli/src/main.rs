@@ -661,7 +661,7 @@ fn run_trust(args: Vec<String>) -> std::result::Result<(), CliError> {
             let chain = prikk_store::trust_chain_view(&layout).map_err(CliError::from)?;
             let tip_block = if chain.format_has_a_chain {
                 let branch =
-                    current_branch::resolve_ref(&layout, None).map_err(CliError::from)?;
+                    current_branch::resolve_ref(&layout, None)?;
                 prikk_store::load_ref_history(&layout, &branch, 1)
                     .map_err(CliError::from)?
                     .entries
