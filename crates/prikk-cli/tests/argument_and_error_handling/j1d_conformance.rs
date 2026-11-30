@@ -2155,22 +2155,25 @@ fn control_a_since_earlier_than_its_parent_or_later_than_the_next_release_fails(
             .any(|p| p.contains("`details.holder_pid` is since 0.54.0, earlier than `details`")),
         "{problems:?}"
     );
+    // The row dated after the next release is derived from the workspace version, never typed: the cut moves the workspace to 0.60.0, whose next minor is
+    // 0.61.0, and a control that typed 0.61.0 stopped being "later than the next release" at that commit (found by the 0.60.0 prep's gates).
+    let (major, minor, patch) = next_minor();
+    let later = format!("{major}.{}.{patch}", minor + 1);
     let page = page_with(|text| {
         text.replace(
             "| `details` | object | N | 0.60.0 |",
-            "| `details` | object | N | 0.61.0 |",
+            &format!("| `details` | object | N | {later} |"),
         )
     });
     let problems = check(&page, &facts());
     assert!(
-        problems
-            .iter()
-            .any(|p| p.contains("`details` is since 0.61.0, later than the next release")),
+        problems.iter().any(|p| p.contains(&format!(
+            "`details` is since {later}, later than the next release"
+        ))),
         "{problems:?}"
     );
-    assert_eq!(
-        next_minor(),
-        (0, 60, 0),
-        "the workspace is 0.59.0 until the cut"
+    assert!(
+        minor >= 60,
+        "the next release is 0.60.0 or later: {major}.{minor}.{patch}"
     );
 }
