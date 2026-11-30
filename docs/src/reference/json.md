@@ -657,13 +657,13 @@ What the text prints, and the ids the document carries. **Generated from the one
 | path | type | presence | since | notes |
 |---|---|---|---|---|
 | `objects` | object | P | 0.51.0 |  |
-| `objects.attestation` | integer | P | 0.60.0 | objects of this type in the archive |
-| `objects.blob` | integer | P | 0.60.0 | objects of this type in the archive |
-| `objects.block` | integer | P | 0.60.0 | objects of this type in the archive |
-| `objects.patch` | integer | P | 0.60.0 | objects of this type in the archive |
-| `objects.recognition-claim` | integer | P | 0.60.0 | objects of this type in the archive |
-| `objects.ref-state` | integer | P | 0.60.0 | objects of this type in the archive |
-| `objects.tag` | integer | P | 0.60.0 | objects of this type in the archive |
+| `objects.attestation` | integer | P | 0.51.0 | objects of this type in the archive |
+| `objects.blob` | integer | P | 0.51.0 | objects of this type in the archive |
+| `objects.block` | integer | P | 0.51.0 | objects of this type in the archive |
+| `objects.patch` | integer | P | 0.51.0 | objects of this type in the archive |
+| `objects.recognition-claim` | integer | P | 0.51.0 | objects of this type in the archive |
+| `objects.ref-state` | integer | P | 0.51.0 | objects of this type in the archive |
+| `objects.tag` | integer | P | 0.51.0 | objects of this type in the archive |
 | `ok` | boolean | P | 0.51.0 |  |
 | `output` | string | P | 0.51.0 |  |
 | `refs` | object | P | 0.51.0 |  |
@@ -705,26 +705,26 @@ What the text prints, and the ids the document carries. **Generated from the one
 | `materialized_unchanged_files` | integer | P | 0.56.0 |  |
 | `materialized_written_files` | integer | P | 0.56.0 |  |
 | `merged_objects` | object | P | 0.51.0 |  |
-| `merged_objects.attestation` | integer | P | 0.60.0 | existing objects of this type that gained a signature |
-| `merged_objects.blob` | integer | P | 0.60.0 | existing objects of this type that gained a signature |
-| `merged_objects.block` | integer | P | 0.60.0 | existing objects of this type that gained a signature |
-| `merged_objects.patch` | integer | P | 0.60.0 | existing objects of this type that gained a signature |
-| `merged_objects.recognition-claim` | integer | P | 0.60.0 | existing objects of this type that gained a signature |
-| `merged_objects.ref-state` | integer | P | 0.60.0 | existing objects of this type that gained a signature |
-| `merged_objects.tag` | integer | P | 0.60.0 | existing objects of this type that gained a signature |
+| `merged_objects.attestation` | integer | P | 0.51.0 | existing objects of this type that gained a signature |
+| `merged_objects.blob` | integer | P | 0.51.0 | existing objects of this type that gained a signature |
+| `merged_objects.block` | integer | P | 0.51.0 | existing objects of this type that gained a signature |
+| `merged_objects.patch` | integer | P | 0.51.0 | existing objects of this type that gained a signature |
+| `merged_objects.recognition-claim` | integer | P | 0.51.0 | existing objects of this type that gained a signature |
+| `merged_objects.ref-state` | integer | P | 0.51.0 | existing objects of this type that gained a signature |
+| `merged_objects.tag` | integer | P | 0.51.0 | existing objects of this type that gained a signature |
 | `note` | string | N | 0.51.0 | prose, not promised; `null` when there is none |
 | `ok` | boolean | P | 0.51.0 |  |
 | `recorded_author_key_count` | integer | P | 0.51.0 |  |
 | `resumed` | boolean | P | 0.51.0 |  |
 | `schema_version` | string | P | 0.51.0 | closed: prepo-import-report-v1 |
 | `written_objects` | object | P | 0.51.0 |  |
-| `written_objects.attestation` | integer | P | 0.60.0 | new objects of this type |
-| `written_objects.blob` | integer | P | 0.60.0 | new objects of this type |
-| `written_objects.block` | integer | P | 0.60.0 | new objects of this type |
-| `written_objects.patch` | integer | P | 0.60.0 | new objects of this type |
-| `written_objects.recognition-claim` | integer | P | 0.60.0 | new objects of this type |
-| `written_objects.ref-state` | integer | P | 0.60.0 | new objects of this type |
-| `written_objects.tag` | integer | P | 0.60.0 | new objects of this type |
+| `written_objects.attestation` | integer | P | 0.51.0 | new objects of this type |
+| `written_objects.blob` | integer | P | 0.51.0 | new objects of this type |
+| `written_objects.block` | integer | P | 0.51.0 | new objects of this type |
+| `written_objects.patch` | integer | P | 0.51.0 | new objects of this type |
+| `written_objects.recognition-claim` | integer | P | 0.51.0 | new objects of this type |
+| `written_objects.ref-state` | integer | P | 0.51.0 | new objects of this type |
+| `written_objects.tag` | integer | P | 0.51.0 | new objects of this type |
 
 ## `prepo-verify-report-v1`
 

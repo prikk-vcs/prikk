@@ -272,7 +272,7 @@ planned for.
   check, read only afterward) are two separate steps — a failing trust check cannot prevent a write
   that already happened. Measured: a received ref signed by a key this repository had not adopted
   (`bundle import`, never followed by `trust maintainer add`) made a release build's `prikk verify`
-  exit 1 for "repository has publication-trust issues"; with the record file deleted first, it
+  exit 1 for "repository has publication-trust issues" (0.59.0 and earlier: since 0.60.0 history only a `remotes/` ref reaches is information, exit 0); with the record file deleted first, it
   reappeared afterward regardless, 112 bytes, identical to a run before the deletion. The every-64th
   forced derivation is counted in the cache file itself, so this bound holds only while a cache file
   is present. **The residual, extending RFC 159

@@ -24,7 +24,8 @@ setup, see the [security and signing setup](../guide/security-setup.md) guide.
 - Doctor recommendations are human guidance, not an automated recovery policy.
 - Prose output fields, counters, severity labels, and issue-code names are current CLI vocabulary, not a
   stable machine-readable schema. `prikk verify --format json` emits the versioned `verify-report-v1`
-  document (`args.rs:147`; `output/verification.rs:124`); doctor has no JSON output.
+  document and `prikk doctor --format json` (0.60.0) the versioned `doctor-report-v1` (its `code` is an open set, and
+  each issue's `repair` is typed where the recommendation is written; see the [JSON output](json.md) reference).
 
 ## Verify Scope
 
@@ -384,7 +385,7 @@ or expiring a lock is deliberately absent, and `prikk unlock` is the supported p
 | Doctor surfaces publication-trust and ref-publication issue codes in addition to doctor-owned diagnostics. | [`doctor.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/doctor.rs), [`trust.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/trust.rs), [`refs/verify.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/refs/verify.rs) |
 | Doctor mutation is opt-in and limited to the switches listed in the Doctor Repair Boundary; `--repair-main-ref` is recognized but performs no repair and is always refused. | [`doctor.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/doctor.rs), [`args.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-cli/src/args.rs), [DC-38](https://github.com/prikk-vcs/prikk/blob/main/rfcs/accepted/DC-38-REF-PUBLICATION-CRASH-RECOVERY.md), [durability and crash recovery](./durability-recovery.md) |
 | Repository verification classifies rollback draft WAL records and sealed rollback material, while `rollback-draft-verify` performs a stronger selected-ref check. | [`verify.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/verify.rs), [`rollback_verify.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/rollback/verify.rs), [PR-029](https://github.com/prikk-vcs/prikk/blob/main/rfcs/done/PR-029-ROLLBACK-DRAFT-VERIFY-HANDOFF.md), [PR-030](https://github.com/prikk-vcs/prikk/blob/main/rfcs/done/PR-030-SEALED-ROLLBACK-HISTORY-HANDOFF.md), [rollback draft verification guide](../guide/rollback/rollback-draft-verify.md) |
-| Verify/doctor output is current CLI vocabulary, not a stable machine-readable schema. | [`output.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-cli/src/output.rs), [DC-29](https://github.com/prikk-vcs/prikk/blob/main/rfcs/done/DC-29-VERIFY-DOCTOR-INTEGRITY-RECOVERY-REFERENCE.md) |
+| Verify/doctor **text** output is current CLI vocabulary, not a stable machine-readable schema (`verify --format json` and, from 0.60.0, `doctor --format json` are: `verify-report-v1`, `doctor-report-v1`). | [`output.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-cli/src/output.rs), [DC-29](https://github.com/prikk-vcs/prikk/blob/main/rfcs/done/DC-29-VERIFY-DOCTOR-INTEGRITY-RECOVERY-REFERENCE.md) |
 
 ## Provenance
 

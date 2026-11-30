@@ -217,7 +217,7 @@ signature validation.
 
 An untrusted MAINTAINER signer prevents seal from publishing. A repository with publication objects
 that do not verify against the local trust policy reports publication-trust issues through `verify` and
-`doctor`.
+`doctor`. **One case is information, not a failure (0.60.0):** history that only a `remotes/` ref reaches and whose every MAINTAINER signature is by a key you have not adopted is reported as `received history signed by <key>, which this repository has not adopted, is not verified` (exit `0` when it is the only finding); anything a local branch or tag reaches stays a failure.
 
 The current CLI wording is human diagnostic output, not a stable machine-readable key-management
 contract.
