@@ -183,6 +183,9 @@ fn with_home_env(
     command.output().unwrap()
 }
 
+/// `#[cfg(unix)]`: the fixture writes a second seed with `key generate --out`, which refuses on Windows (*writing a seed to a file is not yet supported on Windows*;
+/// the Windows job of the 0.60.0 J-3 push found it). The refusal's sentence and `key status`'s line are platform-independent text.
+#[cfg(unix)]
 #[test]
 fn the_not_trusted_refusal_lists_the_adopted_ids_and_key_status_says_the_same() {
     let key_home = home("j3d-trust-keys");
@@ -227,6 +230,9 @@ fn the_not_trusted_refusal_lists_the_adopted_ids_and_key_status_says_the_same() 
     assert_eq!(lines[at + 1], format!("adopted here: {adopted}"));
 }
 
+/// `#[cfg(unix)]`: every case writes a seed with `key generate --out`, which refuses on Windows (*writing a seed to a file is not yet supported on Windows*). **So
+/// `key generate --role`, which needs `--out`, cannot be used on Windows yet** (the next test holds that, there).
+#[cfg(unix)]
 #[test]
 fn key_generate_prints_the_next_steps_of_its_role_and_is_unchanged_without_one() {
     let key_home = home("j3d-keygen");
@@ -467,4 +473,36 @@ fn sync_pending_text_is_the_header_then_one_id_per_line() {
     let mut sorted = rest.clone();
     sorted.sort_unstable();
     assert_eq!(rest, sorted, "in patch-id order");
+}
+
+/// On Windows `key generate --out` refuses (a seed file at inherited permissions is not written), and `--role` needs `--out`: the pair is a refusal there, not a
+/// next-steps list. The usage error of `--role` without `--out` is the same on every platform.
+#[test]
+fn key_generate_role_on_windows_is_the_out_refusal_and_without_out_is_a_usage_error_everywhere() {
+    let key_home = home("j3d-keygen-win");
+    let repo = support::unique_repo("j3d-keygen-win-repo");
+    let without_out = with_home(&repo, &key_home, &["key", "generate", "--role", "author"]);
+    assert_eq!(without_out.status.code(), Some(2));
+    if cfg!(windows) {
+        let seed = key_home.join("w.seed");
+        let with_out = with_home(
+            &repo,
+            &key_home,
+            &[
+                "key",
+                "generate",
+                "--out",
+                seed.to_str().unwrap(),
+                "--role",
+                "author",
+            ],
+        );
+        assert_eq!(with_out.status.code(), Some(1));
+        assert!(
+            text(&with_out).contains("not yet supported on Windows"),
+            "{}",
+            text(&with_out)
+        );
+        assert!(!seed.exists(), "nothing is written");
+    }
 }
