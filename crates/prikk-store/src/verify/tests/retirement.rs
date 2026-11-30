@@ -22,14 +22,14 @@ use crate::{
     RepositoryLayout, derive_next_state_root, verify_repository,
 };
 
-fn signed(envelope: &mut ObjectEnvelope, signer: &Ed25519MaintainerSigner) {
+pub(super) fn signed(envelope: &mut ObjectEnvelope, signer: &Ed25519MaintainerSigner) {
     let id = envelope.object_id();
     envelope
         .add_signature(crate::maintainer_signature(signer, envelope.object_type, id).unwrap())
         .unwrap();
 }
 
-fn block(
+pub(super) fn block(
     store: &mut FileObjectStore,
     signer: &Ed25519MaintainerSigner,
     parent: Option<ObjectId>,
@@ -85,7 +85,7 @@ fn block(
 }
 
 /// Publish `heads/main` at `target`, every object signed by `signer`. Returns the new ref-state's id.
-fn publish(
+pub(super) fn publish(
     layout: &RepositoryLayout,
     signer: &Ed25519MaintainerSigner,
     previous: Option<ObjectId>,
@@ -126,7 +126,7 @@ fn publish(
     Ok(ref_state_id)
 }
 
-fn adopt(layout: &RepositoryLayout, signer: &Ed25519MaintainerSigner) -> Result<()> {
+pub(super) fn adopt(layout: &RepositoryLayout, signer: &Ed25519MaintainerSigner) -> Result<()> {
     let hex: String = signer
         .public_key_bytes()
         .iter()

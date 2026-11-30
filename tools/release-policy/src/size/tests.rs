@@ -435,8 +435,8 @@ fn a_cfg_test_subtree_is_never_walked() {
     // 0.60.0 J-2a added `verify_summary.rs` (the warning counts and trailing partial containers `verify --format json` adds, from `RepositoryVerification`'s typed fields): 207 -> 208.
     // 0.60.0 J-2c added `history/operations.rs` (`log --paths`: the operations of each listed block, one fold shared with `show`): 208 -> 209. 0.60.0 J-2d added `history/ancestry.rs` (is this block in this ref's history, a local ref only): 209 -> 210. 0.60.0 J-3b added `doctor/advice.rs` (a finding's text and its typed repair, decided at one site): 210 -> 211.
     // 0.61.0 Series 1 part 4 added `foundation/temp_files.rs` and `doctor/remove_stale_temps.rs`: 211 -> 213.
-    // 0.61.0 Series 2 part 1 added `trust_chain.rs`, `trust_chain/container.rs` and `trust_chain/derive.rs`: 213 -> 216; part 3 added `archive/carried_trust.rs`: 216 -> 217; part 4 added `trust_chain/view.rs`: 217 -> 218. Series 3 part 1 added `trust_retirement.rs` and `trust_retirement/point.rs`: 218 -> 220; part 2 added `trust/retired.rs` and `trust_chain/point_reach.rs`: 220 -> 222; part 3 added `trust_retirement/plan.rs`: 222 -> 223. Series 4 part 1 added `trust_chain/statement.rs`: 223 -> 224.
-    assert_eq!(store.production_files, 224);
+    // 0.61.0 Series 2 part 1 added `trust_chain.rs`, `trust_chain/container.rs` and `trust_chain/derive.rs`: 213 -> 216; part 3 added `archive/carried_trust.rs`: 216 -> 217; part 4 added `trust_chain/view.rs`: 217 -> 218. Series 3 part 1 added `trust_retirement.rs` and `trust_retirement/point.rs`: 218 -> 220; part 2 added `trust/retired.rs` and `trust_chain/point_reach.rs`: 220 -> 222; part 3 added `trust_retirement/plan.rs`: 222 -> 223. Series 4 part 1 added `trust_chain/statement.rs`: 223 -> 224; part 2 added `trust_retirement/apply.rs`: 224 -> 225.
+    assert_eq!(store.production_files, 225);
 }
 
 /// Control 4: the report serialises, and its verdict is the one the exit code is taken from.

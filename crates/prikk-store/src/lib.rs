@@ -451,8 +451,8 @@ pub use trust_chain::statement::StatementFile;
 pub use trust_chain::view::{PointRefView, TransitionView, TrustChainView, trust_chain_view};
 pub use trust_chain::{PointRef, Signing, Statement, TransitionAction, TrustPoint};
 pub use trust_retirement::{
-    Departure, DeparturePlan, RecordedTransition, plan_departure, retire_trusted_maintainer,
-    rotate_trusted_maintainer,
+    AppliedStatement, Departure, DeparturePlan, RecordedTransition, apply_statement,
+    plan_departure, retire_trusted_maintainer, rotate_trusted_maintainer,
 };
 pub use uncommit::{
     OperationFate, RecordOutcome, UncommitOperation, UncommitPlan, plan_uncommit, uncommit,

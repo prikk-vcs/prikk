@@ -18,6 +18,7 @@ mod root_authority;
 mod row10_substituted_earlier_record;
 mod sealed_path_collisions;
 mod stage_containment;
+mod statement_binding;
 mod trust;
 mod unreached_objects;
 mod wal_cluster;

@@ -128,6 +128,7 @@ pub(crate) fn classify_with_details(error: &PrikkError) -> Option<(&'static str,
             RefusalKind::MaintainerPublicKeyUnusable => {
                 Some((MAINTAINER_PUBLIC_KEY_UNUSABLE, None))
             }
+            RefusalKind::Named { id } => Some((id, None)),
             RefusalKind::PointNotFound => Some((POINT_NOT_FOUND, None)),
             RefusalKind::ObjectNotFound => Some((OBJECT_NOT_FOUND, None)),
             RefusalKind::LockConflict { holder_pid } => {
@@ -256,6 +257,8 @@ pub(crate) fn command_label(args: &[String]) -> String {
             None => first.to_owned(),
         },
         Some("trust") => match (word(1), word(2)) {
+            // `trust apply <file>`: the file is not part of the command's name.
+            (Some("apply"), _) => "trust-apply".to_owned(),
             (Some(second), Some(third)) => format!("trust-{second}-{third}"),
             (Some(second), None) => format!("trust-{second}"),
             _ => "trust".to_owned(),

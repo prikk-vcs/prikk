@@ -656,6 +656,7 @@ fn run_trust(args: Vec<String>) -> std::result::Result<(), CliError> {
         // 0.61.0 Series 3: one unsigned record each; neither reads a seed (`trust_retire.rs`).
         // 0.61.0 Series 4: a statement is signed with no repository open; `apply` reads no seed.
         (Some("statement"), Some(action)) => crate::trust_statement::run_statement(action, &mut args),
+        (Some("apply"), Some(file)) => crate::trust_statement::run_apply(file, &mut args),
         (Some("maintainer"), Some("retire")) => crate::trust_retire::run_retire(&mut args),
         (Some("maintainer"), Some("rotate")) => crate::trust_retire::run_rotate(&mut args),
         // RFC 138: a read surface over a policy already loaded on every seal -- no new read, no

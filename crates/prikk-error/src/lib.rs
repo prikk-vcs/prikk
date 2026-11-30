@@ -49,6 +49,12 @@ pub enum RefusalKind {
     MaintainerKeyIdNotTheKeys,
     /// `trust maintainer add` refused a public key that cannot verify anything: not a valid Ed25519 point, or a small-order key (0.61.0 Series 1 part 2).
     MaintainerPublicKeyUnusable,
+    /// A refusal whose `refusal-v1` id the raise site names itself (0.61.0 Series 4: `trust apply`'s checks, each with an id a program can read). The id is a
+    /// kebab-case string constant, never built from the message.
+    Named {
+        /// The id.
+        id: &'static str,
+    },
     /// An interrupted publication that names the ref it left behind (0.60.0 J-1b); the states that name no ref stay
     /// [`PrikkError::IncompletePublication`]. `Display` is `Precondition`'s.
     InterruptedPublication {

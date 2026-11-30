@@ -10,9 +10,11 @@ use prikk_object::{ObjectId, Signature};
 use crate::trust_chain::derive::{DerivedTrust, derive_trust_set};
 use crate::trust_chain::{TransitionAction, TrustPoint, check_reason};
 
+mod apply;
 mod plan;
 mod point;
 
+pub use self::apply::{AppliedStatement, apply_statement};
 pub use self::plan::{Departure, DeparturePlan, plan_departure};
 use self::point::{current_point, point_at};
 use crate::foundation::layout::{

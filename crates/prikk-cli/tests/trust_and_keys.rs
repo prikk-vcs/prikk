@@ -37,6 +37,8 @@ mod s3p3_plan_only;
 mod s3p4_the_way_out_after_an_earlier_point;
 #[path = "trust_and_keys/s4p1_trust_statement.rs"]
 mod s4p1_trust_statement;
+#[path = "trust_and_keys/s4p2_trust_apply.rs"]
+mod s4p2_trust_apply;
 #[path = "trust_and_keys/step_t_trust_add_known_key_id.rs"]
 mod step_t_trust_add_known_key_id;
 #[path = "support/mod.rs"]

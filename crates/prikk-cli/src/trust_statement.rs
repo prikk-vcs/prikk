@@ -7,10 +7,13 @@
 //! **`trust apply` reads no seed.** It opens the repository, checks in the order `apply_statement` documents, appends one signed record, and prints what it did.
 
 use prikk_object::ObjectId;
-use prikk_store::{PointRef, StatementFile, TransitionAction, TrustPoint};
+use prikk_store::{
+    AppliedStatement, PointRef, StatementFile, TransitionAction, TrustPoint, apply_statement,
+};
 
-use crate::arg_scan::{SetOnce, flag_value, unknown_argument};
+use crate::arg_scan::{SetOnce, flag_value, mark_seen, unknown_argument};
 use crate::commands::CliError;
+use crate::output::verification::escape_json_string;
 use crate::stdout::println;
 
 /// What a statement covers, in words (RFC 172 §3B, as settled in Series 4: `statement` prints only what it was given and signs).
@@ -171,4 +174,90 @@ pub(crate) fn run_statement(
     println!("trust tip: {}", prikk_hash::to_hex(&trust_tip));
     println!("{}", coverage(&in_history));
     Ok(())
+}
+
+/// `trust apply <file> [--format json]`.
+pub(crate) fn run_apply(file: &str, args: &mut std::vec::IntoIter<String>) -> Result<(), CliError> {
+    let mut format_json = false;
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
+            "--format" => {
+                let value = flag_value(args, "trust apply --format")?;
+                if value != "json" {
+                    return Err(CliError::Usage(format!(
+                        "trust apply --format does not support {value:?}"
+                    )));
+                }
+                mark_seen(&mut format_json, "--format")?;
+            }
+            other => return Err(unknown_argument("trust apply", other)),
+        }
+    }
+    let bytes = std::fs::read(file).map_err(|err| {
+        CliError::Refused(crate::refusal::Refusal::new(
+            crate::refusal::INPUT_NOT_FOUND,
+            format!("cannot read {file}: {err}"),
+        ))
+    })?;
+    let layout = crate::open_repository(crate::args::current_dir()?)?;
+    let applied = apply_statement(&layout, &bytes).map_err(|err| {
+        CliError::from(prikk_store::refine_incomplete_publication(
+            &layout, err, None,
+        ))
+    })?;
+    if format_json {
+        print_apply_json(&applied);
+    } else {
+        print_apply(&applied);
+    }
+    Ok(())
+}
+
+fn print_apply(done: &AppliedStatement) {
+    let what = done.to.as_ref().map_or_else(
+        || format!("{} {}", done.action, done.key_id),
+        |to| format!("{} {} to {to}", done.action, done.key_id),
+    );
+    if done.applied {
+        println!("applied: {what} (statement signed by {})", done.signed_by);
+    } else {
+        println!("already applied: {what} is the last transition; nothing was written");
+    }
+    println!(
+        "transitions under the trust tip the statement names: {}",
+        done.transitions_before
+    );
+    println!("adopted keys at it: {}", done.adopted_before.join(", "));
+    println!("adopted keys now: {}", done.adopted_after.join(", "));
+    println!(
+        "trust tip: {} -> {}",
+        done.trust_tip_before, done.trust_tip_after
+    );
+}
+
+fn json_list(items: &[String]) -> String {
+    let parts: Vec<String> = items.iter().map(|item| escape_json_string(item)).collect();
+    format!("[{}]", parts.join(", "))
+}
+
+/// `trust-apply-v1`: what was applied, the trust tip before and after, and the adopted keys at the tip the statement named and now.
+fn print_apply_json(done: &AppliedStatement) {
+    let to = done
+        .to
+        .as_ref()
+        .map_or_else(|| "null".to_string(), |to| escape_json_string(to));
+    println!(
+        "{{\n  \"schema_version\": \"trust-apply-v1\",\n  \"applied\": {},\n  \"action\": {},\n  \"key_id\": {},\n  \"to\": {to},\n  \"signed_by\": {},\n  \"in_history\": {},\n  \"seq\": {},\n  \"transitions_before\": {},\n  \"trust_tip_before\": {},\n  \"trust_tip_after\": {},\n  \"adopted_before\": {},\n  \"adopted_after\": {}\n}}",
+        done.applied,
+        escape_json_string(done.action),
+        escape_json_string(&done.key_id),
+        escape_json_string(&done.signed_by),
+        escape_json_string(&done.in_history),
+        done.seq,
+        done.transitions_before,
+        escape_json_string(&done.trust_tip_before),
+        escape_json_string(&done.trust_tip_after),
+        json_list(&done.adopted_before),
+        json_list(&done.adopted_after),
+    );
 }
