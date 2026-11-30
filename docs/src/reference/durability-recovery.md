@@ -384,8 +384,8 @@ record header at all (no magic, or an unknown version), when nothing sound follo
 zeros, or garbage all count, the same rule RFC 162 rule 3 already gave the WAL and the pointer index --
 and readers tolerate it. `verify`/`doctor` report a tail (a warning, naming the file, the offset, the
 byte count, and the repair) and interior damage (a sound record following bad bytes) separately, and
-`prikk doctor --repair-tails` truncates every tail across all ten covered files (the seven RFC 164 Rule A files, the WAL, the pointer
-index, and the ref log) in one run, saving what it removes first, refusing
+`prikk doctor --repair-tails` truncates every tail across all eleven covered files (the seven RFC 164 Rule A files, the WAL, the pointer
+index, the ref log, and, since 0.61.0, the trust chain) in one run, saving what it removes first, refusing
 before touching anything if any covered file has interior damage -- see "Doctor Repair Boundary" below
 for the full mechanism. The bullets immediately following describe the write-side refusal RFC 163
 already gave each file, which RFC 164 does not change.

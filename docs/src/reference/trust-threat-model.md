@@ -197,6 +197,37 @@ is reserved for a missing or malformed `--key-id`. `check && …` now proceeds o
 key, and `--format json` tells "not trusted" (an answer object with `"trusted": false`) from
 "cannot answer" (no answer object, an error on stderr).
 
+## The Trust Chain (0.61.0, format 9)
+
+**Every change to a repository's adopted keys is a record appended to `.prikk/trust/transitions.container`** (RFC 172 §3A). A format-9 repository keeps the adopted set it had
+when the chain began in the policy and key containers (the **root epoch**) and every later change in the chain; **the current set is the root epoch plus the chain, derived by one
+function that every reader goes through** (`trust maintainer list` and `check`, `verify`, `seal`, `merge`, `bundle`, `sync`, `archive`, and every other command that asks whom
+this repository trusts). Once a chain exists the policy snapshot is never rewritten, so a transition is one durable append and no second state can fall behind it.
+
+- **A record** is `{ seq, previous_record_hash, action, signed_by, signature, statement }`. **The actions** are `Add { key_id, public_key }`, `Remove { key_id }`, `Retire { key_id,
+  point }` and `Rotate { from, to, public_key, point }`; this release writes `add` and `remove`. `signed_by`, `signature` and `statement` (`{ trust_tip, in_history }`) are absent in an
+  unsigned record, **which is every record `trust maintainer add` and `remove` write: the one-step verbs never sign and never read a seed.** A signed record is a portable
+  authorization, so only an explicit command for it will write one; no command does yet, and one planted in the container is checked.
+- **The trust tip** is the SHA-256 of the last record, or of the root epoch while there is no chain, so every repository has one (`trust maintainer list` prints it, and `trust-list-v1`
+  carries it). **It is a deliberate name:** a ref's tip block is a different thing. **What is hashed** is on the page `trust_chain.rs` documents and a known-answer test pins: the record's
+  body as stored, under the context `prikk.trust.transition.record.v1`; a signature covers the previous hash, the action, the signer and the statement (not `seq`, which the signer cannot
+  know and the hash chain fixes).
+- **`verify` says nothing about a whole chain, and an unsigned transition is never a warning** (nothing clears a past transition, so a warning would be unactionable). **Two blocking findings:**
+  `PRIKK-TRUST-CHAIN-BROKEN` (a record that does not decode, does not link, or cannot apply: a wrong `seq`, a previous hash that is not the record before it or, for the first, the root epoch's,
+  a different key under an id bound to another, a retire or rotate this version does not apply) and `PRIKK-TRUST-TRANSITION-INVALID` (a signature that does not verify against the key adopted at
+  that point, or a statement for another trust tip). **A damaged chain fails closed: every reader and writer of the adopted set refuses, naming the sound-copy sequence** (start from a copy of `.prikk/`
+  taken before the damage, run `verify` on it, re-apply the trust changes since). **Nothing repairs a chain automatically: that would change what is trusted.** A torn tail (an append killed
+  inside) is different: writers refuse naming `prikk doctor --repair-tails`, which truncates exactly it, saving the bytes first.
+- **What a chain checked from its own root does and does not prove.** The chain gives evidence and the relative checks below; it is not a lock. **A chain checked only from its own root is
+  self-attesting:** whoever can write `.prikk` writes the root epoch, and an author can adopt a receiver's public key in the author's own repository, unsigned or signed by the author's own
+  key. The chain closes nothing about that. What it adds is that every change is recorded, ordered and hash-linked, so a change that is not at the end of it, or that rewrites one before it, is
+  found; and a later check against **what the checker already holds** (a trust tip a reader kept, a key it already trusts) can mean something.
+- **Nothing is adopted from an artifact.** The chain never travels: `bundle export`, `archive export` and `sync` carry no transition, and `archive import`, `bundle import`, `bundle import --adopt`,
+  `sync accept` and `sync seal` never adopt a key, a transition or a retirement from one. An archive from a repository with a chain carries, in its trust sections, the adopted set the chain derives, as
+  the inert record it has always carried. Importing leaves the importer's adopted set and trust tip as they were (a test holds it). **A format-9 repository's artifacts declare format 8.**
+- **A repository that was never upgraded keeps today's behaviour:** `trust maintainer add` and `remove` write the snapshots they always wrote, and no chain exists. `prikk format upgrade` writes the
+  marker only; the chain begins with the first trust change after it.
+
 ## What Seal Checks
 
 Seal requires `--allow-no-audit`, a valid local branch ref, a non-empty active WAL, valid active ref

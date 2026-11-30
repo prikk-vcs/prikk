@@ -167,8 +167,8 @@ as repository damage rather than as a correctable argument.
 - **`error: precondition not met: the format marker .prikk/FORMAT is absent: an `init` did not finish here: `prikk init` finishes it`.**
   `.prikk` holds only what a killed `prikk init` leaves. Run `prikk init`: it finishes and writes the marker. (An empty marker, left by
   a release before 0.59.0 whose `init` was killed, reads the same and is finished the same way.)
-- **`error: integrity error: the format marker is lost (.prikk/FORMAT is absent): `prikk format upgrade` verifies the repository and writes format 8 …`.**
-  The repository holds more than `init` creates, so the format number it had (6, 7 or 8) cannot be read back, and `init` refuses
+- **`error: integrity error: the format marker is lost (.prikk/FORMAT is absent): `prikk format upgrade` verifies the repository and writes format 9 …`.**
+  The repository holds more than `init` creates, so the format number it had (6, 7, 8 or 9) cannot be read back, and `init` refuses
   rather than label it. Run `prikk format upgrade`: it runs `prikk verify`'s own check and, if that passes, writes format 9. Nothing
   stored changes, and prikk before 0.61.0 does not open format 9. If it refuses, `prikk verify` cannot say why (it needs the marker too):
   restore a sound copy, as the sentence says. If a `format upgrade` was killed and left its lock, `prikk unlock` clears it.
@@ -1007,19 +1007,19 @@ history, merge it into a local branch with `prikk merge --from remotes/<ref>`.
 Someone sent you an object you already hold, carrying signatures yours does not — a second signer of the
 same patch or block. A format-6 repository holds one record per object, so it cannot keep both; format
 7 merges the signatures into one object. Check that every prikk that opens this repository is 0.45 or
-newer (older binaries refuse a format-7 or format-8 repository at open; the upgrade moves the repository to format 8, which 0.56.0 and earlier refuse), then:
+newer (older binaries refuse a format-7, format-8 or format-9 repository at open; the upgrade moves the repository to format 9, which 0.60.0 and earlier refuse), then:
 
 ```sh
 prikk format upgrade
 ```
 
 and repeat the import or accept. `format upgrade` verifies the repository first and changes only the
-`FORMAT` marker; running it on a format-8 repository changes nothing.
+`FORMAT` marker; running it on a format-9 repository changes nothing.
 
 ## `error: precondition not met: this bundle declares repository format 8, and this repository is format 7; …`
 
 A bundle or an archive (the message says which) was exported from a **format-8** repository, which may hold non-ASCII paths, and
-this repository is format 6 or 7, which cannot. Nothing was written. A new repository is created at format 8, so an older one
+this repository is format 6 or 7, which cannot. Nothing was written. A new repository is created at format 9, so an older one
 that receives work from a newer one meets this. The message names the way forward, and it is the same one `commit` gives for a
 non-ASCII path:
 
@@ -1028,8 +1028,9 @@ prikk format upgrade
 ```
 
 then repeat the import. `format upgrade` verifies the repository first and changes only the `FORMAT` marker, and there is no
-downgrade: a prikk older than this one (0.56.0 and earlier) cannot open the repository afterwards. Every artifact from a format-8
-repository declares 8, even one with only ASCII paths, because the declaration is the repository's. `bundle verify` and `archive
+downgrade: a prikk older than this one (0.60.0 and earlier) cannot open the repository afterwards. Every artifact from a format-8
+or format-9 repository declares 8, even one with only ASCII paths, because the declaration is the repository's (a format-9 repository adds only the trust chain, which never
+travels). `bundle verify` and `archive
 verify` need no repository and still pass; `bundle preview` gives the same refusal as `bundle import`. Under `--format json`, the
 three import and preview commands print a `refusal-v1` document with `"refusal": "repository-format-too-old"`.
 

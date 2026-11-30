@@ -423,7 +423,7 @@ pub(crate) const COMMANDS: &[Command] = &[
         help_lines: &[
             "  prikk trust maintainer add --key-id ID --public-key HEX [--format json]  Trust one MAINTAINER key",
             "  prikk trust maintainer remove --key-id ID Revoke one MAINTAINER key: everything it signed stops verifying until it is added back with its original public key",
-            "  prikk trust maintainer list [--format json]  List every currently adopted key",
+            "  prikk trust maintainer list [--format json]  List every currently adopted key (in a format-9 repository also the trust chain, the trust tip, and the line a statement is made from)",
             "  prikk trust maintainer check --key-id ID [--format json]  Whether that id is adopted",
         ],
     },

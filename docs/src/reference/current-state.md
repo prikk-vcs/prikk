@@ -57,8 +57,12 @@ Prikk is not yet the right tool if you need:
   It is information, not a failure, because only a `remotes/` ref reaches it; **a seal that a local branch or tag of the copy
   reaches stays a `verify` failure** (exit 1, "publication trust issues"). Nothing in the copy treats the foreign seal as its own.
   What 0.60.0 built of how a repository's trust changes: the sentences that tell an author-only machine its first step, the author
-  key each patch names, and received history signed by an unadopted key as information. What is not built: who may adopt a key,
-  retiring a key from a recorded point, rotating one so that history keeps verifying, and statements.
+  key each patch names, and received history signed by an unadopted key as information. **What 0.61.0 adds is the record:** a format-9
+  repository (every new one; `prikk format upgrade` moves an older one) writes each `trust maintainer add` and `remove` as an unsigned,
+  hash-linked transition in a trust chain, shows it and its **trust tip** in `trust maintainer list`, and has `verify` find a chain that
+  is broken or carries a signature that does not verify, naming a way out. **That is evidence, not a lock:** a chain checked only from its own
+  root is self-attesting, so whoever can write `.prikk` can write the chain, and nothing is adopted from a bundle or an archive. What is not
+  built: who may adopt a key, retiring a key from a recorded point, rotating one so that history keeps verifying, and statements.
 
 Other projects are built around prikk; see [Related projects](#related-projects).
 

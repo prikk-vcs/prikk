@@ -112,7 +112,7 @@ holds (`crates/prikk-cli/src/verify_verdict.rs`, `VERDICT_CONDITIONS`):
   hash at a record before the last acknowledged one;
 - `blocking-ref-publication`: a one-transition pointer lead, matching active state retained after
   completed publication, or an unproved pointer/log divergence;
-- `publication-trust`: publication-trust issues are present;
+- `publication-trust`: publication-trust issues are present (since 0.61.0 the way out `trust-chain`, `manual`, names the sound-copy sequence for `PRIKK-TRUST-CHAIN-BROKEN` and `PRIKK-TRUST-TRANSITION-INVALID`);
 - `commit-index-divergence`, `lifecycle-cache-divergence`, `merge-baseline-divergence`, or
   `active-wal-ordering`: the named check fails.
 
@@ -181,8 +181,10 @@ Current doctor severities are `info`, `warning`, and `error`.
 | `PRIKK-DOCTOR-OBJECT-INDEX-TRAILING-PARTIAL` | `warning` | The object index has trailing bytes that look like an incomplete final record. The object index is a pure cache (readers rescan the containers when it is damaged), so this is never a failure; `--repair-index` rebuilds it. |
 | `PRIKK-DOCTOR-OBJECT-INDEX-INTERIOR-DAMAGE` | `warning` | The object index has an interior record that failed to decode. Same non-failure reasoning as the trailing-partial row; `--repair-index` rebuilds it. |
 | `PRIKK-DOCTOR-POINTER-INDEX-TRAILING-PARTIAL` | `warning` | The pointer index has trailing bytes that look like an incomplete final record. `--repair-pointer-index-tail` truncates exactly these; unlike the object index, a *damaged* pointer-index entry (not merely a trailing partial) already fails the `Refs` stage outright rather than reaching this code. |
-| `PRIKK-DOCTOR-APPENDED-FILE-TRAILING-PARTIAL` | `warning` | One of the eight appended files (the ref log is one of them) has an incomplete final record. `--repair-tails` truncates exactly these bytes. |
-| `PRIKK-DOCTOR-APPENDED-FILE-INTERIOR-DAMAGE` | `error` | One of those appended files has a record that fails to decode. `--repair-tails` refuses it rather than guessing which bytes are safe to remove. |
+| `PRIKK-DOCTOR-APPENDED-FILE-TRAILING-PARTIAL` | `warning` | One of the nine appended files (the ref log is one of them, and since 0.61.0 the trust chain) has an incomplete final record. `--repair-tails` truncates exactly these bytes. |
+| `PRIKK-DOCTOR-APPENDED-FILE-INTERIOR-DAMAGE` | `error` | One of those appended files has a record that fails to decode. `--repair-tails` refuses it rather than guessing which bytes are safe to remove. **For the trust chain** (0.61.0) the way out is the sound-copy sequence, and nothing repairs it automatically (that would change what is trusted). |
+| `PRIKK-TRUST-CHAIN-BROKEN` | `error` | 0.61.0. The trust chain has a record that does not decode, does not link (a wrong `seq`, a previous hash that is not the record before it or the root epoch's), or cannot apply. Blocks `verify`; every reader and writer of the adopted set refuses. The way out is the sound-copy sequence. |
+| `PRIKK-TRUST-TRANSITION-INVALID` | `error` | 0.61.0. A signed transition's signature does not verify against the key adopted at that point, or its statement names another trust tip. Blocks `verify`; the sound-copy sequence is the way out. |
 | `PRIKK-DOCTOR-GENERATION-LOG-AMBIGUOUS` | `error` | Handoff 165 Q1b: a compacting container's generation log is lost, and its two slots fit two different, equally honest histories (the Q1 review's own H1/H2 proof) -- not damage, typed separately (`PrikkError::AmbiguousGenerationLog`). Printed first, before the `*-INTERIOR-DAMAGE` rows below, the current-branch warning, and any `VERIFY-STAGE-INCOMPLETE` error the same ambiguity causes. The recommendation names the rebuild for the ref pointer index, or a whole-`.prikk/` backup for the others. |
 | `PRIKK-DOCTOR-POINTER-INDEX-INTERIOR-DAMAGE` | `error` | 0.50.0 P3c: the ref pointer index has a damaged entry, read directly rather than only through the `Refs` stage failure above. Printed first, before the current-branch warning and any `VERIFY-STAGE-INCOMPLETE` error the same damage causes (each of those names this code instead of "inspect the failing stage"). The recommendation names `prikk doctor --rebuild-pointer-index --plan-only`, then `prikk doctor --rebuild-pointer-index`. |
 | `PRIKK-VERIFY-REF-PUBLICATION-IN-FLIGHT` | `info` | 0.58.0 F2: a ref's pointer leads its log while the command that is publishing it is **still running** (its lock names a process that appears to be running). `verify` reports it as information and exits `0`; the same bytes with a holder that is gone, or that cannot be judged, are `PRIKK-VERIFY-REF-POINTER-LEADS-LOG` (an error: run `prikk ref complete <ref>`, or, when the active queue is already sealed into the lead (a `seal` stopped between its pointer and its ref-log record), `prikk seal --allow-no-audit`, which finishes both: 0.59.0 G3). The recommendation is to do nothing and run `verify` again when the other command finishes. A new id, not the old one at a lower severity: `POINTER-LEADS-LOG` keeps meaning "interrupted, blocks, complete it". |
@@ -244,9 +246,9 @@ Doctor repairs are opt-in: a plain `prikk doctor` only diagnoses. The switches, 
 - `--repair-wal-tail`: truncates an incomplete final record from the default session's WAL and, for each
   non-default active session, that session's WAL (`doctor.rs:1258`).
 - `--repair-tails [--plan-only]`: truncates the incomplete final bytes of the WAL, the pointer index, and
-  the eight appended files, ten files in all (`doctor/repair_tails.rs:76`). It refuses interior damage in
+  the nine appended files (the trust chain since 0.61.0), eleven files in all (`doctor/repair_tails.rs`). It refuses interior damage in
   any of them, the identical way with or without `--plan-only` (0.50.0 step 1 A6 item 4) -- the one repair
-  that may cut across ten files in one run, and the last of the five recovery verbs to gain a preview.
+  that may cut across eleven files in one run, and the last of the five recovery verbs to gain a preview.
 - `--repair-index`: rebuilds the object index from the containers.
 - `--repair-pointer-index-tail`: truncates an incomplete final pointer-index record.
 - `--rebuild-pointer-index [--plan-only]`: re-derives the ref-pointer index from the ref log (RFC 165 R5,
