@@ -447,7 +447,9 @@ pub use trust::{
     refuse_forged_publication_signature, remove_trusted_maintainer, verify_signer_trusted,
     verify_trusted_publication_envelope,
 };
+pub use trust_chain::statement::StatementFile;
 pub use trust_chain::view::{PointRefView, TransitionView, TrustChainView, trust_chain_view};
+pub use trust_chain::{PointRef, Signing, Statement, TransitionAction, TrustPoint};
 pub use trust_retirement::{
     Departure, DeparturePlan, RecordedTransition, plan_departure, retire_trusted_maintainer,
     rotate_trusted_maintainer,

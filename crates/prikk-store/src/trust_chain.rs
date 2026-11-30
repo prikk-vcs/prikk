@@ -59,6 +59,7 @@ use crate::foundation::file_codec::{push_string_u16, push_u32, push_u64};
 pub(crate) mod container;
 pub(crate) mod derive;
 pub(crate) mod point_reach;
+pub(crate) mod statement;
 pub(crate) mod view;
 
 #[cfg(test)]
@@ -244,7 +245,7 @@ pub fn check_reason(reason: &str) -> Result<()> {
     Ok(())
 }
 
-fn push_action(out: &mut Vec<u8>, action: &TransitionAction) -> Result<()> {
+pub(crate) fn push_action(out: &mut Vec<u8>, action: &TransitionAction) -> Result<()> {
     match action {
         TransitionAction::Add { key_id, public_key } => {
             out.push(TAG_ADD);
@@ -347,7 +348,7 @@ fn read_point(cursor: &mut ByteCursor<'_>) -> Result<TrustPoint> {
     Ok(TrustPoint { refs })
 }
 
-fn read_action(cursor: &mut ByteCursor<'_>) -> Result<TransitionAction> {
+pub(crate) fn read_action(cursor: &mut ByteCursor<'_>) -> Result<TransitionAction> {
     match cursor.read_array::<1>()?[0] {
         TAG_ADD => Ok(TransitionAction::Add {
             key_id: cursor.read_string_u16()?,

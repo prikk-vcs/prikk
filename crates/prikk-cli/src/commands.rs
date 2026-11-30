@@ -425,6 +425,7 @@ pub(crate) const COMMANDS: &[Command] = &[
             "  prikk trust maintainer remove --key-id ID Revoke one MAINTAINER key: everything it signed stops verifying until it is added back with its original public key (--plan-only first prints, by object kind, what it would stop, and writes nothing)",
             "  prikk trust maintainer retire --key-id ID [--reason TEXT] [--at REF=BLOCK ...] [--plan-only]  Retire one key from the current tips: everything it signed so far keeps verifying, what it signs afterwards does not (--at REF=BLOCK counts from an earlier block of that ref instead, and then work it signed after that block stops verifying for good)",
             "  prikk trust maintainer rotate --from ID --to ID --public-key HEX [--at REF=BLOCK ...]  Hand one key's place to another in one record: the old key is retired as `retire` does, the new one adopted",
+            "  prikk trust statement add|remove|retire|rotate ... --trust-tip HASH --in-history BLOCK --out FILE  Sign one trust change for one repository, with no repository open: the hash and block come from `trust maintainer list`'s `for a statement:` line, a retire or rotate point from `retire --plan-only`'s",
             "  prikk trust maintainer list [--format json]  List every currently adopted key (in a format-9 repository also the trust chain, the trust tip, and the line a statement is made from)",
             "  prikk trust maintainer check --key-id ID [--format json]  Whether that id is adopted",
         ],
