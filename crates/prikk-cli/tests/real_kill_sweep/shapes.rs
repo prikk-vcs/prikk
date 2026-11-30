@@ -930,6 +930,52 @@ pub fn trust_maintainer_rotate(ctx: &Ctx) -> Shape {
     )
 }
 
+/// `trust apply`: the append of a statement's signed record. The statement is made by the base's own maintainer key, with no repository read, and sits outside the base. Killed
+/// after the append, the repeat finds the statement's record last and writes nothing. Whatever the ordinal, the repository verifies afterwards and holds the key.
+pub fn trust_apply(ctx: &Ctx) -> Shape {
+    let base = ctx.repo("base-trust-apply");
+    ctx.gens(&base, 1, true, 1);
+    let listed = text(&ctx.out(&base, &["trust", "maintainer", "list", "--format", "json"]));
+    let after = |key: &str| {
+        let at = listed
+            .find(&format!("\"{key}\": \""))
+            .expect("the list names it")
+            + key.len()
+            + 5;
+        listed[at..at + 64].to_string()
+    };
+    let (tip, block) = (
+        after("for_a_statement\": {\"trust_tip"),
+        after("in_history"),
+    );
+    let file = ctx.root.join("swept.statement");
+    let _ = std::fs::remove_file(&file);
+    ctx.ok(
+        &base,
+        &[
+            "trust",
+            "statement",
+            "add",
+            "--key-id",
+            "swept-second",
+            "--public-key",
+            SWEPT_KEY,
+            "--trust-tip",
+            &tip,
+            "--in-history",
+            &block,
+            "--out",
+            file.to_str().unwrap(),
+        ],
+    );
+    shape(
+        "trust apply",
+        base,
+        args(&["trust", "apply", file.to_str().unwrap()]),
+        |ctx, d| ctx.exit(d, &["verify"]) == 0 && adopts(ctx, d, "swept-second"),
+    )
+}
+
 /// Another valid public key (a second one the base adopts first).
 fn swept_other_key() -> String {
     "7932d43f16f14de409b93577edb2c40ddc55f475e50a260a4d8ed40cc58e9164".to_string()

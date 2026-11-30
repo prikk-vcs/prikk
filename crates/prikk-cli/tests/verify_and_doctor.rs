@@ -53,6 +53,8 @@ mod s1p4_stale_temps;
 mod s2p5_trust_chain_crash_rows;
 #[path = "verify_and_doctor/s3p5_retire_and_rotate_crash_rows.rs"]
 mod s3p5_retire_and_rotate_crash_rows;
+#[path = "verify_and_doctor/s4p4_statement_apply_crash_rows.rs"]
+mod s4p4_statement_apply_crash_rows;
 #[path = "support/mod.rs"]
 mod support;
 // The file itself keeps its own name; the `mod` identifier is adjusted to snake_case

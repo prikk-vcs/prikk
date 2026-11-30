@@ -209,6 +209,12 @@ fn trust_maintainer_rotate() {
     sweep("trust_maintainer_rotate", shapes::trust_maintainer_rotate);
 }
 
+/// 0.61.0 Series 4 part 4 (RFC 172 §4): `trust apply` is one append of a signed record; every ordinal.
+#[test]
+fn trust_apply() {
+    sweep("trust_apply", shapes::trust_apply);
+}
+
 #[test]
 fn compact_trust_policy() {
     sweep("compact_trust_policy", shapes::compact_trust_policy);
