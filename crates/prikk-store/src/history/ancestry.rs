@@ -64,11 +64,18 @@ pub fn block_is_in_ref_history(
     ref_name: &LocalRefName,
     block_id: ObjectId,
 ) -> Result<bool> {
+    // The target first (0.61.0 Series 1 part 1, external 061 §3.3): a block the repository does not hold is nowhere, so `Ok(false)`, **even when a held block
+    // names it as a parent**. Comparing an id before reading what it names answered `true` for a parent that was never there. An object that is not a block
+    // is not in a history of blocks either.
+    let object_store = ObjectReadSnapshot::open(layout)?;
+    match object_store.read_object(block_id)? {
+        Some(held) if held.object_type == ObjectType::Block => {}
+        _ => return Ok(false),
+    }
     let ref_store = RefStore::new(layout.clone());
     let Some(ref_state_id) = ref_store.read_current_ref_state_id(ref_name.as_str())? else {
         return Ok(false);
     };
-    let object_store = ObjectReadSnapshot::open(layout)?;
     let Some(envelope) = object_store.read_typed(ref_state_id, ObjectType::RefState)? else {
         return Err(crate::refs::missing_ref_state(
             Some(ref_name.as_str()),

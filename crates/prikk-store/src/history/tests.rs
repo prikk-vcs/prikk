@@ -497,3 +497,53 @@ fn the_ancestry_function_counts_every_parent_and_takes_a_local_ref_only() {
     assert!(LocalRefName::parse("").is_err());
     let _ = std::fs::remove_dir_all(root);
 }
+
+/// 0.61.0 Series 1 part 1 (external 061 §3.3): **the target is read before it is compared.** A block the repository does not hold is `Ok(false)` even when a held
+/// block names it as a parent (the old order compared the id first and answered `true` for it); and **a held block beyond a parent the walk cannot read is an
+/// error, never `false`** (a history that cannot be read is not a history without the block).
+#[allow(clippy::unwrap_used, clippy::indexing_slicing)]
+#[test]
+fn an_absent_target_is_false_even_as_a_named_parent_and_a_held_block_beyond_a_missing_parent_is_an_error()
+ {
+    use crate::{LocalRefName, block_is_in_ref_history};
+    let root = unique_temp_dir("history-ancestry-absent");
+    let layout = RepositoryLayout::init(root.clone()).unwrap();
+    let mut store = FileObjectStore::new(layout.clone());
+    let empty_root = crate::compute_state_root(&[]).unwrap_or(MerkleRoot([0_u8; 32]));
+    // A held block that is nowhere near the history asked about (a different state root keeps its id apart).
+    let elsewhere = signed_block_envelope_with_root(
+        BlockKind::Root,
+        Vec::new(),
+        Vec::new(),
+        MerkleRoot([3_u8; 32]),
+    );
+    let elsewhere_id = elsewhere.object_id();
+    store.write_object(&elsewhere).unwrap();
+    // The tip names a parent the repository does not hold.
+    let missing_parent = prikk_object::ObjectId::from_bytes([9_u8; 32]);
+    let tip = signed_block_envelope_with_root(
+        BlockKind::Normal,
+        vec![missing_parent],
+        Vec::new(),
+        empty_root,
+    );
+    let tip_id = tip.object_id();
+    store.write_object(&tip).unwrap();
+    publish_block(&layout, tip_id, None, 1);
+    let main = LocalRefName::parse("heads/main").unwrap();
+
+    // 1. The target is the absent parent a held block names: not held, so `Ok(false)`.
+    assert_eq!(
+        block_is_in_ref_history(&layout, &main, missing_parent).unwrap(),
+        false,
+        "an absent target is nowhere, even where a held block names it"
+    );
+    // 2. A held target the walk does not meet before it needs the missing parent: an error, never `false`.
+    assert!(
+        block_is_in_ref_history(&layout, &main, elsewhere_id).is_err(),
+        "a history that cannot be read is not a history without the block"
+    );
+    // The tip itself is found without reading past it.
+    assert!(block_is_in_ref_history(&layout, &main, tip_id).unwrap());
+    let _ = std::fs::remove_dir_all(root);
+}
