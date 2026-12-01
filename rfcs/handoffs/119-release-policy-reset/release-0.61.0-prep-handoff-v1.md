@@ -183,3 +183,43 @@ As the P4 review's "P5" says:
 3. **The release commit again** (three files), the 15 gates, and the smoke on a fresh release build with its sha256.
 
 **Commit locally, never push.**
+
+**P5 delivered and accepted 2026-12-01** (`3307099b` … `38a05fed`; review `.git-exclude/reviewed/release-0.61.0-prep-P5-review-v1.md`). **The
+candidate `0b05c514` is not tagged:** a first-pass external review (relayed by the owner) found two blocking defects, both reproduced by the
+architect (`.git-exclude/reviewed/external-064-first-pass-reading-v1.md`). It is kept on `release-0.61.0-candidate-3`; `main` is back at
+`38a05fed`.
+
+## P6: two blocking trust defects, then the candidate again (stop at 3 hours; report `release-0.61.0-prep-P6-report.md`)
+
+Build each fix as the reading's "fix" sections say, each its own commit, each with **a test that reproduces the external finding as
+written** and a red control:
+
+1. **`trust import` resumes only an import this file started.**
+   - A journal naming the file's hash is written atomically before the first write, and removed after the last.
+   - **Without the journal, any trust record is `trust-record-exists`, and nothing is written.**
+   - The three crash rows, and the kill sweep over `trust import` again.
+   - **Test:** finding 1 as written (a working repository whose record is a prefix of the file's refuses, `.prikk` byte for byte
+     unchanged).
+   - **Red control:** resume without the journal.
+2. **A witness of the chain's length and tip, outside the chain file.**
+   - Each chain append is followed by an append to an append-only witness (on the policy side; decide the encoding now: format 9 is
+     unreleased).
+   - **The derivation requires:**
+     - the chain to reach the witness's length;
+     - its record there to hash to the witness's tip;
+     - and the chain to be at most one ahead.
+   - **Anything else is `PRIKK-TRUST-CHAIN-BROKEN`;** writers fail closed, and the way out is the sound-copy sequence.
+   - `trust import` writes the witness, `trust export` carries it, and `--repair-tails` covers its torn tail.
+   - **The crash rows, and the kill sweep over every trust writer.**
+   - **Tests:** finding 2 as written (a retired key, the chain file deleted, then cut at a record boundary: each is `CHAIN-BROKEN`, the key is
+     not adopted, `verify` and `doctor` fail).
+   - **Red controls:** the derivation ignoring the witness, and accepting a chain two ahead.
+   - **The threat model states the limit:** a consistent rewrite of both is RFC 172 §3A's self-attesting case, still undetectable; the
+     witness catches loss and truncation.
+3. **The CHANGELOG and docs for both,** then **the release commit again** (three files), the 15 gates, the smoke (both findings as
+   sections), and a fresh release build with its sha256.
+
+**Stop and ask if the witness cannot be made crash-consistent with the two appends,** or if any P6 change alters what a trust rule decides
+beyond refusing these two states.
+
+**Commit locally, never push.**
