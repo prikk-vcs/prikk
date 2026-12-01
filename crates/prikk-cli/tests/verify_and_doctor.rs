@@ -9,6 +9,8 @@ mod complete_damaged_record_is_not_interrupted_append;
 mod damaged_container_header;
 #[path = "verify_and_doctor/interrupted_append.rs"]
 mod interrupted_append;
+#[path = "verify_and_doctor/p6_a_lost_or_cut_chain_is_never_silent.rs"]
+mod p6_a_lost_or_cut_chain_is_never_silent;
 #[path = "verify_and_doctor/rfc102_doctor_repair_index.rs"]
 mod rfc102_doctor_repair_index;
 #[path = "verify_and_doctor/rfc102_object_store_lock_instrument.rs"]

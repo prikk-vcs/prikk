@@ -159,10 +159,11 @@ fn trust_transition_valid() -> Vec<u8> {
 }
 
 fn trust_transition_decode(bytes: &[u8]) -> Result<Seen> {
-    use crate::trust_chain::container::{TransitionFrameStatus, decode_chain_records};
+    use crate::trust_chain::container::decode_chain_records;
+    use crate::trust_chain::framed::FrameStatus as TransitionFrameStatus;
     let replay = decode_chain_records(bytes)?;
     Ok(Seen {
-        records: replay.transitions.len(),
+        records: replay.items.len(),
         trailing_partial_bytes: replay.trailing_partial_bytes,
         failed: replay
             .record_outcomes

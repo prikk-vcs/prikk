@@ -163,11 +163,11 @@ impl TrustRecordFile {
             let replay = decode_chain_records(frame)?;
             if replay.first_failure().is_some()
                 || replay.trailing_partial_bytes != 0
-                || replay.transitions.len() != 1
+                || replay.items.len() != 1
             {
                 return Err(bad("a chain record is not exactly one sound frame"));
             }
-            chain.extend(replay.transitions.into_iter().map(|stored| stored.record));
+            chain.extend(replay.items.into_iter().map(|stored| stored.record));
         }
         if !cursor.is_finished() {
             return Err(bad("trailing bytes after the chain"));

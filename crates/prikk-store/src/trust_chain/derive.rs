@@ -22,6 +22,7 @@ use prikk_crypto::ED25519_KEY_LEN;
 use prikk_error::{PrikkError, Result};
 
 use super::container::{StoredTransition, damaged_chain_error, replay_transitions};
+use super::witness::{WitnessRecord, check as check_witness, replay_witness, witness_for};
 use super::{TransitionAction, TrustHash, TrustPoint, root_epoch_hash, signature_preimage};
 use crate::foundation::layout::RepositoryLayout;
 use crate::trust_index::{
@@ -140,6 +141,8 @@ pub(crate) struct DerivedTrust {
     pub(crate) policy_tail: TailStatus,
     /// The chain container's torn tail, if it has one.
     pub(crate) chain_tail: TailStatus,
+    /// The chain witness's torn tail, if it has one (`witness.rs`).
+    pub(crate) witness_tail: TailStatus,
     /// Every id ever bound to a key and the key it is bound to: the key container's entries (an id's first key first), then the ids the chain's adds bound. **An id stays
     /// bound to its first key, removed or retired or not**, so this is what a rule asks when it is about to adopt an id, with or without a chain.
     pub(crate) bindings: BTreeMap<String, [u8; ED25519_KEY_LEN]>,
@@ -163,6 +166,13 @@ pub(crate) struct TrustInput {
     pub(crate) policy_tail: TailStatus,
     /// The chain container's torn tail (zero for a file).
     pub(crate) chain_tail: TailStatus,
+    /// The chain's witness (`witness.rs`): one record per chain append, outside the chain file. **The derivation holds the chain to it** (the chain reaches its length, the
+    /// record there is the one it names, the chain is at most one ahead). A file's is the witness its chain implies.
+    pub(crate) witness: Vec<WitnessRecord>,
+    /// The witness's torn tail (zero for a file).
+    pub(crate) witness_tail: TailStatus,
+    /// The witness's first record that does not read, as the defect it is (reported after the chain's own).
+    witness_unreadable: Option<ChainDefect>,
     /// Whether the key container has a damaged entry (the derivation fails closed on it only when the snapshot needs a key from it).
     pub(crate) key_container_damaged: bool,
     /// The chain container's first record that does not read, as the defect it is. It is reported by [`derive_input`] **after** the epoch is read, as it always was.
@@ -179,6 +189,7 @@ impl TrustInput {
             read_current_trust_policy_snapshot_with_tail(layout)?;
         // (`replay_transitions` reads nothing in a format-6, 7 or 8 repository: only format 9 has a chain.)
         let replay = replay_transitions(layout)?;
+        let witness = replay_witness(layout)?;
         let keys = replay_trust_keys(layout)?;
         let keys_damaged = keys.has_item_failure();
         // A damaged key container fails closed when the snapshot needs a key from it (it always did, one lookup per id); with no id to look up it was never asked.
@@ -191,6 +202,14 @@ impl TrustInput {
                 format!("a record at byte offset {offset} does not read: {message}"),
             )
         });
+        let witness_unreadable = witness.first_failure().map(|(offset, message)| {
+            ChainDefect::broken(
+                None,
+                format!(
+                    "a record of the chain's witness at byte offset {offset} does not read: {message}"
+                ),
+            )
+        });
         Ok(Self {
             snapshot,
             entries: keys
@@ -198,7 +217,7 @@ impl TrustInput {
                 .into_iter()
                 .map(|entry| (entry.key_id, entry.public_key))
                 .collect(),
-            chain: replay.transitions,
+            chain: replay.items,
             key_container_damaged: keys_damaged,
             policy_tail: TailStatus {
                 trailing_partial_bytes: policy_trailing,
@@ -208,6 +227,12 @@ impl TrustInput {
                 trailing_partial_bytes: replay.trailing_partial_bytes,
                 tail_offset: replay.tail_offset,
             },
+            witness: witness.items,
+            witness_tail: TailStatus {
+                trailing_partial_bytes: witness.trailing_partial_bytes,
+                tail_offset: witness.tail_offset,
+            },
+            witness_unreadable,
             unreadable,
         })
     }
@@ -219,6 +244,8 @@ impl TrustInput {
         entries: Vec<(String, [u8; ED25519_KEY_LEN])>,
         chain: Vec<StoredTransition>,
     ) -> Self {
+        // A file holds no witness of its own: the witness its chain implies is what a writer would have left, so the one derivation judges the file's chain by the same rule.
+        let witness = witness_for(&chain);
         Self {
             snapshot,
             entries,
@@ -226,6 +253,9 @@ impl TrustInput {
             key_container_damaged: false,
             policy_tail: TailStatus::default(),
             chain_tail: TailStatus::default(),
+            witness,
+            witness_tail: TailStatus::default(),
+            witness_unreadable: None,
             unreadable: None,
         }
     }
@@ -245,6 +275,9 @@ pub(crate) fn derive_input(
         chain,
         policy_tail,
         chain_tail,
+        witness,
+        witness_tail,
+        witness_unreadable,
         key_container_damaged,
         unreadable,
     } = input;
@@ -283,17 +316,25 @@ pub(crate) fn derive_input(
         chain: Vec::new(),
         policy_tail,
         chain_tail,
+        witness_tail,
         bindings: BTreeMap::new(),
         key_container_damaged,
     };
     for (id, key) in entries {
         derived.bindings.entry(id).or_insert(key);
     }
-    if chain.is_empty() {
-        return Ok(Ok(derived));
+    if !chain.is_empty() {
+        if let Err(defect) = fold_chain(&mut derived, chain) {
+            return Ok(Err(defect));
+        }
     }
-    if let Err(defect) = fold_chain(&mut derived, chain) {
+    // **The witness** (0.61.0 release prep P6): outside the chain file, it is what makes a chain that was lost or cut not silent. A chain with no record and a witness is a lost
+    // chain; a chain shorter than its witness, or one whose record at the witness's length is another, was cut; one more than a record ahead lost its witness.
+    if let Some(defect) = witness_unreadable {
         return Ok(Err(defect));
+    }
+    if let Err(detail) = check_witness(&derived.chain, &witness) {
+        return Ok(Err(ChainDefect::broken(None, detail)));
     }
     Ok(Ok(derived))
 }

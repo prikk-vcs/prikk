@@ -71,7 +71,7 @@ pub struct RepairTailsFileOutcome {
 
 /// `prikk doctor --repair-tails`'s own report: one row per covered file, in a fixed order (the WAL,
 /// the pointer index, then the eight files `check_appended_file_tails` reports, the ref log now last
-/// among them) -- always all ten, whether or not each one had anything to repair, so a clean
+/// among them) -- always every one, whether or not each one had anything to repair, so a clean
 /// repository's own report says so per file rather than by omission.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
@@ -327,6 +327,8 @@ fn appended_file_relative_path(layout: &RepositoryLayout, label: &'static str) -
         // 0.61.0 Series 2 part 5 (RFC 172 §4): the trust chain's torn tail is truncated like every other; `ActiveLock` and the `TrustPolicy` container lock held
         // above are the two locks a transition's writer takes, so a truncation cannot meet an append.
         "trust chain" => layout.trust_transitions_container_path(),
+        // 0.61.0 release prep P6: the chain's witness, truncated like the chain (the same two locks a transition's writer takes are held above).
+        "trust witness" => layout.trust_witness_container_path(),
         "received index" => {
             let slot = resolve_live_slot(
                 layout,

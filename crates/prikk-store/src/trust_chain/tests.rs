@@ -5,7 +5,8 @@
 use prikk_crypto::Ed25519KeyPair;
 use prikk_object::ObjectId;
 
-use super::container::{TransitionFrameStatus, decode_chain_records, encode_frame};
+use super::container::{decode_chain_records, encode_frame};
+use super::framed::FrameStatus as TransitionFrameStatus;
 use super::{
     MAX_REASON_BYTES, PointRef, Signing, Statement, TransitionAction, TransitionRecord, TrustPoint,
     check_reason, decode_record_body, encode_record_body, record_hash, root_epoch_hash,
@@ -106,9 +107,9 @@ fn every_action_round_trips_unsigned_and_signed() {
         let body = encode_record_body(&record).unwrap();
         assert_eq!(decode_record_body(&body).unwrap(), record, "{action:?}");
         let replay = decode_chain_records(&encode_frame(&record).unwrap()).unwrap();
-        assert_eq!(replay.transitions.len(), 1);
-        assert_eq!(replay.transitions[0].record, record);
-        assert_eq!(replay.transitions[0].hash, record_hash(&record).unwrap());
+        assert_eq!(replay.items.len(), 1);
+        assert_eq!(replay.items[0].record, record);
+        assert_eq!(replay.items[0].hash, record_hash(&record).unwrap());
         assert_eq!(replay.trailing_partial_bytes, 0);
     }
 }
@@ -277,7 +278,7 @@ fn a_changed_byte_does_not_decode_or_changes_the_hash() {
         bad[at] ^= 0x01;
         let replay = decode_chain_records(&bad).unwrap();
         assert!(
-            replay.transitions.is_empty(),
+            replay.items.is_empty(),
             "byte {at}: a frame with a changed byte decoded"
         );
     }
@@ -292,13 +293,13 @@ fn the_container_reads_records_a_torn_tail_and_damage() {
     let (fa, fb) = (encode_frame(&a).unwrap(), encode_frame(&b).unwrap());
     let both = [fa.clone(), fb.clone()].concat();
     let replay = decode_chain_records(&both).unwrap();
-    assert_eq!(replay.transitions.len(), 2);
+    assert_eq!(replay.items.len(), 2);
     assert!(!replay.has_item_failure());
     // A torn tail: every proper prefix of the second frame.
     for cut in 1..fb.len() {
         let torn = [fa.clone(), fb[..cut].to_vec()].concat();
         let replay = decode_chain_records(&torn).unwrap();
-        assert_eq!(replay.transitions.len(), 1, "cut {cut}");
+        assert_eq!(replay.items.len(), 1, "cut {cut}");
         assert_eq!(replay.trailing_partial_bytes, cut, "cut {cut}");
         assert_eq!(replay.tail_offset, fa.len(), "cut {cut}");
         assert!(!replay.has_item_failure(), "cut {cut}");
@@ -309,7 +310,7 @@ fn the_container_reads_records_a_torn_tail_and_damage() {
     let replay = decode_chain_records(&damaged).unwrap();
     assert!(replay.has_item_failure());
     assert_eq!(
-        replay.transitions.len(),
+        replay.items.len(),
         1,
         "the sound frame after the damage is still read"
     );

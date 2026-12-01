@@ -844,8 +844,9 @@ fn verify_repository_reports_all_nine_appended_files() -> Result<()> {
             "trust policy generation log",
             "ref log",
             "trust chain",
+            "trust witness",
         ],
-        "Rule B must report exactly these nine files (the trust chain, 0.61.0, last), in this order, every run"
+        "Rule B must report exactly these ten files (the trust chain, 0.61.0, then its witness, last), in this order, every run"
     );
     let _ = std::fs::remove_dir_all(root);
     Ok(())

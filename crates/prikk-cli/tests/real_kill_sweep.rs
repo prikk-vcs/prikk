@@ -460,8 +460,8 @@ fn the_driver_counts_what_the_kit_counted_and_the_chmod_the_kit_missed() {
         (
             "--repair-tails",
             harness::dry_count(&ctx, &shapes::repair_tails(&ctx)),
-            // 0.61.0 Series 2 part 5: 116 -> 117: `--repair-tails` prints one line per file it covers, and the trust chain is the eleventh.
-            117,
+            // 0.61.0 Series 2 part 5: 116 -> 117: `--repair-tails` prints one line per file it covers, and the trust chain is the eleventh. P6: 117 -> 118, the chain's witness is the twelfth.
+            118,
         ),
     ];
     for (name, got, _) in &counts {
@@ -470,6 +470,6 @@ fn the_driver_counts_what_the_kit_counted_and_the_chmod_the_kit_missed() {
     for (name, got, want) in &counts {
         assert_eq!(got, want, "{name}");
     }
-    assert_eq!(counts.iter().map(|c| c.1).sum::<u64>(), 626);
+    assert_eq!(counts.iter().map(|c| c.1).sum::<u64>(), 627);
     let _ = std::fs::remove_dir_all(&ctx.root);
 }

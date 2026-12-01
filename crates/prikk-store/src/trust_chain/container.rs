@@ -12,22 +12,15 @@ use std::path::Path;
 
 use prikk_error::{PrikkError, Result};
 
+use super::framed::{FrameSpec, FramedReplay, decode_frames, encode_frame_of};
 use super::{
     MAX_BODY_LEN, TRANSITION_MAGIC, TRANSITION_VERSION, TransitionRecord, TrustHash,
     decode_record_body, encode_record_body, record_hash_of_body,
 };
-use crate::foundation::byte_cursor::ByteCursor;
-use crate::foundation::file_codec::push_u16;
-use crate::foundation::frame_resync::{
-    ScanBudget, complete_by_checksum, partial_before_sound_frame_message, require_progress,
-    resync_to_next_magic, sound_frame_after_partial, tallied_sha256,
-};
 use crate::foundation::fsutil::{
-    append_file_required, create_new_file_required, len_to_u64, read_file_if_exists,
+    append_file_required, create_new_file_required, read_file_if_exists,
 };
 use crate::foundation::layout::RepositoryLayout;
-
-const HEADER_LEN: usize = 8 + 2 + 8 + 32;
 
 /// A record as the container holds it: decoded, with the hash of its body as stored.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -36,279 +29,35 @@ pub(crate) struct StoredTransition {
     pub(crate) hash: TrustHash,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum TransitionFrameStatus {
-    Evaluated,
-    Failed { message: String },
-}
+/// The chain container's frames (`framed.rs` reads them, as it reads the witness's).
+pub(crate) struct TransitionSpec;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct TransitionFrameOutcome {
-    pub(crate) offset: usize,
-    pub(crate) status: TransitionFrameStatus,
+impl FrameSpec for TransitionSpec {
+    const MAGIC: &'static [u8; 8] = TRANSITION_MAGIC;
+    const VERSION: u16 = TRANSITION_VERSION;
+    const MAX_BODY: u64 = MAX_BODY_LEN;
+    const NOUN: &'static str = "trust transition";
+    type Item = StoredTransition;
+
+    fn decode_body(body: &[u8]) -> Result<StoredTransition> {
+        Ok(StoredTransition {
+            record: decode_record_body(body)?,
+            hash: record_hash_of_body(body),
+        })
+    }
 }
 
 /// Everything a whole read of the container learned.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct ChainReplay {
-    pub(crate) transitions: Vec<StoredTransition>,
-    pub(crate) trailing_partial_bytes: usize,
-    /// Where the trailing partial frame begins; meaningful when `trailing_partial_bytes != 0`.
-    pub(crate) tail_offset: usize,
-    pub(crate) record_outcomes: Vec<TransitionFrameOutcome>,
-}
-
-impl ChainReplay {
-    pub(crate) fn empty() -> Self {
-        Self {
-            transitions: Vec::new(),
-            trailing_partial_bytes: 0,
-            tail_offset: 0,
-            record_outcomes: Vec::new(),
-        }
-    }
-
-    /// Whether any frame failed to decode (a damaged record inside the chain).
-    #[cfg(test)]
-    #[must_use]
-    pub(crate) fn has_item_failure(&self) -> bool {
-        self.record_outcomes
-            .iter()
-            .any(|outcome| matches!(outcome.status, TransitionFrameStatus::Failed { .. }))
-    }
-
-    /// The first damaged frame's message and offset.
-    #[must_use]
-    pub(crate) fn first_failure(&self) -> Option<(usize, &str)> {
-        self.record_outcomes
-            .iter()
-            .find_map(|outcome| match &outcome.status {
-                TransitionFrameStatus::Failed { message } => {
-                    Some((outcome.offset, message.as_str()))
-                }
-                TransitionFrameStatus::Evaluated => None,
-            })
-    }
-}
-
-fn checksum(body_len: u64, body: &[u8]) -> [u8; 32] {
-    let mut preimage = Vec::with_capacity(8 + 2 + 8 + body.len());
-    preimage.extend_from_slice(TRANSITION_MAGIC);
-    preimage.extend_from_slice(&TRANSITION_VERSION.to_be_bytes());
-    preimage.extend_from_slice(&body_len.to_be_bytes());
-    preimage.extend_from_slice(body);
-    tallied_sha256(&preimage)
-}
+pub(crate) type ChainReplay = FramedReplay<StoredTransition>;
 
 /// The frame bytes of `record`.
 pub(crate) fn encode_frame(record: &TransitionRecord) -> Result<Vec<u8>> {
-    let body = encode_record_body(record)?;
-    let body_len = len_to_u64(body.len())?;
-    let mut out = Vec::with_capacity(HEADER_LEN + body.len());
-    out.extend_from_slice(TRANSITION_MAGIC);
-    push_u16(&mut out, TRANSITION_VERSION);
-    out.extend_from_slice(&body_len.to_be_bytes());
-    out.extend_from_slice(&checksum(body_len, &body));
-    out.extend_from_slice(&body);
-    Ok(out)
-}
-
-enum Attempt {
-    Record {
-        stored: Box<StoredTransition>,
-        next_offset: usize,
-    },
-    TrailingPartial {
-        remaining: usize,
-    },
-    Invalid {
-        message: String,
-        /// A claim this format's records can never make, or a complete frame whose checksum or body fails: never the remnant of an interrupted append.
-        never_a_tail: bool,
-    },
-}
-
-fn parse_frame_at(bytes: &[u8], offset: usize, budget: &mut ScanBudget) -> Attempt {
-    let remaining = bytes.len().saturating_sub(offset);
-    if remaining < HEADER_LEN {
-        return Attempt::TrailingPartial { remaining };
-    }
-    let header_end = offset + HEADER_LEN;
-    let Some(header) = bytes.get(offset..header_end) else {
-        return Attempt::TrailingPartial { remaining };
-    };
-    let mut cursor = ByteCursor::new(header);
-    let parsed = (|| -> Result<_> {
-        Ok((
-            cursor.read_array::<8>()?,
-            cursor.read_u16()?,
-            cursor.read_u64()?,
-            cursor.read_array::<32>()?,
-        ))
-    })();
-    let Ok((magic, version, body_len, expected_checksum)) = parsed else {
-        return Attempt::Invalid {
-            message: "a trust transition frame header does not read".to_string(),
-            never_a_tail: false,
-        };
-    };
-    let complete_checksum_verifies = |budget: &mut ScanBudget| {
-        complete_by_checksum(bytes, offset, HEADER_LEN, budget, checksum).is_some()
-    };
-    if &magic != TRANSITION_MAGIC {
-        // RFC 164 §9.2: a corrupted magic alone does not rule out a complete record: the checksum decides.
-        let never_a_tail = complete_checksum_verifies(budget);
-        return Attempt::Invalid {
-            message: if never_a_tail {
-                "invalid trust transition magic, but a complete record's own checksum verifies"
-                    .to_string()
-            } else {
-                "invalid trust transition magic".to_string()
-            },
-            never_a_tail,
-        };
-    }
-    if version != TRANSITION_VERSION {
-        let never_a_tail = complete_checksum_verifies(budget);
-        return Attempt::Invalid {
-            message: format!("unsupported trust transition version {version}"),
-            never_a_tail,
-        };
-    }
-    // RFC 160 F3: a header that claims more than any record of this format can hold is not a prefix of one.
-    if body_len > MAX_BODY_LEN {
-        return Attempt::Invalid {
-            message: format!(
-                "trust transition at byte offset {offset} claims a body of {body_len} bytes, more than the {MAX_BODY_LEN} a record of this format can hold"
-            ),
-            never_a_tail: true,
-        };
-    }
-    let Ok(body_len_usize) = usize::try_from(body_len) else {
-        return Attempt::Invalid {
-            message: "trust transition body length does not fit usize".to_string(),
-            never_a_tail: true,
-        };
-    };
-    let Some(body_end) = header_end.checked_add(body_len_usize) else {
-        return Attempt::Invalid {
-            message: "trust transition body end overflow".to_string(),
-            never_a_tail: true,
-        };
-    };
-    let Some(body) = bytes.get(header_end..body_end) else {
-        // A corrupted length can claim a body past the end of the file: before conceding a torn tail, see whether the checksum verifies against the length to the end.
-        if complete_checksum_verifies(budget) {
-            return Attempt::Invalid {
-                message: "trust transition length claims more bytes than remain, but a complete record's own checksum verifies against the length to the end of the file".to_string(),
-                never_a_tail: true,
-            };
-        }
-        return Attempt::TrailingPartial { remaining };
-    };
-    budget.charge((body.len() + HEADER_LEN) as u64);
-    if checksum(body_len, body) != expected_checksum {
-        return Attempt::Invalid {
-            message: format!("trust transition checksum mismatch at byte offset {offset}"),
-            never_a_tail: true,
-        };
-    }
-    match decode_record_body(body) {
-        Ok(record) => Attempt::Record {
-            stored: Box::new(StoredTransition {
-                record,
-                hash: record_hash_of_body(body),
-            }),
-            next_offset: body_end,
-        },
-        // The checksum vouched for these exact bytes: a record that still fails to decode is a complete record with an unsound body.
-        Err(error) => Attempt::Invalid {
-            message: error.to_string(),
-            never_a_tail: true,
-        },
-    }
-}
-
-fn is_sound_frame(bytes: &[u8], candidate: usize) -> bool {
-    matches!(
-        parse_frame_at(bytes, candidate, &mut ScanBudget::for_input(bytes.len())),
-        Attempt::Record { .. }
-    )
+    encode_frame_of::<TransitionSpec>(&encode_record_body(record)?)
 }
 
 /// Isolate-and-continue reading, as every other container's decode loop here.
 pub(crate) fn decode_chain_records(bytes: &[u8]) -> Result<ChainReplay> {
-    let mut replay = ChainReplay::empty();
-    let mut offset = 0_usize;
-    let mut budget = ScanBudget::for_input(bytes.len());
-    loop {
-        match parse_frame_at(bytes, offset, &mut budget) {
-            Attempt::Record {
-                stored,
-                next_offset,
-            } => {
-                replay.record_outcomes.push(TransitionFrameOutcome {
-                    offset,
-                    status: TransitionFrameStatus::Evaluated,
-                });
-                replay.transitions.push(*stored);
-                offset = require_progress("trust transition", offset, next_offset)?;
-            }
-            Attempt::TrailingPartial { remaining } => {
-                // RFC 160 F3: a torn tail is a prefix of ONE frame; a sound frame in the remainder makes this damage.
-                let Some(next) = sound_frame_after_partial(
-                    bytes,
-                    offset,
-                    TRANSITION_MAGIC.as_slice(),
-                    |candidate| is_sound_frame(bytes, candidate),
-                ) else {
-                    replay.trailing_partial_bytes = remaining;
-                    replay.tail_offset = offset;
-                    return Ok(replay);
-                };
-                replay.record_outcomes.push(TransitionFrameOutcome {
-                    offset,
-                    status: TransitionFrameStatus::Failed {
-                        message: partial_before_sound_frame_message(offset, next),
-                    },
-                });
-                offset = require_progress("trust transition", offset, next)?;
-            }
-            Attempt::Invalid {
-                message,
-                never_a_tail,
-            } => {
-                // RFC 164 Rule A: an invalid frame is damage only if a sound frame follows it; otherwise it and everything after it is a tail.
-                let sound_after = (!never_a_tail)
-                    .then(|| {
-                        sound_frame_after_partial(
-                            bytes,
-                            offset,
-                            TRANSITION_MAGIC.as_slice(),
-                            |candidate| is_sound_frame(bytes, candidate),
-                        )
-                    })
-                    .flatten();
-                if sound_after.is_none() && !never_a_tail {
-                    replay.trailing_partial_bytes = bytes.len().saturating_sub(offset);
-                    replay.tail_offset = offset;
-                    return Ok(replay);
-                }
-                replay.record_outcomes.push(TransitionFrameOutcome {
-                    offset,
-                    status: TransitionFrameStatus::Failed { message },
-                });
-                let resumed = sound_after
-                    .or_else(|| resync_to_next_magic(bytes, offset + 1, TRANSITION_MAGIC));
-                let Some(next) = resumed else {
-                    replay.trailing_partial_bytes = 0;
-                    replay.tail_offset = bytes.len();
-                    return Ok(replay);
-                };
-                offset = require_progress("trust transition", offset, next)?;
-            }
-        }
-    }
+    decode_frames::<TransitionSpec>(bytes)
 }
 
 fn relative(layout: &RepositoryLayout) -> Result<std::path::PathBuf> {
@@ -354,13 +103,26 @@ fn ensure_container_exists(layout: &RepositoryLayout, relative: &Path) -> Result
     }
 }
 
-/// Append one record: **the one durable write of a transition.** The caller holds the writer's locks and has checked that the container has no unclean tail and that
-/// the record links to the chain's last record.
+/// Append one record: **the one durable write of a transition**, followed by **the witness's append of the chain's new length and trust tip** (`witness.rs`). The caller
+/// holds the writer's locks and has checked that the container has no unclean tail and that the record links to the chain's last record.
+///
+/// **Two appends, and a kill between them leaves the chain one record ahead of its witness**, which the derivation accepts; **the next writer completes the witness first**
+/// (`complete_witness_before_append`), so the gap is never two. A witness with an unclean tail refuses here, writing nothing.
 pub(crate) fn append_record(layout: &RepositoryLayout, record: &TransitionRecord) -> Result<()> {
-    let frame = encode_frame(record)?;
+    super::witness::complete_witness_before_append(layout)?;
+    let body = encode_record_body(record)?;
+    let tip = record_hash_of_body(&body);
+    let frame = encode_frame_of::<TransitionSpec>(&body)?;
     let relative = relative(layout)?;
     ensure_container_exists(layout, &relative)?;
-    append_file_required(layout.repository_mutation_root(), &relative, &frame)
+    append_file_required(layout.repository_mutation_root(), &relative, &frame)?;
+    super::witness::append_witness(
+        layout,
+        &super::witness::WitnessRecord {
+            len: record.seq,
+            tip,
+        },
+    )
 }
 
 /// The message a writer refuses with over an unusable chain container (shared by every call site, so the way out is said once).

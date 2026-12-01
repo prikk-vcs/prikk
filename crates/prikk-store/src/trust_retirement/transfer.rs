@@ -12,6 +12,7 @@ use prikk_error::{PrikkError, RefusalKind, Result};
 use crate::foundation::layout::RepositoryLayout;
 use crate::trust_chain::derive::{TrustInput, derive_input, derive_trust_set};
 use crate::trust_chain::record_file::TrustRecordFile;
+use crate::trust_chain::witness::replay_witness;
 use crate::trust_index::{read_current_trust_policy_snapshot_with_tail, replay_trust_keys};
 
 pub(super) fn refuse(id: &'static str, message: impl Into<String>) -> PrikkError {
@@ -49,6 +50,11 @@ pub fn export_trust_record(layout: &RepositoryLayout) -> Result<Vec<u8>> {
             "the trust chain",
             derived.chain_tail.trailing_partial_bytes,
             derived.chain_tail.tail_offset,
+        ),
+        (
+            "the trust witness",
+            derived.witness_tail.trailing_partial_bytes,
+            derived.witness_tail.tail_offset,
         ),
     ] {
         if trailing != 0 {
@@ -268,9 +274,11 @@ pub fn import_trust_record(layout: &RepositoryLayout, bytes: &[u8]) -> Result<Im
     let key_replay = replay_trust_keys(layout)?;
     let policy_replay = replay_trust_policy(layout)?;
     let chain_replay = replay_transitions(layout)?;
+    let witness_replay = replay_witness(layout)?;
     if key_replay.has_item_failure()
         || policy_replay.has_item_failure()
         || chain_replay.first_failure().is_some()
+        || witness_replay.first_failure().is_some()
     {
         return Err(PrikkError::Integrity(
             "a trust container of this repository has a damaged record; nothing is imported over it (run `prikk doctor`)"
@@ -293,12 +301,23 @@ pub fn import_trust_record(layout: &RepositoryLayout, bytes: &[u8]) -> Result<Im
             chain_replay.trailing_partial_bytes,
             chain_replay.tail_offset,
         ),
+        (
+            "the trust witness",
+            witness_replay.trailing_partial_bytes,
+            witness_replay.tail_offset,
+        ),
     ] {
         if trailing != 0 {
             return Err(PrikkError::Integrity(format!(
                 "{what} has an incomplete tail at byte offset {offset} ({trailing} byte(s)); run `prikk doctor --repair-tails`, then run the same `trust import` again (nothing was applied)"
             )));
         }
+    }
+    // The chain the stage holds must agree with its witness (the chain at most one record ahead): a stage whose chain was lost or cut is not one to write into.
+    if let Err(detail) =
+        crate::trust_chain::witness::check(&chain_replay.items, &witness_replay.items)
+    {
+        return Err(crate::trust_chain::container::damaged_chain_error(&detail));
     }
     // The journal: **only an import this file started is resumed** (0.61.0 release prep P6, external review 064 finding 1). A repository whose record merely is a prefix
     // of the file's (every repository the file was exported from, at an earlier state) is not a half-finished import, and finishing it would adopt keys into a working
@@ -321,7 +340,8 @@ pub fn import_trust_record(layout: &RepositoryLayout, bytes: &[u8]) -> Result<Im
     };
     let stage_is_empty = key_replay.entries.is_empty()
         && policy_replay.entries.is_empty()
-        && chain_replay.transitions.is_empty();
+        && chain_replay.items.is_empty()
+        && witness_replay.items.is_empty();
     let held_keys: Vec<(String, [u8; 32])> = key_replay
         .entries
         .iter()
@@ -339,7 +359,7 @@ pub fn import_trust_record(layout: &RepositoryLayout, bytes: &[u8]) -> Result<Im
         _ => return Err(exists("its policy is not this file's")),
     };
     let held_chain: Vec<&crate::trust_chain::TransitionRecord> = chain_replay
-        .transitions
+        .items
         .iter()
         .map(|stored| &stored.record)
         .collect();

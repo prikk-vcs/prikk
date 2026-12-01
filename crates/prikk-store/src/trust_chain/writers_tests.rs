@@ -77,8 +77,8 @@ fn in_format_9_add_and_remove_write_chain_records_and_nothing_else() {
     assert_eq!(adopted.key_id, "second");
     assert_eq!(ids(&layout), ["maintainer", "second"]);
     let chain = replay_transitions(&layout).unwrap();
-    assert_eq!(chain.transitions.len(), 1);
-    let record = &chain.transitions[0].record;
+    assert_eq!(chain.items.len(), 1);
+    let record = &chain.items[0].record;
     assert_eq!(record.seq, 1);
     assert_eq!(
         record.previous_record_hash, epoch_tip,
@@ -116,7 +116,7 @@ fn in_format_9_add_and_remove_write_chain_records_and_nothing_else() {
     );
     assert!(!remove_trusted_maintainer(&layout, "never-adopted").unwrap());
     assert_eq!(trust_files(&layout), before);
-    assert_eq!(replay_transitions(&layout).unwrap().transitions.len(), 2);
+    assert_eq!(replay_transitions(&layout).unwrap().items.len(), 2);
 
     // Today's binding rules.
     let (_, wrote) = add_trusted_maintainer(&layout, "second", &hex(2)).unwrap();
@@ -228,7 +228,7 @@ fn setup_writes_the_root_epoch_until_a_chain_exists() {
         assert_eq!(bytes_of(&files, name), bytes_of(&after, name), "{name}");
     }
     assert_eq!(ids(&layout), ["first", "second", "third", "fourth"]);
-    assert_eq!(replay_transitions(&layout).unwrap().transitions.len(), 2);
+    assert_eq!(replay_transitions(&layout).unwrap().items.len(), 2);
     // A fresh repository whose very first adoption is the verb: the chain's first record links to the empty root epoch.
     let bare = format_9("writers-bare");
     add_trusted_maintainer(&bare, "only", &hex(9)).unwrap();

@@ -240,10 +240,12 @@ fn init_allocates_every_trust_container_name_once() -> Result<()> {
     crate::add_trusted_maintainer(&layout, "second", key)?;
     let mut with_the_chain = expected.clone();
     with_the_chain.insert(layout.trust_transitions_container_path());
+    // 0.61.0 release prep P6: and the chain's witness, which the same first append creates (outside the chain file, so that a lost or cut chain is not silent).
+    with_the_chain.insert(layout.trust_witness_container_path());
     assert_eq!(
         files_under(&layout.trust_dir())?,
         with_the_chain,
-        "the first transition creates the chain's container, and nothing else is created"
+        "the first transition creates the chain's container and its witness, and nothing else is created"
     );
     crate::add_trusted_maintainer(&layout, "third", key)?;
     assert_eq!(files_under(&layout.trust_dir())?, with_the_chain);

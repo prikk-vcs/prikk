@@ -492,7 +492,7 @@ fn a_torn_tail_is_reported_and_the_sound_prefix_derives() {
     assert_eq!(ids(&layout), ["a", "b"]);
     assert_eq!(derived.chain_tail.trailing_partial_bytes, 11);
     assert_eq!(derived.chain_tail.tail_offset as u64, sound);
-    assert_eq!(replay_transitions(&layout).unwrap().transitions.len(), 1);
+    assert_eq!(replay_transitions(&layout).unwrap().items.len(), 1);
 }
 
 /// **The class test (memory: a rule over a class checks every member).** The policy and key containers hold the *root epoch*; once a chain exists they are not
@@ -756,6 +756,7 @@ fn the_containers_and_the_parts_derive_the_same_set() {
     let without_tails = |mut set: super::DerivedTrust| {
         set.policy_tail = super::TailStatus::default();
         set.chain_tail = super::TailStatus::default();
+        set.witness_tail = super::TailStatus::default();
         set
     };
     assert_eq!(

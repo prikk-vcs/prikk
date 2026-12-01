@@ -95,7 +95,7 @@ const READERS_WITH_AT_LEAST_ONE_SITE: &[&str] = &[
     "foundation/index.rs",
     "foundation/generation.rs",
     "trust_index.rs",
-    "trust_chain/container.rs",
+    "trust_chain/framed.rs",
     "author/author_key_index.rs",
     "received/received_index.rs",
     "refs/pointer_index.rs",
