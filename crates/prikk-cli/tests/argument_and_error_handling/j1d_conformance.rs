@@ -1036,6 +1036,36 @@ fn build_corpus() -> Corpus {
         );
     }
 
+    // ---- 0.61.0 Series 5: `trust export` and `trust import` (a fresh stage given a source's trust record)
+    {
+        let record = w.join("signed-chain.trust");
+        let signed = w.join("signed-chain");
+        must(
+            &p(&signed)
+                .args(["trust", "export", record.to_str().unwrap()])
+                .output()
+                .unwrap(),
+            "trust export",
+        );
+        let stage = w.join("import-stage");
+        std::fs::create_dir_all(&stage).unwrap();
+        must(&p(&stage).args(["init"]).output().unwrap(), "init");
+        c.keep(
+            "trust-import",
+            Corpus::cmd(
+                &stage,
+                &[
+                    "trust",
+                    "import",
+                    record.to_str().unwrap(),
+                    "--format",
+                    "json",
+                ],
+            ),
+            &[0],
+        );
+    }
+
     // ---- no keys at all
     let nokeys = w.join("nokeys");
     std::fs::create_dir_all(&nokeys).unwrap();

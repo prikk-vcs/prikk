@@ -43,6 +43,7 @@ fixture yet**: the test requires such a row *not* to be emitted by its corpus, s
 - `status-report-v1`: `queue.target_ref_status`
 - `status-report-v1`: `queue.threshold_status`
 - `trust-apply-v1`: `action`
+- `trust-import-v1`: `keys[].state`
 - `trust-list-v1`: `chain[].action`
 - `unlock-listing-v1`: `locks[].kind`
 - `unlock-listing-v1`: `locks[].liveness`
@@ -119,6 +120,7 @@ treats it as an ordinary refusal.
 | `maintainer-key-id-adopted-with-different-key`, `maintainer-key-id-bound-to-removed-key` | `trust maintainer add` |
 | `maintainer-key-id-not-the-keys`, `maintainer-public-key-unusable` | `trust maintainer add` (0.61.0): a key id of the shape `ed25519-` and 16 hex digits that is not the key's own (the message names the id to type), and a public key that can verify nothing (not a point, or small order) |
 | `chain-needs-upgrade`, `statement-signer-not-adopted`, `statement-signature-invalid`, `statement-trust-tip-mismatch`, `block-not-in-history`, `statement-action-invalid` | `trust apply` (0.61.0): the repository is not format 9; the statement's signer is not adopted at this repository's trust tip (unknown, removed or retired); its signature does not verify; it was made for another trust tip; no local branch or tag holds the block it names (a block only `remotes/` holds does not count); or its action is not valid now (the verbs' own ids, such as `maintainer-key-id-not-the-keys`, are used where they apply). **Nothing is written before any of them**; a file that is not a statement is `input-undecodable` |
+| `trust-record-exists`, `imported-chain-does-not-derive`, `no-trust-record` | `trust import` and `trust export` (0.61.0): the repository already has a trust record (or holds one that is not a prefix of the file's); the file's chain does not derive (nothing was written); the source has no trust record to export. `trust import` also uses `chain-needs-upgrade` (a chain into a format-6, 7 or 8 stage) and `input-undecodable` (a file that is not a trust record) |
 | `refused` | the fallback for a refusal no raise site classified; see below |
 
 ### `details`, per id
@@ -1048,6 +1050,25 @@ What the text prints, and the ids the document carries. **Generated from the one
 | `public_key` | string | N | 0.34.0 | `null` when the id is not adopted |
 | `schema_version` | string | P | 0.34.0 | closed: trust-check-v1 |
 | `trusted` | boolean | P | 0.34.0 |  |
+
+## `trust-import-v1`
+
+**Command:** `prikk trust import <file> --format json`. **Exit codes:** 0 imported, or a repeat that found exactly this record already held; a refusal is `refusal-v1` (exit 1: see the ids above). **Since:** 0.61.0. The trust record `prikk trust export` wrote, given to a repository that has none (made by `init`, before any `trust maintainer add`): **every check comes before the first write**, and the import reads no seed. A repeat after a kill completes a prefix of exactly this record.
+
+| path | type | presence | since | notes |
+|---|---|---|---|---|
+| `adopted` | array | P | 0.61.0 | the adopted ids now, in adoption order |
+| `adopted[]` | string | P | 0.61.0 | a key id |
+| `imported` | boolean | P | 0.61.0 | `true`: something was written. `false`: the repository already held exactly this record; nothing was written |
+| `keys` | array | P | 0.61.0 | every key the record binds, with where it stands: the root epoch's, then the ids the chain's adds bound |
+| `keys[]` | object | P | 0.61.0 | `{key_id, public_key, state}` |
+| `keys[].key_id` | string | P | 0.61.0 | the bound id |
+| `keys[].public_key` | string | P | 0.61.0 | its public key, 64 hex digits |
+| `keys[].state` | string | P | 0.61.0 | closed: adopted, removed, retired |
+| `resumed` | boolean | P | 0.61.0 | `true` when the repository held a prefix of this file's record and this run completed it |
+| `schema_version` | string | P | 0.61.0 | closed: trust-import-v1 |
+| `transitions` | integer | P | 0.61.0 | how many transitions the chain holds |
+| `trust_tip` | string | P | 0.61.0 | the trust tip, 64 hex digits: **the source's** |
 
 ## `trust-list-v1`
 

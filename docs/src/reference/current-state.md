@@ -63,7 +63,7 @@ Prikk is not yet the right tool if you need:
   is broken or carries a signature that does not verify, naming a way out. **That is evidence, not a lock:** a chain checked only from its own
   root is self-attesting, so whoever can write `.prikk` can write the chain, and nothing is adopted from a bundle or an archive. **Retiring a key from a recorded point and rotating one are built**
   (`trust maintainer retire` and `rotate`, each one unsigned record, with `--plan-only` first): what the key signed up to the point keeps verifying, what it signs after does not, and a ref whose history
-  passes through such an object has a named way out, the sound-copy sequence. **Statements are built too** (`trust statement` signs a trust change for one repository with no repository open, bound to a block that repository holds, and `trust apply` appends it without a seed: planeter's forge flow). What is not built: who may adopt a key, and a trust record carried to a fresh stage.
+  passes through such an object has a named way out, the sound-copy sequence. **Statements are built too** (`trust statement` signs a trust change for one repository with no repository open, bound to a block that repository holds, and `trust apply` appends it without a seed: planeter's forge flow). **A trust record can be carried to a fresh stage** (`trust export` and `trust import`: the whole record, trust tip included, a deliberate adoption). What is not built: who may adopt a key.
 
 Other projects are built around prikk; see [Related projects](#related-projects).
 

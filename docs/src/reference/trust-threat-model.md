@@ -293,6 +293,29 @@ repository (planeter's forge) holds no seed.
   **And whoever can write the forge's `.prikk`** can write the chain directly; a statement stops a stolen web token adding a key, not that. **The forge should apply only statements signed by a key its
   repository already adopts**, which `apply` checks for it.
 
+## Giving a Fresh Stage the Live Repository's Trust (0.61.0)
+
+**`prikk trust export FILE` writes a repository's whole trust record, and `prikk trust import FILE [--format json]` gives it to a fresh repository** (RFC 172 §8 item 3). It exists for planeter's
+delivery, which builds a **fresh** stage (`init`, the live repository's trust, then `archive import --adopt`) so the delivered `heads/main` is adopted as the stage's own branch with nothing signed or
+sealed by the forge; in a copy of the live repository `--adopt` cannot move `heads/main`.
+
+- **What travels: the source's whole trust record, as it is.** The root epoch's policy, **every key bound** (a removed id stays bound to its first key), in adoption order, and **the chain's records,
+  byte for byte, signed records included.** The stage then answers every trust question as the source does: the same adopted set, the same bindings and retirements, **the same trust tip** (a test
+  compares `trust maintainer list --format json` on both). **It carries no history and no seed**, and `export` reads no seed. A source that was never upgraded (no chain) exports its root epoch; a
+  format-9 one exports both.
+- **`trust import` only into a repository with no trust record** (made by `init`, before any `trust maintainer add`; `setup` writes one), or one that holds exactly **a prefix of this file's record**
+  (the way a kill leaves it): `trust-record-exists` otherwise, writing nothing. **A file with a chain needs a format-9 stage** (`chain-needs-upgrade`, naming `prikk format upgrade`); a file with none
+  imports into any format. **Every check comes before the first write**: the file decodes (`input-undecodable`), and **the imported chain derives** (`imported-chain-does-not-derive`) by the function every reader
+  uses. It prints each key and where it stands, the transitions and the trust tip.
+- **A repeat after a kill completes it.** The writes are ordered (the key container, the policy snapshot, each chain record), so every state a kill can leave is nothing or a prefix of this record, and the
+  same `trust import` recognises its own prefix and completes it; a different file over a partial import is `trust-record-exists`. A torn tail names `prikk doctor --repair-tails`.
+- **It keeps a label as it is.** An id of the derived shape that is not its key's own, which an old repository may hold, imports with the binding it had, **marked as `trust maintainer list` marks it**, and nothing is
+  re-added (0.61.0's `trust maintainer add` would refuse it).
+- **`trust import` is a deliberate adoption.** It adopts keys from a file, so **import only a file you exported from the repository you mean, as you would type its keys**: the file is exactly as trustworthy as
+  the person who hands it over, and `trust import` checks that it is a record that derives, not whose it is. **Nothing else adopts from it** (RFC 172 §8 item 2 stands): `archive import`, `bundle import`
+  and `sync accept` refuse it as not their artifact, `trust apply` refuses it as not a statement, and an archive or a bundle from a repository with a chain, a retirement and a rotation leaves the
+  importer's adopted set, trust containers and trust tip as they were (tests hold each).
+
 ## What Seal Checks
 
 Seal requires `--allow-no-audit`, a valid local branch ref, a non-empty active WAL, valid active ref
