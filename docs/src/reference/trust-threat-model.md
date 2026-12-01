@@ -303,12 +303,17 @@ sealed by the forge; in a copy of the live repository `--adopt` cannot move `hea
   byte for byte, signed records included.** The stage then answers every trust question as the source does: the same adopted set, the same bindings and retirements, **the same trust tip** (a test
   compares `trust maintainer list --format json` on both). **It carries no history and no seed**, and `export` reads no seed. A source that was never upgraded (no chain) exports its root epoch; a
   format-9 one exports both.
-- **`trust import` only into a repository with no trust record** (made by `init`, before any `trust maintainer add`; `setup` writes one), or one that holds exactly **a prefix of this file's record**
-  (the way a kill leaves it): `trust-record-exists` otherwise, writing nothing. **A file with a chain needs a format-9 stage** (`chain-needs-upgrade`, naming `prikk format upgrade`); a file with none
+- **`trust import` only into a repository with no trust record** (made by `init`, before any `trust maintainer add`; `setup` writes one): `trust-record-exists` otherwise, writing nothing. **A repository whose
+  record merely is a prefix of the file's** (every repository a file was exported from, at an earlier state) **is refused too**: the exception is **an import this file started**, which a journal says (below). **A file with a chain needs a format-9 stage** (`chain-needs-upgrade`, naming `prikk format upgrade`); a file with none
   imports into any format. **Every check comes before the first write**: the file decodes (`input-undecodable`), and **the imported chain derives** (`imported-chain-does-not-derive`) by the function every reader
   uses. It prints each key and where it stands, the transitions and the trust tip.
-- **A repeat after a kill completes it.** The writes are ordered (the key container, the policy snapshot, each chain record), so every state a kill can leave is nothing or a prefix of this record, and the
-  same `trust import` recognises its own prefix and completes it; a different file over a partial import is `trust-record-exists`. A torn tail names `prikk doctor --repair-tails`.
+- **A repeat after a kill completes an import this file started, and only that.** (External review 064, finding 1: before 0.61.0's release prep the rule was "the repository holds a prefix of this file's
+  record, so finish it", which cannot tell an interrupted import from a working repository that was copied before a key was added, and it adopted that key.) **The import writes a journal, `.prikk/trust/import.journal`,
+  before its first write (atomically; it names the SHA-256 of the file) and removes it after its last**; no other command reads it. The writes are ordered (the key container, the policy snapshot, each chain
+  record), so every state a kill can leave is: nothing; the journal and nothing else; the journal and a prefix of this record; or everything and the journal. **The same file completes the last three (the last
+  by removing the journal and writing nothing else); a different file is `trust-record-exists`, and so is a repository that holds a record and has no journal of this file's.** A repository that holds exactly this
+  file's record and no journal is a repeat of a finished import and writes nothing (exit 0). A torn tail names `prikk doctor --repair-tails`. A kill inside the journal's own atomic write can leave a temporary
+  file, which `doctor --remove-stale-temps` clears.
 - **It keeps a label as it is.** An id of the derived shape that is not its key's own, which an old repository may hold, imports with the binding it had, **marked as `trust maintainer list` marks it**, and nothing is
   re-added (0.61.0's `trust maintainer add` would refuse it).
 - **`trust import` is a deliberate adoption.** It adopts keys from a file, so **import only a file you exported from the repository you mean, as you would type its keys**: the file is exactly as trustworthy as

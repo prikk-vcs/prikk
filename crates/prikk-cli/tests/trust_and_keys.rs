@@ -17,6 +17,8 @@ mod k6_a_key_file_is_never_torn;
 mod p0_forged_signed_record_import;
 #[path = "trust_and_keys/p0_one_rule_for_verbs_and_statements.rs"]
 mod p0_one_rule_for_verbs_and_statements;
+#[path = "trust_and_keys/p6_a_working_repository_is_never_imported_into.rs"]
+mod p6_a_working_repository_is_never_imported_into;
 #[path = "trust_and_keys/rfc132_trust_precondition_sites.rs"]
 mod rfc132_trust_precondition_sites;
 #[path = "trust_and_keys/rfc135_key_and_setup.rs"]

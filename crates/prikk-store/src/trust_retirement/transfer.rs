@@ -98,6 +98,9 @@ pub fn export_trust_record(layout: &RepositoryLayout) -> Result<Vec<u8>> {
 // trust import
 // ---------------------------------------------------------------------------------------------------------------------------------------------------------------
 
+use crate::foundation::fsutil::{
+    read_file_if_exists, remove_file_if_present_required, write_file_atomically,
+};
 use crate::foundation::layout::{DEFAULT_ACTIVE_NAME, LockableContainer};
 use crate::lock::{ActiveLock, acquire_container_locks};
 use crate::trust_chain::container::StoredTransition;
@@ -137,6 +140,65 @@ pub struct ImportedTrust {
     pub trust_tip: String,
 }
 
+/// What `trust import`'s journal holds.
+enum Journal {
+    /// The hash of the trust-record file the import was started for (hex).
+    Names(String),
+    /// A file at the journal's path that is not one of ours.
+    Unreadable,
+}
+
+const JOURNAL_MAGIC: &str = "prikk-trust-import-journal-v1";
+
+/// The hash a journal names a trust-record file by: the SHA-256 of the file's bytes, in hex.
+fn journal_hash(bytes: &[u8]) -> String {
+    prikk_hash::to_hex(&prikk_hash::sha256(bytes))
+}
+
+fn journal_relative(layout: &RepositoryLayout) -> Result<std::path::PathBuf> {
+    layout.repository_relative(&layout.trust_import_journal_path())
+}
+
+fn read_journal(layout: &RepositoryLayout) -> Result<Option<Journal>> {
+    let Some(bytes) = read_file_if_exists(
+        layout.repository_mutation_root(),
+        &journal_relative(layout)?,
+    )?
+    else {
+        return Ok(None);
+    };
+    let text = String::from_utf8_lossy(&bytes);
+    let mut lines = text.split('\n');
+    Ok(Some(
+        match (lines.next(), lines.next(), lines.next(), lines.next()) {
+            (Some(JOURNAL_MAGIC), Some(hash), Some(""), None)
+                if hash.len() == 64 && hash.bytes().all(|b| b.is_ascii_hexdigit()) =>
+            {
+                Journal::Names(hash.to_string())
+            }
+            _ => Journal::Unreadable,
+        },
+    ))
+}
+
+/// Write the journal atomically (a whole file or none), **before** the import's first write.
+fn write_journal(layout: &RepositoryLayout, hash: &str) -> Result<()> {
+    write_file_atomically(
+        layout.repository_mutation_root(),
+        &journal_relative(layout)?,
+        format!("{JOURNAL_MAGIC}\n{hash}\n").as_bytes(),
+    )
+}
+
+/// Remove the journal, **after** the import's last write.
+fn remove_journal(layout: &RepositoryLayout) -> Result<()> {
+    remove_file_if_present_required(
+        layout.repository_mutation_root(),
+        &journal_relative(layout)?,
+    )
+    .map(|_| ())
+}
+
 fn exists(what: &str) -> PrikkError {
     refuse(
         "trust-record-exists",
@@ -148,7 +210,8 @@ fn exists(what: &str) -> PrikkError {
 
 /// Import the trust record in `bytes` into `layout`.
 ///
-/// **Only into a repository with no trust record, or one that holds exactly a prefix of this file's record** (a repeat after a kill completes it). **Every check comes
+/// **Only into a repository with no trust record, or to complete an import this file started** (0.61.0 release prep P6: the journal `.prikk/trust/import.journal`, written
+/// before the first write and removed after the last, names the file by its hash; a repository whose record merely is a prefix of the file's is refused). **Every check comes
 /// before the first write**: the stage's own state, the file's decoding, and the imported chain deriving (by `derive_input`, the one derivation). The
 /// writes are ordered keys, then the policy snapshot, then the chain's records, so every state a kill can leave is a prefix of this record.
 ///
@@ -237,6 +300,28 @@ pub fn import_trust_record(layout: &RepositoryLayout, bytes: &[u8]) -> Result<Im
             )));
         }
     }
+    // The journal: **only an import this file started is resumed** (0.61.0 release prep P6, external review 064 finding 1). A repository whose record merely is a prefix
+    // of the file's (every repository the file was exported from, at an earlier state) is not a half-finished import, and finishing it would adopt keys into a working
+    // repository.
+    let file_hash = journal_hash(bytes);
+    let journal = read_journal(layout)?;
+    let started_by_this_file = match &journal {
+        None => false,
+        Some(Journal::Names(held)) if *held == file_hash => true,
+        Some(Journal::Names(_)) => {
+            return Err(exists(
+                "an import of another file was started here and not finished (.prikk/trust/import.journal names it)",
+            ));
+        }
+        Some(Journal::Unreadable) => {
+            return Err(exists(
+                "its import journal (.prikk/trust/import.journal) does not read",
+            ));
+        }
+    };
+    let stage_is_empty = key_replay.entries.is_empty()
+        && policy_replay.entries.is_empty()
+        && chain_replay.transitions.is_empty();
     let held_keys: Vec<(String, [u8; 32])> = key_replay
         .entries
         .iter()
@@ -277,7 +362,18 @@ pub fn import_trust_record(layout: &RepositoryLayout, bytes: &[u8]) -> Result<Im
     }
     let resumed = keys_done > 0 || policy_done || chain_done > 0;
     let finished = keys_complete && policy_complete && chain_done == file.chain.len();
+    // **No journal of this file's: nothing is written into a repository that holds a record** (the contract: only into a repository with no trust record). The one
+    // exception writes nothing: a repository that holds exactly this file's record (a repeat after a finished import) is the same record, and the import is a no-op.
+    if !started_by_this_file && !stage_is_empty && !finished {
+        return Err(exists(
+            "it already holds a trust record, and no import of this file started it",
+        ));
+    }
     if !finished {
+        // The journal comes before the first write and goes after the last: every state a kill leaves is nothing, a journal and a prefix, or everything and a journal.
+        if !started_by_this_file {
+            write_journal(layout, &file_hash)?;
+        }
         for (id, key) in file.keys.iter().skip(keys_done) {
             append_trust_key_entry(
                 layout,
@@ -293,6 +389,9 @@ pub fn import_trust_record(layout: &RepositoryLayout, bytes: &[u8]) -> Result<Im
         for record in file.chain.iter().skip(chain_done) {
             append_record(layout, record)?;
         }
+    }
+    if started_by_this_file || !finished {
+        remove_journal(layout)?;
     }
     let now = derive_trust_set(layout)?;
     if now.trust_tip != derived.trust_tip {

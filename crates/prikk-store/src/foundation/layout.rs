@@ -1009,6 +1009,14 @@ impl RepositoryLayout {
         self.trust_dir().join("keys.container")
     }
 
+    /// `trust import`'s own journal (0.61.0 release prep P6): written atomically before the import's first write and removed after its last, naming the hash of the
+    /// trust-record file it imports. **Only `trust import` reads or writes it**; it is how a rerun tells an interrupted import of the same file from a repository that
+    /// merely holds a record that is a prefix of the file's.
+    #[must_use]
+    pub fn trust_import_journal_path(&self) -> PathBuf {
+        self.trust_dir().join("import.journal")
+    }
+
     /// The trust chain's container (0.61.0, RFC 172 §3A): append-only, never compacted, created by the first transition (not by `init` or `format upgrade`).
     #[must_use]
     pub fn trust_transitions_container_path(&self) -> PathBuf {

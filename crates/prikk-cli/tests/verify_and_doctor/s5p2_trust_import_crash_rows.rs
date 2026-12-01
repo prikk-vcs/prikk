@@ -9,7 +9,10 @@
 //! | after the last write | done | a repeat writes nothing, exit 0 | [`a_repeat_after_the_last_write_writes_nothing`], and the sweep |
 //!
 //! **The sweep kills at a syscall boundary and never tears a write**, so a prefix is built here by importing a file that is a prefix of the whole record (keys only; keys and
-//! policy; and each length of the chain), and a torn tail is planted as bytes.
+//! policy; and each length of the chain), and a torn tail is planted as bytes. **0.61.0 release prep P6 (external review 064, finding 1): only an import this file started is
+//! resumed.** The import writes a journal (`.prikk/trust/import.journal`, naming the hash of the file) before its first write and removes it after its last, so a prefix built
+//! here is an interrupted import only once the journal naming the whole file is planted beside it (`interrupted`); **without the journal, a repository that holds a record
+//! refuses the file** (`p6_a_working_repository_is_never_imported_into`). The rows P6 added: a journal and nothing written; everything written and the journal left.
 
 #![allow(clippy::expect_used, clippy::indexing_slicing, clippy::unwrap_used)]
 
@@ -105,6 +108,20 @@ fn stage() -> PathBuf {
     dir
 }
 
+/// The journal `trust import` writes before its first write, naming `file` (the SHA-256 of its bytes): what an interrupted import of `file` leaves beside its prefix.
+fn plant_journal(stage: &Path, file: &Path) {
+    let hash = prikk_hash::to_hex(&prikk_hash::sha256(&std::fs::read(file).unwrap()));
+    std::fs::write(
+        stage.join(".prikk/trust/import.journal"),
+        format!("prikk-trust-import-journal-v1\n{hash}\n"),
+    )
+    .unwrap();
+}
+
+fn journal_exists(stage: &Path) -> bool {
+    stage.join(".prikk/trust/import.journal").exists()
+}
+
 fn import(stage: &Path, file: &Path) -> Output {
     run(
         stage,
@@ -188,6 +205,8 @@ fn the_same_import_completes_every_prefix_and_a_different_file_is_refused() {
     for (what, partial) in states {
         let stage = stage();
         support::ok(&import(&stage, &partial), &format!("the prefix: {what}"));
+        // The state an interrupted import of the whole file leaves: the prefix, and the journal naming the whole file.
+        plant_journal(&stage, &file);
         let before = support::store_bytes(&stage);
         // A different file over a partial import is a trust record that exists.
         let refused = import(&stage, &other);
@@ -212,7 +231,81 @@ fn the_same_import_completes_every_prefix_and_a_different_file_is_refused() {
         );
         assert_eq!(tip(&stage), expected, "{what}: the source's trust tip");
         assert_eq!(run(&stage, &["verify"]).status.code(), Some(0), "{what}");
+        assert!(
+            !journal_exists(&stage),
+            "{what}: the journal is removed after the last write"
+        );
     }
+}
+
+/// **A journal and nothing written** (a kill after the journal, before the first write): the same file completes it, a different file is refused, writing nothing.
+#[test]
+fn a_journal_and_nothing_written_is_completed_by_the_same_file_only() {
+    let (source, file) = source();
+    let stage = stage();
+    plant_journal(&stage, &file);
+    let other = {
+        let desk = support::unique_repo("s5p2-journal-other-source");
+        support::init_at_format(&desk, 8);
+        support::ok(
+            &run(
+                &desk,
+                &[
+                    "trust",
+                    "maintainer",
+                    "add",
+                    "--key-id",
+                    "stranger",
+                    "--public-key",
+                    &key_hex(0x88),
+                ],
+            ),
+            "add",
+        );
+        let path = support::unique_repo("s5p2-journal-other-out").join("other.trust");
+        support::ok(
+            &run(&desk, &["trust", "export", path.to_str().unwrap()]),
+            "export",
+        );
+        path
+    };
+    let before = support::store_bytes(&stage);
+    let refused = import(&stage, &other);
+    assert_eq!(refused.status.code(), Some(1), "{}", text(&refused));
+    assert!(
+        text(&refused).contains("trust-record-exists"),
+        "{}",
+        text(&refused)
+    );
+    assert!(
+        support::store_bytes(&stage) == before,
+        "a refusal writes nothing"
+    );
+    let completed = import(&stage, &file);
+    support::ok(&completed, "the same file");
+    assert_eq!(tip(&stage), tip(&source));
+    assert!(
+        !journal_exists(&stage),
+        "the journal is removed after the last write"
+    );
+}
+
+/// **Everything written and the journal left** (a kill between the last write and the journal's removal): the same file removes the journal and writes nothing else.
+#[test]
+fn everything_written_and_the_journal_left_is_cleared_by_the_same_file() {
+    let (source, file) = source();
+    let stage = stage();
+    support::ok(&import(&stage, &file), "import");
+    plant_journal(&stage, &file);
+    let repeated = import(&stage, &file);
+    support::ok(&repeated, "the repeat");
+    let doc = parse(&String::from_utf8_lossy(&repeated.stdout));
+    assert!(
+        !doc.get("imported").as_bool(),
+        "it wrote nothing of the record"
+    );
+    assert!(!journal_exists(&stage), "and removed the journal");
+    assert_eq!(tip(&stage), tip(&source));
 }
 
 /// **Inside a write**: a torn tail on the chain refuses naming `doctor --repair-tails`, writing nothing; after the repair the same import completes.
@@ -225,6 +318,7 @@ fn a_torn_tail_is_refused_and_the_repeat_completes_it() {
         &import(&stage, &prefix(&whole, 2, true, 1, "torn")),
         "a prefix: one transition",
     );
+    plant_journal(&stage, &file);
     let container = stage.join(".prikk/trust/transitions.container");
     let sound = std::fs::read(&container).unwrap();
     // A real next frame, cut: take it from the source's own container.

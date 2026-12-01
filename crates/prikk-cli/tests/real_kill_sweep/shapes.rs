@@ -1027,7 +1027,12 @@ pub fn trust_import(ctx: &Ctx) -> Shape {
         "trust import",
         base,
         args(&["trust", "import", file.to_str().unwrap()]),
-        move |ctx, d| ctx.exit(d, &["verify"]) == 0 && tip_of(ctx, d) == expected,
+        // P6: after the rerun the repository verifies, has the source's trust tip, and **the import's journal is gone** (the same file completes it and removes it).
+        move |ctx, d| {
+            ctx.exit(d, &["verify"]) == 0
+                && tip_of(ctx, d) == expected
+                && !d.join(".prikk/trust/import.journal").exists()
+        },
     )
 }
 
