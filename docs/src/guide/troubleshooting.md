@@ -175,12 +175,11 @@ as repository damage rather than as a correctable argument.
 
 ## `the repository format marker .prikk/FORMAT holds "8", which is not a format number this version reads` (0.61.0)
 
-`.prikk/FORMAT` holds a number this prikk reads (6, 7, 8 or 9) **without the newline the marker is always written with** (a file that was edited by hand, or cut short): the
-marker is damaged, which is not the same as a repository made by a newer prikk. The full sentence is `error: integrity error: the repository format marker .prikk/FORMAT
-holds "8", which is not a format number this version reads (it reads formats 6, 7, 8 and 9)`, and with `--format json` its `refusal-v1` is `damaged-repository`. Before 0.61.0
-`8` without its newline said `unsupported format version: 8`, which pointed at the prikk binary; `8\r` always said the sentence above. `verify` and `format upgrade` both refuse with this sentence (measured on the 0.61.0 binary), so **no command rewrites the marker**: restore the repository, or at least `.prikk/FORMAT`,
-from a sound copy. A number this version does not read at all
-(`unsupported format version: 10`) is still a repository made by a newer prikk, and the only way out is that prikk.
+`.prikk/FORMAT` is present and **is not a well-formed marker**: a number this prikk reads (6, 7, 8 or 9) **without the newline it is always written with** (a file edited by hand, or cut short), or text that is not a number (`x`, ` 8`, `8\r`). The marker is damaged, which is not the same as a repository made by a newer prikk. The full sentence is `error: integrity error: the repository format marker .prikk/FORMAT holds "8", which is not a format number this version reads (it reads formats 6, 7, 8 and 9): `prikk format upgrade` verifies the repository and writes format 9 (the number it held is not known, and prikk before 0.61.0 does not open format 9); or restore a sound copy of the sealed history: …`, and with `--format json` its `refusal-v1` is `damaged-repository`.
+
+**A damaged marker is a lost marker whose number is not known, and the way out is the lost marker's:** run `prikk format upgrade`. It takes the writer lock, runs `prikk verify`'s own check and, **only if that passes**, writes format 9 (through a temporary file and a rename; it claims no earlier number). If verification does not pass, nothing is written and the sentence names the sound-copy sequence. Before 0.61.0, `8` without its newline said `unsupported format version: 8`, which pointed at the prikk binary; `8\r` said the sentence above with no way out.
+
+**A number this version does not read** (`10`, `10\n`, `unsupported format version: 10`) **is never touched, by `format upgrade` either:** it may be a repository made by a newer prikk, and the only way out is that prikk.
 
 ## `error: cannot write the seed to <path>: the directory <dir> does not exist; create it first`
 

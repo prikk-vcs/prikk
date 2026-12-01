@@ -10,7 +10,7 @@ use std::path::Path;
 use prikk_error::{PrikkError, Result};
 
 use super::RepositoryLayout;
-use crate::foundation::fsutil::{MutationRoot, read_file_range_if_exists};
+use crate::foundation::fsutil::{MutationRoot, read_file_if_exists, read_file_range_if_exists};
 
 /// The sound-copy sequence, in full: the way out of every state no command repairs in place. Defined here, in the foundation layer, because the layout's
 /// own refusal names it and a layer below `refs` cannot read `refs`; `refs::SOUND_COPY` and `way_out::SOUND_COPY` are this value.
@@ -27,13 +27,16 @@ pub(crate) enum MarkerState {
     Absent,
     /// The file holds no byte.
     Empty,
-    /// The file holds bytes (a format, or something this binary does not read).
+    /// The file holds a well-formed marker: a format, or a number this binary does not read (**a newer prikk's repository: never touched**).
     Written,
+    /// The file holds bytes that are no well-formed marker (`x`, ` 8`, `8\r`, or `8` without its newline): **a lost marker whose number is not known** (0.61.0
+    /// release prep P4). `prikk format upgrade` restores it as it restores an absent or an empty one.
+    Damaged,
 }
 
 impl MarkerState {
     pub(crate) const fn is_lost(self) -> bool {
-        matches!(self, Self::Absent | Self::Empty)
+        matches!(self, Self::Absent | Self::Empty | Self::Damaged)
     }
 
     const fn words(self) -> &'static str {
@@ -41,15 +44,17 @@ impl MarkerState {
             Self::Absent => "absent",
             Self::Empty => "empty",
             Self::Written => "written",
+            Self::Damaged => "damaged",
         }
     }
 }
 
 /// What the marker's bytes (`None`: no file) say about whether it is lost.
-pub(super) const fn state_of(bytes: Option<&[u8]>) -> MarkerState {
+pub(super) fn state_of(bytes: Option<&[u8]>) -> MarkerState {
     match bytes {
         None => MarkerState::Absent,
         Some([]) => MarkerState::Empty,
+        Some(bytes) if super::format_marker::is_damaged(bytes) => MarkerState::Damaged,
         Some(_) => MarkerState::Written,
     }
 }
@@ -61,7 +66,9 @@ pub(super) fn marker_state(root: &MutationRoot) -> Result<MarkerState> {
         match read_file_range_if_exists(root, Path::new("FORMAT"), 0, 1)? {
             None => MarkerState::Absent,
             Some(bytes) if bytes.is_empty() => MarkerState::Empty,
-            Some(_) => MarkerState::Written,
+            // Present: read it whole (a marker is a few bytes) to say whether it is well-formed. A directory or link where it should be is refused here, as the
+            // format read always refused it.
+            Some(_) => state_of(read_file_if_exists(root, Path::new("FORMAT"))?.as_deref()),
         },
     )
 }
@@ -72,6 +79,10 @@ impl RepositoryLayout {
     /// place), so the sentence gives both branches, each true in its own state, and then today's way out unchanged. No other command's sentence changes:
     /// no `init` is in question there.
     pub(crate) fn lost_marker_refusal_for_init(&self, state: MarkerState) -> Result<PrikkError> {
+        if state == MarkerState::Damaged {
+            // No `init` writes a damaged marker (it renames a whole one into place), so there is no other `init` to wait for.
+            return self.lost_marker_refusal(state);
+        }
         Ok(match self.lost_marker_refusal(state)? {
             PrikkError::Integrity(message) => PrikkError::Integrity(format!(
                 "if another `prikk init` is creating this repository now, run `prikk init` again when it has finished; if none is, {message}"
@@ -83,6 +94,11 @@ impl RepositoryLayout {
     /// The refusal for a lost marker: the sentence of the state `.prikk` is in. Every command that opens a layout prints it.
     pub(crate) fn lost_marker_refusal(&self, state: MarkerState) -> Result<PrikkError> {
         let words = state.words();
+        if state == MarkerState::Damaged && !self.holds_only_a_killed_inits_state()? {
+            let held = read_file_if_exists(self.repository_mutation_root(), Path::new("FORMAT"))?
+                .unwrap_or_default();
+            return Ok(super::format_marker::damaged_marker_error(&held));
+        }
         Ok(if self.holds_only_a_killed_inits_state()? {
             PrikkError::Precondition(format!(
                 "the format marker .prikk/FORMAT is {words}: an `init` did not finish here: `prikk init` finishes it"

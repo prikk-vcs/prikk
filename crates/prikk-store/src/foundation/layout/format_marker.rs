@@ -8,6 +8,7 @@ use std::path::Path;
 
 use prikk_error::{PrikkError, Result};
 
+use super::lost_marker::SOUND_COPY;
 use super::{
     CURRENT_FORMAT_VERSION, FORMAT_6_VERSION, FORMAT_7_VERSION, FORMAT_8_VERSION, RepositoryFormat,
 };
@@ -97,24 +98,65 @@ pub(super) fn parse_repository_format(version: &[u8]) -> Result<RepositoryFormat
     }
 }
 
-/// A `FORMAT` marker this binary does not read, **naming what it holds** (RFC 156 §5b): a number is
-/// reported as that version, anything else is quoted. 0.44.0 and earlier said `unsupported format
-/// version: 0` whatever the marker held.
-fn unsupported_format_marker(marker: &[u8]) -> PrikkError {
+/// What a marker that is none of `1\n` … `9\n` holds.
+enum Unread {
+    /// A well-formed number (ASCII digits, and one `\n` after them at most) this version does not read: **possibly a newer prikk's repository, and never touched.**
+    Number(u32),
+    /// Anything else: text that is not a number (`x`, ` 8`, `8\r`), or **a number this version reads without its newline** (`8`), or bytes that are not UTF-8. The
+    /// marker is damaged; **it is a lost marker whose number is not known** (0.61.0 release prep P4), and `prikk format upgrade` restores it.
+    Damaged,
+}
+
+fn classify_unread(marker: &[u8]) -> Unread {
+    let Ok(text) = std::str::from_utf8(marker) else {
+        return Unread::Damaged;
+    };
+    let digits = text.strip_suffix('\n').unwrap_or(text);
+    if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
+        return Unread::Damaged;
+    }
+    match digits.parse::<u32>() {
+        // A number this version reads, but not as `N\n` (that arm matched before): its newline is what is missing, or there is more than one.
+        Ok(version) if (6..=9).contains(&version) => Unread::Damaged,
+        Ok(version) => Unread::Number(version),
+        Err(_) => Unread::Damaged,
+    }
+}
+
+/// Whether `marker`'s bytes are a damaged marker: present, and neither a format this version reads, nor a withdrawn format it names, nor a well-formed number it
+/// does not read. **A damaged marker is a lost one** (`lost_marker.rs`).
+pub(super) fn is_damaged(marker: &[u8]) -> bool {
+    let named = matches!(
+        marker,
+        LEGACY_FORMAT_VERSION
+            | LEGACY_FORMAT_2_VERSION
+            | LEGACY_FORMAT_3_VERSION
+            | LEGACY_FORMAT_4_VERSION
+            | LEGACY_FORMAT_5_VERSION
+            | FORMAT_6_VERSION
+            | FORMAT_7_VERSION
+            | FORMAT_8_VERSION
+            | CURRENT_FORMAT_VERSION
+    );
+    !named && matches!(classify_unread(marker), Unread::Damaged)
+}
+
+/// The refusal for a damaged marker, **naming the way out** (the same one a lost marker has: `prikk format upgrade`, or a sound copy), with the kind
+/// `damaged-repository`. `holds` is what the marker held, quoted as the sentence has always quoted it.
+pub(super) fn damaged_marker_error(marker: &[u8]) -> PrikkError {
     let text = String::from_utf8_lossy(marker);
     let trimmed = text.trim_end_matches('\n');
-    match trimmed.parse::<u32>() {
-        // 0.61.0 Series 4 part 0 (inklkunn, 2026-11-30): **a number this version reads, without its newline, is a damaged marker, not a newer prikk's.** `unsupported
-        // format version: 8` told an operator to upgrade prikk when the marker was what was damaged; it now says what `8\r` always said, with the same kind. A number
-        // this version does not read stays unsupported.
-        Ok(version) if (6..=9).contains(&version) => PrikkError::Integrity(format!(
-            "the repository format marker .prikk/FORMAT holds {trimmed:?}, which is not a format \
-             number this version reads (it reads formats 6, 7, 8 and 9)"
-        )),
-        Ok(version) => PrikkError::UnsupportedFormatVersion(version),
-        Err(_) => PrikkError::Integrity(format!(
-            "the repository format marker .prikk/FORMAT holds {trimmed:?}, which is not a format \
-             number this version reads (it reads formats 6, 7, 8 and 9)"
-        )),
+    PrikkError::Integrity(format!(
+        "the repository format marker .prikk/FORMAT holds {trimmed:?}, which is not a format number this version reads (it reads formats 6, 7, 8 and 9): \
+         `prikk format upgrade` verifies the repository and writes format 9 (the number it held is not known, and prikk before 0.61.0 does not open format 9); or {SOUND_COPY}"
+    ))
+}
+
+/// A `FORMAT` marker this binary does not read, **naming what it holds** (RFC 156 §5b): a number is reported as that version, anything else is a damaged marker
+/// (0.44.0 and earlier said `unsupported format version: 0` whatever the marker held).
+fn unsupported_format_marker(marker: &[u8]) -> PrikkError {
+    match classify_unread(marker) {
+        Unread::Number(version) => PrikkError::UnsupportedFormatVersion(version),
+        Unread::Damaged => damaged_marker_error(marker),
     }
 }

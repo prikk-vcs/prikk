@@ -5,6 +5,8 @@
 
 #[path = "format_and_compat/k4_a_lost_format_marker.rs"]
 mod k4_a_lost_format_marker;
+#[path = "format_and_compat/p4_a_damaged_marker.rs"]
+mod p4_a_damaged_marker;
 #[path = "format_and_compat/rfc136_anchored_text.rs"]
 mod rfc136_anchored_text;
 #[path = "format_and_compat/rfc136_derivation_gate.rs"]
