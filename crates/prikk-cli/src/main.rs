@@ -513,7 +513,7 @@ fn run_format(args: Vec<String>) -> std::result::Result<(), CliError> {
         }
         prikk_store::FormatUpgradeOutcome::MarkerRestored { to } => {
             println!(
-                "repository format: the format marker was lost; the number it held is not known, and the repository is now format {to}"
+                "repository format: the format marker was lost or damaged; the number it held is not known, and the repository is now format {to}"
             );
             println!(
                 "note: it wrote the marker and, through the verification it ran, the replay-verified cache (.prikk/cache/replay-verified-blocks.v1), and nothing else; \
