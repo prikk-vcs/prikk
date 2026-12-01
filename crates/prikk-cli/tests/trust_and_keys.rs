@@ -49,6 +49,8 @@ mod s5p0_trust_export;
 mod s5p1_trust_import;
 #[path = "trust_and_keys/s5p3_the_forges_stage.rs"]
 mod s5p3_the_forges_stage;
+#[path = "trust_and_keys/s5p4_nothing_else_adopts.rs"]
+mod s5p4_nothing_else_adopts;
 #[path = "trust_and_keys/step_t_trust_add_known_key_id.rs"]
 mod step_t_trust_add_known_key_id;
 #[path = "support/mod.rs"]
