@@ -7,31 +7,25 @@
 //!    not retired, not removed, not unknown (`statement-signer-not-adopted`), not forged or changed (`statement-signature-invalid`);
 //! 3. **the statement's trust tip equals this repository's** (`statement-trust-tip-mismatch`);
 //! 4. **a local ref's history holds the `--in-history` block** (`block-not-in-history`; `remotes/` never counts, by the ancestry function's own type);
-//! 5. **the action is valid now**, by the rules of the one-step verbs (`statement-action-invalid`, or the verbs' own ids for a key id or key they refuse).
+//! 5. **the action is valid now**, by the rules of the one-step verbs, **which are one function** (`trust::check_action`, called by `add`, `remove`, `retire`, `rotate` and here): `statement-action-invalid`, or the verbs' own ids for a key id or key they refuse.
 //!
 //! Then **one append**, the signed record. **A repeat after a kill finds the record at the trust tip and writes nothing**; any other repeat finds the tip moved and
 //! is refused at check 3. **`verify` checks the signature (the block id included) and never re-checks that the block is still held**: an `uncommit` of it must not
 //! become a finding no command clears.
 
 use prikk_error::{PrikkError, RefusalKind, Result};
-use prikk_object::{ObjectId, ObjectType, RefStatePayload, Signature};
+use prikk_object::{ObjectId, ObjectType, RefStatePayload};
 
-use super::not_adopted;
-use crate::foundation::layout::{
-    DEFAULT_ACTIVE_NAME, LockableContainer, RepositoryLayout,
-    validate_maintainer_key_id_storage_safety,
-};
+use crate::foundation::layout::{DEFAULT_ACTIVE_NAME, LockableContainer, RepositoryLayout};
 use crate::history::{LocalRefName, block_is_in_ref_history};
 use crate::lock::{ActiveLock, acquire_container_locks};
 use crate::object_store::{ObjectReadSnapshot, ObjectReader};
 use crate::refs::{RefStore, resolve_ref_tip_block};
-use crate::trust::{
-    key_id_bound_message, refuse_a_misleading_binding, validate_no_maintainer_key_id_collision,
-};
+use crate::trust::ActionRefusal;
 use crate::trust_chain::container::append_record;
 use crate::trust_chain::derive::{DerivedTrust, derive_trust_set};
 use crate::trust_chain::statement::StatementFile;
-use crate::trust_chain::{MAX_POINT_REFS, TransitionAction, TrustPoint, check_reason};
+use crate::trust_chain::{MAX_POINT_REFS, TransitionAction, TrustPoint};
 
 /// What `trust apply` did, for the text and for `trust-apply-v1`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -138,95 +132,19 @@ fn check_point(layout: &RepositoryLayout, point: &TrustPoint) -> Result<()> {
     Ok(())
 }
 
-/// Whether `action` is valid **now**, by the rules of the one-step verbs.
+/// Whether `action` is valid **now**: the one-step verbs' own rules ([`crate::trust::check_action`], the one function they call), and then the statement's own point,
+/// which no verb builds this way.
 fn check_action(
     layout: &RepositoryLayout,
     derived: &DerivedTrust,
     action: &TransitionAction,
 ) -> Result<()> {
-    let invalid = |message: String| refuse("statement-action-invalid", message);
-    let ids = adopted_ids(derived);
-    let adopted = |id: &str| ids.iter().any(|existing| existing == id);
+    crate::trust::check_action(derived, action).map_err(ActionRefusal::into_statement_error)?;
     match action {
-        TransitionAction::Add { key_id, public_key } => {
-            Signature::validate_key_id(key_id)?;
-            validate_maintainer_key_id_storage_safety(key_id)?;
-            refuse_a_misleading_binding(key_id, Some(public_key))?;
-            validate_no_maintainer_key_id_collision(&ids, key_id)?;
-            if let Some(gone) = derived.retired.iter().find(|key| &key.key_id == key_id) {
-                return Err(invalid(format!(
-                    "cannot adopt {key_id}: it was retired by transition {}, and a retired key is never adopted again",
-                    gone.seq
-                )));
-            }
-            if let Some(bound) = derived.bindings.get(key_id) {
-                if bound != public_key {
-                    return Err(PrikkError::MaintainerKeyIdBound {
-                        key_id: key_id.clone(),
-                        currently_adopted: adopted(key_id),
-                        message: key_id_bound_message(key_id, adopted(key_id)),
-                    });
-                }
-            }
-            if adopted(key_id) {
-                return Err(invalid(format!("{key_id} is already adopted")));
-            }
-        }
-        TransitionAction::Remove { key_id } | TransitionAction::Retire { key_id, .. } => {
-            let verb = action.id();
-            if !adopted(key_id) {
-                return Err(invalid(not_adopted(derived, key_id, verb).to_string()));
-            }
-            if ids.len() == 1 {
-                return Err(invalid(format!(
-                    "cannot {verb} {key_id}: it is the last adopted key, and a repository must not be left adopting nobody"
-                )));
-            }
-            if let TransitionAction::Retire { point, reason, .. } = action {
-                if let Some(text) = reason {
-                    check_reason(text).map_err(|err| invalid(err.to_string()))?;
-                }
-                check_point(layout, point)?;
-            }
-        }
-        TransitionAction::Rotate {
-            from,
-            to,
-            public_key,
-            point,
-        } => {
-            if from == to {
-                return Err(invalid(format!("cannot rotate {from} to itself")));
-            }
-            if !adopted(from) {
-                return Err(invalid(not_adopted(derived, from, "rotate").to_string()));
-            }
-            Signature::validate_key_id(to)?;
-            validate_maintainer_key_id_storage_safety(to)?;
-            refuse_a_misleading_binding(to, Some(public_key))?;
-            validate_no_maintainer_key_id_collision(&ids, to)?;
-            if adopted(to) {
-                return Err(invalid(format!(
-                    "cannot rotate to {to}: it is already adopted"
-                )));
-            }
-            if let Some(gone) = derived.retired.iter().find(|key| &key.key_id == to) {
-                return Err(invalid(format!(
-                    "cannot rotate to {to}: it was retired by transition {}, and a retired key is never adopted again",
-                    gone.seq
-                )));
-            }
-            if let Some(bound) = derived.bindings.get(to) {
-                if bound != public_key {
-                    return Err(PrikkError::MaintainerKeyIdBound {
-                        key_id: to.clone(),
-                        currently_adopted: false,
-                        message: key_id_bound_message(to, false),
-                    });
-                }
-            }
+        TransitionAction::Retire { point, .. } | TransitionAction::Rotate { point, .. } => {
             check_point(layout, point)?;
         }
+        TransitionAction::Add { .. } | TransitionAction::Remove { .. } => {}
     }
     Ok(())
 }

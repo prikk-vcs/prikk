@@ -5,10 +5,10 @@
 
 use prikk_crypto::ED25519_KEY_LEN;
 use prikk_error::{PrikkError, Result};
-use prikk_object::{ObjectId, Signature};
+use prikk_object::ObjectId;
 
 use crate::trust_chain::derive::{DerivedTrust, derive_trust_set};
-use crate::trust_chain::{TransitionAction, TrustPoint, check_reason};
+use crate::trust_chain::{TransitionAction, TrustPoint};
 
 mod apply;
 mod plan;
@@ -19,14 +19,10 @@ pub use self::apply::{AppliedStatement, apply_statement};
 pub use self::plan::{Departure, DeparturePlan, plan_departure};
 use self::point::{current_point, point_at};
 pub use self::transfer::{ImportedKey, ImportedTrust, export_trust_record, import_trust_record};
-use crate::foundation::layout::{
-    DEFAULT_ACTIVE_NAME, LockableContainer, RepositoryLayout,
-    validate_maintainer_key_id_storage_safety,
-};
+use crate::foundation::layout::{DEFAULT_ACTIVE_NAME, LockableContainer, RepositoryLayout};
 use crate::lock::{ActiveLock, acquire_container_locks};
 use crate::trust::{
-    append_transition, decode_public_key_hex, key_id_bound_message, refuse_a_misleading_binding,
-    validate_no_maintainer_key_id_collision,
+    ActionRefusal, append_transition, check_action, check_key, check_key_id, decode_public_key_hex,
 };
 
 /// What a retirement or a rotation recorded.
@@ -48,23 +44,6 @@ fn require_a_chain(layout: &RepositoryLayout, verb: &str) -> Result<()> {
          format 9 (a prikk older than this one cannot open a format-9 repository). Nothing was written",
         layout.format().number()
     )))
-}
-
-/// Why `key_id` cannot be retired or rotated from: it is not in the adopted set, said as the way it left it.
-pub(super) fn not_adopted(derived: &DerivedTrust, key_id: &str, verb: &str) -> PrikkError {
-    let why = if let Some(gone) = derived.retired.iter().find(|key| key.key_id == key_id) {
-        format!(
-            "{key_id} was already retired by transition {}; a retired key is not retired again",
-            gone.seq
-        )
-    } else if derived.bindings.contains_key(key_id) {
-        format!("{key_id} is not adopted any more (it was removed)")
-    } else {
-        format!("{key_id} is not an adopted key")
-    };
-    PrikkError::Precondition(format!(
-        "cannot {verb} {key_id}: {why}. `prikk trust maintainer list` shows what is adopted"
-    ))
 }
 
 /// The default point, for the cost instrument in `verify::tests::retirement`.
@@ -99,9 +78,6 @@ pub fn retire_trusted_maintainer(
 ) -> Result<RecordedTransition> {
     layout.require_current_format()?;
     require_a_chain(layout, "retire")?;
-    if let Some(text) = reason {
-        check_reason(text).map_err(|err| PrikkError::Precondition(err.to_string()))?;
-    }
     let _active_lock = ActiveLock::acquire_for_write(layout, DEFAULT_ACTIVE_NAME)?;
     let _trust_policy_lock = acquire_container_locks(layout, &[LockableContainer::TrustPolicy])?;
     crate::refs::ensure_no_incomplete_publication(layout)?;
@@ -116,15 +92,7 @@ pub fn retire_trusted_maintainer(
     if already_recorded(&derived, &action) {
         return recorded(layout, point);
     }
-    if !derived.adopted.iter().any(|key| key.key_id == key_id) {
-        return Err(not_adopted(&derived, key_id, "retire"));
-    }
-    if derived.adopted.len() == 1 {
-        return Err(PrikkError::Precondition(format!(
-            "cannot retire {key_id}: it is the last adopted key, and a repository must not be left adopting nobody. Adopt the key that takes its place first \
-             (`prikk trust maintainer add`), or hand its place over in one step with `prikk trust maintainer rotate --from {key_id} --to <id> --public-key <hex>`"
-        )));
-    }
+    check_action(&derived, &action).map_err(ActionRefusal::into_verb_error)?;
     append_transition(layout, &derived, action)?;
     recorded(layout, point)
 }
@@ -146,15 +114,9 @@ pub fn rotate_trusted_maintainer(
     let _active_lock = ActiveLock::acquire_for_write(layout, DEFAULT_ACTIVE_NAME)?;
     let _trust_policy_lock = acquire_container_locks(layout, &[LockableContainer::TrustPolicy])?;
     crate::refs::ensure_no_incomplete_publication(layout)?;
-    Signature::validate_key_id(to)?;
-    validate_maintainer_key_id_storage_safety(to)?;
+    check_key_id(to)?;
     let public_key: [u8; ED25519_KEY_LEN] = decode_public_key_hex(public_key_hex)?;
-    refuse_a_misleading_binding(to, Some(&public_key))?;
-    if from == to {
-        return Err(PrikkError::Precondition(format!(
-            "cannot rotate {from} to itself: --to names the key that takes its place under a new id"
-        )));
-    }
+    check_key(to, &public_key)?;
     let derived = derive_trust_set(layout)?;
     let point = the_point(layout, at)?;
     let action = TransitionAction::Rotate {
@@ -166,36 +128,7 @@ pub fn rotate_trusted_maintainer(
     if already_recorded(&derived, &action) {
         return recorded(layout, point);
     }
-    if !derived.adopted.iter().any(|key| key.key_id == from) {
-        return Err(not_adopted(&derived, from, "rotate"));
-    }
-    let adopted_ids: Vec<String> = derived
-        .adopted
-        .iter()
-        .map(|key| key.key_id.clone())
-        .collect();
-    validate_no_maintainer_key_id_collision(&adopted_ids, to)?;
-    if adopted_ids.iter().any(|id| id == to) {
-        return Err(PrikkError::Precondition(format!(
-            "cannot rotate to {to}: it is already adopted. `prikk trust maintainer retire --key-id {from}` retires {from} alone"
-        )));
-    }
-    if let Some(gone) = derived.retired.iter().find(|key| key.key_id == to) {
-        return Err(PrikkError::Precondition(format!(
-            "cannot rotate to {to}: it was retired by transition {}, and a retired key is never adopted again",
-            gone.seq
-        )));
-    }
-    match derived.bindings.get(to) {
-        Some(bound) if *bound != public_key => {
-            return Err(PrikkError::MaintainerKeyIdBound {
-                key_id: to.to_string(),
-                currently_adopted: false,
-                message: key_id_bound_message(to, false),
-            });
-        }
-        _ => {}
-    }
+    check_action(&derived, &action).map_err(ActionRefusal::into_verb_error)?;
     append_transition(layout, &derived, action)?;
     recorded(layout, point)
 }

@@ -15,17 +15,16 @@ use prikk_crypto::{ED25519_KEY_LEN, verify_ed25519};
 use prikk_error::{PrikkError, Result};
 use prikk_object::{ObjectEnvelope, Signature, SignatureAlgorithm, SignerRole, ascii_fold};
 
-use crate::foundation::layout::{
-    DEFAULT_ACTIVE_NAME, LockableContainer, RepositoryLayout,
-    validate_maintainer_key_id_storage_safety,
-};
+use crate::foundation::layout::{DEFAULT_ACTIVE_NAME, LockableContainer, RepositoryLayout};
 use crate::lock::{ActiveLock, acquire_container_locks};
 use crate::maintainer_signing::MaintainerSigner;
 use crate::trust_chain::derive::derive_trust_set;
 
 mod retired;
+mod rules;
 pub use self::retired::RetiredAdoption;
 pub(crate) use self::retired::{SIGNED_AFTER_RETIREMENT_CODE, SOUND_COPY_FROM_THE_POINT};
+pub(crate) use self::rules::{ActionRefusal, check_action, check_adopted, check_key, check_key_id};
 use crate::trust_index::{
     TrustKeyEntry, append_trust_key_entry, append_trust_policy_snapshot,
     lookup_trust_key_entry_with_tail, read_current_trust_policy_snapshot_with_tail,
@@ -285,11 +284,10 @@ fn adopt_maintainer(
     // alone remains sufficient for it, same as before this stage.
     let _trust_policy_lock = acquire_container_locks(layout, &[LockableContainer::TrustPolicy])?;
     crate::refs::ensure_no_incomplete_publication(layout)?;
-    Signature::validate_key_id(key_id)?;
-    validate_maintainer_key_id_storage_safety(key_id)?;
+    check_key_id(key_id)?;
     let public_key = decode_public_key_hex(public_key_hex)?;
     // 0.61.0 Series 1 part 2: the two misleading cases are refused before anything is read or written. (Series 2: they apply to a chain's `Add` records too.)
-    refuse_a_misleading_binding(key_id, Some(&public_key))?;
+    check_key(key_id, &public_key)?;
 
     if records_as_a_transition(layout, route)? {
         return add_by_transition(layout, key_id, public_key);
@@ -420,82 +418,45 @@ pub(crate) fn append_transition(
     )
 }
 
-/// `add` in a format-9 repository: judged against the derived set, recorded as one `Add` transition. The rules are today's: an id stays bound to its first key (a removed
-/// id too), re-adding with its key works, and a different key under a bound id is refused.
+/// `add` in a format-9 repository: judged against the derived set by [`check_action`] (the rules `trust apply` asks too), recorded as one `Add` transition. The rules are
+/// today's: an id stays bound to its first key (a removed id too), re-adding with its key works, and a different key under a bound id is refused.
 fn add_by_transition(
     layout: &RepositoryLayout,
     key_id: &str,
     public_key: [u8; ED25519_KEY_LEN],
 ) -> Result<(AdoptedMaintainerKey, bool)> {
     let derived = derive_trust_set(layout)?;
-    let adopted_ids: Vec<String> = derived
-        .adopted
-        .iter()
-        .map(|key| key.key_id.clone())
-        .collect();
-    validate_no_maintainer_key_id_collision(&adopted_ids, key_id)?;
-    // 0.61.0 Series 3: a retired key is never adopted again (what it signed after its point must not start counting by a later `add`).
-    if let Some(gone) = derived.retired.iter().find(|key| key.key_id == key_id) {
-        return Err(PrikkError::Precondition(format!(
-            "cannot adopt {key_id}: it was retired by transition {}, and a retired key is never adopted again; adopt its successor under a new id",
-            gone.seq
-        )));
-    }
-    let bound = match derived.bindings.get(key_id) {
-        Some(key) => Some(*key),
-        None => lookup_trust_key_entry_with_tail(layout, key_id)?
-            .0
-            .map(|entry| entry.public_key),
+    let action = crate::trust_chain::TransitionAction::Add {
+        key_id: key_id.to_string(),
+        public_key,
     };
-    let currently_adopted = adopted_ids.iter().any(|existing| existing == key_id);
-    match bound {
-        Some(existing) if existing != public_key => {
-            return Err(PrikkError::MaintainerKeyIdBound {
-                key_id: key_id.to_string(),
-                currently_adopted,
-                message: key_id_bound_message(key_id, currently_adopted),
-            });
-        }
-        _ => {}
-    }
     let adopted = AdoptedMaintainerKey {
         key_id: key_id.to_string(),
         public_key,
     };
-    if currently_adopted {
-        return Ok((adopted, false));
+    match check_action(&derived, &action) {
+        Ok(()) => {}
+        // Adopted already with this key: nothing to do (an idempotent `add`).
+        Err(refusal) if refusal.is_nothing_to_do() => return Ok((adopted, false)),
+        Err(refusal) => return Err(refusal.into_verb_error()),
     }
-    append_transition(
-        layout,
-        &derived,
-        crate::trust_chain::TransitionAction::Add {
-            key_id: key_id.to_string(),
-            public_key,
-        },
-    )?;
+    append_transition(layout, &derived, action)?;
     Ok((adopted, true))
 }
 
-/// `remove` in a format-9 repository: one `Remove` transition, or nothing for an id that is not adopted, or a refusal for the last key (as always).
+/// `remove` in a format-9 repository: one `Remove` transition, or nothing for an id that is not adopted, or a refusal for the last key (as always); the rules are
+/// [`check_action`]'s.
 fn remove_by_transition(layout: &RepositoryLayout, key_id: &str) -> Result<bool> {
     let derived = derive_trust_set(layout)?;
-    if !derived.adopted.iter().any(|key| key.key_id == key_id) {
-        return Ok(false);
+    let action = crate::trust_chain::TransitionAction::Remove {
+        key_id: key_id.to_string(),
+    };
+    match check_action(&derived, &action) {
+        Ok(()) => {}
+        Err(refusal) if refusal.is_nothing_to_do() => return Ok(false),
+        Err(refusal) => return Err(refusal.into_verb_error()),
     }
-    if derived.adopted.len() == 1 {
-        return Err(PrikkError::Integrity(
-            "cannot remove the last trusted maintainer key; a repository policy must not be \
-             explicitly empty"
-                .to_string(),
-        ));
-    }
-    append_transition(
-        layout,
-        &derived,
-        crate::trust_chain::TransitionAction::Remove {
-            key_id: key_id.to_string(),
-        },
-    )?;
+    append_transition(layout, &derived, action)?;
     Ok(true)
 }
 

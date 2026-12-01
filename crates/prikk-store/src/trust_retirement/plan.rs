@@ -15,7 +15,7 @@ use prikk_object::{
     BlockPayload, ObjectEnvelope, ObjectId, ObjectType, RefStatePayload, TagPayload,
 };
 
-use super::{not_adopted, the_point};
+use super::the_point;
 use crate::foundation::layout::RepositoryLayout;
 use crate::object_store::{ObjectReadSnapshot, ObjectReader};
 use crate::refs::RefStore;
@@ -73,14 +73,19 @@ pub fn plan_departure(
 ) -> Result<DeparturePlan> {
     layout.require_current_format()?;
     let derived = derive_trust_set(layout)?;
+    // The rule is the verbs' own ([`crate::trust::check_adopted`]): a plan is of an action the verb would take.
+    crate::trust::check_adopted(
+        &derived,
+        key_id,
+        match departure {
+            Departure::Remove => "remove",
+            Departure::Retire { .. } => "retire",
+        },
+    )
+    .map_err(crate::trust::ActionRefusal::into_verb_error)?;
     let Some(key) = derived.adopted.iter().find(|key| key.key_id == key_id) else {
-        return Err(not_adopted(
-            &derived,
-            key_id,
-            match departure {
-                Departure::Remove => "remove",
-                Departure::Retire { .. } => "retire",
-            },
+        return Err(prikk_error::PrikkError::Integrity(
+            "an adopted key is not in the adopted set".to_string(),
         ));
     };
     let now = load_maintainer_trust_policy(layout)?;

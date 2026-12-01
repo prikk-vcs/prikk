@@ -143,6 +143,9 @@ pub(crate) struct DerivedTrust {
     /// Every id ever bound to a key and the key it is bound to: the key container's entries (an id's first key first), then the ids the chain's adds bound. **An id stays
     /// bound to its first key, removed or retired or not**, so this is what a rule asks when it is about to adopt an id, with or without a chain.
     pub(crate) bindings: BTreeMap<String, [u8; ED25519_KEY_LEN]>,
+    /// Whether the key container has a damaged entry (the repository's own; a file has none). The bindings above are then what could be read, **and a rule about to
+    /// adopt an id must not take an id's absence from them as proof the id is unbound.**
+    pub(crate) key_container_damaged: bool,
 }
 
 /// **What the derivation reads**, held in memory: the policy snapshot, the key container's entries, and the chain. **There is one input type and one
@@ -160,6 +163,8 @@ pub(crate) struct TrustInput {
     pub(crate) policy_tail: TailStatus,
     /// The chain container's torn tail (zero for a file).
     pub(crate) chain_tail: TailStatus,
+    /// Whether the key container has a damaged entry (the derivation fails closed on it only when the snapshot needs a key from it).
+    pub(crate) key_container_damaged: bool,
     /// The chain container's first record that does not read, as the defect it is. It is reported by [`derive_input`] **after** the epoch is read, as it always was.
     unreadable: Option<ChainDefect>,
 }
@@ -175,8 +180,9 @@ impl TrustInput {
         // (`replay_transitions` reads nothing in a format-6, 7 or 8 repository: only format 9 has a chain.)
         let replay = replay_transitions(layout)?;
         let keys = replay_trust_keys(layout)?;
+        let keys_damaged = keys.has_item_failure();
         // A damaged key container fails closed when the snapshot needs a key from it (it always did, one lookup per id); with no id to look up it was never asked.
-        if keys.has_item_failure() && snapshot.as_ref().is_some_and(|ids| !ids.is_empty()) {
+        if keys_damaged && snapshot.as_ref().is_some_and(|ids| !ids.is_empty()) {
             return Err(damaged_key_container_error());
         }
         let unreadable = replay.first_failure().map(|(offset, message)| {
@@ -193,6 +199,7 @@ impl TrustInput {
                 .map(|entry| (entry.key_id, entry.public_key))
                 .collect(),
             chain: replay.transitions,
+            key_container_damaged: keys_damaged,
             policy_tail: TailStatus {
                 trailing_partial_bytes: policy_trailing,
                 tail_offset: policy_offset,
@@ -216,6 +223,7 @@ impl TrustInput {
             snapshot,
             entries,
             chain,
+            key_container_damaged: false,
             policy_tail: TailStatus::default(),
             chain_tail: TailStatus::default(),
             unreadable: None,
@@ -237,6 +245,7 @@ pub(crate) fn derive_input(
         chain,
         policy_tail,
         chain_tail,
+        key_container_damaged,
         unreadable,
     } = input;
     let configured_by_policy = snapshot.is_some();
@@ -275,6 +284,7 @@ pub(crate) fn derive_input(
         policy_tail,
         chain_tail,
         bindings: BTreeMap::new(),
+        key_container_damaged,
     };
     for (id, key) in entries {
         derived.bindings.entry(id).or_insert(key);
