@@ -168,3 +168,18 @@ As the review's "P4" says, each its own commit:
    `smoke-0.61.0.sh`).
 
 **Commit locally, never push.**
+
+**P4 delivered and accepted 2026-12-01** (`825fe6f9` … `2af868e9`, pushed; review `.git-exclude/reviewed/release-0.61.0-prep-P4-review-v1.md`).
+The candidate `73c7d57b` is kept on `release-0.61.0-candidate-2`; `main` is back at `2af868e9`.
+
+## P5: two sentences, then the candidate again (15 min, stop at 30; report `release-0.61.0-prep-P5-report.md`)
+
+As the P4 review's "P5" says:
+1. **The damaged-marker sentence:** quote the marker's bytes untrimmed and escaped, and say *"which is not a well-formed format marker
+   (one of 6, 7, 8 or 9 followed by a newline)"* in place of *"which is not a format number this version reads (it reads formats 6, 7,
+   8 and 9)"*. Update the tests, smoke section 91, troubleshooting and the CHANGELOG.
+2. **`format upgrade`'s outcome:** *"the format marker was lost or damaged; the number it held is not known, and the repository is now
+   format 9"*.
+3. **The release commit again** (three files), the 15 gates, and the smoke on a fresh release build with its sha256.
+
+**Commit locally, never push.**
