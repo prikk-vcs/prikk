@@ -141,13 +141,36 @@ pub(super) fn is_damaged(marker: &[u8]) -> bool {
     !named && matches!(classify_unread(marker), Unread::Damaged)
 }
 
-/// The refusal for a damaged marker, **naming the way out** (the same one a lost marker has: `prikk format upgrade`, or a sound copy), with the kind
-/// `damaged-repository`. `holds` is what the marker held, quoted as the sentence has always quoted it.
+/// The marker's bytes as the sentence quotes them: **untrimmed and escaped**, so `8` and `8\n\n` read differently and a `\r` or a non-text byte shows. At most the first
+/// 64 bytes, then `...` (a marker is a line; a file that is not one is not worth a screen).
+fn quoted_marker(marker: &[u8]) -> String {
+    const SHOWN: usize = 64;
+    let mut out = String::from("\"");
+    for &byte in marker.iter().take(SHOWN) {
+        match byte {
+            b'\n' => out.push_str("\\n"),
+            b'\r' => out.push_str("\\r"),
+            b'\t' => out.push_str("\\t"),
+            b'"' => out.push_str("\\\""),
+            b'\\' => out.push_str("\\\\"),
+            0x20..=0x7e => out.push(char::from(byte)),
+            other => out.push_str(&format!("\\x{other:02x}")),
+        }
+    }
+    if marker.len() > SHOWN {
+        out.push_str("...");
+    }
+    out.push('"');
+    out
+}
+
+/// The refusal for a damaged marker, **naming what it holds and what a marker must be, and the way out** (the same one a lost marker has: `prikk format upgrade`, or a
+/// sound copy), with the kind `damaged-repository`. **The sentence must not contradict itself:** it says the marker is not *well formed* (a number this version reads
+/// can be what is damaged), never that the number is not one this version reads.
 pub(super) fn damaged_marker_error(marker: &[u8]) -> PrikkError {
-    let text = String::from_utf8_lossy(marker);
-    let trimmed = text.trim_end_matches('\n');
+    let held = quoted_marker(marker);
     PrikkError::Integrity(format!(
-        "the repository format marker .prikk/FORMAT holds {trimmed:?}, which is not a format number this version reads (it reads formats 6, 7, 8 and 9): \
+        "the repository format marker .prikk/FORMAT holds {held}, which is not a well-formed format marker (one of 6, 7, 8 or 9 followed by a newline): \
          `prikk format upgrade` verifies the repository and writes format 9 (the number it held is not known, and prikk before 0.61.0 does not open format 9); or {SOUND_COPY}"
     ))
 }

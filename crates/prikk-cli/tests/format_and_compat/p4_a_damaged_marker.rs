@@ -88,7 +88,7 @@ fn a_damaged_marker_is_restored_by_format_upgrade() {
             );
             let said = text(&refused);
             assert!(
-                said.contains("which is not a format number this version reads (it reads formats 6, 7, 8 and 9)"),
+                said.contains("which is not a well-formed format marker (one of 6, 7, 8 or 9 followed by a newline)"),
                 "{held:?}: {said}"
             );
             assert!(
@@ -134,6 +134,39 @@ fn a_damaged_marker_is_restored_by_format_upgrade() {
             text(&again).contains("already 9; nothing changed"),
             "{held:?}: {}",
             text(&again)
+        );
+        let _ = std::fs::remove_dir_all(&repo);
+    }
+}
+
+/// **P5: the sentence quotes the marker's bytes untrimmed and escaped, and says what a marker must be.** It never says a number this version reads is a number it does not
+/// read (`8` without its newline is not "not a format number this version reads"), and `8` and `8\n\n` read differently.
+#[test]
+fn the_sentence_quotes_the_marker_untrimmed_and_escaped() {
+    let long = "x".repeat(100);
+    let long_shown = format!("\"{}...\"", "x".repeat(64));
+    for (held, shown) in [
+        (&b"8"[..], "\"8\"".to_string()),
+        (b"8\n\n", "\"8\\n\\n\"".to_string()),
+        (b"8\r\n", "\"8\\r\\n\"".to_string()),
+        (b" 8", "\" 8\"".to_string()),
+        (b"x\"y\\z", "\"x\\\"y\\\\z\"".to_string()),
+        (b"\xff\x00", "\"\\xff\\x00\"".to_string()),
+        (long.as_bytes(), long_shown),
+    ] {
+        let repo = populated("p4-quoted");
+        std::fs::write(marker(&repo), held).unwrap();
+        let refused = run(&repo, &["verify"]);
+        let said = text(&refused);
+        assert!(
+            said.contains(&format!(
+                "the repository format marker .prikk/FORMAT holds {shown}, which is not a well-formed format marker (one of 6, 7, 8 or 9 followed by a newline): `prikk format upgrade` verifies the repository and writes format 9"
+            )),
+            "{held:?}: {said}"
+        );
+        assert!(
+            !said.contains("not a format number this version reads"),
+            "{held:?} must not contradict itself: {said}"
         );
         let _ = std::fs::remove_dir_all(&repo);
     }

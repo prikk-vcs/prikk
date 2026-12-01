@@ -249,7 +249,7 @@ fn a_marker_without_its_newline_is_damaged_and_an_unknown_number_stays_unsupport
         let shown = String::from_utf8_lossy(held).replace('\r', "\\r");
         assert!(
             said.contains(&format!(
-                "holds \"{shown}\", which is not a format number this version reads"
+                "holds \"{shown}\", which is not a well-formed format marker (one of 6, 7, 8 or 9 followed by a newline)"
             )),
             "{held:?}: {said}"
         );
