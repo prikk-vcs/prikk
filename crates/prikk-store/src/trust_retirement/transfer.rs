@@ -146,7 +146,7 @@ fn exists(what: &str) -> PrikkError {
 /// Import the trust record in `bytes` into `layout`.
 ///
 /// **Only into a repository with no trust record, or one that holds exactly a prefix of this file's record** (a repeat after a kill completes it). **Every check comes
-/// before the first write**: the stage's own state, the file's decoding, and the imported chain deriving (by [`derive_from_parts`], the function every reader uses). The
+/// before the first write**: the stage's own state, the file's decoding, and the imported chain deriving (by `derive_from_parts`, the derivation's own core). The
 /// writes are ordered keys, then the policy snapshot, then the chain's records, so every state a kill can leave is a prefix of this record.
 ///
 /// # Errors

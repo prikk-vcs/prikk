@@ -553,6 +553,10 @@ fn no_reader_reads_the_policy_containers_except_through_the_derivation() {
             "author/author_key_index.rs",
             "a comment naming the trust-key container",
         ),
+        (
+            "trust_retirement/transfer.rs",
+            "`trust export` and `trust import` move the record: they read the three containers as bytes (what a stage holds, what a source holds), and decide nothing about whom to trust; export checks its file derives to `derive_trust_set`'s trust tip, and import derives the file with `derive_from_parts` before it writes",
+        ),
     ];
     const NAMES: &[&str] = &[
         "read_current_trust_policy_snapshot",
