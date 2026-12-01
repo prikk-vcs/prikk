@@ -555,7 +555,7 @@ pub(crate) const COMMANDS: &[Command] = &[
         summary: "Upgrade the repository format in place",
         run: crate::run_format,
         help_lines: &[
-            "  prikk format upgrade [path]               Verify, then move a format-6, 7 or 8 repository to format 9 in place (explicit; no downgrade)",
+            "  prikk format upgrade [path]               Verify, then move a format-6, 7 or 8 repository to format 9 in place (writes the marker and the replay-verified cache its verify writes, nothing else; explicit; no downgrade)",
         ],
     },
 ];

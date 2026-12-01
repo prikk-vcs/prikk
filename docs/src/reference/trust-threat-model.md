@@ -226,7 +226,7 @@ this repository trusts). Once a chain exists the policy snapshot is never rewrit
   `sync accept` and `sync seal` never adopt a key, a transition or a retirement from one. An archive from a repository with a chain carries, in its trust sections, the adopted set the chain derives, as
   the inert record it has always carried. Importing leaves the importer's adopted set and trust tip as they were (a test holds it). **A format-9 repository's artifacts declare format 8.**
 - **A repository that was never upgraded keeps today's behaviour:** `trust maintainer add` and `remove` write the snapshots they always wrote, and no chain exists. `prikk format upgrade` writes the
-  marker only; the chain begins with the first trust change after it.
+  marker (and the replay-verified cache its `verify` writes, nothing stored); the chain begins with the first trust change after it.
 
 ## Retiring and Rotating a Key (0.61.0, format 9)
 

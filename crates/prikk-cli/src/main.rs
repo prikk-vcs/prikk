@@ -507,8 +507,8 @@ fn run_format(args: Vec<String>) -> std::result::Result<(), CliError> {
         prikk_store::FormatUpgradeOutcome::Upgraded { from, to } => {
             println!("repository format: upgraded from {from} to {to}");
             println!(
-                "note: nothing stored was rewritten; prikk 0.60.0 and earlier refuse a format-{to} \
-                 repository at open, and there is no downgrade"
+                "note: it wrote the marker and, through the verification it ran, the replay-verified cache (.prikk/cache/replay-verified-blocks.v1), and nothing else; \
+                 prikk 0.60.0 and earlier refuse a format-{to} repository at open, and there is no downgrade"
             );
         }
         prikk_store::FormatUpgradeOutcome::MarkerRestored { to } => {
@@ -516,8 +516,8 @@ fn run_format(args: Vec<String>) -> std::result::Result<(), CliError> {
                 "repository format: the format marker was lost; the number it held is not known, and the repository is now format {to}"
             );
             println!(
-                "note: nothing stored was rewritten; prikk 0.60.0 and earlier refuse a format-{to} \
-                 repository at open, and there is no downgrade"
+                "note: it wrote the marker and, through the verification it ran, the replay-verified cache (.prikk/cache/replay-verified-blocks.v1), and nothing else; \
+                 prikk 0.60.0 and earlier refuse a format-{to} repository at open, and there is no downgrade"
             );
         }
         prikk_store::FormatUpgradeOutcome::AlreadyCurrent { format } => {

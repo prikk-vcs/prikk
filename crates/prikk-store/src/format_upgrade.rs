@@ -5,8 +5,8 @@
 //! format 7 plus "a repository path may be non-ASCII"; format 9 is format 8 plus "a trust change is a
 //! record appended to `trust/transitions.container`". Nothing stored differs between them, so the
 //! upgrade **carries everything by moving nothing**: it proves the repository verifies, then changes
-//! the one-line `FORMAT` marker, in one step from any older format. **It writes no chain and creates
-//! no container** (RFC 172 §6): the chain begins with the first trust change after it. It is explicit
+//! the one-line `FORMAT` marker, in one step from any older format. **It writes the marker and, through the verification it runs, the replay-verified cache
+//! (`cache/replay-verified-blocks.v1`); it writes no chain and creates no container** (RFC 172 §6): the chain begins with the first trust change after it. It is explicit
 //! and never automatic, idempotent on format 9, and has no inverse — there is no downgrade.
 //!
 //! **The lock.** `ActiveLock`, held from reading the marker through writing it: every writer that can
@@ -51,7 +51,7 @@ pub enum FormatUpgradeOutcome {
     },
 }
 
-/// Upgrade `layout`'s repository to the current format (9), from 6, 7 or 8. **It writes the marker only**: no chain record and no container (RFC 172 §6); the chain begins with the first trust change after it.
+/// Upgrade `layout`'s repository to the current format (9), from 6, 7 or 8. **It writes the marker, and the replay-verified cache its verification writes**: no chain record and no container (RFC 172 §6); the chain begins with the first trust change after it.
 ///
 /// `verdict` decides whether the verification passed. It is the caller's, not a second definition here:
 /// the CLI passes `prikk verify`'s own blocking-condition declaration, so an upgrade passes exactly when

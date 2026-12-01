@@ -114,7 +114,7 @@ silently admitting it from an archive. An ASCII-only repository never needs to m
 **Format 9 is format 8 plus one rule: a trust change is a record appended to `trust/transitions.container`** (0.61.0, the trust chain, RFC 172 §3A). In a format-9
 repository `prikk trust maintainer add` and `remove` record an **unsigned** transition at the trust tip, with the arguments, exit codes and output they always had, and
 they never read a seed; the policy and key containers keep the **root epoch** (the adopted set the chain began from) and are not rewritten once a chain exists. In a
-format-6, 7 or 8 repository they write exactly what they always wrote. Nothing stored differs between 8 and 9, so **`prikk format upgrade` writes the marker only**: no
+format-6, 7 or 8 repository they write exactly what they always wrote. Nothing stored differs between 8 and 9, so **`prikk format upgrade` writes the marker, and the replay-verified cache its `verify` writes (`.prikk/cache/replay-verified-blocks.v1`, a cache `verify` rebuilds), and nothing else**: no
 record and not even the container, which the first trust change after the upgrade creates. The format's job is, as format 8's, to cut older binaries off cleanly: a prikk
 that does not know format 9 (**0.60.0 and earlier**) refuses the repository at open, uniformly, with `unsupported format version: 9` (measured on the published 0.60.0),
 instead of reading the root epoch and trusting a key that was removed, or refusing one that was added. **New repositories are format 9**; an existing one moves only by

@@ -256,7 +256,7 @@ authoritative"), 0.57.0 to 0.60.0 created format 8 (format 7 plus "a repository 
 "a trust change is a record in the trust chain"; see `trust maintainer add` and Release Compatibility).
 `prikk format upgrade` moves a format-6, 7 or 8 repository to 9 in one step. It takes the writer lock, runs the same verification as
 `prikk verify` and refuses — changing nothing — unless it would exit 0, then overwrites the one byte
-of the `.prikk/FORMAT` marker in place and flushes it (no rename; RFC 168 §3.3, `crates/prikk-store/src/format_upgrade.rs:81-88`). Nothing stored is rewritten. **It writes the marker only: no chain record and not even the chain's container** (the first trust change after it creates it). It is idempotent on a format-9
+of the `.prikk/FORMAT` marker in place and flushes it (no rename; RFC 168 §3.3, `crates/prikk-store/src/format_upgrade.rs:81-88`). Nothing stored is rewritten. **It writes the marker, and the `verify` it runs first writes the replay-verified record, `.prikk/cache/replay-verified-blocks.v1` (a cache, which `verify` rebuilds and which carries the version); nothing else: no chain record and not even the chain's container** (the first trust change after it creates it). It is idempotent on a format-9
 repository, never runs by itself, and has no inverse: prikk 0.60.0 and earlier refuse a format-9
 repository at open (`unsupported format version: 9`). For non-ASCII paths, `commit` and `worktree-status` suggest it in one situation only: a non-ASCII path in a
 format-6 or format-7 repository is refused, naming the path, the format needed and `prikk format upgrade`.
