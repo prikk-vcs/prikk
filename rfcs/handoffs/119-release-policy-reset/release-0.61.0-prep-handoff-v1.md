@@ -223,3 +223,22 @@ written** and a red control:
 beyond refusing these two states.
 
 **Commit locally, never push.**
+
+**P6 delivered and accepted 2026-12-01** (`7843bbd2`, `e499ffc7`, the candidate `78632645`, pushed; review
+`.git-exclude/reviewed/release-0.61.0-prep-P6-review-v1.md`). CI 17/17; rehearsal 4/4. **External review 065: nothing blocks the tag**
+(`.git-exclude/reviewed/external-065-reading-v1.md`). **One correction of words is required before it.**
+
+## P7: the witness claims say exactly what it catches (docs only; 20 min; report `release-0.61.0-prep-P7-report.md`)
+
+As the reading's "P7" says, **one commit on top of `78632645`** (no new release commit: 0.59.0's P4 precedent; the tag goes on this
+commit):
+1. **The CHANGELOG's witness entry:**
+   - its headline says *the chain file* is caught when lost or cut while its witness survives;
+   - *"What it does not catch"* adds **the chain and its witness lost or cut together** (silent, as before), and names the anchor that
+     would catch it as a later format step, with no version.
+2. **`trust-threat-model.md` line 229:** the same correction.
+3. **`trust-threat-model.md`, `trust import`:** *it checks that the file is well-formed and that its chain derives (links and signatures);
+   it does not check who made it, so importing it is trusting it whole.*
+4. **The 15 gates on that commit,** and the smoke (unchanged: no code moves). Say that no file under `crates/` or `tools/` changed.
+
+**Commit locally, never push.**
