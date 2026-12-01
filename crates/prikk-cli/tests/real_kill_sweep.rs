@@ -215,6 +215,12 @@ fn trust_apply() {
     sweep("trust_apply", shapes::trust_apply);
 }
 
+/// 0.61.0 Series 5 part 2 (RFC 172 §4): `trust import` is several writes; every ordinal leaves nothing or a prefix of the file's record, and the rerun completes it.
+#[test]
+fn trust_import() {
+    sweep("trust_import", shapes::trust_import);
+}
+
 #[test]
 fn compact_trust_policy() {
     sweep("compact_trust_policy", shapes::compact_trust_policy);

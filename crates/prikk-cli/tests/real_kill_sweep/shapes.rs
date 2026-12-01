@@ -976,6 +976,61 @@ pub fn trust_apply(ctx: &Ctx) -> Shape {
     )
 }
 
+/// `trust import`: several writes (the key container, the policy snapshot, each chain record, in that order) giving a fresh repository the source's whole trust record. **Killed
+/// between two of them, the stage holds a prefix of exactly this record and the same command completes it** (a rerun refused as already done is not an answer here: the check is
+/// the source's trust tip). Whatever the ordinal, after the rerun the repository verifies and its trust tip is the source's.
+pub fn trust_import(ctx: &Ctx) -> Shape {
+    let source = ctx.repo("trust-import-source");
+    ctx.gens(&source, 1, true, 1);
+    ctx.ok(
+        &source,
+        &[
+            "trust",
+            "maintainer",
+            "add",
+            "--key-id",
+            "swept-second",
+            "--public-key",
+            SWEPT_KEY,
+        ],
+    );
+    ctx.ok(
+        &source,
+        &[
+            "trust",
+            "maintainer",
+            "add",
+            "--key-id",
+            "swept-third",
+            "--public-key",
+            &swept_other_key(),
+        ],
+    );
+    ctx.ok(
+        &source,
+        &["trust", "maintainer", "remove", "--key-id", "swept-second"],
+    );
+    let file = ctx.root.join("swept.trust");
+    let _ = std::fs::remove_file(&file);
+    ctx.ok(&source, &["trust", "export", file.to_str().unwrap()]);
+    let tip_of = |ctx: &Ctx, dir: &Path| {
+        let listed = text(&ctx.out(dir, &["trust", "maintainer", "list", "--format", "json"]));
+        let at = listed.find("\"trust_tip\": \"").map_or(0, |at| at + 14);
+        listed[at..at + 64].to_string()
+    };
+    let expected = tip_of(ctx, &source);
+    let base = ctx.root.join("base-trust-import");
+    let _ = std::fs::remove_dir_all(&base);
+    std::fs::create_dir_all(&base).unwrap();
+    ctx.ok(&base, &["init"]);
+    shape(
+        "trust import",
+        base,
+        args(&["trust", "import", file.to_str().unwrap()]),
+        move |ctx, d| ctx.exit(d, &["verify"]) == 0 && tip_of(ctx, d) == expected,
+    )
+}
+
 /// Another valid public key (a second one the base adopts first).
 fn swept_other_key() -> String {
     "7932d43f16f14de409b93577edb2c40ddc55f475e50a260a4d8ed40cc58e9164".to_string()
