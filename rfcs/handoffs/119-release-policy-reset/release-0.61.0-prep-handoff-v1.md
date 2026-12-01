@@ -147,3 +147,24 @@ As written in `.git-exclude/reviewed/0.61.0-series-4-and-5-review-v1.md`, "Follo
 - verifying the shipped artifact;
 - crates.io;
 - the consumer release letters.
+
+**P0 to P3 delivered 2026-12-01** (report `.git-exclude/review-request/release-0.61.0-prep-series-report.md`; review
+`.git-exclude/reviewed/release-0.61.0-prep-series-review-v1.md`). **The seven commits `dcf134c5` … `8b753306` are accepted and pushed.**
+The candidate `ccf9e3a0` is remade after P4; it is kept on the local branch `release-0.61.0-candidate-1`, and `main` is back at `8b753306`.
+
+## P4: a damaged marker's way out, the last key's id, and the upgrade's exact words (45 min, stop at 90; report `release-0.61.0-prep-P4-report.md`)
+
+As the review's "P4" says, each its own commit:
+1. **A present marker that is not a well-formed number is a lost marker**, with its number not known.
+   - **`prikk format upgrade` restores it** (the writer lock, `verify` must pass, the current format written, no earlier number claimed).
+   - **The sentence names it;** the kind stays `damaged-repository`.
+   - **A well-formed number this version does not read is never touched.**
+   - Tests and a red control, as the review lists them. The CHANGELOG and troubleshooting.
+2. **`trust maintainer remove` of the last key: its own refusal id** (not `damaged-repository`), through the one rules function, named in
+   `### Output changes`.
+3. **`format upgrade` writes the marker and the replay-verified cache its `verify` writes:** `release-compatibility.md` and the help say
+   so.
+4. **The release commit again** (three files), the 15 gates, and the smoke on a fresh release build with its sha256 (add P4's cases to
+   `smoke-0.61.0.sh`).
+
+**Commit locally, never push.**
