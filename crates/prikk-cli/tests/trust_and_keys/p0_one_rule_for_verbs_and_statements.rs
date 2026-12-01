@@ -573,8 +573,8 @@ fn the_last_key_cannot_leave_by_a_verb_or_a_statement() {
     assert!(
         removed
             .text
-            .contains("cannot remove the last trusted maintainer key"),
-        "{}",
+            .contains("error: precondition not met: cannot remove the last trusted maintainer key; a repository policy must not be explicitly empty"),
+        "P4 item 2: the same words, no longer an integrity error: {}",
         removed.text
     );
     for (action, name) in [
@@ -588,8 +588,8 @@ fn the_last_key_cannot_leave_by_a_verb_or_a_statement() {
         assert_eq!(refused.code, Some(1), "{name}: {}", refused.text);
         assert_eq!(
             refused.id.as_deref(),
-            Some("statement-action-invalid"),
-            "{name}"
+            Some("last-maintainer-key"),
+            "{name}: P4 item 2: its own id, the same for a statement as for the verbs"
         );
         assert!(
             refused.text.contains("last adopted key"),

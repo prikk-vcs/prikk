@@ -146,7 +146,12 @@ fn in_format_9_add_and_remove_write_chain_records_and_nothing_else() {
     // The last key cannot be removed.
     assert!(matches!(
         remove_trusted_maintainer(&layout, "maintainer"),
-        Err(PrikkError::Integrity(_))
+        Err(PrikkError::Refusal {
+            kind: prikk_error::RefusalKind::Named {
+                id: "last-maintainer-key"
+            },
+            ..
+        })
     ));
     assert_eq!(ids(&layout), ["maintainer"]);
     // Case-insensitive collisions are refused as before.

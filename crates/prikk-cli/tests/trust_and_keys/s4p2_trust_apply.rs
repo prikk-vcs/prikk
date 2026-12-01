@@ -447,7 +447,7 @@ fn the_action_must_be_valid_now() {
         &["remove", "--key-id", support::MAINTAINER_KEY_ID],
         "last",
     );
-    let message = assert_refused(&repo, &last, "statement-action-invalid");
+    let message = assert_refused(&repo, &last, "last-maintainer-key");
     assert!(message.contains("last adopted key"), "{message}");
 }
 
@@ -495,7 +495,23 @@ fn a_retirement_statement_applies_from_its_own_point() {
     );
     support::ok(&apply(&repo, &file, &[]), "apply the retirement");
     assert!(!adopted(&repo).contains(&"ops".to_string()));
-    // A point that names a block this repository does not hold is refused.
+    // A point that names a block this repository does not hold is refused. (Another key is adopted first: with the fixed maintainer the last, the rules refuse it
+    // before the point is read, as `last-maintainer-key`.)
+    support::ok(
+        &plain(
+            &repo,
+            &[
+                "trust",
+                "maintainer",
+                "add",
+                "--key-id",
+                "spare",
+                "--public-key",
+                &key_hex(0x77),
+            ],
+        ),
+        "adopt a spare key",
+    );
     let (tip, block) = for_a_statement(&repo);
     let bogus = format!("heads/main={}:{}", "ee".repeat(32), "ff".repeat(32));
     let wrong = make_statement(

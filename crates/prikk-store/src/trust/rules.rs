@@ -136,17 +136,13 @@ impl ActionRefusal {
             Self::NotAdopted { key_id, verb, why } => PrikkError::Precondition(format!(
                 "cannot {verb} {key_id}: {why}. `prikk trust maintainer list` shows what is adopted"
             )),
-            Self::LastKey { key_id, verb } => match verb {
-                "retire" => PrikkError::Precondition(format!(
+            Self::LastKey { key_id, verb } => last_key_refusal(match verb {
+                "retire" => format!(
                     "cannot retire {key_id}: it is the last adopted key, and a repository must not be left adopting nobody. Adopt the key that takes its place first \
                      (`prikk trust maintainer add`), or hand its place over in one step with `prikk trust maintainer rotate --from {key_id} --to <id> --public-key <hex>`"
-                )),
-                _ => PrikkError::Integrity(
-                    "cannot remove the last trusted maintainer key; a repository policy must not be \
-                     explicitly empty"
-                        .to_string(),
                 ),
-            },
+                _ => "cannot remove the last trusted maintainer key; a repository policy must not be explicitly empty".to_string(),
+            }),
             Self::Retired {
                 key_id,
                 seq,
@@ -192,7 +188,7 @@ impl ActionRefusal {
             Self::NotAdopted { key_id, verb, why } => invalid(format!(
                 "cannot {verb} {key_id}: {why}. `prikk trust maintainer list` shows what is adopted"
             )),
-            Self::LastKey { key_id, verb } => invalid(format!(
+            Self::LastKey { key_id, verb } => last_key_refusal(format!(
                 "cannot {verb} {key_id}: it is the last adopted key, and a repository must not be left adopting nobody"
             )),
             Self::Retired {
@@ -219,6 +215,20 @@ impl ActionRefusal {
                 invalid(format!("cannot rotate to {to}: it is already adopted"))
             }
         }
+    }
+}
+
+/// The refusal id of a change that would leave a repository adopting nobody (0.61.0 release prep P4): its own, because it is no damage. **The sentence is the one the verb
+/// always had**; the words before it say a refusal, not an integrity error.
+pub(crate) const LAST_MAINTAINER_KEY: &str = "last-maintainer-key";
+
+/// The one place the last-key refusal is built, for the verbs, a statement and the format-6, 7 and 8 `remove`.
+pub(crate) fn last_key_refusal(message: String) -> PrikkError {
+    PrikkError::Refusal {
+        kind: RefusalKind::Named {
+            id: LAST_MAINTAINER_KEY,
+        },
+        message,
     }
 }
 

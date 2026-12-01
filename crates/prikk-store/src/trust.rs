@@ -539,7 +539,7 @@ pub fn remove_trusted_maintainer(layout: &RepositoryLayout, key_id: &str) -> Res
         return Ok(false);
     }
     if key_ids.is_empty() {
-        return Err(PrikkError::Integrity(
+        return Err(rules::last_key_refusal(
             "cannot remove the last trusted maintainer key; a repository policy must not be \
              explicitly empty"
                 .to_string(),
