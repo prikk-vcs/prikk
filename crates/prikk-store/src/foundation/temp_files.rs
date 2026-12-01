@@ -81,6 +81,7 @@ pub(crate) fn parse_temp_name(name: &str) -> Option<TempName> {
 }
 
 /// One temporary file the scan found, and what is known of its writer.
+#[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TempFile {
     /// The path relative to the repository's `.prikk` directory, spelled with `/`.
@@ -94,6 +95,7 @@ pub struct TempFile {
 }
 
 /// What the scan found: the temporaries whose writer is judged gone, and the ones that cannot be judged. **A live writer's temporary is in neither.**
+#[non_exhaustive]
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct TempFindings {
     /// Made on this machine by a pid that is not running: cannot be in use.
