@@ -57,7 +57,7 @@ pub(super) fn not_adopted(derived: &DerivedTrust, key_id: &str, verb: &str) -> P
             "{key_id} was already retired by transition {}; a retired key is not retired again",
             gone.seq
         )
-    } else if derived.chain_bindings.contains_key(key_id) {
+    } else if derived.bindings.contains_key(key_id) {
         format!("{key_id} is not adopted any more (it was removed)")
     } else {
         format!("{key_id} is not an adopted key")
@@ -186,7 +186,7 @@ pub fn rotate_trusted_maintainer(
             gone.seq
         )));
     }
-    match derived.chain_bindings.get(to) {
+    match derived.bindings.get(to) {
         Some(bound) if *bound != public_key => {
             return Err(PrikkError::MaintainerKeyIdBound {
                 key_id: to.to_string(),

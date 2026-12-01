@@ -471,9 +471,21 @@ pub(crate) fn replay_trust_keys(layout: &RepositoryLayout) -> Result<TrustKeyRep
     decode_trust_key_records(&bytes)
 }
 
-/// Look up one key id's last-appended key material. Refuses if the container has any damaged entry,
-/// matching `pointer_index::lookup_ref_pointer`'s fail-closed reasoning. A reader: never refuses on
-/// the container's own trailing-partial tail (unlike the write path, below).
+/// The refusal for a key container with a damaged entry (shared by the lookup and the derivation's read).
+///
+/// Q1b item 4: `doctor`'s own generic `PRIKK-DOCTOR-APPENDED-FILE-INTERIOR-DAMAGE` names no specific action for this file ("preserve... for manual recovery"); this
+/// container is TOFU history, never compacted or pruned (`compact.rs`'s own module doc), so no repair exists either -- P3d's wording, not "run doctor before reading."
+pub(crate) fn damaged_key_container_error() -> PrikkError {
+    PrikkError::Integrity(
+        "trust key container has a damaged entry; no repair exists -- preserve the \
+         repository; the way out is a copy of this repository's own `.prikk/` directory \
+         from a backup taken before the damage"
+            .to_string(),
+    )
+}
+
+/// Look up one key id's last-appended key material: **the legacy read the derivation's own is held equal to** (`derive::tests::a_repository_with_no_chain_derives_as_the_legacy_read_does`).
+#[cfg(test)]
 pub(crate) fn lookup_trust_key_entry(
     layout: &RepositoryLayout,
     key_id: &str,
@@ -481,7 +493,7 @@ pub(crate) fn lookup_trust_key_entry(
     Ok(lookup_trust_key_entry_with_tail(layout, key_id)?.0)
 }
 
-/// Like [`lookup_trust_key_entry`], but also returns the container's own tail status from the same
+/// Look up one key id's last-appended key material, and the container's own tail status from the same
 /// replay -- RFC 163's write-side guard (`trust.rs::add_trusted_maintainer`) is built on this call so
 /// it never pays for a second whole read just to learn what this one already decoded.
 pub(crate) fn lookup_trust_key_entry_with_tail(
@@ -490,16 +502,7 @@ pub(crate) fn lookup_trust_key_entry_with_tail(
 ) -> Result<(Option<TrustKeyEntry>, usize, usize)> {
     let replay = replay_trust_keys(layout)?;
     if replay.has_item_failure() {
-        // Q1b item 4: `doctor`'s own generic `PRIKK-DOCTOR-APPENDED-FILE-INTERIOR-DAMAGE` names no
-        // specific action for this file ("preserve... for manual recovery"); this container is
-        // TOFU history, never compacted or pruned (`compact.rs`'s own module doc), so no repair
-        // exists either -- P3d's wording, not "run doctor before reading."
-        return Err(PrikkError::Integrity(
-            "trust key container has a damaged entry; no repair exists -- preserve the \
-             repository; the way out is a copy of this repository's own `.prikk/` directory \
-             from a backup taken before the damage"
-                .to_string(),
-        ));
+        return Err(damaged_key_container_error());
     }
     let entry = replay
         .entries

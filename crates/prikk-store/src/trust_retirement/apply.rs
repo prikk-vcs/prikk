@@ -159,7 +159,7 @@ fn check_action(
                     gone.seq
                 )));
             }
-            if let Some(bound) = derived.chain_bindings.get(key_id) {
+            if let Some(bound) = derived.bindings.get(key_id) {
                 if bound != public_key {
                     return Err(PrikkError::MaintainerKeyIdBound {
                         key_id: key_id.clone(),
@@ -216,7 +216,7 @@ fn check_action(
                     gone.seq
                 )));
             }
-            if let Some(bound) = derived.chain_bindings.get(to) {
+            if let Some(bound) = derived.bindings.get(to) {
                 if bound != public_key {
                     return Err(PrikkError::MaintainerKeyIdBound {
                         key_id: to.clone(),

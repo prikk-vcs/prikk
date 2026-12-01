@@ -10,7 +10,7 @@
 use prikk_error::{PrikkError, RefusalKind, Result};
 
 use crate::foundation::layout::RepositoryLayout;
-use crate::trust_chain::derive::{derive_from_parts, derive_trust_set};
+use crate::trust_chain::derive::{TrustInput, derive_input, derive_trust_set};
 use crate::trust_chain::record_file::TrustRecordFile;
 use crate::trust_index::{read_current_trust_policy_snapshot_with_tail, replay_trust_keys};
 
@@ -77,8 +77,11 @@ pub fn export_trust_record(layout: &RepositoryLayout) -> Result<Vec<u8>> {
             .collect(),
     };
     // The file must derive to the very record it was read from.
-    let stored: Vec<_> = derived.chain.to_vec();
-    let check = derive_from_parts(file.policy.as_deref(), &file.keys, stored)?;
+    let check = derive_input(TrustInput::from_parts(
+        file.policy.clone(),
+        file.keys.clone(),
+        derived.chain.clone(),
+    ))?;
     match check {
         Ok(again) if again.trust_tip == derived.trust_tip => {}
         _ => {
@@ -146,7 +149,7 @@ fn exists(what: &str) -> PrikkError {
 /// Import the trust record in `bytes` into `layout`.
 ///
 /// **Only into a repository with no trust record, or one that holds exactly a prefix of this file's record** (a repeat after a kill completes it). **Every check comes
-/// before the first write**: the stage's own state, the file's decoding, and the imported chain deriving (by `derive_from_parts`, the derivation's own core). The
+/// before the first write**: the stage's own state, the file's decoding, and the imported chain deriving (by `derive_input`, the one derivation). The
 /// writes are ordered keys, then the policy snapshot, then the chain's records, so every state a kill can leave is a prefix of this record.
 ///
 /// # Errors
@@ -173,7 +176,11 @@ pub fn import_trust_record(layout: &RepositoryLayout, bytes: &[u8]) -> Result<Im
             hash: record_hash_of_body(&encode_record_body(record)?),
         });
     }
-    let derived = match derive_from_parts(file.policy.as_deref(), &file.keys, stored) {
+    let derived = match derive_input(TrustInput::from_parts(
+        file.policy.clone(),
+        file.keys.clone(),
+        stored,
+    )) {
         Ok(Ok(derived)) => derived,
         Ok(Err(defect)) => {
             return Err(refuse(
@@ -313,7 +320,7 @@ pub fn import_trust_record(layout: &RepositoryLayout, bytes: &[u8]) -> Result<Im
             state: state_of(id),
         })
         .collect();
-    for (id, key) in &now.chain_bindings {
+    for (id, key) in &now.bindings {
         if !file.keys.iter().any(|(held, _)| held == id) {
             keys.push(ImportedKey {
                 key_id: id.clone(),

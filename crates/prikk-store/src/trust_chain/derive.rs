@@ -4,8 +4,11 @@
 //! (`trust_chain::tests::no_reader_reads_the_policy_containers_except_through_the_derivation`) fails when another source file reads the policy or key containers
 //! itself. **Once a chain exists the policy snapshot is never rewritten**, so a transition is one durable append and the snapshot is no second state to fall behind.
 //!
-//! **A repository with no chain reads exactly as 0.60.0 did**: with no record, this is the legacy read (`read_current_trust_policy_snapshot`, then each id's key
-//! through `lookup_trust_key_entry`) with the same errors. **What a key's state is at each record follows today's rules:** an id stays bound to the key it was
+//! **There is one input type ([`TrustInput`]) and one epoch-and-fold over it ([`derive_input`])**: the containers are read into it, and a trust-record file is turned
+//! into it, so a rule the fold enforces holds for both by the same code (0.61.0 release prep, P0 item 2).
+//!
+//! **A repository with no chain reads exactly as 0.60.0 did**: with no record, this is the legacy read (the policy snapshot, then each id's key from the key
+//! container) with the same errors. **What a key's state is at each record follows today's rules:** an id stays bound to the key it was
 //! first adopted with, a removed id stays bound, re-adding it with its key works, and a different key under a bound id is refused (here: a chain that does it is
 //! broken).
 //!
@@ -22,7 +25,7 @@ use super::container::{StoredTransition, damaged_chain_error, replay_transitions
 use super::{TransitionAction, TrustHash, TrustPoint, root_epoch_hash, signature_preimage};
 use crate::foundation::layout::RepositoryLayout;
 use crate::trust_index::{
-    lookup_trust_key_entry, read_current_trust_policy_snapshot_with_tail, replay_trust_keys,
+    damaged_key_container_error, read_current_trust_policy_snapshot_with_tail, replay_trust_keys,
 };
 
 /// One adopted key, as the trust set holds it.
@@ -137,34 +140,121 @@ pub(crate) struct DerivedTrust {
     pub(crate) policy_tail: TailStatus,
     /// The chain container's torn tail, if it has one.
     pub(crate) chain_tail: TailStatus,
-    /// Every id ever bound to a key and the key it is bound to (the epoch's key container, then the chain's adds). Filled only when the chain has a record; a
-    /// repository with none asks the key container itself, as it always did.
-    pub(crate) chain_bindings: BTreeMap<String, [u8; ED25519_KEY_LEN]>,
+    /// Every id ever bound to a key and the key it is bound to: the key container's entries (an id's first key first), then the ids the chain's adds bound. **An id stays
+    /// bound to its first key, removed or retired or not**, so this is what a rule asks when it is about to adopt an id, with or without a chain.
+    pub(crate) bindings: BTreeMap<String, [u8; ED25519_KEY_LEN]>,
 }
 
-/// Derive the set, **reporting a defective chain as a value** (`verify` and `doctor` classify it; every other reader goes through [`derive_trust_set`], which fails
-/// closed). The outer `Err` is an I/O or container failure unrelated to the chain's own links.
+/// **What the derivation reads**, held in memory: the policy snapshot, the key container's entries, and the chain. **There is one input type and one
+/// epoch-and-fold over it ([`derive_input`]).** The containers are read into it ([`TrustInput::read`]), and a trust-record file is turned into it
+/// ([`TrustInput::from_parts`]), so a rule the fold enforces is enforced for a repository and for a file the same way, by the same code.
+#[derive(Debug, Clone)]
+pub(crate) struct TrustInput {
+    /// The current policy snapshot's adopted ids, in adoption order (`None`: no snapshot was ever written).
+    pub(crate) snapshot: Option<Vec<String>>,
+    /// The key container's entries, in its order: every id ever bound and its key.
+    pub(crate) entries: Vec<(String, [u8; ED25519_KEY_LEN])>,
+    /// The chain's records, in order, each with the hash of its body.
+    pub(crate) chain: Vec<StoredTransition>,
+    /// The policy container's torn tail (zero for a file: it holds none).
+    pub(crate) policy_tail: TailStatus,
+    /// The chain container's torn tail (zero for a file).
+    pub(crate) chain_tail: TailStatus,
+    /// The chain container's first record that does not read, as the defect it is. It is reported by [`derive_input`] **after** the epoch is read, as it always was.
+    unreadable: Option<ChainDefect>,
+}
+
+impl TrustInput {
+    /// Read the three containers.
+    ///
+    /// # Errors
+    /// The policy or key container's own errors, exactly as the legacy read gave them (a damaged key container when the snapshot names an id).
+    pub(crate) fn read(layout: &RepositoryLayout) -> Result<Self> {
+        let (snapshot, policy_trailing, policy_offset) =
+            read_current_trust_policy_snapshot_with_tail(layout)?;
+        // (`replay_transitions` reads nothing in a format-6, 7 or 8 repository: only format 9 has a chain.)
+        let replay = replay_transitions(layout)?;
+        let keys = replay_trust_keys(layout)?;
+        // A damaged key container fails closed when the snapshot needs a key from it (it always did, one lookup per id); with no id to look up it was never asked.
+        if keys.has_item_failure() && snapshot.as_ref().is_some_and(|ids| !ids.is_empty()) {
+            return Err(damaged_key_container_error());
+        }
+        let unreadable = replay.first_failure().map(|(offset, message)| {
+            ChainDefect::broken(
+                None,
+                format!("a record at byte offset {offset} does not read: {message}"),
+            )
+        });
+        Ok(Self {
+            snapshot,
+            entries: keys
+                .entries
+                .into_iter()
+                .map(|entry| (entry.key_id, entry.public_key))
+                .collect(),
+            chain: replay.transitions,
+            policy_tail: TailStatus {
+                trailing_partial_bytes: policy_trailing,
+                tail_offset: policy_offset,
+            },
+            chain_tail: TailStatus {
+                trailing_partial_bytes: replay.trailing_partial_bytes,
+                tail_offset: replay.tail_offset,
+            },
+            unreadable,
+        })
+    }
+
+    /// A record held in memory (a trust-record file's): no torn tail, every record readable.
+    #[must_use]
+    pub(crate) fn from_parts(
+        snapshot: Option<Vec<String>>,
+        entries: Vec<(String, [u8; ED25519_KEY_LEN])>,
+        chain: Vec<StoredTransition>,
+    ) -> Self {
+        Self {
+            snapshot,
+            entries,
+            chain,
+            policy_tail: TailStatus::default(),
+            chain_tail: TailStatus::default(),
+            unreadable: None,
+        }
+    }
+}
+
+/// **The one derivation**, over an input: the root epoch from the snapshot and the entries, then the chain folded. Reports a defective chain as a value (`verify` and
+/// `doctor` classify it; every other reader goes through [`derive_trust_set`], which fails closed). The outer `Err` is a trusted id the entries do not bind.
 ///
 /// # Errors
-/// The policy or key container's own errors, exactly as the legacy read gave them.
-pub(crate) fn derive_detailed(
-    layout: &RepositoryLayout,
+/// A trusted id the entries do not bind (`trusted maintainer key <id> is missing or unreadable`, as the container read gave it).
+pub(crate) fn derive_input(
+    input: TrustInput,
 ) -> Result<std::result::Result<DerivedTrust, ChainDefect>> {
-    let (snapshot, policy_trailing, policy_offset) =
-        read_current_trust_policy_snapshot_with_tail(layout)?;
-    // (`replay_transitions` reads nothing in a format-6, 7 or 8 repository: only format 9 has a chain.)
-    let replay = replay_transitions(layout)?;
-    let mut epoch: Vec<KeyBinding> = Vec::new();
+    let TrustInput {
+        snapshot,
+        entries,
+        chain,
+        policy_tail,
+        chain_tail,
+        unreadable,
+    } = input;
     let configured_by_policy = snapshot.is_some();
+    let mut epoch: Vec<KeyBinding> = Vec::new();
     for key_id in snapshot.unwrap_or_default() {
-        let entry = lookup_trust_key_entry(layout, &key_id)?.ok_or_else(|| {
-            PrikkError::Integrity(format!(
-                "trusted maintainer key {key_id} is missing or unreadable"
-            ))
-        })?;
+        // The last entry for an id is the one the container's lookup always gave.
+        let (_, public_key) = entries
+            .iter()
+            .rev()
+            .find(|(id, _)| *id == key_id)
+            .ok_or_else(|| {
+                PrikkError::Integrity(format!(
+                    "trusted maintainer key {key_id} is missing or unreadable"
+                ))
+            })?;
         epoch.push(KeyBinding {
-            key_id: entry.key_id,
-            public_key: entry.public_key,
+            key_id,
+            public_key: *public_key,
         });
     }
     let epoch_pairs: Vec<(String, [u8; ED25519_KEY_LEN])> = epoch
@@ -172,21 +262,9 @@ pub(crate) fn derive_detailed(
         .map(|key| (key.key_id.clone(), key.public_key))
         .collect();
     let epoch_hash = root_epoch_hash(&epoch_pairs)?;
-    let chain_tail = TailStatus {
-        trailing_partial_bytes: replay.trailing_partial_bytes,
-        tail_offset: replay.tail_offset,
-    };
-    let policy_tail = TailStatus {
-        trailing_partial_bytes: policy_trailing,
-        tail_offset: policy_offset,
-    };
-    if let Some((offset, message)) = replay.first_failure() {
-        return Ok(Err(ChainDefect::broken(
-            None,
-            format!("a record at byte offset {offset} does not read: {message}"),
-        )));
+    if let Some(defect) = unreadable {
+        return Ok(Err(defect));
     }
-    let chain = replay.transitions;
     let mut derived = DerivedTrust {
         configured: configured_by_policy || !chain.is_empty(),
         adopted: epoch,
@@ -196,21 +274,28 @@ pub(crate) fn derive_detailed(
         chain: Vec::new(),
         policy_tail,
         chain_tail,
-        chain_bindings: BTreeMap::new(),
+        bindings: BTreeMap::new(),
     };
+    for (id, key) in entries {
+        derived.bindings.entry(id).or_insert(key);
+    }
     if chain.is_empty() {
         return Ok(Ok(derived));
-    }
-    for entry in replay_trust_keys(layout)?.entries {
-        derived
-            .chain_bindings
-            .entry(entry.key_id)
-            .or_insert(entry.public_key);
     }
     if let Err(defect) = fold_chain(&mut derived, chain) {
         return Ok(Err(defect));
     }
     Ok(Ok(derived))
+}
+
+/// Derive the set of the repository at `layout`, **reporting a defective chain as a value** (see [`derive_input`]).
+///
+/// # Errors
+/// The policy or key container's own errors, exactly as the legacy read gave them.
+pub(crate) fn derive_detailed(
+    layout: &RepositoryLayout,
+) -> Result<std::result::Result<DerivedTrust, ChainDefect>> {
+    derive_input(TrustInput::read(layout)?)
 }
 
 fn fold_chain(
@@ -378,16 +463,14 @@ fn bind(
     key_id: &str,
     public_key: &[u8; ED25519_KEY_LEN],
 ) -> std::result::Result<(), ChainDefect> {
-    match derived.chain_bindings.get(key_id) {
+    match derived.bindings.get(key_id) {
         Some(bound) if bound != public_key => Err(ChainDefect::broken(
             Some(seq),
             format!("it adopts {key_id} with a key other than the one {key_id} is bound to"),
         )),
         Some(_) => Ok(()),
         None => {
-            derived
-                .chain_bindings
-                .insert(key_id.to_string(), *public_key);
+            derived.bindings.insert(key_id.to_string(), *public_key);
             Ok(())
         }
     }
@@ -411,57 +494,6 @@ fn take_adopted(
             )
         })?;
     Ok(derived.adopted.remove(position))
-}
-
-/// **The derivation, over a trust record held in memory** (0.61.0 Series 5): the root epoch from `snapshot` and `entries` (the key container, an id's first key first), then the
-/// chain folded exactly as [`derive_detailed`] folds it. `trust import` judges a file's record with this **before it writes anything**, so a chain that does not derive
-/// leaves the stage as it was. Tails are zero: a file holds none.
-///
-/// # Errors
-/// A trusted id the entries do not bind (the same error the containers' own read gives).
-pub(crate) fn derive_from_parts(
-    snapshot: Option<&[String]>,
-    entries: &[(String, [u8; ED25519_KEY_LEN])],
-    chain: Vec<StoredTransition>,
-) -> Result<std::result::Result<DerivedTrust, ChainDefect>> {
-    let mut epoch: Vec<KeyBinding> = Vec::new();
-    for key_id in snapshot.unwrap_or_default() {
-        let (_, public_key) = entries.iter().find(|(id, _)| id == key_id).ok_or_else(|| {
-            PrikkError::Integrity(format!(
-                "trusted maintainer key {key_id} is missing or unreadable"
-            ))
-        })?;
-        epoch.push(KeyBinding {
-            key_id: key_id.clone(),
-            public_key: *public_key,
-        });
-    }
-    let epoch_pairs: Vec<(String, [u8; ED25519_KEY_LEN])> = epoch
-        .iter()
-        .map(|key| (key.key_id.clone(), key.public_key))
-        .collect();
-    let epoch_hash = root_epoch_hash(&epoch_pairs)?;
-    let mut derived = DerivedTrust {
-        configured: snapshot.is_some() || !chain.is_empty(),
-        adopted: epoch,
-        epoch_hash,
-        trust_tip: epoch_hash,
-        retired: Vec::new(),
-        chain: Vec::new(),
-        policy_tail: TailStatus::default(),
-        chain_tail: TailStatus::default(),
-        chain_bindings: BTreeMap::new(),
-    };
-    if chain.is_empty() {
-        return Ok(Ok(derived));
-    }
-    for (id, key) in entries {
-        derived.chain_bindings.entry(id.clone()).or_insert(*key);
-    }
-    if let Err(defect) = fold_chain(&mut derived, chain) {
-        return Ok(Err(defect));
-    }
-    Ok(Ok(derived))
 }
 
 /// **The one derivation function.** Fails closed: a defective chain is an error naming the sound-copy sequence, so no reader acts on a set it cannot trust.

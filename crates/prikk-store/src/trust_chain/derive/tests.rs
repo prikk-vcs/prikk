@@ -5,7 +5,7 @@
 use prikk_crypto::Ed25519KeyPair;
 use prikk_object::ObjectId;
 
-use super::{ChainDefectKind, derive_detailed, derive_trust_set};
+use super::{ChainDefectKind, TrustInput, derive_detailed, derive_input, derive_trust_set};
 use crate::foundation::layout::RepositoryLayout;
 use crate::test_gates::test_support::unique_temp_dir;
 use crate::trust_chain::container::{append_record, replay_transitions};
@@ -555,7 +555,7 @@ fn no_reader_reads_the_policy_containers_except_through_the_derivation() {
         ),
         (
             "trust_retirement/transfer.rs",
-            "`trust export` and `trust import` move the record: they read the three containers as bytes (what a stage holds, what a source holds), and decide nothing about whom to trust; export checks its file derives to `derive_trust_set`'s trust tip, and import derives the file with `derive_from_parts` before it writes",
+            "`trust export` and `trust import` move the record: they read the three containers as bytes (what a stage holds, what a source holds), and decide nothing about whom to trust; export checks its file derives to `derive_trust_set`'s trust tip, and import derives the file with `derive_input` (the one derivation) before it writes",
         ),
     ];
     const NAMES: &[&str] = &[
@@ -710,4 +710,57 @@ fn retire_and_rotate_change_the_set_and_a_retired_key_stays_retired() {
         .detail
         .contains("not adopted")
     );
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------------------------------------
+// 0.61.0 release prep, P0 item 2: one input type and one epoch-and-fold
+// ---------------------------------------------------------------------------------------------------------------------------------------------------------------
+
+/// **Every id the key container binds is bound in the derived set, with a chain or without one**: a rule about to adopt an id asks the set, so a removed id of a
+/// repository that was never upgraded (its key is in the container, its id is out of the snapshot, the chain is empty) must be as bound as one the chain removed.
+#[test]
+fn the_derived_set_binds_every_id_the_key_container_binds_with_no_chain_too() {
+    let layout = repository("p0-bindings-no-chain", &[("kept", 0x11)]);
+    append_trust_key_entry(
+        &layout,
+        &TrustKeyEntry {
+            key_id: "left".to_string(),
+            public_key: public(0x22),
+        },
+    )
+    .unwrap();
+    let derived = derive_trust_set(&layout).unwrap();
+    assert!(derived.chain.is_empty());
+    assert_eq!(derived.adopted.len(), 1);
+    assert_eq!(derived.bindings.get("kept"), Some(&public(0x11)));
+    assert_eq!(derived.bindings.get("left"), Some(&public(0x22)));
+}
+
+/// **The containers and a record held in memory are one derivation**: the input read from the containers, turned into the parts a trust-record file holds and
+/// derived again, gives the same set in every field a rule or a report reads.
+#[test]
+fn the_containers_and_the_parts_derive_the_same_set() {
+    let layout = repository("p0-one-input", &[("first", 0x11), ("second", 0x22)]);
+    append_unsigned(&layout, add("third", 0x33));
+    append_unsigned(&layout, remove("second"));
+    let from_containers = derive_trust_set(&layout).unwrap();
+    let input = TrustInput::read(&layout).unwrap();
+    let from_parts = derive_input(TrustInput::from_parts(
+        input.snapshot.clone(),
+        input.entries.clone(),
+        input.chain.clone(),
+    ))
+    .unwrap()
+    .unwrap();
+    // (The tails are where a container's bytes end; a file holds none, so they are the one field that differs.)
+    let without_tails = |mut set: super::DerivedTrust| {
+        set.policy_tail = super::TailStatus::default();
+        set.chain_tail = super::TailStatus::default();
+        set
+    };
+    assert_eq!(
+        without_tails(from_containers),
+        without_tails(from_parts.clone())
+    );
+    assert_eq!(from_parts.chain.len(), 2);
 }

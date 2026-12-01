@@ -441,7 +441,7 @@ fn add_by_transition(
             gone.seq
         )));
     }
-    let bound = match derived.chain_bindings.get(key_id) {
+    let bound = match derived.bindings.get(key_id) {
         Some(key) => Some(*key),
         None => lookup_trust_key_entry_with_tail(layout, key_id)?
             .0
