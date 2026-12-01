@@ -13,6 +13,8 @@ mod distinct_default_key_ids;
 mod h2c_seed_out_needs_its_directory;
 #[path = "trust_and_keys/k6_a_key_file_is_never_torn.rs"]
 mod k6_a_key_file_is_never_torn;
+#[path = "trust_and_keys/p0_forged_signed_record_import.rs"]
+mod p0_forged_signed_record_import;
 #[path = "trust_and_keys/p0_one_rule_for_verbs_and_statements.rs"]
 mod p0_one_rule_for_verbs_and_statements;
 #[path = "trust_and_keys/rfc132_trust_precondition_sites.rs"]
