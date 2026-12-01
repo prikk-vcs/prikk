@@ -173,6 +173,15 @@ as repository damage rather than as a correctable argument.
   stored changes, and prikk before 0.61.0 does not open format 9. If it refuses, `prikk verify` cannot say why (it needs the marker too):
   restore a sound copy, as the sentence says. If a `format upgrade` was killed and left its lock, `prikk unlock` clears it.
 
+## `the repository format marker .prikk/FORMAT holds "8", which is not a format number this version reads` (0.61.0)
+
+`.prikk/FORMAT` holds a number this prikk reads (6, 7, 8 or 9) **without the newline the marker is always written with** (a file that was edited by hand, or cut short): the
+marker is damaged, which is not the same as a repository made by a newer prikk. The full sentence is `error: integrity error: the repository format marker .prikk/FORMAT
+holds "8", which is not a format number this version reads (it reads formats 6, 7, 8 and 9)`, and with `--format json` its `refusal-v1` is `damaged-repository`. Before 0.61.0
+`8` without its newline said `unsupported format version: 8`, which pointed at the prikk binary; `8\r` always said the sentence above. `verify` and `format upgrade` both refuse with this sentence (measured on the 0.61.0 binary), so **no command rewrites the marker**: restore the repository, or at least `.prikk/FORMAT`,
+from a sound copy. A number this version does not read at all
+(`unsupported format version: 10`) is still a repository made by a newer prikk, and the only way out is that prikk.
+
 ## `error: cannot write the seed to <path>: the directory <dir> does not exist; create it first`
 
 `prikk setup --author-seed-out/--maintainer-seed-out <path>` and `prikk key generate --out <path>` write the seed (and its `<path>.key-id`) into a directory **you** name, and prikk does not create it. Run the `mkdir -p <dir>` the message names, then the command again. The check comes before anything is written, so nothing was left behind: no repository, no seed file. A directory that is a *file* reads `<dir> is not a directory`; one you may not write into reads `the directory <dir> is not writable: Permission denied …` (`chmod u+wx <dir>`, or name another directory). (Through 0.58.0 `setup` printed `initialized Prikk repository at …` first and then failed on the key-id file, leaving a `.prikk` with no maintainer key adopted; run `prikk setup` again on that directory and it finishes it.)

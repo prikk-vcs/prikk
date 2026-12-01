@@ -36,7 +36,7 @@ Prikk is not yet the right tool if you need:
 - a network transport, a stored remote address to fetch from or push to, or hosting inside prikk itself: **prikk has no network transport, by design** (`guide/sync.md`: prikk stays off the network). Repositories exchange files (bundles, archives and `sync` artifacts), a received history is kept under `remotes/` and never adopted silently, and a forge such as [planeter](https://github.com/prikk-vcs/planeter) does the hosting;
 - complete branch management, or semantic merge;
 - plugin/audit execution, attestations, or automated publication controls;
-- mature key lifecycle features such as revocation, rotation, hardware signing, or thresholds;
+- key lifecycle features beyond what 0.61.0 built (a MAINTAINER key can be removed, retired from a recorded point or rotated, and a trust change can be signed away from the repository): hardware signing, thresholds, expiration, any AUTHOR-key lifecycle, or a rule for who may adopt a key;
 - flexible exclusion of generated files — `.prikkignore` (since 0.29.0) takes literal repo-relative
   path prefixes, one per line, with no globbing, no negation, and no per-directory files, so
   patterns like `*.log` do not work; and a file swept into history by mistake still cannot be

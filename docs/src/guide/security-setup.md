@@ -43,7 +43,9 @@ paths, see [repository layout and authority](../reference/repository-layout.md).
   recorded for its key id.
 - MAINTAINER key revocation exists (`prikk trust maintainer remove`); **it is judged against all history**: everything the removed key signed
   stops verifying (`prikk verify` fails, naming it) until the key is added back with its original public key (`prikk trust maintainer add`),
-  which restores it. There is no key rotation, hardware
+  which restores it. **A MAINTAINER key can also be retired from a recorded point, or rotated to a new key** (a format-9 repository: `prikk trust maintainer retire` and `rotate`,
+  each one record, `--plan-only` first): what the key signed up to the point keeps verifying and what it signs after does not
+  (see [the trust threat model](../reference/trust-threat-model.md)). There is no AUTHOR key rotation, hardware
   signing, remote trust, sync trust, hosted identity, multi-maintainer threshold policy, or stable
   migration policy yet.
 
@@ -228,10 +230,9 @@ Key generation and public-key derivation shipped — see [First Run](first-run.m
 general configuration command and every durable, non-secret policy setting (no beneficiary yet — a
 first real adopter is the named trigger); a credential-helper boundary (refused deliberately, git/ssh-style, in
 favor of the write-once-where-you-name-it model `key generate --out` already uses); local secret
-storage beyond that single named write, keychain integration, passphrase handling, key rotation, key
-expiration, compromise recovery, hardware signing, multi-maintainer thresholds, repository-wide
-AUTHOR trust policy (including AUTHOR-identity revocation — only MAINTAINER key revocation is
-supported), remote trust, hosted identity, JSON key-management output, stable trust-policy migration,
+storage beyond that single named write, keychain integration, passphrase handling, AUTHOR key rotation, key
+expiration, compromise recovery beyond the sound-copy sequence, hardware signing, multi-maintainer thresholds, repository-wide
+AUTHOR trust policy (including AUTHOR-identity revocation — only MAINTAINER keys can be removed, retired or rotated), remote trust, hosted identity, JSON key-management output, stable trust-policy migration,
 stable repository-format migration, and
 production readiness.
 
