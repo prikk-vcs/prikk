@@ -132,20 +132,24 @@ fn substitution_findings(file: &str, text: &str) -> Vec<String> {
     let indent = |line: &str| line.len() - line.trim_start().len();
     let mut findings = Vec::new();
     let mut start = 0;
-    while start < lines.len() {
+    while let Some(first) = lines.get(start) {
         // A step is a list item (`- name:`, `- uses:`, `- run:`) and runs to the next item at its indentation, or to a line less indented.
-        let item = lines[start].trim_start();
+        let item = first.trim_start();
         if !(item.starts_with("- ") && !item.starts_with("- #")) {
             start += 1;
             continue;
         }
-        let level = indent(lines[start]);
+        let level = indent(first);
         let mut end = start + 1;
-        while end < lines.len() && (lines[end].trim().is_empty() || indent(lines[end]) > level) {
+        while lines
+            .get(end)
+            .is_some_and(|line| line.trim().is_empty() || indent(line) > level)
+        {
             end += 1;
         }
-        let block = lines[start..end].join("\n");
-        let name = lines[start..end]
+        let step = lines.get(start..end).unwrap_or_default();
+        let block = step.join("\n");
+        let name = step
             .iter()
             .find_map(|line| {
                 line.trim_start()
