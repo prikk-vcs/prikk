@@ -316,6 +316,35 @@ fn container_lock_kind(container: LockableContainer) -> &'static str {
     }
 }
 
+/// **The sentence of a refused lock, and the one way on it names** (0.63.0 Series 1 part L; measured on every lock kind, a holder that is gone and one that is alive).
+///
+/// * **A holder the judge read as running** (`running`: the wait ran out, or the wait variable was mis-set; a pid read from a holder that is *not* running does not count): **wait.** `prikk unlock` refuses a holder that
+///   appears to be running, so the sentence does not send the reader to it; it says whose lock it is and to wait for that process, then run the command again.
+/// * **Every other holder** (gone, unknown, an older prikk's body, one this process holds, or one the wait was off for and so was never judged): `prikk unlock` to list held
+///   locks, and `prikk unlock --lock <path>` to clear this one once its holder is confirmed gone. The sentence carries the lock's own path.
+///
+/// `suffix` is the wait's own words (` (waited 5 s: pid 1234 still appears to be running)`), `""` when nothing was waited.
+fn lock_refusal_sentence(
+    kind: &str,
+    path: &Path,
+    suffix: &str,
+    holder_pid: Option<u32>,
+    running: bool,
+) -> String {
+    match holder_pid {
+        Some(pid) if running => format!(
+            "{kind} lock already exists: {} -- its holder, pid {pid}, appears to be running: wait for that process to finish, then run the command again{suffix}",
+            path.display()
+        ),
+        _ => format!(
+            "{kind} lock already exists: {} -- run `prikk unlock` to list held locks, or \
+             `prikk unlock --lock <path>` to clear one once the process that held it is \
+             confirmed gone{suffix}",
+            path.display()
+        ),
+    }
+}
+
 /// The one function every lock guard takes its lock file through, so it is also the one place a guard registers its hold on the
 /// root's held directories (0.58.0 P2a) **and in the held record** (0.59.0 P5b3b): it returns the [`LockHold`], and a guard cannot be
 /// built without storing one. The hold is registered before the file is created, so the creation's own walk is already kept; on a
@@ -344,13 +373,14 @@ fn acquire_lock_file(
             Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => {
                 match wait_decision(mutation_root, relative, path, kind, rank, &mut waiting) {
                     Decision::Retry => {}
-                    Decision::Refuse(suffix, holder_pid) => {
-                        let message = format!(
-                            "{kind} lock already exists: {} -- run `prikk unlock` to list held locks, or \
-                             `prikk unlock --lock <path>` to clear one once the process that held it is \
-                             confirmed gone{suffix}",
-                            path.display()
-                        );
+                    decision @ (Decision::Refuse(..) | Decision::RefuseRunning(..)) => {
+                        let (suffix, holder_pid, running) = match decision {
+                            Decision::RefuseRunning(suffix, pid) => (suffix, Some(pid), true),
+                            Decision::Refuse(suffix, pid) => (suffix, pid, false),
+                            Decision::Retry => unreachable!("matched above"),
+                        };
+                        let message =
+                            lock_refusal_sentence(kind, path, &suffix, holder_pid, running);
                         // 0.60.0 J-1b2: the pid the lock judge read, when it read one, is carried typed, for `refusal-v1`'s `details`.
                         return Err(PrikkError::LockConflict {
                             message,
@@ -765,6 +795,9 @@ enum Decision {
     Retry,
     /// Refuse, with this suffix after today's sentence, and the pid the lock judge read from the holder's body, when it read one.
     Refuse(String, Option<u32>),
+    /// Refuse because the holder **appears to be running** (0.63.0 part L): the sentence says to wait for that process, and does not send the reader to `prikk unlock`, which
+    /// refuses such a holder.
+    RefuseRunning(String, u32),
 }
 
 /// The read of a lock file the waiter has found. In a test it can be made to fail while the file exists ([`test_hooks::with_unreadable_lock_files`]).
@@ -859,14 +892,14 @@ fn wait_decision(
             }
             // A wait would begin here: a mis-set variable refuses at once and says why (it is read only at this moment).
             if let LockWait::Misset(got) = &setting {
-                return Decision::Refuse(not_waited_suffix(got), Some(pid));
+                return Decision::RefuseRunning(not_waited_suffix(got), pid);
             }
             waiting.begin();
             waiting.pid = Some(pid);
             if waiting.expired(bound) {
-                return Decision::Refuse(
+                return Decision::RefuseRunning(
                     waiting.suffix(bound, &format!("pid {pid} still appears to be running")),
-                    Some(pid),
+                    pid,
                 );
             }
             waiting.announce_if_due(bound, || {

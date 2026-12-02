@@ -101,3 +101,5 @@ mod support;
 mod u2_unicode_authoring;
 #[path = "commit_and_seal/u3_collisions.rs"]
 mod u3_collisions;
+#[path = "commit_and_seal/v063s1l_a_lock_refusal_names_its_way.rs"]
+mod v063s1l_a_lock_refusal_names_its_way;

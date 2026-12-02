@@ -1315,6 +1315,8 @@ nor the claims are held, carry the branch it belongs to first (`sync have`, `syn
 
 ## `error: lock conflict: active lock already exists: <path> -- run prikk unlock to list held locks, …`
 
+*(A lock whose holder appears to be running reads `… -- its holder, pid N, appears to be running: wait for that process to finish, then run the command again`, 0.63.0: it does not name `prikk unlock`, which refuses such a holder. The rest of this section is for the sentence above, a holder that is gone.)*
+
 Another prikk process is writing this repository, or one that was writing it died and left its lock
 file. The message is the same for the active-session lock, a ref lock and a container lock, and names
 the file. `prikk unlock` lists every held lock with the recorded process id and start time and whether the process

@@ -342,8 +342,8 @@ already held, as it always did.
   `waiting for the active lock held by pid 1234 (it appears to be running); giving up after 5 s
   (PRIKK_LOCK_WAIT_SECONDS sets this)` (or, for a publication, `waiting for another command to finish
   publishing tags/t1 (pid 1234, from its lock); giving up after 5 s (PRIKK_LOCK_WAIT_SECONDS sets this)`).
-  The line names the variable because that is where a user meets the wait. When the wait ends in a refusal, today's sentence stands and has a suffix:
-  `(waited 5 s: pid 1234 still appears to be running)`. Exit codes, finding ids and stdout do not
+  The line names the variable because that is where a user meets the wait. When the wait ends in a refusal the sentence has a suffix:
+  `(waited 5 s: pid 1234 still appears to be running)`. **Since 0.63.0 the sentence for a holder that appears to be running says to wait** (`… -- its holder, pid 1234, appears to be running: wait for that process to finish, then run the command again`) **and does not name `prikk unlock`, which refuses such a holder;** a lock whose holder is gone, or was never judged (the wait is off), still says `run \`prikk unlock\` to list held locks, or \`prikk unlock --lock <path>\` to clear one once the process that held it is confirmed gone`, with the lock's own path. Held for all nine lock kinds (the active lock, a ref lock, the five containers' locks). Exit codes, finding ids and stdout do not
   change.
 - **Who never waits.** `verify`, `status`, `doctor` (including its repair verbs), `unlock` and `compact`
   refuse at once, as they always did: a command that reports or repairs says what it finds.

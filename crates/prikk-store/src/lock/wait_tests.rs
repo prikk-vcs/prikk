@@ -257,8 +257,13 @@ fn a_mis_set_variable_refuses_at_once_and_names_the_variable() {
             "{text:?}: refused at once, took {waited:?}"
         );
         assert!(
-            refusal.contains("lock already exists: ") && refusal.contains("is confirmed gone"),
-            "{text:?}: today's sentence stands: {refusal}"
+            refusal.contains("lock already exists: ")
+                && refusal.contains("appears to be running: wait for that process"),
+            "{text:?}: a holder that appears to be running is waited for, not unlocked (0.63.0 part L): {refusal}"
+        );
+        assert!(
+            !refusal.contains("prikk unlock"),
+            "{text:?}: and the sentence does not send the reader to `prikk unlock`: {refusal}"
         );
         assert!(
             refusal.ends_with(&format!(

@@ -142,7 +142,7 @@ fn a_command_waiting_for_a_lock_is_refused_when_its_holder_dies() {
     );
 }
 
-/// **The holder never ends:** refused at the bound (`PRIKK_LOCK_WAIT_SECONDS=1`) with today's sentence and the words for the wait. Exit code 1,
+/// **The holder never ends:** refused at the bound (`PRIKK_LOCK_WAIT_SECONDS=1`) with the words for the wait, and (0.63.0 part L) a sentence that says to wait for the holder rather than to run `prikk unlock`. Exit code 1,
 /// as today. Perturb: the bound not read from the variable: red.
 #[test]
 fn a_command_waiting_for_a_lock_that_is_never_released_is_refused_at_the_bound() {
@@ -168,10 +168,14 @@ fn a_command_waiting_for_a_lock_that_is_never_released_is_refused_at_the_bound()
         )),
         "{text}"
     );
+    // 0.63.0 part L: a holder that appears to be running is waited for, so the sentence says to wait and does not name `prikk unlock` (which refuses such a holder).
     assert!(
-        text.contains("run `prikk unlock` to list held locks"),
+        text.contains(&format!(
+            "its holder, pid {pid}, appears to be running: wait for that process to finish"
+        )),
         "{text}"
     );
+    assert!(!text.contains("prikk unlock"), "{text}");
     assert!(
         !text.contains("waiting for"),
         "the line is for a wait longer than a second: {text}"
