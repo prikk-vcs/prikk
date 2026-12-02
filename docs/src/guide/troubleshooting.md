@@ -1435,6 +1435,17 @@ rather than skip the file silently. `prikk worktree-status` lists it as an `unsu
 this same reason. Rename the file, or exclude it with a `.prikkignore` rule
 ([Ignoring Worktree Paths](ignore.md)).
 
+## `trust-record-exists: … an import of another file was started here and not finished (.prikk/trust/import.journal names it …)` (0.63.0)
+
+A `trust import` was killed part-way, and the stage you are importing into still holds its journal, `.prikk/trust/import.journal`, which names the file that started it by the SHA-256 of its bytes. `prikk doctor` reports it as `PRIKK-DOCTOR-TRUST-IMPORT-JOURNAL` (a warning; `prikk verify` does not), with the hash; the refusal of a different file says the same. **Nothing is at risk: the stage was fresh, and nothing else was written to it.** There are two ways on, and the refusal and `doctor` name both:
+
+```sh
+prikk trust import <the file whose sha256 is the hash named>   # completes the import, or removes the journal if everything was written
+prikk init <new-dir>                                           # or start a new stage, and import into that
+```
+
+**Do not remove the journal by hand over a partly written stage:** the stage then holds a prefix of a trust record with no journal, which refuses every file. There is no command that removes it, by design: the stage is disposable.
+
 ## Something not listed here
 
 Run [`prikk doctor`](tutorial.md#doctor) — it is the diagnostic-first command, and its recommendation

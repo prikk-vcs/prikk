@@ -876,6 +876,37 @@ fn push_interrupted_import_issue(layout: &RepositoryLayout, issues: &mut Vec<Doc
     }
 }
 
+/// 0.63.0 Series 1 part J (external 065 §2.3-§2.4): **a left-over `trust import` journal** (`.prikk/trust/import.journal`). A kill during `trust import` leaves it in one of
+/// three states (a journal alone; a journal and a prefix of the record; the whole record and the journal), which `verify` reads as healthy and which another file's import
+/// refuses without a way out. **`doctor` reports it the same way in all three, and for a journal placed by hand beside a whole record: it does not judge how the file got
+/// there.** A warning: nothing is at risk (the stage was fresh), and `verify` stays as it was.
+fn push_trust_import_journal_issue(layout: &RepositoryLayout, issues: &mut Vec<DoctorIssue>) {
+    match crate::trust_retirement::read_journal(layout) {
+        Ok(None) => {}
+        Ok(Some(crate::trust_retirement::Journal::Names(hash))) => issues.push(
+            DoctorIssue::warning_with(
+                "PRIKK-DOCTOR-TRUST-IMPORT-JOURNAL",
+                format!(
+                    "a trust import left its journal, .prikk/trust/import.journal, which names the trust-record file with sha256 {hash}: the import was started here and is not recorded as finished"
+                ),
+                advice::finish_or_restage_the_trust_import(Some(&hash)),
+            ),
+        ),
+        Ok(Some(crate::trust_retirement::Journal::Unreadable)) => issues.push(
+            DoctorIssue::warning_with(
+                "PRIKK-DOCTOR-TRUST-IMPORT-JOURNAL",
+                "a trust import journal, .prikk/trust/import.journal, is present and does not read: no file can be named as the one that started it",
+                advice::finish_or_restage_the_trust_import(None),
+            ),
+        ),
+        Err(err) => issues.push(DoctorIssue::warning_with(
+            "PRIKK-DOCTOR-TRUST-IMPORT-JOURNAL",
+            format!("the trust import journal, .prikk/trust/import.journal, could not be read: {err}"),
+            advice::finish_or_restage_the_trust_import(None),
+        )),
+    }
+}
+
 /// RFC 155 Part I-B2, review finding IB2: every kill this module's own unit tests exercise is a
 /// seam that returns an `Err`, so `Drop` releases every lock normally before `doctor` ever runs --
 /// a real `SIGKILL` does not, and leaves the import's own lock files on disk. Resuming or
@@ -946,6 +977,7 @@ pub fn doctor_repository(layout: &RepositoryLayout) -> DoctorReport {
     push_provisional_worktree_issue(layout, &mut issues);
     push_interrupted_materialization_issue(layout, &mut issues);
     push_interrupted_import_issue(layout, &mut issues);
+    push_trust_import_journal_issue(layout, &mut issues);
     push_held_lock_issues(layout, &mut issues);
     match verify_repository(layout) {
         Ok(verification) => {

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Output changes
+
+- **`prikk doctor` reports a left-over `trust import` journal** (0.63.0; external review 065): new code **`PRIKK-DOCTOR-TRUST-IMPORT-JOURNAL`** (`warning`) in `doctor-report-v1`'s open code set. A kill during `trust import` leaves `.prikk/trust/import.journal` in one of three states (a journal alone; a journal and a prefix of the record; the whole record and the journal), which `verify` and `doctor` read as healthy and which another file's import refused without a way out. **`doctor` now reports all three, and a journal placed by hand beside a whole record, with the hash the journal records and the two ways on, each typeable:** `prikk trust import <the file whose sha256 is …>` (it completes the import, or with everything written removes the journal), or a new stage, `prikk init <new-dir>` (the stage was fresh, and nothing else was written to it). The `repair` is `manual`: **`doctor` repairs nothing here and there is no new command** (removing the journal by hand over a prefix leaves a stage that refuses every file). **`verify` is unchanged.** **The refusal of a different file over a journal** (`trust import`, `refusal-v1` id `trust-record-exists`, unchanged; exit 1; nothing written) **gains the same two ways**, and names the journal's hash; a journal that does not read names the new stage alone.
+
 ## 0.62.0 — 2026-12-02
 
 ### Upgrading

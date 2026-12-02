@@ -103,3 +103,5 @@ mod u3b_sealed_path_collision;
 mod u4_unreached_outside_version_rule;
 #[path = "verify_and_doctor/u4b_archive_unreached_outside_version_rule.rs"]
 mod u4b_archive_unreached_outside_version_rule;
+#[path = "verify_and_doctor/v063s1j_trust_import_journal.rs"]
+mod v063s1j_trust_import_journal;

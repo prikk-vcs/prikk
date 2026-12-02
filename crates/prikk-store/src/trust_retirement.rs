@@ -14,6 +14,7 @@ mod apply;
 mod plan;
 mod point;
 mod transfer;
+pub(crate) use self::transfer::{Journal, journal_ways_on, read_journal};
 
 pub use self::apply::{AppliedStatement, apply_statement};
 pub use self::plan::{Departure, DeparturePlan, plan_departure};

@@ -147,7 +147,7 @@ pub struct ImportedTrust {
 }
 
 /// What `trust import`'s journal holds.
-enum Journal {
+pub(crate) enum Journal {
     /// The hash of the trust-record file the import was started for (hex).
     Names(String),
     /// A file at the journal's path that is not one of ours.
@@ -165,7 +165,8 @@ fn journal_relative(layout: &RepositoryLayout) -> Result<std::path::PathBuf> {
     layout.repository_relative(&layout.trust_import_journal_path())
 }
 
-fn read_journal(layout: &RepositoryLayout) -> Result<Option<Journal>> {
+/// The journal as `trust import` and `doctor` read it: `None` when there is none.
+pub(crate) fn read_journal(layout: &RepositoryLayout) -> Result<Option<Journal>> {
     let Some(bytes) = read_file_if_exists(
         layout.repository_mutation_root(),
         &journal_relative(layout)?,
@@ -203,6 +204,31 @@ fn remove_journal(layout: &RepositoryLayout) -> Result<()> {
         &journal_relative(layout)?,
     )
     .map(|_| ())
+}
+
+/// **The two ways on from a left-over journal** (0.63.0 Series 1 part J; the one sentence `doctor`'s finding and the other-file refusal both say). `hash` is the file the journal
+/// names, when it reads.
+///
+/// * **the same file again:** `prikk trust import <that file>` completes the import, or, with everything written, removes the journal;
+/// * **or a new stage:** `prikk init <new-dir>`. The stage was fresh, and nothing else was written to it. **There is no repair of the journal itself**: removing it by hand over a
+///   prefix leaves a stage that refuses every file.
+pub(crate) fn journal_ways_on(hash: Option<&str>) -> String {
+    match hash {
+        Some(hash) => format!(
+            "two ways on: run `prikk trust import <the file whose sha256 is {hash}>` (it completes the import, or, with everything written, removes the journal), or make a new stage with `prikk init <new-dir>` (the stage was fresh, and nothing else was written to it)"
+        ),
+        None => "the journal does not read, so no file can be named to complete it: make a new stage with `prikk init <new-dir>` (the stage was fresh, and nothing else was written to it)".to_string(),
+    }
+}
+
+fn exists_with_journal(what: &str, hash: Option<&str>) -> PrikkError {
+    refuse(
+        "trust-record-exists",
+        format!(
+            "this repository already has a trust record ({what}), and `trust import` only gives one to a repository that has none (made by `prikk init`, before any `trust maintainer add`; `prikk setup` writes one). Nothing was written; {}",
+            journal_ways_on(hash)
+        ),
+    )
 }
 
 fn exists(what: &str) -> PrikkError {
@@ -327,14 +353,18 @@ pub fn import_trust_record(layout: &RepositoryLayout, bytes: &[u8]) -> Result<Im
     let started_by_this_file = match &journal {
         None => false,
         Some(Journal::Names(held)) if *held == file_hash => true,
-        Some(Journal::Names(_)) => {
-            return Err(exists(
-                "an import of another file was started here and not finished (.prikk/trust/import.journal names it)",
+        Some(Journal::Names(held)) => {
+            return Err(exists_with_journal(
+                &format!(
+                    "an import of another file was started here and not finished (.prikk/trust/import.journal names it, sha256 {held})"
+                ),
+                Some(held),
             ));
         }
         Some(Journal::Unreadable) => {
-            return Err(exists(
+            return Err(exists_with_journal(
                 "its import journal (.prikk/trust/import.journal) does not read",
+                None,
             ));
         }
     };

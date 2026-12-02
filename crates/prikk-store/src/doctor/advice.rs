@@ -335,6 +335,15 @@ pub(super) fn clear_the_locks_then_resume_or_cancel(lock_count: usize, id: &str)
     )
 }
 
+/// A `trust import` left its journal (0.63.0 Series 1 part J): the two ways on, each typeable. **`doctor` repairs nothing here**: removing the journal by hand over a
+/// prefix of the record leaves a stage that refuses every file, so the way out is the file again or a new stage.
+pub(super) fn finish_or_restage_the_trust_import(hash: Option<&str>) -> Advice {
+    Advice::manual(
+        crate::trust_retirement::journal_ways_on(hash),
+        "completing an import needs the file, and a new stage is a new directory a person names: neither is a repair `doctor` decides",
+    )
+}
+
 /// A lock is held.
 pub(super) fn list_the_locks() -> Advice {
     Advice::manual(
