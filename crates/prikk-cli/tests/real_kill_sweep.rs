@@ -461,15 +461,15 @@ fn the_driver_counts_what_the_kit_counted_and_the_chmod_the_kit_missed() {
         (
             "--repair-wal-tail",
             harness::dry_count(&ctx, &shapes::repair_wal_tail(&ctx)),
-            // 0.63.0 Series 2 A3: 88 -> 89: `verify`'s text carries one more line, `trailing partial trust anchor bytes: 0`.
-            89,
+            // 0.63.0 Series 2 A3 made it 89 (a `trailing partial trust anchor bytes: 0` line on every clean repository); Series 2b: the anchor's row is quiet while whole, as the chain's and the witness's are: 88 again.
+            88,
         ),
         (
             "--repair-tails",
             harness::dry_count(&ctx, &shapes::repair_tails(&ctx)),
             // 0.61.0 Series 2 part 5: 116 -> 117: `--repair-tails` prints one line per file it covers, and the trust chain is the eleventh. P6: 117 -> 118, the chain's witness is the twelfth.
-            // 0.63.0 Series 2 A3: 118 -> 120: the anchor is the thirteenth file (`trust anchor: nothing to repair`) and `verify`'s text carries its line.
-            120,
+            // 0.63.0 Series 2 A3: 118 -> 120; Series 2b: 119: the anchor is the thirteenth file (`trust anchor: nothing to repair`), and `verify`'s text carries no line for it while it is whole.
+            119,
         ),
     ];
     for (name, got, _) in &counts {
@@ -478,6 +478,6 @@ fn the_driver_counts_what_the_kit_counted_and_the_chmod_the_kit_missed() {
     for (name, got, want) in &counts {
         assert_eq!(got, want, "{name}");
     }
-    assert_eq!(counts.iter().map(|c| c.1).sum::<u64>(), 630);
+    assert_eq!(counts.iter().map(|c| c.1).sum::<u64>(), 628);
     let _ = std::fs::remove_dir_all(&ctx.root);
 }

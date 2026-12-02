@@ -269,7 +269,7 @@ Doctor repairs are opt-in: a plain `prikk doctor` only diagnoses. The switches, 
   owner when its ref metadata is missing or does not match.
 - `--recovery-list`, `--recovery-restore <id>`, and `--recovery-clear`: work with the recovery log. A restore writes only files on its
   repair list, which since 0.57.0 includes the worktree's record (`worktree.baseline`) and the rename declarations, because
-  [`prikk uncommit`](commands.md) rewrites them along with the queue.
+  [`prikk uncommit`](commands.md) rewrites them along with the queue, and which since 0.63.0 includes the trust anchor (`anchor/trust.container`), as it does the chain and its witness: every file `--repair-tails` can cut, a test holds, can be put back.
   **A restore recognises the states its own interrupted writes leave, and finishes them** (0.59.0), by their bytes: an append that stopped part-way (the file is
   longer than the repair left it and its extra bytes are a prefix of the removed ones) is completed, and a recreated file that is empty or holds a
   prefix of the removed bytes is written whole. **It only extends a file whose bytes already equal the target's at the same offsets: no byte already there is changed or removed.** A file in any other state is refused, and the plan says why. A restore of an in-place overwrite (a

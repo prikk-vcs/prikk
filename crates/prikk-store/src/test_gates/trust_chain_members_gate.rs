@@ -109,9 +109,10 @@ fn the_anchor_is_written_by_exactly_these_functions() {
             "doctor/repair_tails.rs",
             "foundation/layout/init_set.rs",
             "foundation/layout/trust_paths.rs",
+            "recovery_log.rs",
             "trust_chain/anchor.rs"
         ],
-        "the layout defines the anchor's path, `init` makes the file, `anchor.rs` reads and writes it, and `doctor --repair-tails` truncates a torn tail of it"
+        "the layout defines the anchor's path, `init` makes the file, `anchor.rs` reads and writes it, `doctor --repair-tails` truncates a torn tail of it, and the recovery log's list says a restore may write it back (Series 2b, F2)"
     );
 }
 

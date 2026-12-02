@@ -109,3 +109,5 @@ mod v063s1j_trust_import_journal;
 mod v063s2a5_the_trust_anchor;
 #[path = "verify_and_doctor/v063s2b1_the_upgrade_holds_the_anchor.rs"]
 mod v063s2b1_the_upgrade_holds_the_anchor;
+#[path = "verify_and_doctor/v063s2b2_a_repaired_anchor_restores.rs"]
+mod v063s2b2_a_repaired_anchor_restores;

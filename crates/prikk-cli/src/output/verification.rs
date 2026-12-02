@@ -846,7 +846,11 @@ pub(crate) fn print_verify_report(
     for status in &report.appended_file_tails {
         // 0.61.0 Series 2 part 4: **`verify` prints nothing about the trust chain while it is whole** (RFC 172 §3A: a line that decides nothing is noise, and consumers
         // parse `verify`'s text): its row speaks only for a torn tail or damage, as the two findings do.
-        if (status.label == "trust chain" || status.label == "trust witness")
+        // 0.63.0 Series 2b: and the chain's anchor (the list a row of the chain's family must be on; 2's first cut printed `trailing partial trust anchor bytes: 0` on every clean
+        // format-10 repository, which the chain's and the witness's rows never do).
+        if (status.label == "trust chain"
+            || status.label == "trust witness"
+            || status.label == "trust anchor")
             && status.trailing_partial_bytes == 0
             && status.interior_damage.is_none()
         {

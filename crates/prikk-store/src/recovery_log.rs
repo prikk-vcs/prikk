@@ -532,6 +532,9 @@ pub(crate) fn repairable_sources(layout: &RepositoryLayout) -> Result<Vec<String
     paths.push(layout.trust_transitions_container_path());
     // 0.61.0 release prep P6: and its witness.
     paths.push(layout.trust_witness_container_path());
+    // 0.63.0 Series 2b (review F2): and its anchor, which `doctor --repair-tails` truncates the tail of like the witness (RFC 168's contract: every repair is undone by
+    // `--recovery-restore`). Read by its own frames: no meaning files.
+    paths.push(layout.trust_anchor_container_path());
     paths.push(layout.author_key_container_path());
     // RFC 155 Part I-A: `archive import`'s cancel is the first writer ever to truncate an object
     // container (Rule B's own "object containers... report only" has held everywhere else) --
@@ -578,7 +581,7 @@ pub(crate) const WORKTREE_RECORD_SOURCE: &str = "worktree.baseline";
 /// | received index (either slot) | the received index generation log | the same resolver |
 /// | the rename declarations | the WAL | `prikk uncommit` merges a removed patch's renames back; they are the intent of the queue they came from (0.57.0 step 3, S5b) |
 /// | the worktree's record (`worktree.baseline`) | the WAL, the witness | its queued-fold digest says what the queue was when it was written |
-/// | trust keys, author keys, the pointer-index, received-index and trust-policy generation logs | none | each file is read by its own frames; no other file changes what its bytes mean |
+/// | trust keys, author keys, the trust chain, its witness and its anchor, the pointer-index, received-index and trust-policy generation logs | none | each file is read by its own frames; no other file changes what its bytes mean |
 pub(crate) fn meaning_paths_for(layout: &RepositoryLayout, source: &str) -> Result<Vec<String>> {
     let relative = |path: &Path| -> Result<String> {
         Ok(layout

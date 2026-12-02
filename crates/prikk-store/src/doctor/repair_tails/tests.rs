@@ -914,3 +914,54 @@ fn interior_damage_on_the_pointer_index_names_rebuild_pointer_index() {
     );
     let _ = std::fs::remove_dir_all(layout.root());
 }
+
+/// **The class (0.63.0 Series 2b, review F2): every file `doctor --repair-tails` can cut is on `--recovery-restore`'s allowlist.** RFC 168's contract is that every repair that
+/// removes bytes is undone by a restore; the anchor was added to the repair and not to the allowlist, and nothing held the two lists together. **Neither list is retyped
+/// here:** the files are the rows `verify` reports (the ones `check_appended_file_tails` builds and the repair covers) mapped to their paths by the repair's own function, plus the
+/// two the repair covers before them (the WAL and the pointer index, which have no row), and the allowlist is `recovery_log::repairable_sources`.
+#[test]
+fn every_file_the_repair_can_cut_is_on_the_restore_allowlist() {
+    let layout = repo_with_trust_content("rfc168-class-repair-restore");
+    let report = crate::verify_repository(&layout).expect("verify");
+    let allowed: std::collections::BTreeSet<String> =
+        crate::recovery_log::repairable_sources(&layout)
+            .expect("the allowlist")
+            .into_iter()
+            .collect();
+    let relative = |path: &std::path::Path| {
+        layout
+            .repository_relative(path)
+            .expect("relative")
+            .to_string_lossy()
+            .replace('\\', "/")
+    };
+    let mut covered: Vec<(String, String)> = report
+        .appended_file_tails
+        .iter()
+        .map(|row| {
+            let path = super::appended_file_relative_path(&layout, row.label).expect("a path");
+            (
+                row.label.to_string(),
+                path.to_string_lossy().replace('\\', "/"),
+            )
+        })
+        .collect();
+    covered.push((
+        "WAL".to_string(),
+        relative(&layout.active_queue_wal_path(crate::DEFAULT_ACTIVE_NAME)),
+    ));
+    covered.push((
+        "pointer index".to_string(),
+        relative(&layout.ref_pointer_index_slot_path(crate::ContainerSlot::A)),
+    ));
+    assert!(
+        covered.iter().any(|(label, _)| label == "trust anchor"),
+        "the anchor's row is among the repair's files: {covered:?}"
+    );
+    for (label, path) in &covered {
+        assert!(
+            allowed.contains(path),
+            "`--repair-tails` can cut {label} ({path}), and `--recovery-restore` may not write it back: {allowed:?}"
+        );
+    }
+}
