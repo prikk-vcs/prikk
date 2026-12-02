@@ -111,8 +111,7 @@ fn calls_in(text: &str) -> Vec<Call> {
                 let mut last = String::new();
                 let mut row = index;
                 let mut column = from;
-                'collect: loop {
-                    let Some(line) = lines.get(row) else { break };
+                'collect: while let Some(line) = lines.get(row) {
                     for character in line[column.min(line.len())..].chars() {
                         match character {
                             '(' | '[' | '{' => {

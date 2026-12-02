@@ -1094,9 +1094,9 @@ pub fn current_branch(layout: &RepositoryLayout) -> Result<String> {
     };
     let canonical = validate_local_branch_ref(name)
         .map_err(|err| malformed_pointer(layout, err.to_string()))?;
-    // 0.63.0 Series 3 D2.3: the sentence `doctor` and `verify` print, so no report names a way that does not work -- in a repository with nothing published,
-    // `branch create` cannot make the unborn default.
-    let routes = crate::current_branch_way_out(layout);
+    // 0.63.0 Series 3 D2.3: no `branch create` here. In a repository with nothing published `create` cannot make the unborn default, and this reader sits below the
+    // switch (a call up to the sentence `doctor` and `verify` print would make a cycle), so it points at `doctor`, which names the exact command.
+    let routes = "run `prikk branch switch heads/<name>` to a branch that exists and is open (`prikk doctor` names the exact command)";
     let Some(ref_state_id) = RefStore::new(layout.clone()).read_current_ref_state_id(&canonical)?
     else {
         if canonical == UNBORN_DEFAULT_BRANCH {
