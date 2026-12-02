@@ -211,10 +211,10 @@ fn the_verbs_write_a_chain_record_and_never_read_a_seed() {
     let _ = std::fs::remove_dir_all(&repo);
 }
 
-/// `format upgrade` from 6, 7 and 8 writes the marker only: every other file is byte for byte as it was, no chain container exists afterwards, and the chain begins
-/// with the first trust change after it.
+/// `format upgrade` from 6, 7 and 8 writes the marker, the witness and the anchor (both empty: there is no chain): every other file is byte for byte as it was, no chain
+/// container exists afterwards, and the chain begins with the first trust change after it.
 #[test]
-fn format_upgrade_writes_the_marker_only_and_the_chain_begins_after_it() {
+fn format_upgrade_writes_the_marker_and_an_empty_anchor_and_the_chain_begins_after_it() {
     for from in [6u8, 7, 8] {
         let repo = support::unique_repo(&format!("s2p3-upgrade-{from}"));
         support::init_at_format(&repo, from);
@@ -235,6 +235,9 @@ fn format_upgrade_writes_the_marker_only_and_the_chain_begins_after_it() {
         let mut expected = before;
         let marker_path = repo.join(".prikk/FORMAT");
         expected.insert(marker_path.clone(), b"10\n".to_vec());
+        // 0.63.0: and the witness and the anchor a format-10 repository holds from the start, both empty (no chain yet).
+        expected.insert(repo.join(".prikk/trust/witness.container"), Vec::new());
+        expected.insert(repo.join(".prikk/anchor/trust.container"), Vec::new());
         assert!(
             after
                 .iter()
@@ -242,7 +245,7 @@ fn format_upgrade_writes_the_marker_only_and_the_chain_begins_after_it() {
                 .eq(expected
                     .iter()
                     .filter(|(path, _)| !path.to_string_lossy().contains("cache"))),
-            "from {from}: nothing but the marker changed"
+            "from {from}: nothing but the marker, the witness and the anchor changed"
         );
         assert!(
             !chain_container(&repo).exists(),

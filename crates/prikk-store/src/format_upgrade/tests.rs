@@ -90,15 +90,21 @@ fn a_verified_format_7_repository_is_upgraded_in_place_to_format_9() -> prikk_er
     let marker_path = root.join(".prikk").join("FORMAT");
     assert_eq!(after.remove(&marker_path), Some(b"10\n".to_vec()));
     assert_eq!(expected.remove(&marker_path), Some(b"7\n".to_vec()));
-    assert_eq!(after, expected, "nothing but the marker changed");
+    // The marker, and the two files a format-10 repository holds from the start: the witness and the anchor, empty (there is no chain).
+    expected.insert(upgraded.trust_witness_container_path(), Vec::new());
+    expected.insert(upgraded.trust_anchor_container_path(), Vec::new());
+    assert_eq!(
+        after, expected,
+        "nothing but the marker, the witness and the anchor"
+    );
     let _ = std::fs::remove_dir_all(root);
     Ok(())
 }
 
-/// 0.61.0: the 8 -> 9 step **writes the marker only**: no trust chain record, and not even the transitions container (RFC 172 §6: the chain begins with the first
-/// trust change after the upgrade). Everything but the marker's byte is as it was, and a format-9 repository with no chain reads as a format-8 one did.
+/// 0.61.0, 0.63.0: the 8 -> 10 step writes **no trust chain record, and not even the transitions container** (RFC 172 §6: the chain begins with the first trust change after the
+/// upgrade); it writes the marker and, from 0.63.0, the witness and the anchor, both empty. Everything else is as it was.
 #[test]
-fn a_verified_format_8_repository_is_upgraded_to_format_9_by_the_marker_alone()
+fn a_verified_format_8_repository_is_upgraded_to_format_10_with_an_empty_anchor()
 -> prikk_error::Result<()> {
     let (root, layout) = format_8_repository("format-upgrade-8-to-9")?;
     assert!(!layout.format().has_trust_chain());
@@ -115,7 +121,12 @@ fn a_verified_format_8_repository_is_upgraded_to_format_9_by_the_marker_alone()
     let marker_path = root.join(".prikk").join("FORMAT");
     assert_eq!(after.remove(&marker_path), Some(b"10\n".to_vec()));
     assert_eq!(expected.remove(&marker_path), Some(b"8\n".to_vec()));
-    assert_eq!(after, expected, "nothing but the marker changed");
+    expected.insert(upgraded.trust_witness_container_path(), Vec::new());
+    expected.insert(upgraded.trust_anchor_container_path(), Vec::new());
+    assert_eq!(
+        after, expected,
+        "nothing but the marker, the witness and the anchor"
+    );
     assert!(
         !upgraded.trust_transitions_container_path().exists(),
         "the upgrade creates no chain container"

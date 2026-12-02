@@ -103,26 +103,31 @@ fn ensure_container_exists(layout: &RepositoryLayout, relative: &Path) -> Result
     }
 }
 
-/// Append one record: **the one durable write of a transition**, followed by **the witness's append of the chain's new length and trust tip** (`witness.rs`). The caller
-/// holds the writer's locks and has checked that the container has no unclean tail and that the record links to the chain's last record.
+/// Append one record: **the one durable write of a transition**, followed by **the witness's append of the chain's new length and trust tip** (`witness.rs`) and, at format 10,
+/// **the anchor's** (`anchor.rs`), in that order. The caller holds the writer's locks and has checked that the container has no unclean tail and that the record links to the
+/// chain's last record.
 ///
-/// **Two appends, and a kill between them leaves the chain one record ahead of its witness**, which the derivation accepts; **the next writer completes the witness first**
-/// (`complete_witness_before_append`), so the gap is never two. A witness with an unclean tail refuses here, writing nothing.
+/// **Three appends, and a kill between them leaves the chain one record ahead of its witness or its anchor**, which the derivation accepts; **the next writer completes what is
+/// behind first** (`complete_witness_before_append`, then `complete_anchor_before_append`, the anchor's record taken from the witness), so the gap is never two. A witness or an
+/// anchor with an unclean tail, or one that is absent at format 10, refuses here, writing nothing. **Below format 10 the anchor is neither completed nor written.**
 pub(crate) fn append_record(layout: &RepositoryLayout, record: &TransitionRecord) -> Result<()> {
     super::witness::complete_witness_before_append(layout)?;
+    super::anchor::complete_anchor_before_append(layout)?;
     let body = encode_record_body(record)?;
     let tip = record_hash_of_body(&body);
     let frame = encode_frame_of::<TransitionSpec>(&body)?;
     let relative = relative(layout)?;
     ensure_container_exists(layout, &relative)?;
     append_file_required(layout.repository_mutation_root(), &relative, &frame)?;
-    super::witness::append_witness(
-        layout,
-        &super::witness::WitnessRecord {
-            len: record.seq,
-            tip,
-        },
-    )
+    let recorded = super::witness::WitnessRecord {
+        len: record.seq,
+        tip,
+    };
+    super::witness::append_witness(layout, &recorded)?;
+    if layout.format().has_trust_anchor() {
+        super::anchor::append_anchor(layout, &recorded)?;
+    }
+    Ok(())
 }
 
 /// The message a writer refuses with over an unusable chain container (shared by every call site, so the way out is said once).

@@ -91,6 +91,29 @@ fn the_chain_has_exactly_these_appenders() {
     );
 }
 
+/// **The anchor is written in two places and only two** (0.63.0 A2, RFC 172 §11.3): one record at a time by the chain's one append (`append_record`, after the chain and the witness),
+/// and whole, from the witness, by `format upgrade`. **A writer that appended the chain without the anchor, or wrote the anchor on its own, would be one the check cannot hold.**
+#[test]
+fn the_anchor_is_written_by_exactly_these_functions() {
+    assert_eq!(
+        files_containing("append_anchor(", &["trust_chain/anchor.rs"]),
+        ["trust_chain/container.rs"]
+    );
+    assert_eq!(
+        files_containing("write_anchor_whole(", &["trust_chain/anchor.rs"]),
+        ["format_upgrade.rs"]
+    );
+    assert_eq!(
+        files_containing("trust_anchor_container_path", &[]),
+        [
+            "foundation/layout/init_set.rs",
+            "foundation/layout/trust_paths.rs",
+            "trust_chain/anchor.rs"
+        ],
+        "the layout defines the anchor's path, `init` makes the file, and only `anchor.rs` reads and writes it (`doctor --repair-tails` reaches it by the row's label)"
+    );
+}
+
 /// **Nothing else writes the chain's file.** The files that name its path: the layout (the definition), the recovery log (its list of what a restore may copy), `doctor
 /// --repair-tails` (the truncation of a torn tail), and the container itself (the append). A writer elsewhere would be one the witness and the anchor never saw.
 #[test]
@@ -139,6 +162,7 @@ fn the_adopted_set_is_derived_in_exactly_these_places() {
     assert_eq!(
         files_containing("replay_transitions(", &["trust_chain/container.rs"]),
         [
+            "trust_chain/anchor.rs",
             "trust_chain/derive.rs",
             "trust_chain/witness.rs",
             "trust_retirement/transfer.rs"

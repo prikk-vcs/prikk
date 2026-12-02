@@ -22,10 +22,10 @@ use prikk_error::{PrikkError, Result};
 
 use crate::foundation::fsutil::{overwrite_in_place_required, write_file_atomically};
 use crate::foundation::layout::{
-    CURRENT_FORMAT_VERSION, DEFAULT_ACTIVE_NAME, FORMAT_9_VERSION, RepositoryFormat,
-    RepositoryLayout, SOUND_COPY,
+    CURRENT_FORMAT_VERSION, DEFAULT_ACTIVE_NAME, FORMAT_9_VERSION, LockableContainer,
+    RepositoryFormat, RepositoryLayout, SOUND_COPY,
 };
-use crate::lock::ActiveLock;
+use crate::lock::{ActiveLock, acquire_container_locks};
 use crate::verify::{RepositoryVerification, verify_repository};
 
 /// What `prikk format upgrade` did.
@@ -90,6 +90,10 @@ pub fn upgrade_repository_format(
         ))
     })?;
 
+    // **The anchor first, the marker last** (RFC 172 §11.3): a kill before the anchor's rename leaves the repository as it was, format 9 or below; after it and before the
+    // marker, a format-9 repository that holds an anchor file (which 0.62.0 ignores: measured), and the run again completes it.
+    seed_the_anchor(&current)?;
+
     #[cfg(test)]
     if let Some(change) = BEFORE_MARKER_WRITE.with(|slot| slot.borrow_mut().take()) {
         change();
@@ -115,6 +119,21 @@ pub fn upgrade_repository_format(
         from,
         to: RepositoryFormat::V10.number(),
     })
+}
+
+/// **The anchor an upgrade to format 10 writes** (RFC 172 §11.3), under the writers' two locks (`ActiveLock`, held by the caller, and the trust policy container's): the adopted
+/// set is derived first, so a broken chain or witness is refused here and an anchor is never made from one; the witness is completed if the chain is one ahead (a killed trust
+/// writer's); the witness is made, empty, if there is none (formats 6, 7 and 8 have none); and the anchor is written whole from the witness's records, **replacing any anchor file
+/// already there** (a format-9 repository may hold one from a killed upgrade, after which 0.62.0 may have appended). From 6, 7 and 8 there is no chain, so the anchor is empty.
+fn seed_the_anchor(current: &RepositoryLayout) -> Result<()> {
+    let _trust_policy_lock = acquire_container_locks(current, &[LockableContainer::TrustPolicy])?;
+    crate::trust_chain::derive::derive_trust_set(current)?;
+    if current.format().has_trust_chain() {
+        crate::trust_chain::witness::complete_witness_before_append(current)?;
+    }
+    crate::trust_chain::witness::ensure_witness_exists(current)?;
+    let witness = crate::trust_chain::witness::replay_witness(current)?;
+    crate::trust_chain::anchor::write_anchor_whole(current, &witness.items)
 }
 
 /// `prikk format upgrade` over a marker that is absent or empty on a **populated** repository (0.59.0 step K4; an unpopulated `.prikk` is an `init` that did
