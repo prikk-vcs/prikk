@@ -21,7 +21,10 @@ jobs:
     # K3 (0.59.0): the real-kill sweep (`crates/prikk-cli/tests/real_kill_sweep.rs`, Linux x86_64) is part of this job's `cargo test --workspace` and of
     # `msrv-1.85.0`'s: the assurance-table gate only cites a test that an unfiltered workspace run executes, so the sweep is not a job of its own. Measured on
     # tmpfs it adds 12 s (32 cpus), 17 s (4) and 25 s (2) to the step, so no limit moves: 2 x (664 s + 25 s) = 23 min is inside this job's 25.
-    timeout-minutes: 25
+    # 0.63.0 Series 2b (B4): 25 -> 40. The `Test` step's six last green runs (2026-12-02) took 485 to 838 s, and 838 s was 93% of its 15 min limit: a slow runner would cut a sound run. The step is 22 min
+    # (1,320 s = 1.58 x 838 s); the job is that plus the unbounded rest (the build, format, clippy, doc: the job's slowest 956 s less its step 838 s = 118 s, and 2 x 118 s = 4 min) = 26 min, with the first
+    # compile of a cold cache (measured ~2.4 x on other OSes) on top: 40 min is the step, 2 x the rest, and a cold-cache build's room.
+    timeout-minutes: 40
     steps:
       # RFC 127: `boundary::tests::workspace_and_product_boundaries_hold` (exercised by `cargo test
       # --workspace` below) now asserts every released tag has exactly one CHANGELOG.md heading --
@@ -60,8 +63,8 @@ jobs:
       - name: Clippy
         run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
       - name: Test
-        # RH1 (0.59.0): 1.5 x the slowest observed run of this step (551 s). A hung test is cut here, not at the job's limit; the build before it is the part whose time varies (2.4x on Windows), so it is not bounded by a step.
-        timeout-minutes: 15
+        # RH1 (0.59.0): 1.5 x the slowest observed run of this step (551 s); 0.63.0 Series 2b (B4): 15 -> 22 min, 1.5 x the slowest of the last six green runs (838 s). A hung test is cut here, not at the job's limit; the build before it is the part whose time varies (2.4x on Windows), so it is not bounded by a step.
+        timeout-minutes: 22
         run: cargo test --workspace --locked
       # RFC 126 §4: documentation was never gated -- `cargo doc` never ran in CI at all, so a public
       # doc item linking to a private one (rustdoc renders the link as literal `[`Name`]` text for a
@@ -121,7 +124,8 @@ jobs:
     name: msrv-1.85.0
     runs-on: ubuntu-latest
     # RH1 (0.59.0): was 20. Slowest run 856 s (the `Test` step 654 s): 1.4x. 2 x the unbounded 202 s + the `Test` step's 20 min. Observed over the last 80 CI runs (and the first attempt of the two that were re-run); the rule is limit >= 2x the slowest run, which is what this file's other limits already say they keep.
-    timeout-minutes: 30
+    # 0.63.0 Series 2b (B4): 30 -> 45, with its step 20 -> 30 min: the step's last six green runs took 755 to 986 s, 82% of the 20 min limit (1.22 x), and the job's slowest 1,204 s. 30 min is 1.8 x the slowest step; the job is that plus 2 x the unbounded rest (1,204 - 986 = 218 s) = 38 min, rounded to 45.
+    timeout-minutes: 45
     steps:
       # RFC 127's tag-fetch finding (see `stable`'s own comment above) applies identically here.
       - uses: actions/checkout@v7
@@ -151,8 +155,8 @@ jobs:
       - name: Check
         run: cargo check --workspace --all-targets --locked
       - name: Test
-        # RH1 (0.59.0): 1.5 x the slowest observed run of this step (654 s).
-        timeout-minutes: 20
+        # RH1 (0.59.0): 1.5 x the slowest observed run of this step (654 s); Series 2b (B4): 20 -> 30 min, the slowest of the last six green runs being 986 s.
+        timeout-minutes: 30
         run: cargo test --workspace --locked
       - name: Build
         run: cargo build --workspace --locked
