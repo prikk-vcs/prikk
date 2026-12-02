@@ -2874,8 +2874,8 @@ const fn repository_format_number(format: RepositoryFormat) -> u32 {
         RepositoryFormat::V7 => 7,
         // 0.57.0 (Unicode repository paths). Informational here until a receiver checks it (U4).
         RepositoryFormat::V8 => 8,
-        // 0.61.0: a format-9 repository's bundle declares 8, as its archive does (`archive::repository_format_number`): the chain never travels.
-        RepositoryFormat::V9 => 8,
+        // 0.61.0: a format-9 or format-10 repository's bundle declares 8, as its archive does (`archive::repository_format_number`): neither the chain nor its anchor travels.
+        RepositoryFormat::V9 | RepositoryFormat::V10 => 8,
     }
 }
 

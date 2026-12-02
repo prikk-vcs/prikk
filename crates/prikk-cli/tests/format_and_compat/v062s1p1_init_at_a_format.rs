@@ -1,11 +1,11 @@
-//! 0.62.0 Series 1 part 1, through the compiled binary: **`prikk init [path] [--repository-format 8|9] [--format json]`** and **`prikk format show [path] [--format json]`**.
+//! 0.62.0 Series 1 part 1, through the compiled binary: **`prikk init [path] [--repository-format 8|9|10] [--format json]`** and **`prikk format show [path] [--format json]`**.
 //!
-//! * `init` makes format 9 without the flag, and the asked format (8 or 9) with it; **any other value is a usage error (exit 2) that names the two it takes**; the flag is
+//! * `init` makes format 10 without the flag, and the asked format (8, 9 or 10) with it; **any other value is a usage error (exit 2) that names the three it takes**; the flag is
 //!   `--repository-format` because `--format` on every command with a JSON form means `--format json`.
 //! * **An existing repository keeps its format.** The same flag is the no-op `init` over a repository always was; a different one is refused (exit 1, `refusal-v1`
 //!   `repository-format-mismatch`), naming the repository's format and what to type, **and `.prikk` is byte for byte unchanged, a missing empty container included**.
 //! * `format show` prints the repository's format and **writes nothing**; it refuses what every reader refuses (a lost or damaged marker, a number this prikk does not read,
-//!   no repository) with the same `refusal-v1` ids; `setup` still makes format 9.
+//!   no repository) with the same `refusal-v1` ids; `setup` still makes the current format, 10.
 
 #![allow(clippy::expect_used, clippy::indexing_slicing, clippy::unwrap_used)]
 
@@ -57,7 +57,8 @@ fn refusal_id(output: &Output) -> String {
 #[test]
 fn init_makes_the_asked_format_and_format_show_reads_it() {
     for (args, number) in [
-        (vec!["init"], 9),
+        (vec!["init"], 10),
+        (vec!["init", "--repository-format", "10"], 10),
         (vec!["init", "--repository-format", "9"], 9),
         (vec!["init", "--repository-format", "8"], 8),
     ] {
@@ -74,7 +75,7 @@ fn init_makes_the_asked_format_and_format_show_reads_it() {
             format!("{number}\n").into_bytes(),
             "{args:?}"
         );
-        assert_eq!(show_json(&repo), (number, 9), "{args:?}");
+        assert_eq!(show_json(&repo), (number, 10), "{args:?}");
         let plain = run(&repo, &["format", "show"]);
         support::ok(&plain, "format show");
         assert_eq!(
@@ -113,9 +114,9 @@ fn init_makes_the_asked_format_and_format_show_reads_it() {
     assert!(!text(&made).contains("initialized Prikk repository"));
 }
 
-/// **`setup` still makes format 9** (ruling 8): a person's first repository wants the current format.
+/// **`setup` still makes the current format** (ruling 8): a person's first repository wants it.
 #[test]
-fn setup_makes_format_9() {
+fn setup_makes_format_10() {
     let repo = support::unique_repo("v062s1p1-setup");
     let seed = support::seed_file(&support::hex(&support::MAINTAINER_SEED));
     let made = support::prikk(&repo)
@@ -125,13 +126,13 @@ fn setup_makes_format_9() {
         .output()
         .unwrap();
     support::ok(&made, "setup");
-    assert_eq!(marker(&repo), b"9\n");
+    assert_eq!(marker(&repo), b"10\n");
 }
 
 /// **Usage errors (exit 2):** any other repository format, a missing value, a duplicate; each names what is typeable.
 #[test]
-fn another_repository_format_is_a_usage_error_naming_the_two() {
-    for value in ["6", "7", "10", "0", "8.0", "nine", "", "-8"] {
+fn another_repository_format_is_a_usage_error_naming_the_three() {
+    for value in ["6", "7", "11", "0", "8.0", "nine", "", "-8"] {
         let repo = support::unique_repo("v062s1p1-usage");
         let refused = run(&repo, &["init", "--repository-format", value]);
         assert_eq!(
@@ -141,7 +142,7 @@ fn another_repository_format_is_a_usage_error_naming_the_two() {
             text(&refused)
         );
         assert!(
-            text(&refused).contains("init --repository-format takes 8 or 9"),
+            text(&refused).contains("init --repository-format takes 8, 9 or 10"),
             "{value:?}: {}",
             text(&refused)
         );
@@ -187,7 +188,11 @@ fn another_repository_format_is_a_usage_error_naming_the_two() {
 fn an_existing_repository_keeps_its_format_and_a_different_ask_is_refused_before_a_write() {
     for (held, other, way) in [
         (8_u32, "9", "prikk format upgrade"),
-        (9, "8", "no command moves a repository to an older format"),
+        (9, "8", "no command moves one to format 8"),
+        (8, "10", "prikk format upgrade"),
+        (9, "10", "prikk format upgrade"),
+        (10, "9", "no command moves a repository to an older format"),
+        (10, "8", "no command moves a repository to an older format"),
     ] {
         let repo = support::unique_repo("v062s1p1-existing");
         support::ok(
@@ -258,7 +263,7 @@ fn format_show_refuses_what_every_reader_refuses() {
     support::ok(&run(&repo, &["init", "--repository-format", "8"]), "init");
     support::generation(&repo, "heads/main", "a.txt", b"a\n", "genesis");
     let before = support::store_bytes(&repo);
-    assert_eq!(show_json(&repo), (8, 9));
+    assert_eq!(show_json(&repo), (8, 10));
     assert!(
         support::store_bytes(&repo) == before,
         "format show writes nothing"
@@ -287,7 +292,7 @@ fn format_show_refuses_what_every_reader_refuses() {
         text(&damaged)
     );
     // A number this prikk does not read: the id every reader gives it.
-    std::fs::write(&marker_path, b"10\n").unwrap();
+    std::fs::write(&marker_path, b"11\n").unwrap();
     let newer = run(&repo, &["format", "show", "--format", "json"]);
     let status = run(&repo, &["status", "--format", "json"]);
     assert_eq!(
@@ -296,7 +301,7 @@ fn format_show_refuses_what_every_reader_refuses() {
         "the id `status` gives it"
     );
     assert!(
-        text(&newer).contains("unsupported format version: 10"),
+        text(&newer).contains("unsupported format version: 11"),
         "{}",
         text(&newer)
     );

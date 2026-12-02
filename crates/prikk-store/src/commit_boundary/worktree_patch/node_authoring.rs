@@ -228,8 +228,8 @@ pub(crate) fn non_ascii_path_needs_upgrade(path: &str, format: RepositoryFormat)
     (!path.is_ascii() && !format.admits_non_ascii_paths()).then(|| {
         format!(
             "{path}: non-ASCII repository paths need repository format 8, and this repository is \
-             format {}; run `prikk format upgrade` to move it to format 9 (a prikk older than this \
-             one cannot open a format-9 repository)",
+             format {}; run `prikk format upgrade` to move it to format 10 (a prikk older than this \
+             one cannot open a format-10 repository)",
             format.number()
         )
     })

@@ -963,9 +963,9 @@ const fn repository_format_number(format: RepositoryFormat) -> u32 {
         RepositoryFormat::CurrentV6 => 6,
         RepositoryFormat::V7 => 7,
         RepositoryFormat::V8 => 8,
-        // 0.61.0: **a format-9 repository's archive declares format 8**: format 9 adds the trust chain, which never travels (RFC 172 §8 item 2), so nothing an archive carries
-        // needs 9 and a 0.60.0 receiver imports it. `known_repository_format_numbers` therefore never lists 9.
-        RepositoryFormat::V9 => 8,
+        // 0.61.0: **a format-9 or format-10 repository's archive declares format 8**: format 9 adds the trust chain and format 10 its anchor, neither of which travels (RFC 172 §8 item 2, §11.3 item 4), so
+        // nothing an archive carries needs 9 or 10 and a 0.60.0 receiver imports it. `known_repository_format_numbers` therefore never lists 9 or 10.
+        RepositoryFormat::V9 | RepositoryFormat::V10 => 8,
     }
 }
 

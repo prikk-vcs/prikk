@@ -29,7 +29,11 @@ fn text(output: &Output) -> String {
 }
 
 fn set_marker(repo: &Path, number: u8) {
-    std::fs::write(repo.join(".prikk").join("FORMAT"), [b'0' + number, b'\n']).unwrap();
+    std::fs::write(
+        repo.join(".prikk").join("FORMAT"),
+        format!("{number}\n").into_bytes(),
+    )
+    .unwrap();
 }
 
 /// A sealed repository whose one generation adds `name`.

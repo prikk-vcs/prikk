@@ -162,7 +162,8 @@ fn every_state_names_a_command_that_works_and_verify_is_then_clean_at_format_9()
             before,
             "{state:?}: {refused_args:?} wrote nothing"
         );
-        // The one it names exits 0, and the repository is format 9 and verifies.
+        // The one it names exits 0 and verifies: a populated repository is restored to format 9 (the number it held is not known, and 10 needs the anchor, which only `format upgrade` writes
+        // from 9); a killed `init` is finished at the current format, 10.
         let (_, sentence) = run(&repo, &["status"]);
         let command = named(&sentence);
         let words: Vec<&str> = command.split_whitespace().collect();
@@ -176,7 +177,12 @@ fn every_state_names_a_command_that_works_and_verify_is_then_clean_at_format_9()
                 "no earlier number is claimed: {text}"
             );
         }
-        assert_eq!(std::fs::read(marker(&repo)).unwrap(), b"9\n", "{state:?}");
+        let expected_marker: &[u8] = if populated { b"9\n" } else { b"10\n" };
+        assert_eq!(
+            std::fs::read(marker(&repo)).unwrap(),
+            expected_marker,
+            "{state:?}"
+        );
         let (code, text) = run(&repo, &["verify"]);
         assert_eq!(code, Some(0), "{state:?}: {text}");
         // And the repository kept everything it held: `format upgrade` moved nothing but the marker.
@@ -230,7 +236,7 @@ fn an_init_killed_by_a_release_before_k4_is_finished_by_this_one() {
     let repo = make(State::KilledInitEmpty, "k4-old-kill");
     let (code, text) = run(&repo, &["init"]);
     assert_eq!(code, Some(0), "{text}");
-    assert_eq!(std::fs::read(marker(&repo)).unwrap(), b"9\n");
+    assert_eq!(std::fs::read(marker(&repo)).unwrap(), b"10\n");
     assert_eq!(run(&repo, &["verify"]).0, Some(0));
     let _ = std::fs::remove_dir_all(&repo);
 }

@@ -17,17 +17,18 @@ use prikk_error::Result;
 
 use super::format_marker::marker_number;
 use super::{
-    CURRENT_FORMAT_VERSION, ContainerSlot, FORMAT_8_VERSION, RECOVERY_LOG_RELATIVE,
-    RepositoryLayout, persisted_object_types,
+    CURRENT_FORMAT_VERSION, ContainerSlot, FORMAT_8_VERSION, FORMAT_9_VERSION,
+    RECOVERY_LOG_RELATIVE, RepositoryFormat, RepositoryLayout, persisted_object_types,
 };
 use crate::foundation::fsutil::{EntryKind, list_directory, read_file_range_if_exists};
 
 /// The name `FORMAT` is written under before it is renamed into place (`write_file_atomically` appends `.tmp.<pid>.<random>`).
 pub(super) const FORMAT_TEMP_PREFIX: &str = "FORMAT.tmp.";
 
-/// **The markers `init` can write, from the one list `init` writes from and the killed-`init` question reads** (0.62.0 Series 1): this prikk's format and the previous one. A
-/// killed `init --repository-format 8` leaves a `FORMAT.tmp.*` holding a prefix of `8\n`, which must read as a killed `init`'s, and a list kept in two places would drift.
-pub(super) const INIT_MARKERS: [&[u8]; 2] = [CURRENT_FORMAT_VERSION, FORMAT_8_VERSION];
+/// **The markers `init` can write, from the one list `init` writes from and the killed-`init` question reads** (0.62.0 Series 1; 0.63.0 Series 2): this prikk's format, 10, and the two
+/// before it, 9 and 8. A killed `init --repository-format 8` leaves a `FORMAT.tmp.*` holding a prefix of `8\n`, which must read as a killed `init`'s, and a list kept in two places would drift.
+pub(super) const INIT_MARKERS: [&[u8]; 3] =
+    [CURRENT_FORMAT_VERSION, FORMAT_9_VERSION, FORMAT_8_VERSION];
 
 /// The marker for format `number`, if `init` writes it.
 pub(super) fn init_marker_for(number: u32) -> Option<&'static [u8]> {
@@ -55,9 +56,15 @@ pub(super) enum InitEntry {
 }
 
 impl RepositoryLayout {
-    /// Everything `init` creates except `FORMAT` (written last, by the caller) and the worktree baseline (recorded by the CLI after `init`), in the
-    /// order it is created.
+    /// Everything `init` creates at this layout's format, except `FORMAT` (written last, by the caller) and the worktree baseline (recorded by the CLI after `init`), in the
+    /// order it is created. **At format 8 and 9 it is what 0.62.0 created, byte for byte.**
     pub(super) fn init_entries(&self) -> Result<Vec<InitEntry>> {
+        self.init_entries_for(self.format())
+    }
+
+    /// [`Self::init_entries`] for `format`: at format 10 also the chain's witness and its anchor, **both empty** (RFC 172 §11.3 item 3: a chain of one record with no witness can then no
+    /// longer be confused with a kill between the two appends).
+    pub(super) fn init_entries_for(&self, format: RepositoryFormat) -> Result<Vec<InitEntry>> {
         let mut entries = Vec::new();
         for dir in self.required_repository_directories()? {
             entries.push(InitEntry::Directory(dir));
@@ -166,6 +173,13 @@ impl RepositoryLayout {
             self.trust_policy_container_slot_path(ContainerSlot::B),
         )?;
         empty(&mut entries, self, self.trust_policy_generation_log_path())?;
+        if format.has_trust_anchor() {
+            empty(&mut entries, self, self.trust_witness_container_path())?;
+            entries.push(InitEntry::Directory(
+                self.repository_relative(&self.trust_anchor_dir())?,
+            ));
+            empty(&mut entries, self, self.trust_anchor_container_path())?;
+        }
         Ok(entries)
     }
 
@@ -183,7 +197,8 @@ impl RepositoryLayout {
 
     fn holds_only_inits_entries(&self, with_baseline: bool) -> Result<bool> {
         let mut expected: BTreeMap<PathBuf, InitEntry> = BTreeMap::new();
-        for entry in self.init_entries()? {
+        // The question is asked of the widest list (format 10's): a killed `init` at 8 or 9 left a subset of it, and every entry it holds is one of its entries.
+        for entry in self.init_entries_for(RepositoryFormat::V10)? {
             let path = match &entry {
                 InitEntry::Directory(path) | InitEntry::File { path, .. } => path.clone(),
             };

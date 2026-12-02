@@ -42,7 +42,7 @@ fn require_a_chain(layout: &RepositoryLayout, verb: &str) -> Result<()> {
     }
     Err(PrikkError::Precondition(format!(
         "`trust maintainer {verb}` records a transition in the trust chain, which a format-{} repository does not have; run `prikk format upgrade` to move it to \
-         format 9 (a prikk older than this one cannot open a format-9 repository). Nothing was written",
+         format 10 (a prikk older than this one cannot open a format-10 repository). Nothing was written",
         layout.format().number()
     )))
 }

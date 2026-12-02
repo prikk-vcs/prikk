@@ -67,6 +67,7 @@ fn a_damaged_marker_is_restored_by_format_upgrade() {
         &b"8"[..],
         b"6",
         b"9",
+        b"10",
         b"8\r",
         b"8\r\n",
         b" 8",
@@ -88,7 +89,7 @@ fn a_damaged_marker_is_restored_by_format_upgrade() {
             );
             let said = text(&refused);
             assert!(
-                said.contains("which is not a well-formed format marker (one of 6, 7, 8 or 9 followed by a newline)"),
+                said.contains("which is not a well-formed format marker (one of 6, 7, 8, 9 or 10 followed by a newline)"),
                 "{held:?}: {said}"
             );
             assert!(
@@ -129,11 +130,18 @@ fn a_damaged_marker_is_restored_by_format_upgrade() {
             "{held:?}: {}",
             text(&verified)
         );
+        // Restored as 9 (0.63.0): the run again is the ordinary upgrade from 9 to 10, and the one after it changes nothing.
         let again = run(&repo, &["format", "upgrade"]);
         assert!(
-            text(&again).contains("already 9; nothing changed"),
+            text(&again).contains("repository format: upgraded from 9 to 10"),
             "{held:?}: {}",
             text(&again)
+        );
+        let last = run(&repo, &["format", "upgrade"]);
+        assert!(
+            text(&last).contains("already 10; nothing changed"),
+            "{held:?}: {}",
+            text(&last)
         );
         let _ = std::fs::remove_dir_all(&repo);
     }
@@ -160,7 +168,7 @@ fn the_sentence_quotes_the_marker_untrimmed_and_escaped() {
         let said = text(&refused);
         assert!(
             said.contains(&format!(
-                "the repository format marker .prikk/FORMAT holds {shown}, which is not a well-formed format marker (one of 6, 7, 8 or 9 followed by a newline): `prikk format upgrade` verifies the repository and writes format 9"
+                "the repository format marker .prikk/FORMAT holds {shown}, which is not a well-formed format marker (one of 6, 7, 8, 9 or 10 followed by a newline): `prikk format upgrade` verifies the repository and writes format 9"
             )),
             "{held:?}: {said}"
         );
@@ -176,10 +184,10 @@ fn the_sentence_quotes_the_marker_untrimmed_and_escaped() {
 #[test]
 fn an_unreadable_number_is_never_touched() {
     for (held, version) in [
-        (&b"10\n"[..], "10"),
-        (b"10", "10"),
-        (b"11\n", "11"),
-        (b"12", "12"),
+        (&b"11\n"[..], "11"),
+        (b"11", "11"),
+        (b"12\n", "12"),
+        (b"13", "13"),
     ] {
         let repo = populated("p4-newer");
         std::fs::write(marker(&repo), held).unwrap();

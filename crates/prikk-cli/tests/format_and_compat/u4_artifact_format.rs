@@ -27,7 +27,11 @@ pub(super) fn text(output: &Output) -> String {
 }
 
 pub(super) fn set_marker(repo: &Path, number: u8) {
-    std::fs::write(repo.join(".prikk").join("FORMAT"), [b'0' + number, b'\n']).unwrap();
+    std::fs::write(
+        repo.join(".prikk").join("FORMAT"),
+        format!("{number}\n").into_bytes(),
+    )
+    .unwrap();
 }
 
 pub(super) fn temp_file(tag: &str, extension: &str) -> PathBuf {
@@ -134,7 +138,7 @@ fn assert_refused_naming_the_upgrade(output: &Output, noun: &str, receiver_forma
         "{said}"
     );
     assert!(
-        said.contains("a prikk older than this one cannot open a format-9 repository"),
+        said.contains("a prikk older than this one cannot open a format-10 repository"),
         "the cost is named: {said}"
     );
     assert!(said.contains("nothing was written"), "{said}");

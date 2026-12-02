@@ -63,13 +63,14 @@ fn killed_before_the_marker(tag: &str, made_at: &str) -> PathBuf {
 /// **Before the marker's temp: `init` again, with the flag it means.**
 #[test]
 fn the_rerun_flag_decides_after_a_kill_before_the_marker() {
-    for (made_at, rerun_args, expected) in [
-        ("8", vec!["init", "--repository-format", "8"], b"8\n"),
-        ("8", vec!["init", "--repository-format", "9"], b"9\n"),
-        ("8", vec!["init"], b"9\n"),
-        ("9", vec!["init", "--repository-format", "8"], b"8\n"),
-        ("9", vec!["init", "--repository-format", "9"], b"9\n"),
-    ] {
+    let mut rows: Vec<(&str, Vec<&str>, &[u8])> = Vec::new();
+    for made_at in ["8", "9", "10"] {
+        rows.push((made_at, vec!["init", "--repository-format", "8"], b"8\n"));
+        rows.push((made_at, vec!["init", "--repository-format", "9"], b"9\n"));
+        rows.push((made_at, vec!["init", "--repository-format", "10"], b"10\n"));
+        rows.push((made_at, vec!["init"], b"10\n"));
+    }
+    for (made_at, rerun_args, expected) in rows {
         let repo = killed_before_the_marker("v062s1p2-before", made_at);
         // Every command refuses the unfinished state, naming `prikk init`.
         let refused = run(&repo, &["format", "show"]);
@@ -93,8 +94,8 @@ fn the_rerun_flag_decides_after_a_kill_before_the_marker() {
 /// **Inside the marker's temp, at either format: a killed `init`'s state, not a lost marker** (ruling 5).
 #[test]
 fn a_killed_inits_temporary_is_not_a_lost_marker_at_either_format() {
-    for held in [&b""[..], b"8", b"8\n", b"9", b"9\n"] {
-        for made_at in ["8", "9"] {
+    for held in [&b""[..], b"8", b"8\n", b"9", b"9\n", b"1", b"10", b"10\n"] {
+        for made_at in ["8", "9", "10"] {
             let repo = killed_before_the_marker("v062s1p2-inside", made_at);
             std::fs::write(
                 repo.join(format!(".prikk/FORMAT.tmp.{}.{RANDOM}", gone_pid())),
@@ -118,7 +119,7 @@ fn a_killed_inits_temporary_is_not_a_lost_marker_at_either_format() {
                 !text(&refused).contains("the format marker is lost"),
                 "{held:?}"
             );
-            for (flag, expected) in [("8", b"8\n"), ("9", b"9\n")] {
+            for (flag, expected) in [("8", &b"8\n"[..]), ("9", &b"9\n"[..]), ("10", &b"10\n"[..])] {
                 let copy = support::unique_repo("v062s1p2-inside-copy");
                 let status = Command::new("cp")
                     .arg("-a")

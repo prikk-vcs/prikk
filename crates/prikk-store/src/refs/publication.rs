@@ -172,7 +172,8 @@ fn publish_body(
         RepositoryFormat::CurrentV6
         | RepositoryFormat::V7
         | RepositoryFormat::V8
-        | RepositoryFormat::V9 => {
+        | RepositoryFormat::V9
+        | RepositoryFormat::V10 => {
             object_store.write_object(&publication.ref_state)?;
         }
     }

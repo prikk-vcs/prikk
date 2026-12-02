@@ -258,7 +258,7 @@ pub fn import_trust_record(layout: &RepositoryLayout, bytes: &[u8]) -> Result<Im
         return Err(refuse(
             "chain-needs-upgrade",
             format!(
-                "the file holds a trust chain, which a format-{} repository does not have; run `prikk format upgrade` to move the stage to format 9 (a prikk older than this one cannot open a format-9 repository), then import again. Nothing was written",
+                "the file holds a trust chain, which a format-{} repository does not have; run `prikk format upgrade` to move the stage to format 10 (a prikk older than this one cannot open a format-10 repository), then import again. Nothing was written",
                 layout.format().number()
             ),
         ));

@@ -17,15 +17,8 @@ use prikk_object::{BlobKind, BlobPayload};
 pub(crate) fn init_at_format_8(
     root: impl Into<std::path::PathBuf>,
 ) -> prikk_error::Result<RepositoryLayout> {
-    let root = root.into();
-    let layout = RepositoryLayout::init(root.clone())?;
-    crate::foundation::fsutil::overwrite_in_place_required(
-        layout.repository_mutation_root(),
-        std::path::Path::new("FORMAT"),
-        0,
-        b"8",
-    )?;
-    RepositoryLayout::open(root)
+    // The asked format, made by `init` itself (formats 8 and 9 are what 0.62.0 made, byte for byte; a one-byte overwrite of the marker no longer reaches 8 from 10).
+    RepositoryLayout::init_at_format(root.into(), 8)
 }
 
 /// A signed `Patch` envelope with one create operation, for fixtures that only need a valid patch.
@@ -316,7 +309,12 @@ pub(crate) fn repository_bytes(
 pub(crate) fn init_format_6_repository(
     root: std::path::PathBuf,
 ) -> prikk_error::Result<crate::RepositoryLayout> {
-    crate::RepositoryLayout::init(root.clone())?;
+    // A root that already holds a repository (a fixture's) keeps what it holds; a new one is made at 9, what every older repository's neighbours were.
+    if root.join(".prikk").join("FORMAT").exists() {
+        crate::RepositoryLayout::init(root.clone())?;
+    } else {
+        crate::RepositoryLayout::init_at_format(root.clone(), 9)?;
+    }
     std::fs::write(root.join(".prikk").join("FORMAT"), b"6\n")?;
     crate::RepositoryLayout::open(root)
 }

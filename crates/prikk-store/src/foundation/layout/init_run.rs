@@ -1,6 +1,6 @@
 //! `RepositoryLayout::init` and `init_at_format` (split out of `layout.rs`, which the 1,200-line limit holds; 0.62.0 Series 1).
 //!
-//! **`init` makes format 9 and keeps an existing repository's own format. `init_at_format` makes the asked one**, 8 or 9 (the previous format and this prikk's: planeter's
+//! **`init` makes format 10 and keeps an existing repository's own format. `init_at_format` makes the asked one**, 8, 9 or 10 (the two previous formats and this prikk's: planeter's
 //! delivery replaces a live repository by a fresh stage and wants it at the live repository's format, so that an older prikk can still open it). **Asked a format, `init`
 //! over an existing repository of another is refused before it writes anything**; the same format is the no-op `init` over a repository always was.
 
@@ -10,8 +10,8 @@ use prikk_error::{PrikkError, RefusalKind, Result};
 
 use super::format_marker::marker_number;
 use super::{
-    CURRENT_FORMAT_VERSION, FORMAT_6_VERSION, FORMAT_7_VERSION, FORMAT_8_VERSION, REPO_DIR,
-    RepositoryFormat, RepositoryLayout, create_empty_file_once, init_set, lost_marker,
+    CURRENT_FORMAT_VERSION, FORMAT_6_VERSION, FORMAT_7_VERSION, FORMAT_8_VERSION, FORMAT_9_VERSION,
+    REPO_DIR, RepositoryFormat, RepositoryLayout, create_empty_file_once, init_set, lost_marker,
 };
 use crate::foundation::fsutil::{
     MutationRoot, create_new_file_required, ensure_directory_required, read_file_if_exists,
@@ -28,13 +28,13 @@ fn format_mismatch(root: &Path, held: &[u8], asked: &[u8]) -> PrikkError {
         marker_number(held).unwrap_or(0),
         marker_number(asked).unwrap_or(0),
     );
-    let way = if asked == 9 {
-        "`prikk format upgrade` moves it to format 9 (prikk 0.60.0 and earlier cannot open format 9)".to_string()
-    } else if held == 9 {
+    let way = if asked == 10 {
+        "`prikk format upgrade` moves it to format 10 (prikk 0.62.0 and earlier cannot open format 10)".to_string()
+    } else if held == 10 {
         "no command moves a repository to an older format".to_string()
     } else {
         format!(
-            "`prikk format upgrade` moves a format-{held} repository to format 9, and no command moves one to format {asked}"
+            "`prikk format upgrade` moves a format-{held} repository to format 10, and no command moves one to format {asked}"
         )
     };
     PrikkError::Refusal {
@@ -49,20 +49,20 @@ fn format_mismatch(root: &Path, held: &[u8], asked: &[u8]) -> PrikkError {
 }
 
 impl RepositoryLayout {
-    /// Initialize a repository layout on disk: **format 9**; an existing repository keeps its own format.
+    /// Initialize a repository layout on disk: **format 10**; an existing repository keeps its own format.
     pub fn init(root: impl Into<PathBuf>) -> Result<Self> {
         Self::init_asking(root.into(), None)
     }
 
-    /// Initialize a repository layout on disk **at the asked format**, 8 or 9. Over an existing repository of the same format it is the no-op `init` always was; over
+    /// Initialize a repository layout on disk **at the asked format**, 8, 9 or 10. Over an existing repository of the same format it is the no-op `init` always was; over
     /// one of another format it refuses (`repository-format-mismatch`), writing nothing.
     ///
     /// # Errors
-    /// [`PrikkError::Precondition`] for any format but 8 and 9 (6 and 7 are not offered: every prikk that reads them reads 8); the refusal above; `init`'s own errors.
+    /// [`PrikkError::Precondition`] for any format but 8, 9 and 10 (6 and 7 are not offered: every prikk that reads them reads 8); the refusal above; `init`'s own errors.
     pub fn init_at_format(root: impl Into<PathBuf>, format: u32) -> Result<Self> {
         let Some(marker) = init_set::init_marker_for(format) else {
             return Err(PrikkError::Precondition(format!(
-                "`init` makes format 8 or 9, and {format} is neither"
+                "`init` makes format 8, 9 or 10, and {format} is none of them"
             )));
         };
         Self::init_asking(root.into(), Some(marker))
@@ -82,6 +82,7 @@ impl RepositoryLayout {
         };
         if let Some(version) = &existing {
             if version.as_slice() != CURRENT_FORMAT_VERSION
+                && version.as_slice() != FORMAT_9_VERSION
                 && version.as_slice() != FORMAT_8_VERSION
                 && version.as_slice() != FORMAT_7_VERSION
                 && version.as_slice() != FORMAT_6_VERSION
@@ -95,7 +96,7 @@ impl RepositoryLayout {
                 // command) for the detailed migration message rather than duplicating it here.
                 return Err(PrikkError::Integrity(
                     "refusing to initialize an existing Prikk repository that is none of formats 6, \
-                     7, 8 and 9 (open it with any other command for a detailed unsupported-format \
+                     7, 8, 9 and 10 (open it with any other command for a detailed unsupported-format \
                      message)"
                         .to_string(),
                 ));
@@ -109,7 +110,7 @@ impl RepositoryLayout {
             }
         }
         // An existing repository keeps its own format — re-running `init` never upgrades one (RFC 156
-        // §5b: the upgrade is explicit). A new one is created at the asked format (8 or 9), and at 9 when none is asked.
+        // §5b: the upgrade is explicit). A new one is created at the asked format (8, 9 or 10), and at 10 when none is asked.
         let format = if existing.as_deref() == Some(FORMAT_6_VERSION) {
             RepositoryFormat::CurrentV6
         } else if existing.as_deref() == Some(FORMAT_7_VERSION) {
@@ -118,8 +119,12 @@ impl RepositoryLayout {
             || (existing.is_none() && asked == Some(FORMAT_8_VERSION))
         {
             RepositoryFormat::V8
-        } else {
+        } else if existing.as_deref() == Some(FORMAT_9_VERSION)
+            || (existing.is_none() && asked == Some(FORMAT_9_VERSION))
+        {
             RepositoryFormat::V9
+        } else {
+            RepositoryFormat::V10
         };
         let layout = Self {
             root,

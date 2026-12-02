@@ -144,9 +144,10 @@ fn run_init_adapter(args: Vec<String>) -> std::result::Result<(), CliError> {
                 let number = match value.as_str() {
                     "8" => 8,
                     "9" => 9,
+                    "10" => 10,
                     other => {
                         return Err(CliError::Usage(format!(
-                            "init --repository-format takes 8 or 9, not {other:?}"
+                            "init --repository-format takes 8, 9 or 10, not {other:?}"
                         )));
                     }
                 };
@@ -213,7 +214,7 @@ pub(crate) const COMMANDS: &[Command] = &[
         summary: "Create an empty repository",
         run: run_init_adapter,
         help_lines: &[
-            "  prikk init [path] [--repository-format 8|9] [--format json]  Create a .prikk repository layout (format 9 unless asked 8, the previous format, which prikk 0.60.0 opens; over an existing repository it never changes the format, and refuses an ask that differs)",
+            "  prikk init [path] [--repository-format 8|9|10] [--format json]  Create a .prikk repository layout (format 10 unless asked 8 or 9, the earlier formats, which prikk 0.60.0 (8) and 0.62.0 (9) open; over an existing repository it never changes the format, and refuses an ask that differs)",
         ],
     },
     Command {
@@ -470,7 +471,7 @@ pub(crate) const COMMANDS: &[Command] = &[
             "  prikk trust export FILE  Write this repository's whole trust record (its root epoch, every key it binds, its chain) to a new file, for `trust import` into a fresh repository; reads no seed, carries no history",
             "  prikk trust import FILE [--format json]  Give a fresh repository (made by `init`, before any `trust maintainer add`) the trust record `trust export` wrote: every key, every transition and the trust tip, as the source has them; a deliberate adoption, never a side effect of another import; a repeat after a kill completes an import this file started (and only that)",
             "  prikk trust apply FILE [--format json]  Append a statement a maintainer signed beforehand, after checking its signer, its trust tip and its block; reads no seed",
-            "  prikk trust maintainer list [--format json]  List every currently adopted key (in a format-9 repository also the trust chain, the trust tip, and the line a statement is made from)",
+            "  prikk trust maintainer list [--format json]  List every currently adopted key (in a format-9 or format-10 repository also the trust chain, the trust tip, and the line a statement is made from)",
             "  prikk trust maintainer check --key-id ID [--format json]  Whether that id is adopted",
         ],
     },
@@ -596,7 +597,7 @@ pub(crate) const COMMANDS: &[Command] = &[
         summary: "Show or upgrade the repository format",
         run: crate::run_format,
         help_lines: &[
-            "  prikk format upgrade [path]               Verify, then move a format-6, 7 or 8 repository to format 9 in place (writes the marker and the replay-verified cache its verify writes, nothing else; explicit; no downgrade)",
+            "  prikk format upgrade [path]               Verify, then move a format-6, 7, 8 or 9 repository to format 10 in place (writes the marker and the replay-verified cache its verify writes, nothing else; explicit; no downgrade)",
             "  prikk format show [path] [--format json]  Print the repository's format, read-only (no verify, no lock, no write); refuses a lost or damaged marker and a number this prikk does not read as every command does",
         ],
     },

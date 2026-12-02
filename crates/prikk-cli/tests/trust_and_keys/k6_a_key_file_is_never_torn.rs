@@ -251,7 +251,10 @@ fn setup_finishes_a_repository_nothing_was_adopted_in_and_spells_out_the_adoptio
     std::fs::remove_file(killed.join(".prikk/worktree.baseline")).unwrap();
     let (code, text) = run(support::prikk(&killed).arg("setup"));
     assert_eq!(code, Some(0), "{text}");
-    assert_eq!(std::fs::read(killed.join(".prikk/FORMAT")).unwrap(), b"9\n");
+    assert_eq!(
+        std::fs::read(killed.join(".prikk/FORMAT")).unwrap(),
+        b"10\n"
+    );
     // Now it holds an adopted key: `setup` refuses, and the sentence is a command that can be run as written.
     let (code, text) = run(support::prikk(&repo).arg("setup"));
     assert_ne!(code, Some(0));

@@ -166,6 +166,9 @@ fn the_markers_own_temporary_is_init_s_and_nothing_else_named_like_it_is() {
         (&b""[..], true),
         (b"9", true),
         (b"9\n", true),
+        (b"1", true),
+        (b"10", true),
+        (b"10\n", true),
         (b"7", false),
         (b"9\nx", false),
     ] {
@@ -187,13 +190,13 @@ fn init_finishes_over_what_a_killed_init_left_and_refuses_over_anything_else() {
     // (a) nothing there.
     let root = unique_temp_dir("k4-states-a");
     RepositoryLayout::init(root.clone()).unwrap();
-    assert_eq!(std::fs::read(prikk(&root).join("FORMAT")).unwrap(), b"9\n");
+    assert_eq!(std::fs::read(prikk(&root).join("FORMAT")).unwrap(), b"10\n");
     // (b) a killed init: the marker never written.
     let (root_b, _) = killed_before_the_marker("k4-states-b");
     RepositoryLayout::init(root_b.clone()).unwrap();
     assert_eq!(
         std::fs::read(prikk(&root_b).join("FORMAT")).unwrap(),
-        b"9\n"
+        b"10\n"
     );
     // (d) a killed init of a release before K4: the marker created and empty.
     let (root_d, _) = killed_before_the_marker("k4-states-d");
@@ -201,7 +204,7 @@ fn init_finishes_over_what_a_killed_init_left_and_refuses_over_anything_else() {
     RepositoryLayout::init(root_d.clone()).unwrap();
     assert_eq!(
         std::fs::read(prikk(&root_d).join("FORMAT")).unwrap(),
-        b"9\n"
+        b"10\n"
     );
     // (c) and (e): populated, the marker absent or empty. Refused, and nothing written.
     for (tag, empty_marker) in [("k4-states-c", false), ("k4-states-e", true)] {
@@ -275,7 +278,7 @@ fn a_kill_in_the_marker_write_leaves_it_absent_and_init_finishes() {
         );
         // What the failure left, if anything, is the marker's own temporary, which the question accepts.
         let layout_probe = RepositoryLayout::init(root.clone()).unwrap();
-        assert_eq!(std::fs::read(prikk(&root).join("FORMAT")).unwrap(), b"9\n");
+        assert_eq!(std::fs::read(prikk(&root).join("FORMAT")).unwrap(), b"10\n");
         std::fs::remove_file(prikk(&root).join("FORMAT")).unwrap();
         drop(layout_probe);
     }
@@ -288,7 +291,7 @@ fn a_temporary_a_kill_left_is_finished_over_and_kept() {
     let temp = prikk(&root).join("FORMAT.tmp.77.deadbeef");
     std::fs::write(&temp, b"9").unwrap();
     RepositoryLayout::init(root.clone()).unwrap();
-    assert_eq!(std::fs::read(prikk(&root).join("FORMAT")).unwrap(), b"9\n");
+    assert_eq!(std::fs::read(prikk(&root).join("FORMAT")).unwrap(), b"10\n");
     assert_eq!(
         std::fs::read(&temp).unwrap(),
         b"9",
@@ -300,7 +303,7 @@ fn a_temporary_a_kill_left_is_finished_over_and_kept() {
 
 #[test]
 fn init_over_a_present_marker_keeps_it() {
-    for marker in [&b"6\n"[..], b"7\n", b"8\n", b"9\n"] {
+    for marker in [&b"6\n"[..], b"7\n", b"8\n", b"9\n", b"10\n"] {
         let root = unique_temp_dir("k4-present");
         RepositoryLayout::init(root.clone()).unwrap();
         populate(&root);

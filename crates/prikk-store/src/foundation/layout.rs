@@ -26,7 +26,9 @@ pub(crate) const FORMAT_7_VERSION: &[u8] = b"7\n";
 /// The format new repositories are created at. Visible at `pub(crate)` so `format_stability_gate.rs`'s
 /// pinning test can assert this byte form and `CURRENT_FORMAT_VERSION_NUMERIC` against literal expected
 /// values side by side.
-pub(crate) const CURRENT_FORMAT_VERSION: &[u8] = b"9\n";
+pub(crate) const CURRENT_FORMAT_VERSION: &[u8] = b"10\n";
+/// Format 9 (0.61.0, the trust chain): still read and written -- a format-9 repository stays format 9 until `prikk format upgrade` moves it to format 10.
+pub(crate) const FORMAT_9_VERSION: &[u8] = b"9\n";
 /// Format 8 (0.57.0): still read and written -- a format-8 repository stays format 8 until `prikk format upgrade` changes its marker.
 pub(crate) const FORMAT_8_VERSION: &[u8] = b"8\n";
 /// RFC 168 §3.1: the recovery log's path under `.prikk/`. Named here, not in `recovery_log`, so the layout layer does not depend on
@@ -37,7 +39,7 @@ pub(crate) const RECOVERY_LOG_RELATIVE: &str = "recovery/log";
 /// `CURRENT_FORMAT_VERSION` at compile or test time -- see
 /// `format_stability_gate::current_format_version_byte_and_numeric_forms_agree` for why.
 #[cfg(test)]
-pub(crate) const CURRENT_FORMAT_VERSION_NUMERIC: u32 = 9;
+pub(crate) const CURRENT_FORMAT_VERSION_NUMERIC: u32 = 10;
 
 /// Repository format selected by the authoritative `.prikk/FORMAT` marker.
 ///
@@ -80,8 +82,13 @@ pub enum RepositoryFormat {
     /// Format 9 (0.61.0, the trust chain, RFC 172 §3A): format 8 plus **"every change to the adopted keys is a record appended to `trust/transitions.container`"**.
     /// Nothing stored differs at the upgrade, so `prikk format upgrade` changes only the marker (the chain begins with the first transition after it), and an older
     /// prikk, which would trust a removed key from the root epoch alone, refuses the repository at open. **An artifact's declared format stays 8** (the chain never
-    /// travels, RFC 172 §8 item 2). New repositories are created at format 9.
+    /// travels, RFC 172 §8 item 2). Still read and written; a repository is created at it only by `init --repository-format 9`.
     V9,
+    /// Format 10 (0.63.0, the trust anchor, RFC 172 §11): format 9 plus **"every chain append is followed by an append to `anchor/trust.container`, outside `trust/`, and a chain
+    /// the anchor does not match, or an absent anchor, is `PRIKK-TRUST-CHAIN-BROKEN`"**. `prikk format upgrade` derives the adopted set first, then writes the anchor from the
+    /// witness and the marker last. A prikk older than 0.63.0 would append to the chain without the anchor, so it refuses the repository at open. **An artifact's declared format
+    /// stays 8**: the anchor, like the chain, never travels. New repositories are created at format 10.
+    V10,
 }
 
 impl RepositoryFormat {
@@ -93,13 +100,14 @@ impl RepositoryFormat {
             Self::V7 => 7,
             Self::V8 => 8,
             Self::V9 => 9,
+            Self::V10 => 10,
         }
     }
 
     /// Whether this format permits several records for one object id (RFC 156 §5b).
     #[must_use]
     pub const fn holds_several_records_per_id(self) -> bool {
-        matches!(self, Self::V7 | Self::V8 | Self::V9)
+        matches!(self, Self::V7 | Self::V8 | Self::V9 | Self::V10)
     }
 
     /// Whether a repository path may be non-ASCII to **author** in this format (0.57.0). Authoring is
@@ -107,13 +115,19 @@ impl RepositoryFormat {
     /// upgrade`, because writing such a path there would hand older binaries history they misread.
     #[must_use]
     pub const fn admits_non_ascii_paths(self) -> bool {
-        matches!(self, Self::V8 | Self::V9)
+        matches!(self, Self::V8 | Self::V9 | Self::V10)
     }
 
-    /// Whether a trust change is a chain record (0.61.0): format 9 only; a format-6, 7 or 8 repository writes the snapshot it always did and never reads a chain.
+    /// Whether a trust change is a chain record (0.61.0): format 9 and 10; a format-6, 7 or 8 repository writes the snapshot it always did and never reads a chain.
     #[must_use]
     pub const fn has_trust_chain(self) -> bool {
-        matches!(self, Self::V9)
+        matches!(self, Self::V9 | Self::V10)
+    }
+
+    /// Whether the chain has an anchor (0.63.0, RFC 172 §11): format 10 only. At 9 and below the anchor is neither written nor read.
+    #[must_use]
+    pub const fn has_trust_anchor(self) -> bool {
+        matches!(self, Self::V10)
     }
 }
 

@@ -270,7 +270,7 @@ fn decide_write_outcome_rejects_a_same_id_rewrite_with_different_signatures() ->
 #[test]
 fn a_format_6_repository_refuses_a_second_envelope_naming_the_upgrade() -> Result<()> {
     let root = crate::test_gates::test_support::unique_temp_dir("index-format-6-rewrite");
-    RepositoryLayout::init(root.clone())?;
+    RepositoryLayout::init_at_format(root.clone(), 9)?;
     std::fs::write(root.join(".prikk").join("FORMAT"), b"6\n")?;
     let layout = RepositoryLayout::open(root.clone())?;
     assert_eq!(

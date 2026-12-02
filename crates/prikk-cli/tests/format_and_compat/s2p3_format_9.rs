@@ -83,11 +83,25 @@ fn said(output: &Output) -> (Option<i32>, String, String) {
 /// the removal of the last key, a re-adoption of a removed id with its key. The difference is only where it is written: format 8 appends a snapshot, format 9 a record.
 #[test]
 fn add_and_remove_say_in_format_9_what_they_say_in_format_8() {
-    let old = support::unique_repo("s2p3-say-8");
+    say_the_same(9);
+}
+
+/// The same in format 10 (0.63.0): the anchor changes nothing a verb says.
+#[test]
+fn add_and_remove_say_in_format_10_what_they_say_in_format_8() {
+    say_the_same(10);
+}
+
+fn say_the_same(newer: u8) {
+    let old = support::unique_repo(&format!("s2p3-say-8-for-{newer}"));
     support::init_at_format(&old, 8);
-    let new = support::unique_repo("s2p3-say-9");
-    support::init(&new);
-    assert_eq!(marker(&new), b"9\n");
+    let new = support::unique_repo(&format!("s2p3-say-{newer}"));
+    if newer == 10 {
+        support::init(&new);
+    } else {
+        support::init_at_format(&new, newer);
+    }
+    assert_eq!(marker(&new), format!("{newer}\n").into_bytes());
     type Step = Box<dyn Fn(&Path) -> Output>;
     let steps: Vec<Step> = vec![
         Box::new(|r| add(r, "first", &key_hex(1))),
@@ -110,7 +124,7 @@ fn add_and_remove_say_in_format_9_what_they_say_in_format_8() {
         assert_eq!(
             said(&a),
             said(&b),
-            "step {index}: format 8 and format 9 differ"
+            "step {index}: format 8 and format {newer} differ"
         );
     }
     // The only difference is where the change went.
@@ -212,15 +226,15 @@ fn format_upgrade_writes_the_marker_only_and_the_chain_begins_after_it() {
             .unwrap();
         support::ok(&upgraded, "format upgrade");
         assert!(
-            text(&upgraded).contains(&format!("repository format: upgraded from {from} to 9")),
+            text(&upgraded).contains(&format!("repository format: upgraded from {from} to 10")),
             "{}",
             text(&upgraded)
         );
-        assert!(text(&upgraded).contains("prikk 0.60.0 and earlier refuse a format-9 repository"));
+        assert!(text(&upgraded).contains("prikk 0.62.0 and earlier refuse a format-10 repository"));
         let after = store_bytes(&repo);
         let mut expected = before;
         let marker_path = repo.join(".prikk/FORMAT");
-        expected.insert(marker_path.clone(), b"9\n".to_vec());
+        expected.insert(marker_path.clone(), b"10\n".to_vec());
         assert!(
             after
                 .iter()
@@ -236,7 +250,7 @@ fn format_upgrade_writes_the_marker_only_and_the_chain_begins_after_it() {
         );
         support::ok(
             &support::prikk(&repo).arg("verify").output().unwrap(),
-            "verify at 9",
+            "verify at 10",
         );
         // The first change after it is the first record; the adopted set carries on from the root epoch.
         let adopted_before = list(&repo);
@@ -306,18 +320,32 @@ fn export_artifacts(source: &Path, tag: &str) -> (PathBuf, PathBuf, String, Stri
 /// chain: an adoption after its first seal.
 #[test]
 fn a_format_9_repositorys_artifacts_declare_8_and_import_into_a_format_8_receiver() {
-    let source = support::unique_repo("s2p3-artifacts");
-    support::init(&source);
+    artifacts_declare_8(9);
+}
+
+/// The same from a format-10 source (0.63.0): its artifacts still declare 8, and the anchor travels in none of them.
+#[test]
+fn a_format_10_repositorys_artifacts_declare_8_and_import_into_a_format_8_receiver() {
+    artifacts_declare_8(10);
+}
+
+fn artifacts_declare_8(format: u8) {
+    let source = support::unique_repo(&format!("s2p3-artifacts-{format}"));
+    if format == 10 {
+        support::init(&source);
+    } else {
+        support::init_at_format(&source, format);
+    }
     support::generation(&source, "heads/main", "a.txt", b"hello\n", "genesis");
     support::ok(&add(&source, "extra", &key_hex(9)), "a transition");
     assert!(chain_container(&source).exists());
-    assert_eq!(marker(&source), b"9\n");
+    assert_eq!(marker(&source), format!("{format}\n").into_bytes());
     let (bundle, archive, bundle_said, _) = export_artifacts(&source, "s2p3");
     assert!(
         bundle_said.contains("repository format: 8"),
-        "the bundle declares 8, not the repository's 9: {bundle_said}"
+        "the bundle declares 8, not the repository's {format}: {bundle_said}"
     );
-    for receiver_format in [8u8, 9] {
+    for receiver_format in [8u8, 9, 10] {
         let repo = receiver("s2p3-receiver-bundle", receiver_format);
         support::ok(
             &import_bundle(&repo, &bundle),
@@ -356,7 +384,10 @@ fn a_format_9_repositorys_artifacts_declare_8_and_import_into_a_format_8_receive
             said.contains("\"repository_format\": 8"),
             "{what} declares format 8: {said}"
         );
-        assert!(!said.contains("\"repository_format\": 9"), "{said}");
+        assert!(
+            !said.contains(&format!("\"repository_format\": {format}")),
+            "{said}"
+        );
     }
     let _ = std::fs::remove_dir_all(&source);
 }

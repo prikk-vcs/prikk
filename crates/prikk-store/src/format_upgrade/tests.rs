@@ -16,7 +16,7 @@ use crate::test_gates::test_support::{repository_bytes, unique_temp_dir};
 /// format-6 repository could not, so this is a genuine format-6 repository, not a forged one.
 fn format_6_repository(tag: &str) -> prikk_error::Result<(std::path::PathBuf, RepositoryLayout)> {
     let root = unique_temp_dir(tag);
-    RepositoryLayout::init(root.clone())?;
+    RepositoryLayout::init_at_format(root.clone(), 9)?;
     std::fs::write(root.join(".prikk").join("FORMAT"), b"6\n")?;
     let layout = RepositoryLayout::open(root.clone())?;
     assert_eq!(layout.format(), RepositoryFormat::CurrentV6);
@@ -27,7 +27,7 @@ fn format_6_repository(tag: &str) -> prikk_error::Result<(std::path::PathBuf, Re
 /// nothing a format-7 repository could not.
 fn format_7_repository(tag: &str) -> prikk_error::Result<(std::path::PathBuf, RepositoryLayout)> {
     let root = unique_temp_dir(tag);
-    RepositoryLayout::init(root.clone())?;
+    RepositoryLayout::init_at_format(root.clone(), 9)?;
     std::fs::write(root.join(".prikk").join("FORMAT"), b"7\n")?;
     let layout = RepositoryLayout::open(root.clone())?;
     assert_eq!(layout.format(), RepositoryFormat::V7);
@@ -38,7 +38,7 @@ fn format_7_repository(tag: &str) -> prikk_error::Result<(std::path::PathBuf, Re
 /// chain; this one has none).
 fn format_8_repository(tag: &str) -> prikk_error::Result<(std::path::PathBuf, RepositoryLayout)> {
     let root = unique_temp_dir(tag);
-    RepositoryLayout::init(root.clone())?;
+    RepositoryLayout::init_at_format(root.clone(), 9)?;
     std::fs::write(root.join(".prikk").join("FORMAT"), b"8\n")?;
     let layout = RepositoryLayout::open(root.clone())?;
     assert_eq!(layout.format(), RepositoryFormat::V8);
@@ -58,12 +58,12 @@ fn a_verified_format_6_repository_is_upgraded_in_place() -> prikk_error::Result<
     let (root, layout) = format_6_repository("format-upgrade-ok")?;
     assert_eq!(
         upgrade_repository_format(&layout, passes)?,
-        FormatUpgradeOutcome::Upgraded { from: 6, to: 9 }
+        FormatUpgradeOutcome::Upgraded { from: 6, to: 10 }
     );
-    assert_eq!(marker(&root), b"9\n");
+    assert_eq!(marker(&root), b"10\n");
     assert_eq!(
         RepositoryLayout::open(root.clone())?.format(),
-        RepositoryFormat::V9
+        RepositoryFormat::V10
     );
     let _ = std::fs::remove_dir_all(root);
     Ok(())
@@ -78,17 +78,17 @@ fn a_verified_format_7_repository_is_upgraded_in_place_to_format_9() -> prikk_er
     let before = repository_bytes(&layout)?;
     assert_eq!(
         upgrade_repository_format(&layout, passes)?,
-        FormatUpgradeOutcome::Upgraded { from: 7, to: 9 }
+        FormatUpgradeOutcome::Upgraded { from: 7, to: 10 }
     );
-    assert_eq!(marker(&root), b"9\n");
+    assert_eq!(marker(&root), b"10\n");
     let upgraded = RepositoryLayout::open(root.clone())?;
-    assert_eq!(upgraded.format(), RepositoryFormat::V9);
+    assert_eq!(upgraded.format(), RepositoryFormat::V10);
     assert!(upgraded.format().admits_non_ascii_paths());
     // Everything but the marker is byte for byte what it was.
     let mut after = repository_bytes(&upgraded)?;
     let mut expected = before;
     let marker_path = root.join(".prikk").join("FORMAT");
-    assert_eq!(after.remove(&marker_path), Some(b"9\n".to_vec()));
+    assert_eq!(after.remove(&marker_path), Some(b"10\n".to_vec()));
     assert_eq!(expected.remove(&marker_path), Some(b"7\n".to_vec()));
     assert_eq!(after, expected, "nothing but the marker changed");
     let _ = std::fs::remove_dir_all(root);
@@ -105,15 +105,15 @@ fn a_verified_format_8_repository_is_upgraded_to_format_9_by_the_marker_alone()
     let before = repository_bytes(&layout)?;
     assert_eq!(
         upgrade_repository_format(&layout, passes)?,
-        FormatUpgradeOutcome::Upgraded { from: 8, to: 9 }
+        FormatUpgradeOutcome::Upgraded { from: 8, to: 10 }
     );
     let upgraded = RepositoryLayout::open(root.clone())?;
-    assert_eq!(upgraded.format(), RepositoryFormat::V9);
+    assert_eq!(upgraded.format(), RepositoryFormat::V10);
     assert!(upgraded.format().has_trust_chain());
     let mut after = repository_bytes(&upgraded)?;
     let mut expected = before;
     let marker_path = root.join(".prikk").join("FORMAT");
-    assert_eq!(after.remove(&marker_path), Some(b"9\n".to_vec()));
+    assert_eq!(after.remove(&marker_path), Some(b"10\n".to_vec()));
     assert_eq!(expected.remove(&marker_path), Some(b"8\n".to_vec()));
     assert_eq!(after, expected, "nothing but the marker changed");
     assert!(
@@ -137,7 +137,7 @@ fn upgrading_a_format_9_repository_changes_nothing() -> prikk_error::Result<()> 
     let before = repository_bytes(&RepositoryLayout::open(root.clone())?)?;
     assert_eq!(
         upgrade_repository_format(&layout, passes)?,
-        FormatUpgradeOutcome::AlreadyCurrent { format: 9 }
+        FormatUpgradeOutcome::AlreadyCurrent { format: 10 }
     );
     assert_eq!(
         repository_bytes(&RepositoryLayout::open(root.clone())?)?,
@@ -227,7 +227,7 @@ fn a_format_marker_write_torn_before_its_byte_leaves_the_marker_at_six() -> prik
 /// populated; `verify` ignores it, so the repository verifies.
 fn populated_with_a_lost_marker(tag: &str, empty: bool) -> prikk_error::Result<std::path::PathBuf> {
     let root = unique_temp_dir(tag);
-    RepositoryLayout::init(root.clone())?;
+    RepositoryLayout::init_at_format(root.clone(), 9)?;
     std::fs::write(root.join(".prikk").join("stray"), b"history")?;
     std::fs::remove_file(root.join(".prikk").join("FORMAT"))?;
     if empty {
@@ -256,6 +256,7 @@ fn a_lost_marker_on_a_populated_repository_is_written_after_it_verifies() -> pri
             FormatUpgradeOutcome::MarkerRestored { to: 9 },
             "empty marker: {empty}"
         );
+        // **Format 9, not 10** (0.63.0): the number it held is not known, and a format-10 marker needs the anchor, which only `format upgrade` from 9 writes.
         assert_eq!(marker(&root), b"9\n");
         assert_eq!(
             RepositoryLayout::open(root.clone())?.format(),
@@ -266,10 +267,10 @@ fn a_lost_marker_on_a_populated_repository_is_written_after_it_verifies() -> pri
             before,
             "nothing but the marker changed"
         );
-        // Run again: the marker is there, so it is the ordinary idempotent answer.
+        // Run again: the marker is there, so it is the ordinary upgrade from the format it now names.
         assert_eq!(
             upgrade_repository_format_in(root.clone(), passes)?,
-            FormatUpgradeOutcome::AlreadyCurrent { format: 9 }
+            FormatUpgradeOutcome::Upgraded { from: 9, to: 10 }
         );
         let _ = std::fs::remove_dir_all(root);
     }

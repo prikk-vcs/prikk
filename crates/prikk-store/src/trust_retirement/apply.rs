@@ -160,8 +160,8 @@ pub fn apply_statement(layout: &RepositoryLayout, bytes: &[u8]) -> Result<Applie
         return Err(refuse(
             "chain-needs-upgrade",
             format!(
-                "`trust apply` records a transition in the trust chain, which a format-{} repository does not have; run `prikk format upgrade` to move it to format 9 \
-                 (a prikk older than this one cannot open a format-9 repository). Nothing was written",
+                "`trust apply` records a transition in the trust chain, which a format-{} repository does not have; run `prikk format upgrade` to move it to format 10 \
+                 (a prikk older than this one cannot open a format-10 repository). Nothing was written",
                 layout.format().number()
             ),
         ));

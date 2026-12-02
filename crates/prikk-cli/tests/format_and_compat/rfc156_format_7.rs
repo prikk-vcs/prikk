@@ -95,11 +95,11 @@ fn sealed_repository_at(tag: &str, format: Option<u8>) -> (PathBuf, ObjectId) {
 }
 
 #[test]
-fn a_new_repository_is_created_at_format_9() {
+fn a_new_repository_is_created_at_format_10() {
     let repo = support::unique_repo("rfc156-2a-new");
     support::init(&repo);
-    // 0.57.0: new repositories were format 8 (format 7 plus non-ASCII repository paths); 0.61.0: format 9 (format 8 plus the trust chain).
-    assert_eq!(marker(&repo), b"9\n");
+    // 0.57.0: new repositories were format 8 (format 7 plus non-ASCII repository paths); 0.61.0: format 9 (format 8 plus the trust chain); 0.63.0: format 10 (format 9 plus the trust anchor).
+    assert_eq!(marker(&repo), b"10\n");
     let _ = std::fs::remove_dir_all(&repo);
 }
 
@@ -108,7 +108,7 @@ fn a_new_repository_is_created_at_format_9() {
 #[test]
 fn a_format_7_repository_with_a_superseding_block_record_verifies_clean() {
     let (repo, block_id) = sealed_repository("rfc156-2a-superseding-block");
-    assert_eq!(marker(&repo), b"9\n");
+    assert_eq!(marker(&repo), b"10\n");
     let second =
         Ed25519MaintainerSigner::from_seed(SECOND_MAINTAINER_KEY_ID, &SECOND_MAINTAINER_SEED)
             .unwrap();
@@ -147,7 +147,7 @@ fn a_format_7_repository_with_a_superseding_block_record_verifies_clean() {
 /// Controls 3 and 4 (CLI half): a verified format-6 repository upgrades in place, a second upgrade
 /// changes nothing, and the repository still verifies.
 #[test]
-fn format_upgrade_moves_a_verified_format_6_repository_to_9_once() {
+fn format_upgrade_moves_a_verified_format_6_repository_to_10_once() {
     // A repository this binary created at format 6 from the start holds nothing a 0.44.0 binary would not have made.
     let (repo, _) = sealed_repository_at("rfc156-2a-upgrade", Some(6));
     assert_eq!(marker(&repo), b"6\n");
@@ -156,18 +156,18 @@ fn format_upgrade_moves_a_verified_format_6_repository_to_9_once() {
     let upgraded = run(&repo, &["format", "upgrade"]);
     support::ok(&upgraded, "format upgrade");
     assert!(
-        text(&upgraded).contains("repository format: upgraded from 6 to 9"),
+        text(&upgraded).contains("repository format: upgraded from 6 to 10"),
         "{}",
         text(&upgraded)
     );
-    assert_eq!(marker(&repo), b"9\n");
-    support::ok(&run(&repo, &["verify"]), "verify at format 9");
+    assert_eq!(marker(&repo), b"10\n");
+    support::ok(&run(&repo, &["verify"]), "verify at format 10");
 
     let before = store_bytes(&repo);
     let again = run(&repo, &["format", "upgrade"]);
     support::ok(&again, "second format upgrade");
     assert!(
-        text(&again).contains("repository format: already 9; nothing changed"),
+        text(&again).contains("repository format: already 10; nothing changed"),
         "{}",
         text(&again)
     );
@@ -213,14 +213,14 @@ fn format_upgrade_refuses_a_repository_that_fails_verification() {
 /// Control 6: a format refusal names the version it read — 0.44.0 said `unsupported format version: 0`.
 #[test]
 fn a_format_refusal_names_the_version_found() {
-    let repo = support::unique_repo("rfc156-2a-format-10");
+    let repo = support::unique_repo("rfc156-2a-format-11");
     support::init(&repo);
-    std::fs::write(repo.join(".prikk").join("FORMAT"), b"10\n").unwrap();
+    std::fs::write(repo.join(".prikk").join("FORMAT"), b"11\n").unwrap();
     for args in [vec!["status"], vec!["verify"], vec!["log"]] {
         let refused = run(&repo, &args);
         assert_eq!(refused.status.code(), Some(1), "{}", text(&refused));
         assert!(
-            text(&refused).contains("unsupported format version: 10"),
+            text(&refused).contains("unsupported format version: 11"),
             "prikk {}: {}",
             args.join(" "),
             text(&refused)
@@ -236,7 +236,7 @@ fn a_marker_without_its_newline_is_damaged_and_an_unknown_number_stays_unsupport
     let repo = support::unique_repo("s4p0-marker");
     support::init(&repo);
     let marker = repo.join(".prikk").join("FORMAT");
-    for held in [&b"6"[..], b"7", b"8", b"9", b"8\r"] {
+    for held in [&b"6"[..], b"7", b"8", b"9", b"10", b"8\r"] {
         std::fs::write(&marker, held).unwrap();
         let refused = run(&repo, &["status", "--format", "json"]);
         assert_eq!(
@@ -249,7 +249,7 @@ fn a_marker_without_its_newline_is_damaged_and_an_unknown_number_stays_unsupport
         let shown = String::from_utf8_lossy(held).replace('\r', "\\r");
         assert!(
             said.contains(&format!(
-                "holds \"{shown}\", which is not a well-formed format marker (one of 6, 7, 8 or 9 followed by a newline)"
+                "holds \"{shown}\", which is not a well-formed format marker (one of 6, 7, 8, 9 or 10 followed by a newline)"
             )),
             "{held:?}: {said}"
         );
@@ -259,7 +259,7 @@ fn a_marker_without_its_newline_is_damaged_and_an_unknown_number_stays_unsupport
         );
         assert!(said.contains("damaged-repository"), "{held:?}: {said}");
     }
-    for (held, version) in [(&b"10\n"[..], "10"), (b"10", "10"), (b"11\n", "11")] {
+    for (held, version) in [(&b"11\n"[..], "11"), (b"11", "11"), (b"12\n", "12")] {
         std::fs::write(&marker, held).unwrap();
         let refused = run(&repo, &["status"]);
         assert_eq!(refused.status.code(), Some(1), "{held:?}");

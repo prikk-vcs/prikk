@@ -14,10 +14,10 @@ fn changed_or_missing_retained_format_marker_blocks_active_and_wal_mutation() {
         ("legacy-v3", Some(b"3\n".as_slice())),
         ("legacy-v4", Some(b"4\n".as_slice())),
         ("legacy-v5", Some(b"5\n".as_slice())),
-        // RFC 156 §5b; 0.57.0; 0.61.0: formats 6, 7, 8 and 9 are all read, so "unknown" needs a value past them to
+        // RFC 156 §5b; 0.57.0; 0.61.0; 0.63.0: formats 6, 7, 8, 9 and 10 are all read, so "unknown" needs a value past them to
         // stay genuinely unrecognized rather than accidentally matching.
-        ("unknown", Some(b"10\n".as_slice())),
-        // A layout opened at format 9 whose marker now reads 6 is a *changed* marker, and blocks too.
+        ("unknown", Some(b"11\n".as_slice())),
+        // A layout opened at format 10 whose marker now reads 6 is a *changed* marker, and blocks too.
         ("changed-to-6", Some(b"6\n".as_slice())),
         ("malformed", Some(b"2".as_slice())),
         ("missing", None),

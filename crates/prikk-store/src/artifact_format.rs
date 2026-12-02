@@ -80,7 +80,7 @@ pub(crate) fn require_receiver_can_hold(
     }
     let have = receiver.number();
     // The upgrade moves a repository to the current format, which holds everything format 8 does.
-    let upgrade_to = RepositoryFormat::V9.number();
+    let upgrade_to = RepositoryFormat::V10.number();
     let noun = kind.noun();
     Err(PrikkError::RepositoryFormatTooOld {
         artifact: noun,
@@ -116,7 +116,7 @@ pub(crate) fn require_receiver_can_hold_paths(
     let noun = kind.noun();
     let have = receiver.number();
     let want = first_non_ascii_format.number();
-    let upgrade_to = RepositoryFormat::V9.number();
+    let upgrade_to = RepositoryFormat::V10.number();
     for operation in operations {
         if let Some(path) = operation
             .kind

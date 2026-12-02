@@ -1286,7 +1286,7 @@ pub fn init(ctx: &Ctx) -> Shape {
     let _ = std::fs::remove_dir_all(&base);
     std::fs::create_dir_all(&base).unwrap();
     shape("init", base, args(&["init"]), |ctx, d| {
-        ctx.exit(d, &["verify"]) == 0 && std::fs::read(d.join(".prikk/FORMAT")).unwrap() == b"9\n"
+        ctx.exit(d, &["verify"]) == 0 && std::fs::read(d.join(".prikk/FORMAT")).unwrap() == b"10\n"
     })
 }
 
@@ -1308,8 +1308,8 @@ pub fn init_at_format_8(ctx: &Ctx) -> Shape {
     )
 }
 
-/// `prikk format upgrade` over a format-7 repository: the marker's one byte is overwritten in place, so a kill leaves 7 or 9, and the command run again
-/// leaves 9. (A new repository holds nothing a format-7 repository could not, so this is a genuine format 7.)
+/// `prikk format upgrade` over a format-7 repository: the marker is overwritten in place, so a kill leaves 7 or 10, and the command run again
+/// leaves 10. (A new repository holds nothing a format-7 repository could not, bar the witness and the anchor a format-10 `init` also makes, which a format-7 reader never reads.)
 pub fn format_upgrade(ctx: &Ctx) -> Shape {
     let base = ctx.repo("base-format-upgrade");
     std::fs::write(base.join("a.txt"), "a\n").unwrap();
@@ -1322,13 +1322,14 @@ pub fn format_upgrade(ctx: &Ctx) -> Shape {
         args(&["format", "upgrade"]),
         |ctx, d| {
             ctx.exit(d, &["verify"]) == 0
-                && std::fs::read(d.join(".prikk/FORMAT")).unwrap() == b"9\n"
+                && std::fs::read(d.join(".prikk/FORMAT")).unwrap() == b"10\n"
         },
     )
 }
 
 /// `prikk format upgrade` over a populated repository whose marker is gone: the marker is written through a temporary and a rename, so a kill leaves it
-/// absent (every command then names `prikk format upgrade`) or format 9, never a part of it. The temporary a kill leaves is counted.
+/// absent (every command then names `prikk format upgrade`) or format 9, never a part of it. The temporary a kill leaves is counted. **The rerun after a kill that landed
+/// the marker is an ordinary upgrade from 9, so the run ends at 9 (the marker was restored by the rerun) or 10 (the first run's marker was kept and the rerun upgraded it).**
 pub fn format_upgrade_lost_marker(ctx: &Ctx) -> Shape {
     let base = ctx.repo("base-format-upgrade-lost");
     std::fs::write(base.join("a.txt"), "a\n").unwrap();
@@ -1340,8 +1341,8 @@ pub fn format_upgrade_lost_marker(ctx: &Ctx) -> Shape {
         base,
         args(&["format", "upgrade"]),
         |ctx, d| {
-            ctx.exit(d, &["verify"]) == 0
-                && std::fs::read(d.join(".prikk/FORMAT")).unwrap() == b"9\n"
+            let marker = std::fs::read(d.join(".prikk/FORMAT")).unwrap();
+            ctx.exit(d, &["verify"]) == 0 && (marker == b"9\n" || marker == b"10\n")
         },
     )
 }

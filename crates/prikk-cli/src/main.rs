@@ -486,7 +486,7 @@ fn run_unlock(args: Vec<String>) -> std::result::Result<(), CliError> {
     Ok(())
 }
 
-/// `prikk format upgrade [path]` (RFC 156 §5b; 0.57.0): move a format-6, 7 or 8 repository to format 9 in place.
+/// `prikk format upgrade [path]` (RFC 156 §5b; 0.57.0): move a format-6, 7, 8 or 9 repository to format 10 in place.
 fn run_format(args: Vec<String>) -> std::result::Result<(), CliError> {
     let mut args = args.into_iter();
     let subcommand = args.next();
@@ -528,7 +528,7 @@ fn run_format(args: Vec<String>) -> std::result::Result<(), CliError> {
             println!("repository format: upgraded from {from} to {to}");
             println!(
                 "note: it wrote the marker and, through the verification it ran, the replay-verified cache (.prikk/cache/replay-verified-blocks.v1), and nothing else; \
-                 prikk 0.60.0 and earlier refuse a format-{to} repository at open, and there is no downgrade"
+                 prikk 0.62.0 and earlier refuse a format-{to} repository at open, and there is no downgrade"
             );
         }
         prikk_store::FormatUpgradeOutcome::MarkerRestored { to } => {
@@ -584,7 +584,7 @@ fn run_format_show(args: std::vec::IntoIter<String>) -> std::result::Result<(), 
     };
     let layout = open_repository(root)?;
     let format = layout.format().number();
-    let current = prikk_store::RepositoryFormat::V9.number();
+    let current = prikk_store::RepositoryFormat::V10.number();
     if format_json {
         println!(
             "{{\"schema_version\": \"format-show-v1\", \"format\": {format}, \"current\": {current}}}"

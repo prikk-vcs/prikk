@@ -26,7 +26,7 @@ fn repository_format_create_sync_failure_retains_and_retries() -> prikk_error::R
     );
     assert_eq!(
         std::fs::read(root.join(".prikk/FORMAT"))?,
-        b"9\n",
+        b"10\n",
         "the rename already landed before the directory sync failed, and the marker is whole"
     );
     assert!(RepositoryLayout::init(root.clone()).is_ok());

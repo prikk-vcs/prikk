@@ -1,4 +1,5 @@
-//! The paths of two trust files that 0.61.0 release prep P6 added (split out of `layout.rs`, which the 1,200-line limit holds): `trust import`'s journal and the chain's witness.
+//! The paths of three trust files (split out of `layout.rs`, which the 1,200-line limit holds): `trust import`'s journal and the chain's witness (0.61.0 release prep P6), and the
+//! chain's anchor (0.63.0, RFC 172 §11).
 
 use std::path::PathBuf;
 
@@ -14,9 +15,24 @@ impl RepositoryLayout {
     }
 
     /// The chain's witness (0.61.0 release prep P6): an append-only file, outside the chain's, that records the chain's length and trust tip after each append, so that a chain
-    /// file that is lost or cut is never silent. Created by the first chain append; read only in a format-9 repository.
+    /// file that is lost or cut is never silent. Created by the first chain append (at format 10, by `init` and `format upgrade`); read only in a format-9 or format-10 repository.
     #[must_use]
     pub fn trust_witness_container_path(&self) -> PathBuf {
         self.trust_dir().join("witness.container")
+    }
+
+    /// The directory of the chain's anchor (0.63.0, RFC 172 §11.3): **outside `trust/`**, so that a restore of `trust/` from an older copy, or a tool that skips the files it does not
+    /// know, does not take the anchor with the chain and its witness. Format 10 only.
+    #[must_use]
+    pub fn trust_anchor_dir(&self) -> PathBuf {
+        self.prikk_dir().join("anchor")
+    }
+
+    /// The chain's anchor (0.63.0, RFC 172 §11.3): a second witness, in the witness's own frames (`PTRUANC1`), one record per chain length, written by the one chain append
+    /// after the chain and the witness. **Format 10 only**: at 9 and below it is neither written nor read. At 10 it exists from `init` or `format upgrade`, and an absent one is a
+    /// refusal, not an empty anchor.
+    #[must_use]
+    pub fn trust_anchor_container_path(&self) -> PathBuf {
+        self.trust_anchor_dir().join("trust.container")
     }
 }

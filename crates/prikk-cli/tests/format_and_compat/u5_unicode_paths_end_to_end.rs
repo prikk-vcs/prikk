@@ -28,13 +28,13 @@ fn read_back(dir: &Path, name: &str) -> Vec<u8> {
 
 #[test]
 fn a_unicode_name_goes_from_commit_to_a_far_repository_and_back_out_byte_for_byte() {
-    // 1. A new repository is format 9; commit records the NFC names; seal and verify are clean.
+    // 1. A new repository is format 10; commit records the NFC names; seal and verify are clean.
     let source = support::unique_repo("u5-source");
     support::init(&source);
     assert_eq!(
         std::fs::read(source.join(".prikk").join("FORMAT")).unwrap(),
-        b"9\n",
-        "a new repository is created at format 9"
+        b"10\n",
+        "a new repository is created at format 10"
     );
     std::fs::create_dir_all(source.join("pages")).unwrap();
     support::generation(

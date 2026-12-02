@@ -1,5 +1,5 @@
-//! `prikk format upgrade`: move a format-6, 7 or 8 repository to the current format, 9, in place
-//! (RFC 156 §5b; RFC 114 §5.2a; 0.57.0 Unicode repository paths; 0.61.0 the trust chain).
+//! `prikk format upgrade`: move a format-6, 7, 8 or 9 repository to the current format, 10, in place
+//! (RFC 156 §5b; RFC 114 §5.2a; 0.57.0 Unicode repository paths; 0.61.0 the trust chain; 0.63.0 the trust anchor).
 //!
 //! Format 7 is format 6 plus "an id may hold several records; the last is authoritative"; format 8 is
 //! format 7 plus "a repository path may be non-ASCII"; format 9 is format 8 plus "a trust change is a
@@ -22,7 +22,8 @@ use prikk_error::{PrikkError, Result};
 
 use crate::foundation::fsutil::{overwrite_in_place_required, write_file_atomically};
 use crate::foundation::layout::{
-    CURRENT_FORMAT_VERSION, DEFAULT_ACTIVE_NAME, RepositoryFormat, RepositoryLayout, SOUND_COPY,
+    CURRENT_FORMAT_VERSION, DEFAULT_ACTIVE_NAME, FORMAT_9_VERSION, RepositoryFormat,
+    RepositoryLayout, SOUND_COPY,
 };
 use crate::lock::ActiveLock;
 use crate::verify::{RepositoryVerification, verify_repository};
@@ -51,13 +52,13 @@ pub enum FormatUpgradeOutcome {
     },
 }
 
-/// Upgrade `layout`'s repository to the current format (9), from 6, 7 or 8. **It writes the marker, and the replay-verified cache its verification writes**: no chain record and no container (RFC 172 §6); the chain begins with the first trust change after it.
+/// Upgrade `layout`'s repository to the current format (10), from 6, 7, 8 or 9.
 ///
 /// `verdict` decides whether the verification passed. It is the caller's, not a second definition here:
 /// the CLI passes `prikk verify`'s own blocking-condition declaration, so an upgrade passes exactly when
 /// `prikk verify` would exit 0. It returns the reason a failing verification fails.
 ///
-/// Refuses, writing nothing, when the lock is held, the marker is not 6, 7, 8 or 9, or the verification
+/// Refuses, writing nothing, when the lock is held, the marker is not 6, 7, 8, 9 or 10, or the verification
 /// does not pass.
 pub fn upgrade_repository_format(
     layout: &RepositoryLayout,
@@ -70,14 +71,15 @@ pub fn upgrade_repository_format(
         return restore_lost_marker(&current, verdict);
     }
     let from = match current.format() {
-        RepositoryFormat::V9 => {
+        RepositoryFormat::V10 => {
             return Ok(FormatUpgradeOutcome::AlreadyCurrent {
-                format: RepositoryFormat::V9.number(),
+                format: RepositoryFormat::V10.number(),
             });
         }
-        older @ (RepositoryFormat::CurrentV6 | RepositoryFormat::V7 | RepositoryFormat::V8) => {
-            older.number()
-        }
+        older @ (RepositoryFormat::CurrentV6
+        | RepositoryFormat::V7
+        | RepositoryFormat::V8
+        | RepositoryFormat::V9) => older.number(),
     };
 
     let report = verify_repository(&current)?;
@@ -93,16 +95,17 @@ pub fn upgrade_repository_format(
         change();
     }
 
-    // RFC 168 §3.3: the marker is a one-byte overwrite of its own `6\n`, `7\n` or `8\n`, flushed. A one-byte write does not
-    // tear, and a later format-9 write cannot outlive a marker that reverts, because the marker is never renamed.
+    // RFC 168 §3.3: the marker is overwritten in place and flushed, never renamed, so a later format-10 write cannot outlive a marker that reverts. **From 6, 7, 8 or 9 to 10 it is
+    // not one byte any more** (`10\n` over `9\n`): one three-byte write at offset 0, the file's first sector, which the file grows into. A process killed around it leaves the
+    // old marker or the new, because one `write` call is not interrupted part way; a power cut tearing three bytes of one sector is not a state a disk is known to produce.
     overwrite_in_place_required(
         current.repository_mutation_root(),
         Path::new("FORMAT"),
         0,
-        CURRENT_FORMAT_VERSION.get(..1).unwrap_or_default(),
+        CURRENT_FORMAT_VERSION,
     )?;
     let upgraded = RepositoryLayout::open(layout.root().to_path_buf())?;
-    if upgraded.format() != RepositoryFormat::V9 {
+    if upgraded.format() != RepositoryFormat::V10 {
         return Err(PrikkError::Integrity(format!(
             "the format marker was written but reads format {} afterwards",
             upgraded.format().number()
@@ -110,13 +113,14 @@ pub fn upgrade_repository_format(
     }
     Ok(FormatUpgradeOutcome::Upgraded {
         from,
-        to: RepositoryFormat::V9.number(),
+        to: RepositoryFormat::V10.number(),
     })
 }
 
 /// `prikk format upgrade` over a marker that is absent or empty on a **populated** repository (0.59.0 step K4; an unpopulated `.prikk` is an `init` that did
 /// not finish, and opening it refuses naming `prikk init`). The earlier number is lost, so none is claimed: the repository must verify, and the marker is
-/// written as format 9, which holds everything formats 6, 7 and 8 hold. Written through a temporary file and a rename, because there is no marker to overwrite:
+/// written as format 9, which holds everything formats 6, 7 and 8 hold (**not 10**: the number it held is not known, and a format-10 marker without an anchor is a refusal; `prikk format
+/// upgrade` again moves it to 10). Written through a temporary file and a rename, because there is no marker to overwrite:
 /// a kill leaves the marker absent or empty as it was, or format 8, never a part of it.
 fn restore_lost_marker(
     current: &RepositoryLayout,
@@ -138,7 +142,7 @@ fn restore_lost_marker(
     write_file_atomically(
         current.repository_mutation_root(),
         Path::new("FORMAT"),
-        CURRENT_FORMAT_VERSION,
+        FORMAT_9_VERSION,
     )?;
     let restored = RepositoryLayout::open(current.root().to_path_buf())?;
     if restored.format() != RepositoryFormat::V9 {

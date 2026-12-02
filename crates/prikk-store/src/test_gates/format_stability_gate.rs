@@ -8,12 +8,13 @@
 //! failing). The watcher does not live inside the thing it watches -- this file is separate from
 //! `layout.rs`, which is what it checks.
 //!
-//! **Format 9 exists (0.61.0, the trust chain), and formats 6, 7 and 8 are covered.** (Format 8 was 0.57.0, Unicode repository paths.)
-//! `CURRENT_FORMAT_VERSION_NUMERIC` is 9, so layer 1's range is `[6, 7, 8]`; all three are listed; each fixture
+//! **Format 10 exists (0.63.0, the trust anchor), and formats 6, 7, 8 and 9 are covered.** (Format 9 was 0.61.0, the trust chain; format 8, 0.57.0, Unicode repository paths.)
+//! `CURRENT_FORMAT_VERSION_NUMERIC` is 10, so layer 1's range is `[6, 7, 8, 9]`; all four are listed; each fixture
 //! is a real repository committed at `tests/fixtures/format-<n>-migration/repo` (layer 2), written by a
 //! prikk binary that still created that format; and layer 3 carries a copy of each through the
-//! documented migration — `prikk format upgrade`, in place, RFC 114 §5.2a, in one step to format 9 —
-//! and asserts the result opens at format 9 and verifies. **The format-8 fixture was written by the published 0.60.0 binary** (`init`, `setup`, a commit and
+//! documented migration — `prikk format upgrade`, in place, RFC 114 §5.2a, in one step to format 10 —
+//! and asserts the result opens at format 10 and verifies. **The format-9 fixture was written by the published 0.62.0 binary** (`setup`, a commit, `seal --allow-no-audit` and a
+//! second `trust maintainer add`, so that it holds a chain record and its witness, with an isolated key directory), the last prikk that created format 9. **The format-8 fixture was written by the published 0.60.0 binary** (`init`, `setup`, a commit and
 //! `seal --allow-no-audit`, with an isolated key directory), the last prikk that created format 8; it is the one this bump added (the procedure above: the fixture
 //! first, then the list, then layer 3's case, then the two literals at the end of this file).
 //!
@@ -44,10 +45,10 @@ const FIRST_SUPPORTED_FORMAT: u32 = 6;
 
 /// RFC 114 §4 Gate B, layer 2's list: formats below `CURRENT_FORMAT_VERSION_NUMERIC` whose migration
 /// path into the current format has a real, committed byte fixture backing it (checked by
-/// `layer_2_every_listed_format_has_a_committed_fixture` below). Format 6, since format 7 (RFC 156 §5b); format 7, since format 8 (0.57.0); format 8, since format 9 (0.61.0).
+/// `layer_2_every_listed_format_has_a_committed_fixture` below). Format 6, since format 7 (RFC 156 §5b); format 7, since format 8 (0.57.0); format 8, since format 9 (0.61.0); format 9, since format 10 (0.63.0).
 /// Adding a number here without adding its fixture is caught by layer 2, distinctly from layer 1's
 /// failure, so a reader knows which half is missing.
-const FORMATS_WITH_MIGRATION_COVERAGE: &[u32] = &[6, 7, 8];
+const FORMATS_WITH_MIGRATION_COVERAGE: &[u32] = &[6, 7, 8, 9];
 
 /// Layer 2's fixture-location convention: a directory per retired format, named after the format it
 /// migrates *from*. Mirrors `dc55_identity_evidence.rs`'s own fixture placement
@@ -62,7 +63,7 @@ fn migration_fixture_dir(format: u32) -> PathBuf {
 
 /// RFC 114 §4 Gate B, layer 1: the range check. Fires the instant `CURRENT_FORMAT_VERSION_NUMERIC`
 /// moves past `FIRST_SUPPORTED_FORMAT` without a matching entry in `FORMATS_WITH_MIGRATION_COVERAGE`.
-/// The range is `6..9` since format 9 (0.61.0); formats 6, 7 and 8 are listed. The `#[expect]` that silenced
+/// The range is `6..10` since format 10 (0.63.0); formats 6, 7, 8 and 9 are listed. The `#[expect]` that silenced
 /// clippy's empty-range lint while the range was `6..6` retired itself exactly as designed: the lint
 /// stopped firing and the expectation had to go.
 #[test]
@@ -100,15 +101,15 @@ fn layer_2_every_listed_format_has_a_committed_fixture() {
 /// through the documented migration path, and assert the result opens and verifies — the layer a
 /// placeholder fixture cannot pass, since garbage bytes fail to decode for real.
 ///
-/// **Formats 6, 7 and 8 → 9 (RFC 156 §5b; RFC 114 §5.2a; 0.57.0; 0.61.0):** the migration is `upgrade_repository_format`, the
+/// **Formats 6, 7, 8 and 9 → 10 (RFC 156 §5b; RFC 114 §5.2a; 0.57.0; 0.61.0; 0.63.0):** the migration is `upgrade_repository_format`, the
 /// function `prikk format upgrade` runs. A copy of the committed repository is opened at its own format,
-/// verified clean, upgraded, and must then open at format 8 and verify clean again with the same object
+/// verified clean, upgraded, and must then open at format 10 and verify clean again with the same object
 /// count — nothing was carried because nothing moved, and this proves nothing was lost either.
 #[test]
 fn layer_3_every_listed_format_migrates_to_a_repository_that_opens_and_verifies() {
     for &format in FORMATS_WITH_MIGRATION_COVERAGE {
         match format {
-            6..=8 => format_migrates_in_place(format),
+            6..=9 => format_migrates_in_place(format),
             other => panic!(
                 "format {other} is listed in FORMATS_WITH_MIGRATION_COVERAGE but layer 3 has no \
                  migration-conformance case for it -- extend this test before the bump ships"
@@ -200,12 +201,12 @@ fn format_migrates_in_place(format: u32) {
         outcome,
         crate::FormatUpgradeOutcome::Upgraded {
             from: format,
-            to: 9
+            to: 10
         }
     );
 
     let upgraded = RepositoryLayout::open(copy.clone()).expect("reopens after the migration");
-    assert_eq!(upgraded.format(), RepositoryFormat::V9);
+    assert_eq!(upgraded.format(), RepositoryFormat::V10);
     let after = crate::verify_repository(&upgraded).expect("verify after");
     verifies_clean(&after).expect("the migrated repository verifies clean");
     assert_eq!(
@@ -223,6 +224,6 @@ fn format_migrates_in_place(format: u32) {
 /// together rather than one drifting while only the other's own use site notices.
 #[test]
 fn current_format_version_byte_and_numeric_forms_agree() {
-    assert_eq!(layout::CURRENT_FORMAT_VERSION, b"9\n");
-    assert_eq!(layout::CURRENT_FORMAT_VERSION_NUMERIC, 9);
+    assert_eq!(layout::CURRENT_FORMAT_VERSION, b"10\n");
+    assert_eq!(layout::CURRENT_FORMAT_VERSION_NUMERIC, 10);
 }
