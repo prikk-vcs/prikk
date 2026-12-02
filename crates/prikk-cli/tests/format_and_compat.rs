@@ -31,3 +31,5 @@ mod u4_artifact_format;
 mod u4b_refusal_ids;
 #[path = "format_and_compat/u5_unicode_paths_end_to_end.rs"]
 mod u5_unicode_paths_end_to_end;
+#[path = "format_and_compat/v062s1p1_init_at_a_format.rs"]
+mod v062s1p1_init_at_a_format;

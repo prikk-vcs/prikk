@@ -117,13 +117,54 @@ pub(crate) struct Command {
 /// ruling's "one adapter closure each." RFC 121 §3: this used to silently discard everything past
 /// the first positional (`prikk init a b c` created a repo at `a` with no complaint); now anything
 /// beyond that one optional path is refused.
+///
+/// 0.62.0 Series 1: **`--repository-format 8|9`** (the format of the repository made; **not `--format`**, which every command with a JSON form takes as `--format json` and which on
+/// `init` means that and nothing else) and **`--format json`** (the document `init-v1`, and the `refusal-v1` a refusal prints). Any other repository format is a usage error that
+/// names the two it takes.
 fn run_init_adapter(args: Vec<String>) -> std::result::Result<(), CliError> {
+    use crate::arg_scan::{flag_value, mark_seen, unknown_argument};
+
+    let mut path: Option<String> = None;
+    let mut repository_format: Option<u32> = None;
+    let mut format_json = false;
     let mut iter = args.into_iter();
-    let path = iter.next();
-    if let Some(extra) = iter.next() {
-        return Err(CliError::Usage(format!("unknown init argument: {extra}")));
+    while let Some(arg) = iter.next() {
+        match arg.as_str() {
+            "--format" => {
+                let value = flag_value(&mut iter, "init --format")?;
+                if value != "json" {
+                    return Err(CliError::Usage(format!(
+                        "init --format does not support {value:?}"
+                    )));
+                }
+                mark_seen(&mut format_json, "--format")?;
+            }
+            "--repository-format" => {
+                let value = flag_value(&mut iter, "init --repository-format")?;
+                let number = match value.as_str() {
+                    "8" => 8,
+                    "9" => 9,
+                    other => {
+                        return Err(CliError::Usage(format!(
+                            "init --repository-format takes 8 or 9, not {other:?}"
+                        )));
+                    }
+                };
+                if repository_format.replace(number).is_some() {
+                    return Err(CliError::Usage(
+                        "duplicate --repository-format flag".to_string(),
+                    ));
+                }
+            }
+            other if other.starts_with('-') => return Err(unknown_argument("init", other)),
+            other => {
+                if path.replace(other.to_string()).is_some() {
+                    return Err(CliError::Usage(format!("unknown init argument: {other}")));
+                }
+            }
+        }
     }
-    crate::run_init(path)
+    crate::run_init(path, repository_format, format_json)
 }
 
 /// `status` is the other non-uniform arm: no arguments at all except RFC 140's `--format json`.
@@ -172,7 +213,7 @@ pub(crate) const COMMANDS: &[Command] = &[
         summary: "Create an empty repository",
         run: run_init_adapter,
         help_lines: &[
-            "  prikk init [path]                         Create a .prikk repository layout",
+            "  prikk init [path] [--repository-format 8|9] [--format json]  Create a .prikk repository layout (format 9 unless asked 8, the previous format, which prikk 0.60.0 opens; over an existing repository it never changes the format, and refuses an ask that differs)",
         ],
     },
     Command {
@@ -552,10 +593,11 @@ pub(crate) const COMMANDS: &[Command] = &[
     Command {
         name: "format",
         group: Group::Check,
-        summary: "Upgrade the repository format in place",
+        summary: "Show or upgrade the repository format",
         run: crate::run_format,
         help_lines: &[
             "  prikk format upgrade [path]               Verify, then move a format-6, 7 or 8 repository to format 9 in place (writes the marker and the replay-verified cache its verify writes, nothing else; explicit; no downgrade)",
+            "  prikk format show [path] [--format json]  Print the repository's format, read-only (no verify, no lock, no write); refuses a lost or damaged marker and a number this prikk does not read as every command does",
         ],
     },
 ];

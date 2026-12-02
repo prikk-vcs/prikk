@@ -19,7 +19,8 @@
 //!
 //! That probe is side-effect free by construction, which was measured rather than assumed: the temp
 //! directory is asserted empty afterwards. `init` and `setup` are the two that could create
-//! something, and both refuse `--format` at parse time.
+//! something; `setup` refuses `--format` at parse time, and `init` (0.62.0 Series 1, for its `refusal-v1` and `init-v1`) accepts it and is the one parser the probe does not
+//! ask: see the loop below.
 //!
 //! **A succeeding invocation is not a broken probe.** The first version asserted that every
 //! invocation *fails* outside a repository, reading that as the guarantee of side-effect freedom.
@@ -133,6 +134,12 @@ fn every_parser_that_accepts_format_json_advertises_it_and_vice_versa() {
     let mut missing_from_help = Vec::new();
     let mut missing_from_parser = Vec::new();
     for (path, says_it) in &advertised {
+        // 0.62.0 Series 1: `init --format json` is the one parser that accepts the flag and **writes** (a repository), so the probe cannot ask it; its synopsis must say it, and
+        // `v062s1p1_init_at_a_format` runs it.
+        if path.as_slice() == ["init"] {
+            assert!(says_it, "`init`'s synopsis must advertise `--format json`");
+            continue;
+        }
         let accepts = parser_accepts_format_json(&probe_dir, path);
         match (accepts, says_it) {
             (true, false) => missing_from_help.push(path.join(" ")),

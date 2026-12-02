@@ -21,7 +21,7 @@ fn help_for_a_plain_command() {
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert_eq!(
         stdout,
-        "  prikk init [path]                         Create a .prikk repository layout\n"
+        "  prikk init [path] [--repository-format 8|9] [--format json]  Create a .prikk repository layout (format 9 unless asked 8, the previous format, which prikk 0.60.0 opens; over an existing repository it never changes the format, and refuses an ask that differs)\n"
     );
 }
 

@@ -255,13 +255,22 @@ fn run() -> std::result::Result<(), CliError> {
     }
 }
 
-fn run_init(path: Option<String>) -> std::result::Result<(), CliError> {
+fn run_init(
+    path: Option<String>,
+    repository_format: Option<u32>,
+    format_json: bool,
+) -> std::result::Result<(), CliError> {
     let root = match path {
         Some(path) => PathBuf::from(path),
         None => current_dir()?,
     };
-    let layout =
-        RepositoryLayout::init(root.clone()).map_err(|err| refusal::init_error(err, &root))?;
+    // 0.62.0 Series 1: asked a format, `init` makes that one (and refuses to change an existing repository's, before it writes anything); asked none, it makes the current one
+    // and keeps an existing repository's own.
+    let layout = match repository_format {
+        Some(number) => RepositoryLayout::init_at_format(root.clone(), number),
+        None => RepositoryLayout::init(root.clone()),
+    }
+    .map_err(|err| refusal::init_error(err, &root))?;
     // 0.56.0 step W2 (R1): a fresh repository's worktree starts empty, matching the unborn
     // `heads/main` branch `init` itself just established -- recorded explicitly rather than left to
     // the "no record reads as matching" migration fallback, so the record exists uniformly from the
@@ -269,10 +278,17 @@ fn run_init(path: Option<String>) -> std::result::Result<(), CliError> {
     // doc).
     prikk_store::record_initial_worktree_baseline(&layout)
         .map_err(|err| refusal::init_error(err, &root))?;
-    println!(
-        "initialized Prikk repository at {}",
-        root.join(".prikk").display()
-    );
+    if format_json {
+        println!(
+            "{{\"schema_version\": \"init-v1\", \"format\": {}}}",
+            layout.format().number()
+        );
+    } else {
+        println!(
+            "initialized Prikk repository at {}",
+            root.join(".prikk").display()
+        );
+    }
     Ok(())
 }
 
@@ -473,9 +489,13 @@ fn run_unlock(args: Vec<String>) -> std::result::Result<(), CliError> {
 /// `prikk format upgrade [path]` (RFC 156 §5b; 0.57.0): move a format-6, 7 or 8 repository to format 9 in place.
 fn run_format(args: Vec<String>) -> std::result::Result<(), CliError> {
     let mut args = args.into_iter();
-    if args.next().as_deref() != Some("upgrade") {
+    let subcommand = args.next();
+    if subcommand.as_deref() == Some("show") {
+        return run_format_show(args);
+    }
+    if subcommand.as_deref() != Some("upgrade") {
         return Err(CliError::Usage(
-            "format requires a subcommand: `prikk format upgrade [path]`".to_string(),
+            "format requires a subcommand: `prikk format upgrade [path]` or `prikk format show [path] [--format json]`".to_string(),
         ));
     }
     let mut path = None;
@@ -524,6 +544,53 @@ fn run_format(args: Vec<String>) -> std::result::Result<(), CliError> {
             println!("repository format: already {format}; nothing changed");
         }
         _ => {}
+    }
+    Ok(())
+}
+
+/// `prikk format show [path] [--format json]` (0.62.0 Series 1): **the repository's format, read-only.** It opens the repository as every reader does and reads the marker:
+/// no `verify`, no lock, no write, so it is cheap enough to run before every delivery. What every reader refuses (a lost or damaged marker, a number this prikk does not read)
+/// it refuses, with the same `refusal-v1` id. `current` is this prikk's own format, so a script can decide without knowing which prikk it runs.
+fn run_format_show(args: std::vec::IntoIter<String>) -> std::result::Result<(), CliError> {
+    use crate::arg_scan::{flag_value, mark_seen};
+
+    let mut path: Option<String> = None;
+    let mut format_json = false;
+    let mut args = args;
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
+            "--format" => {
+                let value = flag_value(&mut args, "format show --format")?;
+                if value != "json" {
+                    return Err(CliError::Usage(format!(
+                        "format show --format does not support {value:?}"
+                    )));
+                }
+                mark_seen(&mut format_json, "--format")?;
+            }
+            other if other.starts_with('-') => return Err(unknown_argument("format show", other)),
+            other => {
+                if path.replace(other.to_string()).is_some() {
+                    return Err(CliError::Usage(
+                        "format show accepts at most one path".to_string(),
+                    ));
+                }
+            }
+        }
+    }
+    let root = match path {
+        Some(path) => PathBuf::from(path),
+        None => current_dir()?,
+    };
+    let layout = open_repository(root)?;
+    let format = layout.format().number();
+    let current = prikk_store::RepositoryFormat::V9.number();
+    if format_json {
+        println!(
+            "{{\"schema_version\": \"format-show-v1\", \"format\": {format}, \"current\": {current}}}"
+        );
+    } else {
+        println!("repository format: {format}");
     }
     Ok(())
 }

@@ -252,7 +252,7 @@ pub(crate) fn command_label(args: &[String]) -> String {
             .filter(|w| !w.starts_with('-'))
     };
     match word(0) {
-        Some(first @ ("archive" | "bundle" | "sync" | "key")) => match word(1) {
+        Some(first @ ("archive" | "bundle" | "sync" | "key" | "format")) => match word(1) {
             Some(second) => format!("{first}-{second}"),
             None => first.to_owned(),
         },

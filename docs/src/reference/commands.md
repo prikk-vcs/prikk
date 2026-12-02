@@ -19,7 +19,7 @@ in under 80 columns. Each command's full synopses are in its own help. `prikk he
 that does not exist or miss one that does; this page's list below stays a flat inventory of invocations.
 
 ```text
-prikk init [path]
+prikk init [path] [--repository-format 8|9] [--format json]
 prikk key generate [--out <path>] [--role author|maintainer]
 prikk key public [--seed-file <path>] [--role author|maintainer]
 prikk key status [path] [--role author|maintainer] [--format json]
@@ -107,6 +107,7 @@ prikk doctor [path] --recovery-clear [--plan-only]
 prikk doctor [path] --cancel-import <id> [--plan-only]
 prikk ref complete <ref> [--plan-only]
 prikk format upgrade [path]
+prikk format show [path] [--format json]
 prikk unlock [--format json]
 prikk unlock --lock <path> [--yes] [--force]
 prikk compact --pointer-index|--received-index|--trust-policy|--all [--plan-only]

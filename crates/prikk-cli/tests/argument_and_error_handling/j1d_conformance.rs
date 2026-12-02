@@ -1066,6 +1066,25 @@ fn build_corpus() -> Corpus {
         );
     }
 
+    // ---- 0.62.0 Series 1: `init --repository-format 8 --format json` and `format show --format json`
+    {
+        let fresh = w.join("init-at-8");
+        std::fs::create_dir_all(&fresh).unwrap();
+        c.keep(
+            "init",
+            Corpus::cmd(
+                &fresh,
+                &["init", "--repository-format", "8", "--format", "json"],
+            ),
+            &[0],
+        );
+        c.keep(
+            "format-show",
+            Corpus::cmd(&fresh, &["format", "show", "--format", "json"]),
+            &[0],
+        );
+    }
+
     // ---- no keys at all
     let nokeys = w.join("nokeys");
     std::fs::create_dir_all(&nokeys).unwrap();
