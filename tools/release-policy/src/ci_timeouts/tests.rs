@@ -131,7 +131,7 @@ jobs:
 fn a_workflow_missing_one_jobs_timeout_is_reported() {
     let real = repo_root().join(".github/workflows/ci.yml");
     let text = std::fs::read_to_string(&real).expect("reading ci.yml");
-    let perturbed = text.replacen("    timeout-minutes: 25\n", "", 1);
+    let perturbed = text.replacen("    timeout-minutes: 40\n", "", 1);
     assert_ne!(
         perturbed, text,
         "fixture: the line to remove must exist in ci.yml"
