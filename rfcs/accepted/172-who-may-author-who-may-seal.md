@@ -492,7 +492,14 @@ told, and may refuse it.**
 
 ## 11. Amendment 4 (the architect, 2026-12-02): where the trust anchor lives
 
-**PROPOSED, for the owner to read.** It is built only on the owner's word. From 0.63.0 Series 1 Part D
+**ACCEPTED by the owner, 2026-12-02** (*"Accepted."*, to §11.7's three decisions).
+**The architect's reading:**
+1. **The anchor is a second witness at `.prikk/anchor/trust.container`, outside `trust/`,** written by the one chain append; repository
+   format 10; no artifact changes.
+2. **Its rule is the witness's:** an absent anchor at format 10 is a refusal, and the way out is today's sound-copy sequence. No new command.
+3. **Series 2 builds it in 0.63.0, after the 0.61.0 and 0.62.0 release letters are sent** (the scope's ruling 3). The cut line no longer
+   applies.
+It is built only as written here. From 0.63.0 Series 1 Part D
 (`.git-exclude/review-request/0.63.0-series-1-report.md`; review `.git-exclude/reviewed/0.63.0-series-1-review-v1.md`).
 **The cut line stands:** if this is not ruled while 0.63.0's other items are done, 0.63.0 ships without it and the anchor is 0.64.0.
 
