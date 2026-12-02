@@ -489,3 +489,102 @@ told, and may refuse it.**
   (`trust-apply-v1` carries the same: `transitions_before`, `adopted_before`, `adopted_after`.)
 - **A retire or rotate point is given too:** `retire --plan-only` prints a `for a statement: --at <ref>=<block>:<ref-state> …` line, and `trust statement retire` and `rotate`
   require `--at` in that form, so the point is fixed under the signature without the statement reading a ref.
+
+## 11. Amendment 4 (the architect, 2026-12-02): where the trust anchor lives
+
+**PROPOSED, for the owner to read.** It is built only on the owner's word. From 0.63.0 Series 1 Part D
+(`.git-exclude/review-request/0.63.0-series-1-report.md`; review `.git-exclude/reviewed/0.63.0-series-1-review-v1.md`).
+**The cut line stands:** if this is not ruled while 0.63.0's other items are done, 0.63.0 ships without it and the anchor is 0.64.0.
+
+### 11.1 The problem
+
+- **The chain and its witness live side by side in `.prikk/trust/`.**
+- **Lose or cut them together,** and the adopted set falls back to the root epoch. That happens with a restore of `trust/` from an old
+  backup, a tool that skips files it does not know, or a hand. `verify` and `doctor` exit 0.
+- **A key the chain retired, possibly because it was stolen, is adopted again without a word.**
+- 0.61.0's CHANGELOG and threat model say this is not caught, so no sentence is false today. **The residual is real.**
+
+### 11.2 What was measured (Part D, on this tree's build)
+
+- **The archive carries the ref log verbatim,** and `archive import --adopt` puts the sender's RefUpdates in the receiver's log,
+  byte for byte. **The bundle carries Blocks and no RefUpdate.** `sync` carries neither.
+- **A 0.62.0 reader refuses an unknown field** in a Block or a RefUpdate. So a field in either changes the format the bundle or the archive
+  declares, and a 0.62.0 importer refuses them.
+- **Two copies of one repository, each adding a different key,** have chains of the same length with different tips. **A check against
+  an anchor that came from the other copy calls that broken.**
+- **Every chain append goes through one function,** which already appends the witness.
+
+**So the two placements the scope named both fail its preference:**
+- **an anchor field in each sealed Block** changes the bundle and the archive, and breaks on diverged copies;
+- **an anchor field in each ref-log record** (my lean) changes the archive, and breaks on diverged copies through `--adopt`.
+
+### 11.3 The proposal: a second witness, outside `trust/`
+
+1. **The file:** `.prikk/anchor/trust.container`.
+   - The witness's own frames: the chain's length and its trust tip, one record per length.
+   - **Written by the one chain append, after the chain and the witness.** Every chain writer passes through it: `trust maintainer`,
+     `retire`, `rotate`, `trust apply`, `trust import`. A test holds that list.
+2. **The rule, wherever the adopted set is derived** (every reader and writer of it, `verify`, `doctor`):
+   - **the anchor must exist;**
+   - **the chain is never shorter than the anchor;**
+   - **at every length the anchor has, its tip is the chain's;**
+   - **the chain is at most one record ahead** (a kill between the appends). The next writer completes the witness and the anchor before
+     it appends, as it completes the witness today.
+   - **Anything else is `PRIKK-TRUST-CHAIN-BROKEN`** (today's finding, with a detail naming the anchor), and **the way out is today's
+     sound-copy sequence.** No new command.
+3. **Format 10.** A 0.62.0 prikk would append to the chain without the anchor, so it must not write a format-10 repository. **The marker
+   stops it,** as format 9's did.
+   - **`init` at 10 writes the witness and the anchor, both empty.** That removes today's one ambiguity at format 10: a chain of one record
+     with no witness (a kill, or a lost witness) can no longer be confused.
+   - **`init --repository-format` offers 8, 9 and 10** (the owner's ruling, 2026-12-02); 8 and 9 are unchanged, byte for byte.
+   - **`format upgrade` to 10 derives the set first and refuses on any finding,** so it never seeds an anchor from a broken pair. It then
+     writes the anchor from the witness, and the marker last.
+4. **No artifact changes.** A format-10 repository's bundles and archives declare 8, as format 9's do, and a 0.60.0 receiver imports
+   them. **The anchor travels nowhere,** as the chain does not.
+5. **Diverged copies are not called broken.** Only this repository's own appends write its anchor. Nothing received does.
+
+### 11.4 What it catches, and what it does not
+
+| case | format 9 today | format 10, anchored |
+|---|---|---|
+| the chain and witness deleted | silent; the retired key is adopted again | **broken** |
+| both cut at a record boundary | silent | **broken** |
+| `trust/` restored from an older backup, the rest newer | silent | **broken** |
+| a tool that drops files it does not know (the anchor too) | silent | **broken**: an absent anchor is a refusal, not a fallback |
+| the chain alone lost or cut (the witness survives) | broken (0.61.0) | broken |
+| **all of `.prikk` restored to one older state** | silent | **silent:** that is a rollback of the whole repository, which no local file can see |
+| **someone rewriting the chain, witness and anchor consistently** | silent | **silent:** §3A's self-attesting case (*"whoever can write `.prikk` writes the root epoch"*) |
+| a pair lost before the repository was upgraded to 10 | silent | silent: nothing recorded it |
+
+**What it costs** (Part D's prototype): 90 bytes per chain append. The check is one small file read, about 0.1 ms whether the
+repository has 10 blocks or 10,000. That is inside the budgets (a writer under 1 ms, `verify` under 2%).
+
+### 11.5 Considered and not taken
+
+- **The Block field and the ref-log field (11.2).** They are stronger only against someone who writes `.prikk` on purpose: forging a
+  signed anchor needs a key. **That is §3A's case, which no placement closes.** Every case the anchor is for is a loss, and a loss forges
+  nothing.
+- **Accepting an anchor that is behind the chain** (an anchor restored from an older backup while `trust/` is newer). That would be
+  harmless, but it would be a second rule beside the witness's. **One rule for both files** is simpler to state and to test. The rare
+  case has today's way out.
+
+### 11.6 What Series 2 builds and changes, if this is read and accepted
+
+- **The anchor's write, check and format step** as 11.3, with:
+  - the crash rows (chain, witness, anchor, each killed between);
+  - the real-kill sweep over the new append only;
+  - a red control per rule.
+- **One measurement first:** whether a 0.62.0 prikk opens a format-9 repository that holds a `.prikk/anchor/` (a `format upgrade` killed
+  before the marker). **If it refuses, stop and lay it out.**
+- **The words:**
+  - the threat model's limit (1) is replaced by the table in 11.4, its last three rows included;
+  - its sentence *"What would catch the pair is an anchor that travels with history"* is replaced;
+  - the three Rust comments that say a lost chain *"is never silent"* are rewritten against the mechanism;
+  - the CHANGELOG gets an `### Upgrading` section for format 10.
+- **The letters first:** the 0.61.0 and 0.62.0 release letters (owner's ruling 3), which can then say that **no artifact changes.**
+
+### 11.7 For the owner
+
+1. **The placement: a second witness outside `trust/`, format 10, no artifact change.** *(Recommended.)*
+2. **The rule: as the witness's, with an absent anchor a refusal, and today's way out.** *(Recommended.)*
+3. **If accepted in time,** Series 2 builds it in 0.63.0, after the letters. **Otherwise it moves to 0.64.0.**
