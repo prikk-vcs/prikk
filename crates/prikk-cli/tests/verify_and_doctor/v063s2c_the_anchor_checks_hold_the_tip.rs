@@ -13,7 +13,10 @@
 use std::path::{Path, PathBuf};
 
 use super::v063s2a5_the_trust_anchor::{
-    add, adopted_now, boundaries, chain, run, text, the_repository, witness,
+    add, adopted_now, anchor, boundaries, chain, key_hex, run, text, the_repository, witness,
+};
+use super::v063s2b1_the_upgrade_holds_the_anchor::{
+    assert_refused_naming_the_anchor, stored, the_anchor_an_upgrade_of_this_repository_writes,
 };
 use crate::support;
 
@@ -96,4 +99,102 @@ fn a_chain_as_long_as_its_anchor_but_another_is_refused_at_format_10() {
     let _ = std::fs::remove_dir_all(a);
     let _ = std::fs::remove_dir_all(b);
     let _ = std::fs::remove_dir_all(base);
+}
+
+/// A format-9 repository built as `the_repository(…, 9)` builds one, and the `.prikk/trust` it held **one record before its last** (the copy a backup would hold).
+fn format_9_repository_and_its_trust_one_record_earlier(tag: &str) -> (PathBuf, PathBuf) {
+    let repo = support::unique_repo(tag);
+    support::init_at_format(&repo, 9);
+    let layout = prikk_store::RepositoryLayout::open(repo.clone()).unwrap();
+    prikk_store::add_trusted_maintainer_at_setup(
+        &layout,
+        support::MAINTAINER_KEY_ID,
+        &support::maintainer_public_key_hex(),
+    )
+    .unwrap();
+    prikk_store::add_trusted_maintainer_at_setup(&layout, "first", &key_hex(0x11)).unwrap();
+    support::generation(&repo, "heads/main", "a.txt", b"a\n", "genesis");
+    support::ok(&add(&repo, "second", 0x22), "add second");
+    let earlier = repo.with_file_name(format!(
+        "{}-trust-earlier",
+        repo.file_name().unwrap().to_string_lossy()
+    ));
+    let _ = std::fs::remove_dir_all(&earlier);
+    let status = std::process::Command::new("cp")
+        .arg("-a")
+        .arg(repo.join(".prikk/trust"))
+        .arg(&earlier)
+        .status()
+        .unwrap();
+    assert!(status.success());
+    support::ok(
+        &run(
+            &repo,
+            &[
+                "trust",
+                "maintainer",
+                "retire",
+                "--key-id",
+                "first",
+                "--reason",
+                "key lost",
+            ],
+        ),
+        "retire",
+    );
+    (repo, earlier)
+}
+
+/// **C2: the upgrade's tip (the held check).** A format-9 repository holds the anchor a killed upgrade leaves, at chain length *n*; `trust/` is restored from a copy at length
+/// *n - 1*; a format-9 writer (which ignores the anchor) adds a key the original did not add: the chain is length *n* again and its record *n* differs from the anchor's.
+///
+/// `format upgrade`: refused, naming the anchor; **the marker stays `9`, and nothing is written.**
+#[test]
+fn a_chain_as_long_as_the_held_anchor_but_another_is_refused_by_the_upgrade() {
+    let (repo, earlier) = format_9_repository_and_its_trust_one_record_earlier("c2");
+    let whole_anchor = the_anchor_an_upgrade_of_this_repository_writes(&repo);
+    std::fs::create_dir_all(repo.join(".prikk/anchor")).unwrap();
+    std::fs::write(anchor(&repo), &whole_anchor).unwrap();
+    let anchor_records = boundaries(&whole_anchor).len();
+    assert_eq!(
+        std::fs::read(repo.join(".prikk/FORMAT")).unwrap(),
+        b"9\n",
+        "the killed upgrade's state: the anchor there, the marker 9"
+    );
+
+    replace_dir(&earlier, &repo.join(".prikk/trust"));
+    assert_eq!(
+        boundaries(&std::fs::read(chain(&repo)).unwrap()).len(),
+        anchor_records - 1
+    );
+    support::ok(
+        &add(&repo, "other", 0x41),
+        "a format-9 writer adds a key the original did not",
+    );
+    assert_eq!(
+        boundaries(&std::fs::read(chain(&repo)).unwrap()).len(),
+        anchor_records,
+        "the chain is as long as the anchor again"
+    );
+
+    let before = stored(&repo);
+    let upgrade = run(&repo, &["format", "upgrade"]);
+    assert_refused_naming_the_anchor(
+        &upgrade,
+        "9 -> 10 over another chain of the anchor's length",
+    );
+    assert!(
+        text(&upgrade).contains("is not the one its anchor recorded"),
+        "{}",
+        text(&upgrade)
+    );
+    assert_eq!(std::fs::read(repo.join(".prikk/FORMAT")).unwrap(), b"9\n");
+    assert!(stored(&repo) == before, "nothing was written");
+    assert_eq!(
+        std::fs::read(anchor(&repo)).unwrap(),
+        whole_anchor,
+        "the anchor is as it was"
+    );
+    let _ = std::fs::remove_dir_all(repo);
+    let _ = std::fs::remove_dir_all(earlier);
 }

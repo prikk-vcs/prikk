@@ -17,7 +17,7 @@ use super::v063s2a5_the_trust_anchor::{
 use crate::support;
 
 /// Every file under `.prikk` but locks and the replay-verified cache (which the verification an upgrade runs may write), by path.
-fn stored(repo: &Path) -> std::collections::BTreeMap<std::path::PathBuf, Vec<u8>> {
+pub(super) fn stored(repo: &Path) -> std::collections::BTreeMap<std::path::PathBuf, Vec<u8>> {
     support::store_bytes(repo)
         .into_iter()
         .filter(|(path, _)| !path.to_string_lossy().contains("/cache/"))
@@ -26,7 +26,7 @@ fn stored(repo: &Path) -> std::collections::BTreeMap<std::path::PathBuf, Vec<u8>
 
 /// The anchor a killed upgrade of `repo` (format 9) would have left: the upgrade run on a copy of the repository, whose anchor file is returned. (Two repositories built the same way
 /// do not hold the same chain, so the file must come from the repository's own copy.)
-fn the_anchor_an_upgrade_of_this_repository_writes(repo: &Path) -> Vec<u8> {
+pub(super) fn the_anchor_an_upgrade_of_this_repository_writes(repo: &Path) -> Vec<u8> {
     let copy = repo.with_file_name(format!(
         "{}-upgraded",
         repo.file_name().unwrap().to_string_lossy()
@@ -55,7 +55,7 @@ fn cut_trust_back_by_one_record(repo: &Path) {
     }
 }
 
-fn assert_refused_naming_the_anchor(output: &std::process::Output, what: &str) {
+pub(super) fn assert_refused_naming_the_anchor(output: &std::process::Output, what: &str) {
     assert_eq!(output.status.code(), Some(1), "{what}: {}", text(output));
     let said = text(output);
     assert!(
