@@ -296,6 +296,12 @@ fn init() {
     sweep("init", shapes::init);
 }
 
+/// `init --repository-format 8`'s sweep (0.62.0 Series 1): every ordinal, the rerun with the same flag leaves a format-8 repository that verifies.
+#[test]
+fn init_at_format_8() {
+    sweep("init_at_format_8", shapes::init_at_format_8);
+}
+
 /// `format upgrade` over a format-7 repository (the marker's one byte overwritten in place).
 #[test]
 fn format_upgrade() {

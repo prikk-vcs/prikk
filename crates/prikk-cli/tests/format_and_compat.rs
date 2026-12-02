@@ -33,3 +33,5 @@ mod u4b_refusal_ids;
 mod u5_unicode_paths_end_to_end;
 #[path = "format_and_compat/v062s1p1_init_at_a_format.rs"]
 mod v062s1p1_init_at_a_format;
+#[path = "format_and_compat/v062s1p2_init_k_rows.rs"]
+mod v062s1p2_init_k_rows;

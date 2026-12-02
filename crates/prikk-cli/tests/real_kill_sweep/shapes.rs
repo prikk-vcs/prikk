@@ -1290,6 +1290,24 @@ pub fn init(ctx: &Ctx) -> Shape {
     })
 }
 
+/// `prikk init --repository-format 8` into an empty directory (0.62.0 Series 1): the same sweep as `init`, with the previous format's marker. A kill leaves the marker absent or
+/// whole (never a lost one the rerun refuses: a `FORMAT.tmp.*` holding a prefix of `8\n` is a killed `init`'s, ruling 5), and the rerun with the same flag leaves a format-8
+/// repository that verifies.
+pub fn init_at_format_8(ctx: &Ctx) -> Shape {
+    let base = ctx.root.join("base-init-at-format-8");
+    let _ = std::fs::remove_dir_all(&base);
+    std::fs::create_dir_all(&base).unwrap();
+    shape(
+        "init --repository-format 8",
+        base,
+        args(&["init", "--repository-format", "8"]),
+        |ctx, d| {
+            ctx.exit(d, &["verify"]) == 0
+                && std::fs::read(d.join(".prikk/FORMAT")).unwrap() == b"8\n"
+        },
+    )
+}
+
 /// `prikk format upgrade` over a format-7 repository: the marker's one byte is overwritten in place, so a kill leaves 7 or 9, and the command run again
 /// leaves 9. (A new repository holds nothing a format-7 repository could not, so this is a genuine format 7.)
 pub fn format_upgrade(ctx: &Ctx) -> Shape {

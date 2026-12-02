@@ -21,7 +21,7 @@ const OUTPUT_ONLY: &str = "not measured: it writes a file the user names, outsid
 
 pub const VERBS: &[(&str, Status)] = &[
     ("setup", Swept(&["setup"])),
-    ("init", Swept(&["init"])),
+    ("init", Swept(&["init", "init_at_format_8"])),
     (
         "key",
         Partly(
