@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+### Upgrading
+
+- **A server that replaces a repository by a fresh stage can make the stage at the live repository's format** (new in 0.62.0; planeter). From 0.61.0 `init` makes format 9, so every delivery to a format-8 repository moved it to format 9 silently, and the server's prikk could no longer be rolled back to 0.60.0. **Now:** `prikk format show --format json` on the live repository says its format; `prikk init --repository-format <that format>` makes the stage at it (**8 is byte for byte what 0.60.0's `init` makes**: every file under `.prikk` and every mode, measured against the published binary); `trust import` keeps to the stage's format (a file with no chain imports into any format; one with a chain into a format-8 stage is refused, `chain-needs-upgrade`); `archive import --adopt` as before. **The operator, by `prikk format upgrade`, not a write, decides when a repository can no longer be opened by an older prikk.** Without the flag `init` makes format 9, as in 0.61.0; `setup` always does.
+
+### Output changes
+
+- **`prikk init [path] [--repository-format 8|9] [--format json]`** (0.62.0). **`--repository-format`** is the format of the repository made: 8, the previous format, or 9. **Any other value is a usage error** (exit `2`, `init --repository-format takes 8 or 9, not "7"`). It is not `--format`, which on every command with a JSON form means `--format json`. **An existing repository keeps its format**: the same flag is the no-op `init` over a repository always was; **a different one is refused** (exit `1`, **`refusal-v1` id `repository-format-mismatch`**, `command` `init`) **before anything is written**, naming the repository's format, and for 9 over 8 `prikk format upgrade`, for 8 over 9 that no command moves a repository to an older format. **`init --format json` is new**: it prints **`init-v1`** (`{"schema_version": "init-v1", "format": N}`) instead of the text line, and prints the `refusal-v1` above (and `init`'s other refusals) as a document. A killed `init --repository-format 8` leaves what a killed `init` always left; its `FORMAT.tmp.*` holding a prefix of `8\n` is a killed `init`'s, not a lost marker, and `verify` counts it and `doctor --remove-stale-temps` clears it.
+- **`prikk format show [path] [--format json]` is new** (0.62.0): the repository's format, **read-only** (no `verify`, no lock, no write). Text `repository format: 8`; JSON **`format-show-v1`** `{"format": N, "current": 9}` (`current` is this prikk's format, so a script can decide without knowing which prikk it runs). It refuses what every reader refuses, with the same `refusal-v1` ids: a lost or damaged marker, a number this prikk does not read, no repository. Its `refusal-v1` `command` is `format-show`.
+- **`prikk --help`:** `init`'s line names the flag and its values, `format`'s lists `show`, and the top-level summary of `format` reads *Show or upgrade the repository format*.
+
 ## 0.61.0 — 2026-12-02
 
 ### Upgrading

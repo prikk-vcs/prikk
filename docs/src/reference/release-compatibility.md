@@ -117,8 +117,8 @@ they never read a seed; the policy and key containers keep the **root epoch** (t
 format-6, 7 or 8 repository they write exactly what they always wrote. Nothing stored differs between 8 and 9, so **`prikk format upgrade` writes the marker, and the replay-verified cache its `verify` writes (`.prikk/cache/replay-verified-blocks.v1`, a cache `verify` rebuilds), and nothing else**: no
 record and not even the container, which the first trust change after the upgrade creates. The format's job is, as format 8's, to cut older binaries off cleanly: a prikk
 that does not know format 9 (**0.60.0 and earlier**) refuses the repository at open, uniformly, with `unsupported format version: 9` (measured on the published 0.60.0),
-instead of reading the root epoch and trusting a key that was removed, or refusing one that was added. **New repositories are format 9**; an existing one moves only by
-`prikk format upgrade`, so a server's prikk can be rolled back until a repository is upgraded or made by 0.61.0 or later.
+instead of reading the root epoch and trusting a key that was removed, or refusing one that was added. **New repositories are format 9, unless `prikk init --repository-format 8` (0.62.0) asks for the previous format**, which 0.60.0 opens; an existing one moves only by
+`prikk format upgrade`, so a server's prikk can be rolled back until a repository is upgraded or made at format 9 (by 0.61.0 or later, without the flag). **`prikk format show [path] [--format json]` (0.62.0) prints a repository's format**, read-only, so a server that replaces repositories by fresh stages can make each stage at the live repository's format (`init --repository-format <n>`) and keep the property that the operator, by `prikk format upgrade`, not a write, decides when an older prikk can no longer open it.
 
 **A format-9 repository's artifacts declare format 8.** The chain never travels: `bundle export`, `archive export` and `sync` carry no transition, and `import`,
 `bundle import --adopt`, `sync accept` and `sync seal` never adopt a key, a transition or a retirement from an artifact. Nothing else an artifact carries differs, so a
