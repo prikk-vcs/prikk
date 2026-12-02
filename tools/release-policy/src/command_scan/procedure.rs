@@ -829,7 +829,7 @@ pub(crate) fn yaml(text: &str) -> Scan {
 fn yaml_scripts(text: &str) -> Result<Vec<(usize, String)>, &'static str> {
     let (scripts, read) = yaml_scripts_read(text)?;
     let mut unread: std::collections::BTreeMap<usize, isize> = std::collections::BTreeMap::new();
-    for (line, key) in workflow_keys(text) {
+    for (line, key) in workflow_keys(text)? {
         if key == "run" {
             *unread.entry(line).or_default() += 1;
         }

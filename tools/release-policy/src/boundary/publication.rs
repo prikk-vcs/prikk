@@ -144,7 +144,8 @@ fn release_step_findings(file: &str, text: &str) -> Vec<String> {
             }
         }
     }
-    for (at, key) in workflow_keys(text) {
+    // A workflow whose keys the finder refuses to read is refused by the allowlist scan (`unparseable-procedure`), so no key is read here.
+    for (at, key) in workflow_keys(text).unwrap_or_default() {
         if key == "shell" {
             findings.push(format!(
                 "shell-key-in-release-workflow:{file}:{}",
