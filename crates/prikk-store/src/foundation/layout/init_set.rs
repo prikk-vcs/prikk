@@ -49,6 +49,15 @@ pub(super) const CURRENT_BRANCH_TEMP_PREFIX: &str = "current-branch.tmp.";
 /// The bytes `init` writes into the current-branch pointer.
 const CURRENT_BRANCH_AT_INIT: &[u8] = b"heads/main\n";
 
+/// What [`RepositoryLayout::holds_only_inits_entries`] accepts besides `init`'s own entries.
+#[derive(Debug, Clone, Copy)]
+struct Tolerated {
+    /// The CLI's `worktree.baseline`.
+    baseline: bool,
+    /// Whatever the trust files hold.
+    trust: bool,
+}
+
 /// One thing `init` creates, named relative to `.prikk`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum InitEntry {
@@ -189,16 +198,33 @@ impl RepositoryLayout {
     /// `true` when `.prikk` holds only what a killed `init` leaves (see the module doc). Reads no file whole: a populated container is read for one
     /// byte past what `init` writes there, and the walk stops at the first entry that is not `init`'s.
     pub(crate) fn holds_only_a_killed_inits_state(&self) -> Result<bool> {
-        self.holds_only_inits_entries(false)
+        self.holds_only_inits_entries(Tolerated {
+            baseline: false,
+            trust: false,
+        })
     }
 
     /// `true` when `.prikk` holds nothing yet but what `init` creates **and the worktree baseline `prikk init` records after it** (0.59.0 K6): a repository
     /// no one has adopted a key in, committed to, or sealed. What `prikk setup` may finish rather than refuse.
     pub(crate) fn holds_nothing_yet_checked(&self) -> Result<bool> {
-        self.holds_only_inits_entries(true)
+        self.holds_only_inits_entries(Tolerated {
+            baseline: true,
+            trust: false,
+        })
     }
 
-    fn holds_only_inits_entries(&self, with_baseline: bool) -> Result<bool> {
+    /// `true` when `.prikk` holds no history yet: [`Self::holds_nothing_yet_checked`]'s state, **with whatever the trust files hold** (0.63.0 Series 3 D2.3 B). A
+    /// repository `prikk setup` made has a key adopted, so its trust files are not empty, and it has no published ref, nothing queued and no switch marker:
+    /// every file that could say otherwise (the refs, the WAL, the objects, the marker) is still `init`'s. What a rerun of `init` may complete an empty
+    /// current-branch pointer in.
+    pub(crate) fn holds_no_history_yet(&self) -> Result<bool> {
+        self.holds_only_inits_entries(Tolerated {
+            baseline: true,
+            trust: true,
+        })
+    }
+
+    fn holds_only_inits_entries(&self, tolerated: Tolerated) -> Result<bool> {
         let mut expected: BTreeMap<PathBuf, InitEntry> = BTreeMap::new();
         // The question is asked of the widest list (format 10's): a killed `init` at 8 or 9 left a subset of it, and every entry it holds is one of its entries.
         for entry in self.init_entries_for(RepositoryFormat::V10)? {
@@ -207,14 +233,33 @@ impl RepositoryLayout {
             };
             expected.insert(path, entry);
         }
-        self.directory_holds_only_inits_entries(Path::new(""), &expected, with_baseline)
+        self.directory_holds_only_inits_entries(Path::new(""), &expected, tolerated)
+    }
+
+    /// The files an adopted key writes (`prikk setup`, `trust maintainer add`): the key, policy and author-key containers, the chain, its witness and its anchor.
+    /// Each may hold any bytes, or be absent from `init`'s list (the chain is created by its first record).
+    fn is_a_trust_file(&self, child: &Path) -> bool {
+        let relative = |path: PathBuf| self.repository_relative(&path).ok();
+        [
+            relative(self.trust_key_container_path()),
+            relative(self.trust_transitions_container_path()),
+            relative(self.author_key_container_path()),
+            relative(self.trust_witness_container_path()),
+            relative(self.trust_anchor_container_path()),
+            relative(self.trust_dir().join("policy-a.container")),
+            relative(self.trust_dir().join("policy-b.container")),
+            relative(self.trust_dir().join("policy-generation.log")),
+        ]
+        .iter()
+        .flatten()
+        .any(|path| path == child)
     }
 
     fn directory_holds_only_inits_entries(
         &self,
         relative: &Path,
         expected: &BTreeMap<PathBuf, InitEntry>,
-        with_baseline: bool,
+        tolerated: Tolerated,
     ) -> Result<bool> {
         let root = self.repository_mutation_root();
         for entry in list_directory(root, relative)? {
@@ -225,7 +270,9 @@ impl RepositoryLayout {
                 if name == "FORMAT" && entry.kind == EntryKind::Regular {
                     continue;
                 }
-                if with_baseline && name == "worktree.baseline" && entry.kind == EntryKind::Regular
+                if tolerated.baseline
+                    && name == "worktree.baseline"
+                    && entry.kind == EntryKind::Regular
                 {
                     continue;
                 }
@@ -251,9 +298,12 @@ impl RepositoryLayout {
                     return Ok(false);
                 }
             }
+            if tolerated.trust && entry.kind == EntryKind::Regular && self.is_a_trust_file(&child) {
+                continue;
+            }
             match (expected.get(&child), entry.kind) {
                 (Some(InitEntry::Directory(_)), EntryKind::Directory) => {
-                    if !self.directory_holds_only_inits_entries(&child, expected, with_baseline)? {
+                    if !self.directory_holds_only_inits_entries(&child, expected, tolerated)? {
                         return Ok(false);
                     }
                 }

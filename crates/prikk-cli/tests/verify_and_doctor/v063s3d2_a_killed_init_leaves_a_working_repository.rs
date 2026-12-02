@@ -151,3 +151,182 @@ fn a_current_branch_temporary_is_a_killed_inits_only_while_it_holds_a_prefix_of_
     let _ = std::fs::remove_dir_all(repo);
     let _ = std::fs::remove_dir_all(other);
 }
+
+// ---- D2.3 (the ruling, `0.63.0-series-3-ruling-the-unborn-default-way-out-v1.md`): the way out of an empty repository's broken pointer ----
+
+/// How the repository was made: `init` (no key adopted) or `setup` (a key adopted, no commit).
+#[derive(Clone, Copy, Debug)]
+enum Made {
+    ByInit,
+    BySetup,
+}
+
+fn empty_repository(tag: &str, made: Made) -> PathBuf {
+    let repo = support::unique_repo(tag);
+    match made {
+        Made::ByInit => support::init(&repo),
+        Made::BySetup => support::ok(&run(&repo, &["setup", "."]), "setup"),
+    }
+    repo
+}
+
+/// A commit that works in the repository as it was made: `init`'s takes the fixed test author key, `setup`'s the key it adopted.
+fn commit_after(repo: &Path, made: Made, message: &str) -> Output {
+    match made {
+        Made::ByInit => commit_on_the_default(repo, message),
+        Made::BySetup => {
+            std::fs::write(repo.join("d2.txt"), message).unwrap();
+            run(repo, &["commit", "--from-worktree", "-m", message])
+        }
+    }
+}
+
+const HELD: [(&str, &[u8]); 3] = [
+    ("empty", b""),
+    ("x without a newline", b"x"),
+    ("a branch that does not exist", b"heads/gone\n"),
+];
+
+/// **A: in an empty repository the warning names `branch switch heads/main` only, and that command works** -- for each pointer the sweep and the field leave
+/// (empty, `x`, a missing branch), in a repository `init` made and one `setup` made. It says the previous pointer could not be resolved, and `commit` works after it.
+/// The advice is **run as `doctor` and `verify` print it**, so a reverted sentence or a switch that refuses goes red here.
+#[test]
+fn in_an_empty_repository_the_advice_is_the_switch_and_it_works() {
+    for made in [Made::ByInit, Made::BySetup] {
+        for (what, held) in HELD {
+            let repo = empty_repository("s3d23-advice", made);
+            std::fs::write(pointer(&repo), held).unwrap();
+            let doctor = text(&run(&repo, &["doctor"]));
+            let verify = text(&run(&repo, &["verify"]));
+            for (who, report) in [("doctor", &doctor), ("verify", &verify)] {
+                assert!(
+                    report.contains("prikk branch switch heads/main"),
+                    "{made:?} {what}: {who} names the switch: {report}"
+                );
+                assert!(
+                    !report.contains("branch create"),
+                    "{made:?} {what}: {who} must not name `branch create`, which cannot make the unborn default: {report}"
+                );
+            }
+            // The command the advice names, exactly.
+            let switched = run(&repo, &["branch", "switch", "heads/main"]);
+            let said = text(&switched);
+            assert_eq!(switched.status.code(), Some(0), "{made:?} {what}: {said}");
+            assert!(
+                said.contains("could not be resolved") && said.contains("heads/main"),
+                "{made:?} {what}: {said}"
+            );
+            assert!(
+                !said.contains("run `prikk branch create"),
+                "{made:?} {what}: {said}"
+            );
+            assert_eq!(std::fs::read(pointer(&repo)).unwrap(), b"heads/main\n");
+            let committed = commit_after(&repo, made, "after the switch");
+            assert_eq!(
+                committed.status.code(),
+                Some(0),
+                "{made:?} {what}: {}",
+                text(&committed)
+            );
+            let _ = std::fs::remove_dir_all(repo);
+        }
+    }
+}
+
+/// **B: a rerun of `init` completes an EMPTY pointer in a repository where a key is adopted**: no published ref, nothing queued, no switch marker. That is what
+/// 0.60.0 to 0.62.0 left when a killed `setup` was run again (the rerun adopted the key and left the pointer empty). `setup` itself still refuses a repository with a key
+/// adopted ("already holds a repository"); the verb that completes the pointer there is `init`, or A's switch.
+#[test]
+fn a_rerun_of_init_completes_an_empty_pointer_in_a_repository_with_a_key_adopted() {
+    let repo = empty_repository("s3d23-b", Made::BySetup);
+    std::fs::write(pointer(&repo), b"").unwrap();
+    support::ok(&run(&repo, &["init"]), "the rerun");
+    assert_eq!(std::fs::read(pointer(&repo)).unwrap(), b"heads/main\n");
+    let committed = commit_after(&repo, Made::BySetup, "after the rerun");
+    assert_eq!(committed.status.code(), Some(0), "{}", text(&committed));
+    let _ = std::fs::remove_dir_all(repo);
+}
+
+/// **`setup`'s own rerun, where no key is adopted yet, completes an empty pointer** (D2.2): "setup finishes it" is true.
+#[test]
+fn a_rerun_of_setup_completes_an_empty_pointer_where_no_key_is_adopted() {
+    let repo = empty_repository("s3d23-setup-rerun", Made::ByInit);
+    std::fs::write(pointer(&repo), b"").unwrap();
+    support::ok(&run(&repo, &["setup", "."]), "the rerun");
+    assert_eq!(std::fs::read(pointer(&repo)).unwrap(), b"heads/main\n");
+    let _ = std::fs::remove_dir_all(repo);
+}
+
+/// **B never touches a pointer that holds anything**, a key adopted or not: `x` and a missing branch are A's.
+#[test]
+fn a_rerun_leaves_a_pointer_that_holds_anything_in_a_repository_with_a_key_adopted() {
+    for (what, held) in &HELD[1..] {
+        let repo = empty_repository("s3d23-b-holds", Made::BySetup);
+        std::fs::write(pointer(&repo), held).unwrap();
+        let _ = run(&repo, &["init"]);
+        assert_eq!(std::fs::read(pointer(&repo)).unwrap(), *held, "{what}");
+        let _ = std::fs::remove_dir_all(repo);
+    }
+}
+
+/// **A pending switch marker is not overridden** by A or by B: the pointer stays as it was, the switch to the unborn default still refuses as it did, and the marker names
+/// its own way out.
+#[test]
+fn a_pending_switch_marker_keeps_its_own_way_out() {
+    for made in [Made::ByInit, Made::BySetup] {
+        for (what, held) in HELD {
+            let repo = empty_repository("s3d23-marker", made);
+            std::fs::write(pointer(&repo), held).unwrap();
+            let marker = repo.join(".prikk/worktree.marker");
+            std::fs::write(
+                &marker,
+                b"PRIKK-WORKTREE-DIRTY\ntarget switch heads/other\n",
+            )
+            .unwrap();
+
+            let switched = run(&repo, &["branch", "switch", "heads/main"]);
+            assert_ne!(
+                switched.status.code(),
+                Some(0),
+                "{made:?} {what}: {}",
+                text(&switched)
+            );
+            assert_eq!(
+                std::fs::read(pointer(&repo)).unwrap(),
+                held,
+                "{made:?} {what}: A leaves the pointer"
+            );
+
+            let _ = run(&repo, &["init"]);
+            let _ = run(&repo, &["setup", "."]);
+            assert_eq!(
+                std::fs::read(pointer(&repo)).unwrap(),
+                held,
+                "{made:?} {what}: B leaves the pointer"
+            );
+            assert!(
+                std::fs::read(&marker)
+                    .unwrap()
+                    .starts_with(b"PRIKK-WORKTREE-DIRTY"),
+                "{made:?} {what}: the marker is untouched"
+            );
+            let _ = std::fs::remove_dir_all(repo);
+        }
+    }
+}
+
+/// **A populated repository behaves as it did**: the advice is the general sentence (it may name `branch create`), and nothing is queued-over -- with work queued for the
+/// default, `switch` to it is not A's, so an unresolvable pointer is not written by it.
+#[test]
+fn a_populated_repository_keeps_the_general_advice() {
+    let repo = support::unique_repo("s3d23-populated");
+    support::init(&repo);
+    support::generation(&repo, "heads/main", "a.txt", b"a\n", "genesis");
+    std::fs::write(pointer(&repo), b"").unwrap();
+    let doctor = text(&run(&repo, &["doctor"]));
+    assert!(
+        doctor.contains("branch switch heads/<name>") && doctor.contains("branch create"),
+        "{doctor}"
+    );
+    let _ = std::fs::remove_dir_all(repo);
+}

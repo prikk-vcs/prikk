@@ -81,6 +81,9 @@ pub struct BranchSwitchReport {
     pub deleted_files: usize,
     /// `true` when `to` was already the current branch and nothing was done.
     pub already_current: bool,
+    /// 0.63.0 Series 3 D2.3: `true` when the pointer could not be resolved, `to` is the unborn default `heads/main`, and the
+    /// switch wrote the pointer (and nothing else of its own). `false` otherwise.
+    pub pointer_completed: bool,
     /// 0.57.0 step 1c: `true` when `to` was already the current branch, the worktree's recorded
     /// baseline was absent or ignored, and the worktree is clean against the branch -- so the switch
     /// wrote the record (and nothing else). `false` otherwise.
@@ -102,6 +105,17 @@ pub fn switch_branch(
     let _lock = ActiveLock::acquire_for_write(layout, DEFAULT_ACTIVE_NAME)?;
     // RFC 136 §10.3b.3: the derivation gate, before any write.
     crate::worktree_marker::ensure_worktree_replay_verified(layout)?;
+
+    // 0.63.0 Series 3 D2.3 (A): an unresolvable pointer, in a repository that holds nothing but the unborn default, is written
+    // here -- the one case `switch` answered "does not exist; run `branch create` first" for a branch `create` cannot make.
+    // After the write the pointer is whole and the switch goes on as the self-switch it now is.
+    let pointer_completed = from.is_none() && unborn_default_way_out_applies(layout, &target)?;
+    let from = if pointer_completed {
+        write_current_branch_whole(layout, &target)?;
+        Some(target.as_str())
+    } else {
+        from
+    };
 
     // RFC 147 §2j: naming the branch already current is a no-op whether or not it has ever been
     // sealed -- checked *before* refusal 1, which is about a target that names something else. The
@@ -156,6 +170,7 @@ pub fn switch_branch(
                 unchanged_files: 0,
                 deleted_files: 0,
                 already_current: true,
+                pointer_completed,
                 worktree_record_restored,
                 anchor_fallback: None,
             });
@@ -405,10 +420,55 @@ pub fn switch_branch(
         unchanged_files: unchanged.len(),
         deleted_files: deletes.len(),
         already_current: false,
+        pointer_completed,
         worktree_record_restored: false,
         anchor_fallback,
     })
 }
+
+/// 0.63.0 Series 3 D2.3 (A): whether `branch switch <target>` over an unresolvable pointer may write the pointer. All of:
+/// - `target` is the unborn default (`heads/main`) and has no published history (no `RefState`, an empty ref log);
+/// - nothing is queued: the active WAL holds no record and is not damaged;
+/// - no switch marker is pending. A torn switch is named by its marker and finished by the switch it names, never overwritten
+///   here.
+///
+/// The caller has established that the pointer cannot be resolved (`from` is `None`).
+fn unborn_default_way_out_applies(layout: &RepositoryLayout, target: &str) -> Result<bool> {
+    if target != crate::refs::UNBORN_DEFAULT_BRANCH {
+        return Ok(false);
+    }
+    if worktree_is_dirty(layout)? {
+        return Ok(false);
+    }
+    if !crate::is_unpublished_local_branch(layout, target)? {
+        return Ok(false);
+    }
+    let replay = Wal::for_layout(layout, DEFAULT_ACTIVE_NAME).replay()?;
+    Ok(replay.records.is_empty()
+        && replay.trailing_partial_bytes == 0
+        && !replay.has_item_failure())
+}
+
+/// The way out `doctor` and `verify` name for an unresolvable current-branch pointer (0.63.0 Series 3 D2.3). In a repository with
+/// no published ref and nothing queued, `branch create` cannot make the unborn default, so only the switch is named; anywhere else
+/// the general sentence stands.
+#[must_use]
+pub fn current_branch_way_out(layout: &RepositoryLayout) -> &'static str {
+    let empty = RefStore::new(layout.clone())
+        .list_ref_pointers()
+        .is_ok_and(|pointers| pointers.is_empty())
+        && unborn_default_way_out_applies(layout, crate::refs::UNBORN_DEFAULT_BRANCH)
+            .unwrap_or(false);
+    if empty {
+        WAY_OUT_IN_AN_EMPTY_REPOSITORY
+    } else {
+        WAY_OUT_IN_A_POPULATED_REPOSITORY
+    }
+}
+
+pub(crate) const WAY_OUT_IN_AN_EMPTY_REPOSITORY: &str =
+    "run `prikk branch switch heads/main`; `--ref` given explicitly still works meanwhile";
+pub(crate) const WAY_OUT_IN_A_POPULATED_REPOSITORY: &str = "run `prikk branch switch heads/<name>` to a branch that exists and is open, or `prikk branch create` the branch the pointer names; `--ref` given explicitly still works meanwhile";
 
 fn require_open_branch(layout: &RepositoryLayout, target: &str) -> Result<()> {
     let Some(ref_state_id) = RefStore::new(layout.clone()).read_current_ref_state_id(target)?
@@ -517,6 +577,17 @@ fn matches_blob(bytes: &[u8], blob: ObjectId, kind: NodeKind) -> bool {
 fn write_current_branch(layout: &RepositoryLayout, branch: &str) -> Result<()> {
     let relative = layout.repository_relative(&layout.current_branch_path())?;
     rewrite_in_place_or_create_required(
+        layout.repository_mutation_root(),
+        &relative,
+        format!("{branch}\n").as_bytes(),
+    )
+}
+
+/// The pointer written whole, for a switch that has no marker to cover an in-place write (0.63.0 Series 3 D2.3): a temporary file
+/// and a rename, so a kill leaves the old bytes or all of the new.
+fn write_current_branch_whole(layout: &RepositoryLayout, branch: &str) -> Result<()> {
+    let relative = layout.repository_relative(&layout.current_branch_path())?;
+    crate::foundation::fsutil::write_file_atomically(
         layout.repository_mutation_root(),
         &relative,
         format!("{branch}\n").as_bytes(),

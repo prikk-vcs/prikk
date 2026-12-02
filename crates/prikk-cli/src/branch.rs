@@ -473,6 +473,12 @@ fn run_switch(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliEr
         .map_err(|err| err.to_string())?;
     // RFC 136 increment 2b: a replay-verified snapshot the switch could not anchor at is named on stderr.
     crate::warn_anchor_fallbacks(report.anchor_fallback.iter());
+    if report.pointer_completed {
+        println!(
+            "the previous current branch could not be resolved; `.prikk/current-branch` now names {}",
+            report.to
+        );
+    }
     if report.already_current {
         // RFC 147 §2j: the current branch is never "does not exist" here either, published or not --
         // named plainly rather than through the ordinary "already on" line, which says nothing about

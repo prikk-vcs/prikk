@@ -310,11 +310,11 @@ pub(super) fn switch_to_write_the_record(branch: &str) -> Advice {
 }
 
 /// The current branch pointer names no usable branch.
-pub(super) fn switch_or_create_the_branch() -> Advice {
-    Advice::manual(
-        "run `prikk branch switch heads/<name>` to a branch that exists and is open, or `prikk branch create` the branch the pointer names; `--ref` given explicitly still works meanwhile",
-        "a person names the branch",
-    )
+///
+/// In a repository with no published ref and nothing queued only the switch is named: `branch create` cannot make the unborn
+/// default (0.63.0 Series 3 D2.3). The sentence is [`crate::current_branch_way_out`]'s, the one `verify` prints too.
+pub(super) fn switch_or_create_the_branch(sentence: &'static str) -> Advice {
+    Advice::manual(sentence, "a person names the branch")
 }
 
 /// An archive import did not finish.
@@ -458,7 +458,14 @@ pub(super) fn samples() -> Vec<(&'static str, Advice)> {
             "switch_to_write_the_record",
             switch_to_write_the_record("heads/main"),
         ),
-        ("switch_or_create_the_branch", switch_or_create_the_branch()),
+        (
+            "switch_or_create_the_branch",
+            switch_or_create_the_branch(crate::branch_switch::WAY_OUT_IN_A_POPULATED_REPOSITORY),
+        ),
+        (
+            "switch_to_the_unborn_default",
+            switch_or_create_the_branch(crate::branch_switch::WAY_OUT_IN_AN_EMPTY_REPOSITORY),
+        ),
         (
             "resume_or_cancel_the_import",
             resume_or_cancel_the_import("abc123"),

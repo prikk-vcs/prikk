@@ -1010,10 +1010,8 @@ pub(crate) fn print_verify_report(
             println!("warning: current-branch pointer could not be resolved: {issue}");
         } else {
             println!(
-                "warning: current-branch pointer could not be resolved: {issue}; run `prikk \
-                 branch switch heads/<name>` to a branch that exists and is open, or `prikk \
-                 branch create` the branch the pointer names; `--ref` given explicitly still \
-                 works meanwhile"
+                "warning: current-branch pointer could not be resolved: {issue}; {}",
+                prikk_store::current_branch_way_out(layout)
             );
         }
     } else if report.current_branch_absent {

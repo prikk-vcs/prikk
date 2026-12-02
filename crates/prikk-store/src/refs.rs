@@ -1046,7 +1046,7 @@ pub fn validate_local_branch_ref(ref_name: &str) -> Result<String> {
 
 /// The branch a repository with no current-branch pointer is on: every repository initialized before
 /// RFC 151, and the unborn default of a fresh one.
-const UNBORN_DEFAULT_BRANCH: &str = "heads/main";
+pub(crate) const UNBORN_DEFAULT_BRANCH: &str = "heads/main";
 
 /// How the pointer file is named in a refusal -- repository-relative, the path a user edits.
 const CURRENT_BRANCH_DISPLAY: &str = ".prikk/current-branch";
@@ -1094,8 +1094,9 @@ pub fn current_branch(layout: &RepositoryLayout) -> Result<String> {
     };
     let canonical = validate_local_branch_ref(name)
         .map_err(|err| malformed_pointer(layout, err.to_string()))?;
-    let routes = "run `prikk branch switch heads/<name>` to a branch that exists and is open, or \
-                  `prikk branch create` it";
+    // 0.63.0 Series 3 D2.3: the sentence `doctor` and `verify` print, so no report names a way that does not work -- in a repository with nothing published,
+    // `branch create` cannot make the unborn default.
+    let routes = crate::current_branch_way_out(layout);
     let Some(ref_state_id) = RefStore::new(layout.clone()).read_current_ref_state_id(&canonical)?
     else {
         if canonical == UNBORN_DEFAULT_BRANCH {
