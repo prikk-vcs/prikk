@@ -1429,6 +1429,16 @@ branch switch heads/<name>` to an existing, open branch — with an unusable poi
 only what is absent and deletes nothing — or `prikk branch create` the branch the file names. Any
 command still works with `--ref` given explicitly meanwhile.
 
+**In a repository with nothing published yet** (no sealed branch, nothing queued — a repository whose
+`init` or `setup` was killed at the pointer's write is one), the file may be empty, or hold something
+that is not a branch, and `prikk branch create` cannot make the unborn default `heads/main`. The way
+out is `prikk branch switch heads/main` alone: it writes `heads/main` into the pointer (and says the
+previous current branch could not be resolved), and `prikk commit` works after it. A rerun of
+`prikk init` completes an *empty* pointer in such a repository too (never one that holds anything).
+While a branch switch is marked interrupted (`.prikk/worktree.marker`), the switch the refusal names
+finishes it instead; nothing here overrides that marker. Since 0.63.0 `init` writes the pointer whole,
+so a kill can no longer leave it empty.
+
 ## `error: invalid name: backslashes are not allowed in repository paths`
 
 A file in the worktree has a name no repository path can hold — here a backslash; a name that is not

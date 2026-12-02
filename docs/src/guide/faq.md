@@ -77,6 +77,7 @@ are already on is a no-op when the worktree already matches it — including whe
 been sealed, which just says so rather than claiming the branch does not exist. When the worktree has
 fallen behind the branch (`prikk worktree-status` says `behind heads/<name>`), switching to it brings
 the files up to date.
+If `.prikk/current-branch` cannot be read (it is empty, or names a branch that does not exist) in a repository with nothing sealed yet, `prikk branch switch heads/main` writes it, and `prikk commit` works after.
 
 An explicit `--ref` still works on every command without switching. `prikk branch list` shows what
 exists and marks the current branch with `*`. **A fresh repository's current branch, before its first

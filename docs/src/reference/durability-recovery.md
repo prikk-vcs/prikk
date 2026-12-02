@@ -132,7 +132,7 @@ appearance in a repository created before 0.49.0: it is a new name, and on Windo
 (RFC 168 §6, residual (b)): a power loss in that boot can keep the truncate and lose the entry. Nothing is ever truncated without the save call returning success first, so on a running system a repair still never
 *drops* bytes silently on any platform. "A repair keeps every byte it removes" holds as written on Linux and macOS.
 
-**What is written in place (RFC 168 §3.3).** The current-branch pointer (truncated, then appended, under the switch marker), the
+**What is written in place (RFC 168 §3.3).** The current-branch pointer (truncated, then appended, under the switch marker; `init`, and the switch that completes an unresolvable pointer for the unborn default, write it **whole**, through a temporary file and a rename, so a kill leaves no file or the whole file — 0.63.0, after 0.42.0 to 0.62.0's `init` could leave an empty one), the
 `FORMAT` marker (a one-byte overwrite), the commit witness (overwritten from its first byte, then its length set, never truncated
 first), and `ref-name` (truncated, then appended). A torn write of any of them is refused or rebuilt, never read as cleared. The
 four caches keep their replace, and worktree files keep theirs (RFC 168 §3.4, residual (a)).
