@@ -653,6 +653,14 @@ pub(crate) const REQUIRED_CI_POLICY_STEPS: [&str; 5] = [
 /// Every `run:` script in a workflow, as the scanner extracts it -- the same parse the procedure
 /// allowlist reads, so a step the required list finds is a step the allowlist has classified.
 pub(crate) fn yaml_run_scripts(text: &str) -> Result<Vec<String>, &'static str> {
+    Ok(yaml_scripts(text)?
+        .into_iter()
+        .map(|(_, script)| script)
+        .collect())
+}
+
+/// [`yaml_run_scripts`] with the (0-based) line of each script's `run:` key, so a finding can name the step it is in. The same parse, not a second one.
+pub(crate) fn yaml_run_scripts_at(text: &str) -> Result<Vec<(usize, String)>, &'static str> {
     yaml_scripts(text)
 }
 
@@ -801,7 +809,7 @@ pub(crate) fn yaml(text: &str) -> Scan {
     match yaml_scripts(text) {
         Ok(scripts) => {
             let mut result = Scan::default();
-            for script in scripts {
+            for (_, script) in scripts {
                 let scanned = scan_mode(&script, true);
                 result.invocations.extend(scanned.invocations);
                 result.errors.extend(scanned.errors);
@@ -815,7 +823,7 @@ pub(crate) fn yaml(text: &str) -> Scan {
     }
 }
 
-fn yaml_scripts(text: &str) -> Result<Vec<String>, &'static str> {
+fn yaml_scripts(text: &str) -> Result<Vec<(usize, String)>, &'static str> {
     let lines: Vec<&str> = text.lines().collect();
     let mut scripts = Vec::new();
     let mut index = 0;
@@ -840,11 +848,11 @@ fn yaml_scripts(text: &str) -> Result<Vec<String>, &'static str> {
             if script.is_empty() {
                 return Err("empty-yaml-run-block");
             }
-            scripts.push(script);
+            scripts.push((index, script));
             index = next;
             continue;
         }
-        scripts.push(scalar(value)?);
+        scripts.push((index, scalar(value)?));
         index += 1;
     }
     Ok(scripts)

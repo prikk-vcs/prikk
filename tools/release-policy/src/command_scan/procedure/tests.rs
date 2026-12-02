@@ -1,6 +1,6 @@
 #![allow(clippy::unwrap_used)]
 
-use super::{allowed, yaml_scripts};
+use super::{allowed, yaml_run_scripts as yaml_scripts};
 
 fn cargo_allowed(line: &str) -> bool {
     let tokens: Vec<String> = line.split(' ').map(str::to_owned).collect();

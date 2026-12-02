@@ -6,7 +6,7 @@ use serde::Deserialize;
 use super::{BoundaryError, PRODUCTS, push};
 use crate::command_scan::{
     Invocation, REQUIRED_CI_POLICY_STEPS, scan, scan_shell, scan_yaml, substitutions,
-    yaml_run_scripts,
+    yaml_run_scripts, yaml_run_scripts_at,
 };
 use crate::error::{Error, Result};
 use crate::json;
@@ -99,7 +99,7 @@ fn scan_procedure_files(root: &Path, inventory: &Inventory) -> Result<Vec<String
             _ => scan(&text),
         };
         if RELEASE_WORKFLOWS.contains(&relative(root, &path).as_str()) {
-            errors.extend(substitution_findings(&relative(root, &path), &text));
+            errors.extend(release_step_findings(&relative(root, &path), &text));
         }
         if governed_procedure_file(&path) {
             errors.extend(
@@ -125,49 +125,89 @@ fn scan_procedure_files(root: &Path, inventory: &Inventory) -> Result<Vec<String
     Ok(errors)
 }
 
-/// One finding per command substitution in a release workflow's steps: `command-substitution-in-release-step:<file>:<step>:<construct>`, the step by its `name:` (or its
-/// first line when it has none). The steps are split by their list items, so a step's `run:` is read as the scan reads it.
-fn substitution_findings(file: &str, text: &str) -> Vec<String> {
+/// **What the release-step check reads, and what it does not** (0.63.0 S, S1, S2). It reads the commands a step *runs*: every `run:` script the whole-file parse returns (the
+/// parse the allowlist reads, so a step is checked whether or not anything finds it by its shape), and refuses a command substitution in one
+/// (`command-substitution-in-release-step:<file>:<step>:<construct>`). **It does not read what a
+/// step leaves for a later one:** a file one step writes and a later step runs (`echo '…' > wrap.sh`, then `env: RUSTC_WRAPPER: ./wrap.sh` on a pinned `cargo build`), or a
+/// variable in `env:` (`BASH_ENV`), is not seen. The step's name serves the sentence only: a script whose step cannot be named is still a finding, named by its line.
+fn release_step_findings(file: &str, text: &str) -> Vec<String> {
     let lines: Vec<&str> = text.lines().collect();
-    let indent = |line: &str| line.len() - line.trim_start().len();
     let mut findings = Vec::new();
-    let mut start = 0;
-    while let Some(first) = lines.get(start) {
-        // A step is a list item (`- name:`, `- uses:`, `- run:`) and runs to the next item at its indentation, or to a line less indented.
-        let item = first.trim_start();
-        if !(item.starts_with("- ") && !item.starts_with("- #")) {
-            start += 1;
-            continue;
-        }
-        let level = indent(first);
-        let mut end = start + 1;
-        while lines
-            .get(end)
-            .is_some_and(|line| line.trim().is_empty() || indent(line) > level)
-        {
-            end += 1;
-        }
-        let step = lines.get(start..end).unwrap_or_default();
-        let block = step.join("\n");
-        let name = step
-            .iter()
-            .find_map(|line| {
-                line.trim_start()
-                    .trim_start_matches("- ")
-                    .strip_prefix("name:")
-                    .map(|name| name.trim().trim_matches('"').to_owned())
-            })
-            .unwrap_or_else(|| item.trim_start_matches("- ").trim().to_owned());
-        if let Ok(scripts) = yaml_run_scripts(&block) {
-            for construct in scripts.iter().flat_map(|script| substitutions(script)) {
+    if let Ok(scripts) = yaml_run_scripts_at(text) {
+        for (at, script) in scripts {
+            for construct in substitutions(&script) {
                 findings.push(format!(
-                    "command-substitution-in-release-step:{file}:{name}:{construct}"
+                    "command-substitution-in-release-step:{file}:{}:{construct}",
+                    step_name(&lines, at)
                 ));
             }
         }
-        start = end;
     }
     findings
+}
+
+fn indentation(line: &str) -> usize {
+    line.len() - line.trim_start().len()
+}
+
+/// A line that begins a list item: `-` followed by a space, a tab or the end of the line (not `---`).
+fn begins_item(line: &str) -> bool {
+    let rest = line.trim_start();
+    rest.strip_prefix('-')
+        .is_some_and(|after| after.chars().next().is_none_or(char::is_whitespace))
+}
+
+/// The line of the list item (the step) that holds line `at`: `at` itself when it begins one, else the nearest enclosing one.
+fn enclosing_item(lines: &[&str], at: usize) -> Option<usize> {
+    if lines.get(at).is_some_and(|line| begins_item(line)) {
+        return Some(at);
+    }
+    let mut need = lines.get(at).map_or(0, |line| indentation(line));
+    for index in (0..at).rev() {
+        let line = lines.get(index)?;
+        if line.trim().is_empty() || line.trim_start().starts_with('#') || indentation(line) >= need
+        {
+            continue;
+        }
+        if begins_item(line) {
+            return Some(index);
+        }
+        need = indentation(line);
+    }
+    None
+}
+
+/// The `name:` a line gives its step, past a leading `-`, tabs and a flow mapping's `{`.
+fn name_in(line: &str) -> Option<String> {
+    let rest = line
+        .trim_start_matches(|c: char| c == '-' || c == '{' || c.is_whitespace())
+        .strip_prefix("name:")?;
+    Some(
+        rest.split(',')
+            .next()
+            .unwrap_or(rest)
+            .trim()
+            .trim_matches(['"', '\'', '}'])
+            .trim()
+            .to_owned(),
+    )
+}
+
+/// The step holding line `at`, by its `name:`, or `<the step at line N>` when it has none or no step is found.
+fn step_name(lines: &[&str], at: usize) -> String {
+    let Some(start) = enclosing_item(lines, at) else {
+        return format!("<the step at line {}>", at + 1);
+    };
+    let level = lines.get(start).map_or(0, |line| indentation(line));
+    let named = lines
+        .iter()
+        .enumerate()
+        .skip(start)
+        .take_while(|(index, line)| {
+            *index == start || line.trim().is_empty() || indentation(line) > level
+        })
+        .find_map(|(_, line)| name_in(line).filter(|name| !name.is_empty()));
+    named.unwrap_or_else(|| format!("<the step at line {}>", start + 1))
 }
 
 fn governed_procedure_file(path: &Path) -> bool {

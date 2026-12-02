@@ -9,6 +9,7 @@ use prefix::{command_head, dynamic, dynamic_cargo, inert_head, opaque_execution}
 use procedure::allowed as procedure_command;
 pub(crate) use procedure::{
     REQUIRED_CI_POLICY_STEPS, shell as scan_shell, yaml as scan_yaml, yaml_run_scripts,
+    yaml_run_scripts_at,
 };
 
 #[derive(Clone, Debug, Eq, PartialEq)]
