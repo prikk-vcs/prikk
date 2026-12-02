@@ -21,6 +21,7 @@ mod pointer_index;
 pub(crate) mod publication;
 mod rebuild_discovery;
 pub(crate) mod ref_log_summary;
+mod routes;
 pub(crate) mod verify;
 
 // `append_ref_container_record`'s own sole consumer via this re-export is `refs::tests`
@@ -1094,17 +1095,7 @@ pub fn current_branch(layout: &RepositoryLayout) -> Result<String> {
     };
     let canonical = validate_local_branch_ref(name)
         .map_err(|err| malformed_pointer(layout, err.to_string()))?;
-    // 0.63.0 Series 3 D2.3: with nothing published, `branch create` cannot make the unborn default, so only the switch is named. This reader sits below the switch,
-    // so it asks the one question it can (is any ref published?); `doctor` and `verify` ask the whole one (also: nothing queued, no switch marker pending) and
-    // print their sentence beside this refusal.
-    let nothing_published = RefStore::new(layout.clone())
-        .list_ref_pointers()
-        .is_ok_and(|pointers| pointers.is_empty());
-    let routes = if nothing_published {
-        "run `prikk branch switch heads/main`"
-    } else {
-        "run `prikk branch switch heads/<name>` to a branch that exists and is open, or `prikk branch create` it"
-    };
+    let routes = routes::unresolved_pointer_routes(layout);
     let Some(ref_state_id) = RefStore::new(layout.clone()).read_current_ref_state_id(&canonical)?
     else {
         if canonical == UNBORN_DEFAULT_BRANCH {
