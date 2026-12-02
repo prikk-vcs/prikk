@@ -236,23 +236,17 @@ impl RepositoryLayout {
         self.directory_holds_only_inits_entries(Path::new(""), &expected, tolerated)
     }
 
-    /// The files an adopted key writes (`prikk setup`, `trust maintainer add`): the key, policy and author-key containers, the chain, its witness and its anchor.
-    /// Each may hold any bytes, or be absent from `init`'s list (the chain is created by its first record).
+    /// The files an adopted key writes (`prikk setup`, `trust maintainer add`): whatever sits directly in the trust directory (the key, policy and author-key
+    /// containers, the chain and its witness, a trust import's journal) or in the anchor's. Each may hold any bytes, or be absent from `init`'s list (the chain is
+    /// created by its first record). Named by directory, so this question does not list the chain's own files (`trust_chain_members_gate`).
     fn is_a_trust_file(&self, child: &Path) -> bool {
-        let relative = |path: PathBuf| self.repository_relative(&path).ok();
-        [
-            relative(self.trust_key_container_path()),
-            relative(self.trust_transitions_container_path()),
-            relative(self.author_key_container_path()),
-            relative(self.trust_witness_container_path()),
-            relative(self.trust_anchor_container_path()),
-            relative(self.trust_dir().join("policy-a.container")),
-            relative(self.trust_dir().join("policy-b.container")),
-            relative(self.trust_dir().join("policy-generation.log")),
-        ]
-        .iter()
-        .flatten()
-        .any(|path| path == child)
+        let directories = [self.trust_dir(), self.trust_anchor_dir()];
+        child.parent().is_some_and(|parent| {
+            directories
+                .iter()
+                .filter_map(|directory| self.repository_relative(directory).ok())
+                .any(|directory| directory == parent)
+        })
     }
 
     fn directory_holds_only_inits_entries(
