@@ -483,6 +483,27 @@ mod anchor_seeding {
         let _ = std::fs::remove_dir_all(root);
     }
 
+    /// **The derivation is what refuses, not only the witness's check.** A damaged key container passes the witness's rule (the chain and its witness agree) and fails the
+    /// derivation closed: the upgrade refuses it, writing no anchor, and the marker stays 9. (The red control removes the derivation from the seeding, and this turns red.)
+    #[test]
+    fn a_repository_whose_trust_does_not_derive_is_refused_before_any_anchor_is_made() {
+        let (root, layout) = format_9_with_chain("upgrade-anchor-underivable", 2);
+        let keys = layout.trust_dir().join("keys.container");
+        let mut bytes = std::fs::read(&keys).unwrap();
+        let middle = bytes.len() / 2;
+        bytes[middle] ^= 0xff;
+        std::fs::write(&keys, &bytes).unwrap();
+        assert!(
+            derive_trust_set(&layout).is_err(),
+            "the premise: it does not derive"
+        );
+        let refused = upgrade_repository_format(&layout, passes);
+        assert!(refused.is_err(), "{refused:?}");
+        assert_eq!(marker(&root), b"9\n");
+        assert!(!layout.trust_anchor_container_path().exists());
+        let _ = std::fs::remove_dir_all(root);
+    }
+
     /// **Kill rows.** After the anchor's rename and before the marker: a format-9 repository that holds an anchor file, which is ignored there; 0.62.0-shaped writers may append to
     /// the chain; the run again replaces the anchor whole from the witness and writes the marker.
     #[test]

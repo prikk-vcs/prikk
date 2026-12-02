@@ -105,3 +105,5 @@ mod u4_unreached_outside_version_rule;
 mod u4b_archive_unreached_outside_version_rule;
 #[path = "verify_and_doctor/v063s1j_trust_import_journal.rs"]
 mod v063s1j_trust_import_journal;
+#[path = "verify_and_doctor/v063s2a5_the_trust_anchor.rs"]
+mod v063s2a5_the_trust_anchor;
