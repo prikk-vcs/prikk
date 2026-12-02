@@ -4,7 +4,7 @@
 //!
 //! | class | name | where | writer |
 //! |---|---|---|---|
-//! | **atomic replace** | `<file>.tmp.<pid>.<writer token>.<random>` (before 0.61.0 `<file>.tmp.<pid>.<random>`) | `.prikk/` (`FORMAT`), `.prikk/cache/` (`commit-index.v1`, `replay-verified-blocks.v1`, `lifecycle-state.v1`), `.prikk/containers/` (`index.container`) | `write_file_atomically`: `commit`, `seal`, **and `verify`** (the replay-verified record, with no writer lock), `init`/`setup`/`format upgrade` (`FORMAT`), `doctor --rebuild-caches` / `--repair-index` |
+//! | **atomic replace** | `<file>.tmp.<pid>.<writer token>.<random>` (before 0.61.0 `<file>.tmp.<pid>.<random>`) | `.prikk/` (`FORMAT`, and since 0.63.0 `current-branch`, which `init` writes whole), `.prikk/cache/` (`commit-index.v1`, `replay-verified-blocks.v1`, `lifecycle-state.v1`), `.prikk/containers/` (`index.container`) | `write_file_atomically`: `commit`, `seal`, **and `verify`** (the replay-verified record, with no writer lock), `init`/`setup`/`format upgrade` (`FORMAT`), `doctor --rebuild-caches` / `--repair-index` |
 //! | object publication (`<id>.pobj.tmp.<pid>.<random>`) | | `containers/<type>/<prefix>/` | **nothing since format 3**: the retired `object temp warnings` counter |
 //! | key directory | `<seed or key-id file>.tmp.<pid>.<nanos>` | the user's key directory | `setup`, `key generate`: **no prikk command deletes key material**; `key status` lists it |
 //! | durable output | `<file>.tmp-<pid>-<nanos>` | beside a `--output` / `--claims-out` file, in the user's directory | the one command that writes it, in its own run; not in the repository |

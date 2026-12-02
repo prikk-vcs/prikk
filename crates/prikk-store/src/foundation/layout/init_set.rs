@@ -43,6 +43,9 @@ pub(super) fn marker_among<'a>(markers: &[&'a [u8]], number: u32) -> Option<&'a 
         .find(|marker| marker_number(marker) == Some(number))
 }
 
+/// The name the current-branch pointer is written under before it is renamed into place (0.63.0 Series 3 D2).
+pub(super) const CURRENT_BRANCH_TEMP_PREFIX: &str = "current-branch.tmp.";
+
 /// The bytes `init` writes into the current-branch pointer.
 const CURRENT_BRANCH_AT_INIT: &[u8] = b"heads/main\n";
 
@@ -226,20 +229,23 @@ impl RepositoryLayout {
                 {
                     continue;
                 }
-                if name.starts_with(FORMAT_TEMP_PREFIX) && entry.kind == EntryKind::Regular {
+                // `init`'s two temporaries (D2 added the second): each holds at most a prefix of what it is written to carry.
+                let temporary_of: Option<&[&[u8]]> = if name.starts_with(FORMAT_TEMP_PREFIX) {
+                    Some(&INIT_MARKERS)
+                } else if name.starts_with(CURRENT_BRANCH_TEMP_PREFIX) {
+                    Some(&[CURRENT_BRANCH_AT_INIT])
+                } else {
+                    None
+                };
+                if let (Some(carries), EntryKind::Regular) = (temporary_of, entry.kind) {
                     let held = read_file_range_if_exists(
                         root,
                         &child,
                         0,
-                        INIT_MARKERS
-                            .iter()
-                            .map(|marker| marker.len())
-                            .max()
-                            .unwrap_or(0)
-                            + 1,
+                        carries.iter().map(|bytes| bytes.len()).max().unwrap_or(0) + 1,
                     )?
                     .unwrap_or_default();
-                    if INIT_MARKERS.iter().any(|marker| marker.starts_with(&held)) {
+                    if carries.iter().any(|bytes| bytes.starts_with(&held)) {
                         continue;
                     }
                     return Ok(false);

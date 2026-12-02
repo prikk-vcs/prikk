@@ -14,7 +14,7 @@ use super::{
     REPO_DIR, RepositoryFormat, RepositoryLayout, create_empty_file_once, init_set, lost_marker,
 };
 use crate::foundation::fsutil::{
-    MutationRoot, create_new_file_required, ensure_directory_required, read_file_if_exists,
+    MutationRoot, ensure_directory_required, read_file_if_exists, read_file_range_if_exists,
     write_file_atomically,
 };
 
@@ -154,8 +154,16 @@ impl RepositoryLayout {
                     create_empty_file_once(&layout, &layout.prikk_dir.join(path))?;
                 }
                 init_set::InitEntry::File { path, bytes } => {
-                    if read_file_if_exists(layout.repository_mutation_root(), &path)?.is_none() {
-                        create_new_file_required(layout.repository_mutation_root(), &path, bytes)?;
+                    // 0.63.0 Series 3 D2: **written whole**, through a temporary file and a rename, as the marker is (K4): create-then-write left an EMPTY pointer when a kill
+                    // fell between the two, which `verify` and `doctor` pass and `commit` refuses, and no command cleared. A kill now leaves no file or the whole file (and
+                    // at most a `current-branch.tmp.*`, which the killed-`init` question accepts). **A pointer that is there is never touched, with one exception:** an EMPTY
+                    // one, in a repository that holds nothing but what `init` makes (and the worktree record the CLI's `init` makes after it), is a killed `init`'s (0.62.0
+                    // and earlier left it, and a rerun then said it had finished), and is completed. Anything else, a branch someone switched to included, is left as it is.
+                    let held =
+                        read_file_range_if_exists(layout.repository_mutation_root(), &path, 0, 1)?;
+                    let is_empty = held.as_ref().is_some_and(Vec::is_empty);
+                    if held.is_none() || (is_empty && layout.holds_nothing_yet_checked()?) {
+                        write_file_atomically(layout.repository_mutation_root(), &path, bytes)?;
                     }
                 }
             }

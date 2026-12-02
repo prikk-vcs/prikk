@@ -113,3 +113,5 @@ mod v063s2b1_the_upgrade_holds_the_anchor;
 mod v063s2b2_a_repaired_anchor_restores;
 #[path = "verify_and_doctor/v063s2c_the_anchor_checks_hold_the_tip.rs"]
 mod v063s2c_the_anchor_checks_hold_the_tip;
+#[path = "verify_and_doctor/v063s3d2_a_killed_init_leaves_a_working_repository.rs"]
+mod v063s3d2_a_killed_init_leaves_a_working_repository;

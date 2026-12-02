@@ -1312,7 +1312,7 @@ fn the_tree_of_a_clean_run(
 /// **The repository works** after a kill and a rerun (D1): its tree equals `clean`'s, **and a `commit` succeeds**.
 ///
 /// The tree: the same listing and the same bytes in every file, except (named here, each with its reason) locks and the replay-verified cache and the recovery log's directory
-/// (`snapshot` leaves them out: a lock is the sweep's own recovery's business and the cache is derived), a `FORMAT.tmp.*` (a killed `init`'s temporary, which `doctor` names), and
+/// (`snapshot` leaves them out: a lock is the sweep's own recovery's business and the cache is derived), a `FORMAT.tmp.*` or a `current-branch.tmp.*` (a killed `init`'s temporaries, which `doctor` names), and
 /// the files in `volatile`, which hold bytes that differ between two clean runs (a key, an id or a time; the shape says which, and a test run twice finds no other), **and one
 /// named alternative (`adopted_by_a_record`, `setup` only):** a kill inside `setup`'s adoption of its maintainer key makes the rerun refuse naming `prikk trust maintainer add`
 /// (the documented way out, 0.59.0 K6), which the sweep runs; that adopts the key by a chain record, so the chain, its witness and its anchor exist and differ from a clean run's,
@@ -1326,8 +1326,10 @@ fn the_repository_works(
     adopted_by_a_record: &[&str],
 ) -> bool {
     let is_temporary = |path: &Path| {
-        path.file_name()
-            .is_some_and(|name| name.to_string_lossy().starts_with("FORMAT.tmp."))
+        path.file_name().is_some_and(|name| {
+            let name = name.to_string_lossy();
+            name.starts_with("FORMAT.tmp.") || name.starts_with("current-branch.tmp.")
+        })
     };
     let got = snapshot(dir);
     let by_a_record =
@@ -1427,11 +1429,28 @@ fn init_shape(ctx: &Ctx, name: &'static str, format: Option<u32>) -> Shape {
         None => b"10\n".to_vec(),
     };
     let clean = the_tree_of_a_clean_run(ctx, &base, &argv, None);
-    shape(name, base, argv, move |ctx, d| {
+    let mut shape = shape(name, base, argv, move |ctx, d| {
         ctx.exit(d, &["verify"]) == 0
             && std::fs::read(d.join(".prikk/FORMAT")).unwrap() == marker
             && the_repository_works(ctx, d, &clean, &[], &[])
-    })
+    });
+    shape.never_after_a_kill = Some(Box::new(no_torn_current_branch));
+    shape
+}
+
+/// **The pointer is never part-written** (0.63.0 Series 3 D2), checked right after the kill and before any recovery: `.prikk/current-branch` is absent or holds `heads/main\n`
+/// whole. (The rerun's completion of an empty one, for repositories 0.62.0 and earlier left, would hide a regression to create-then-write from the check above; this one cannot be
+/// hidden by it.)
+fn no_torn_current_branch(_ctx: &Ctx, work: &Path) -> Result<(), String> {
+    match std::fs::read(work.join(".prikk/current-branch")) {
+        Ok(bytes) if bytes == b"heads/main\n" => Ok(()),
+        Ok(bytes) => Err(format!(
+            ".prikk/current-branch holds {} byte(s), not the whole pointer",
+            bytes.len()
+        )),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(format!(".prikk/current-branch cannot be read: {error}")),
+    }
 }
 
 /// `prikk init` into an empty directory (format 10).
@@ -1522,7 +1541,10 @@ pub fn setup(ctx: &Ctx) -> Shape {
             && the_repository_works(ctx, d, &clean, SETUP_VOLATILE, SETUP_ADOPTED_BY_A_RECORD)
     });
     shape.config_base = Some(config_base);
-    shape.never_after_a_kill = Some(Box::new(no_torn_key_file));
+    shape.never_after_a_kill = Some(Box::new(|ctx, work| {
+        no_torn_key_file(ctx, work)?;
+        no_torn_current_branch(ctx, work)
+    }));
     shape
 }
 
