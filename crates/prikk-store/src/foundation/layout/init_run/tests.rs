@@ -1,0 +1,191 @@
+//! 0.62.0 Series 1 part 0: `init` at an asked format, and what it does over a repository that has one.
+
+#![allow(clippy::expect_used, clippy::indexing_slicing, clippy::unwrap_used)]
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use prikk_error::{PrikkError, RefusalKind};
+
+use crate::foundation::layout::{RepositoryFormat, RepositoryLayout};
+use crate::test_gates::test_support::unique_temp_dir;
+
+/// Every file under `.prikk`, by path, with its bytes.
+fn tree(root: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
+    let mut out = BTreeMap::new();
+    let mut stack = vec![root.join(".prikk")];
+    while let Some(dir) = stack.pop() {
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                stack.push(path);
+            } else {
+                out.insert(path.clone(), std::fs::read(&path).unwrap());
+            }
+        }
+    }
+    out
+}
+
+fn marker(root: &Path) -> Vec<u8> {
+    std::fs::read(root.join(".prikk/FORMAT")).unwrap()
+}
+
+fn is_the_mismatch(error: &PrikkError) -> bool {
+    matches!(
+        error,
+        PrikkError::Refusal {
+            kind: RefusalKind::Named {
+                id: "repository-format-mismatch"
+            },
+            ..
+        }
+    )
+}
+
+/// **`init` at 8 and at 9: each marker's bytes, and `open` reads each back as its format.** Without a format, 9.
+#[test]
+fn init_writes_the_asked_marker_and_open_reads_it_back() {
+    for (asked, bytes, format) in [
+        (8_u32, &b"8\n"[..], RepositoryFormat::V8),
+        (9, b"9\n", RepositoryFormat::V9),
+    ] {
+        let root = unique_temp_dir(&format!("p0-init-at-{asked}"));
+        let made = RepositoryLayout::init_at_format(root.clone(), asked).unwrap();
+        assert_eq!(made.format(), format);
+        assert_eq!(marker(&root), bytes);
+        assert_eq!(
+            RepositoryLayout::open(root.clone()).unwrap().format(),
+            format
+        );
+        let _ = std::fs::remove_dir_all(root);
+    }
+    let root = unique_temp_dir("p0-init-default");
+    let made = RepositoryLayout::init(root.clone()).unwrap();
+    assert_eq!(made.format(), RepositoryFormat::V9);
+    assert_eq!(marker(&root), b"9\n");
+    let _ = std::fs::remove_dir_all(root);
+}
+
+/// **The same entries at either format**: format 9's difference at `init` is the marker alone.
+#[test]
+fn the_two_formats_differ_by_the_marker_alone() {
+    let (eight, nine) = (unique_temp_dir("p0-same-8"), unique_temp_dir("p0-same-9"));
+    RepositoryLayout::init_at_format(eight.clone(), 8).unwrap();
+    RepositoryLayout::init_at_format(nine.clone(), 9).unwrap();
+    let relative = |root: &Path| -> BTreeMap<PathBuf, Vec<u8>> {
+        tree(root)
+            .into_iter()
+            .map(|(path, bytes)| (path.strip_prefix(root).unwrap().to_path_buf(), bytes))
+            .filter(|(path, _)| path != Path::new(".prikk/FORMAT"))
+            .collect()
+    };
+    assert!(relative(&eight) == relative(&nine));
+    let _ = std::fs::remove_dir_all(eight);
+    let _ = std::fs::remove_dir_all(nine);
+}
+
+/// **An existing repository keeps its format.** The same flag is the no-op; the other is refused, **`.prikk` byte for byte unchanged**, including when an empty container is
+/// missing (the check precedes the creation loop, which would have created it).
+#[test]
+fn an_existing_repository_keeps_its_format_and_a_different_ask_is_refused_before_a_write() {
+    for (held, other) in [(8_u32, 9_u32), (9, 8)] {
+        let root = unique_temp_dir(&format!("p0-existing-{held}"));
+        RepositoryLayout::init_at_format(root.clone(), held).unwrap();
+        let before = tree(&root);
+        // The same format: a no-op.
+        let again = RepositoryLayout::init_at_format(root.clone(), held).unwrap();
+        assert_eq!(again.format().number(), held);
+        assert!(tree(&root) == before, "the same flag writes nothing");
+        // No flag: the repository's own format.
+        let plain = RepositoryLayout::init(root.clone()).unwrap();
+        assert_eq!(plain.format().number(), held);
+        assert!(tree(&root) == before, "no flag writes nothing");
+        // The other format: refused, and nothing is written.
+        let refused = RepositoryLayout::init_at_format(root.clone(), other).unwrap_err();
+        assert!(is_the_mismatch(&refused), "{refused:?}");
+        let said = refused.to_string();
+        assert!(said.contains(&format!("is format {held}")), "{said}");
+        if held == 8 {
+            assert!(said.contains("prikk format upgrade"), "{said}");
+        } else {
+            assert!(
+                said.contains("no command moves a repository to an older format"),
+                "{said}"
+            );
+        }
+        assert!(tree(&root) == before, "a refusal writes nothing");
+        // **An empty container removed**: the refusal must not recreate it.
+        let victim = root.join(".prikk/trust/author-keys.container");
+        assert!(victim.is_file());
+        std::fs::remove_file(&victim).unwrap();
+        let before_missing = tree(&root);
+        let refused = RepositoryLayout::init_at_format(root.clone(), other).unwrap_err();
+        assert!(is_the_mismatch(&refused), "{refused:?}");
+        assert!(
+            tree(&root) == before_missing,
+            "a refusal writes nothing, a missing container included"
+        );
+        assert!(
+            !victim.exists(),
+            "the refusal did not create the missing file"
+        );
+        let _ = std::fs::remove_dir_all(root);
+    }
+}
+
+/// **The library constructor offers 8 and 9 only.**
+#[test]
+fn the_constructor_refuses_any_other_format() {
+    for asked in [0_u32, 6, 7, 10, 99] {
+        let root = unique_temp_dir("p0-refuse-format");
+        let refused = RepositoryLayout::init_at_format(root.clone(), asked).unwrap_err();
+        assert!(
+            matches!(refused, PrikkError::Precondition(_)),
+            "{asked}: {refused:?}"
+        );
+        assert!(
+            !root.join(".prikk").exists(),
+            "{asked}: nothing was created"
+        );
+        let _ = std::fs::remove_dir_all(root);
+    }
+}
+
+/// **A killed `init`'s marker temporary is recognised for either format** (ruling 5): a `FORMAT.tmp.*` holding a prefix of `8\n` or of `9\n` is what a killed `init` leaves,
+/// and the rerun's flag decides the marker; one holding anything else is a lost marker over a populated repository, refused.
+#[test]
+fn a_killed_inits_temporary_is_recognised_for_both_markers() {
+    for first in [8_u32, 9] {
+        for held in [&b""[..], &b"8"[..], b"8\n", b"9", b"9\n"] {
+            let root = unique_temp_dir("p0-killed-init");
+            RepositoryLayout::init_at_format(root.clone(), first).unwrap();
+            std::fs::remove_file(root.join(".prikk/FORMAT")).unwrap();
+            std::fs::write(root.join(".prikk/FORMAT.tmp.1.abc"), held).unwrap();
+            // The rerun, with each flag: nothing was ever labelled, so each completes.
+            for rerun in [8_u32, 9] {
+                let copy = unique_temp_dir("p0-killed-init-copy");
+                let status = std::process::Command::new("cp")
+                    .arg("-a")
+                    .arg(root.join(".prikk"))
+                    .arg(copy.join(".prikk"))
+                    .status()
+                    .unwrap();
+                assert!(status.success());
+                let made = RepositoryLayout::init_at_format(copy.clone(), rerun)
+                    .unwrap_or_else(|error| panic!("{first}, {held:?}, rerun {rerun}: {error}"));
+                assert_eq!(made.format().number(), rerun);
+                assert_eq!(marker(&copy), format!("{rerun}\n").into_bytes());
+                let _ = std::fs::remove_dir_all(copy);
+            }
+            let _ = std::fs::remove_dir_all(root);
+        }
+    }
+    // Anything that is no prefix of either marker is not a killed `init`'s temporary.
+    let root = unique_temp_dir("p0-killed-init-other");
+    RepositoryLayout::init_at_format(root.clone(), 8).unwrap();
+    std::fs::remove_file(root.join(".prikk/FORMAT")).unwrap();
+    std::fs::write(root.join(".prikk/FORMAT.tmp.1.abc"), b"7\n").unwrap();
+    assert!(RepositoryLayout::init_at_format(root.clone(), 8).is_err());
+    let _ = std::fs::remove_dir_all(root);
+}

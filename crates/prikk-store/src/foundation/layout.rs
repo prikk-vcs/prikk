@@ -8,7 +8,7 @@ use prikk_object::{ObjectId, ObjectType, is_windows_reserved_name};
 
 use crate::foundation::fsutil::{
     EntryKind, MutationRoot, create_new_file_required, ensure_directory_required, inspect_entry,
-    list_directory, read_file_if_exists, read_file_range_if_exists, write_file_atomically,
+    list_directory, read_file_if_exists, read_file_range_if_exists,
 };
 
 const REPO_DIR: &str = ".prikk";
@@ -363,107 +363,6 @@ impl RepositoryLayout {
     /// Whether this layout was opened over a lost marker (see `open_allowing_lost_marker`).
     pub(crate) const fn marker_is_lost(&self) -> bool {
         self.marker_lost
-    }
-
-    /// Initialize a repository layout on disk.
-    pub fn init(root: impl Into<PathBuf>) -> Result<Self> {
-        let root = root.into();
-        let prikk_dir = root.join(REPO_DIR);
-        let worktree_mutation = MutationRoot::open(&root)?;
-        let repository_mutation = worktree_mutation
-            .ensure_root(Path::new(REPO_DIR))?
-            .with_writer_token(crate::lock_holder::writer_token());
-        let state = lost_marker::marker_state(&repository_mutation)?;
-        let existing = if state.is_lost() {
-            None
-        } else {
-            read_file_if_exists(&repository_mutation, Path::new("FORMAT"))?
-        };
-        if let Some(version) = &existing {
-            if version.as_slice() != CURRENT_FORMAT_VERSION
-                && version.as_slice() != FORMAT_8_VERSION
-                && version.as_slice() != FORMAT_7_VERSION
-                && version.as_slice() != FORMAT_6_VERSION
-            {
-                // RFC 102 Stage 3, design-v1.md §12.1: this refusal inherited the format-2 -> 3 bump;
-                // Stage 4 carried it forward for format-3 -> 4, Stage 5 did the same for format-4 ->
-                // 5, and Stage 6 does it again for format-5 -> 6 (design-v1.md §15.6). Audited, not
-                // just the constant swapped: unlike `read_repository_format`'s own rejection (reached
-                // via `open`), this fires only on a redundant `init` against an already-initialized
-                // repository of some other format, so it stays terse and points at `open` (any other
-                // command) for the detailed migration message rather than duplicating it here.
-                return Err(PrikkError::Integrity(
-                    "refusing to initialize an existing Prikk repository that is none of formats 6, \
-                     7, 8 and 9 (open it with any other command for a detailed unsupported-format \
-                     message)"
-                        .to_string(),
-                ));
-            }
-        }
-        // An existing repository keeps its own format — re-running `init` never upgrades one (RFC 156
-        // §5b: the upgrade is explicit). A new one is created at format 9.
-        let format = if existing.as_deref() == Some(FORMAT_6_VERSION) {
-            RepositoryFormat::CurrentV6
-        } else if existing.as_deref() == Some(FORMAT_7_VERSION) {
-            RepositoryFormat::V7
-        } else if existing.as_deref() == Some(FORMAT_8_VERSION) {
-            RepositoryFormat::V8
-        } else {
-            RepositoryFormat::V9
-        };
-        let layout = Self {
-            root,
-            prikk_dir,
-            worktree_mutation,
-            repository_mutation,
-            format,
-            marker_lost: false,
-        };
-        // 0.59.0 step K4: `init` never labels a repository it did not make. An absent or empty marker over anything but what a killed `init` leaves is
-        // a repository whose format number is lost, and `prikk format upgrade` is the verb that proves it and writes the marker. Nothing is written first.
-        if state.is_lost() && !layout.holds_only_a_killed_inits_state()? {
-            return Err(layout.lost_marker_refusal_for_init(state)?);
-        }
-        // Every name `init` creates is one entry of `init_entries`, in the order it is created (`init_set.rs`): that list is also what the question above
-        // reads, so the two cannot drift. Each is created once and never clobbered: a missing file and an idempotent re-`init` on an already-initialized
-        // repository must not overwrite either (RFC 102 Stage 1). Every file is allocated here and nowhere else (RFC 102 Stage 3 acceptance criterion 1;
-        // Stage 4's ref-log and pointer-index containers; Stage 6's compaction targets; DC-53's author-key container: a repository initialized before any
-        // of them simply has no such file and reads it as empty). The current-branch pointer is `heads/main` (RFC 151 §2.1), only when absent: a
-        // re-`init` never moves a branch someone switched to.
-        for entry in layout.init_entries()? {
-            match entry {
-                init_set::InitEntry::Directory(dir) => {
-                    ensure_directory_required(layout.repository_mutation_root(), &dir)?;
-                }
-                init_set::InitEntry::File { path, bytes: [] } => {
-                    create_empty_file_once(&layout, &layout.prikk_dir.join(path))?;
-                }
-                init_set::InitEntry::File { path, bytes } => {
-                    if read_file_if_exists(layout.repository_mutation_root(), &path)?.is_none() {
-                        create_new_file_required(layout.repository_mutation_root(), &path, bytes)?;
-                    }
-                }
-            }
-        }
-        // RFC 102 Stage 5, design-v1.md §14.2: written last, once every container/marker/WAL name above is confirmed present. `FORMAT`'s presence is what
-        // certifies `init` completed: written first, a crash between it and the containers left a repository that read as a valid, empty one with every
-        // container absent, and nothing detected it. Written last, an interrupted `init` leaves it absent, a re-`init` re-enters this body, and every
-        // creation above is idempotent.
-        //
-        // 0.59.0 step K4: through a temporary file and a rename, not `create_exclusive` (create, then write). A kill between the create and the write
-        // left an EMPTY marker, which every command refused and none could clear (`real_kill_sweep`, ordinal 221 of 228). Now a kill leaves the old marker
-        // (none) or the new, and at most a `FORMAT.tmp.*` that the question above accepts. **Nothing else writes the marker while this runs:** no other
-        // command opens a repository whose marker is lost (`new` refuses), `prikk format upgrade` writes it only over a POPULATED repository and `init`
-        // only over an unpopulated one, and a second `init` writes the same two bytes through its own temporary, so a rename over an `init`'s rename is
-        // the same file. The rename replaces the empty marker of a killed pre-0.59.0 `init`.
-        if lost_marker::marker_state(layout.repository_mutation_root())?.is_lost() {
-            write_file_atomically(
-                layout.repository_mutation_root(),
-                Path::new("FORMAT"),
-                CURRENT_FORMAT_VERSION,
-            )?;
-        }
-        Ok(layout)
     }
 
     /// Open an existing repository layout.
@@ -1136,6 +1035,7 @@ fn create_empty_file_once(layout: &RepositoryLayout, path: &Path) -> Result<()> 
 }
 
 mod format_marker;
+mod init_run;
 mod init_set;
 mod lost_marker;
 mod trust_paths;

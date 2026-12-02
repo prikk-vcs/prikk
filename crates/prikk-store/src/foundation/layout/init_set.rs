@@ -16,13 +16,27 @@ use std::path::{Path, PathBuf};
 use prikk_error::Result;
 
 use super::{
-    CURRENT_FORMAT_VERSION, ContainerSlot, RECOVERY_LOG_RELATIVE, RepositoryLayout,
-    persisted_object_types,
+    CURRENT_FORMAT_VERSION, ContainerSlot, FORMAT_8_VERSION, RECOVERY_LOG_RELATIVE,
+    RepositoryLayout, persisted_object_types,
 };
 use crate::foundation::fsutil::{EntryKind, list_directory, read_file_range_if_exists};
 
 /// The name `FORMAT` is written under before it is renamed into place (`write_file_atomically` appends `.tmp.<pid>.<random>`).
 pub(super) const FORMAT_TEMP_PREFIX: &str = "FORMAT.tmp.";
+
+/// **The markers `init` can write, from the one list `init` writes from and the killed-`init` question reads** (0.62.0 Series 1): this prikk's format and the previous one. A
+/// killed `init --repository-format 8` leaves a `FORMAT.tmp.*` holding a prefix of `8\n`, which must read as a killed `init`'s, and a list kept in two places would drift.
+pub(super) const INIT_MARKERS: [&[u8]; 2] = [CURRENT_FORMAT_VERSION, FORMAT_8_VERSION];
+
+/// The marker for format `number`, if `init` writes it.
+pub(super) fn init_marker_for(number: u32) -> Option<&'static [u8]> {
+    INIT_MARKERS.into_iter().find(|marker| {
+        marker
+            .first()
+            .map(|byte| u32::from(byte.wrapping_sub(b'0')))
+            == Some(number)
+    })
+}
 
 /// The bytes `init` writes into the current-branch pointer.
 const CURRENT_BRANCH_AT_INIT: &[u8] = b"heads/main\n";
@@ -198,10 +212,15 @@ impl RepositoryLayout {
                         root,
                         &child,
                         0,
-                        CURRENT_FORMAT_VERSION.len() + 1,
+                        INIT_MARKERS
+                            .iter()
+                            .map(|marker| marker.len())
+                            .max()
+                            .unwrap_or(0)
+                            + 1,
                     )?
                     .unwrap_or_default();
-                    if CURRENT_FORMAT_VERSION.starts_with(&held) {
+                    if INIT_MARKERS.iter().any(|marker| marker.starts_with(&held)) {
                         continue;
                     }
                     return Ok(false);
