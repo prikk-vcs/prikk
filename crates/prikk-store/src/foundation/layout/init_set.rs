@@ -15,6 +15,7 @@ use std::path::{Path, PathBuf};
 
 use prikk_error::Result;
 
+use super::format_marker::marker_number;
 use super::{
     CURRENT_FORMAT_VERSION, ContainerSlot, FORMAT_8_VERSION, RECOVERY_LOG_RELATIVE,
     RepositoryLayout, persisted_object_types,
@@ -30,12 +31,15 @@ pub(super) const INIT_MARKERS: [&[u8]; 2] = [CURRENT_FORMAT_VERSION, FORMAT_8_VE
 
 /// The marker for format `number`, if `init` writes it.
 pub(super) fn init_marker_for(number: u32) -> Option<&'static [u8]> {
-    INIT_MARKERS.into_iter().find(|marker| {
-        marker
-            .first()
-            .map(|byte| u32::from(byte.wrapping_sub(b'0')))
-            == Some(number)
-    })
+    marker_among(&INIT_MARKERS, number)
+}
+
+/// The marker of `markers` that names format `number`, read as `open` reads a marker (`format_marker::marker_number`).
+pub(super) fn marker_among<'a>(markers: &[&'a [u8]], number: u32) -> Option<&'a [u8]> {
+    markers
+        .iter()
+        .copied()
+        .find(|marker| marker_number(marker) == Some(number))
 }
 
 /// The bytes `init` writes into the current-branch pointer.

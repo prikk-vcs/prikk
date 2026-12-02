@@ -189,3 +189,49 @@ fn a_killed_inits_temporary_is_recognised_for_both_markers() {
     assert!(RepositoryLayout::init_at_format(root.clone(), 8).is_err());
     let _ = std::fs::remove_dir_all(root);
 }
+
+/// **One reading of a marker** (0.62.0 prep P0): `init`'s marker list, `init_marker_for` and the refusal's number all agree with `RepositoryFormat::number()`, as `open` reads
+/// each marker.
+#[test]
+fn every_marker_init_writes_reads_as_its_formats_number() {
+    use crate::foundation::layout::format_marker::{marker_number, parse_repository_format};
+    use crate::foundation::layout::init_set::{INIT_MARKERS, init_marker_for};
+    for marker in INIT_MARKERS {
+        let format =
+            parse_repository_format(marker).expect("`open` reads every marker `init` writes");
+        assert_eq!(marker_number(marker), Some(format.number()), "{marker:?}");
+        assert_eq!(init_marker_for(format.number()), Some(marker), "{marker:?}");
+    }
+    // The refusal's numbers are the same reading: 9 asked over a held 8, and 8 over 9.
+    for (held, asked) in [(8, 9), (9, 8)] {
+        let marker_of = |n| init_marker_for(n).expect("a marker `init` writes");
+        let root = unique_temp_dir("init-refusal-numbers");
+        RepositoryLayout::init_at_format(&root, held).unwrap();
+        let error = RepositoryLayout::init_at_format(&root, asked).unwrap_err();
+        let text = error.to_string();
+        assert!(text.contains(&format!("is format {held}")), "{text}");
+        assert!(
+            text.contains(&format!("--repository-format {asked}")),
+            "{text}"
+        );
+        assert_eq!(marker(&root), marker_of(held), "nothing was written");
+    }
+}
+
+/// **A two-digit marker is not format 1** (the first-byte reading's answer for `10\n`): the one reading finds no format for it, in a list that holds one, and finds no
+/// marker for 1 either.
+#[test]
+fn a_two_digit_marker_is_not_read_as_its_first_digit() {
+    use crate::foundation::layout::format_marker::marker_number;
+    use crate::foundation::layout::init_set::marker_among;
+    let list: [&[u8]; 3] = [b"9\n", b"8\n", b"10\n"];
+    assert_eq!(
+        marker_number(b"10\n"),
+        None,
+        "`open` does not read format 10"
+    );
+    assert_eq!(marker_number(b"19\n"), None);
+    assert_eq!(marker_among(&list, 1), None, "format 1 is not `10\\n`");
+    assert_eq!(marker_among(&list, 9), Some(&b"9\n"[..]));
+    assert_eq!(marker_among(&list, 8), Some(&b"8\n"[..]));
+}

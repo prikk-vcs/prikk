@@ -98,6 +98,15 @@ pub(super) fn parse_repository_format(version: &[u8]) -> Result<RepositoryFormat
     }
 }
 
+/// **The format number a marker names, read the one way `open` reads it** (0.62.0 prep P0): [`parse_repository_format`], then [`RepositoryFormat::number`]. `None` for a marker
+/// `open` does not read (a withdrawn format, a number this prikk does not know, text). **Nothing else turns marker bytes into a number**: `init` and its refusal used to read the
+/// first byte, which at a two-digit format (`10\n`) is 1.
+pub(super) fn marker_number(marker: &[u8]) -> Option<u32> {
+    parse_repository_format(marker)
+        .ok()
+        .map(RepositoryFormat::number)
+}
+
 /// What a marker that is none of `1\n` … `9\n` holds.
 enum Unread {
     /// A well-formed number (ASCII digits, and one `\n` after them at most) this version does not read: **possibly a newer prikk's repository, and never touched.**

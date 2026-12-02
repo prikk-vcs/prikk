@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 
 use prikk_error::{PrikkError, RefusalKind, Result};
 
+use super::format_marker::marker_number;
 use super::{
     CURRENT_FORMAT_VERSION, FORMAT_6_VERSION, FORMAT_7_VERSION, FORMAT_8_VERSION, REPO_DIR,
     RepositoryFormat, RepositoryLayout, create_empty_file_once, init_set, lost_marker,
@@ -22,12 +23,11 @@ pub(crate) const REPOSITORY_FORMAT_MISMATCH: &str = "repository-format-mismatch"
 
 /// The refusal for an asked format that is not the repository's: it says what the repository is, and the one way on that exists.
 fn format_mismatch(root: &Path, held: &[u8], asked: &[u8]) -> PrikkError {
-    let number = |marker: &[u8]| {
-        marker
-            .first()
-            .map_or(0, |byte| u32::from(byte.wrapping_sub(b'0')))
-    };
-    let (held, asked) = (number(held), number(asked));
+    // Both markers are ones `open` reads (the held one passed the check before the creation loop; the asked one is in `INIT_MARKERS`), so the 0 is never printed.
+    let (held, asked) = (
+        marker_number(held).unwrap_or(0),
+        marker_number(asked).unwrap_or(0),
+    );
     let way = if asked == 9 {
         "`prikk format upgrade` moves it to format 9 (prikk 0.60.0 and earlier cannot open format 9)".to_string()
     } else if held == 9 {
