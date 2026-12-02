@@ -370,3 +370,173 @@ fn a_kill_in_the_restored_markers_write_leaves_it_lost_and_a_run_again_finishes(
     let _ = std::fs::remove_dir_all(root);
     Ok(())
 }
+
+// ---- 0.63.0 Series 2 A4: what the upgrade to format 10 writes ----------------------------------------------------------------------------------------------------------
+
+#[allow(clippy::expect_used, clippy::indexing_slicing, clippy::unwrap_used)]
+mod anchor_seeding {
+    use super::{FormatUpgradeOutcome, marker, passes, upgrade_repository_format};
+    use crate::foundation::layout::RepositoryLayout;
+    use crate::test_gates::test_support::unique_temp_dir;
+    use crate::trust_chain::anchor::replay_anchor;
+    use crate::trust_chain::container::replay_transitions;
+    use crate::trust_chain::derive::derive_trust_set;
+    use crate::trust_chain::witness::replay_witness;
+    use crate::{add_trusted_maintainer, add_trusted_maintainer_at_setup};
+    use prikk_crypto::Ed25519KeyPair;
+
+    fn hex(seed: u8) -> String {
+        prikk_hash::to_hex(&Ed25519KeyPair::from_seed(&[seed; 32]).public_key_bytes())
+    }
+
+    /// A format-9 repository holding `records` chain records, made as 0.62.0 makes one.
+    fn format_9_with_chain(tag: &str, records: u8) -> (std::path::PathBuf, RepositoryLayout) {
+        let root = unique_temp_dir(tag);
+        let layout = RepositoryLayout::init_at_format(root.clone(), 9).unwrap();
+        add_trusted_maintainer_at_setup(&layout, "root", &hex(1)).unwrap();
+        for n in 0..records {
+            add_trusted_maintainer(&layout, &format!("k{n}"), &hex(10 + n)).unwrap();
+        }
+        assert!(!layout.trust_anchor_container_path().exists());
+        (root, layout)
+    }
+
+    /// **From 9 with a chain**: the anchor holds a record per chain record, equal to the witness's; the chain and the witness are byte for byte as they were; the marker is 10.
+    #[test]
+    fn upgrading_a_format_9_chain_writes_an_anchor_equal_to_the_witness() {
+        let (root, layout) = format_9_with_chain("upgrade-anchor-chain", 3);
+        let chain_before = std::fs::read(layout.trust_transitions_container_path()).unwrap();
+        let witness_before = std::fs::read(layout.trust_witness_container_path()).unwrap();
+        assert_eq!(
+            upgrade_repository_format(&layout, passes).unwrap(),
+            FormatUpgradeOutcome::Upgraded { from: 9, to: 10 }
+        );
+        let upgraded = RepositoryLayout::open(root.clone()).unwrap();
+        assert_eq!(marker(&root), b"10\n");
+        assert_eq!(
+            std::fs::read(upgraded.trust_transitions_container_path()).unwrap(),
+            chain_before
+        );
+        assert_eq!(
+            std::fs::read(upgraded.trust_witness_container_path()).unwrap(),
+            witness_before
+        );
+        let anchor = replay_anchor(&upgraded).unwrap();
+        assert!(anchor.present);
+        assert_eq!(
+            anchor.replay.items,
+            replay_witness(&upgraded).unwrap().items
+        );
+        assert_eq!(anchor.replay.items.len(), 3);
+        assert!(derive_trust_set(&upgraded).is_ok());
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// **A chain one record ahead of its witness (a killed trust writer's) is completed first**: the witness gets the record, and the anchor holds it too.
+    #[test]
+    fn a_chain_one_ahead_of_its_witness_is_completed_before_the_anchor_is_written() {
+        let (root, layout) = format_9_with_chain("upgrade-anchor-one-ahead", 2);
+        let witness = std::fs::read(layout.trust_witness_container_path()).unwrap();
+        std::fs::write(
+            layout.trust_witness_container_path(),
+            &witness[..witness.len() / 2],
+        )
+        .unwrap();
+        upgrade_repository_format(&layout, passes).unwrap();
+        let upgraded = RepositoryLayout::open(root.clone()).unwrap();
+        assert_eq!(
+            std::fs::read(upgraded.trust_witness_container_path()).unwrap(),
+            witness,
+            "the witness is whole again"
+        );
+        assert_eq!(replay_anchor(&upgraded).unwrap().replay.items.len(), 2);
+        assert!(derive_trust_set(&upgraded).is_ok());
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// **A chain the derivation refuses is not upgraded**, and nothing is written: no anchor, and the marker is 9.
+    #[test]
+    fn a_broken_chain_is_refused_and_no_anchor_is_made_from_it() {
+        let (root, layout) = format_9_with_chain("upgrade-anchor-broken", 2);
+        // The chain cut by a whole record while the witness stands (a loss the format-9 rule names).
+        let chain = std::fs::read(layout.trust_transitions_container_path()).unwrap();
+        std::fs::write(
+            layout.trust_transitions_container_path(),
+            &chain[..chain.len() / 3],
+        )
+        .unwrap();
+        let before = super::repository_bytes_of(&root).unwrap();
+        let refused = upgrade_repository_format(&layout, passes);
+        assert!(
+            matches!(&refused, Err(error) if error.to_string().contains("the trust chain is damaged")),
+            "{refused:?}"
+        );
+        assert_eq!(marker(&root), b"9\n");
+        assert!(!layout.trust_anchor_container_path().exists());
+        let after = super::repository_bytes_of(&root).unwrap();
+        // (the verification the upgrade ran may write its cache, and nothing else)
+        for (path, bytes) in &before {
+            if !path.to_string_lossy().contains("/cache/") {
+                assert_eq!(after.get(path), Some(bytes), "{path:?}");
+            }
+        }
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// **Kill rows.** After the anchor's rename and before the marker: a format-9 repository that holds an anchor file, which is ignored there; 0.62.0-shaped writers may append to
+    /// the chain; the run again replaces the anchor whole from the witness and writes the marker.
+    #[test]
+    fn a_kill_after_the_anchor_and_before_the_marker_is_finished_by_a_run_again() {
+        let (root, layout) = format_9_with_chain("upgrade-anchor-kill", 2);
+        super::super::before_marker_write_for_test(|| panic!("killed before the marker"));
+        let killed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            upgrade_repository_format(&layout, passes)
+        }));
+        assert!(killed.is_err());
+        assert_eq!(marker(&root), b"9\n", "the marker is as it was");
+        let held = RepositoryLayout::open(root.clone()).unwrap();
+        assert!(held.trust_anchor_container_path().exists());
+        assert_eq!(
+            std::fs::read(held.trust_anchor_container_path())
+                .unwrap()
+                .len(),
+            std::fs::read(held.trust_witness_container_path())
+                .unwrap()
+                .len(),
+            "the anchor file holds the two records the witness holds"
+        );
+        // A format-9 writer appends: at format 9 the anchor is neither written nor read.
+        add_trusted_maintainer(&held, "after-the-kill", &hex(70)).unwrap();
+        assert_eq!(replay_transitions(&held).unwrap().items.len(), 3);
+        assert_eq!(
+            replay_anchor(&held).unwrap().replay.items.len(),
+            0,
+            "read as absent below format 10"
+        );
+        upgrade_repository_format(&layout, passes).unwrap();
+        let upgraded = RepositoryLayout::open(root.clone()).unwrap();
+        assert_eq!(marker(&root), b"10\n");
+        assert_eq!(replay_anchor(&upgraded).unwrap().replay.items.len(), 3);
+        assert!(derive_trust_set(&upgraded).is_ok());
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// **Replaced, not appended to**: an anchor file left by anything else is overwritten by the run.
+    #[test]
+    fn an_anchor_file_that_is_already_there_is_replaced() {
+        let (root, layout) = format_9_with_chain("upgrade-anchor-replaced", 1);
+        std::fs::create_dir_all(layout.trust_anchor_dir()).unwrap();
+        std::fs::write(
+            layout.trust_anchor_container_path(),
+            b"junk that is not a frame",
+        )
+        .unwrap();
+        upgrade_repository_format(&layout, passes).unwrap();
+        let upgraded = RepositoryLayout::open(root.clone()).unwrap();
+        let anchor = replay_anchor(&upgraded).unwrap();
+        assert_eq!(anchor.replay.items.len(), 1);
+        assert_eq!(anchor.replay.trailing_partial_bytes, 0);
+        assert!(derive_trust_set(&upgraded).is_ok());
+        let _ = std::fs::remove_dir_all(root);
+    }
+}

@@ -5,9 +5,10 @@
 //! format 7 plus "a repository path may be non-ASCII"; format 9 is format 8 plus "a trust change is a
 //! record appended to `trust/transitions.container`". Nothing stored differs between them, so the
 //! upgrade **carries everything by moving nothing**: it proves the repository verifies, then changes
-//! the one-line `FORMAT` marker, in one step from any older format. **It writes the marker and, through the verification it runs, the replay-verified cache
-//! (`cache/replay-verified-blocks.v1`); it writes no chain and creates no container** (RFC 172 §6): the chain begins with the first trust change after it. It is explicit
-//! and never automatic, idempotent on format 9, and has no inverse — there is no downgrade.
+//! the one-line `FORMAT` marker, in one step from any older format. **It writes the chain's anchor (`anchor/trust.container`), the chain's witness when there is none, the marker
+//! and, through the verification it runs, the replay-verified cache (`cache/replay-verified-blocks.v1`); it writes no chain record and creates no chain container** (RFC 172 §6:
+//! the chain begins with the first trust change after it; §11.3: the anchor is made from the chain the derivation accepted, **before** the marker, so that no format-10 marker
+//! is ever written over a repository without one). It is explicit and never automatic, idempotent on format 10, and has no inverse — there is no downgrade.
 //!
 //! **The lock.** `ActiveLock`, held from reading the marker through writing it: every writer that can
 //! store objects under this repository's author or maintainer keys — `commit`, `seal`, `merge`,
