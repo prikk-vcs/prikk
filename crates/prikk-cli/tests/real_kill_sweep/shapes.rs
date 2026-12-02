@@ -1279,33 +1279,181 @@ pub fn control_destroyer(ctx: &Ctx) -> Shape {
     s
 }
 
-/// `prikk init` into an empty directory: a kill part-way must leave something `init` again (or `verify`) can finish or refuse by name. Since 0.59.0
-/// step K4 the marker is written last, through a temporary and a rename, so a kill leaves the marker absent or whole, never empty.
-pub fn init(ctx: &Ctx) -> Shape {
-    let base = ctx.root.join("base-init");
+// ---- 0.63.0 Series 3 D1: "the repository works", not only "`verify` is 0" ---------------------------------------------------------------------------------
+
+/// **What a finished `init` or `setup` leaves, byte for byte** (the tree under `.prikk`: the listing and every file's bytes), from one clean run of `argv` over a copy of `base`.
+/// A kill and a rerun must end in exactly this, bar the exceptions [`the_repository_works`] names. (`verify` 0 is not enough: a killed `init` once left `.prikk/current-branch` empty,
+/// which `verify` and `doctor` pass and `commit` refuses; external review 067's own blind spot, and ours.) `setup` writes keys, so its clean run starts from the shape's own key
+/// directory, which is put back after it.
+fn the_tree_of_a_clean_run(
+    ctx: &Ctx,
+    base: &Path,
+    argv: &[String],
+    config_base: Option<&Path>,
+) -> std::collections::BTreeMap<PathBuf, Vec<u8>> {
+    let work = ctx.root.join("clean-run");
+    let _ = std::fs::remove_dir_all(&work);
+    copy_tree(base, &work);
+    if let Some(config_base) = config_base {
+        let _ = std::fs::remove_dir_all(&ctx.config);
+        copy_tree(config_base, &ctx.config);
+    }
+    let words: Vec<&str> = argv.iter().map(String::as_str).collect();
+    ctx.ok(&work, &words);
+    let tree = snapshot(&work);
+    let _ = std::fs::remove_dir_all(&work);
+    if let Some(config_base) = config_base {
+        let _ = std::fs::remove_dir_all(&ctx.config);
+        copy_tree(config_base, &ctx.config);
+    }
+    tree
+}
+
+/// **The repository works** after a kill and a rerun (D1): its tree equals `clean`'s, **and a `commit` succeeds**.
+///
+/// The tree: the same listing and the same bytes in every file, except (named here, each with its reason) locks and the replay-verified cache and the recovery log's directory
+/// (`snapshot` leaves them out: a lock is the sweep's own recovery's business and the cache is derived), a `FORMAT.tmp.*` (a killed `init`'s temporary, which `doctor` names), and
+/// the files in `volatile`, which hold bytes that differ between two clean runs (a key, an id or a time; the shape says which, and a test run twice finds no other), **and one
+/// named alternative (`adopted_by_a_record`, `setup` only):** a kill inside `setup`'s adoption of its maintainer key makes the rerun refuse naming `prikk trust maintainer add`
+/// (the documented way out, 0.59.0 K6), which the sweep runs; that adopts the key by a chain record, so the chain, its witness and its anchor exist and differ from a clean run's,
+/// which adopts it in the root epoch with no record. Those files are accepted (and not compared) **only when the chain file is there**, and nothing else is.
+/// The commit: an author key is made in the sweep's own key directory if there is none (an `init` makes no key), a file is written, and `commit --from-worktree` exits 0.
+fn the_repository_works(
+    ctx: &Ctx,
+    dir: &Path,
+    clean: &std::collections::BTreeMap<PathBuf, Vec<u8>>,
+    volatile: &[&str],
+    adopted_by_a_record: &[&str],
+) -> bool {
+    let is_temporary = |path: &Path| {
+        path.file_name()
+            .is_some_and(|name| name.to_string_lossy().starts_with("FORMAT.tmp."))
+    };
+    let got = snapshot(dir);
+    let by_a_record =
+        !adopted_by_a_record.is_empty() && got.contains_key(Path::new(adopted_by_a_record[0]));
+    let accepted_only_by_a_record = |path: &Path| {
+        by_a_record
+            && adopted_by_a_record
+                .iter()
+                .any(|name| path == Path::new(name))
+    };
+    let got_paths: Vec<&PathBuf> = got
+        .keys()
+        .filter(|path| {
+            !is_temporary(path) && !(accepted_only_by_a_record(path) && !clean.contains_key(*path))
+        })
+        .collect();
+    let want_paths: Vec<&PathBuf> = clean.keys().collect();
+    if got_paths != want_paths {
+        eprintln!(
+            "the tree differs from a clean run's: only here {:?}; only in the clean run {:?}",
+            got_paths
+                .iter()
+                .filter(|path| !clean.contains_key(**path))
+                .collect::<Vec<_>>(),
+            want_paths
+                .iter()
+                .filter(|path| !got.contains_key(**path))
+                .collect::<Vec<_>>(),
+        );
+        return false;
+    }
+    let differing: Vec<String> = clean
+        .iter()
+        .filter(|(path, want)| {
+            !volatile.iter().any(|name| path.to_string_lossy() == *name)
+                && !accepted_only_by_a_record(path)
+                && got.get(*path) != Some(*want)
+        })
+        .map(|(path, want)| {
+            format!(
+                "{} ({} bytes, a clean run's {})",
+                path.display(),
+                got.get(path).map_or(0, Vec::len),
+                want.len()
+            )
+        })
+        .collect();
+    if !differing.is_empty() {
+        eprintln!(
+            "the tree differs from a clean run's in: {}",
+            differing.join(", ")
+        );
+        return false;
+    }
+    let seed = ctx.config.join("prikk/author.seed");
+    if !seed.exists() {
+        let made = ctx.out(
+            dir,
+            &[
+                "key",
+                "generate",
+                "--out",
+                seed.to_str().unwrap(),
+                "--role",
+                "author",
+            ],
+        );
+        if !made.status.success() {
+            eprintln!("an author key could not be made: {}", text(&made));
+            return false;
+        }
+    }
+    std::fs::write(dir.join("d1-works.txt"), "the repository works\n").unwrap();
+    let committed = ctx.out(dir, &["commit", "--from-worktree", "-m", "it works"]);
+    if !committed.status.success() {
+        eprintln!("the commit refused: {}", text(&committed));
+    }
+    committed.status.success()
+}
+
+/// `prikk init` into an empty directory, or `init --repository-format N`: a kill part-way must leave something `init` again can finish, and **the repository the rerun leaves must
+/// be the one a clean run leaves and must work** (0.63.0 Series 3 D1: the tree equals a clean run's, and a `commit` succeeds). Since 0.59.0 step K4 the marker is written last, through a
+/// temporary and a rename, so a kill leaves the marker absent or whole, never empty. `format` is `None` for the plain `init` (format 10).
+fn init_shape(ctx: &Ctx, name: &'static str, format: Option<u32>) -> Shape {
+    let base = ctx
+        .root
+        .join(format!("base-{}", name.replace([' ', '-'], "_")));
     let _ = std::fs::remove_dir_all(&base);
     std::fs::create_dir_all(&base).unwrap();
-    shape("init", base, args(&["init"]), |ctx, d| {
-        ctx.exit(d, &["verify"]) == 0 && std::fs::read(d.join(".prikk/FORMAT")).unwrap() == b"10\n"
+    let mut argv = vec!["init".to_string()];
+    let marker = match format {
+        Some(number) => {
+            argv.push("--repository-format".to_string());
+            argv.push(number.to_string());
+            format!("{number}\n").into_bytes()
+        }
+        None => b"10\n".to_vec(),
+    };
+    let clean = the_tree_of_a_clean_run(ctx, &base, &argv, None);
+    shape(name, base, argv, move |ctx, d| {
+        ctx.exit(d, &["verify"]) == 0
+            && std::fs::read(d.join(".prikk/FORMAT")).unwrap() == marker
+            && the_repository_works(ctx, d, &clean, &[], &[])
     })
+}
+
+/// `prikk init` into an empty directory (format 10).
+pub fn init(ctx: &Ctx) -> Shape {
+    init_shape(ctx, "init", None)
 }
 
 /// `prikk init --repository-format 8` into an empty directory (0.62.0 Series 1): the same sweep as `init`, with the previous format's marker. A kill leaves the marker absent or
 /// whole (never a lost one the rerun refuses: a `FORMAT.tmp.*` holding a prefix of `8\n` is a killed `init`'s, ruling 5), and the rerun with the same flag leaves a format-8
 /// repository that verifies.
 pub fn init_at_format_8(ctx: &Ctx) -> Shape {
-    let base = ctx.root.join("base-init-at-format-8");
-    let _ = std::fs::remove_dir_all(&base);
-    std::fs::create_dir_all(&base).unwrap();
-    shape(
-        "init --repository-format 8",
-        base,
-        args(&["init", "--repository-format", "8"]),
-        |ctx, d| {
-            ctx.exit(d, &["verify"]) == 0
-                && std::fs::read(d.join(".prikk/FORMAT")).unwrap() == b"8\n"
-        },
-    )
+    init_shape(ctx, "init --repository-format 8", Some(8))
+}
+
+/// `prikk init --repository-format 9` (0.63.0 Series 3 D1: every format `init` writes has its row).
+pub fn init_at_format_9(ctx: &Ctx) -> Shape {
+    init_shape(ctx, "init --repository-format 9", Some(9))
+}
+
+/// `prikk init --repository-format 10`: the plain `init`'s format, asked for by name.
+pub fn init_at_format_10(ctx: &Ctx) -> Shape {
+    init_shape(ctx, "init --repository-format 10", Some(10))
 }
 
 /// `prikk format upgrade` over a format-7 repository: the marker is overwritten in place, so a kill leaves 7 or 10, and the command run again
@@ -1361,17 +1509,33 @@ fn empty_dir(ctx: &Ctx, name: &str) -> PathBuf {
 /// the maintainer key. A kill part-way must leave something `setup` again (or a command the refusal names) finishes.
 pub fn setup(ctx: &Ctx) -> Shape {
     let base = empty_dir(ctx, "base-setup");
-    let mut shape = shape("setup", base, args(&["setup", "."]), |ctx, d| {
-        // Done means done: both keys usable, and the maintainer key adopted here (`binding: matches`), not only a repository that verifies.
+    let config_base = empty_dir(ctx, "config-base-setup");
+    let argv = args(&["setup", "."]);
+    let clean = the_tree_of_a_clean_run(ctx, &base, &argv, Some(&config_base));
+    let mut shape = shape("setup", base, argv, move |ctx, d| {
+        // Done means done: both keys usable, and the maintainer key adopted here (`binding: matches`), not only a repository that verifies. **And (0.63.0 Series 3 D1)
+        // the repository works**: its tree is a clean run's (the keys setup makes are random, so the files that hold them are `volatile`) and a `commit` succeeds.
         let status = text(&ctx.out(d, &["key", "status", "--format", "json"]));
         ctx.exit(d, &["verify"]) == 0
             && status.matches("\"usable\": true").count() == 2
             && status.contains("\"binding\": \"matches\"")
+            && the_repository_works(ctx, d, &clean, SETUP_VOLATILE, SETUP_ADOPTED_BY_A_RECORD)
     });
-    shape.config_base = Some(empty_dir(ctx, "config-base-setup"));
+    shape.config_base = Some(config_base);
     shape.never_after_a_kill = Some(Box::new(no_torn_key_file));
     shape
 }
+
+/// The files `setup` writes whose bytes differ between two clean runs: it makes a fresh maintainer key and adopts it, so the trust key container, the trust policy, the
+/// chain's witness and anchor (when the chain holds a record), and the worktree record carry that key or a time. (Filled in from a measured clean-run pair; see D1's log.)
+const SETUP_VOLATILE: &[&str] = &["trust/keys.container", "trust/policy-a.container"];
+
+/// The chain file (first: its presence is the condition), its witness and its anchor: see [`the_repository_works`].
+const SETUP_ADOPTED_BY_A_RECORD: &[&str] = &[
+    "trust/transitions.container",
+    "trust/witness.container",
+    "anchor/trust.container",
+];
 
 /// `prikk key generate --out seed.out`: one seed file, mode 0600, written and never printed. There is no repository, so `verify` is not asked.
 pub fn key_generate(ctx: &Ctx) -> Shape {

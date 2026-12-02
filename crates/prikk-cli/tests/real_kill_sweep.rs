@@ -302,6 +302,17 @@ fn init_at_format_8() {
     sweep("init_at_format_8", shapes::init_at_format_8);
 }
 
+/// `init --repository-format 9` and `10` (0.63.0 Series 3 D1: every format `init` writes has its row, and each judges "the repository works").
+#[test]
+fn init_at_format_9() {
+    sweep("init_at_format_9", shapes::init_at_format_9);
+}
+
+#[test]
+fn init_at_format_10() {
+    sweep("init_at_format_10", shapes::init_at_format_10);
+}
+
 /// `format upgrade` over a format-7 repository (the marker's one byte overwritten in place).
 #[test]
 fn format_upgrade() {
