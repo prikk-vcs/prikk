@@ -385,7 +385,7 @@ pub(crate) fn derive_input(
             return Ok(Err(defect));
         }
     }
-    // **The witness** (0.61.0 release prep P6): outside the chain file, it is what makes a chain that was lost or cut not silent. A chain with no record and a witness is a lost
+    // **The witness** (0.61.0 release prep P6): outside the chain file, it is what makes a chain that was lost or cut not silent **while the witness survives** (the pair lost together is silent at format 9, and is held by the anchor check below at format 10). A chain with no record and a witness is a lost
     // chain; a chain shorter than its witness, or one whose record at the witness's length is another, was cut; one more than a record ahead lost its witness.
     if let Some(defect) = witness_unreadable {
         return Ok(Err(defect));

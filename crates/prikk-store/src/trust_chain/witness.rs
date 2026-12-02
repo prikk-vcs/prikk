@@ -1,5 +1,5 @@
 //! **The chain's witness** (0.61.0 release prep P6; external review 064, finding 2): an append-only file, `trust/witness.container`, **outside the chain file**, that records the
-//! chain's length and trust tip after each append, so that **a chain file that is lost or cut is never silent**.
+//! chain's length and trust tip after each append, so that **a chain file that is lost or cut while its witness survives is never silent**. (**The pair, chain and witness, lost or cut together, is silent at format 9 and is `PRIKK-TRUST-CHAIN-BROKEN` at format 10, where `anchor.rs` holds a second witness outside `trust/`**; a rewrite of all of them consistently is silent at both.)
 //!
 //! Without it a chain checked only from its own root is self-attesting (RFC 172 §3A): deleting `trust/transitions.container`, or cutting it at a record boundary, made the
 //! derivation fall back to the root epoch, and `verify` and `doctor` said nothing (a retired key in the root epoch was adopted again). **The witness catches loss and truncation.

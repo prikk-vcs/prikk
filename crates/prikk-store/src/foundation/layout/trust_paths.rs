@@ -15,7 +15,7 @@ impl RepositoryLayout {
     }
 
     /// The chain's witness (0.61.0 release prep P6): an append-only file, outside the chain's, that records the chain's length and trust tip after each append, so that a chain
-    /// file that is lost or cut is never silent. Created by the first chain append (at format 10, by `init` and `format upgrade`); read only in a format-9 or format-10 repository.
+    /// file that is lost or cut while the witness survives is never silent (the pair lost together is silent at format 9; at format 10 the anchor, `trust_anchor_container_path`, finds it). Created by the first chain append (at format 10, by `init` and `format upgrade`); read only in a format-9 or format-10 repository.
     #[must_use]
     pub fn trust_witness_container_path(&self) -> PathBuf {
         self.trust_dir().join("witness.container")

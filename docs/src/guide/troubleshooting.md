@@ -168,18 +168,18 @@ as repository damage rather than as a correctable argument.
   `.prikk` holds only what a killed `prikk init` leaves. Run `prikk init`: it finishes and writes the marker. (An empty marker, left by
   a release before 0.59.0 whose `init` was killed, reads the same and is finished the same way.)
 - **`error: integrity error: the format marker is lost (.prikk/FORMAT is absent): `prikk format upgrade` verifies the repository and writes format 9 …`.**
-  The repository holds more than `init` creates, so the format number it had (6, 7, 8 or 9) cannot be read back, and `init` refuses
+  The repository holds more than `init` creates, so the format number it had (6, 7, 8, 9 or 10) cannot be read back, and `init` refuses
   rather than label it. Run `prikk format upgrade`: it runs `prikk verify`'s own check and, if that passes, writes format 9. Nothing
   stored changes, and prikk before 0.61.0 does not open format 9. If it refuses, `prikk verify` cannot say why (it needs the marker too):
   restore a sound copy, as the sentence says. If a `format upgrade` was killed and left its lock, `prikk unlock` clears it.
 
 ## `the repository format marker .prikk/FORMAT holds "8", which is not a well-formed format marker` (0.61.0)
 
-`.prikk/FORMAT` is present and **is not a well-formed marker**, which is one of `6`, `7`, `8` or `9` followed by one newline. It holds a number this prikk reads **without the newline it is always written with** (a file edited by hand, or cut short), or more than that (`8` and two newlines, `8\r\n`), or text that is not a number (`x`, ` 8`). The marker is damaged, which is not the same as a repository made by a newer prikk. The sentence is `error: integrity error: the repository format marker .prikk/FORMAT holds "8", which is not a well-formed format marker (one of 6, 7, 8 or 9 followed by a newline)`, and then the way out: that `prikk format upgrade` verifies the repository and writes format 9 (the number it held is not known, and a prikk older than 0.61.0 does not open format 9), or that a sound copy of the sealed history is restored (the sound-copy sequence follows). **What the marker holds is quoted as it is, escaped and untrimmed** (`8` and `8\n\n` print differently; at most the first 64 bytes). With `--format json` its `refusal-v1` is `damaged-repository`.
+`.prikk/FORMAT` is present and **is not a well-formed marker**, which is one of `6`, `7`, `8`, `9` or `10` followed by one newline. It holds a number this prikk reads **without the newline it is always written with** (a file edited by hand, or cut short), or more than that (`8` and two newlines, `8\r\n`), or text that is not a number (`x`, ` 8`). The marker is damaged, which is not the same as a repository made by a newer prikk. The sentence is `error: integrity error: the repository format marker .prikk/FORMAT holds "8", which is not a well-formed format marker (one of 6, 7, 8, 9 or 10 followed by a newline)`, and then the way out: that `prikk format upgrade` verifies the repository and writes format 9 (the number it held is not known, and a prikk older than 0.61.0 does not open format 9), or that a sound copy of the sealed history is restored (the sound-copy sequence follows). **What the marker holds is quoted as it is, escaped and untrimmed** (`8` and `8\n\n` print differently; at most the first 64 bytes). With `--format json` its `refusal-v1` is `damaged-repository`.
 
-**A damaged marker is a lost marker whose number is not known, and the way out is the lost marker's:** run `prikk format upgrade`. It takes the writer lock, runs `prikk verify`'s own check and, **only if that passes**, writes format 9 (through a temporary file and a rename; it claims no earlier number). If verification does not pass, nothing is written and the sentence names the sound-copy sequence. Before 0.61.0, `8` without its newline said `unsupported format version: 8`, which pointed at the prikk binary; `8\r` said the sentence above with no way out.
+**A damaged marker is a lost marker whose number is not known, and the way out is the lost marker's:** run `prikk format upgrade`. It takes the writer lock, runs `prikk verify`'s own check and, **only if that passes**, writes format 9 (through a temporary file and a rename; it claims no earlier number, and a format-10 marker without an anchor is a refusal); run `prikk format upgrade` again for the ordinary upgrade from 9 to 10. If verification does not pass, nothing is written and the sentence names the sound-copy sequence. Before 0.61.0, `8` without its newline said `unsupported format version: 8`, which pointed at the prikk binary; `8\r` said the sentence above with no way out.
 
-**A number this version does not read** (`10`, `10\n`, `unsupported format version: 10`) **is never touched, by `format upgrade` either:** it may be a repository made by a newer prikk, and the only way out is that prikk.
+**A number this version does not read** (`11`, `11\n`, `unsupported format version: 11`) **is never touched, by `format upgrade` either:** it may be a repository made by a newer prikk, and the only way out is that prikk.
 
 ## `error: cannot write the seed to <path>: the directory <dir> does not exist; create it first`
 
@@ -1015,19 +1015,19 @@ history, merge it into a local branch with `prikk merge --from remotes/<ref>`.
 Someone sent you an object you already hold, carrying signatures yours does not — a second signer of the
 same patch or block. A format-6 repository holds one record per object, so it cannot keep both; format
 7 merges the signatures into one object. Check that every prikk that opens this repository is 0.45 or
-newer (older binaries refuse a format-7, format-8 or format-9 repository at open; the upgrade moves the repository to format 9, which 0.60.0 and earlier refuse), then:
+newer (older binaries refuse a format-7, format-8, format-9 or format-10 repository at open; the upgrade moves the repository to format 10, which 0.62.0 and earlier refuse), then:
 
 ```sh
 prikk format upgrade
 ```
 
-and repeat the import or accept. `format upgrade` verifies the repository first and changes only the
-`FORMAT` marker; running it on a format-9 repository changes nothing.
+and repeat the import or accept. `format upgrade` verifies the repository first and changes only the chain's anchor (and its witness, where there is none) and the
+`FORMAT` marker; running it on a format-10 repository changes nothing.
 
 ## `error: precondition not met: this bundle declares repository format 8, and this repository is format 7; …`
 
 A bundle or an archive (the message says which) was exported from a **format-8** repository, which may hold non-ASCII paths, and
-this repository is format 6 or 7, which cannot. Nothing was written. A new repository is created at format 9, so an older one
+this repository is format 6 or 7, which cannot. Nothing was written. A new repository is created at format 10, so an older one
 that receives work from a newer one meets this. The message names the way forward, and it is the same one `commit` gives for a
 non-ASCII path:
 

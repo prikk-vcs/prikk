@@ -120,7 +120,7 @@ treats it as an ordinary refusal.
 | `repository-format-mismatch` | `init --repository-format N` (0.62.0) over an existing repository of another format: the message names the repository's format and, for 9 over 8, `prikk format upgrade`; for 8 over 9 it says no command moves a repository to an older format. **Nothing is written** |
 | `maintainer-key-id-adopted-with-different-key`, `maintainer-key-id-bound-to-removed-key` | `trust maintainer add` |
 | `maintainer-key-id-not-the-keys`, `maintainer-public-key-unusable` | `trust maintainer add` (0.61.0): a key id of the shape `ed25519-` and 16 hex digits that is not the key's own (the message names the id to type), and a public key that can verify nothing (not a point, or small order) |
-| `chain-needs-upgrade`, `statement-signer-not-adopted`, `statement-signature-invalid`, `statement-trust-tip-mismatch`, `block-not-in-history`, `statement-action-invalid` | `trust apply` (0.61.0): the repository is not format 9; the statement's signer is not adopted at this repository's trust tip (unknown, removed or retired); its signature does not verify; it was made for another trust tip; no local branch or tag holds the block it names (a block only `remotes/` holds does not count); or its action is not valid now (the verbs' own ids, such as `maintainer-key-id-not-the-keys`, are used where they apply). **Nothing is written before any of them**; a file that is not a statement is `input-undecodable` |
+| `chain-needs-upgrade`, `statement-signer-not-adopted`, `statement-signature-invalid`, `statement-trust-tip-mismatch`, `block-not-in-history`, `statement-action-invalid` | `trust apply` (0.61.0): the repository is not format 9 or later; the statement's signer is not adopted at this repository's trust tip (unknown, removed or retired); its signature does not verify; it was made for another trust tip; no local branch or tag holds the block it names (a block only `remotes/` holds does not count); or its action is not valid now (the verbs' own ids, such as `maintainer-key-id-not-the-keys`, are used where they apply). **Nothing is written before any of them**; a file that is not a statement is `input-undecodable` |
 | `trust-record-exists`, `imported-chain-does-not-derive`, `no-trust-record` | `trust import` and `trust export` (0.61.0): the repository already has a trust record (a prefix of the file's included, unless an import of this very file started it: its journal says), or holds one that is not the file's; the file's chain does not derive (nothing was written); the source has no trust record to export. `trust import` also uses `chain-needs-upgrade` (a chain into a format-6, 7 or 8 stage) and `input-undecodable` (a file that is not a trust record) |
 | `last-maintainer-key` | `trust apply` (0.61.0) of a statement that would remove or retire the last adopted key: a repository must not be left adopting nobody. (`trust maintainer remove` and `retire` have no JSON form: they print the same sentence as text, which was `integrity error: cannot remove the last trusted maintainer key …` for `remove` before 0.61.0 and is `precondition not met: …` now, with the same words, since it is no damage) |
 | `refused` | the fallback for a refusal no raise site classified; see below |
@@ -499,17 +499,17 @@ Its own (`PRIKK-DOCTOR-*`) and the ones it passes through from `verify`. **Gener
 
 | path | type | presence | since | notes |
 |---|---|---|---|---|
-| `current` | integer | P | 0.62.0 | the format this prikk makes (9), so a script can decide without knowing which prikk it runs |
-| `format` | integer | P | 0.62.0 | the repository's format: 6, 7, 8 or 9 |
+| `current` | integer | P | 0.62.0 | the format this prikk makes (10), so a script can decide without knowing which prikk it runs |
+| `format` | integer | P | 0.62.0 | the repository's format: 6, 7, 8, 9 or 10 |
 | `schema_version` | string | P | 0.62.0 | closed: format-show-v1 |
 
 ## `init-v1`
 
-**Command:** `prikk init [path] [--repository-format 8\|9] --format json`. **Exit codes:** 0; a refusal is `refusal-v1` (exit 1: see the ids above). **Since:** 0.62.0. What `init` made, or found: **the format of the repository** (`--repository-format` asks for 8 or 9; without it 9; over an existing repository, its own, and an ask that differs is refused before anything is written).
+**Command:** `prikk init [path] [--repository-format 8\|9\|10] --format json`. **Exit codes:** 0; a refusal is `refusal-v1` (exit 1: see the ids above). **Since:** 0.62.0. What `init` made, or found: **the format of the repository** (`--repository-format` asks for 8, 9 or 10; without it 10; over an existing repository, its own, and an ask that differs is refused before anything is written).
 
 | path | type | presence | since | notes |
 |---|---|---|---|---|
-| `format` | integer | P | 0.62.0 | the repository's format after the command: 8 or 9 for one `init` made, whatever it was for an existing one |
+| `format` | integer | P | 0.62.0 | the repository's format after the command: 8, 9 or 10 for one `init` made, whatever it was for an existing one |
 | `schema_version` | string | P | 0.62.0 | closed: init-v1 |
 
 ## `key-status-v1`

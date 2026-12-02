@@ -226,11 +226,28 @@ this repository trusts). Once a chain exists the policy snapshot is never rewrit
   and writer of the adopted set refuses, and the way out is the sound-copy sequence. **The crash rows:** killed between the chain's append and the witness's, the chain is one ahead, which is accepted, and **the next writer completes
   the witness before it appends** (so the gap is never two); killed inside the witness's append, it is a torn tail, which writers refuse naming `prikk doctor --repair-tails`, and which that truncates; the real-kill sweep covers both appends
   of every trust writer. `trust import` writes the witness after each chain record it writes (so the stage's own derivation checks it), and the trust-record file needs none of its own: its chain implies it.
-  **The limits, stated plainly. (1) The chain file and its witness lost or cut together are silent, as before:** both files are new in this release and sit side by side in `trust/`, so a restore from an old backup, or a tool that
-  skips files it does not know, loses them as a pair, and the set falls back to the root epoch (a key the chain had retired, which the root epoch still holds, is adopted again; `verify` and `doctor` exit 0). **(2) Someone who rewrites the
-  chain and the witness consistently is the self-attesting case below, still undetectable.** What the witness catches is the chain file's loss or truncation while the witness survives, by a partial copy, a backup tool or a hand, not
-  the loss of both and not a rewrite by someone who can write both. **What would catch the pair is an anchor that travels with history:** a sealed block that names the trust tip it was sealed under, so that a chain shorter than what
-  history has seen is broken by the parent rule. That is a later format step, and this release does not have it. A repository with one chain record and no witness (a kill between the first two appends) cannot be told from a witness that was lost, and is accepted.
+  **The limits of the witness alone, stated plainly (format 9).** **(1) The chain file and its witness lost or cut together are silent:** both sit side by side in `trust/`, so a restore from an old backup, or a tool that
+  skips files it does not know, loses them as a pair, and the set falls back to the root epoch (a key the chain had retired, which the root epoch still holds, is adopted again; `verify` and `doctor` exit 0). **Format 10 closes that
+  for the cases below: see the anchor.** **(2) Someone who rewrites the chain and the witness consistently is the self-attesting case below, still undetectable** (format 10 included). A repository with one chain record and no witness (a kill
+  between the first two appends) cannot be told from a witness that was lost, and is accepted at format 9.
+- **The chain's anchor: a second witness, outside `trust/`** (0.63.0 Series 2, RFC 172 §11; format 10). **After the chain's append and the witness's, one record goes into a third append-only file, `.prikk/anchor/trust.container`** (magic `PTRUANC1`,
+  the witness's frames and the same 40 bytes of body), **so that what takes the chain and its witness together does not take it.** The derivation holds the chain to the anchor by the witness's own rule, and **an absent anchor (or an absent witness) at
+  format 10 is `PRIKK-TRUST-CHAIN-BROKEN`, not a fallback to the root epoch:** `init` and `format upgrade` make both files, so a missing one was lost. A kill between the appends leaves the chain at most one record ahead, which is accepted, and the next
+  writer completes the witness and then the anchor before it appends. **The anchor travels nowhere:** no archive, bundle or trust-record file carries it, and each repository's anchor follows its own chain. `verify` lists its torn tail as
+  `trust anchor`, and `doctor --repair-tails` truncates it. **What it catches and what it does not** (the table is what a test holds, case by case, at both formats):
+
+  | case | format 9 | format 10, anchored |
+  |---|---|---|
+  | the chain and witness deleted | silent: the retired key is adopted again | **broken** |
+  | both cut at a record boundary | silent | **broken** |
+  | `trust/` restored from an older backup, the rest newer | silent | **broken** |
+  | a tool that drops files it does not know (the anchor too) | silent | **broken**: an absent anchor is a refusal, not a fallback |
+  | the chain alone lost or cut (the witness survives) | broken (0.61.0) | broken |
+  | **all of `.prikk` restored to one older state** | silent | **silent:** a rollback of the whole repository, which no local file can see |
+  | **someone rewriting the chain, witness and anchor consistently** | silent | **silent:** the self-attesting case below ("whoever can write `.prikk` writes the root epoch") |
+  | a pair lost before the repository was upgraded to 10 | silent | silent: nothing recorded it |
+
+  It costs 90 bytes per chain append and one small file read per derivation.
 - **What a chain checked from its own root does and does not prove.** The chain gives evidence and the relative checks below; it is not a lock. **A chain checked only from its own root is
   self-attesting:** whoever can write `.prikk` writes the root epoch, and an author can adopt a receiver's public key in the author's own repository, unsigned or signed by the author's own
   key. The chain closes nothing about that. What it adds is that every change is recorded, ordered and hash-linked, so a change that is not at the end of it, or that rewrites one before it, is

@@ -117,8 +117,10 @@ they never read a seed; the policy and key containers keep the **root epoch** (t
 format-6, 7 or 8 repository they write exactly what they always wrote. Nothing stored differs between 8 and 9, so **`prikk format upgrade` writes the marker, and the replay-verified cache its `verify` writes (`.prikk/cache/replay-verified-blocks.v1`, a cache `verify` rebuilds), and nothing else**: no
 record and not even the container, which the first trust change after the upgrade creates. The format's job is, as format 8's, to cut older binaries off cleanly: a prikk
 that does not know format 9 (**0.60.0 and earlier**) refuses the repository at open, uniformly, with `unsupported format version: 9` (measured on the published 0.60.0),
-instead of reading the root epoch and trusting a key that was removed, or refusing one that was added. **New repositories are format 9, unless `prikk init --repository-format 8` (0.62.0) asks for the previous format**, which 0.60.0 opens; an existing one moves only by
-`prikk format upgrade`, so a server's prikk can be rolled back until a repository is upgraded or made at format 9 (by 0.61.0 or later, without the flag). **`prikk format show [path] [--format json]` (0.62.0) prints a repository's format**, read-only, so a server that replaces repositories by fresh stages can make each stage at the live repository's format (`init --repository-format <n>`) and keep the property that the operator, by `prikk format upgrade`, not a write, decides when an older prikk can no longer open it.
+instead of reading the root epoch and trusting a key that was removed, or refusing one that was added. **New repositories were format 9 from 0.61.0 to 0.62.0 (and are format 10 from 0.63.0, below), unless `prikk init --repository-format 8` (0.62.0) asked for the previous format**, which 0.60.0 opens; an existing one moves only by
+`prikk format upgrade`, so a server's prikk can be rolled back until a repository is upgraded or made at a format it does not know. **`prikk format show [path] [--format json]` (0.62.0) prints a repository's format**, read-only, so a server that replaces repositories by fresh stages can make each stage at the live repository's format (`init --repository-format <n>`) and keep the property that the operator, by `prikk format upgrade`, not a write, decides when an older prikk can no longer open it.
+
+**Format 10 is format 9 plus one file: the chain's anchor** (0.63.0, RFC 172 §11). The chain's witness (`trust/witness.container`) is lost with the chain when something restores or copies `trust/` as a unit; **in a format-10 repository a second witness, `.prikk/anchor/trust.container`, outside `trust/`, is written by the one chain append after the chain and the witness**, so that the loss or the cutting of the pair is `PRIKK-TRUST-CHAIN-BROKEN` and not a fallback to the root epoch. At format 10 the anchor and the witness exist from `init` (empty) or `format upgrade`, and **an absent one is a refusal, not an empty one**. Formats 8 and 9 are what 0.62.0 made, byte for byte (measured against the published 0.62.0), and 0.63.0 neither writes nor reads an anchor in them. A prikk that does not know format 10 (**0.62.0 and earlier**) refuses the repository at open, uniformly, with `unsupported format version: 10`, instead of writing the chain without the anchor. **`prikk init --repository-format 8|9|10`** chooses what `init` makes (10 without it). For library users, `RepositoryFormat::V10` is a new variant of an enum that is not `#[non_exhaustive]`: an exhaustive `match` over it needs a new arm.
 
 **A format-9 repository's artifacts declare format 8.** The chain never travels: `bundle export`, `archive export` and `sync` carry no transition, and `import`,
 `bundle import --adopt`, `sync accept` and `sync seal` never adopt a key, a transition or a retirement from an artifact. Nothing else an artifact carries differs, so a
@@ -132,12 +134,12 @@ and there is no read-only fallback for any superseded format.
 
 **Format 6 stays openable, and upgrades in place.** A format-6 repository opens and works as before,
 holding one record per id: a second signer's copy of a stored object is refused, naming the upgrade.
-`prikk format upgrade` moves it to the current format, 9, in place, in one step from 6, 7 or 8: it takes the writer lock, refuses — changing
-nothing — unless `prikk verify` would pass, and then overwrites only the one byte of the `FORMAT` marker, in place and flushed (RFC 168 §3.3; no rename).
-Nothing stored is rewritten, because every format-6 repository is already a valid format-7 one, and every format-7 repository
-a valid format-8 one, and every format-8 repository a valid format-9 one with no chain yet. (The same verb restores a **lost marker** on a populated repository, as format 9: `init` never labels a repository it did not
-make. See `commands.md`.) The upgrade is explicit, never automatic, idempotent, and one-way: **prikk 0.60.0 and earlier refuse a
-format-9 repository at open** (0.56.0 and earlier refuse format 8, and 0.44.0 and earlier format 7), so upgrade only once every prikk that opens the
+`prikk format upgrade` moves it to the current format, 10, in place, in one step from 6, 7, 8 or 9: it takes the writer lock, refuses — changing
+nothing — unless `prikk verify` would pass, derives the trust set (a broken chain or witness is refused: no anchor is ever made from one), writes the chain's anchor (and the witness, where there is none), and then overwrites the `FORMAT` marker, in place and flushed (RFC 168 §3.3; no rename; from 9 it is one three-byte write at offset 0).
+Nothing else stored is rewritten, because every format-6 repository is already a valid format-7 one, and every format-7 repository
+a valid format-8 one, and every format-8 repository a valid format-9 one with no chain yet. (The same verb restores a **lost marker** on a populated repository, as format 9 — the number it held is not known, and a format-10 marker without an anchor is a refusal — after which the same verb moves it to 10: `init` never labels a repository it did not
+make. See `commands.md`.) The upgrade is explicit, never automatic, idempotent, and one-way: **prikk 0.62.0 and earlier refuse a
+format-10 repository at open**, with `unsupported format version: 10` (measured on the published 0.62.0; 0.60.0 and earlier refuse format 9, 0.56.0 and earlier refuse format 8, and 0.44.0 and earlier format 7), so upgrade only once every prikk that opens the
 repository is newer. **For non-ASCII paths, prikk suggests the upgrade in three places only:** the refusal to author a non-ASCII path in a
 format-6 or format-7 repository (`commit`, and `worktree-status` as `authoring: refused`), the refusal of an artifact that
 carries one (`bundle import`, `bundle preview`, `archive import`, `sync accept`), and the one warning `verify` and `doctor` give when such a
@@ -170,7 +172,7 @@ informational before): `bundle verify`, `bundle preview` and `bundle import` ref
 preview`, `bundle import` and `archive import` refuse an artifact that declares format 8 when the receiving repository is format 6 or 7,
 naming `prikk format upgrade` and writing nothing. An artifact declares its sending repository's format, so every artifact from a
 format-8 repository declares 8 and is refused by 0.55.0 and 0.56.0 (an archive at once, before any write; a bundle, whose declaration
-those versions ignore, only if it carries a non-ASCII path). **A format-9 repository declares 8 too** (0.61.0): format 9 adds only the chain, which never travels, so
+those versions ignore, only if it carries a non-ASCII path). **A format-9 repository declares 8 too** (0.61.0), **and so does a format-10 one** (0.63.0: the anchor never travels either): format 9 adds only the chain, and format 10 only the anchor, neither of which travels, so
 nothing an artifact carries needs 9, and a receiver that knows format 8 imports it. No export writes a 9, and a receiver refuses a declared 9 as a number it does not
 know.
 
