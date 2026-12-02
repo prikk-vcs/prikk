@@ -11,13 +11,14 @@ use crate::{FileObjectStore, ObjectWriter, RepositoryLayout, write_active_ref_me
 
 /// 0.59.0 step K4: `FORMAT` goes through `write_file_atomically` again (a temporary file and a rename, written last), because `create_exclusive`
 /// (RFC 102 Stage 5, design-v1.md §14.10: create, then write) left an empty marker when a kill landed between the two. `MutableParentSync`
-/// (`atomic_replace`-only) therefore fires exactly once in `init`, on the marker, and the failure injected there lands after the rename: the marker
+/// (`atomic_replace`-only) fires in `init` on the current-branch pointer (0.63.0 Series 3 D2) and then on the marker, and the failure injected on the marker lands after the rename: the marker
 /// is whole and the retry finds it. (The count of `RequiredDirectorySync` calls the old body skipped to reach the marker's create is gone with
 /// the create: nothing here depends on how many names `init` allocates before it.)
 #[test]
 fn repository_format_create_sync_failure_retains_and_retries() -> prikk_error::Result<()> {
     let root = unique_temp_dir("repository-sync-matrix");
-    fail_once_for_test(TestFailPoint::MutableParentSync);
+    // 0.63.0 Series 3 D2: the current-branch pointer is written whole too, so `MutableParentSync` fires twice in `init`: on the pointer (skipped here), then on the marker.
+    fail_after_for_test(TestFailPoint::MutableParentSync, 1);
     let failed = RepositoryLayout::init(root.clone());
     clear_failpoint_for_test();
     assert!(
