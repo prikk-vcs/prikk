@@ -16,6 +16,10 @@ it); what is embedded is:
   * the checkout, the current directory  ->  ``/src`` (nothing embeds it today; this keeps a dependency's build script from writing it out)
 
 A path with whitespace cannot be passed through ``RUSTFLAGS``; the script refuses it rather than print flags that split in the wrong place.
+
+``--github-env`` (0.63.0 S): instead of printing, append the line ``RUSTFLAGS=<the flags>`` to the file ``$GITHUB_ENV`` names, which is what ``release-build.yml``'s
+"Remap build paths" step does. The step is one named script and no command substitution, so the publication gate can pin its exact command line (a ``$(...)`` inside
+an ``echo`` is a command the gate does not read). Printing is as it was.
 """
 
 import os
@@ -47,10 +51,21 @@ def flags(root, cargo_home, sysroot, commit):
 
 
 def main():
+    arguments = sys.argv[1:]
+    if arguments not in ([], ["--github-env"]):
+        raise SystemExit("usage: reproducible_rustflags.py [--github-env]")
     cargo_home = os.environ.get("CARGO_HOME") or os.path.join(os.path.expanduser("~"), ".cargo")
     sysroot = rustc("--print", "sysroot").strip()
     commit = next((line.split(": ", 1)[1] for line in rustc("-vV").splitlines() if line.startswith("commit-hash: ")), "")
-    sys.stdout.write(flags(os.getcwd(), cargo_home, sysroot, commit))
+    printed = flags(os.getcwd(), cargo_home, sysroot, commit)
+    if not arguments:
+        sys.stdout.write(printed)
+        return
+    target = os.environ.get("GITHUB_ENV")
+    if not target:
+        raise SystemExit("reproducible_rustflags: --github-env needs $GITHUB_ENV, which names the file the runner reads environment lines from")
+    with open(target, "a", encoding="utf-8") as env_file:
+        env_file.write(f"RUSTFLAGS={printed}\n")
 
 
 if __name__ == "__main__":

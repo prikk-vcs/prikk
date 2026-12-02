@@ -45,6 +45,41 @@ fn scan_mode(text: &str, strict: bool) -> Scan {
     result
 }
 
+/// **A command substitution in a script a release runs** (0.63.0 S; 0.59.0 RH1 found it): `$(…)`, a backtick pair, or a `${…}` that holds one, anywhere outside single
+/// quotes and comments. The scan reads the *head* of a command and, for an inert head such as `echo`, never its arguments, so `echo "X=$(any command)" >> "$GITHUB_ENV"`
+/// ran a command the gate did not see. **The ruling is to forbid it, not to parse it:** a step that needs a computed value gets it from one named script the allowlist
+/// pins, which writes to `$GITHUB_ENV` or a file itself.
+///
+/// The one exemption: a line whose every command that carries a `$` has a **non-inert head the allowlist pins to its exact text** (the Windows package step's
+/// `Set-Content … -Value "$((Get-FileHash …).Hash.ToLower())  <file>"`). That text is reviewed word for word, so a changed substitution there is refused as
+/// `unclassified-procedure-command`, which the tests perturb.
+///
+/// Returns the construct's name for each such line, in order.
+pub(crate) fn substitutions(script: &str) -> Vec<&'static str> {
+    let mut found = Vec::new();
+    for line in logical_lines(script) {
+        let Some(construct) = lexer::substitution_in(&line) else {
+            continue;
+        };
+        let pinned = commands(&line).is_ok_and(|(commands, _)| {
+            commands
+                .iter()
+                .filter(|tokens| tokens.iter().any(|token| token.contains('$')))
+                .all(|tokens| {
+                    matches!(
+                        command_head(tokens),
+                        Ok(Some((index, token)))
+                            if !inert_head(token) && procedure_command(tokens, index, token)
+                    )
+                })
+        });
+        if !pinned || construct == "a backtick command substitution" {
+            found.push(construct);
+        }
+    }
+    found
+}
+
 pub(crate) fn invocations(text: &str) -> Vec<Invocation> {
     scan(text).invocations
 }

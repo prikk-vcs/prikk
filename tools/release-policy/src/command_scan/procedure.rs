@@ -22,7 +22,13 @@ pub(super) fn allowed(tokens: &[String], index: usize, head: &str) -> bool {
         // (`ci.yml`) so a broken `gates.py` turns CI red. `python3` can in principle execute
         // anything, so this gets the same exact-match treatment `tar`/`rustc`/`gh` already have
         // below, not blanket approval -- only this one, specific invocation is allowed.
-        "python3" => tail == ["scripts/gates_test.py"] || second_build_check(tail),
+        "python3" => {
+            tail == ["scripts/gates_test.py"]
+                || second_build_check(tail)
+                // 0.63.0 S: the Linux build's remap step, one exact command line. It replaces `echo "RUSTFLAGS=$(python3 …)" >> "$GITHUB_ENV"`, whose `$(…)` the gate
+                // could not read (an `echo`'s arguments are not looked at).
+                || tail == ["scripts/reproducible_rustflags.py", "--github-env"]
+        }
         // 0.60.0 RB: the Linux targets' own build-info records. `cc` and `ld` are run only to print their versions into the build-info file of the
         // very target being packaged: one exact tail per target, never a blanket approval (`cc` can compile and run arbitrary programs under other
         // arguments, `ld` can write arbitrary files).

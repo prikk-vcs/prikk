@@ -5,13 +5,23 @@ use serde::Deserialize;
 
 use super::{BoundaryError, PRODUCTS, push};
 use crate::command_scan::{
-    Invocation, REQUIRED_CI_POLICY_STEPS, scan, scan_shell, scan_yaml, yaml_run_scripts,
+    Invocation, REQUIRED_CI_POLICY_STEPS, scan, scan_shell, scan_yaml, substitutions,
+    yaml_run_scripts,
 };
 use crate::error::{Error, Result};
 use crate::json;
 
 const INVENTORY: &str = "release/publication-command-inventory-v1.json";
 const CI_WORKFLOW: &str = ".github/workflows/ci.yml";
+/// **The workflows a release tag runs** (0.63.0 S): `release.yml` and each workflow it calls with `uses: ./.github/workflows/…`. A command substitution in one of their
+/// steps is refused (see `command_scan::substitutions`); a test holds this list to what `release.yml` calls, so a workflow added to the release cannot stay out of it.
+const RELEASE_WORKFLOWS: [&str; 5] = [
+    ".github/workflows/release.yml",
+    ".github/workflows/release-build.yml",
+    ".github/workflows/ci-status-gate.yml",
+    ".github/workflows/aur-build.yml",
+    ".github/workflows/windows-install-from-release.yml",
+];
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -88,6 +98,9 @@ fn scan_procedure_files(root: &Path, inventory: &Inventory) -> Result<Vec<String
             Some("yml" | "yaml") => scan_yaml(&text),
             _ => scan(&text),
         };
+        if RELEASE_WORKFLOWS.contains(&relative(root, &path).as_str()) {
+            errors.extend(substitution_findings(&relative(root, &path), &text));
+        }
         if governed_procedure_file(&path) {
             errors.extend(
                 scan.errors.iter().map(|error| {
@@ -110,6 +123,47 @@ fn scan_procedure_files(root: &Path, inventory: &Inventory) -> Result<Vec<String
     }
     errors.sort();
     Ok(errors)
+}
+
+/// One finding per command substitution in a release workflow's steps: `command-substitution-in-release-step:<file>:<step>:<construct>`, the step by its `name:` (or its
+/// first line when it has none). The steps are split by their list items, so a step's `run:` is read as the scan reads it.
+fn substitution_findings(file: &str, text: &str) -> Vec<String> {
+    let lines: Vec<&str> = text.lines().collect();
+    let indent = |line: &str| line.len() - line.trim_start().len();
+    let mut findings = Vec::new();
+    let mut start = 0;
+    while start < lines.len() {
+        // A step is a list item (`- name:`, `- uses:`, `- run:`) and runs to the next item at its indentation, or to a line less indented.
+        let item = lines[start].trim_start();
+        if !(item.starts_with("- ") && !item.starts_with("- #")) {
+            start += 1;
+            continue;
+        }
+        let level = indent(lines[start]);
+        let mut end = start + 1;
+        while end < lines.len() && (lines[end].trim().is_empty() || indent(lines[end]) > level) {
+            end += 1;
+        }
+        let block = lines[start..end].join("\n");
+        let name = lines[start..end]
+            .iter()
+            .find_map(|line| {
+                line.trim_start()
+                    .trim_start_matches("- ")
+                    .strip_prefix("name:")
+                    .map(|name| name.trim().trim_matches('"').to_owned())
+            })
+            .unwrap_or_else(|| item.trim_start_matches("- ").trim().to_owned());
+        if let Ok(scripts) = yaml_run_scripts(&block) {
+            for construct in scripts.iter().flat_map(|script| substitutions(script)) {
+                findings.push(format!(
+                    "command-substitution-in-release-step:{file}:{name}:{construct}"
+                ));
+            }
+        }
+        start = end;
+    }
+    findings
 }
 
 fn governed_procedure_file(path: &Path) -> bool {

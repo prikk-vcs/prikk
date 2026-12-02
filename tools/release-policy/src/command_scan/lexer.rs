@@ -97,6 +97,47 @@ pub(super) fn commands(line: &str) -> Result<(Vec<Vec<String>>, bool), &'static 
     Ok((commands, backtick))
 }
 
+/// The command substitution a logical line holds outside single quotes and comments, if any: `$(` (which also covers `$((…))` and a `${…}` holding `$(`) or a backtick.
+pub(super) fn substitution_in(line: &str) -> Option<&'static str> {
+    let mut quote = Quote::None;
+    let mut escaped = false;
+    let mut previous: Option<char> = None;
+    let mut characters = line.chars().peekable();
+    while let Some(character) = characters.next() {
+        let word_start = previous.is_none_or(char::is_whitespace);
+        previous = Some(character);
+        if escaped {
+            escaped = false;
+            continue;
+        }
+        match quote {
+            Quote::Single => {
+                if character == '\'' {
+                    quote = Quote::None;
+                }
+            }
+            Quote::Double | Quote::None => match character {
+                '\\' => escaped = true,
+                '"' => {
+                    quote = if quote == Quote::Double {
+                        Quote::None
+                    } else {
+                        Quote::Double
+                    }
+                }
+                '\'' if quote == Quote::None => quote = Quote::Single,
+                '#' if quote == Quote::None && word_start => return None,
+                '`' => return Some("a backtick command substitution"),
+                '$' if characters.peek() == Some(&'(') => {
+                    return Some("a `$(…)` command substitution");
+                }
+                _ => {}
+            },
+        }
+    }
+    None
+}
+
 fn command_separator(character: char) -> bool {
     matches!(character, ';' | '|' | '&' | '(' | ')' | '[' | ']')
 }

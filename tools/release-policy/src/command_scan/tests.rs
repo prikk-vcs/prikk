@@ -711,3 +711,27 @@ fn rb_the_c_toolchain_records_and_the_second_build_need_their_exact_form() {
         );
     }
 }
+
+/// 0.63.0 S: the Linux remap step is accepted **only as `python3 scripts/reproducible_rustflags.py --github-env`**; the printing form, another flag, another script
+/// and the old `echo "RUSTFLAGS=$(…)"` are not. **Perturb:** the `python3` entry accepting any `scripts/reproducible_rustflags.py` tail: the second list goes red.
+#[test]
+fn s_the_remap_step_is_accepted_only_in_its_one_form() {
+    let command = "python3 scripts/reproducible_rustflags.py --github-env";
+    for scan in [scan_shell(command), scan_yaml(&format!("- run: {command}"))] {
+        assert!(scan.errors.is_empty(), "{:?}", scan.errors);
+        assert!(scan.invocations.is_empty());
+    }
+    for command in [
+        "python3 scripts/reproducible_rustflags.py",
+        "python3 scripts/reproducible_rustflags.py --github-env --extra",
+        "python3 scripts/reproducible_rustflags.py --other",
+        "python3 scripts/other.py --github-env",
+        "python3 -c print --github-env",
+    ] {
+        let scan = scan_shell(command);
+        assert!(
+            !scan.errors.is_empty() || !scan.invocations.is_empty(),
+            "{command} must not be accepted"
+        );
+    }
+}

@@ -64,9 +64,12 @@ jobs:
       # are). The Release page's appendix claims equality for exactly that, on that image, and claims nothing for another C toolchain. The release
       # notes' appendix gives the same command, and `.build-info.txt` records the flags used. Linux only: the macOS and Windows builds are not remapped
       # (not measured there).
+      # 0.63.0 S: one named script and no command substitution. The step was `echo "RUSTFLAGS=$(python3 scripts/reproducible_rustflags.py)" >> "$GITHUB_ENV"`, whose
+      # `$(…)` could hold any command (the publication gate does not read an `echo`'s arguments); the script now appends the same `RUSTFLAGS=<flags>` line to
+      # `$GITHUB_ENV` itself (byte for byte what the `echo` wrote), and the gate pins this exact command line and refuses a `$(…)` in any step of a release workflow.
       - name: Remap build paths (Linux)
         if: runner.os == 'Linux'
-        run: echo "RUSTFLAGS=$(python3 scripts/reproducible_rustflags.py)" >> "$GITHUB_ENV"
+        run: python3 scripts/reproducible_rustflags.py --github-env
       - name: Build (x86_64-unknown-linux-gnu)
         if: matrix.target == 'x86_64-unknown-linux-gnu'
         run: cargo build -p prikk --release --target x86_64-unknown-linux-gnu --locked
