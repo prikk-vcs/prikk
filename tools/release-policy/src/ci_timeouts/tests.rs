@@ -131,7 +131,16 @@ jobs:
 fn a_workflow_missing_one_jobs_timeout_is_reported() {
     let real = repo_root().join(".github/workflows/ci.yml");
     let text = std::fs::read_to_string(&real).expect("reading ci.yml");
-    let perturbed = text.replacen("    timeout-minutes: 40\n", "", 1);
+    // The line to remove is found by its job's name (the first job-level `timeout-minutes` after `  stable:`), not by its value, which changes whenever a limit is raised.
+    let stable_at = text.find("\n  stable:\n").expect("the `stable` job") + 1;
+    let limit_at = stable_at
+        + text[stable_at..]
+            .find("\n    timeout-minutes: ")
+            .expect("the stable job's limit")
+        + 1;
+    let limit_end = limit_at + text[limit_at..].find('\n').expect("a line end") + 1;
+    let mut perturbed = text.clone();
+    perturbed.replace_range(limit_at..limit_end, "");
     assert_ne!(
         perturbed, text,
         "fixture: the line to remove must exist in ci.yml"

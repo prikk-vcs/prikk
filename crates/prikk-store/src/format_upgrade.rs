@@ -129,6 +129,10 @@ pub fn upgrade_repository_format(
 
 /// The check of [`crate::trust_chain::anchor::require_held_anchor_is_a_prefix_of_the_chain`], under the trust policy container's lock (the writers' second lock), in both of the
 /// upgrade's paths and before either writes: the 9 -> 10 upgrade and the lost-marker restore. The lock is released before the verification and taken again by the seeding.
+///
+/// **Between this check and the seeding, only a writer outside prikk can make the anchor stop being a prefix of the chain (or the chain stop extending it).** Every prikk writer
+/// appends to the chain (and the anchor follows), `doctor --repair-tails` cuts only a torn tail, and no lock stops a writer outside prikk, which the seeding's own derivation then
+/// meets as any other damage (Series 2b review, ruling 3).
 fn hold_an_existing_anchor_to_the_chain(current: &RepositoryLayout) -> Result<()> {
     let _trust_policy_lock = acquire_container_locks(current, &[LockableContainer::TrustPolicy])?;
     crate::trust_chain::anchor::require_held_anchor_is_a_prefix_of_the_chain(current)
