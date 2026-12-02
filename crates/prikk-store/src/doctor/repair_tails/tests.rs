@@ -35,8 +35,8 @@ fn a_clean_repository_reports_every_file_untouched() {
     let report = repair_tails(&layout).expect("repair_tails");
     assert_eq!(
         report.files.len(),
-        12,
-        "the WAL, the pointer index, the seven Rule-A files, the ref log (RFC 165 R5), the trust chain (0.61.0), and the chain's witness (0.61.0 release prep P6)"
+        13,
+        "the WAL, the pointer index, the seven Rule-A files, the ref log (RFC 165 R5), the trust chain (0.61.0), the chain's witness (0.61.0 release prep P6), and the chain's anchor (0.63.0)"
     );
     for file in &report.files {
         assert_eq!(

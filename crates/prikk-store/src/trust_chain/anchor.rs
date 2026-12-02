@@ -77,7 +77,6 @@ pub(crate) fn replay_anchor(layout: &RepositoryLayout) -> Result<AnchorRead> {
     })
 }
 
-#[expect(dead_code, reason = "0.63.0 A3: `verify`'s tails row reads it")]
 /// The anchor's own tail and damage, as `verify`'s tails row reports them (as the witness's: `(trailing partial bytes, where they begin, the first damaged frame's message)`).
 pub(crate) fn tail_status(layout: &RepositoryLayout) -> (usize, usize, Option<String>) {
     match replay_anchor(layout) {

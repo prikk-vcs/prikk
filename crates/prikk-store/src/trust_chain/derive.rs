@@ -21,8 +21,12 @@ use std::collections::BTreeMap;
 use prikk_crypto::ED25519_KEY_LEN;
 use prikk_error::{PrikkError, Result};
 
+use super::anchor::{self, replay_anchor};
 use super::container::{StoredTransition, damaged_chain_error, replay_transitions};
-use super::witness::{WitnessRecord, check as check_witness, replay_witness, witness_for};
+use super::witness::{
+    ANCHOR_WORDS, WitnessRecord, check as check_witness, check_against, replay_witness_present,
+    witness_for,
+};
 use super::{TransitionAction, TrustHash, TrustPoint, root_epoch_hash, signature_preimage};
 use crate::foundation::layout::RepositoryLayout;
 use crate::trust_index::{
@@ -143,6 +147,8 @@ pub(crate) struct DerivedTrust {
     pub(crate) chain_tail: TailStatus,
     /// The chain witness's torn tail, if it has one (`witness.rs`).
     pub(crate) witness_tail: TailStatus,
+    /// The chain anchor's torn tail, if it has one (`anchor.rs`; format 10).
+    pub(crate) anchor_tail: TailStatus,
     /// Every id ever bound to a key and the key it is bound to: the key container's entries (an id's first key first), then the ids the chain's adds bound. **An id stays
     /// bound to its first key, removed or retired or not**, so this is what a rule asks when it is about to adopt an id, with or without a chain.
     pub(crate) bindings: BTreeMap<String, [u8; ED25519_KEY_LEN]>,
@@ -173,10 +179,29 @@ pub(crate) struct TrustInput {
     pub(crate) witness_tail: TailStatus,
     /// The witness's first record that does not read, as the defect it is (reported after the chain's own).
     witness_unreadable: Option<ChainDefect>,
+    /// **Format 10 only: the witness file is not there** (`init` and `format upgrade` make it; an absent one is a loss). Reported after the rules below, so that a chain that
+    /// also lost more than the witness says the more specific thing.
+    witness_missing: bool,
+    /// **Format 10 only: the chain's anchor** (`anchor.rs`), outside `trust/`: what the derivation holds the chain to a second time, by the witness's rule. `None` below format 10
+    /// and for a trust-record file (the anchor travels in no artifact).
+    pub(crate) anchor: Option<AnchorInput>,
     /// Whether the key container has a damaged entry (the derivation fails closed on it only when the snapshot needs a key from it).
     pub(crate) key_container_damaged: bool,
     /// The chain container's first record that does not read, as the defect it is. It is reported by [`derive_input`] **after** the epoch is read, as it always was.
     unreadable: Option<ChainDefect>,
+}
+
+/// What the derivation reads of the anchor (format 10).
+#[derive(Debug, Clone)]
+pub(crate) struct AnchorInput {
+    /// The anchor's records, in order.
+    pub(crate) records: Vec<WitnessRecord>,
+    /// Whether the file is there: **an absent anchor at format 10 is a loss**, never an empty anchor.
+    pub(crate) present: bool,
+    /// The anchor's torn tail (none for a file).
+    pub(crate) tail: TailStatus,
+    /// The anchor's first record that does not read, as the defect it is.
+    pub(crate) unreadable: Option<ChainDefect>,
 }
 
 impl TrustInput {
@@ -189,7 +214,29 @@ impl TrustInput {
             read_current_trust_policy_snapshot_with_tail(layout)?;
         // (`replay_transitions` reads nothing in a format-6, 7 or 8 repository: only format 9 has a chain.)
         let replay = replay_transitions(layout)?;
-        let witness = replay_witness(layout)?;
+        let (witness, witness_present) = replay_witness_present(layout)?;
+        let anchor = if layout.format().has_trust_anchor() {
+            let read = replay_anchor(layout)?;
+            let unreadable = read.replay.first_failure().map(|(offset, message)| {
+                ChainDefect::broken(
+                    None,
+                    format!(
+                        "a record of the chain's anchor at byte offset {offset} does not read: {message}"
+                    ),
+                )
+            });
+            Some(AnchorInput {
+                tail: TailStatus {
+                    trailing_partial_bytes: read.replay.trailing_partial_bytes,
+                    tail_offset: read.replay.tail_offset,
+                },
+                records: read.replay.items,
+                present: read.present,
+                unreadable,
+            })
+        } else {
+            None
+        };
         let keys = replay_trust_keys(layout)?;
         let keys_damaged = keys.has_item_failure();
         // A damaged key container fails closed when the snapshot needs a key from it (it always did, one lookup per id); with no id to look up it was never asked.
@@ -233,6 +280,8 @@ impl TrustInput {
                 tail_offset: witness.tail_offset,
             },
             witness_unreadable,
+            witness_missing: !witness_present,
+            anchor,
             unreadable,
         })
     }
@@ -256,6 +305,8 @@ impl TrustInput {
             witness,
             witness_tail: TailStatus::default(),
             witness_unreadable: None,
+            witness_missing: false,
+            anchor: None,
             unreadable: None,
         }
     }
@@ -278,9 +329,14 @@ pub(crate) fn derive_input(
         witness,
         witness_tail,
         witness_unreadable,
+        witness_missing,
+        anchor,
         key_container_damaged,
         unreadable,
     } = input;
+    let anchor_tail = anchor
+        .as_ref()
+        .map_or_else(TailStatus::default, |held| held.tail);
     let configured_by_policy = snapshot.is_some();
     let mut epoch: Vec<KeyBinding> = Vec::new();
     for key_id in snapshot.unwrap_or_default() {
@@ -317,6 +373,7 @@ pub(crate) fn derive_input(
         policy_tail,
         chain_tail,
         witness_tail,
+        anchor_tail,
         bindings: BTreeMap::new(),
         key_container_damaged,
     };
@@ -335,6 +392,26 @@ pub(crate) fn derive_input(
     }
     if let Err(detail) = check_witness(&derived.chain, &witness) {
         return Ok(Err(ChainDefect::broken(None, detail)));
+    }
+    // **The anchor** (0.63.0 Series 2, RFC 172 §11; format 10): outside `trust/`, so that what takes the chain and its witness together does not take it. The same rule, with the
+    // file named. A chain and a witness that agree with each other and are shorter than the anchor were lost or cut together; an absent anchor was deleted.
+    if let Some(anchor) = anchor {
+        if !anchor.present {
+            return Ok(Err(ChainDefect::broken(None, anchor::absent_detail())));
+        }
+        if let Some(defect) = anchor.unreadable {
+            return Ok(Err(defect));
+        }
+        if let Err(detail) = check_against(&derived.chain, &anchor.records, &ANCHOR_WORDS) {
+            return Ok(Err(ChainDefect::broken(None, detail)));
+        }
+    }
+    // Last, so that a loss the rules above name more exactly is named by them: **a witness that is not there at format 10.**
+    if witness_missing {
+        return Ok(Err(ChainDefect::broken(
+            None,
+            super::witness::absent_detail(),
+        )));
     }
     Ok(Ok(derived))
 }

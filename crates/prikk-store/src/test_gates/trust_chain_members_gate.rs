@@ -106,11 +106,12 @@ fn the_anchor_is_written_by_exactly_these_functions() {
     assert_eq!(
         files_containing("trust_anchor_container_path", &[]),
         [
+            "doctor/repair_tails.rs",
             "foundation/layout/init_set.rs",
             "foundation/layout/trust_paths.rs",
             "trust_chain/anchor.rs"
         ],
-        "the layout defines the anchor's path, `init` makes the file, and only `anchor.rs` reads and writes it (`doctor --repair-tails` reaches it by the row's label)"
+        "the layout defines the anchor's path, `init` makes the file, `anchor.rs` reads and writes it, and `doctor --repair-tails` truncates a torn tail of it"
     );
 }
 
@@ -139,6 +140,25 @@ fn the_witness_check_is_made_in_exactly_these_places() {
     assert_eq!(
         files_containing("witness::check(", &["trust_chain/witness.rs"]),
         ["trust_retirement/transfer.rs"]
+    );
+}
+
+/// **Every place the chain is held to its anchor** (format 10): the derivation, and `trust import`'s own check of a stage. The rule is the witness's (`check_against`), so the
+/// calls with the anchor's words are the places, and no other file reads the anchor's records to compare them with the chain.
+#[test]
+fn the_anchor_check_is_made_in_exactly_these_places() {
+    assert_eq!(
+        files_containing("ANCHOR_WORDS", &["trust_chain/witness.rs"]),
+        [
+            "trust_chain/anchor.rs",
+            "trust_chain/derive.rs",
+            "trust_retirement/transfer.rs"
+        ],
+        "`anchor.rs` is the writers' check, before an append"
+    );
+    assert_eq!(
+        files_containing("replay_anchor(", &["trust_chain/anchor.rs"]),
+        ["trust_chain/derive.rs", "trust_retirement/transfer.rs"]
     );
 }
 

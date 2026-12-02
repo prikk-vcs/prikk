@@ -757,6 +757,7 @@ fn the_containers_and_the_parts_derive_the_same_set() {
         set.policy_tail = super::TailStatus::default();
         set.chain_tail = super::TailStatus::default();
         set.witness_tail = super::TailStatus::default();
+        set.anchor_tail = super::TailStatus::default();
         set
     };
     assert_eq!(

@@ -1977,6 +1977,16 @@ pub(crate) fn check_appended_file_tails(
         interior_damage,
     });
 
+    // 0.63.0 Series 2 A3: the chain's anchor, the eleventh row (always present, empty outside format 10).
+    let (trailing_partial_bytes, tail_offset, interior_damage) =
+        crate::trust_chain::anchor::tail_status(layout);
+    rows.push(AppendedFileTailStatus {
+        label: "trust anchor",
+        trailing_partial_bytes,
+        tail_offset,
+        interior_damage,
+    });
+
     Ok(rows)
 }
 

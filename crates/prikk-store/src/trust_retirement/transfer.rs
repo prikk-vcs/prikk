@@ -10,6 +10,7 @@
 use prikk_error::{PrikkError, RefusalKind, Result};
 
 use crate::foundation::layout::RepositoryLayout;
+use crate::trust_chain::anchor::replay_anchor;
 use crate::trust_chain::derive::{TrustInput, derive_input, derive_trust_set};
 use crate::trust_chain::record_file::TrustRecordFile;
 use crate::trust_chain::witness::replay_witness;
@@ -55,6 +56,11 @@ pub fn export_trust_record(layout: &RepositoryLayout) -> Result<Vec<u8>> {
             "the trust witness",
             derived.witness_tail.trailing_partial_bytes,
             derived.witness_tail.tail_offset,
+        ),
+        (
+            "the trust anchor",
+            derived.anchor_tail.trailing_partial_bytes,
+            derived.anchor_tail.tail_offset,
         ),
     ] {
         if trailing != 0 {
@@ -301,10 +307,12 @@ pub fn import_trust_record(layout: &RepositoryLayout, bytes: &[u8]) -> Result<Im
     let policy_replay = replay_trust_policy(layout)?;
     let chain_replay = replay_transitions(layout)?;
     let witness_replay = replay_witness(layout)?;
+    let anchor_read = replay_anchor(layout)?;
     if key_replay.has_item_failure()
         || policy_replay.has_item_failure()
         || chain_replay.first_failure().is_some()
         || witness_replay.first_failure().is_some()
+        || anchor_read.replay.first_failure().is_some()
     {
         return Err(PrikkError::Integrity(
             "a trust container of this repository has a damaged record; nothing is imported over it (run `prikk doctor`)"
@@ -332,6 +340,11 @@ pub fn import_trust_record(layout: &RepositoryLayout, bytes: &[u8]) -> Result<Im
             witness_replay.trailing_partial_bytes,
             witness_replay.tail_offset,
         ),
+        (
+            "the trust anchor",
+            anchor_read.replay.trailing_partial_bytes,
+            anchor_read.replay.tail_offset,
+        ),
     ] {
         if trailing != 0 {
             return Err(PrikkError::Integrity(format!(
@@ -344,6 +357,21 @@ pub fn import_trust_record(layout: &RepositoryLayout, bytes: &[u8]) -> Result<Im
         crate::trust_chain::witness::check(&chain_replay.items, &witness_replay.items)
     {
         return Err(crate::trust_chain::container::damaged_chain_error(&detail));
+    }
+    // **And to its anchor, at format 10** (0.63.0 Series 2, RFC 172 §11): by the same rule, with the anchor named; an absent anchor is a loss.
+    if layout.format().has_trust_anchor() {
+        if !anchor_read.present {
+            return Err(crate::trust_chain::container::damaged_chain_error(
+                &crate::trust_chain::anchor::absent_detail(),
+            ));
+        }
+        if let Err(detail) = crate::trust_chain::witness::check_against(
+            &chain_replay.items,
+            &anchor_read.replay.items,
+            &crate::trust_chain::witness::ANCHOR_WORDS,
+        ) {
+            return Err(crate::trust_chain::container::damaged_chain_error(&detail));
+        }
     }
     // The journal: **only an import this file started is resumed** (0.61.0 release prep P6, external review 064 finding 1). A repository whose record merely is a prefix
     // of the file's (every repository the file was exported from, at an earlier state) is not a half-finished import, and finishing it would adopt keys into a working

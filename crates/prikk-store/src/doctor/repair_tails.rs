@@ -329,6 +329,8 @@ fn appended_file_relative_path(layout: &RepositoryLayout, label: &'static str) -
         "trust chain" => layout.trust_transitions_container_path(),
         // 0.61.0 release prep P6: the chain's witness, truncated like the chain (the same two locks a transition's writer takes are held above).
         "trust witness" => layout.trust_witness_container_path(),
+        // 0.63.0 Series 2 A3: the chain's anchor, truncated like the witness (format 10; the same two locks are held above).
+        "trust anchor" => layout.trust_anchor_container_path(),
         "received index" => {
             let slot = resolve_live_slot(
                 layout,
