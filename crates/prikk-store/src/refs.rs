@@ -1094,9 +1094,17 @@ pub fn current_branch(layout: &RepositoryLayout) -> Result<String> {
     };
     let canonical = validate_local_branch_ref(name)
         .map_err(|err| malformed_pointer(layout, err.to_string()))?;
-    // 0.63.0 Series 3 D2.3: no `branch create` here. In a repository with nothing published `create` cannot make the unborn default, and this reader sits below the
-    // switch (a call up to the sentence `doctor` and `verify` print would make a cycle), so it points at `doctor`, which names the exact command.
-    let routes = "run `prikk branch switch heads/<name>` to a branch that exists and is open (`prikk doctor` names the exact command)";
+    // 0.63.0 Series 3 D2.3: with nothing published, `branch create` cannot make the unborn default, so only the switch is named. This reader sits below the switch,
+    // so it asks the one question it can (is any ref published?); `doctor` and `verify` ask the whole one (also: nothing queued, no switch marker pending) and
+    // print their sentence beside this refusal.
+    let nothing_published = RefStore::new(layout.clone())
+        .list_ref_pointers()
+        .is_ok_and(|pointers| pointers.is_empty());
+    let routes = if nothing_published {
+        "run `prikk branch switch heads/main`"
+    } else {
+        "run `prikk branch switch heads/<name>` to a branch that exists and is open, or `prikk branch create` it"
+    };
     let Some(ref_state_id) = RefStore::new(layout.clone()).read_current_ref_state_id(&canonical)?
     else {
         if canonical == UNBORN_DEFAULT_BRANCH {
