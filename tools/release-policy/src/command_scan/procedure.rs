@@ -1,6 +1,6 @@
 //! Structural extraction for governed shell and workflow procedures.
 
-use super::{Scan, basename, inert_head, publication, rust_policy, scan_mode};
+use super::{Scan, basename, inert_head, publication, rust_policy, scan_mode, workflow_keys};
 
 pub(super) fn allowed(tokens: &[String], index: usize, head: &str) -> bool {
     let tail = tokens.get(index + 1..).unwrap_or_default();
@@ -823,9 +823,33 @@ pub(crate) fn yaml(text: &str) -> Scan {
     }
 }
 
+/// Every `run:` script, and a refusal for a workflow that holds a `run` key the parse did not read (0.63.0 Series 1c). The key finder
+/// ([`workflow_keys`]) reads every form of a key; a `run` key it finds on a line where this parse read fewer is a step the allowlist
+/// never saw (a flow-sequence step, `steps: [ { run: ... } ]`), so the workflow is refused as a whole, not read in part.
 fn yaml_scripts(text: &str) -> Result<Vec<(usize, String)>, &'static str> {
+    let (scripts, read) = yaml_scripts_read(text)?;
+    let mut unread: std::collections::BTreeMap<usize, isize> = std::collections::BTreeMap::new();
+    for (line, key) in workflow_keys(text) {
+        if key == "run" {
+            *unread.entry(line).or_default() += 1;
+        }
+    }
+    for line in read {
+        *unread.entry(line).or_default() -= 1;
+    }
+    if unread.values().any(|count| *count > 0) {
+        return Err("unread-yaml-run-key");
+    }
+    Ok(scripts)
+}
+
+/// The scripts, and the lines of the `run` keys the parse read (a script, or a `defaults: run:` mapping that holds none).
+type ScriptsRead = (Vec<(usize, String)>, Vec<usize>);
+
+fn yaml_scripts_read(text: &str) -> Result<ScriptsRead, &'static str> {
     let lines: Vec<&str> = text.lines().collect();
     let mut scripts = Vec::new();
+    let mut read = Vec::new();
     let mut index = 0;
     while let Some(line) = lines.get(index) {
         let indent = indentation(line);
@@ -834,6 +858,7 @@ fn yaml_scripts(text: &str) -> Result<Vec<(usize, String)>, &'static str> {
             index += 1;
             continue;
         };
+        read.push(index);
         let value = value.trim();
         if value.is_empty() {
             if parent_key(&lines, index, indent) == Some("defaults") {
@@ -855,7 +880,7 @@ fn yaml_scripts(text: &str) -> Result<Vec<(usize, String)>, &'static str> {
         scripts.push((index, scalar(value)?));
         index += 1;
     }
-    Ok(scripts)
+    Ok((scripts, read))
 }
 
 fn sequence_mapping(line: &str) -> &str {

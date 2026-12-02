@@ -1,9 +1,11 @@
 //! Bounded command recognition for repository documentation, shell, and YAML text.
 
+mod keys;
 mod lexer;
 mod prefix;
 mod procedure;
 
+pub(crate) use keys::workflow_keys;
 use lexer::{commands, logical_lines};
 use prefix::{command_head, dynamic, dynamic_cargo, inert_head, opaque_execution};
 use procedure::allowed as procedure_command;

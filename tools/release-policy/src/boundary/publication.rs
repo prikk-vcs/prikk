@@ -6,7 +6,7 @@ use serde::Deserialize;
 use super::{BoundaryError, PRODUCTS, push};
 use crate::command_scan::{
     Invocation, REQUIRED_CI_POLICY_STEPS, scan, scan_shell, scan_yaml, substitutions,
-    yaml_run_scripts, yaml_run_scripts_at,
+    workflow_keys, yaml_run_scripts, yaml_run_scripts_at,
 };
 use crate::error::{Error, Result};
 use crate::json;
@@ -144,8 +144,8 @@ fn release_step_findings(file: &str, text: &str) -> Vec<String> {
             }
         }
     }
-    for (at, line) in lines.iter().enumerate() {
-        if has_shell_key(line) {
+    for (at, key) in workflow_keys(text) {
+        if key == "shell" {
             findings.push(format!(
                 "shell-key-in-release-workflow:{file}:{}",
                 step_or_job(&lines, at)
@@ -217,21 +217,6 @@ fn step_name(lines: &[&str], at: usize) -> String {
         })
         .find_map(|(_, line)| name_in(line).filter(|name| !name.is_empty()));
     named.unwrap_or_else(|| format!("<the step at line {}>", start + 1))
-}
-
-/// A `shell:` key on this line: a block key, or a key inside a flow mapping. Quoted keys count; a comment line does not.
-fn has_shell_key(line: &str) -> bool {
-    let rest = line.trim_start();
-    if rest.starts_with('#') {
-        return false;
-    }
-    let key = |text: &str| {
-        let text = text.trim_start().trim_start_matches(['\'', '"']);
-        text.strip_prefix("shell")
-            .is_some_and(|after| after.trim_start_matches(['\'', '"']).starts_with(':'))
-    };
-    let block = rest.trim_start_matches(['-', ' ', '\t']);
-    key(block) || (rest.contains('{') && rest.split([',', '{']).any(key))
 }
 
 /// The step holding line `at` by name, or the job (the key at two spaces under `jobs:`), or the workflow.
