@@ -104,8 +104,10 @@ pub fn upgrade_repository_format(
     }
 
     // RFC 168 §3.3: the marker is overwritten in place and flushed, never renamed, so a later format-10 write cannot outlive a marker that reverts. **From 6, 7, 8 or 9 to 10 it is
-    // not one byte any more** (`10\n` over `9\n`): one three-byte write at offset 0, the file's first sector, which the file grows into. A process killed around it leaves the
-    // old marker or the new, because one `write` call is not interrupted part way; a power cut tearing three bytes of one sector is not a state a disk is known to produce.
+    // not one byte any more** (`10\n` over `9\n`): one three-byte write at offset 0, which the file grows into (two bytes to three). **A process killed around it leaves the old
+    // marker or the new**, because one `write` call is not interrupted part way. **A power cut may leave `10` without its newline** (the data persisted, the file's new size did not):
+    // that reads as a damaged marker, the lost-marker path above restores it as 9 (after holding the anchor to the chain, review F1) and a second run goes to 10; the store test
+    // `a_marker_that_reads_10_without_its_newline_is_restored_then_upgraded` holds that sequence. The ruling (in place, not renamed) stands.
     overwrite_in_place_required(
         current.repository_mutation_root(),
         Path::new("FORMAT"),

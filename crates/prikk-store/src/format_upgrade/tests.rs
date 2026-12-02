@@ -560,4 +560,39 @@ mod anchor_seeding {
         assert!(derive_trust_set(&upgraded).is_ok());
         let _ = std::fs::remove_dir_all(root);
     }
+
+    /// **A power cut during the marker's write (0.63.0 Series 2b B3, review F3):** the three bytes `10\n` are written over `9\n`, a file that grows from two bytes to three, and a
+    /// power cut may persist the data without the new size: **the marker reads `10` with no newline**. That is a damaged marker; `format upgrade` restores it (as 9, holding the
+    /// anchor to the chain first), and a second run goes to 10. It ends at 10, `verify` passes, and the anchor is exactly what it was.
+    #[test]
+    fn a_marker_that_reads_10_without_its_newline_is_restored_then_upgraded() {
+        let (root, layout) = format_9_with_chain("upgrade-marker-no-newline", 2);
+        upgrade_repository_format(&layout, passes).unwrap();
+        assert_eq!(marker(&root), b"10\n");
+        let anchor_before = std::fs::read(layout.trust_anchor_container_path()).unwrap();
+        let chain_before = std::fs::read(layout.trust_transitions_container_path()).unwrap();
+        std::fs::write(root.join(".prikk/FORMAT"), b"10").unwrap();
+
+        let first =
+            crate::format_upgrade::upgrade_repository_format_in(root.clone(), passes).unwrap();
+        assert_eq!(first, FormatUpgradeOutcome::MarkerRestored { to: 9 });
+        assert_eq!(marker(&root), b"9\n");
+        let second =
+            crate::format_upgrade::upgrade_repository_format_in(root.clone(), passes).unwrap();
+        assert_eq!(second, FormatUpgradeOutcome::Upgraded { from: 9, to: 10 });
+        assert_eq!(marker(&root), b"10\n");
+
+        let upgraded = RepositoryLayout::open(root.clone()).unwrap();
+        assert!(passes(&crate::verify_repository(&upgraded).unwrap()).is_ok());
+        assert_eq!(
+            std::fs::read(upgraded.trust_anchor_container_path()).unwrap(),
+            anchor_before,
+            "the anchor is unchanged"
+        );
+        assert_eq!(
+            std::fs::read(upgraded.trust_transitions_container_path()).unwrap(),
+            chain_before
+        );
+        let _ = std::fs::remove_dir_all(root);
+    }
 }
