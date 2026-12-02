@@ -127,7 +127,8 @@ fn scan_procedure_files(root: &Path, inventory: &Inventory) -> Result<Vec<String
 
 /// **What the release-step check reads, and what it does not** (0.63.0 S, S1, S2). It reads the commands a step *runs*: every `run:` script the whole-file parse returns (the
 /// parse the allowlist reads, so a step is checked whether or not anything finds it by its shape), and refuses a command substitution in one
-/// (`command-substitution-in-release-step:<file>:<step>:<construct>`). **It does not read what a
+/// (`command-substitution-in-release-step:<file>:<step>:<construct>`) and a `shell:` key anywhere (`shell-key-in-release-workflow:<file>:<step or job>`: the scan reads a `run:`
+/// as the runner's default shell, so another shell is a language it does not read, and a custom `shell:` is itself a command line it never sees). **It does not read what a
 /// step leaves for a later one:** a file one step writes and a later step runs (`echo '…' > wrap.sh`, then `env: RUSTC_WRAPPER: ./wrap.sh` on a pinned `cargo build`), or a
 /// variable in `env:` (`BASH_ENV`), is not seen. The step's name serves the sentence only: a script whose step cannot be named is still a finding, named by its line.
 fn release_step_findings(file: &str, text: &str) -> Vec<String> {
@@ -141,6 +142,14 @@ fn release_step_findings(file: &str, text: &str) -> Vec<String> {
                     step_name(&lines, at)
                 ));
             }
+        }
+    }
+    for (at, line) in lines.iter().enumerate() {
+        if has_shell_key(line) {
+            findings.push(format!(
+                "shell-key-in-release-workflow:{file}:{}",
+                step_or_job(&lines, at)
+            ));
         }
     }
     findings
@@ -208,6 +217,41 @@ fn step_name(lines: &[&str], at: usize) -> String {
         })
         .find_map(|(_, line)| name_in(line).filter(|name| !name.is_empty()));
     named.unwrap_or_else(|| format!("<the step at line {}>", start + 1))
+}
+
+/// A `shell:` key on this line: a block key, or a key inside a flow mapping. Quoted keys count; a comment line does not.
+fn has_shell_key(line: &str) -> bool {
+    let rest = line.trim_start();
+    if rest.starts_with('#') {
+        return false;
+    }
+    let key = |text: &str| {
+        let text = text.trim_start().trim_start_matches(['\'', '"']);
+        text.strip_prefix("shell")
+            .is_some_and(|after| after.trim_start_matches(['\'', '"']).starts_with(':'))
+    };
+    let block = rest.trim_start_matches(['-', ' ', '\t']);
+    key(block) || (rest.contains('{') && rest.split([',', '{']).any(key))
+}
+
+/// The step holding line `at` by name, or the job (the key at two spaces under `jobs:`), or the workflow.
+fn step_or_job(lines: &[&str], at: usize) -> String {
+    if enclosing_item(lines, at).is_some() {
+        return step_name(lines, at);
+    }
+    let keyed = |level: usize, index: usize| {
+        let line = lines.get(index)?;
+        (indentation(line) == level
+            && line.trim_end().ends_with(':')
+            && !line.trim().starts_with('#'))
+        .then(|| line.trim().trim_end_matches(':').to_owned())
+    };
+    let top = (0..at).rev().find_map(|index| keyed(0, index));
+    let job = (0..at).rev().find_map(|index| keyed(2, index));
+    match (top.as_deref(), job) {
+        (Some("jobs"), Some(job)) => format!("<job {job}, line {}>", at + 1),
+        _ => format!("<the workflow, line {}>", at + 1),
+    }
 }
 
 fn governed_procedure_file(path: &Path) -> bool {
