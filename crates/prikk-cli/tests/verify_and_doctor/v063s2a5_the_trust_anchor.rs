@@ -22,7 +22,7 @@ use std::process::Output;
 use crate::support;
 use crate::support::json::parse;
 
-fn text(output: &Output) -> String {
+pub(super) fn text(output: &Output) -> String {
     format!(
         "{}{}",
         String::from_utf8_lossy(&output.stdout),
@@ -30,11 +30,11 @@ fn text(output: &Output) -> String {
     )
 }
 
-fn key_hex(seed: u8) -> String {
+pub(super) fn key_hex(seed: u8) -> String {
     support::hex(&prikk_crypto::Ed25519KeyPair::from_seed(&[seed; 32]).public_key_bytes())
 }
 
-fn run(repo: &Path, args: &[&str]) -> Output {
+pub(super) fn run(repo: &Path, args: &[&str]) -> Output {
     support::prikk(repo)
         .env("PRIKK_MAINTAINER_SEED_FILE", "/definitely/not/a/seed")
         .env("PRIKK_MAINTAINER_KEY_ID", "nobody")
@@ -43,7 +43,7 @@ fn run(repo: &Path, args: &[&str]) -> Output {
         .unwrap()
 }
 
-fn add(repo: &Path, id: &str, seed: u8) -> Output {
+pub(super) fn add(repo: &Path, id: &str, seed: u8) -> Output {
     run(
         repo,
         &[
@@ -60,7 +60,7 @@ fn add(repo: &Path, id: &str, seed: u8) -> Output {
 
 /// A repository at `format` (9 or 10) whose **root epoch** holds the fixed maintainer and `first` (as `prikk setup` writes it: key material and snapshot, no chain record); the
 /// chain adds `second` and retires `first` ("key lost"): the repository of the P6 finding. At format 10 it holds the witness and the anchor, at 9 the witness only.
-fn the_repository(tag: &str, format: u8) -> PathBuf {
+pub(super) fn the_repository(tag: &str, format: u8) -> PathBuf {
     let repo = support::unique_repo(tag);
     if format == 10 {
         support::init(&repo);
@@ -95,20 +95,20 @@ fn the_repository(tag: &str, format: u8) -> PathBuf {
     repo
 }
 
-fn chain(repo: &Path) -> PathBuf {
+pub(super) fn chain(repo: &Path) -> PathBuf {
     repo.join(".prikk/trust/transitions.container")
 }
 
-fn witness(repo: &Path) -> PathBuf {
+pub(super) fn witness(repo: &Path) -> PathBuf {
     repo.join(".prikk/trust/witness.container")
 }
 
-fn anchor(repo: &Path) -> PathBuf {
+pub(super) fn anchor(repo: &Path) -> PathBuf {
     repo.join(".prikk/anchor/trust.container")
 }
 
 /// The byte offset where each frame of a `PTRU…` container begins (and the end).
-fn boundaries(bytes: &[u8]) -> Vec<usize> {
+pub(super) fn boundaries(bytes: &[u8]) -> Vec<usize> {
     let mut out = vec![0];
     let mut at = 0;
     while at < bytes.len() {
@@ -123,7 +123,7 @@ fn boundaries(bytes: &[u8]) -> Vec<usize> {
 }
 
 /// The adopted key ids as a person reads them, or `None` when the list refuses.
-fn adopted_now(repo: &Path) -> Option<String> {
+pub(super) fn adopted_now(repo: &Path) -> Option<String> {
     let listed = run(repo, &["trust", "maintainer", "list", "--format", "json"]);
     if listed.status.code() != Some(0) {
         return None;

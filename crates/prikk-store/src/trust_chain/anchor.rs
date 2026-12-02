@@ -77,6 +77,35 @@ pub(crate) fn replay_anchor(layout: &RepositoryLayout) -> Result<AnchorRead> {
     })
 }
 
+/// **An anchor file already there, held to the chain before `format upgrade` replaces it** (0.63.0 Series 2b, review F1). The upgrade writes the anchor whole from the witness,
+/// which would erase what a format-10 repository's anchor had caught (the chain and witness cut back together, then a lost marker, then the way out the marker's own
+/// sentence names). **Whatever format the layout stands for** (a lost marker opens as 8, a killed upgrade leaves a 9) the file is read as it is, and: every whole record it holds
+/// must name the chain's record at that place with that tip ([`super::witness::check_prefix`], with the anchor's words). **The chain may be any number of records ahead:** a
+/// 0.62.0 writer after a killed upgrade appends without the anchor. A record the chain lacks or has another of, or a record of the anchor that does not read, is a refusal
+/// (`PRIKK-TRUST-CHAIN-BROKEN`'s sentence and the sound-copy way out), and nothing is written. **A torn tail is not a loss:** it holds no whole record, and the anchor is replaced
+/// whole after. No anchor file is no refusal (nothing was caught).
+pub(crate) fn require_held_anchor_is_a_prefix_of_the_chain(
+    layout: &RepositoryLayout,
+) -> Result<()> {
+    let Some(bytes) = read_file_if_exists(layout.repository_mutation_root(), &relative(layout)?)?
+    else {
+        return Ok(());
+    };
+    let held = decode_frames::<AnchorSpec>(&bytes)?;
+    if let Some((offset, message)) = held.first_failure() {
+        return Err(super::container::damaged_chain_error(&format!(
+            "a record of the chain's anchor at byte offset {offset} does not read: {message}"
+        )));
+    }
+    let chain = super::container::replay_transitions_file(layout)?;
+    if let Err(detail) =
+        super::witness::check_prefix(&chain.items, &held.items, &super::witness::ANCHOR_WORDS)
+    {
+        return Err(super::container::damaged_chain_error(&detail));
+    }
+    Ok(())
+}
+
 /// The anchor's own tail and damage, as `verify`'s tails row reports them (as the witness's: `(trailing partial bytes, where they begin, the first damaged frame's message)`).
 pub(crate) fn tail_status(layout: &RepositoryLayout) -> (usize, usize, Option<String>) {
     match replay_anchor(layout) {

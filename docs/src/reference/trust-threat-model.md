@@ -245,6 +245,7 @@ this repository trusts). Once a chain exists the policy snapshot is never rewrit
   | the chain alone lost or cut (the witness survives) | broken (0.61.0) | broken |
   | **all of `.prikk` restored to one older state** | silent | **silent:** a rollback of the whole repository, which no local file can see |
   | **someone rewriting the chain, witness and anchor consistently** | silent | **silent:** the self-attesting case below ("whoever can write `.prikk` writes the root epoch") |
+  | a format-10 repository whose marker is lost while `trust/` is older | n/a (there is no anchor) | **broken: `format upgrade` holds the anchor to the chain before it writes anything, and refuses** (the lost-marker restore and the 9 → 10 upgrade both; the chain may be any number of records ahead of the anchor, never fewer) |
   | a pair lost before the repository was upgraded to 10 | silent | silent: nothing recorded it |
 
   It costs 90 bytes per chain append and one small file read per derivation.

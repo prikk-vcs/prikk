@@ -165,7 +165,29 @@ pub(crate) fn check(
 }
 
 /// **The rule**, for one of the two files that hold the chain to account: `Err` names what is wrong, in words a person can act on, for a `ChainDefect`'s detail.
+/// The chain must extend what the file records ([`check_prefix`]) and be **at most one record ahead** of it (a kill between the appends).
 pub(crate) fn check_against(
+    chain: &[StoredTransition],
+    records: &[WitnessRecord],
+    words: &Words,
+) -> std::result::Result<(), String> {
+    check_prefix(chain, records, words)?;
+    if chain.len() > records.len() + 1 {
+        return Err(format!(
+            "the chain holds {} record(s) and its {} only {}: more than one record ahead (the {} file was lost or cut, or a record was appended without it)",
+            chain.len(),
+            words.noun,
+            records.len(),
+            words.noun
+        ));
+    }
+    Ok(())
+}
+
+/// **The first half of the rule, alone:** every record the file holds names the chain's record at that place, with that tip. **The chain may be any number of records ahead.**
+/// What `format upgrade` holds an anchor to before it replaces it (0.63.0 Series 2b: a 0.62.0 writer after a killed upgrade appends to the chain without the anchor, so the
+/// gap there is not one, but the anchor is still a prefix of its own chain). The sentences are [`check_against`]'s own.
+pub(crate) fn check_prefix(
     chain: &[StoredTransition],
     records: &[WitnessRecord],
     words: &Words,
@@ -198,13 +220,6 @@ pub(crate) fn check_against(
             }
             Some(_) => {}
         }
-    }
-    if chain.len() > records.len() + 1 {
-        return Err(format!(
-            "the chain holds {} record(s) and its {noun} only {}: more than one record ahead (the {noun} file was lost or cut, or a record was appended without it)",
-            chain.len(),
-            records.len()
-        ));
     }
     Ok(())
 }

@@ -83,6 +83,9 @@ pub fn upgrade_repository_format(
         | RepositoryFormat::V9) => older.number(),
     };
 
+    // **Before anything is written** (0.63.0 Series 2b, review F1): an anchor file already there is held to the chain, because the seeding below replaces it whole.
+    hold_an_existing_anchor_to_the_chain(&current)?;
+
     let report = verify_repository(&current)?;
     verdict(&report).map_err(|reason| {
         PrikkError::Precondition(format!(
@@ -122,6 +125,13 @@ pub fn upgrade_repository_format(
     })
 }
 
+/// The check of [`crate::trust_chain::anchor::require_held_anchor_is_a_prefix_of_the_chain`], under the trust policy container's lock (the writers' second lock), in both of the
+/// upgrade's paths and before either writes: the 9 -> 10 upgrade and the lost-marker restore. The lock is released before the verification and taken again by the seeding.
+fn hold_an_existing_anchor_to_the_chain(current: &RepositoryLayout) -> Result<()> {
+    let _trust_policy_lock = acquire_container_locks(current, &[LockableContainer::TrustPolicy])?;
+    crate::trust_chain::anchor::require_held_anchor_is_a_prefix_of_the_chain(current)
+}
+
 /// **The anchor an upgrade to format 10 writes** (RFC 172 §11.3), under the writers' two locks (`ActiveLock`, held by the caller, and the trust policy container's): the adopted
 /// set is derived first, so a broken chain or witness is refused here and an anchor is never made from one; the witness is completed if the chain is one ahead (a killed trust
 /// writer's); the witness is made, empty, if there is none (formats 6, 7 and 8 have none); and the anchor is written whole from the witness's records, **replacing any anchor file
@@ -146,6 +156,10 @@ fn restore_lost_marker(
     current: &RepositoryLayout,
     verdict: impl FnOnce(&RepositoryVerification) -> std::result::Result<(), String>,
 ) -> Result<FormatUpgradeOutcome> {
+    // **Before anything is written** (review F1): the lost marker is one `prikk`-named command from a format-10 repository whose anchor had caught a loss; the way out must not
+    // erase it. The run again is the ordinary upgrade, which holds the anchor too.
+    hold_an_existing_anchor_to_the_chain(current)?;
+
     let report = verify_repository(current)?;
     verdict(&report).map_err(|reason| {
         PrikkError::Precondition(format!(
