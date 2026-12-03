@@ -10,69 +10,11 @@
     clippy::panic
 )]
 
-use super::harness::{Ctx, Shape, args, copy_tree, plain_commit_recorded, text};
+use super::harness::{Ctx, Shape, args, copy_tree, text};
+use super::routes::{follow, named};
 use super::shapes::{shape, the_repository_works, the_tree_of_a_clean_run};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
-
-/// How many named commands are followed one after another.
-const DEPTH: usize = 3;
-
-/// The `prikk` commands in backticks in `said` that can be typed as they stand, with what `commit` needs to run at all.
-fn named(said: &str) -> Vec<Vec<String>> {
-    said.split('`')
-        .skip(1)
-        .step_by(2)
-        .filter_map(|inside| inside.strip_prefix("prikk "))
-        .filter(|inside| !inside.contains('<'))
-        .map(|inside| {
-            let mut words: Vec<String> = inside.split_whitespace().map(String::from).collect();
-            if words[0] == "commit" {
-                words.extend(args(&["--from-worktree", "-m", "advised"]));
-            }
-            words
-        })
-        .collect()
-}
-
-/// Run `command` on its own copy of `state`, then a plain commit there; then, from that copy, every command its output names, and so on. `Err` at the
-/// first commit that queues what the user never wrote.
-fn follow(
-    ctx: &Ctx,
-    state: &Path,
-    command: &[String],
-    trail: &[String],
-    walked: &mut Vec<Vec<String>>,
-) -> Result<(), String> {
-    let mut trail = trail.to_vec();
-    trail.push(command.join(" "));
-    if walked.contains(&trail) {
-        return Ok(());
-    }
-    walked.push(trail.clone());
-    let copy = ctx.root.join(format!("advice-{}", trail.len()));
-    let _ = std::fs::remove_dir_all(&copy);
-    copy_tree(state, &copy);
-    let words: Vec<&str> = command.iter().map(String::as_str).collect();
-    let said = text(&ctx.out(&copy, &words));
-    if said.contains("recorded worktree patch") {
-        return Err(format!(
-            "following {trail:?} queued what the user never wrote: {said}"
-        ));
-    }
-    if let Some(said) = plain_commit_recorded(ctx, &copy) {
-        return Err(format!(
-            "after {trail:?}, a plain commit queued what the user never wrote: {said}"
-        ));
-    }
-    if trail.len() < DEPTH {
-        for next in named(&said) {
-            follow(ctx, &copy, &next, &trail, walked)?;
-        }
-    }
-    let _ = std::fs::remove_dir_all(&copy);
-    Ok(())
-}
 
 /// The invariant, from the four commands a person would try after a kill; then, on `dir` itself, the way out `commit` or `doctor` names.
 fn invariant_then_the_named_way_out(
@@ -81,7 +23,7 @@ fn invariant_then_the_named_way_out(
     from: &str,
     to: &str,
 ) -> Result<String, String> {
-    let mut walked = Vec::new();
+    let mut walked = BTreeSet::new();
     for first in [
         args(&["commit", "--from-worktree", "-m", "mine"]),
         args(&["doctor"]),
@@ -202,6 +144,7 @@ fn switch_between(
         invariant_then_the_named_way_out(ctx, d, from, to)
     }));
     shape.commit_records_nothing = true;
+    shape.routes = Some(Vec::new());
     shape
 }
 

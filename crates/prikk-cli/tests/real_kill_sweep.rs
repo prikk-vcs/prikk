@@ -22,6 +22,8 @@ mod g3;
 mod harness;
 #[path = "real_kill_sweep/inventory.rs"]
 mod inventory;
+#[path = "real_kill_sweep/routes.rs"]
+mod routes;
 #[path = "real_kill_sweep/shapes.rs"]
 mod shapes;
 #[path = "real_kill_sweep/switched.rs"]

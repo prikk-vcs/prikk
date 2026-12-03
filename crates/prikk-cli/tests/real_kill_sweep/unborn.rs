@@ -134,6 +134,7 @@ pub fn bundle_adopt(ctx: &Ctx) -> Shape {
     );
     shape.before_the_rerun = Some(Box::new(follow_what_commit_names));
     shape.commit_records_nothing = true;
+    shape.routes = Some(Vec::new());
     shape
 }
 
@@ -157,7 +158,7 @@ pub fn self_switch_from_a_record_behind(ctx: &Ctx) -> Shape {
     ctx.ok(&base, &["seal", "--allow-no-audit", "--ref", "heads/topic"]);
     let argv = args(&["branch", "switch", "heads/main"]);
     let clean = the_tree_of_a_clean_run(ctx, &base, &argv, None);
-    shape(
+    let mut shape = shape(
         "branch switch (unborn, behind)",
         base,
         argv,
@@ -168,5 +169,7 @@ pub fn self_switch_from_a_record_behind(ctx: &Ctx) -> Shape {
                     .all(|name| !d.join(name).exists())
                 && the_repository_works(ctx, d, &clean, &[], &[])
         },
-    )
+    );
+    shape.routes = Some(Vec::new());
+    shape
 }

@@ -108,6 +108,7 @@ fn writer(
     });
     shape.before_the_rerun = Some(Box::new(the_marker_has_a_way_out));
     shape.commit_records_nothing = true;
+    shape.routes = Some(Vec::new());
     shape
 }
 
@@ -195,8 +196,8 @@ fn parted(ctx: &Ctx, tag: &str, main_moves: bool) -> (PathBuf, String) {
 }
 
 pub fn checkout_deleting(ctx: &Ctx) -> Shape {
-    let (base, _) = parted(ctx, "base-checkout-delete", false);
-    writer(
+    let (base, parted_at) = parted(ctx, "base-checkout-delete", false);
+    let mut shape = writer(
         ctx,
         "checkout --patch-materialize-delete",
         base,
@@ -207,7 +208,23 @@ pub fn checkout_deleting(ctx: &Ctx) -> Shape {
             "heads/topic",
         ]),
         |_, _| true,
-    )
+    );
+    shape.routes = Some(merge_into_main(&parted_at));
+    shape
+}
+
+/// The producer typed over a marker: `merge` of `heads/topic` into the current `heads/main`.
+fn merge_into_main(parted_at: &str) -> Vec<String> {
+    args(&[
+        "merge",
+        "--allow-no-audit",
+        "--baseline-block",
+        parted_at,
+        "--into",
+        "heads/main",
+        "--from",
+        "heads/topic",
+    ])
 }
 
 /// A producer onto the published current branch: it publishes, then writes the worktree, records, and clears.

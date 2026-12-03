@@ -235,6 +235,9 @@ pub struct Shape {
     /// wrote.** The user changes nothing in these shapes, so a plain `commit` queues nothing: right after the kill (the locks cleared), and again after
     /// the way out and the rerun. Set by the rows whose command writes worktree files.
     pub commit_records_nothing: bool,
+    /// **Every route a person has after a kill, printed or typed, is run** (`routes::every_route`, 0.63.0 Series 3f). `Some` for the rows whose command
+    /// writes worktree files; the words inside are a publishing command into the current branch, typed over the marker too, and may be empty.
+    pub routes: Option<Vec<String>>,
 }
 
 /// What a plain `commit` on a copy of `state` recorded, if it recorded anything.
@@ -389,6 +392,12 @@ pub fn sweep(ctx: &Ctx, shape: &Shape) -> Outcome {
                 bad = bad.or(Some(format!(
                     "right after the kill a plain commit recorded: {said}"
                 )));
+            }
+        }
+        if let Some(producer) = &shape.routes {
+            let producer = (!producer.is_empty()).then_some(producer.as_slice());
+            if let Err(message) = super::routes::every_route(ctx, &work, producer) {
+                bad = bad.or(Some(message));
             }
         }
         let mut named = String::new();

@@ -32,6 +32,7 @@ pub(super) fn shape(
         never_after_a_kill: None,
         before_the_rerun: None,
         commit_records_nothing: false,
+        routes: None,
     }
 }
 
@@ -207,6 +208,7 @@ pub fn sync_seal(ctx: &Ctx) -> Shape {
         |ctx, d| ctx.tree_files(d) == 1,
     );
     shape.commit_records_nothing = true;
+    shape.routes = Some(Vec::new());
     shape
 }
 
@@ -283,6 +285,7 @@ pub fn sync_seal_checkpoint(ctx: &Ctx) -> Shape {
         |ctx, d| ctx.tree_files(d) == 1,
     );
     shape.commit_records_nothing = true;
+    shape.routes = Some(Vec::new());
     shape
 }
 
