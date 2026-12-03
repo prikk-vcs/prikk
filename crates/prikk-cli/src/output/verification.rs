@@ -1010,8 +1010,8 @@ pub(crate) fn print_verify_report(
             println!("warning: current-branch pointer could not be resolved: {issue}");
         } else {
             println!(
-                "warning: current-branch pointer could not be resolved: {issue}; {}",
-                prikk_store::current_branch_way_out(layout)
+                "warning: current-branch pointer could not be resolved: {}",
+                crate::current_branch::with_way_out(layout, issue)
             );
         }
     } else if report.current_branch_absent {

@@ -20,11 +20,18 @@ pub(crate) fn resolve_ref(
         None => current_branch(layout).map_err(|err| {
             // 0.63.0 Series 3b E2: the refusal names the way out, from the function `doctor` and `verify` print it from (the store's reader sits below it and
             // names `prikk doctor`).
-            CliError::from(format!(
-                "{err}; {}",
-                prikk_store::current_branch_way_out(layout)
-            ))
+            CliError::from(with_way_out(layout, &err.to_string()))
         }),
+    }
+}
+
+/// `refusal` about an unresolvable pointer, followed by its way out -- once: under a pending switch marker the refusal already carries the marker's own sentence.
+pub(crate) fn with_way_out(layout: &RepositoryLayout, refusal: &str) -> String {
+    let way = prikk_store::current_branch_way_out(layout);
+    if refusal.contains(&way) {
+        refusal.to_string()
+    } else {
+        format!("{refusal}; {way}")
     }
 }
 

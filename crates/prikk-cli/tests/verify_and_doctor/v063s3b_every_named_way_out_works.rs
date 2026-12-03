@@ -108,6 +108,7 @@ fn walk(repo: &Path, made: Made, what: &str, expect_in_advice: &[&str]) -> Strin
         "{what}: the refusal names the same way out\n{}",
         text(&refused)
     );
+    std::fs::remove_file(repo.join("refused.txt")).unwrap();
     let commands = named_commands(&said);
     assert!(
         !commands.is_empty() && commands.len() <= 2,
@@ -423,6 +424,53 @@ fn beside_a_published_branch_a_switch_to_the_queued_ref_names_seal() {
         let committed = write_and_commit(&repo, made, "after.txt", &[]);
         assert_eq!(committed.status.code(), Some(0), "{}", text(&committed));
         let _ = std::fs::remove_dir_all(repo);
+    }
+}
+
+/// Row 5: **a switch marker pending: the marker's own way out, unchanged, and only it.** A switch from `heads/other` to `heads/t` stopped at the pointer's write
+/// (the worktree already holds `t`'s files, the pointer is empty or names nothing, the marker names `t`): the advice is the switch to `t`, the refusal says it once and
+/// names no other way, and running it reaches a working `commit`.
+#[test]
+fn a_pending_switch_marker_names_only_its_own_way_out() {
+    for made in BOTH {
+        for (what, held) in BROKEN {
+            let repo = repository("s3b-marker", made);
+            let queued = write_and_commit(&repo, made, "a.txt", &["--ref", "heads/other"]);
+            assert_eq!(queued.status.code(), Some(0), "{}", text(&queued));
+            for args in [
+                &["seal", "--allow-no-audit", "--ref", "heads/other"][..],
+                &["branch", "create", "heads/t", "--from", "heads/other"],
+            ] {
+                support::ok(&run(&repo, made, args), &format!("{made:?} {args:?}"));
+            }
+            std::fs::write(pointer(&repo), held).unwrap();
+            std::fs::write(
+                repo.join(".prikk/worktree.marker"),
+                b"PRIKK-WORKTREE-DIRTY\ntarget switch heads/t\n",
+            )
+            .unwrap();
+            let refused = text(&write_and_commit(&repo, made, "refused.txt", &[]));
+            assert_eq!(
+                refused.matches("prikk branch switch").count(),
+                1,
+                "{made:?} {what}: one way out: {refused}"
+            );
+            assert!(
+                !refused.contains("heads/<name>"),
+                "{made:?} {what}: {refused}"
+            );
+            std::fs::remove_file(repo.join("refused.txt")).unwrap();
+            walk(
+                &repo,
+                made,
+                &format!("{made:?} {what}"),
+                &[
+                    "a branch switch to heads/t was interrupted",
+                    "prikk branch switch heads/t",
+                ],
+            );
+            let _ = std::fs::remove_dir_all(repo);
+        }
     }
 }
 

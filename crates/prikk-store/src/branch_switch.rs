@@ -446,7 +446,11 @@ pub(crate) enum PointerWayOut {
 /// The way out of an unresolvable pointer in this repository, read from the repository. An error in a read is `General`, never a grant.
 pub(crate) fn pointer_way_out(layout: &RepositoryLayout) -> Result<PointerWayOut> {
     let main = crate::refs::UNBORN_DEFAULT_BRANCH;
-    if crate::worktree_marker::interrupted_target(layout)?.is_some() {
+    // A switch marker only: finishing an interrupted checkout writes no pointer, so under one the questions below decide.
+    if matches!(
+        crate::worktree_marker::interrupted_target(layout)?,
+        Some(MarkedTarget::Switch(_))
+    ) {
         return Ok(PointerWayOut::Marker);
     }
     if worktree_is_dirty(layout)? {
@@ -518,13 +522,17 @@ fn unborn_default_way_out_applies(layout: &RepositoryLayout, target: &str) -> Re
 }
 
 /// The way out `doctor`, `verify` and the CLI's refusals name for an unresolvable current-branch pointer: one function, the predicate A uses. A pending switch marker
-/// keeps its own way out (a switch run again finishes it), so the general sentence is what is named beside it.
+/// keeps its own way out, in the marker's own words (the ones the pointer's refusal already carries).
 #[must_use]
 pub fn current_branch_way_out(layout: &RepositoryLayout) -> String {
     match pointer_way_out(layout).unwrap_or(PointerWayOut::General) {
         PointerWayOut::SwitchToDefault => WAY_OUT_SWITCH_TO_THE_DEFAULT.to_string(),
         PointerWayOut::SealThenSwitch(owner) => way_out_seal_then_switch(&owner),
-        PointerWayOut::Marker | PointerWayOut::General => WAY_OUT_GENERAL.to_string(),
+        PointerWayOut::Marker => crate::worktree_marker::interrupted_sentence(layout)
+            .ok()
+            .flatten()
+            .unwrap_or_else(|| WAY_OUT_GENERAL.to_string()),
+        PointerWayOut::General => WAY_OUT_GENERAL.to_string(),
     }
 }
 
