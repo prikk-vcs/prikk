@@ -281,7 +281,15 @@ pub(super) fn run_verify() -> Advice {
     )
 }
 
-/// A checkout or branch switch stopped part-way.
+/// A run stopped part-way and the marker names it: `route` is `worktree_marker::dirty_marker_route`'s, the one `commit` names.
+pub(super) fn finish_the_stopped_run(route: &str) -> Advice {
+    Advice::manual(
+        format!("move aside any file the stopped command named, then {route}"),
+        "it rewrites the worktree after a person moves files aside",
+    )
+}
+
+/// A checkout or branch switch stopped part-way, and the marker names no target: the current branch's commands.
 pub(super) fn finish_the_interrupted_checkout(branch: &str) -> Advice {
     Advice::manual(
         format!(

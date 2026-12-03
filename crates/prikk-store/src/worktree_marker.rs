@@ -144,6 +144,16 @@ pub(crate) fn dirty_marker_route(layout: &RepositoryLayout) -> Result<String> {
     })
 }
 
+/// The command that finishes the stopped run, where the marker names its target: what `commit` names, and so what `status` and `doctor` name too
+/// (0.63.0 Series 3f). `None` while the marker is clear, or where it has no target line or a torn one.
+///
+/// # Errors
+///
+/// The marker cannot be read.
+pub fn interrupted_materialization_command(layout: &RepositoryLayout) -> Result<Option<String>> {
+    Ok(interrupted_target(layout)?.map(|target| target.command()))
+}
+
 /// How a refusal over the current-branch pointer ends where it is raised below the layer that can say which way out applies. The CLI's
 /// refusals put the way out in its place ([`crate::with_current_branch_way_out`]).
 pub(crate) const ASK_DOCTOR: &str = "`prikk doctor` names the way out";
@@ -186,9 +196,8 @@ pub(crate) fn clear_worktree_dirty(layout: &RepositoryLayout) -> Result<()> {
     truncate_file_empty_required(layout.repository_mutation_root(), &relative)
 }
 
-/// The way out of a set dirty marker, for every refusal that names it (checkout-refusal round §2.3).
-/// Both routes run a whole materialization of the current branch, which clears the marker; both were
-/// measured to. The store never reads the current-branch pointer (RFC 151 §2.1), so the branch is named
+/// The way out of a set dirty marker **that names no target** (no target line, or a torn one); a marker that names one has one way out,
+/// [`dirty_marker_route`]'s (0.63.0 Series 3f). The store never reads the current-branch pointer (RFC 151 §2.1), so the branch is named
 /// by `prikk status`, not here.
 pub(crate) const DIRTY_MARKER_ROUTE: &str = "run `prikk checkout --patch-materialize --ref <the current \
      branch>` or `prikk branch switch <the current branch>` (`prikk status` names the current branch); \

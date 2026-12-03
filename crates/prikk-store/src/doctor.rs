@@ -843,7 +843,14 @@ fn push_interrupted_materialization_issue(
                 "PRIKK-DOCTOR-INTERRUPTED-MATERIALIZATION",
                 "a checkout or branch switch stopped part-way, so the worktree is not verified \
                  against its baseline and `commit` refuses",
-                if crate::is_unpublished_local_branch(layout, &branch).unwrap_or(false) {
+                // 0.63.0 Series 3f: the marker's own command where it names one; the current branch only where it names nothing.
+                if let Ok(Some(_)) = crate::worktree_marker::interrupted_target(layout) {
+                    advice::finish_the_stopped_run(
+                        &crate::worktree_marker::dirty_marker_route(layout).unwrap_or_else(|_| {
+                            crate::worktree_marker::DIRTY_MARKER_ROUTE.to_string()
+                        }),
+                    )
+                } else if crate::is_unpublished_local_branch(layout, &branch).unwrap_or(false) {
                     advice::finish_the_interrupted_switch(&branch)
                 } else {
                     advice::finish_the_interrupted_checkout(&branch)

@@ -24,7 +24,7 @@ mod recognized_by;
 mod ref_candidates;
 mod show;
 mod stale_temps;
-mod status;
+pub(crate) mod status;
 mod sync;
 mod tag;
 mod trust;

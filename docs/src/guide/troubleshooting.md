@@ -1419,21 +1419,32 @@ paths.
 
 A file the checkout had checked changed before it was written, usually because another program wrote it
 at the same moment. The checkout stopped part-way and the worktree is marked as interrupted. Move that
-file aside, then run one of the two routes below.
+file aside, then run the command the message names.
 
 ## `error: precondition not met: worktree materialization was interrupted, …`
 
-A checkout or `branch switch` stopped part-way: a crash, or the change above. `prikk status` prints
-`interrupted materialization: …` naming your current branch, `status --format json` carries
-`interrupted_materialization` with the two routes, and `prikk doctor` warns
-`PRIKK-DOCTOR-INTERRUPTED-MATERIALIZATION`. Until it is cleared, `commit` refuses, because it cannot tell
-a file you deleted from one the stopped checkout never wrote. Move aside any file the stopped checkout
-named, then run either
-`prikk checkout --patch-materialize --ref heads/<current branch>` or
-`prikk branch switch heads/<current branch>`; both write the branch's files again and clear it. A file
-the stopped checkout had already written stays in the worktree as an untracked file, and `commit` authors
-the whole worktree as it always does. Earlier releases reported this as an `integrity error:` whose
-suggested route could refuse again.
+A checkout or `branch switch` stopped part-way: a crash, or the change above. `commit` refuses, because it
+cannot tell a file you deleted from one the stopped run never wrote, and its message names **the one command
+that finishes the stopped run**: `prikk branch switch <ref>` or
+`prikk checkout --patch-materialize --ref <ref>`, with the ref that run was writing. `prikk status` prints the
+same command after `interrupted materialization: …`, `status --format json` carries it as
+`interrupted_materialization.routes`, and `prikk doctor` warns `PRIKK-DOCTOR-INTERRUPTED-MATERIALIZATION`
+with it. Move aside any file the stopped run named, and run that command.
+
+**Finish it first, then go where you want.** While the marker is set, a switch or checkout of another ref,
+and a command that would write another ref's files, refuses before it writes anything:
+`a switch of heads/topic stopped part-way; run … to finish it first, then run this command again`. So does a
+`checkout --patch-materialize` or `--snapshot-materialize` over a stopped switch, even of the same ref: those
+remove no file, and the files the switch had not yet removed would stay to be committed. Through 0.62.0, and
+in the two commands `status` and `doctor` then named for the current branch, such a run cleared the marker and
+the next `commit` could record what the stopped run had written or left.
+
+A file the stopped run had already written stays in the worktree until the run is finished. Earlier releases
+reported this as an `integrity error:` whose suggested route could refuse again.
+
+**Where the marker names no target** (its target line is missing, or was torn by the same crash), the
+commands named are the current branch's: `prikk checkout --patch-materialize --ref heads/<current branch>` or
+`prikk branch switch heads/<current branch>`; both write that branch's files again and clear it.
 
 **A checkout stopped after it wrote the worktree's record and before it cleared the marker** reads the same: `commit` names
 `prikk checkout --patch-materialize --ref <the ref that checkout read>`; run it. Through 0.62.0 a checkout cleared the marker first,
@@ -1448,7 +1459,7 @@ A `sync seal` onto the current branch that was stopped leaves the same marker. T
 **The current branch has no published history yet** (the first `bundle import --adopt` into a new
 repository, stopped part-way; or an `archive import --adopt` after `doctor --cancel-import`, or a first
 `sync seal` or `branch create … --from` onto it). A checkout of such a branch refuses, so `commit`,
-`status` and `doctor` name only `prikk branch switch heads/<current branch>`. Where the stopped command had
+`status` and `doctor` name `prikk branch switch heads/<current branch>`. Where the stopped command had
 published nothing, the switch says so, clears the marker and writes no file: **run that command again.**
 
 ## A temporary file in the worktree

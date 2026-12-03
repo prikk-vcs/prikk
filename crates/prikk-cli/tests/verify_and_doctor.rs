@@ -127,3 +127,5 @@ mod v063s3d_h1_a_killed_switch_is_finished_by_running_it_again;
 mod v063s3d_h2_a_torn_pointer_under_a_self_switchs_marker;
 #[path = "verify_and_doctor/v063s3e_j1_a_worktree_temporary_is_never_recorded.rs"]
 mod v063s3e_j1_a_worktree_temporary_is_never_recorded;
+#[path = "verify_and_doctor/v063s3f_only_the_finishing_run_clears_the_marker.rs"]
+mod v063s3f_only_the_finishing_run_clears_the_marker;

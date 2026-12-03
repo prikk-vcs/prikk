@@ -487,8 +487,8 @@ pub use worktree_baseline::{
 };
 pub use worktree_marker::{
     ProvisionalClearOutcome, ProvisionalWorktree, clear_provisional_marker_if_unchanged,
-    ensure_worktree_replay_verified, provisional_marker_bytes, provisional_worktree,
-    worktree_materialization_interrupted,
+    ensure_worktree_replay_verified, interrupted_materialization_command, provisional_marker_bytes,
+    provisional_worktree, worktree_materialization_interrupted,
 };
 pub use worktree_status::{
     QueueEnumeration, QueuedOperationContent, QueuedOperationEntry, QueuedPatchEntry,

@@ -898,8 +898,8 @@ What the text prints, and the ids the document carries. **Generated from the one
 | `active_wal_records` | integer | P | 0.35.0 |  |
 | `current_branch` | string | N | 0.42.0 | the current branch, `null` when the pointer cannot be resolved |
 | `heads_main_ref_state` | string | N | 0.35.0 | the id of `heads/main`'s current ref state, `null` when `heads/main` has none |
-| `interrupted_materialization` | object | N | 0.43.0 | `null` unless a checkout or switch stopped part-way: `{routes: [string]}`, the commands that finish it |
-| `interrupted_materialization.routes` | array | P | 0.43.0 | [code] two commands, as text |
+| `interrupted_materialization` | object | N | 0.43.0 | `null` unless a checkout or switch stopped part-way: `{routes: [string]}`, the commands that finish it. Since 0.63.0 it holds the one command the marker names; two on the current branch only where the marker names no target |
+| `interrupted_materialization.routes` | array | P | 0.43.0 | [code] one command, as text; two only where the marker names no target |
 | `interrupted_materialization.routes[]` | string | P | 0.43.0 | [code] a command line that finishes the interrupted checkout or switch |
 | `provisional_worktree` | object | N | 0.43.0 | `null` unless the worktree is not replay-verified: `{ref, block_id, replay_verified}` |
 | `provisional_worktree.block_id` | string | P | 0.43.0 | [code] its block |

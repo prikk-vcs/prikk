@@ -21,10 +21,11 @@ For each invocation, the CLI reports:
   [snapshot materialization](checkout/snapshot-materialization.md));
 - when a checkout or `branch switch` stopped part-way (a crash, or a file changed during it),
   `interrupted materialization: a checkout or branch switch stopped part-way; move aside any file it
-  named, then run prikk checkout --patch-materialize --ref <branch> or prikk branch switch <branch>`,
-  naming the current branch (`interrupted_materialization` in `--format json`, holding those two
-  `routes`, `null` otherwise; see [troubleshooting](troubleshooting.md)). Where the current branch has no
-  published history, the text names only `prikk branch switch <branch>`, since a checkout of it refuses;
+  named, then run <command>`, where `<command>` is the one that finishes the stopped run, the same one
+  `commit` names (`interrupted_materialization` in `--format json`, holding it as `routes`, `null`
+  otherwise; see [troubleshooting](troubleshooting.md)). Only where the marker names no target (its
+  target line is missing or torn) are two named, on the current branch: `checkout --patch-materialize`
+  and `branch switch`, and only the switch where the branch has no published history;
 
 - in `--format json`, `queue.already_sealed`: `null` for an ordinary queue; `{"block_id": "<id>", "route": "prikk seal
   --allow-no-audit"}` when a `seal` published its Block and was stopped before it cleaned the queue. The field means

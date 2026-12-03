@@ -9,6 +9,7 @@
 //! node-addressed operations (`prikk_store::enumerate_queued_patches`), never fatal on an
 //! unresolved node id (RFC 140 §4).
 
+use crate::CliError;
 use crate::stdout::println;
 use prikk_object::ObjectId;
 use prikk_store::{
@@ -50,6 +51,30 @@ pub(crate) enum QueueTarget {
     MalformedMetadata,
 }
 
+/// The commands `status` names while a checkout or switch is stopped part-way, `None` while none is (0.63.0 Series 3f K1): the marker's own,
+/// the one `commit` names. Only a marker that names no target gets the current branch's commands; a branch with no published history has no
+/// checkout (0.63.0 Series 3c G1).
+pub(crate) fn interrupted_routes(
+    layout: &RepositoryLayout,
+    current_branch: Option<&str>,
+) -> Result<Option<Vec<String>>, CliError> {
+    if !prikk_store::worktree_materialization_interrupted(layout).map_err(CliError::from)? {
+        return Ok(None);
+    }
+    if let Some(command) =
+        prikk_store::interrupted_materialization_command(layout).map_err(CliError::from)?
+    {
+        return Ok(Some(vec![command]));
+    }
+    let branch = current_branch.unwrap_or("<the current branch>");
+    let mut routes = Vec::new();
+    if !prikk_store::is_unpublished_local_branch(layout, branch).unwrap_or(false) {
+        routes.push(format!("prikk checkout --patch-materialize --ref {branch}"));
+    }
+    routes.push(format!("prikk branch switch {branch}"));
+    Ok(Some(routes))
+}
+
 /// Print `prikk status --format json`. `queue_target`/`threshold` are `None` only when the queue
 /// is empty (RFC 140 §2: an empty queue is a valid, complete answer, not an absent field -- the
 /// document still carries `"queue": {"count": 0, ..., "patches": []}`).
@@ -63,7 +88,7 @@ pub(crate) fn print_status_json(
     heads_main_ref_state: Option<ObjectId>,
     current_branch: Option<&str>,
     provisional: Option<&prikk_store::ProvisionalWorktree>,
-    interrupted_materialization: bool,
+    interrupted_materialization: Option<&[String]>,
     queue_target: Option<&QueueTarget>,
     threshold: Option<(&QueueThresholdStatus, usize, usize)>,
     patches: &[QueuedPatchEntry],
@@ -110,14 +135,14 @@ pub(crate) fn print_status_json(
     }
     // Checkout-refusal round §2.4: additive within `status-report-v1`; `null` when no checkout or
     // switch stopped part-way, never an omitted field.
-    if interrupted_materialization {
-        let branch = current_branch.unwrap_or("<the current branch>");
+    if let Some(routes) = interrupted_materialization {
+        let routes = routes
+            .iter()
+            .map(|route| escape_json_string(route))
+            .collect::<Vec<_>>()
+            .join(", ");
         json.push_str(&format!(
-            "  \"interrupted_materialization\": {{\"routes\": [{}, {}]}},\n",
-            escape_json_string(&format!(
-                "prikk checkout --patch-materialize --ref {branch}"
-            )),
-            escape_json_string(&format!("prikk branch switch {branch}"))
+            "  \"interrupted_materialization\": {{\"routes\": [{routes}]}},\n"
         ));
     } else {
         json.push_str("  \"interrupted_materialization\": null,\n");

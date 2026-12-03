@@ -188,6 +188,16 @@ pub(crate) fn not_clean_refusal(
         ..
     } = said;
     let dirty = dirty.join(", ");
+    // 0.63.0 Series 3f: under a set marker `commit` refuses, and a switch other than the marker's own does too, so neither is offered: the
+    // marker's route is. A marker that cannot be read counts as set.
+    if crate::worktree_marker::worktree_is_dirty(layout).unwrap_or(true) {
+        let route = crate::worktree_marker::dirty_marker_route(layout)
+            .unwrap_or_else(|_| crate::worktree_marker::DIRTY_MARKER_ROUTE.to_string());
+        return PrikkError::Precondition(format!(
+            "the worktree is not clean against {branch}: {dirty}; a run stopped part-way: restore or move aside any of these that you \
+             changed, then {route} (nothing was written)"
+        ));
+    }
     let recorded = match comparison {
         WorktreeBaselineComparison::Behind { recorded, .. } => Some(recorded),
         _ => None,

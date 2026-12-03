@@ -881,19 +881,12 @@ fn run_status(format_json: bool) -> std::result::Result<(), CliError> {
         );
     }
     // Checkout-refusal round §2.4: `status` reports a checkout or switch that stopped part-way.
-    if prikk_store::worktree_materialization_interrupted(&layout).map_err(CliError::from)? {
-        let branch = current_branch::displayed_current_branch(&layout)
-            .unwrap_or_else(|| "<the current branch>".to_string());
-        // 0.63.0 Series 3c G1: a checkout of a branch with no published history refuses, so it is not named.
-        let checkout =
-            if prikk_store::is_unpublished_local_branch(&layout, &branch).unwrap_or(false) {
-                String::new()
-            } else {
-                format!("prikk checkout --patch-materialize --ref {branch} or ")
-            };
+    let current = current_branch::displayed_current_branch(&layout);
+    if let Some(routes) = output::status::interrupted_routes(&layout, current.as_deref())? {
         println!(
             "interrupted materialization: a checkout or branch switch stopped part-way; move aside \
-             any file it named, then run {checkout}prikk branch switch {branch}"
+             any file it named, then run {}",
+            routes.join(" or ")
         );
     }
     // DC-66 criterion 7: report the queued patch count and the ref the queue targets, distinct from
@@ -981,8 +974,8 @@ fn run_status_json() -> std::result::Result<(), CliError> {
         .read_current_ref_state_id("heads/main")
         .map_err(CliError::from)?;
     let provisional = prikk_store::provisional_worktree(&layout).map_err(CliError::from)?;
-    let interrupted =
-        prikk_store::worktree_materialization_interrupted(&layout).map_err(CliError::from)?;
+    let current = current_branch::displayed_current_branch(&layout);
+    let interrupted = output::status::interrupted_routes(&layout, current.as_deref())?;
 
     if replay.records.is_empty() {
         print_status_json(
@@ -992,7 +985,7 @@ fn run_status_json() -> std::result::Result<(), CliError> {
             main_ref,
             current_branch::displayed_current_branch(&layout).as_deref(),
             provisional.as_ref(),
-            interrupted,
+            interrupted.as_deref(),
             None,
             None,
             &[],
@@ -1028,7 +1021,7 @@ fn run_status_json() -> std::result::Result<(), CliError> {
         main_ref,
         current_branch::displayed_current_branch(&layout).as_deref(),
         provisional.as_ref(),
-        interrupted,
+        interrupted.as_deref(),
         Some(&target),
         Some((&threshold_status, thresholds.warn, thresholds.limit)),
         &queue.patches,
