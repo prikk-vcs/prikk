@@ -1429,15 +1429,26 @@ branch switch heads/<name>` to an existing, open branch — with an unusable poi
 only what is absent and deletes nothing — or `prikk branch create` the branch the file names. Any
 command still works with `--ref` given explicitly meanwhile.
 
-**In a repository with nothing published yet** (no sealed branch, nothing queued — a repository whose
-`init` or `setup` was killed at the pointer's write is one), the file may be empty, or hold something
-that is not a branch, and `prikk branch create` cannot make the unborn default `heads/main`. The way
-out is `prikk branch switch heads/main` alone: it writes `heads/main` into the pointer (and says the
-previous current branch could not be resolved), and `prikk commit` works after it. A rerun of
-`prikk init` completes an *empty* pointer in such a repository too (never one that holds anything).
-While a branch switch is marked interrupted (`.prikk/worktree.marker`), the switch the refusal names
-finishes it instead; nothing here overrides that marker. Since 0.63.0 `init` writes the pointer whole,
-so a kill can no longer leave it empty.
+**In a repository with nothing published yet** (no sealed branch — a repository whose `init` or `setup`
+was killed at the pointer's write is one), the file may be empty, or hold something that is not a
+branch, and `prikk branch create` cannot make anything: there is nothing to create it from. The refusal,
+`prikk doctor` and `prikk verify` all name the way out that applies, **and doing what it says reaches a
+working `prikk commit` in at most two steps:**
+
+- **Nothing queued, or the queue is `heads/main`'s own** (what `commit --ref heads/main`, which the
+  warning says still works, leaves): `prikk branch switch heads/main` alone. It writes `heads/main`
+  into the pointer and says the previous current branch could not be resolved.
+- **The queue belongs to another ref `R`** (`commit --ref heads/x`, say): `prikk seal --allow-no-audit
+  --ref R`, then `prikk branch switch R`. Switching to `R` first, or to `heads/main`, refuses, and the
+  refusal says to seal.
+- **Anything published:** the general sentence above. `prikk branch switch heads/main` refuses there as
+  it does over a healthy pointer; switch to a branch that exists.
+- **A switch marked interrupted** (`.prikk/worktree.marker`): the switch the refusal names finishes it
+  instead; nothing here overrides that marker.
+
+A rerun of `prikk init` completes an *empty* pointer in a repository with nothing published too (never
+one that holds anything). Since 0.63.0 `init` writes the pointer whole, so a kill can no longer leave it
+empty.
 
 ## `error: invalid name: backslashes are not allowed in repository paths`
 

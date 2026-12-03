@@ -1,0 +1,307 @@
+//! 0.63.0 Series 3b E3, through the compiled binary: **the advice for an unresolvable current-branch pointer is walked to the end.** For every state the table in
+//! `0.63.0-series-3b-every-named-way-out-works-handoff-v1.md` lists, in a repository `init` made and one `setup` made: read the advice from `doctor --format json`, see
+//! it in `verify` and in `commit`'s refusal, **run exactly the commands it names** (at most two), and **`commit` works.** A broken pointer never grants what a whole one
+//! refuses: with a branch published, `branch switch heads/main` over the broken pointer refuses.
+
+#![allow(clippy::expect_used, clippy::indexing_slicing, clippy::unwrap_used)]
+
+use std::path::{Path, PathBuf};
+use std::process::Output;
+
+use super::v063s2a5_the_trust_anchor::text;
+use crate::support;
+
+#[derive(Clone, Copy, Debug)]
+enum Made {
+    ByInit,
+    BySetup,
+}
+
+const BOTH: [Made; 2] = [Made::ByInit, Made::BySetup];
+
+fn pointer(repo: &Path) -> PathBuf {
+    repo.join(".prikk/current-branch")
+}
+
+fn repository(tag: &str, made: Made) -> PathBuf {
+    let repo = support::unique_repo(tag);
+    match made {
+        Made::ByInit => support::init(&repo),
+        Made::BySetup => support::ok(
+            &support::prikk(&repo).args(["setup", "."]).output().unwrap(),
+            "setup",
+        ),
+    }
+    repo
+}
+
+/// `prikk` with the keys the repository as it was made can sign with: `init`'s takes the fixed test keys, `setup`'s the ones it adopted.
+fn prikk_in(repo: &Path, made: Made) -> std::process::Command {
+    let mut command = support::prikk(repo);
+    if let Made::ByInit = made {
+        support::trust_maintainer(repo);
+        command
+            .env("PRIKK_AUTHOR_KEY_ID", support::AUTHOR_KEY_ID)
+            .env(
+                "PRIKK_AUTHOR_SEED_FILE",
+                support::seed_file(support::AUTHOR_SEED_HEX),
+            )
+            .env("PRIKK_MAINTAINER_KEY_ID", support::MAINTAINER_KEY_ID)
+            .env(
+                "PRIKK_MAINTAINER_SEED_FILE",
+                support::seed_file(&support::hex(&support::MAINTAINER_SEED)),
+            );
+    }
+    command
+}
+
+fn run(repo: &Path, made: Made, args: &[&str]) -> Output {
+    prikk_in(repo, made).args(args).output().unwrap()
+}
+
+fn write_and_commit(repo: &Path, made: Made, name: &str, extra: &[&str]) -> Output {
+    std::fs::write(repo.join(name), name).unwrap();
+    let mut args = vec!["commit", "--from-worktree", "-m", name];
+    args.extend_from_slice(extra);
+    run(repo, made, &args)
+}
+
+/// The advice `doctor --format json` carries for the current-branch pointer: the `recommendation` of that issue, read from the text (the sentence holds no quote and
+/// no backslash, so it is not escaped; the test crate has no JSON dependency and takes none for this).
+fn advice(repo: &Path, made: Made) -> String {
+    let out = run(repo, made, &["doctor", "--format", "json"]);
+    let body = text(&out);
+    let at = body
+        .find("\"PRIKK-DOCTOR-CURRENT-BRANCH\"")
+        .unwrap_or_else(|| panic!("no current-branch issue: {body}"));
+    let key = "\"recommendation\": \"";
+    let from = at + body[at..].find(key).expect("a recommendation") + key.len();
+    let len = body[from..]
+        .find('"')
+        .expect("the end of the recommendation");
+    body[from..from + len].to_string()
+}
+
+/// The commands a sentence names: the backtick-quoted spans that start with `prikk `, as argument lists.
+fn named_commands(sentence: &str) -> Vec<Vec<String>> {
+    sentence
+        .split('`')
+        .skip(1)
+        .step_by(2)
+        .filter_map(|span| span.strip_prefix("prikk "))
+        .map(|span| span.split_whitespace().map(str::to_string).collect())
+        .collect()
+}
+
+/// Read the advice, see it in `verify` and in `commit`'s refusal, run exactly what it names, and `commit`. Returns the advice.
+fn walk(repo: &Path, made: Made, what: &str, expect_in_advice: &[&str]) -> String {
+    let said = advice(repo, made);
+    for needle in expect_in_advice {
+        assert!(said.contains(needle), "{what}: {said}");
+    }
+    let verify = text(&run(repo, made, &["verify"]));
+    assert!(verify.contains(&said), "{what}: verify names it\n{verify}");
+    let refused = write_and_commit(repo, made, "refused.txt", &[]);
+    assert_eq!(refused.status.code(), Some(1), "{what}: {}", text(&refused));
+    assert!(
+        text(&refused).contains(&said),
+        "{what}: the refusal names the same way out\n{}",
+        text(&refused)
+    );
+    let commands = named_commands(&said);
+    assert!(
+        !commands.is_empty() && commands.len() <= 2,
+        "{what}: one or two commands, not {commands:?}"
+    );
+    for argv in &commands {
+        let args: Vec<&str> = argv.iter().map(String::as_str).collect();
+        let out = run(repo, made, &args);
+        assert_eq!(
+            out.status.code(),
+            Some(0),
+            "{what}: `prikk {}` must work\n{}",
+            argv.join(" "),
+            text(&out)
+        );
+    }
+    let committed = write_and_commit(repo, made, "after.txt", &[]);
+    assert_eq!(
+        committed.status.code(),
+        Some(0),
+        "{what}: commit after the advice: {}",
+        text(&committed)
+    );
+    said
+}
+
+const BROKEN: [(&str, &[u8]); 2] = [("empty", b""), ("a missing branch", b"heads/gone\n")];
+
+/// Row 1: nothing published, nothing queued, no marker: the switch to `heads/main`.
+#[test]
+fn nothing_published_and_nothing_queued() {
+    for made in BOTH {
+        for (what, held) in BROKEN {
+            let repo = repository("s3b-empty", made);
+            std::fs::write(pointer(&repo), held).unwrap();
+            let said = walk(
+                &repo,
+                made,
+                &format!("{made:?} {what}"),
+                &["prikk branch switch heads/main"],
+            );
+            assert!(!said.contains("branch create"), "{said}");
+            let _ = std::fs::remove_dir_all(repo);
+        }
+    }
+}
+
+/// Row 2 (P5): **the warning's own `--ref heads/main` leads here**: a queue owned by `heads/main`, nothing published. The advice is still the switch (the self-switch),
+/// and it works.
+#[test]
+fn a_queue_owned_by_the_default_is_the_self_switch() {
+    for made in BOTH {
+        for (what, held) in BROKEN {
+            let repo = repository("s3b-queue-main", made);
+            std::fs::write(pointer(&repo), held).unwrap();
+            let first = advice(&repo, made);
+            assert!(first.contains("prikk branch switch heads/main"), "{first}");
+            // The warning says `--ref` given explicitly still works meanwhile: do it literally.
+            let explicit = write_and_commit(&repo, made, "explicit.txt", &["--ref", "heads/main"]);
+            assert_eq!(explicit.status.code(), Some(0), "{}", text(&explicit));
+            let said = walk(
+                &repo,
+                made,
+                &format!("{made:?} {what} after --ref heads/main"),
+                &["prikk branch switch heads/main"],
+            );
+            assert!(!said.contains("branch create"), "{said}");
+            let _ = std::fs::remove_dir_all(repo);
+        }
+    }
+}
+
+/// Row 3 (P4): **a queue owned by another ref, nothing published**: the advice is `seal --ref <owner>`, then the switch to it; both work, and `commit` then works.
+#[test]
+fn a_queue_owned_by_another_ref_is_sealed_then_switched_to() {
+    for made in BOTH {
+        for (what, held) in BROKEN {
+            let repo = repository("s3b-queue-other", made);
+            let queued = write_and_commit(&repo, made, "queued.txt", &["--ref", "heads/x"]);
+            assert_eq!(queued.status.code(), Some(0), "{}", text(&queued));
+            std::fs::write(pointer(&repo), held).unwrap();
+            let said = walk(
+                &repo,
+                made,
+                &format!("{made:?} {what}"),
+                &["prikk seal", "--ref heads/x", "prikk branch switch heads/x"],
+            );
+            assert!(!said.contains("branch create"), "{said}");
+            assert_eq!(std::fs::read(pointer(&repo)).unwrap(), b"heads/x\n");
+            let _ = std::fs::remove_dir_all(repo);
+        }
+    }
+}
+
+/// Row 4 (P3): **anything published: the general sentence, and A does not apply.** `branch switch heads/main` over the broken pointer refuses, as it does over a whole
+/// one, and writes nothing; switching to the published branch works and `commit` then does too.
+#[test]
+fn with_a_branch_published_the_switch_to_the_default_is_refused() {
+    for made in BOTH {
+        for (what, held) in BROKEN {
+            let repo = repository("s3b-published", made);
+            let queued = write_and_commit(&repo, made, "a.txt", &["--ref", "heads/other"]);
+            assert_eq!(queued.status.code(), Some(0), "{}", text(&queued));
+            support::ok(
+                &run(
+                    &repo,
+                    made,
+                    &["seal", "--allow-no-audit", "--ref", "heads/other"],
+                ),
+                "seal heads/other",
+            );
+            std::fs::write(pointer(&repo), held).unwrap();
+            let said = advice(&repo, made);
+            assert!(
+                said.contains("prikk branch switch heads/<name>"),
+                "{made:?} {what}: {said}"
+            );
+
+            let refused = run(&repo, made, &["branch", "switch", "heads/main"]);
+            assert_ne!(refused.status.code(), Some(0), "{}", text(&refused));
+            assert_eq!(
+                std::fs::read(pointer(&repo)).unwrap(),
+                held,
+                "{made:?} {what}: a broken pointer grants nothing a whole one refuses"
+            );
+            assert!(
+                !text(&refused).contains("switched from heads/main to heads/main"),
+                "{}",
+                text(&refused)
+            );
+
+            support::ok(
+                &run(&repo, made, &["branch", "switch", "heads/other"]),
+                "switch to the published branch",
+            );
+            let committed = write_and_commit(&repo, made, "after.txt", &[]);
+            assert_eq!(committed.status.code(), Some(0), "{}", text(&committed));
+            let _ = std::fs::remove_dir_all(repo);
+        }
+    }
+}
+
+/// **`run prikk branch create heads/main first` is never reached for the unborn default** where `create` cannot work: nothing published, whatever is queued, over a
+/// whole pointer or a broken one, for the switch to `heads/main` and to any ref that is not there.
+#[test]
+fn the_create_sentence_is_never_reached_while_nothing_is_published() {
+    for made in BOTH {
+        for queued_for in [None, Some("heads/main"), Some("heads/x")] {
+            for held in [None, Some(&b""[..]), Some(b"heads/gone\n")] {
+                let repo = repository("s3b-create", made);
+                if let Some(owner) = queued_for {
+                    let queued = write_and_commit(&repo, made, "q.txt", &["--ref", owner]);
+                    assert_eq!(queued.status.code(), Some(0), "{}", text(&queued));
+                }
+                if let Some(held) = held {
+                    std::fs::write(pointer(&repo), held).unwrap();
+                }
+                for target in ["heads/main", "heads/x", "heads/nowhere"] {
+                    let out = run(&repo, made, &["branch", "switch", target]);
+                    let said = text(&out);
+                    assert!(
+                        !said.contains("branch create"),
+                        "{made:?} queued {queued_for:?} pointer {held:?} switch {target}: {said}"
+                    );
+                    assert!(
+                        !said.contains("switched from heads/main to heads/main"),
+                        "{said}"
+                    );
+                }
+                let _ = std::fs::remove_dir_all(repo);
+            }
+        }
+    }
+}
+
+/// **The readers' refusal names the way out** (E2): `commit`, and a reader of the default ref, over each unresolvable pointer, name something to type -- the same sentence
+/// `doctor` prints.
+#[test]
+fn every_reader_of_the_default_ref_names_the_way_out() {
+    let repo = repository("s3b-readers", Made::ByInit);
+    std::fs::write(pointer(&repo), b"").unwrap();
+    let said = advice(&repo, Made::ByInit);
+    for args in [
+        &["worktree-status"][..],
+        &["log"],
+        &["commit", "--from-worktree", "-m", "m"],
+    ] {
+        let out = run(&repo, Made::ByInit, args);
+        assert_eq!(out.status.code(), Some(1), "{args:?}: {}", text(&out));
+        assert!(
+            text(&out).contains(&said),
+            "{args:?} names the way out\n{}",
+            text(&out)
+        );
+    }
+    let _ = std::fs::remove_dir_all(repo);
+}
