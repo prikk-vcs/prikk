@@ -364,6 +364,68 @@ fn the_create_sentence_is_never_reached_while_nothing_is_published() {
     }
 }
 
+/// **The same switch refusals over a healthy pointer** (the unborn `heads/main`, the queue another ref's): `create` cannot work there either, so each names `seal` then
+/// the switch, and **following exactly that** reaches a working `commit` -- for the queue's own ref and for a ref that is nowhere.
+#[test]
+fn over_a_healthy_unborn_default_a_queue_owners_sentence_works() {
+    for made in BOTH {
+        for target in ["heads/x", "heads/nowhere"] {
+            let repo = repository("s3b-healthy-queue", made);
+            let queued = write_and_commit(&repo, made, "q.txt", &["--ref", "heads/x"]);
+            assert_eq!(queued.status.code(), Some(0), "{}", text(&queued));
+            let refused = run(&repo, made, &["branch", "switch", target]);
+            let said = text(&refused);
+            assert_eq!(refused.status.code(), Some(1), "{said}");
+            assert!(!said.contains("branch create"), "{made:?} {target}: {said}");
+            let commands = named_commands(&said);
+            assert_eq!(commands.len(), 2, "{made:?} {target}: {said}");
+            for argv in &commands {
+                let args: Vec<&str> = argv.iter().map(String::as_str).collect();
+                support::ok(&run(&repo, made, &args), &format!("{made:?} {argv:?}"));
+            }
+            let committed = write_and_commit(&repo, made, "after.txt", &[]);
+            assert_eq!(committed.status.code(), Some(0), "{}", text(&committed));
+            let _ = std::fs::remove_dir_all(repo);
+        }
+    }
+}
+
+/// **A ref whose own commits are queued, beside a published branch**: `create` refuses a ref the queue owns, so the switch to it names `seal` then the switch, and
+/// following that reaches a working `commit` on it.
+#[test]
+fn beside_a_published_branch_a_switch_to_the_queued_ref_names_seal() {
+    for made in BOTH {
+        let repo = repository("s3b-published-queue", made);
+        let first = write_and_commit(&repo, made, "a.txt", &["--ref", "heads/other"]);
+        assert_eq!(first.status.code(), Some(0), "{}", text(&first));
+        support::ok(
+            &run(
+                &repo,
+                made,
+                &["seal", "--allow-no-audit", "--ref", "heads/other"],
+            ),
+            "seal heads/other",
+        );
+        // The published branch's file leaves the worktree first: `commit --ref` for an unborn ref refuses over content that was last written from another branch.
+        std::fs::remove_file(repo.join("a.txt")).unwrap();
+        let queued = write_and_commit(&repo, made, "q.txt", &["--ref", "heads/x"]);
+        assert_eq!(queued.status.code(), Some(0), "{}", text(&queued));
+        let refused = run(&repo, made, &["branch", "switch", "heads/x"]);
+        let said = text(&refused);
+        assert_eq!(refused.status.code(), Some(1), "{said}");
+        assert!(!said.contains("branch create"), "{made:?}: {said}");
+        let commands = named_commands(&said);
+        assert_eq!(commands.len(), 2, "{made:?}: {said}");
+        for argv in &commands {
+            let args: Vec<&str> = argv.iter().map(String::as_str).collect();
+            support::ok(&run(&repo, made, &args), &format!("{made:?} {argv:?}"));
+        }
+        let committed = write_and_commit(&repo, made, "after.txt", &[]);
+        assert_eq!(committed.status.code(), Some(0), "{}", text(&committed));
+        let _ = std::fs::remove_dir_all(repo);
+    }
+}
+
 /// **The readers' refusal names the way out** (E2): `commit`, and a reader of the default ref, over each unresolvable pointer, name something to type -- the same sentence
 /// `doctor` prints.
 #[test]
