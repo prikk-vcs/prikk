@@ -537,3 +537,94 @@ fn every_reader_of_the_default_ref_names_the_way_out() {
     }
     let _ = std::fs::remove_dir_all(repo);
 }
+
+/// 0.63.0 Series 3c G2, row 1: **a branch published, the current branch (`heads/main`) unborn, the pointer whole.** `create` without `--from` refuses there, so the switch
+/// to an absent ref names the `--from` form; followed from `commit --ref`'s own advice, with the placeholder filled by the published branch, it reaches a working `commit`.
+#[test]
+fn under_an_unpublished_current_branch_the_create_form_with_from_works() {
+    for made in BOTH {
+        let repo = repository("s3c-from", made);
+        let queued = write_and_commit(&repo, made, "a.txt", &["--ref", "heads/other"]);
+        assert_eq!(queued.status.code(), Some(0), "{}", text(&queued));
+        support::ok(
+            &run(
+                &repo,
+                made,
+                &["seal", "--allow-no-audit", "--ref", "heads/other"],
+            ),
+            "seal heads/other",
+        );
+        let first = text(&write_and_commit(
+            &repo,
+            made,
+            "x.txt",
+            &["--ref", "heads/x"],
+        ));
+        assert_eq!(
+            named_commands(&first).first(),
+            Some(&vec![
+                "branch".to_string(),
+                "switch".to_string(),
+                "heads/x".to_string()
+            ]),
+            "{made:?}: {first}"
+        );
+        std::fs::remove_file(repo.join("x.txt")).unwrap();
+        let switched = run(&repo, made, &["branch", "switch", "heads/x"]);
+        let said = text(&switched);
+        assert_eq!(switched.status.code(), Some(1), "{made:?}: {said}");
+        assert_eq!(
+            named_commands(&said),
+            [["branch", "create", "heads/x", "--from", "heads/<name>"]],
+            "{made:?}: {said}"
+        );
+        for args in [
+            &["branch", "create", "heads/x", "--from", "heads/other"][..],
+            &["branch", "switch", "heads/x"],
+        ] {
+            support::ok(&run(&repo, made, args), &format!("{made:?} {args:?}"));
+        }
+        let committed = write_and_commit(&repo, made, "after.txt", &[]);
+        assert_eq!(committed.status.code(), Some(0), "{}", text(&committed));
+        let _ = std::fs::remove_dir_all(repo);
+    }
+}
+
+/// Row 2: **nothing published, the pointer whole.** No `branch create` works, so the switch to an absent ref names no command, and the current branch is still one to
+/// commit on. Row 3, the same under the marker an interrupted publication leaves: the marker's own way out (in `commit`'s refusal) still works.
+#[test]
+fn with_nothing_published_the_switch_to_an_absent_ref_names_no_create() {
+    for made in BOTH {
+        for interrupted in [false, true] {
+            let repo = repository("s3c-nothing", made);
+            if interrupted {
+                std::fs::write(
+                    repo.join(".prikk/worktree.marker"),
+                    b"PRIKK-WORKTREE-DIRTY\ntarget switch heads/main\n",
+                )
+                .unwrap();
+            }
+            let refused = run(&repo, made, &["branch", "switch", "heads/nowhere"]);
+            let said = text(&refused);
+            assert_eq!(refused.status.code(), Some(1), "{made:?}: {said}");
+            assert!(
+                said.contains(
+                    "heads/nowhere does not exist, and nothing is published to create it from"
+                ),
+                "{made:?}: {said}"
+            );
+            assert!(named_commands(&said).is_empty(), "{made:?}: {said}");
+            if interrupted {
+                let held = text(&write_and_commit(&repo, made, "held.txt", &[]));
+                std::fs::remove_file(repo.join("held.txt")).unwrap();
+                for argv in named_commands(&held) {
+                    let args: Vec<&str> = argv.iter().map(String::as_str).collect();
+                    support::ok(&run(&repo, made, &args), &format!("{made:?} {argv:?}"));
+                }
+            }
+            let committed = write_and_commit(&repo, made, "after.txt", &[]);
+            assert_eq!(committed.status.code(), Some(0), "{}", text(&committed));
+            let _ = std::fs::remove_dir_all(repo);
+        }
+    }
+}

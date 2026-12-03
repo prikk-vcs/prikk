@@ -105,7 +105,8 @@ fn the_field_and_the_prose_line_are_correct_in_both_states() {
 
 /// Control 4: `branch switch <the current branch>` names neither `branch create` nor "does not
 /// exist", and says the branch is already current, whether or not it has been sealed. A genuinely
-/// absent target keeps today's message untouched.
+/// absent target is "does not exist", and with nothing published it names no `branch create`: that
+/// command refuses then (0.63.0 Series 3c G2; it was named until then).
 #[test]
 fn branch_switch_to_the_current_branch_never_says_it_does_not_exist() {
     let repo = support::unique_repo("rfc146-listing-switch");
@@ -123,8 +124,14 @@ fn branch_switch_to_the_current_branch_never_says_it_does_not_exist() {
     let absent = run(&repo, &["branch", "switch", "heads/nope"]);
     assert_eq!(absent.status.code(), Some(1), "{}", text(&absent));
     assert!(
+        text(&absent).contains(
+            "precondition not met: heads/nope does not exist, and nothing is published to create it from"
+        ),
+        "{}",
         text(&absent)
-            .contains("precondition not met: heads/nope does not exist; run `prikk branch create heads/nope` first"),
+    );
+    assert!(
+        !text(&absent).contains("branch create"),
         "{}",
         text(&absent)
     );

@@ -226,7 +226,7 @@ pub fn switch_branch(
             crate::worktree_baseline::WorktreeBaselineComparison::Behind { .. }
         );
     if !self_switch_unpublished_behind {
-        require_open_branch(layout, &target, from.is_none())?;
+        require_open_branch(layout, &target, from)?;
     }
 
     // Refusal 2: unsealed work belongs to the target or to nobody.
@@ -502,13 +502,14 @@ pub(crate) fn pointer_way_out(layout: &RepositoryLayout) -> Result<PointerWayOut
     })
 }
 
-/// The refusal for a switch to a ref that is not published (0.63.0 Series 3b E1): **the sentence says what works.** `branch create` makes a branch from the current
-/// one, so it needs a current branch that resolves and is published, and it refuses a ref the active queue owns. Where a queue is what stands in the way the sentence
-/// names `seal`; over an unresolvable pointer it names the pointer's way out; elsewhere `branch create`.
+/// The refusal for a switch to a ref that is not published (0.63.0 Series 3b E1, Series 3c G2): **the sentence says what works, and this is the one place that decides it.**
+/// `branch create` without `--from` starts at the current branch, so it needs one that resolves and is published, and it refuses a ref the active queue owns. Where a queue
+/// is what stands in the way the sentence names `seal`; over an unresolvable pointer, the pointer's way out; with nothing published, no command; where only the current
+/// branch is unpublished, `create` with `--from`; elsewhere `branch create`. `from` is the current branch as the caller read it, `None` where it could not.
 fn missing_target_sentence(
     layout: &RepositoryLayout,
     target: &str,
-    pointer_unresolved: bool,
+    from: Option<&str>,
 ) -> Result<String> {
     let replay = Wal::for_layout(layout, DEFAULT_ACTIVE_NAME).replay()?;
     let owner = if replay.records.is_empty() {
@@ -530,11 +531,19 @@ fn missing_target_sentence(
         Some(owner) if nothing_published => format!(
             "{target} does not exist, and nothing is published to create it from; the queued commits belong to {owner}: run `prikk seal --allow-no-audit --ref {owner}`, then `prikk branch switch {owner}`"
         ),
-        _ if pointer_unresolved => format!(
-            "{target} does not exist, and the current branch cannot be resolved: {}",
-            current_branch_way_out(layout).unwrap_or_else(|| WAY_OUT_GENERAL.to_string())
-        ),
-        _ => format!("{target} does not exist; run `prikk branch create {target}` first"),
+        _ => match from {
+            None => format!(
+                "{target} does not exist, and the current branch cannot be resolved: {}",
+                current_branch_way_out(layout).unwrap_or_else(|| WAY_OUT_GENERAL.to_string())
+            ),
+            Some(_) if nothing_published => {
+                format!("{target} does not exist, and nothing is published to create it from")
+            }
+            Some(current) if crate::is_unpublished_local_branch(layout, current)? => format!(
+                "{target} does not exist, and the current branch {current} has no published history to create it from; run `prikk branch create {target} --from heads/<name>` first, naming a published branch"
+            ),
+            Some(_) => format!("{target} does not exist; run `prikk branch create {target}` first"),
+        },
     })
 }
 
@@ -573,18 +582,12 @@ pub(crate) fn way_out_seal_then_switch(owner: &str) -> String {
     )
 }
 
-/// `pointer_unresolved`: the caller could not read the current branch, which changes what works for a target that is not there.
-fn require_open_branch(
-    layout: &RepositoryLayout,
-    target: &str,
-    pointer_unresolved: bool,
-) -> Result<()> {
+/// `from`: the current branch as the caller read it, `None` where it could not, which changes what works for a target that is not there.
+fn require_open_branch(layout: &RepositoryLayout, target: &str, from: Option<&str>) -> Result<()> {
     let Some(ref_state_id) = RefStore::new(layout.clone()).read_current_ref_state_id(target)?
     else {
         return Err(PrikkError::Precondition(missing_target_sentence(
-            layout,
-            target,
-            pointer_unresolved,
+            layout, target, from,
         )?));
     };
     let object_store = ObjectReadSnapshot::open(layout)?;
