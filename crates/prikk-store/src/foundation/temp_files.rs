@@ -25,7 +25,7 @@
 //! the file: the safe direction.** An old-style name, another machine's, or another pid namespace's cannot be judged: it is listed, and cleared only by
 //! the person's `--force`, as `unlock` does. See `lock_holder::judge_temp_writer`.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsStr;
 use std::path::Path;
 
@@ -70,11 +70,14 @@ pub(crate) fn worktree_temporary_target(path: &str) -> Option<&str> {
 
 /// **The run that writes a file removes what a stopped run left of that file** (0.63.0 Series 3e F9 (a)): beside each path of `writes` (the path and the bytes about to
 /// be written there), a regular file of [`worktree_temporary_target`]'s shape for it, **only when its bytes are a prefix of those bytes**, so nothing goes that the
-/// repository does not hold. Any other sibling stays, and `commit` refuses it by name. Best effort: a listing, a read or a removal that fails leaves the file and
+/// repository does not hold, **and only when the repository does not track that path**: `held` answers every path it does, asked once and only when there is a
+/// candidate; `None` (it cannot be known) removes nothing. A history can hold a file of the shape (0.62.0 committed one after a kill), and that is a file, not a
+/// leftover. Any other sibling stays, and `commit` refuses a new one by name. Best effort: a listing, a read or a removal that fails leaves the file and
 /// never fails the write. Returns how many were removed.
 pub(crate) fn remove_leftover_worktree_temporaries<'a>(
     root: &MutationRoot,
     writes: impl IntoIterator<Item = (&'a str, &'a [u8])>,
+    held: impl FnOnce() -> Option<BTreeSet<String>>,
 ) -> usize {
     let mut by_directory: BTreeMap<&Path, BTreeMap<&str, &[u8]>> = BTreeMap::new();
     for (path, bytes) in writes {
@@ -87,7 +90,7 @@ pub(crate) fn remove_leftover_worktree_temporaries<'a>(
                 .insert(name, bytes);
         }
     }
-    let mut removed = 0;
+    let mut leftovers = Vec::new();
     for (directory, targets) in by_directory {
         // A directory that is not there yet holds nothing left behind.
         let Ok(entries) = list_directory(root, directory) else {
@@ -114,12 +117,29 @@ pub(crate) fn remove_leftover_worktree_temporaries<'a>(
                     read_file_if_exists(root, &relative),
                     Ok(Some(held)) if bytes.starts_with(&held)
                 );
-            if is_prefix && remove_worktree_file_required(root, &relative).is_ok() {
-                removed += 1;
+            if is_prefix {
+                // The repository's spelling of the path (`/`), as the sets of tracked paths hold it.
+                let spelled = match directory.to_str() {
+                    Some("") => name.to_string(),
+                    Some(directory) => format!("{directory}/{name}"),
+                    None => continue,
+                };
+                leftovers.push((spelled, relative));
             }
         }
     }
-    removed
+    if leftovers.is_empty() {
+        return 0;
+    }
+    let Some(held) = held() else {
+        return 0;
+    };
+    leftovers
+        .into_iter()
+        .filter(|(spelled, relative)| {
+            !held.contains(spelled) && remove_worktree_file_required(root, relative).is_ok()
+        })
+        .count()
 }
 
 /// **No commit records a worktree temporary** (0.63.0 Series 3e F9 (c)): refuse, before anything is written, if a path about to be authored as a **new** file has the

@@ -367,12 +367,14 @@ pub(crate) fn plan_materialization<'a>(
 pub(crate) fn apply_materialization_plan(
     root: &MutationRoot,
     plan: &MaterializationPlan<'_>,
+    held: impl FnOnce() -> Option<std::collections::BTreeSet<String>>,
 ) -> Result<usize> {
     let removed_temporaries = remove_leftover_worktree_temporaries(
         root,
         plan.writes
             .iter()
             .map(|entry| (entry.path.as_str(), entry.bytes.as_slice())),
+        held,
     );
     for entry in &plan.writes {
         let relative = Path::new(entry.path.as_str());
@@ -696,7 +698,10 @@ pub fn materialize_after_publish(
             pending.current_branch,
         )));
     }
-    let removed_temporaries = apply_materialization_plan(root, &plan)?;
+    let removed_temporaries = apply_materialization_plan(root, &plan, || {
+        let old = Some(&pending.old_files);
+        crate::worktree_baseline::paths_held_around(layout, &target_replay.manifest, old)
+    })?;
     record_worktree_baseline(
         layout,
         &pending.current_branch,

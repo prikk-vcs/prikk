@@ -77,10 +77,13 @@ use crate::foundation::fsutil::{
 use crate::foundation::layout::RepositoryLayout;
 use crate::node::node_lifecycle::NodeContent;
 use crate::object_store::{FileObjectStore, ObjectReadSnapshot, ObjectReader};
-use crate::patch_replay::{WorktreeBaseline, resolve_worktree_baseline, states_now_and_at_record};
+use crate::patch_replay::{
+    ReplayManifest, WorktreeBaseline, recorded_baseline::state_at_recorded_baseline_with_own_cache,
+    resolve_worktree_baseline, states_now_and_at_record,
+};
 use crate::refs::validate_local_branch_ref;
-use crate::wal::WalReplay;
-use crate::{ActiveRefOwnership, active_ref_ownership};
+use crate::wal::{Wal, WalReplay};
+use crate::{ActiveRefOwnership, DEFAULT_ACTIVE_NAME, active_ref_ownership};
 
 /// The first (and only meaningful) field of the record: not parsed for content, just a recognizable
 /// magic so the file is self-explanatory to inspection, on the same idiom as `worktree_marker.rs`'s
@@ -392,6 +395,43 @@ pub fn record_worktree_baseline(
         },
         layout,
     )
+}
+
+/// **Every path the repository tracks around a materialization** (0.63.0 Series 3e): the target's (`manifest`), the worktree's record's, and `old`'s where the writer
+/// has the files it is replacing. A materializer removes a leftover temporary only outside this set. `None` -- remove nothing -- when it cannot be known: the record
+/// does not read or resolve, or there is neither a record nor `old`.
+pub(crate) fn paths_held_around(
+    layout: &RepositoryLayout,
+    manifest: &ReplayManifest,
+    old: Option<&BTreeMap<String, (ObjectId, NodeKind)>>,
+) -> Option<BTreeSet<String>> {
+    let at_record = || -> Result<Option<BTreeSet<String>>> {
+        let Some(recorded) = read_worktree_baseline(layout)? else {
+            return Ok(None);
+        };
+        let replay = Wal::for_layout(layout, DEFAULT_ACTIVE_NAME).replay()?;
+        let state = state_at_recorded_baseline_with_own_cache(
+            layout,
+            &ObjectReadSnapshot::open(layout)?,
+            recorded.baseline,
+            recorded.wal_sequence,
+            &replay,
+        )?;
+        Ok(Some(path_states(&state).into_keys().collect()))
+    };
+    let mut held = match at_record().ok()? {
+        Some(held) => held,
+        None if old.is_some() => BTreeSet::new(),
+        None => return None,
+    };
+    held.extend(
+        manifest
+            .files
+            .iter()
+            .map(|entry| entry.path.as_str().to_string()),
+    );
+    held.extend(old.into_iter().flat_map(BTreeMap::keys).cloned());
+    Some(held)
 }
 
 /// Write `identity` as the worktree's one record, in place. The single writer of the file's bytes:

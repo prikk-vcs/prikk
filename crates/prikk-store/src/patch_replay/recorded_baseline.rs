@@ -111,3 +111,23 @@ pub(crate) fn states_now_and_at_record(
     )?;
     Ok((now.state, then.state))
 }
+
+/// The state the record `(baseline, wal_sequence_cap)` names, for a caller that wants that one state and has no text cache of its own (0.63.0 Series 3e).
+pub(crate) fn state_at_recorded_baseline_with_own_cache(
+    layout: &RepositoryLayout,
+    object_store: &impl ObjectReader,
+    baseline: Option<ObjectId>,
+    wal_sequence_cap: u64,
+    active_replay: &WalReplay,
+) -> Result<NodeLifecycleState> {
+    let mut text_cache = crate::lifecycle_cache::replay::TextCache::new();
+    let resolved = resolve_state_at_recorded_baseline(
+        layout,
+        object_store,
+        baseline,
+        wal_sequence_cap,
+        active_replay,
+        &mut text_cache,
+    )?;
+    Ok(resolved.state)
+}

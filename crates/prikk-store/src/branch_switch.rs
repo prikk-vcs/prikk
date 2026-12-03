@@ -419,6 +419,10 @@ pub fn switch_branch(
         writes
             .iter()
             .map(|entry| (entry.path.as_str(), entry.bytes.as_slice())),
+        || {
+            let old = (!from_files.is_empty()).then_some(&from_files);
+            crate::worktree_baseline::paths_held_around(layout, &target_manifest, old)
+        },
     );
     for entry in &writes {
         let relative = Path::new(entry.path.as_str());

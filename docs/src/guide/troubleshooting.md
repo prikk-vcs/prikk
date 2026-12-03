@@ -1461,7 +1461,9 @@ prikk writes a worktree file through a temporary beside it, named `<name>.tmp.<n
 leaves it.
 
 - **Run the stopped command again.** When it writes `<name>`, it removes a temporary of that shape beside it, and only one that holds
-  the start of what it is writing there (an empty one included). It says how many it removed.
+  the start of what it is writing there (an empty one included). It says how many it removed. It never removes a file your history tracks
+  (the branch it writes, or what the worktree was last written from), so one that an earlier release committed stays until you delete it
+  and commit that.
 - **One that is left** holds other bytes, or no later run wrote `<name>`: a leftover of 0.62.0 or earlier, for instance. `commit`
   records nothing while a **new** file of that shape is there, and names it. **Delete it, or rename it if it is yours.**
 - Through 0.62.0 `commit` recorded such a file as a new file of yours. Where that commit is still queued, `prikk uncommit <patch-id>`

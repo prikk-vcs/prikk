@@ -249,3 +249,71 @@ fn a_merge_onto_the_current_branch_removes_the_start_of_what_it_writes() {
     );
     let _ = std::fs::remove_dir_all(repo);
 }
+
+/// A repository whose history **already holds** a file of the shape (0.62.0 committed one after a kill): it is the repository's file, not a leftover.
+/// Made here by committing it under another name and moving it with `mv`, which declares the new path rather than authoring an untracked file. Each
+/// run writes `a.txt`, and the tracked file beside it holds the start of those bytes. The cases ask each source of what is tracked: the target (the
+/// switch), the worktree's record alone (`heads/old` does not have the file), and the files a merge is replacing. (The snapshot checkout shares the
+/// patch checkout's write function.)
+#[test]
+fn a_tracked_file_of_the_shape_is_never_removed() {
+    for case in ["switch", "checkout", "checkout-older", "merge"] {
+        let repo = repository("s3e-tracked", MADE);
+        write(&repo, "a.txt", "one\n");
+        write(&repo, "held.bin", "on");
+        record(&repo, "base");
+        ok(
+            &repo,
+            &["branch", "create", "heads/old", "--from", "heads/main"],
+        );
+        let tracked = temporary("a.txt", 4242);
+        ok(&repo, &["mv", "held.bin", &tracked]);
+        let parted = record(&repo, "holds a temporary");
+        ok(
+            &repo,
+            &["branch", "create", "heads/topic", "--from", "heads/main"],
+        );
+        ok(&repo, &["branch", "switch", "heads/topic"]);
+        write(&repo, "a.txt", "one more\n");
+        record(&repo, "topic changes a.txt");
+        ok(&repo, &["branch", "switch", "heads/main"]);
+        let args: Vec<&str> = match case {
+            "switch" => vec!["branch", "switch", "heads/topic"],
+            "checkout" => vec!["checkout", "--patch-materialize"],
+            "checkout-older" => vec!["checkout", "--patch-materialize", "--ref", "heads/old"],
+            _ => {
+                write(&repo, "m.txt", "main only\n");
+                record(&repo, "main moves");
+                vec![
+                    "merge",
+                    "--allow-no-audit",
+                    "--baseline-block",
+                    &parted,
+                    "--into",
+                    "heads/main",
+                    "--from",
+                    "heads/topic",
+                ]
+            }
+        };
+        if case.starts_with("checkout") {
+            std::fs::remove_file(repo.join("a.txt")).unwrap();
+        }
+        let out = ok(&repo, &args);
+        assert_eq!(
+            std::fs::read_to_string(repo.join(&tracked)).ok().as_deref(),
+            Some("on"),
+            "{case}: {}",
+            text(&out)
+        );
+        assert!(
+            !text(&out).contains("temporary file(s)"),
+            "{case}: {}",
+            text(&out)
+        );
+        // `checkout --ref heads/old` leaves the record of that ref, so the commit onto `heads/main` refuses as stale there.
+        let said = text(&commit(&repo));
+        assert!(!said.contains("delete-file"), "{case}: {said}");
+        let _ = std::fs::remove_dir_all(repo);
+    }
+}

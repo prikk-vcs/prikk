@@ -166,7 +166,9 @@ pub(crate) fn materialize_replay_manifest_entries(
             absent.push((entry.path.as_str(), entry.bytes.as_slice()));
         }
     }
-    let removed_temporaries = remove_leftover_worktree_temporaries(root, absent);
+    let removed_temporaries = remove_leftover_worktree_temporaries(root, absent, || {
+        crate::worktree_baseline::paths_held_around(layout, manifest, None)
+    });
     let mut written_files = 0_usize;
     let mut unchanged_files = 0_usize;
     for entry in &manifest.files {
