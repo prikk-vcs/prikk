@@ -277,6 +277,7 @@ fn bundle_adopt_onto_the_unborn_current_branch() {
 /// which 0.62.0 has too and neither of which G1 touches** (found by this sweep; their rerun refuses):
 /// - the current-branch pointer truncated and not yet written, under the switch's marker;
 /// - the marker cleared and the worktree's record not yet written.
+///
 /// The two are pinned here by their refusals, so any other unsound ordinal fails, and so does fixing either without removing it from this list.
 #[test]
 fn self_switch_from_a_record_behind() {
