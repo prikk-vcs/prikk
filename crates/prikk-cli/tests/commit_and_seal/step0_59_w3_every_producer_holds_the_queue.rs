@@ -536,3 +536,63 @@ fn uncommit_then_the_producer_goes_through_and_the_file_stays() {
         world.remove();
     }
 }
+
+/// 0.63.0 Series 3f: over a marker that names another ref's stopped run, every producer into the current branch refuses before its first write,
+/// naming that run's command; with the marker cleared the same producer works.
+#[test]
+fn every_producer_refuses_before_any_write_over_another_refs_stopped_run() {
+    for producer in PRODUCERS {
+        for (marker, stopped, command) in [
+            (
+                "switch heads/feature",
+                "a switch of heads/feature",
+                "prikk branch switch heads/feature",
+            ),
+            (
+                "checkout heads/feature",
+                "a checkout of heads/feature",
+                "prikk checkout --patch-materialize --ref heads/feature",
+            ),
+        ] {
+            let world = producer.world(&format!("s3f-marked-{producer:?}"), None);
+            let path = world.repo.join(".prikk/worktree.marker");
+            if matches!(producer, Producer::Merge) {
+                // The fixture leaves its record on `heads/topic`; the switch writes `heads/main`'s.
+                ok(
+                    &prikk(&world.repo, &["branch", "switch", "heads/main"]),
+                    "switch to heads/main",
+                );
+            }
+            // The merge's world trusts its maintainer when it runs; trusted here, so the bytes compared are the producer's own.
+            support::trust_maintainer(&world.repo);
+            std::fs::write(&path, format!("PRIKK-WORKTREE-DIRTY\ntarget {marker}\n")).unwrap();
+            let before = whole_repo(&world.repo);
+            let out = producer.run(&world);
+            assert_eq!(
+                out.status.code(),
+                Some(1),
+                "{producer:?}/{marker}: {}{}",
+                stdout(&out),
+                stderr(&out)
+            );
+            let message = stderr(&out);
+            assert!(
+                message.contains(&format!(
+                    "{stopped} stopped part-way; run `{command}` to finish it first, then run this command again"
+                )),
+                "{producer:?}/{marker}: {message}"
+            );
+            assert_eq!(
+                whole_repo(&world.repo),
+                before,
+                "{producer:?}/{marker}: the repository is byte-identical"
+            );
+            std::fs::write(&path, b"").unwrap();
+            ok(
+                &producer.run(&world),
+                &format!("{producer:?} with the marker clear"),
+            );
+            world.remove();
+        }
+    }
+}

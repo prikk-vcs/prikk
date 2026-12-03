@@ -38,6 +38,12 @@
 //! (Series 3c G1) rests on that order: over a switch marker, a record that is not behind means nothing was written. **G1 is not affected by the other writers'
 //! order:** it reads only a `Switch` marker over an *unpublished* target, and a producer publishes before it materializes; the checkouts mark `Checkout`.
 //!
+//! **Only the run that finishes a marker clears it** (0.63.0 Series 3f). Every writer above calls
+//! [`refuse_a_run_that_would_not_finish_the_marker`] before its first write. A run finishes a marker that names the ref it writes, with one
+//! exception: **a stopped switch is not finished by a checkout that removes nothing** (`--patch-materialize`, `--snapshot-materialize`), which
+//! would clear the marker over the files the switch had not removed yet, and the next `commit` records them. A marker with no target line, or a
+//! torn one, names nothing and refuses nothing.
+//!
 //! A repository initialized before this marker existed has no marker file. Treated as clean (never
 //! dirty) rather than an error -- this project's standing direction is that migration for existing
 //! repositories is not required, and a missing marker is not evidence of an unclean shutdown.
@@ -129,6 +135,29 @@ pub(crate) fn interrupted_target(layout: &RepositoryLayout) -> Result<Option<Mar
         }
     }
     Ok(target)
+}
+
+/// Refuse, before a worktree writer's first write, where the marker names a stopped run that this one does not finish (the module doc's
+/// rule). `to` is the ref this run writes; `removes_files` is whether it removes the files its target lacks.
+pub(crate) fn refuse_a_run_that_would_not_finish_the_marker(
+    layout: &RepositoryLayout,
+    to: &str,
+    removes_files: bool,
+) -> Result<()> {
+    let Some(marked) = interrupted_target(layout)? else {
+        return Ok(());
+    };
+    let (finishes, stopped) = match &marked {
+        MarkedTarget::Switch(of) => (of == to && removes_files, format!("a switch of {of}")),
+        MarkedTarget::Checkout(of) => (of == to, format!("a checkout of {of}")),
+    };
+    if finishes {
+        return Ok(());
+    }
+    Err(PrikkError::Precondition(format!(
+        "{stopped} stopped part-way; run `{}` to finish it first, then run this command again",
+        marked.command()
+    )))
 }
 
 /// The route a refusal over a set marker names (RFC 168 §3.3): the exact command when the marker names its target, otherwise

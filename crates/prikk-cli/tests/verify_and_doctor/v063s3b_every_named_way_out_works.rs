@@ -614,13 +614,26 @@ fn with_nothing_published_the_switch_to_an_absent_ref_names_no_create() {
             let refused = run(&repo, made, &["branch", "switch", "heads/nowhere"]);
             let said = text(&refused);
             assert_eq!(refused.status.code(), Some(1), "{made:?}: {said}");
-            assert!(
-                said.contains(
-                    "heads/nowhere does not exist, and nothing is published to create it from"
-                ),
-                "{made:?}: {said}"
-            );
-            assert!(named_commands(&said).is_empty(), "{made:?}: {said}");
+            if interrupted {
+                // 0.63.0 Series 3f: a stopped run of another ref is finished first, and that is the one command named.
+                assert!(
+                    said.contains("a switch of heads/main stopped part-way"),
+                    "{made:?}: {said}"
+                );
+                assert_eq!(
+                    named_commands(&said),
+                    [["branch", "switch", "heads/main"]],
+                    "{made:?}: {said}"
+                );
+            } else {
+                assert!(
+                    said.contains(
+                        "heads/nowhere does not exist, and nothing is published to create it from"
+                    ),
+                    "{made:?}: {said}"
+                );
+                assert!(named_commands(&said).is_empty(), "{made:?}: {said}");
+            }
             if interrupted {
                 let held = text(&write_and_commit(&repo, made, "held.txt", &[]));
                 std::fs::remove_file(repo.join("held.txt")).unwrap();

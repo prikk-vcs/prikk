@@ -1022,3 +1022,49 @@ fn the_plan_folds_every_claim_of_these_shapes() {
         );
     }
 }
+
+/// 0.63.0 Series 3f: `sync seal` onto the current branch over a marker that names another ref's stopped run refuses before its first write (the
+/// fifth producer; the other four are in `commit_and_seal`'s every-producer tests). With the marker clear the same batch seals.
+#[test]
+fn a_sync_seal_over_another_refs_stopped_run_refuses_before_any_write() {
+    fn bytes(dir: &Path, found: &mut std::collections::BTreeMap<PathBuf, Vec<u8>>) {
+        for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                if !path.ends_with(".prikk/cache") {
+                    bytes(&path, found);
+                }
+            } else if !path.to_string_lossy().ends_with(".lock") {
+                found.insert(path.clone(), std::fs::read(&path).unwrap());
+            }
+        }
+    }
+    let whole = |dir: &Path| {
+        let mut found = std::collections::BTreeMap::new();
+        bytes(dir, &mut found);
+        found
+    };
+    let receiver = fresh_receiver("s3f-sync-seal-marked");
+    let claims = accept_all(&receiver, &[fixture("several-refs.artifact")]);
+    let marker = receiver.join(".prikk/worktree.marker");
+    std::fs::write(
+        &marker,
+        "PRIKK-WORKTREE-DIRTY\ntarget switch heads/feature\n",
+    )
+    .unwrap();
+    let before = whole(&receiver);
+    let out = seal(&receiver, "heads/main", &claims);
+    let said = String::from_utf8_lossy(&out.stderr).into_owned();
+    assert_eq!(out.status.code(), Some(1), "{said}");
+    assert!(
+        said.contains("a switch of heads/feature stopped part-way; run `prikk branch switch heads/feature` to finish it first, then run this command again"),
+        "{said}"
+    );
+    assert!(before == whole(&receiver), "the refusal wrote something");
+    std::fs::write(&marker, b"").unwrap();
+    support::ok(
+        &seal(&receiver, "heads/main", &claims),
+        "sync seal with the marker clear",
+    );
+    let _ = std::fs::remove_dir_all(receiver);
+}

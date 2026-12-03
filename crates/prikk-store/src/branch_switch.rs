@@ -61,7 +61,8 @@ use crate::patch_replay::{ReplayManifest, ReplayManifestEntry, SnapshotAnchorFal
 use crate::refs::{RefStore, validate_local_branch_ref};
 use crate::wal::Wal;
 use crate::worktree_marker::{
-    MarkedTarget, clear_worktree_dirty, mark_worktree_dirty, worktree_is_dirty,
+    MarkedTarget, clear_worktree_dirty, mark_worktree_dirty,
+    refuse_a_run_that_would_not_finish_the_marker, worktree_is_dirty,
 };
 use crate::worktree_status::{WorktreeChange, WorktreeChangeKind, worktree_status};
 use crate::{ActiveRefOwnership, active_ref_ownership};
@@ -112,6 +113,8 @@ pub fn switch_branch(
     let _lock = ActiveLock::acquire_for_write(layout, DEFAULT_ACTIVE_NAME)?;
     // RFC 136 §10.3b.3: the derivation gate, before any write.
     crate::worktree_marker::ensure_worktree_replay_verified(layout)?;
+    // 0.63.0 Series 3f: a stopped run of another ref is finished first; before the pointer writes below.
+    refuse_a_run_that_would_not_finish_the_marker(layout, &target, true)?;
 
     // 0.63.0 Series 3 D2.3 (A): an unresolvable pointer, in a repository that holds nothing but the unborn default, is written
     // here -- the one case `switch` answered "does not exist; run `branch create` first" for a branch `create` cannot make.

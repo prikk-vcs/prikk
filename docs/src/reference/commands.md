@@ -329,6 +329,14 @@ visible name are valid stored history. See [Path and Worktree Safety](path-safet
 - **A path with no repository** refuses as a precondition naming that path ("no prikk repository at
   <path>"), decided when the repository is opened, in every command that opens one.
 
+**The interrupted marker: only the run that finishes it clears it (0.63.0).** A command that writes the worktree marks it first and clears the
+mark when it is done; while a mark is left, `commit` refuses and names the one command that finishes the stopped run, as `status` and `doctor`
+do. Until that run is finished, `branch switch` and both forms of `checkout --patch-materialize`, `checkout --snapshot-materialize`, and
+`merge`, `branch create --from`, `sync seal` and `archive`/`bundle import --adopt` into the current branch **refuse before writing anything**
+when they would write another ref: ``precondition not met: a switch of <ref> stopped part-way; run `prikk branch switch <ref>` to finish it
+first, then run this command again`` (or *a checkout of …*, naming `prikk checkout --patch-materialize --ref <ref>`). Over a stopped **switch**,
+`checkout --patch-materialize` and `--snapshot-materialize` refuse even for the same ref: they remove no file.
+
 **The worktree's recorded baseline.** `setup`/`init`, `branch switch`, both
 `checkout --patch-materialize`/`--snapshot-materialize` writers, `commit` and `seal` each record
 what this worktree was last made to match: a ref's sealed tip block (or none, for an unborn ref)

@@ -15,10 +15,14 @@ use crate::foundation::layout::RepositoryLayout;
 use crate::patch_replay::{PatchReplayDeletedFile, SnapshotAnchorFallback};
 use crate::path::join_repo_path_to_root;
 use crate::worktree::{materialize_replay_manifest_entries, refuse_manifest_conflicts};
-use crate::worktree_marker::{MarkedTarget, clear_worktree_dirty, mark_worktree_dirty};
+use crate::worktree_marker::{
+    MarkedTarget, clear_worktree_dirty, mark_worktree_dirty,
+    refuse_a_run_that_would_not_finish_the_marker,
+};
 
 /// Result of an opt-in patch replay materialization.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct PatchMaterializationReport {
     /// Human-readable ref name.
     pub ref_name: String,
@@ -195,6 +199,8 @@ fn materialize_patch_checkout_inner(
     ref_name: &str,
     delete_removed: bool,
 ) -> Result<(PatchMaterializationReport, Option<SnapshotAnchorFallback>)> {
+    // 0.63.0 Series 3f: a stopped run this one does not finish is finished first.
+    refuse_a_run_that_would_not_finish_the_marker(layout, ref_name, delete_removed)?;
     // RFC 136 increment 2b: a worktree write may start only at a replay-verified snapshot.
     let (snapshot, fallback) =
         crate::patch_replay::replay_for_verified_worktree_write(layout, ref_name)?;

@@ -82,7 +82,10 @@ use crate::worktree_baseline::{
     BranchOverRecord, WorktreeBaselineComparison, branch_over_record, compare_worktree_baseline,
     record_worktree_baseline, switch_to_write_the_record_first,
 };
-use crate::worktree_marker::{MarkedTarget, clear_worktree_dirty, mark_worktree_dirty};
+use crate::worktree_marker::{
+    MarkedTarget, clear_worktree_dirty, mark_worktree_dirty,
+    refuse_a_run_that_would_not_finish_the_marker,
+};
 use crate::worktree_status::{
     WorktreeChange, WorktreeChangeKind, WorktreeStatusReport, worktree_status,
     worktree_status_against_recorded_baseline,
@@ -451,6 +454,9 @@ pub fn require_worktree_clean_and_capture(
     active_replay: &WalReplay,
     verb: &str,
 ) -> Result<PendingCurrentBranchMaterialization> {
+    // 0.63.0 Series 3f: every producer passes here before its first write; a stopped run it does not finish is finished first. It removes the
+    // files the new tip lacks, so a stopped run of the current branch it does finish.
+    refuse_a_run_that_would_not_finish_the_marker(layout, current_branch, true)?;
     require_worktree_clean_for_current_branch(layout, current_branch, active_replay, verb)?;
     let old_files = baseline_files_against_record_or_live(layout, current_branch, active_replay)?;
     let interrupted_before = matches!(
@@ -686,7 +692,8 @@ pub struct CurrentBranchMaterializeReport {
 /// baseline held but the new tip does not, records the new baseline, **then** clears the marker (0.63.0
 /// Series 3e F10: `worktree_marker`'s rule for every writer but the switch; the switch's no-op path, G1,
 /// reads a switch marker over an unpublished target only, and this runs after a publish, so G1 never sees
-/// this order). Must be called only after the producer's own publish has
+/// this order; no test holds the order here, because a stale record names the current branch and 3d's rule
+/// then names the switch, so a test of it could not fail). Must be called only after the producer's own publish has
 /// already durably returned; a crash at any point up to and including the `in_the_way` refusal below
 /// leaves the marker set, which `branch switch <current_branch>` (run again) resolves.
 pub fn materialize_after_publish(

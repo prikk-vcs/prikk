@@ -5,6 +5,7 @@
 
 #![allow(clippy::expect_used, clippy::indexing_slicing, clippy::unwrap_used)]
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::Output;
 
@@ -147,5 +148,133 @@ fn a_not_clean_refusal_over_a_marker_names_the_markers_command() {
         &["checkout", "--patch-materialize", "--ref", "heads/main"],
     );
     ok(&repo, &["branch", "switch", "heads/topic"]);
+    let _ = std::fs::remove_dir_all(repo);
+}
+
+/// Every byte of the repository, worktree and `.prikk`, but the caches and the locks: what a run that refuses before its first write leaves.
+fn whole(repo: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
+    fn walk(dir: &Path, found: &mut BTreeMap<PathBuf, Vec<u8>>) {
+        for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                if !path.ends_with(".prikk/cache") {
+                    walk(&path, found);
+                }
+            } else if !path.to_string_lossy().ends_with(".lock") {
+                found.insert(path.clone(), std::fs::read(&path).unwrap());
+            }
+        }
+    }
+    let mut found = BTreeMap::new();
+    walk(repo, &mut found);
+    found
+}
+
+/// `heads/old` at the first block (a checkpoint, so a snapshot checkout of it works), beside [`two_branches`]'s two.
+fn three_refs(tag: &str) -> PathBuf {
+    let repo = repository(tag, MADE);
+    std::fs::write(repo.join("a.txt"), "one\n").unwrap();
+    record(&repo, "base");
+    for name in ["heads/old", "heads/topic"] {
+        ok(&repo, &["branch", "create", name, "--from", "heads/main"]);
+    }
+    ok(&repo, &["branch", "switch", "heads/topic"]);
+    std::fs::write(repo.join("t.txt"), "topic only\n").unwrap();
+    record(&repo, "topic");
+    ok(&repo, &["branch", "switch", "heads/main"]);
+    repo
+}
+
+const SNAPSHOT: &str = "--snapshot-materialize";
+const PATCH: &str = "--patch-materialize";
+const DELETE: &str = "--patch-materialize-delete";
+
+fn runs_of(name: &str) -> [Vec<String>; 3] {
+    let words = |args: &[&str]| args.iter().map(|word| word.to_string()).collect();
+    [
+        words(&["branch", "switch", name]),
+        words(&["checkout", PATCH, "--ref", name]),
+        words(&["checkout", DELETE, "--ref", name]),
+    ]
+}
+
+fn refuses_and_writes_nothing(repo: &Path, args: &[&str], sentence: &str) {
+    let before = whole(repo);
+    let out = run(repo, MADE, args);
+    let refused = text(&out);
+    assert_eq!(out.status.code(), Some(1), "{args:?}: {refused}");
+    assert!(refused.contains(sentence), "{args:?}: {refused}");
+    assert!(
+        before == whole(repo),
+        "{args:?}: the refusal wrote something"
+    );
+}
+
+#[test]
+fn a_switch_or_checkout_of_another_ref_refuses_before_any_write_and_names_the_markers_command() {
+    for (target, sentence) in [
+        (
+            "switch heads/topic",
+            "a switch of heads/topic stopped part-way; run `prikk branch switch heads/topic` to finish it first, then run this command again",
+        ),
+        (
+            "checkout heads/topic",
+            "a checkout of heads/topic stopped part-way; run `prikk checkout --patch-materialize --ref heads/topic` to finish it first, then run this command again",
+        ),
+    ] {
+        let repo = three_refs("s3f-other-target");
+        mark(&repo, target);
+        for name in ["heads/main", "heads/old"] {
+            for args in runs_of(name) {
+                let args: Vec<&str> = args.iter().map(String::as_str).collect();
+                refuses_and_writes_nothing(&repo, &args, sentence);
+            }
+        }
+        refuses_and_writes_nothing(
+            &repo,
+            &["checkout", SNAPSHOT, "--ref", "heads/old"],
+            sentence,
+        );
+        let _ = std::fs::remove_dir_all(repo);
+    }
+}
+
+/// A stopped switch is finished by the switch or by the deleting checkout of its ref. A checkout that removes nothing would clear the marker over the
+/// files the switch had not removed, so it refuses, the same ref or not.
+#[test]
+fn a_checkout_that_removes_nothing_does_not_finish_a_stopped_switch() {
+    let sentence = "a switch of heads/old stopped part-way; run `prikk branch switch heads/old` to finish it first";
+    let repo = three_refs("s3f-nothing-removed");
+    mark(&repo, "switch heads/old");
+    for mode in [PATCH, SNAPSHOT] {
+        refuses_and_writes_nothing(&repo, &["checkout", mode, "--ref", "heads/old"], sentence);
+    }
+    let _ = std::fs::remove_dir_all(repo);
+}
+
+#[test]
+fn the_runs_that_finish_a_marker_are_unchanged() {
+    for target in ["switch heads/topic", "checkout heads/topic"] {
+        let finishing: Vec<Vec<String>> = runs_of("heads/topic")
+            .into_iter()
+            .filter(|args| !(target.starts_with("switch") && args[1] == PATCH))
+            .collect();
+        for args in finishing {
+            let repo = three_refs("s3f-same-target");
+            mark(&repo, target);
+            let args: Vec<&str> = args.iter().map(String::as_str).collect();
+            ok(&repo, &args);
+            assert_eq!(
+                std::fs::read(repo.join(".prikk/worktree.marker")).unwrap(),
+                b"",
+                "{target}: {args:?}"
+            );
+            let _ = std::fs::remove_dir_all(repo);
+        }
+    }
+    // A marker that names nothing refuses nothing.
+    let repo = three_refs("s3f-names-nothing");
+    mark(&repo, "");
+    ok(&repo, &["branch", "switch", "heads/main"]);
     let _ = std::fs::remove_dir_all(repo);
 }

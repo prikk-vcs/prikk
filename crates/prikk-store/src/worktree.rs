@@ -24,7 +24,7 @@ use crate::patch_replay::{ReplayManifest, ReplayManifestEntry};
 use crate::path::join_repo_path_to_root;
 use crate::worktree_marker::{
     MarkedTarget, clear_worktree_dirty, dirty_marker_route, mark_worktree_dirty,
-    mark_worktree_provisional,
+    mark_worktree_provisional, refuse_a_run_that_would_not_finish_the_marker,
 };
 
 /// Result of an opt-in snapshot worktree materialization.
@@ -85,6 +85,8 @@ pub fn materialize_snapshot_checkout(
     // the marker cannot interleave with this append. The marker is durable before the first write; a
     // crash between the two leaves it set, which fails closed.
     let _lock = ActiveLock::acquire_for_write(layout, DEFAULT_ACTIVE_NAME)?;
+    // 0.63.0 Series 3f: a stopped run this one does not finish is finished first. A snapshot checkout removes nothing.
+    refuse_a_run_that_would_not_finish_the_marker(layout, ref_name, false)?;
     // Checkout-refusal round §2.1: every conflict refuses here, before the provisional marker and the
     // dirty marker, so a refused materialization writes nothing at all.
     refuse_manifest_conflicts(layout, &manifest)?;
