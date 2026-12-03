@@ -81,8 +81,8 @@ pub struct BranchSwitchReport {
     pub deleted_files: usize,
     /// `true` when `to` was already the current branch and nothing was done.
     pub already_current: bool,
-    /// 0.63.0 Series 3 D2.3: `true` when the pointer could not be resolved, `to` is the unborn default `heads/main`, and the
-    /// switch wrote the pointer (and nothing else of its own). `false` otherwise.
+    /// `true` when the pointer could not be resolved and the switch wrote it naming `to`: the unborn default `heads/main` (0.63.0 Series 3
+    /// D2.3), or an unpublished `to` whose self-switch was stopped while writing it (Series 3d H2). `false` otherwise.
     pub pointer_completed: bool,
     /// 0.57.0 step 1c: `true` when `to` was already the current branch, the worktree's recorded
     /// baseline was absent or ignored, and the worktree is clean against the branch -- so the switch
@@ -113,13 +113,20 @@ pub fn switch_branch(
     // 0.63.0 Series 3 D2.3 (A): an unresolvable pointer, in a repository that holds nothing but the unborn default, is written
     // here -- the one case `switch` answered "does not exist; run `branch create` first" for a branch `create` cannot make.
     // After the write the pointer is whole and the switch goes on as the self-switch it now is.
-    let pointer_completed = from.is_none() && unborn_default_way_out_applies(layout, &target)?;
-    let from = if pointer_completed {
+    let unborn_default = from.is_none() && unborn_default_way_out_applies(layout, &target)?;
+    // 0.63.0 Series 3d H2: and a self-switch stopped while it wrote the pointer, which its marker names instead. It goes on as that
+    // self-switch and writes the pointer where every switch does, under the marker.
+    let torn_self_switch =
+        from.is_none() && stopped_at_the_pointer_by_a_self_switch(layout, &target)?;
+    let from = if unborn_default {
         write_current_branch_whole(layout, &target)?;
+        Some(target.as_str())
+    } else if torn_self_switch {
         Some(target.as_str())
     } else {
         from
     };
+    let pointer_completed = unborn_default || torn_self_switch;
 
     // RFC 147 §2j: naming the branch already current is a no-op whether or not it has ever been
     // sealed -- checked *before* refusal 1, which is about a target that names something else. The
@@ -552,6 +559,26 @@ fn missing_target_sentence(
 fn unborn_default_way_out_applies(layout: &RepositoryLayout, target: &str) -> Result<bool> {
     Ok(target == crate::refs::UNBORN_DEFAULT_BRANCH
         && pointer_way_out(layout)? == PointerWayOut::SwitchToDefault)
+}
+
+/// H2's condition, over an unresolvable pointer (the caller passes `from = None`): the switch marker names `target`, `target` is unpublished, and the
+/// record reads behind it. Only the self-switch of an unpublished branch leaves that: it writes the pointer after its files, under its marker, and its record last.
+fn stopped_at_the_pointer_by_a_self_switch(
+    layout: &RepositoryLayout,
+    target: &str,
+) -> Result<bool> {
+    if !matches!(
+        crate::worktree_marker::interrupted_target(layout)?,
+        Some(MarkedTarget::Switch(ref marked)) if marked == target
+    ) || !crate::is_unpublished_local_branch(layout, target)?
+    {
+        return Ok(false);
+    }
+    let replay = Wal::for_layout(layout, DEFAULT_ACTIVE_NAME).replay()?;
+    Ok(matches!(
+        crate::worktree_baseline::compare_worktree_baseline(layout, target, &replay)?,
+        crate::worktree_baseline::WorktreeBaselineComparison::Behind { .. }
+    ))
 }
 
 /// The way out `doctor`, `verify` and the CLI's refusals name for an unresolvable current-branch pointer: one function, the predicate A uses. A pending switch marker

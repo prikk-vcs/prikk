@@ -123,3 +123,5 @@ mod v063s3d2_a_killed_init_leaves_a_working_repository;
 mod v063s3d3_the_content_creators;
 #[path = "verify_and_doctor/v063s3d_h1_a_killed_switch_is_finished_by_running_it_again.rs"]
 mod v063s3d_h1_a_killed_switch_is_finished_by_running_it_again;
+#[path = "verify_and_doctor/v063s3d_h2_a_torn_pointer_under_a_self_switchs_marker.rs"]
+mod v063s3d_h2_a_torn_pointer_under_a_self_switchs_marker;

@@ -272,35 +272,14 @@ fn bundle_adopt_onto_the_unborn_current_branch() {
     );
 }
 
-/// 0.63.0 Series 3c, the state G1 must not change: `branch switch heads/main` (unborn, current) from a record behind it deletes the files of the
-/// branch the record names; killed at every ordinal, the same switch again finishes, and the repository works. **Except in one window, which
-/// 0.62.0 has too** (found by this sweep; its rerun refuses): the current-branch pointer truncated and not yet written, under the switch's marker.
-///
-/// It is pinned here by its refusal, so any other unsound ordinal fails, and so does fixing it without removing it from this test.
+/// 0.63.0 Series 3c, the state G1 must not change, and Series 3d's two windows: `branch switch heads/main` (unborn, current) from a record behind it
+/// deletes the files of the branch the record names; killed at every ordinal, the same switch again finishes, and the repository works.
 #[test]
 fn self_switch_from_a_record_behind() {
-    const PINNED: [&str; 1] =
-        ["heads/main does not exist, and the current branch cannot be resolved"];
-    let ctx = Ctx::new("self_switch_from_a_record_behind");
-    let shape = unborn::self_switch_from_a_record_behind(&ctx);
-    let outcome = harness::sweep(&ctx, &shape);
-    eprintln!("{}", harness::summary(&shape, &outcome));
-    let others: Vec<&String> = outcome
-        .x
-        .iter()
-        .filter(|line| !PINNED.iter().any(|refusal| line.contains(refusal)))
-        .collect();
-    assert!(
-        others.is_empty(),
-        "unsound outside the window:\n{others:#?}"
+    sweep(
+        "self_switch_from_a_record_behind",
+        unborn::self_switch_from_a_record_behind,
     );
-    for refusal in PINNED {
-        assert!(
-            outcome.x.iter().any(|line| line.contains(refusal)),
-            "the window refusing `{refusal}` was not found: take it out of this test if it is fixed"
-        );
-    }
-    let _ = std::fs::remove_dir_all(&ctx.root);
 }
 
 /// **A control that can fail.** The sweep, run over a "writer" that is unsound between two of its own syscalls, ends red at exactly those ordinals (the
