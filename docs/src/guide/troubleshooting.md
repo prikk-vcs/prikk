@@ -1261,9 +1261,19 @@ A file the other branch has would land on a path that already holds something th
 the branch you are on — usually an untracked file with the same name. Nothing was written. Move the
 listed paths aside and switch again.
 
-**If a switch was interrupted** (a crash, a full disk), no file is torn and the current branch is still
-the old one; `commit` then refuses with `worktree materialization was interrupted` (below). Run the same
-`prikk branch switch heads/<name>` again: it recognises the half-switched files and completes.
+**If a switch was interrupted** (a crash, `kill -9`, a full disk), run the same `prikk branch switch heads/<name>` again: no tracked
+file is torn, and the switch recognises the half-switched files and completes (0.63.0 for the last two moments below).
+
+- **Before the current branch is rewritten,** and while it is being rewritten, `commit` refuses with `worktree materialization was
+  interrupted` (below) and names the switch.
+- **After the files are written and before the worktree's record is,** the current branch is already `heads/<name>` and the worktree
+  holds its files, but the record still names the branch you left. `doctor` warns `PRIKK-DOCTOR-WORKTREE-RECORD-BEHIND`, and `commit`
+  and the commands that refuse there name `prikk branch switch heads/<name>`. Run it. Do not commit onto the branch you left: through
+  0.62.0 a refusal advised that, and the commit records `heads/<name>`'s files as your changes. If you have such a queued commit, **do
+  not seal it**: `prikk uncommit <patch-id>` takes it out and changes no file (the id is in that commit's output and in
+  `prikk status --format json`; it takes the newest queued commit, so take later ones back first), then run the switch.
+- **A file named `<file>.tmp.<number>.<32 hex digits>` beside a file the switch was writing** is prikk's own temporary, left by a kill
+  inside that write. Delete it before you commit, or `commit` records it as a new file.
 
 ## `error: precondition not met: <n> file(s) are in the way of heads/<name>'s files: <path> (…); move them aside before <action> (nothing was written)`
 
@@ -1312,7 +1322,7 @@ silently undo what moved the branch. The message lists every path and ends with 
 the worktree up to date, `prikk branch switch <branch>`, with the branch named literally. Run it, then
 commit again. When you committed with `--ref <x>` onto a branch you are not on, the command is the
 switch to `<x>` itself. `prikk worktree-status` reports the same state as `behind heads/<name>` instead of
-listing every new file as `missing`. **If you have changed a file since** (the record names another branch, for example after `commit --ref <x>` and a `seal`), the switch it names refuses too (`the worktree is not clean`, and `commit it` is what refused): the sentence then says the two ways that work (0.59.0), each run end to end. Keep a copy of your change, restore the recorded file with `prikk cat --path <file> --ref <block> --output <file> --force`, run the switch, put your change back and commit; or commit it where the worktree was last written, `prikk commit --ref <x>`, then `prikk seal --allow-no-audit --ref <x>`, after which the switch goes through (the change then lives on `<x>`). When the branch's **queue** is what moved (the message begins `heads/<name>'s queue holds <n> commit(s) this worktree was not written with`, and `worktree-status` says `its queue holds <n> commit(s) this worktree was not written with`), the switch alone refuses, so the sentence names `prikk seal --allow-no-audit --ref heads/<name>` first and the switch after it.
+listing every new file as `missing`. **If you have changed a file since** (the record names another branch, for example after `commit --ref <x>` and a `seal`), the switch it names refuses too (`the worktree is not clean`, and `commit it` is what refused): the sentence then says the two ways that work (0.59.0), each run end to end. Keep a copy of your change, restore the recorded file with `prikk cat --path <file> --ref <block> --output <file> --force`, run the switch, put your change back and commit; or commit it where the worktree was last written, `prikk commit --ref <x>`, then `prikk seal --allow-no-audit --ref <x>`, after which the switch goes through (the change then lives on `<x>`). Where something that differs already holds the current branch's bytes (a stopped switch or checkout), only the first way is said, since the second would record what prikk wrote (0.63.0). When the branch's **queue** is what moved (the message begins `heads/<name>'s queue holds <n> commit(s) this worktree was not written with`, and `worktree-status` says `its queue holds <n> commit(s) this worktree was not written with`), the switch alone refuses, so the sentence names `prikk seal --allow-no-audit --ref heads/<name>` first and the switch after it.
 
 ## `error: precondition not met: sync seal <ref>: claim <id> builds on block <id>, which <ref> does not reach …`
 
@@ -1423,6 +1433,9 @@ named, then run either
 the stopped checkout had already written stays in the worktree as an untracked file, and `commit` authors
 the whole worktree as it always does. Earlier releases reported this as an `integrity error:` whose
 suggested route could refuse again.
+
+A file named `<file>.tmp.<number>.<32 hex digits>` beside a file the stopped command was writing is prikk's own temporary, left by a
+kill inside that write. Running the command again does not remove it. Delete it before you commit, or `commit` records it as a new file.
 
 A `sync seal` onto the current branch that was stopped leaves the same marker. The same `sync seal` run again
 (after `prikk unlock` for the lock the stopped process left) finishes it: see [Sync](sync.md).
