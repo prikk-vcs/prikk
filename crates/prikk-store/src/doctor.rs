@@ -794,8 +794,15 @@ fn push_current_branch_issue(layout: &RepositoryLayout, issues: &mut Vec<DoctorI
             advice::rebuild_the_pointer_index(None)
         } else {
             advice::switch_or_create_the_branch(
-                crate::current_branch_way_out(layout)
-                    .unwrap_or_else(|| crate::branch_switch::WAY_OUT_GENERAL.to_string()),
+                crate::current_branch_way_out(layout, crate::WayOutReader::Report).unwrap_or_else(
+                    || {
+                        format!(
+                            "{}{}",
+                            crate::branch_switch::WAY_OUT_GENERAL,
+                            crate::branch_switch::EXPLICIT_REF_STILL_WORKS
+                        )
+                    },
+                ),
             )
         };
         issues.push(DoctorIssue::warning_with(

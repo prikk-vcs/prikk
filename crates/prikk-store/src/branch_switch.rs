@@ -560,7 +560,8 @@ fn missing_target_sentence(
         _ => match from {
             None => format!(
                 "{target} does not exist, and the current branch cannot be resolved: {}",
-                current_branch_way_out(layout).unwrap_or_else(|| WAY_OUT_GENERAL.to_string())
+                current_branch_way_out(layout, WayOutReader::CommandWithoutRef)
+                    .unwrap_or_else(|| WAY_OUT_GENERAL.to_string())
             ),
             Some(_) if nothing_published => {
                 format!("{target} does not exist, and nothing is published to create it from")
@@ -600,27 +601,54 @@ fn stopped_at_the_pointer_by_a_self_switch(
     ))
 }
 
-/// The way out `doctor`, `verify` and the CLI's refusals name for an unresolvable current-branch pointer: one function, the predicate A uses. A pending switch marker
-/// keeps its own way out, in the marker's own words (the ones the pointer's refusal already carries). **`None` when the repository's state cannot be read** (a damaged
-/// pointer index, say): a switch is no way out of that, so a caller names nothing here and leaves the damage's own sentence, or `doctor`'s, to say what to do.
+/// Who reads the way out, which decides one clause of it: whether it goes on to say that `--ref` given explicitly still works
+/// (0.63.0 release preparation F2). A command that takes no `--ref` must not offer one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WayOutReader {
+    /// `doctor` and `verify`: their report on the pointer, which says the clause as 0.62.0's did.
+    Report,
+    /// The refusal of a command that takes `--ref`.
+    CommandTakingRef,
+    /// The refusal of a command that takes no `--ref`.
+    CommandWithoutRef,
+}
+
+/// The way out `doctor`, `verify` and the CLI's refusals name for an unresolvable current-branch pointer: one function, the predicate A uses, worded for its
+/// [`WayOutReader`]. A pending switch marker keeps its own way out, in the marker's own words (the ones the pointer's refusal already carries). **`None` when the
+/// repository's state cannot be read** (a damaged pointer index, say): a switch is no way out of that, so a caller names nothing here and leaves the damage's own
+/// sentence, or `doctor`'s, to say what to do.
 #[must_use]
-pub fn current_branch_way_out(layout: &RepositoryLayout) -> Option<String> {
-    Some(match pointer_way_out(layout).ok()? {
+pub fn current_branch_way_out(layout: &RepositoryLayout, reader: WayOutReader) -> Option<String> {
+    let way = pointer_way_out(layout).ok()?;
+    let sentence = match &way {
         PointerWayOut::SwitchToDefault => WAY_OUT_SWITCH_TO_THE_DEFAULT.to_string(),
-        PointerWayOut::SealThenSwitch(owner) => way_out_seal_then_switch(&owner),
-        PointerWayOut::Marker => crate::worktree_marker::interrupted_sentence(layout)
-            .ok()
-            .flatten()
-            .unwrap_or_else(|| WAY_OUT_GENERAL.to_string()),
+        PointerWayOut::SealThenSwitch(owner) => way_out_seal_then_switch(owner),
+        PointerWayOut::Marker => match crate::worktree_marker::interrupted_sentence(layout) {
+            Ok(Some(sentence)) => return Some(sentence),
+            _ => WAY_OUT_GENERAL.to_string(),
+        },
         PointerWayOut::General => WAY_OUT_GENERAL.to_string(),
+    };
+    let offers_ref = match reader {
+        WayOutReader::Report | WayOutReader::CommandTakingRef => true,
+        WayOutReader::CommandWithoutRef => false,
+    };
+    Some(if offers_ref {
+        format!("{sentence}{EXPLICIT_REF_STILL_WORKS}")
+    } else {
+        sentence
     })
 }
 
 /// `refusal` about an unresolvable current-branch pointer with [`current_branch_way_out`], once (0.63.0 Series 3c G3): where there is a way out to say, it **takes the
 /// place of** the refusal's pointer to `prikk doctor`; where there is none, or the refusal already carries it, the refusal is unchanged.
 #[must_use]
-pub fn with_current_branch_way_out(layout: &RepositoryLayout, refusal: &str) -> String {
-    match current_branch_way_out(layout) {
+pub fn with_current_branch_way_out(
+    layout: &RepositoryLayout,
+    refusal: &str,
+    reader: WayOutReader,
+) -> String {
+    match current_branch_way_out(layout, reader) {
         Some(way) if !refusal.contains(&way) => format!("{}; {way}", without_ask_doctor(refusal)),
         _ => refusal.to_string(),
     }
@@ -635,15 +663,17 @@ pub(crate) fn without_ask_doctor(refusal: &str) -> String {
         .replace(&format!(" ({doctor})"), "")
 }
 
-pub(crate) const WAY_OUT_SWITCH_TO_THE_DEFAULT: &str =
-    "run `prikk branch switch heads/main`; `--ref` given explicitly still works meanwhile";
-pub(crate) const WAY_OUT_GENERAL: &str = "run `prikk branch switch heads/<name>` to a branch that exists and is open; where none is, `prikk branch create heads/<new> --from heads/<name>` makes one to switch to; `--ref` given explicitly still works meanwhile";
+pub(crate) const WAY_OUT_SWITCH_TO_THE_DEFAULT: &str = "run `prikk branch switch heads/main`";
+pub(crate) const WAY_OUT_GENERAL: &str = "run `prikk branch switch heads/<name>` to a branch that exists and is open; where none is, `prikk branch create heads/<new> --from heads/<name>` makes one to switch to";
+/// What [`current_branch_way_out`] adds for a reader that can give `--ref` ([`WayOutReader`]).
+pub(crate) const EXPLICIT_REF_STILL_WORKS: &str =
+    "; `--ref` given explicitly still works meanwhile";
 
 /// The sentence for a queue that belongs to another ref with nothing published: `seal` publishes it (the flag is the one `branch switch`'s own refusal names), and the
 /// switch to it then works.
 pub(crate) fn way_out_seal_then_switch(owner: &str) -> String {
     format!(
-        "the queued commits belong to {owner}, which is not published yet: run `prikk seal --allow-no-audit --ref {owner}`, then `prikk branch switch {owner}`; `--ref` given explicitly still works meanwhile"
+        "the queued commits belong to {owner}, which is not published yet: run `prikk seal --allow-no-audit --ref {owner}`, then `prikk branch switch {owner}`"
     )
 }
 

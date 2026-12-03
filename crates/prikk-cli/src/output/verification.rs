@@ -1011,7 +1011,11 @@ pub(crate) fn print_verify_report(
         } else {
             println!(
                 "warning: current-branch pointer could not be resolved: {}",
-                prikk_store::with_current_branch_way_out(layout, issue)
+                prikk_store::with_current_branch_way_out(
+                    layout,
+                    issue,
+                    prikk_store::WayOutReader::Report
+                )
             );
         }
     } else if report.current_branch_absent {

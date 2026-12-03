@@ -171,7 +171,8 @@ pub use block_state::{
     validate_block_v2_shape,
 };
 pub use branch_switch::{
-    BranchSwitchReport, current_branch_way_out, switch_branch, with_current_branch_way_out,
+    BranchSwitchReport, WayOutReader, current_branch_way_out, switch_branch,
+    with_current_branch_way_out,
 };
 pub use bundle::{
     AdoptionRequest, BundleAdoption, BundleConnectivityClass, BundleExportReport,

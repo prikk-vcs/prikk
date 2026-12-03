@@ -234,8 +234,13 @@ fn with_a_branch_published_the_switch_to_the_default_is_refused() {
                 held,
                 "{made:?} {what}: a broken pointer grants nothing a whole one refuses"
             );
+            // `branch switch` takes no `--ref`: the same way out as `doctor`'s, without that clause (release preparation F2).
+            let (way, clause) = said
+                .split_once("; `--ref` given explicitly")
+                .expect("doctor says the clause");
+            assert!(!clause.is_empty() && !text(&refused).contains("--ref"));
             assert!(
-                text(&refused).contains(&said) && !text(&refused).contains("` first"),
+                text(&refused).contains(way) && !text(&refused).contains("` first"),
                 "{made:?} {what}: the refusal names the way out, not `branch create`, which refuses over a broken pointer\n{}",
                 text(&refused)
             );

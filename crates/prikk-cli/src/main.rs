@@ -758,7 +758,7 @@ fn run_trust(args: Vec<String>) -> std::result::Result<(), CliError> {
             let chain = prikk_store::trust_chain_view(&layout).map_err(CliError::from)?;
             let tip_block = if chain.format_has_a_chain {
                 let branch =
-                    current_branch::resolve_ref(&layout, None)?;
+                    current_branch::resolve_without_ref_flag(&layout, None)?;
                 prikk_store::load_ref_history(&layout, &branch, 1)
                     .map_err(CliError::from)?
                     .entries
@@ -1712,7 +1712,7 @@ fn run_doctor(args: Vec<String>) -> std::result::Result<(), CliError> {
     // under one lock), so the plan printed here is always the plan a real run would also print
     // before writing.
     if doctor_args.rebuild_caches {
-        let branch = current_branch::resolve_ref(&layout, None)?;
+        let branch = current_branch::resolve_without_ref_flag(&layout, None)?;
         let report = if doctor_args.plan_only {
             prikk_store::plan_caches_rebuild(&layout, &branch)
         } else {

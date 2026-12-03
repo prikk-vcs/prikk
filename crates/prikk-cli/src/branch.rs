@@ -291,7 +291,9 @@ fn run_create(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliEr
             prikk_store::resolve_branch_source_block(&layout, &canonical, &from)
                 .map_err(|err| err.to_string())?,
         ),
-        from => CreateSource::Ref(crate::current_branch::resolve_ref(&layout, from)?),
+        from => CreateSource::Ref(crate::current_branch::resolve_without_ref_flag(
+            &layout, from,
+        )?),
     };
     let target_object_id = match &source {
         CreateSource::Ref(from_ref) => {

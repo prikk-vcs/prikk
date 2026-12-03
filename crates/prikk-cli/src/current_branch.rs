@@ -6,15 +6,32 @@
 //! `--ref` given explicitly never reaches the pointer at all.
 
 use prikk_error::PrikkError;
-use prikk_store::{RepositoryLayout, current_branch};
+use prikk_store::{RepositoryLayout, WayOutReader, current_branch};
 
 use crate::commands::CliError;
 
-/// The ref a command runs against: `explicit` when given, otherwise the current branch. A pointer
-/// that cannot be resolved refuses with the store's own `Precondition` message.
+/// The ref a command that takes `--ref` runs against: `explicit` when given, otherwise the current branch. A
+/// pointer that cannot be resolved refuses with the store's own `Precondition` message.
 pub(crate) fn resolve_ref(
     layout: &RepositoryLayout,
     explicit: Option<String>,
+) -> std::result::Result<String, CliError> {
+    resolve(layout, explicit, WayOutReader::CommandTakingRef)
+}
+
+/// [`resolve_ref`] for a command that takes **no** `--ref` (`diff` with no point, `branch create` without `--from`,
+/// `doctor --rebuild-caches`), whose refusal must not offer one (0.63.0 release preparation F2).
+pub(crate) fn resolve_without_ref_flag(
+    layout: &RepositoryLayout,
+    explicit: Option<String>,
+) -> std::result::Result<String, CliError> {
+    resolve(layout, explicit, WayOutReader::CommandWithoutRef)
+}
+
+fn resolve(
+    layout: &RepositoryLayout,
+    explicit: Option<String>,
+    reader: WayOutReader,
 ) -> std::result::Result<String, CliError> {
     match explicit {
         Some(ref_name) => Ok(ref_name),
@@ -23,7 +40,7 @@ pub(crate) fn resolve_ref(
             // names `prikk doctor`, which the way out replaces). **Only the pointer's own refusals** (`Precondition`): damage found while reading the branch it names keeps its own sentence,
             // and no switch is a way out of it.
             PrikkError::Precondition(_) => CliError::from(
-                prikk_store::with_current_branch_way_out(layout, &err.to_string()),
+                prikk_store::with_current_branch_way_out(layout, &err.to_string(), reader),
             ),
             _ => CliError::from(err.to_string()),
         }),
