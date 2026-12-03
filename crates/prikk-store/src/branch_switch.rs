@@ -426,56 +426,122 @@ pub fn switch_branch(
     })
 }
 
-/// 0.63.0 Series 3 D2.3 (A): whether `branch switch <target>` over an unresolvable pointer may write the pointer. All of:
-/// - `target` is the unborn default (`heads/main`) and has no published history (no `RefState`, an empty ref log);
-/// - nothing is queued: the active WAL holds no record and is not damaged;
-/// - no switch marker is pending. A torn switch is named by its marker and finished by the switch it names, never overwritten
-///   here.
-///
-/// The caller has established that the pointer cannot be resolved (`from` is `None`).
-fn unborn_default_way_out_applies(layout: &RepositoryLayout, target: &str) -> Result<bool> {
-    if target != crate::refs::UNBORN_DEFAULT_BRANCH {
-        return Ok(false);
+/// What the way out of an unresolvable current-branch pointer is (0.63.0 Series 3b E1). **One answer** for the switch (A writes the pointer exactly when this is
+/// [`PointerWayOut::SwitchToDefault`]: its condition is this predicate, not a copy of it), for `doctor`, for `verify` and for the CLI's refusals.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum PointerWayOut {
+    /// Nothing is published and no switch marker is pending, and the queue, if there is one, is `heads/main`'s own: `prikk branch switch heads/main` writes the
+    /// pointer (the self-switch of the unborn default).
+    SwitchToDefault,
+    /// Nothing is published and no marker is pending, and the queue belongs to another ref (named): it is published by `seal --ref <owner>`, and the switch to
+    /// it then works as it does anywhere something is published. Switching to it first refuses (a whole pointer refuses the same), so a broken pointer grants nothing here.
+    SealThenSwitch(String),
+    /// A switch marker that names its target is pending: the marker's own way out, which the pointer's refusal already carries.
+    Marker,
+    /// Anything is published (or the state could not be read): the general sentence. `branch switch heads/main` over an unresolvable pointer refuses there as it does
+    /// over a whole one.
+    General,
+}
+
+/// The way out of an unresolvable pointer in this repository, read from the repository. An error in a read is `General`, never a grant.
+pub(crate) fn pointer_way_out(layout: &RepositoryLayout) -> Result<PointerWayOut> {
+    let main = crate::refs::UNBORN_DEFAULT_BRANCH;
+    if crate::worktree_marker::interrupted_target(layout)?.is_some() {
+        return Ok(PointerWayOut::Marker);
     }
     if worktree_is_dirty(layout)? {
-        return Ok(false);
+        return Ok(PointerWayOut::General);
     }
-    if !crate::is_unpublished_local_branch(layout, target)? {
-        return Ok(false);
+    // Nothing published: no ref pointer at all, and `heads/main` has no history (no `RefState`, an empty ref log).
+    if !RefStore::new(layout.clone())
+        .list_ref_pointers()?
+        .is_empty()
+        || !crate::is_unpublished_local_branch(layout, main)?
+    {
+        return Ok(PointerWayOut::General);
     }
     let replay = Wal::for_layout(layout, DEFAULT_ACTIVE_NAME).replay()?;
-    Ok(replay.records.is_empty()
-        && replay.trailing_partial_bytes == 0
-        && !replay.has_item_failure())
+    if replay.trailing_partial_bytes != 0 || replay.has_item_failure() {
+        return Ok(PointerWayOut::General);
+    }
+    if replay.records.is_empty() {
+        return Ok(PointerWayOut::SwitchToDefault);
+    }
+    Ok(match active_ref_ownership(layout, main) {
+        Ok(ActiveRefOwnership::Owned) => PointerWayOut::SwitchToDefault,
+        Ok(ActiveRefOwnership::OwnedByOther(owner)) => PointerWayOut::SealThenSwitch(owner),
+        Err(_) => PointerWayOut::General,
+    })
 }
 
-/// The way out `doctor` and `verify` name for an unresolvable current-branch pointer (0.63.0 Series 3 D2.3). In a repository with
-/// no published ref and nothing queued, `branch create` cannot make the unborn default, so only the switch is named; anywhere else
-/// the general sentence stands.
-#[must_use]
-pub fn current_branch_way_out(layout: &RepositoryLayout) -> &'static str {
-    let empty = RefStore::new(layout.clone())
-        .list_ref_pointers()
-        .is_ok_and(|pointers| pointers.is_empty())
-        && unborn_default_way_out_applies(layout, crate::refs::UNBORN_DEFAULT_BRANCH)
-            .unwrap_or(false);
-    if empty {
-        WAY_OUT_IN_AN_EMPTY_REPOSITORY
+/// The refusal for a switch to a ref that is not published (0.63.0 Series 3b E1): **the sentence says what works.** `branch create` makes a branch from the current
+/// one, so it needs something published to start from, and it refuses a ref the active queue owns. Where it cannot work the sentence names what does: `seal`, which
+/// publishes the queue's ref.
+fn missing_target_sentence(layout: &RepositoryLayout, target: &str) -> Result<String> {
+    let replay = Wal::for_layout(layout, DEFAULT_ACTIVE_NAME).replay()?;
+    let owner = if replay.records.is_empty() {
+        None
     } else {
-        WAY_OUT_IN_A_POPULATED_REPOSITORY
+        match active_ref_ownership(layout, target) {
+            Ok(ActiveRefOwnership::Owned) => Some(target.to_string()),
+            Ok(ActiveRefOwnership::OwnedByOther(owner)) => Some(owner),
+            Err(_) => None,
+        }
+    };
+    let nothing_published = RefStore::new(layout.clone())
+        .list_ref_pointers()?
+        .is_empty();
+    Ok(match owner {
+        Some(owner) if owner == target => format!(
+            "{target} has queued commits and no published history yet; run `prikk seal --allow-no-audit --ref {target}` to publish it, then `prikk branch switch {target}`"
+        ),
+        Some(owner) if nothing_published => format!(
+            "{target} does not exist, and nothing is published to create it from; the queued commits belong to {owner}: run `prikk seal --allow-no-audit --ref {owner}`, then `prikk branch switch {owner}`"
+        ),
+        // `branch create` makes a branch from the current one: with nothing published there is nothing to make it from, so it is not the way out.
+        _ if nothing_published => format!(
+            "{target} does not exist, and nothing is published to create it from yet; `prikk seal --allow-no-audit` publishes what is queued, and the first published branch is what a new one is created from"
+        ),
+        _ => format!("{target} does not exist; run `prikk branch create {target}` first"),
+    })
+}
+
+/// A's condition (0.63.0 Series 3 D2.3, Series 3b): `branch switch <target>` over an unresolvable pointer (the caller passes `from = None`) may write the pointer
+/// only for the unborn default, and only where [`pointer_way_out`] says that switch is the way out.
+fn unborn_default_way_out_applies(layout: &RepositoryLayout, target: &str) -> Result<bool> {
+    Ok(target == crate::refs::UNBORN_DEFAULT_BRANCH
+        && pointer_way_out(layout)? == PointerWayOut::SwitchToDefault)
+}
+
+/// The way out `doctor`, `verify` and the CLI's refusals name for an unresolvable current-branch pointer: one function, the predicate A uses. A pending switch marker
+/// keeps its own way out (a switch run again finishes it), so the general sentence is what is named beside it.
+#[must_use]
+pub fn current_branch_way_out(layout: &RepositoryLayout) -> String {
+    match pointer_way_out(layout).unwrap_or(PointerWayOut::General) {
+        PointerWayOut::SwitchToDefault => WAY_OUT_SWITCH_TO_THE_DEFAULT.to_string(),
+        PointerWayOut::SealThenSwitch(owner) => way_out_seal_then_switch(&owner),
+        PointerWayOut::Marker | PointerWayOut::General => WAY_OUT_GENERAL.to_string(),
     }
 }
 
-pub(crate) const WAY_OUT_IN_AN_EMPTY_REPOSITORY: &str =
+pub(crate) const WAY_OUT_SWITCH_TO_THE_DEFAULT: &str =
     "run `prikk branch switch heads/main`; `--ref` given explicitly still works meanwhile";
-pub(crate) const WAY_OUT_IN_A_POPULATED_REPOSITORY: &str = "run `prikk branch switch heads/<name>` to a branch that exists and is open, or `prikk branch create` the branch the pointer names; `--ref` given explicitly still works meanwhile";
+pub(crate) const WAY_OUT_GENERAL: &str = "run `prikk branch switch heads/<name>` to a branch that exists and is open, or `prikk branch create` the branch the pointer names; `--ref` given explicitly still works meanwhile";
+
+/// The sentence for a queue that belongs to another ref with nothing published: `seal` publishes it (the flag is the one `branch switch`'s own refusal names), and the
+/// switch to it then works.
+pub(crate) fn way_out_seal_then_switch(owner: &str) -> String {
+    format!(
+        "the queued commits belong to {owner}, which is not published yet: run `prikk seal --allow-no-audit --ref {owner}`, then `prikk branch switch {owner}`; `--ref` given explicitly still works meanwhile"
+    )
+}
 
 fn require_open_branch(layout: &RepositoryLayout, target: &str) -> Result<()> {
     let Some(ref_state_id) = RefStore::new(layout.clone()).read_current_ref_state_id(target)?
     else {
-        return Err(PrikkError::Precondition(format!(
-            "{target} does not exist; run `prikk branch create {target}` first"
-        )));
+        return Err(PrikkError::Precondition(missing_target_sentence(
+            layout, target,
+        )?));
     };
     let object_store = ObjectReadSnapshot::open(layout)?;
     let envelope = object_store

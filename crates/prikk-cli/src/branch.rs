@@ -505,6 +505,10 @@ fn run_switch(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliEr
         return Ok(());
     }
     match &report.from {
+        // Naming the current branch while the worktree is behind it is the resync, not a move (0.63.0 Series 3b): it did not switch from a branch to itself.
+        Some(from) if *from == report.to => {
+            println!("brought the worktree up to date with {}", report.to);
+        }
         Some(from) => println!("switched from {from} to {}", report.to),
         None => println!(
             "switched to {} (the previous current branch could not be resolved, so nothing was \

@@ -311,9 +311,10 @@ pub(super) fn switch_to_write_the_record(branch: &str) -> Advice {
 
 /// The current branch pointer names no usable branch.
 ///
-/// In a repository with no published ref and nothing queued only the switch is named: `branch create` cannot make the unborn
-/// default (0.63.0 Series 3 D2.3). The sentence is [`crate::current_branch_way_out`]'s, the one `verify` prints too.
-pub(super) fn switch_or_create_the_branch(sentence: &'static str) -> Advice {
+/// **One function decides the sentence** ([`crate::current_branch_way_out`]), the one `verify` prints, the CLI's refusals add and the switch's own condition is
+/// (0.63.0 Series 3b E1): the switch alone where nothing is published and the queue, if any, is `heads/main`'s; `seal` then the switch where it belongs to another
+/// ref; the general sentence elsewhere.
+pub(super) fn switch_or_create_the_branch(sentence: impl Into<String>) -> Advice {
     Advice::manual(sentence, "a person names the branch")
 }
 
@@ -460,11 +461,15 @@ pub(super) fn samples() -> Vec<(&'static str, Advice)> {
         ),
         (
             "switch_or_create_the_branch",
-            switch_or_create_the_branch(crate::branch_switch::WAY_OUT_IN_A_POPULATED_REPOSITORY),
+            switch_or_create_the_branch(crate::branch_switch::WAY_OUT_GENERAL),
         ),
         (
             "switch_to_the_unborn_default",
-            switch_or_create_the_branch(crate::branch_switch::WAY_OUT_IN_AN_EMPTY_REPOSITORY),
+            switch_or_create_the_branch(crate::branch_switch::WAY_OUT_SWITCH_TO_THE_DEFAULT),
+        ),
+        (
+            "seal_the_queue_then_switch",
+            switch_or_create_the_branch(crate::branch_switch::way_out_seal_then_switch("heads/x")),
         ),
         (
             "resume_or_cancel_the_import",
