@@ -39,11 +39,10 @@
 //! [`read_worktree_baseline`], which [`compare_worktree_baseline`] treats as [`WorktreeBaselineComparison::NoRecord`]
 //! -- "treated as matching its current ref," today's assumption (R1), preserved for a repository that
 //! predates this file or one an older binary wrote to without knowing about it. The record is written
-//! **last**, after every worktree write of the call it brackets (and, where one exists, after the
-//! worktree-dirty marker is cleared) -- so a crash between the worktree write and this record leaves the
-//! record stale, which is the safe direction: the next `commit` sees a mismatch and refuses, never a
-//! missed one, and `branch switch <the current branch>` (R2) clears it by re-running the same,
-//! idempotent materialization and writing the record this time.
+//! after every worktree write of the call it brackets, **and before the worktree-dirty marker is
+//! cleared, except by `branch switch`** (0.63.0 Series 3e F10; the table is in `worktree_marker`). A
+//! stale record is **not** by itself a safe state: a `commit` onto a branch the old record does not
+//! differ from sees no mismatch and records the written files, so the marker has to cover the record.
 //!
 //! **Not a format change.** This is worktree-local operational state, exactly like the unclean-shutdown
 //! and provisional-worktree markers beside it -- never part of any versioned object schema, and never

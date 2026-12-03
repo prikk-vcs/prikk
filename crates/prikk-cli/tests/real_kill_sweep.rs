@@ -14,6 +14,8 @@
     clippy::unwrap_used
 )]
 
+#[path = "real_kill_sweep/checked_out.rs"]
+mod checked_out;
 #[path = "real_kill_sweep/g3.rs"]
 mod g3;
 #[path = "real_kill_sweep/harness.rs"]
@@ -300,6 +302,36 @@ fn switch_to_a_branch_with_less() {
     sweep(
         "switch_to_a_branch_with_less",
         switched::to_a_branch_with_less,
+    );
+}
+
+/// 0.63.0 Series 3e J2: the writers that record and then clear, killed at every ordinal (see `checked_out`).
+#[test]
+fn checkout_patch_materialize() {
+    sweep("checkout_patch_materialize", checked_out::checkout);
+}
+
+#[test]
+fn checkout_patch_materialize_delete() {
+    sweep(
+        "checkout_patch_materialize_delete",
+        checked_out::checkout_deleting,
+    );
+}
+
+#[test]
+fn checkout_snapshot_materialize() {
+    sweep(
+        "checkout_snapshot_materialize",
+        checked_out::snapshot_checkout,
+    );
+}
+
+#[test]
+fn merge_onto_the_current_branch() {
+    sweep(
+        "merge_onto_the_current_branch",
+        checked_out::merge_onto_the_current_branch,
     );
 }
 

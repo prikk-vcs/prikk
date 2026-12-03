@@ -24,6 +24,20 @@
 //! missed dirty state (append/truncate fails toward "still has bytes," never toward a corrupted
 //! intermediate value).
 //!
+//! **The record against the clear** (0.63.0 Series 3e F10). The marker says the worktree is not what the record describes; so a writer writes the record of what
+//! it put there **and then** clears the marker. Every writer, from the code:
+//!
+//! | writer | marks | order at the end |
+//! |---|---|---|
+//! | `checkout --patch-materialize` and `-delete` (`patch_checkout`) | `Checkout(ref)` | record, clear |
+//! | `checkout --snapshot-materialize` (`worktree`) | `Checkout(ref)` (and the provisional marker) | record, clear |
+//! | `merge`, `branch create --from`, `sync seal`, `archive`/`bundle import --adopt` (`worktree_materialize::materialize_after_publish`) | `Switch(current)`, before they publish | record, clear |
+//! | `branch switch` (`branch_switch`) | `Switch(target)` | pointer, **clear, record** |
+//!
+//! **The switch is the one exception.** A kill between its clear and its record is finished by running it again (0.63.0 Series 3d H1), and its no-op path's rule
+//! (Series 3c G1) rests on that order: over a switch marker, a record that is not behind means nothing was written. **G1 is not affected by the other writers'
+//! order:** it reads only a `Switch` marker over an *unpublished* target, and a producer publishes before it materializes; the checkouts mark `Checkout`.
+//!
 //! A repository initialized before this marker existed has no marker file. Treated as clean (never
 //! dirty) rather than an error -- this project's standing direction is that migration for existing
 //! repositories is not required, and a missing marker is not evidence of an unclean shutdown.

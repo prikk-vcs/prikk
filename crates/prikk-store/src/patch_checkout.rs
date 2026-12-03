@@ -234,7 +234,9 @@ fn materialize_patch_checkout_inner(
     } else {
         0
     };
-    clear_worktree_dirty(layout)?;
+    // **The record, then the marker's clear** (0.63.0 Series 3e F10; the order is `worktree_marker`'s rule for every writer but the switch). A kill between
+    // the two leaves the marker set: `commit` refuses and names the checkout, and running it again finishes. The other order left this ref's files under the
+    // record of the branch left, with no marker, and the next `commit` recorded them as the user's.
     // 0.56.0 step W2 (R1): this materializes the sealed tip only -- the active WAL, if any, is never
     // folded into a `checkout --patch-materialize` write (confirmed: nothing in this file reads
     // `Wal`/`WalReplay`) -- so `wal_sequence` is always `0` here, truthfully, and (step W2c) the
@@ -246,6 +248,7 @@ fn materialize_patch_checkout_inner(
         0,
         &[],
     )?;
+    clear_worktree_dirty(layout)?;
     let paths = snapshot
         .manifest
         .files

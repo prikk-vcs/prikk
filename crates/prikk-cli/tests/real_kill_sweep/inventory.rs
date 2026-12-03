@@ -61,8 +61,13 @@ pub const VERBS: &[(&str, Status)] = &[
     ("extract", NotSwept(OUTPUT_ONLY)),
     (
         "checkout",
-        NotSwept(
-            "not measured: writes the worktree and the switch marker (the marker's crash has failpoint rows)",
+        Partly(
+            &[
+                "checkout_patch_materialize",
+                "checkout_patch_materialize_delete",
+                "checkout_snapshot_materialize",
+            ],
+            "`--patch-materialize` (a file added and a file's mode changed), `--patch-materialize-delete` (a file added and a file deleted) and `--snapshot-materialize` are swept; the plan modes read",
         ),
     ),
     (
@@ -128,8 +133,8 @@ pub const VERBS: &[(&str, Status)] = &[
     (
         "merge",
         Partly(
-            &["w3_merge_refusal"],
-            "the publishing path of `merge` is not measured",
+            &["w3_merge_refusal", "merge_onto_the_current_branch"],
+            "a merge into the published current branch is swept; a merge into a branch that is not current writes no worktree file and is not measured",
         ),
     ),
     ("inverse-plan", NotSwept(READS)),

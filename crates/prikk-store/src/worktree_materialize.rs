@@ -671,11 +671,12 @@ pub struct CurrentBranchMaterializeReport {
 /// `branch_switch.rs`'s own ordinary (non-self-switch-exempted) path already uses, now reading the tip
 /// the producer's own step 3 just published, so this is not stale the way it would have been before
 /// that publish. Writes, deletes what [`require_worktree_clean_and_capture`]'s captured old
-/// baseline held but the new tip does not, records the new baseline, then clears the marker -- the
-/// same order `branch_switch.rs` uses. Must be called only after the producer's own publish has
+/// baseline held but the new tip does not, records the new baseline, **then** clears the marker (0.63.0
+/// Series 3e F10: `worktree_marker`'s rule for every writer but the switch; the switch's no-op path, G1,
+/// reads a switch marker over an unpublished target only, and this runs after a publish, so G1 never sees
+/// this order). Must be called only after the producer's own publish has
 /// already durably returned; a crash at any point up to and including the `in_the_way` refusal below
-/// leaves the marker set and the record stale, both of which `branch switch <current_branch>` (run
-/// again) resolves by re-running this exact function.
+/// leaves the marker set, which `branch switch <current_branch>` (run again) resolves.
 pub fn materialize_after_publish(
     layout: &RepositoryLayout,
     pending: PendingCurrentBranchMaterialization,
