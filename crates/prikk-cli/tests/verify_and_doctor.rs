@@ -121,3 +121,5 @@ mod v063s3c_an_interrupted_publication_has_a_way_out;
 mod v063s3d2_a_killed_init_leaves_a_working_repository;
 #[path = "verify_and_doctor/v063s3d3_the_content_creators.rs"]
 mod v063s3d3_the_content_creators;
+#[path = "verify_and_doctor/v063s3d_h1_a_killed_switch_is_finished_by_running_it_again.rs"]
+mod v063s3d_h1_a_killed_switch_is_finished_by_running_it_again;

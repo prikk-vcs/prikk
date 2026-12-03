@@ -62,7 +62,7 @@ use crate::wal::Wal;
 use crate::worktree_marker::{
     MarkedTarget, clear_worktree_dirty, mark_worktree_dirty, worktree_is_dirty,
 };
-use crate::worktree_status::{WorktreeChangeKind, worktree_status};
+use crate::worktree_status::{WorktreeChange, WorktreeChangeKind, worktree_status};
 use crate::{ActiveRefOwnership, active_ref_ownership};
 
 /// What a completed `branch switch` did.
@@ -326,7 +326,7 @@ pub fn switch_branch(
 
     // Refusal 3: clean against the branch being left.
     if let Some(from) = from {
-        require_clean(layout, from, &target_files, &active_replay)?;
+        require_clean(layout, from, &target, &target_files, &active_replay)?;
     }
 
     // Refusal 4, and the plan: every decision made before the first write.
@@ -624,6 +624,12 @@ fn require_open_branch(layout: &RepositoryLayout, target: &str, from: Option<&st
 /// already absent where the target has no file, is where an interrupted switch left it -- accepted,
 /// so running the switch again completes it.
 ///
+/// **0.63.0 Series 3d H1: the same for `branch switch <the current branch>` over a stale record, with no marker.** The switch
+/// writes in this order: marker, files, deletions, pointer, marker cleared, record. Stopped before the record, it leaves the
+/// pointer on the target, no marker, the target's files and the record of the branch left; running it again is a self-switch
+/// whose record is behind. Accepting those two states loses nothing the user wrote: such a path ends where the target puts it.
+/// A switch between two branches is not accepted here, whatever its record says.
+///
 /// 0.56.0 step W2 (R2), generalized step W2f: whenever a record exists and is stale against `from`'s
 /// live tip, the comparison baseline is the *recorded* state, not the live one -- otherwise this read
 /// against `from`'s live tip would see every file the ref gained since as "missing" and refuse,
@@ -635,29 +641,33 @@ fn require_open_branch(layout: &RepositoryLayout, target: &str, from: Option<&st
 /// `NoRecord`/`Current`.
 ///
 /// 0.56.0 step W3b: the dirty-entry classification itself is
-/// [`crate::worktree_materialize::dirty_worktree_entries`], shared with the W3b producers' own clean
-/// check, which has no resumption case of its own and always passes a closure that answers `false`.
+/// [`crate::worktree_materialize::dirty_worktree_entries`], and the refusal is
+/// [`crate::worktree_materialize::not_clean_refusal`], both shared with the W3b producers' own clean
+/// check, which has no resumption case of its own.
 fn require_clean(
     layout: &RepositoryLayout,
     from: &str,
+    target: &str,
     target_files: &BTreeMap<&str, &ReplayManifestEntry>,
     active_replay: &crate::wal::WalReplay,
 ) -> Result<()> {
     let comparison =
         crate::worktree_baseline::compare_worktree_baseline(layout, from, active_replay)?;
-    let report = match &comparison {
-        crate::worktree_baseline::WorktreeBaselineComparison::Behind { recorded, .. } => {
+    let (report, behind) = match &comparison {
+        crate::worktree_baseline::WorktreeBaselineComparison::Behind { recorded, .. } => (
             crate::worktree_status::worktree_status_against_recorded_baseline(
                 layout,
                 from,
                 recorded,
                 active_replay,
-            )?
-        }
-        _ => worktree_status(layout, from)?,
+            )?,
+            true,
+        ),
+        _ => (worktree_status(layout, from)?, false),
     };
-    let resuming = worktree_is_dirty(layout)?;
-    let dirty = crate::worktree_materialize::dirty_worktree_entries(&report, |change| {
+    let finishing_a_self_switch = from == target && behind;
+    let resuming = worktree_is_dirty(layout)? || finishing_a_self_switch;
+    let resumed = |change: &WorktreeChange| {
         let target_entry = target_files.get(change.path.as_str());
         resuming
             && match change.kind {
@@ -668,33 +678,24 @@ fn require_clean(
                 WorktreeChangeKind::Missing => target_entry.is_none(),
                 WorktreeChangeKind::Untracked | WorktreeChangeKind::UnsupportedPath => false,
             }
-    });
+    };
+    let dirty = crate::worktree_materialize::dirty_worktree_entries(&report, resumed);
     if dirty.is_empty() {
         return Ok(());
     }
-    // 0.59.0 step G2b: when the record is stale, "commit it" is what refuses; say the two ways that work.
-    let way_past = match (
-        &comparison,
-        report.changes.iter().find(|change| {
-            matches!(
-                change.kind,
-                WorktreeChangeKind::Modified | WorktreeChangeKind::Missing
-            )
-        }),
-    ) {
-        (
-            crate::worktree_baseline::WorktreeBaselineComparison::Behind { recorded, .. },
-            Some(change),
-        ) => crate::worktree_baseline::past_a_stale_record(recorded, &change.path)
-            .map(|text| format!("; {text}"))
-            .unwrap_or_default(),
-        _ => String::new(),
-    };
-    Err(PrikkError::Precondition(format!(
-        "the worktree is not clean against {from}: {}; commit it, or restore those files, before \
-         switching (`prikk worktree-status` lists them){way_past}",
-        dirty.join(", ")
-    )))
+    Err(crate::worktree_materialize::not_clean_refusal(
+        layout,
+        &crate::worktree_materialize::NotClean {
+            branch: from,
+            comparison: &comparison,
+            report: &report,
+            resumed: &resumed,
+            finishing_the_switch_to_it: from == target,
+            before: "switching",
+        },
+        &dirty,
+        active_replay,
+    ))
 }
 
 fn matches_blob(bytes: &[u8], blob: ObjectId, kind: NodeKind) -> bool {
@@ -780,6 +781,30 @@ pub(crate) fn plan_worktree_record_restore(
     Ok(WorktreeRecordRestore::Restorable(
         crate::worktree_baseline::live_baseline_identity(layout, branch, active_replay)?,
     ))
+}
+
+/// `doctor`'s question (0.63.0 Series 3d H1): does the worktree already hold the current branch's files where its record describes
+/// another state, as a switch stopped before its record leaves it? Then the recorded ref's name, for the notice. `None` while a
+/// marker is set or the queue is not empty (each has its own notice or refusal).
+pub(crate) fn record_left_behind_the_files(
+    layout: &RepositoryLayout,
+    branch: &str,
+) -> Result<Option<String>> {
+    if worktree_is_dirty(layout)? {
+        return Ok(None);
+    }
+    let replay = Wal::for_layout(layout, DEFAULT_ACTIVE_NAME).replay()?;
+    if replay.trailing_partial_bytes != 0 || replay.has_item_failure() || !replay.records.is_empty()
+    {
+        return Ok(None);
+    }
+    let crate::worktree_baseline::WorktreeBaselineComparison::Behind { recorded, .. } =
+        crate::worktree_baseline::compare_worktree_baseline(layout, branch, &replay)?
+    else {
+        return Ok(None);
+    };
+    let over = crate::worktree_baseline::branch_over_record(layout, branch, &recorded, &replay)?;
+    Ok(over.whole().then_some(recorded.ref_name))
 }
 
 /// `doctor`'s question: is the current branch's worktree record absent or ignored **and** would

@@ -78,7 +78,8 @@ use crate::patch_replay::{
 };
 use crate::wal::WalReplay;
 use crate::worktree_baseline::{
-    WorktreeBaselineComparison, compare_worktree_baseline, record_worktree_baseline,
+    BranchOverRecord, WorktreeBaselineComparison, branch_over_record, compare_worktree_baseline,
+    record_worktree_baseline, switch_to_write_the_record_first,
 };
 use crate::worktree_marker::{MarkedTarget, clear_worktree_dirty, mark_worktree_dirty};
 use crate::worktree_status::{
@@ -138,28 +139,94 @@ pub(crate) fn require_worktree_clean_for_current_branch(
     if dirty.is_empty() {
         return Ok(());
     }
-    // 0.59.0 step G2b: as the switch's refusal: a stale record makes "commit it" refuse, so the two ways that work are said.
-    let way_past = match (
-        &comparison,
-        report.changes.iter().find(|change| {
-            matches!(
-                change.kind,
-                WorktreeChangeKind::Modified | WorktreeChangeKind::Missing
-            )
-        }),
-    ) {
-        (WorktreeBaselineComparison::Behind { recorded, .. }, Some(change)) => {
-            crate::worktree_baseline::past_a_stale_record(recorded, &change.path)
-                .map(|text| format!("; {text}"))
-                .unwrap_or_default()
-        }
-        _ => String::new(),
+    Err(not_clean_refusal(
+        layout,
+        &NotClean {
+            branch: current_branch,
+            comparison: &comparison,
+            report: &report,
+            resumed: &|_| false,
+            finishing_the_switch_to_it: false,
+            before: verb,
+        },
+        &dirty,
+        active_replay,
+    ))
+}
+
+/// What [`not_clean_refusal`] says it about.
+pub(crate) struct NotClean<'a> {
+    /// The branch the worktree is compared as.
+    pub(crate) branch: &'a str,
+    /// The record against `branch`.
+    pub(crate) comparison: &'a WorktreeBaselineComparison,
+    /// The status the dirty entries came from.
+    pub(crate) report: &'a WorktreeStatusReport,
+    /// The changes the caller accepted.
+    pub(crate) resumed: &'a dyn Fn(&WorktreeChange) -> bool,
+    /// The refusing command is itself `branch switch <branch>`.
+    pub(crate) finishing_the_switch_to_it: bool,
+    /// "switching", "merging", and so on.
+    pub(crate) before: &'a str,
+}
+
+/// The one refusal for a worktree that is not clean, for the switch and for every command that publishes the current branch.
+///
+/// 0.59.0 step G2b: a stale record makes "commit it" refuse, so the ways that work are said. 0.63.0 Series 3d H1: and where the
+/// worktree holds `branch`'s files over that record, neither "commit it" nor a commit where the record says is offered.
+pub(crate) fn not_clean_refusal(
+    layout: &RepositoryLayout,
+    said: &NotClean<'_>,
+    dirty: &[String],
+    active_replay: &WalReplay,
+) -> PrikkError {
+    let NotClean {
+        branch,
+        before,
+        comparison,
+        ..
+    } = said;
+    let dirty = dirty.join(", ");
+    let recorded = match comparison {
+        WorktreeBaselineComparison::Behind { recorded, .. } => Some(recorded),
+        _ => None,
     };
-    Err(PrikkError::Precondition(format!(
-        "the worktree is not clean against {current_branch}: {}; commit it, or restore those files, \
-         before {verb} (`prikk worktree-status` lists them){way_past}",
-        dirty.join(", ")
-    )))
+    // `None` where there is no stale record to ask about. A read that fails grants nothing: no commit is named.
+    let over = recorded.map(|recorded| branch_over_record(layout, branch, recorded, active_replay));
+    let may_hold_writes = over
+        .as_ref()
+        .is_some_and(|over| over.as_ref().map_or(true, BranchOverRecord::any));
+    if let (Some(recorded), Some(Ok(over))) = (recorded, over.as_ref()) {
+        if over.whole() && !said.finishing_the_switch_to_it {
+            return PrikkError::Precondition(format!(
+                "the worktree is not clean against {branch}: {dirty}; {}: run `prikk branch switch {branch}`, which writes \
+                 it, before {before} (nothing was written)",
+                switch_to_write_the_record_first(branch, recorded)
+            ));
+        }
+    }
+    let way_past = recorded
+        .and_then(|recorded| {
+            let theirs = said.report.changes.iter().find(|change| {
+                matches!(
+                    change.kind,
+                    WorktreeChangeKind::Modified | WorktreeChangeKind::Missing
+                ) && !(said.resumed)(change)
+                    && !matches!(&over, Some(Ok(over)) if over.holds(&change.path))
+            })?;
+            crate::worktree_baseline::past_a_stale_record(recorded, &theirs.path, !may_hold_writes)
+        })
+        .map(|text| format!("; {text}"))
+        .unwrap_or_default();
+    let first = if may_hold_writes {
+        "restore those files"
+    } else {
+        "commit it, or restore those files,"
+    };
+    PrikkError::Precondition(format!(
+        "the worktree is not clean against {branch}: {dirty}; {first} before {before} (`prikk worktree-status` lists \
+         them){way_past}"
+    ))
 }
 
 /// [`crate::branch_switch`]'s own "the branch being left"'s files, judged against the worktree's

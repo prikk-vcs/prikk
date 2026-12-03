@@ -83,3 +83,31 @@ pub(crate) fn resolve_state_at_recorded_baseline(
         queued_on_other_ref: None,
     })
 }
+
+/// `branch`'s state now and the state at an explicit recorded baseline, in that order, each with a text cache of its own and **writing
+/// nothing** (0.63.0 Series 3d H1: what the worktree's advice compares, `doctor`'s included).
+pub(crate) fn states_now_and_at_record(
+    layout: &RepositoryLayout,
+    object_store: &impl ObjectReader,
+    branch: &str,
+    baseline: Option<ObjectId>,
+    wal_sequence_cap: u64,
+    active_replay: &WalReplay,
+) -> Result<(NodeLifecycleState, NodeLifecycleState)> {
+    let now = super::resolve_folded_worktree_baseline_without_cache_write(
+        layout,
+        object_store,
+        branch,
+        active_replay,
+        &mut Default::default(),
+    )?;
+    let then = resolve_state_at_recorded_baseline(
+        layout,
+        object_store,
+        baseline,
+        wal_sequence_cap,
+        active_replay,
+        &mut Default::default(),
+    )?;
+    Ok((now.state, then.state))
+}

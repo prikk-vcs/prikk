@@ -59,14 +59,26 @@
 //! it back on. It now writes the record when the worktree is clean against the branch
 //! (`branch_switch::plan_worktree_record_restore`), and `doctor` warns -- only when that command would
 //! restore the record, by the same predicate. `verify` still does not look at the file.
+//!
+//! **0.63.0 Series 3d amends it for a second:** an old record under files that already are the current branch's, which a `branch switch`
+//! stopped before its record leaves. `doctor` warns, `commit` and the clean checks name the switch to the current branch, and that
+//! switch writes the record ([`branch_over_record`] is the one question they all ask).
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
 
 use prikk_error::Result;
-use prikk_object::{ObjectId, ObjectType};
+use prikk_object::{NodeKind, ObjectId, ObjectType};
 
-use crate::foundation::fsutil::{read_file_if_exists, rewrite_in_place_or_create_required};
+use crate::blob_access::ensure_blob_matches_node_kind;
+use crate::foundation::fsutil::{
+    EntryKind, MutationRoot, inspect_entry, read_file_if_exists, read_file_required,
+    rewrite_in_place_or_create_required, stat_file_state_if_exists,
+};
 use crate::foundation::layout::RepositoryLayout;
-use crate::object_store::{FileObjectStore, ObjectReader};
-use crate::patch_replay::{WorktreeBaseline, resolve_worktree_baseline};
+use crate::node::node_lifecycle::NodeContent;
+use crate::object_store::{FileObjectStore, ObjectReadSnapshot, ObjectReader};
+use crate::patch_replay::{WorktreeBaseline, resolve_worktree_baseline, states_now_and_at_record};
 use crate::refs::validate_local_branch_ref;
 use crate::wal::WalReplay;
 use crate::{ActiveRefOwnership, active_ref_ownership};
@@ -189,6 +201,111 @@ pub(crate) struct WorktreeBaselineIdentity {
     pub(crate) queued_fold: [u8; 32],
 }
 
+/// Where the worktree stands on the paths where `branch` and its record differ (0.63.0 Series 3d H1). It is what the advice asks
+/// before it names a commit (see [`past_a_stale_record`]).
+#[derive(Debug, Default)]
+pub(crate) struct BranchOverRecord {
+    /// The paths holding `branch`'s state where the record holds another.
+    at_branch: BTreeSet<String>,
+    /// Whether any of the differing paths still holds a file the record has. An absence is not one: a user's deletion is not the record.
+    any_at_record: bool,
+}
+
+impl BranchOverRecord {
+    /// Whether the worktree may hold what a prikk command wrote from `branch` over the record: some differing path holds `branch`'s state.
+    pub(crate) fn any(&self) -> bool {
+        !self.at_branch.is_empty()
+    }
+
+    /// Whether `path` is one of those.
+    pub(crate) fn holds(&self, path: &str) -> bool {
+        self.at_branch.contains(path)
+    }
+
+    /// No differing path still holds the record's file and at least one holds `branch`'s state: what a switch to `branch` leaves when it is
+    /// stopped after its writes and before its record. A path the user edited since holds neither, and does not change the answer.
+    pub(crate) fn whole(&self) -> bool {
+        self.any() && !self.any_at_record
+    }
+}
+
+/// [`BranchOverRecord`] for `branch` over `recorded`, read from the worktree. Writes nothing, so `doctor` may ask.
+pub(crate) fn branch_over_record(
+    layout: &RepositoryLayout,
+    branch: &str,
+    recorded: &WorktreeBaselineIdentity,
+    active_replay: &WalReplay,
+) -> Result<BranchOverRecord> {
+    let (now, then) = states_now_and_at_record(
+        layout,
+        &ObjectReadSnapshot::open(layout)?,
+        branch,
+        recorded.baseline,
+        recorded.wal_sequence,
+        active_replay,
+    )?;
+    let (now, then) = (path_states(&now), path_states(&then));
+    let root = layout.worktree_mutation_root();
+    let mut over = BranchOverRecord::default();
+    for path in now.keys().chain(then.keys()).collect::<BTreeSet<_>>() {
+        let (at_branch, at_record) = (now.get(path), then.get(path));
+        if at_branch == at_record {
+            continue;
+        }
+        if disk_holds(root, path, at_branch)? {
+            over.at_branch.insert(path.clone());
+        } else if at_record.is_some() && disk_holds(root, path, at_record)? {
+            over.any_at_record = true;
+        }
+    }
+    Ok(over)
+}
+
+type PathState = (ObjectId, NodeKind, u32);
+
+fn path_states(
+    state: &crate::node::node_lifecycle::NodeLifecycleState,
+) -> BTreeMap<String, PathState> {
+    state
+        .live_nodes()
+        .filter_map(|(_, node)| match &node.content {
+            NodeContent::File { blob_id, mode } => {
+                Some((node.path.as_str().to_string(), (*blob_id, node.kind, *mode)))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// Whether the worktree holds `state` at `path`: absent for `None`, else a regular file with those bytes and, where the platform
+/// has one, that mode.
+fn disk_holds(root: &MutationRoot, path: &str, state: Option<&PathState>) -> Result<bool> {
+    let relative = Path::new(path);
+    Ok(match (inspect_entry(root, relative)?, state) {
+        (None, None) => true,
+        (Some(EntryKind::Regular), Some((blob, kind, mode))) => {
+            ensure_blob_matches_node_kind(&read_file_required(root, relative)?, *blob, *kind)
+                .is_ok()
+                && stat_file_state_if_exists(root, relative)?
+                    .and_then(|stat| stat.mode)
+                    .is_none_or(|on_disk| on_disk & 0o7777 == mode & 0o7777)
+        }
+        _ => false,
+    })
+}
+
+/// The sentence for a worktree that already holds `branch` where its record describes another state: the switch to `branch` writes the
+/// record, and nothing here is the user's to commit.
+pub(crate) fn switch_to_write_the_record_first(
+    branch: &str,
+    recorded: &WorktreeBaselineIdentity,
+) -> String {
+    format!(
+        "this worktree holds {branch}'s files and its record is still of {}",
+        recorded.ref_name
+    )
+}
+
 /// A path as one argument of a command printed in a sentence (0.59.0 step G2c): bare when it needs no quoting, else quoted so the command **types as
 /// printed** -- single quotes (an embedded `'` as `'\\''`) for a POSIX shell, double quotes on Windows, where a path cannot hold one.
 #[must_use]
@@ -214,9 +331,15 @@ pub(crate) fn command_arg(path: &str) -> String {
 /// the change back, commit; or **commit it where the worktree was last written** (`prikk commit --ref <x>`, then `seal --ref <x>`), after which the switch
 /// goes through (the change then lives on `<x>`). `None` when the record holds a queued fold or no block: the block `cat` reads would not be what the
 /// worktree was written from.
+///
+/// **The invariant, for every piece of advice (0.63.0 Series 3d):** no refusal's advice leads to a commit that records, as the
+/// user's change, content a prikk command wrote to the worktree. A commit where the worktree was last written takes the whole
+/// worktree's difference from there, so it is offered (`commit_there`) only where no path differing between the record and the
+/// branch holds the branch's state: [`branch_over_record`] answers, and a read that fails grants nothing.
 pub(crate) fn past_a_stale_record(
     recorded: &WorktreeBaselineIdentity,
     path: &str,
+    commit_there: bool,
 ) -> Option<String> {
     let block = recorded.baseline?;
     if recorded.wal_sequence != 0 {
@@ -224,12 +347,21 @@ pub(crate) fn past_a_stale_record(
     }
     let ref_name = &recorded.ref_name;
     let quoted = command_arg(path);
-    Some(format!(
-        "this worktree was last written from {ref_name}, so a commit onto this branch refuses until it is brought up to date, and for your change to {path} \
-         that needs a clean file: keep a copy of your change, restore the file with `prikk cat --path {quoted} --ref {block} --output {quoted} --force`, run \
-         the switch, then put your change back; or commit it where the worktree was last written, `prikk commit --ref {ref_name}`, then `prikk seal \
-         --allow-no-audit --ref {ref_name}`"
-    ))
+    let restore = format!(
+        "keep a copy of your change, restore the file with `prikk cat --path {quoted} --ref {block} --output {quoted} --force`, run \
+         the switch, then put your change back"
+    );
+    Some(if commit_there {
+        format!(
+            "this worktree was last written from {ref_name}, so a commit onto this branch refuses until it is brought up to date, and for your change to {path} \
+             that needs a clean file: {restore}; or commit it where the worktree was last written, `prikk commit --ref {ref_name}`, then `prikk seal \
+             --allow-no-audit --ref {ref_name}`"
+        )
+    } else {
+        format!(
+            "this worktree's record is still of {ref_name}; for your change to {path}: {restore}"
+        )
+    })
 }
 
 /// Replace the worktree's recorded baseline (R1). Called last by every command that makes the

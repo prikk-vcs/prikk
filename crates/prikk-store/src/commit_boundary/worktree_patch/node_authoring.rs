@@ -1265,13 +1265,34 @@ fn author_inner<S: NodeIdEntropySource, A: AuthorSigner>(
         // makes the worktree match `<x>` is the switch to `<x>` itself, so that is the only one
         // named, with the ref substituted. When the current branch cannot be resolved the text
         // stays as it was (display never refuses).
-        let ways_out =
-            match crate::commit_boundary::classification::current_branch_for_refusal_text(layout) {
-                Some(current) if current != canonical_ref.as_str() => {
-                    format!("run `prikk branch switch {canonical_ref}`")
-                }
-                _ => ways_out_for_the_current_branch,
-            };
+        let current =
+            crate::commit_boundary::classification::current_branch_for_refusal_text(layout);
+        // 0.63.0 Series 3d H1: what the worktree holds of the current branch over its record. A read that fails grants nothing.
+        let over = current
+            .as_deref()
+            .zip(recorded_identity.as_ref())
+            .map(|(current, recorded)| {
+                crate::worktree_baseline::branch_over_record(
+                    layout,
+                    current,
+                    recorded,
+                    &active_replay,
+                )
+            });
+        let may_hold_writes = over.as_ref().is_some_and(|over| {
+            over.as_ref()
+                .map_or(true, crate::worktree_baseline::BranchOverRecord::any)
+        });
+        let ways_out = match current {
+            Some(current) if current != canonical_ref.as_str() => {
+                format!("run `prikk branch switch {canonical_ref}`")
+            }
+            // The worktree already holds the current branch: the switch to it is the whole way out, and the record's branch is not.
+            Some(current) if matches!(&over, Some(Ok(over)) if over.whole()) => {
+                format!("run `prikk branch switch {current}`")
+            }
+            _ => ways_out_for_the_current_branch,
+        };
         // 0.59.0 step W2: the live side is the tip **and its queue**, as the record's side is, so the two never read alike
         // when only the queue differs (0.58.0 printed the live side with no queue and said "now at Block X, and this
         // worktree was last written from Block X"). When only the queue differs, the sentence says so; and a queue is
@@ -1310,6 +1331,10 @@ fn author_inner<S: NodeIdEntropySource, A: AuthorSigner>(
             .zip(recorded_baseline.as_ref())
             .and_then(|(recorded, (recorded_files, _))| {
                 let path = recorded_files.iter().find_map(|(path, file)| {
+                    // A path holding the current branch's state is not the user's change.
+                    if matches!(&over, Some(Ok(over)) if over.holds(path)) {
+                        return None;
+                    }
                     let kind = match file.kind {
                         NodeKind::TextFile => BlobKind::Text,
                         NodeKind::BinaryFile => BlobKind::Binary,
@@ -1322,7 +1347,7 @@ fn author_inner<S: NodeIdEntropySource, A: AuthorSigner>(
                     let hash = commit_index::content_hash(kind, &bytes).ok()?;
                     (hash != file.blob_id).then(|| path.clone())
                 })?;
-                crate::worktree_baseline::past_a_stale_record(recorded, &path)
+                crate::worktree_baseline::past_a_stale_record(recorded, &path, !may_hold_writes)
             })
             .map(|text| format!("; {text}"))
             .unwrap_or_default();
@@ -1411,9 +1436,33 @@ fn author_inner<S: NodeIdEntropySource, A: AuthorSigner>(
         // RFC 132's Precondition variant: an empty change set names no path and involves no name
         // validation at all -- `InvalidName`'s own doc ("a path-like name failed Prikk path/ref
         // validation") never applied here.
-        return Err(AuthorError::Store(PrikkError::Precondition(
-            "worktree has no node-addressed changes to commit".to_string(),
-        )));
+        // 0.63.0 Series 3d H1: nothing to commit because the worktree already holds the current branch over an older record, as a
+        // switch stopped before its record leaves it: say the switch that writes it.
+        let record_behind = recorded_identity.as_ref().filter(|recorded| {
+            active_replay.records.is_empty()
+                && recorded.baseline != lineage_baseline_block_id
+                && crate::commit_boundary::classification::current_branch_for_refusal_text(layout)
+                    .is_some_and(|current| current == canonical_ref.as_str())
+                && crate::worktree_baseline::branch_over_record(
+                    layout,
+                    &canonical_ref,
+                    recorded,
+                    &active_replay,
+                )
+                .is_ok_and(|over| over.whole())
+        });
+        let way_out = record_behind.map_or_else(String::new, |recorded| {
+            format!(
+                "; {}: run `prikk branch switch {canonical_ref}` to write it",
+                crate::worktree_baseline::switch_to_write_the_record_first(
+                    &canonical_ref,
+                    recorded
+                )
+            )
+        });
+        return Err(AuthorError::Store(PrikkError::Precondition(format!(
+            "worktree has no node-addressed changes to commit{way_out}"
+        ))));
     }
 
     // RFC 144 §4o.4: read-only, over `planned` exactly as it stands right now -- authors nothing,

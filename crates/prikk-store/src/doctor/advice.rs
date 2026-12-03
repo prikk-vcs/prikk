@@ -320,6 +320,14 @@ pub(super) fn switch_to_write_the_record(branch: &str) -> Advice {
     )
 }
 
+/// The worktree record is older than the files: a switch to the current branch writes it (0.63.0 Series 3d H1).
+pub(super) fn switch_to_bring_the_record_up_to_date(branch: &str) -> Advice {
+    Advice::manual(
+        format!("run `prikk branch switch {branch}`: it brings the record up to date"),
+        "a switch is a worktree command a person runs",
+    )
+}
+
 /// The current branch pointer names no usable branch.
 ///
 /// **One function decides the sentence** ([`crate::current_branch_way_out`]), the one `verify` prints, the CLI's refusals add and the switch's own condition is
@@ -473,6 +481,10 @@ pub(super) fn samples() -> Vec<(&'static str, Advice)> {
         (
             "switch_to_write_the_record",
             switch_to_write_the_record("heads/main"),
+        ),
+        (
+            "switch_to_bring_the_record_up_to_date",
+            switch_to_bring_the_record_up_to_date("heads/main"),
         ),
         (
             "switch_or_create_the_branch",

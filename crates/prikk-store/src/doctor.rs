@@ -1274,6 +1274,19 @@ pub fn doctor_repository(layout: &RepositoryLayout) -> DoctorReport {
                         advice::switch_to_write_the_record(&branch),
                     ));
                 }
+                // 0.63.0 Series 3d H1: the record is there and old, and the worktree already holds the current branch.
+                if let Ok(Some(recorded)) =
+                    crate::branch_switch::record_left_behind_the_files(layout, &branch)
+                {
+                    issues.push(DoctorIssue::warning_with(
+                        "PRIKK-DOCTOR-WORKTREE-RECORD-BEHIND",
+                        format!(
+                            ".prikk/worktree.baseline is still of {recorded}, but the worktree already holds {branch}'s \
+                             files, as a switch stopped before it wrote the record leaves it"
+                        ),
+                        advice::switch_to_bring_the_record_up_to_date(&branch),
+                    ));
+                }
             }
             // 0.57.0 step 1a (the rule over the class): `doctor` reports every finding `verify` fails
             // on, each with a way out. The five below were silent. Severity follows the owner's

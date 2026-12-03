@@ -32,7 +32,7 @@ pub(crate) mod read;
 pub(crate) mod recorded_baseline;
 
 pub use anchor::SnapshotAnchorFallback;
-pub(crate) use recorded_baseline::resolve_state_at_recorded_baseline;
+pub(crate) use recorded_baseline::{resolve_state_at_recorded_baseline, states_now_and_at_record};
 
 use prikk_error::{PrikkError, Result};
 use prikk_object::{NodeId, NodeKind, ObjectId};
