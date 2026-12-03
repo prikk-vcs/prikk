@@ -1096,7 +1096,7 @@ pub fn current_branch(layout: &RepositoryLayout) -> Result<String> {
         .map_err(|err| malformed_pointer(layout, err.to_string()))?;
     // 0.63.0 Series 3b E2: this reader sits below the switch (a call up to the function `doctor` and the CLI's refusals share would make a cycle), so it names `prikk
     // doctor`, which can ask the whole question; the CLI's `resolve_ref` adds the way out itself.
-    let routes = "`prikk doctor` names the way out";
+    let routes = crate::worktree_marker::ASK_DOCTOR;
     let Some(ref_state_id) = RefStore::new(layout.clone()).read_current_ref_state_id(&canonical)?
     else {
         if canonical == UNBORN_DEFAULT_BRANCH {

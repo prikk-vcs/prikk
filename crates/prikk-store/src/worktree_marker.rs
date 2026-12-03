@@ -130,6 +130,10 @@ pub(crate) fn dirty_marker_route(layout: &RepositoryLayout) -> Result<String> {
     })
 }
 
+/// How a refusal over the current-branch pointer ends where it is raised below the layer that can say which way out applies. The CLI's
+/// refusals put the way out in its place ([`crate::with_current_branch_way_out`]).
+pub(crate) const ASK_DOCTOR: &str = "`prikk doctor` names the way out";
+
 /// The refusal text for a malformed current-branch pointer (`display` is the pointer's path, as a user edits it). Under a set
 /// switch marker that names its target, RFC 168 §3.3 names the exact command that finishes the switch; otherwise the general
 /// wording. A marker that cannot be read leaves the general wording: the pointer is malformed either way, and the marker's own
@@ -142,8 +146,9 @@ pub(crate) fn malformed_pointer_message(
     let fix = match interrupted_sentence(layout) {
         Ok(Some(sentence)) => sentence,
         // 0.63.0 Series 3b E2: this layer sits below the switch, so it cannot ask which way out applies; `prikk doctor` can, and the CLI's refusal adds it.
-        _ => "it must hold one local branch ref name followed by a newline, such as heads/main (`prikk doctor` names the way out)"
-            .to_string(),
+        _ => format!(
+            "it must hold one local branch ref name followed by a newline, such as heads/main ({ASK_DOCTOR})"
+        ),
     };
     format!("{display} is malformed ({detail}); {fix}")
 }

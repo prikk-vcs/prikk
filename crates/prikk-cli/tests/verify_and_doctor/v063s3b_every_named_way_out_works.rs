@@ -511,6 +511,13 @@ fn damage_under_the_pointer_is_not_answered_with_a_switch() {
         let said = text(&refused);
         assert_eq!(refused.status.code(), Some(1), "{what}: {said}");
         assert!(!said.contains("branch switch"), "{what}: {said}");
+        // Where the pointer is the refusal and the state beside it cannot be read, the CLI has no way out to say: the store's words stay.
+        if held.is_empty() {
+            assert!(
+                said.contains("`prikk doctor` names the way out"),
+                "{what}: {said}"
+            );
+        }
         let _ = std::fs::remove_dir_all(repo);
     }
 }
@@ -627,4 +634,42 @@ fn with_nothing_published_the_switch_to_an_absent_ref_names_no_create() {
             let _ = std::fs::remove_dir_all(repo);
         }
     }
+}
+
+/// 0.63.0 Series 3c G3: **one way out per refusal.** Over each of the pointer's three refusals, where the CLI can say the way out it takes the place of the store's
+/// "`prikk doctor` names the way out": `commit`'s refusal and `verify`'s warning hold the way out once and no pointer to `doctor`.
+#[test]
+fn a_refusal_holds_exactly_one_way_out() {
+    let repo = repository("s3c-one-way", Made::ByInit);
+    for args in [
+        &["branch", "create", "heads/old"][..],
+        &["branch", "close", "heads/old"],
+    ] {
+        if args[1] == "create" {
+            let queued = write_and_commit(&repo, Made::ByInit, "a.txt", &[]);
+            assert_eq!(queued.status.code(), Some(0), "{}", text(&queued));
+            support::ok(
+                &run(&repo, Made::ByInit, &["seal", "--allow-no-audit"]),
+                "seal",
+            );
+        }
+        support::ok(&run(&repo, Made::ByInit, args), &format!("{args:?}"));
+    }
+    for (what, held) in [
+        ("malformed", &b""[..]),
+        ("absent", b"heads/gone\n"),
+        ("closed", b"heads/old\n"),
+    ] {
+        std::fs::write(pointer(&repo), held).unwrap();
+        let way = advice(&repo, Made::ByInit);
+        for args in [&["commit", "--from-worktree", "-m", "m"][..], &["verify"]] {
+            let said = text(&run(&repo, Made::ByInit, args));
+            assert_eq!(said.matches(&way).count(), 1, "{what} {args:?}: {said}");
+            assert!(
+                !said.contains("names the way out"),
+                "{what} {args:?}: a second way-out clause: {said}"
+            );
+        }
+    }
+    let _ = std::fs::remove_dir_all(repo);
 }

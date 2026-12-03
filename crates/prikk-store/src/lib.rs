@@ -170,7 +170,9 @@ pub use block_state::{
     BlockLineage, BlockStateOutcome, BlockStateStatus, derive_next_state_root, seal_block,
     validate_block_v2_shape,
 };
-pub use branch_switch::{BranchSwitchReport, current_branch_way_out, switch_branch};
+pub use branch_switch::{
+    BranchSwitchReport, current_branch_way_out, switch_branch, with_current_branch_way_out,
+};
 pub use bundle::{
     AdoptionRequest, BundleAdoption, BundleConnectivityClass, BundleExportReport,
     BundleImportAdoption, BundleImportOptions, BundleImportRefusal, BundleImportReport,

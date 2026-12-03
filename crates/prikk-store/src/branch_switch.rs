@@ -570,6 +570,22 @@ pub fn current_branch_way_out(layout: &RepositoryLayout) -> Option<String> {
     })
 }
 
+/// `refusal` about an unresolvable current-branch pointer with [`current_branch_way_out`], once (0.63.0 Series 3c G3): where there is a way out to say, it **takes the
+/// place of** the refusal's pointer to `prikk doctor`; where there is none, or the refusal already carries it, the refusal is unchanged.
+#[must_use]
+pub fn with_current_branch_way_out(layout: &RepositoryLayout, refusal: &str) -> String {
+    let doctor = crate::worktree_marker::ASK_DOCTOR;
+    match current_branch_way_out(layout) {
+        Some(way) if !refusal.contains(&way) => {
+            let said = refusal
+                .replace(&format!("; {doctor}"), "")
+                .replace(&format!(" ({doctor})"), "");
+            format!("{said}; {way}")
+        }
+        _ => refusal.to_string(),
+    }
+}
+
 pub(crate) const WAY_OUT_SWITCH_TO_THE_DEFAULT: &str =
     "run `prikk branch switch heads/main`; `--ref` given explicitly still works meanwhile";
 pub(crate) const WAY_OUT_GENERAL: &str = "run `prikk branch switch heads/<name>` to a branch that exists and is open; where none is, `prikk branch create heads/<new> --from heads/<name>` makes one to switch to; `--ref` given explicitly still works meanwhile";
