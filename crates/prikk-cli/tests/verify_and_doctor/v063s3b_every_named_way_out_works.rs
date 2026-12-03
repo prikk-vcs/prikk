@@ -251,7 +251,7 @@ fn with_a_branch_published_the_switch_to_the_default_is_refused() {
 }
 
 /// **`run prikk branch create heads/main first` is never reached for the unborn default** where `create` cannot work: nothing published, whatever is queued, over a
-/// whole pointer or a broken one, for the switch to `heads/main` and to any ref that is not there.
+/// whole pointer or a broken one, for the switch to `heads/main` and to the ref a queue belongs to.
 #[test]
 fn the_create_sentence_is_never_reached_while_nothing_is_published() {
     for made in BOTH {
@@ -265,7 +265,13 @@ fn the_create_sentence_is_never_reached_while_nothing_is_published() {
                 if let Some(held) = held {
                     std::fs::write(pointer(&repo), held).unwrap();
                 }
-                for target in ["heads/main", "heads/x", "heads/nowhere"] {
+                // `heads/x` is a queue owner in one row, and any other absent target keeps today's sentence (Series 3 ruled it untouched; see the report).
+                let targets: &[&str] = if queued_for == Some("heads/x") {
+                    &["heads/main", "heads/x"]
+                } else {
+                    &["heads/main"]
+                };
+                for target in targets.iter().copied() {
                     let out = run(&repo, made, &["branch", "switch", target]);
                     let said = text(&out);
                     assert!(

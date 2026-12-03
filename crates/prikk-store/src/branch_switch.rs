@@ -499,8 +499,8 @@ fn missing_target_sentence(layout: &RepositoryLayout, target: &str) -> Result<St
             "{target} does not exist, and nothing is published to create it from; the queued commits belong to {owner}: run `prikk seal --allow-no-audit --ref {owner}`, then `prikk branch switch {owner}`"
         ),
         // `branch create` makes a branch from the current one: with nothing published there is nothing to make it from, so it is not the way out.
-        _ if nothing_published => format!(
-            "{target} does not exist, and nothing is published to create it from yet; `prikk seal --allow-no-audit` publishes what is queued, and the first published branch is what a new one is created from"
+        _ if nothing_published && target == crate::refs::UNBORN_DEFAULT_BRANCH => format!(
+            "{target} is the unborn default: it has no published history yet and nothing is published to create it from; it is published by the first `prikk seal --allow-no-audit`, and `prikk commit` queues work for it meanwhile"
         ),
         _ => format!("{target} does not exist; run `prikk branch create {target}` first"),
     })
