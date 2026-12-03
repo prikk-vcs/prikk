@@ -1218,9 +1218,12 @@ Since 0.63.0 the refusal says something else where `create` would not work:
   branch's `seal`, then the switch to it.
 - **`… and the current branch cannot be resolved: …`**: fix `.prikk/current-branch` first with the
   command the message names (see the `.prikk/current-branch` section further down).
-
-In a repository with nothing published and nothing queued there is no branch for `create` to start
-from: commit and `prikk seal` first.
+- **`… and the current branch heads/<current> has no published history to create it from`**: another
+  branch is published but the one you are on is not, and `create` without `--from` starts at the one you
+  are on. Use the form the message prints, `prikk branch create heads/<name> --from heads/<published
+  branch>`, then switch.
+- **`… and nothing is published to create it from`**: there is no branch for `create` to start from.
+  Commit and `prikk seal` first.
 
 ## `error: precondition not met: the active WAL holds unsealed work for heads/<name>; seal it …`
 
@@ -1423,6 +1426,12 @@ suggested route could refuse again.
 
 A `sync seal` onto the current branch that was stopped leaves the same marker. The same `sync seal` run again
 (after `prikk unlock` for the lock the stopped process left) finishes it: see [Sync](sync.md).
+
+**The current branch has no published history yet** (the first `bundle import --adopt` into a new
+repository, stopped part-way; or an `archive import --adopt` after `doctor --cancel-import`, or a first
+`sync seal` or `branch create … --from` onto it). A checkout of such a branch refuses, so `commit`,
+`status` and `doctor` name only `prikk branch switch heads/<current branch>`. Where the stopped command had
+published nothing, the switch says so, clears the marker and writes no file: **run that command again.**
 
 ## `error: precondition not met: no object <id> in the object store or the active WAL; …`
 

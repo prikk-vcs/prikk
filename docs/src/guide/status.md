@@ -23,7 +23,9 @@ For each invocation, the CLI reports:
   `interrupted materialization: a checkout or branch switch stopped part-way; move aside any file it
   named, then run prikk checkout --patch-materialize --ref <branch> or prikk branch switch <branch>`,
   naming the current branch (`interrupted_materialization` in `--format json`, holding those two
-  `routes`, `null` otherwise; see [troubleshooting](troubleshooting.md));
+  `routes`, `null` otherwise; see [troubleshooting](troubleshooting.md)). Where the current branch has no
+  published history, the text names only `prikk branch switch <branch>`, since a checkout of it refuses;
+
 - in `--format json`, `queue.already_sealed`: `null` for an ordinary queue; `{"block_id": "<id>", "route": "prikk seal
   --allow-no-audit"}` when a `seal` published its Block and was stopped before it cleaned the queue. The field means
   exactly this: **the queue is the patches of `block_id`, which the ref already points at** (the state `verify` calls
