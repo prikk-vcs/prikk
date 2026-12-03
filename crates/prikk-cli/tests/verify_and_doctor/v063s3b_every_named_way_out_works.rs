@@ -234,8 +234,8 @@ fn with_a_branch_published_the_switch_to_the_default_is_refused() {
                 "{made:?} {what}: a broken pointer grants nothing a whole one refuses"
             );
             assert!(
-                !text(&refused).contains("switched from heads/main to heads/main"),
-                "{}",
+                text(&refused).contains(&said) && !text(&refused).contains("` first"),
+                "{made:?} {what}: the refusal names the way out, not `branch create`, which refuses over a broken pointer\n{}",
                 text(&refused)
             );
 
@@ -247,6 +247,80 @@ fn with_a_branch_published_the_switch_to_the_default_is_refused() {
             assert_eq!(committed.status.code(), Some(0), "{}", text(&committed));
             let _ = std::fs::remove_dir_all(repo);
         }
+    }
+}
+
+/// The general sentence's second half, walked: **where no published branch is open, `branch create heads/<new> --from heads/<name>` makes one to switch to**, and it works
+/// over a broken pointer.
+#[test]
+fn with_every_published_branch_closed_a_new_one_is_made_from_one() {
+    for made in BOTH {
+        let repo = repository("s3b-all-closed", made);
+        let queued = write_and_commit(&repo, made, "a.txt", &["--ref", "heads/other"]);
+        assert_eq!(queued.status.code(), Some(0), "{}", text(&queued));
+        support::ok(
+            &run(
+                &repo,
+                made,
+                &["seal", "--allow-no-audit", "--ref", "heads/other"],
+            ),
+            "seal heads/other",
+        );
+        std::fs::write(pointer(&repo), b"").unwrap();
+        support::ok(
+            &run(&repo, made, &["branch", "close", "heads/other"]),
+            "close the only published branch",
+        );
+        let said = advice(&repo, made);
+        assert!(
+            said.contains("prikk branch create heads/<new> --from heads/<name>"),
+            "{made:?}: {said}"
+        );
+        for args in [
+            &["branch", "create", "heads/new", "--from", "heads/other"][..],
+            &["branch", "switch", "heads/new"],
+        ] {
+            support::ok(&run(&repo, made, args), &format!("{made:?} {args:?}"));
+        }
+        let committed = write_and_commit(&repo, made, "after.txt", &[]);
+        assert_eq!(committed.status.code(), Some(0), "{}", text(&committed));
+        let _ = std::fs::remove_dir_all(repo);
+    }
+}
+
+/// **Over a whole pointer the `branch create` sentence stays, because there it works**: a branch is published, `heads/main` never was, and following the sentence
+/// reaches a working `commit` on it.
+#[test]
+fn over_a_whole_pointer_the_create_sentence_works() {
+    for made in BOTH {
+        let repo = repository("s3b-whole", made);
+        let queued = write_and_commit(&repo, made, "a.txt", &["--ref", "heads/other"]);
+        assert_eq!(queued.status.code(), Some(0), "{}", text(&queued));
+        support::ok(
+            &run(
+                &repo,
+                made,
+                &["seal", "--allow-no-audit", "--ref", "heads/other"],
+            ),
+            "seal heads/other",
+        );
+        std::fs::write(pointer(&repo), b"heads/other\n").unwrap();
+        let refused = run(&repo, made, &["branch", "switch", "heads/main"]);
+        assert_eq!(refused.status.code(), Some(1), "{}", text(&refused));
+        assert!(
+            text(&refused).contains("run `prikk branch create heads/main` first"),
+            "{}",
+            text(&refused)
+        );
+        for args in [
+            &["branch", "create", "heads/main"][..],
+            &["branch", "switch", "heads/main"],
+        ] {
+            support::ok(&run(&repo, made, args), &format!("{made:?} {args:?}"));
+        }
+        let committed = write_and_commit(&repo, made, "after.txt", &[]);
+        assert_eq!(committed.status.code(), Some(0), "{}", text(&committed));
+        let _ = std::fs::remove_dir_all(repo);
     }
 }
 
@@ -265,7 +339,8 @@ fn the_create_sentence_is_never_reached_while_nothing_is_published() {
                 if let Some(held) = held {
                     std::fs::write(pointer(&repo), held).unwrap();
                 }
-                // `heads/x` is a queue owner in one row, and any other absent target keeps today's sentence (Series 3 ruled it untouched; see the report).
+                // `heads/x` is asked only where it owns the queue: another absent target over a whole pointer keeps its old sentence, which
+                // `rfc146_unpublished_current_branch_listing`'s control 4 holds (see the report).
                 let targets: &[&str] = if queued_for == Some("heads/x") {
                     &["heads/main", "heads/x"]
                 } else {

@@ -203,7 +203,7 @@ pub fn switch_branch(
             crate::worktree_baseline::WorktreeBaselineComparison::Behind { .. }
         );
     if !self_switch_unpublished_behind {
-        require_open_branch(layout, &target)?;
+        require_open_branch(layout, &target, from.is_none())?;
     }
 
     // Refusal 2: unsealed work belongs to the target or to nobody.
@@ -475,9 +475,13 @@ pub(crate) fn pointer_way_out(layout: &RepositoryLayout) -> Result<PointerWayOut
 }
 
 /// The refusal for a switch to a ref that is not published (0.63.0 Series 3b E1): **the sentence says what works.** `branch create` makes a branch from the current
-/// one, so it needs something published to start from, and it refuses a ref the active queue owns. Where it cannot work the sentence names what does: `seal`, which
-/// publishes the queue's ref.
-fn missing_target_sentence(layout: &RepositoryLayout, target: &str) -> Result<String> {
+/// one, so it needs a current branch that resolves and is published, and it refuses a ref the active queue owns. Where a queue is what stands in the way the sentence
+/// names `seal`; over an unresolvable pointer it names the pointer's way out; elsewhere `branch create`.
+fn missing_target_sentence(
+    layout: &RepositoryLayout,
+    target: &str,
+    pointer_unresolved: bool,
+) -> Result<String> {
     let replay = Wal::for_layout(layout, DEFAULT_ACTIVE_NAME).replay()?;
     let owner = if replay.records.is_empty() {
         None
@@ -497,6 +501,10 @@ fn missing_target_sentence(layout: &RepositoryLayout, target: &str) -> Result<St
         ),
         Some(owner) if nothing_published => format!(
             "{target} does not exist, and nothing is published to create it from; the queued commits belong to {owner}: run `prikk seal --allow-no-audit --ref {owner}`, then `prikk branch switch {owner}`"
+        ),
+        _ if pointer_unresolved => format!(
+            "{target} does not exist, and the current branch cannot be resolved: {}",
+            current_branch_way_out(layout)
         ),
         _ => format!("{target} does not exist; run `prikk branch create {target}` first"),
     })
@@ -522,7 +530,7 @@ pub fn current_branch_way_out(layout: &RepositoryLayout) -> String {
 
 pub(crate) const WAY_OUT_SWITCH_TO_THE_DEFAULT: &str =
     "run `prikk branch switch heads/main`; `--ref` given explicitly still works meanwhile";
-pub(crate) const WAY_OUT_GENERAL: &str = "run `prikk branch switch heads/<name>` to a branch that exists and is open, or `prikk branch create` the branch the pointer names; `--ref` given explicitly still works meanwhile";
+pub(crate) const WAY_OUT_GENERAL: &str = "run `prikk branch switch heads/<name>` to a branch that exists and is open; where none is, `prikk branch create heads/<new> --from heads/<name>` makes one to switch to; `--ref` given explicitly still works meanwhile";
 
 /// The sentence for a queue that belongs to another ref with nothing published: `seal` publishes it (the flag is the one `branch switch`'s own refusal names), and the
 /// switch to it then works.
@@ -532,11 +540,18 @@ pub(crate) fn way_out_seal_then_switch(owner: &str) -> String {
     )
 }
 
-fn require_open_branch(layout: &RepositoryLayout, target: &str) -> Result<()> {
+/// `pointer_unresolved`: the caller could not read the current branch, which changes what works for a target that is not there.
+fn require_open_branch(
+    layout: &RepositoryLayout,
+    target: &str,
+    pointer_unresolved: bool,
+) -> Result<()> {
     let Some(ref_state_id) = RefStore::new(layout.clone()).read_current_ref_state_id(target)?
     else {
         return Err(PrikkError::Precondition(missing_target_sentence(
-            layout, target,
+            layout,
+            target,
+            pointer_unresolved,
         )?));
     };
     let object_store = ObjectReadSnapshot::open(layout)?;

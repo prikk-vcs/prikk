@@ -1424,10 +1424,12 @@ A command whose `--ref` you did not give defaults to the current branch, and `.p
 names a branch that is not there. The same message says `which is closed` for a closed branch, and
 `.prikk/current-branch is malformed (…)` when the file does not hold exactly one `heads/<name>` line.
 Nothing is damaged, and both `prikk doctor` (the warning `PRIKK-DOCTOR-CURRENT-BRANCH`) and `prikk
-verify` report it, as a warning that never changes either command's exit status. Either run `prikk
-branch switch heads/<name>` to an existing, open branch — with an unusable pointer the switch writes
-only what is absent and deletes nothing — or `prikk branch create` the branch the file names. Any
-command still works with `--ref` given explicitly meanwhile.
+verify` report it, as a warning that never changes either command's exit status. Run `prikk branch
+switch heads/<name>` to an existing, open branch — with an unusable pointer the switch writes only
+what is absent and deletes nothing. Where no published branch is open, `prikk branch create
+heads/<new> --from heads/<name>` makes one to switch to (`create` without `--from` starts at the
+current branch, which cannot be read here). Any command still works with `--ref` given explicitly
+meanwhile.
 
 **In a repository with nothing published yet** (no sealed branch — a repository whose `init` or `setup`
 was killed at the pointer's write is one), the file may be empty, or hold something that is not a
