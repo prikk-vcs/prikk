@@ -84,7 +84,6 @@ The `lock conflict` sentence for a holder that appears to be running named `prik
 
 **A second witness of the trust chain, outside `.prikk/trust/`** (RFC 172 §11). Through 0.62.0 a chain and its witness lost, cut or restored together read as a repository that never had them, and a key the chain had retired was adopted again without a word. **At format 10 that is `PRIKK-TRUST-CHAIN-BROKEN`.** A new repository is format 10; `prikk format upgrade` moves an older one. Bundles and archives do not change. What it does not catch is in Upgrading above and in `trust-threat-model.md`.
 
-
 ## 0.62.0 — 2026-12-02
 
 ### Upgrading

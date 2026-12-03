@@ -1036,7 +1036,7 @@ prikk format upgrade
 ```
 
 then repeat the import. `format upgrade` verifies the repository first and changes only the chain's anchor (and its witness, where there is none) and the
-`FORMAT` marker, and there is no downgrade: a prikk older than this one (0.60.0 and earlier) cannot open the repository afterwards. Every artifact from a format-8,
+`FORMAT` marker, and there is no downgrade: a prikk older than this one (0.62.0 and earlier) cannot open the repository afterwards. Every artifact from a format-8,
 format-9 or format-10 repository declares 8, even one with only ASCII paths, because the declaration is the repository's (formats 9 and 10 add only the trust chain and its
 anchor, which never travel). `bundle verify` and `archive
 verify` need no repository and still pass; `bundle preview` gives the same refusal as `bundle import`. Under `--format json`, the
