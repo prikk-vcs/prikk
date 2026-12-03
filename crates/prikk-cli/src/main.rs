@@ -73,7 +73,7 @@ use output::{
     print_rollback_preview_plan, print_show, print_show_json, print_status_json,
     print_trust_add_json, print_trust_check, print_trust_check_json, print_trust_list,
     print_trust_list_json, print_verify_report, print_verify_report_json, print_worktree_status,
-    print_worktree_status_json,
+    print_worktree_status_json, statement_block,
 };
 use prikk_object::Signature;
 use prikk_store::{
@@ -756,21 +756,11 @@ fn run_trust(args: Vec<String>) -> std::result::Result<(), CliError> {
                 load_maintainer_trust_policy_or_empty(&layout).map_err(CliError::from)?;
             // 0.61.0 Series 2 part 4: the chain and the trust tip, and the block a statement names (the tip block of the current branch). **No seed is read.**
             let chain = prikk_store::trust_chain_view(&layout).map_err(CliError::from)?;
-            let tip_block = if chain.format_has_a_chain {
-                let branch =
-                    current_branch::resolve_without_ref_flag(&layout, None)?;
-                prikk_store::load_ref_history(&layout, &branch, 1)
-                    .map_err(CliError::from)?
-                    .entries
-                    .first()
-                    .map(|entry| entry.block_id.to_hex())
-            } else {
-                None
-            };
+            let block = statement_block(&layout, chain.format_has_a_chain);
             if format_json {
-                print_trust_list_json(&policy, &chain, tip_block.as_deref());
+                print_trust_list_json(&policy, &chain, &block);
             } else {
-                print_trust_list(&policy, &chain, tip_block.as_deref());
+                print_trust_list(&policy, &chain, &block);
             }
             Ok(())
         }

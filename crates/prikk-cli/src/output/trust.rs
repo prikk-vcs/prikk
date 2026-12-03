@@ -8,31 +8,82 @@
 //! count.
 
 use crate::stdout::println;
-use prikk_store::{AdoptedMaintainerKey, MaintainerTrustPolicy, TransitionView, TrustChainView};
+use prikk_store::{
+    AdoptedMaintainerKey, MaintainerTrustPolicy, RefStore, RepositoryLayout, TransitionView,
+    TrustChainView,
+};
 
 use super::verification::escape_json_string;
+use crate::current_branch;
 
 const NOT_REF_AUTHORITY_NOTE: &str = "note: this is object trust, not ref authority -- an adopted \
      key's signatures are accepted on objects it signed, but adopting a key never lets it move a \
      ref by itself";
+
+/// What `trust maintainer list` can say about the block a statement names: the tip of the current branch where that
+/// branch has one. **The list never refuses for the current branch** (0.63.0 release preparation F3): in a key
+/// compromise the key that closed the branch can be the one being retired, and the operator must still see what is trusted.
+pub(crate) enum StatementBlock {
+    /// The current branch's tip block.
+    Tip(String),
+    /// No local branch or tag has a block, so no statement can be made here yet. Also a format with no chain.
+    NoneAnywhere,
+    /// The current branch has none to give, and why. No other branch's block is offered in its place: whether a
+    /// statement naming it would apply is not asked here.
+    NotFromTheCurrentBranch(String),
+}
+
+impl StatementBlock {
+    fn hex(&self) -> Option<&str> {
+        match self {
+            StatementBlock::Tip(block) => Some(block),
+            StatementBlock::NoneAnywhere | StatementBlock::NotFromTheCurrentBranch(_) => None,
+        }
+    }
+}
+
+/// The [`StatementBlock`] of this repository. A format with no chain asks nothing and reads no pointer.
+pub(crate) fn statement_block(layout: &RepositoryLayout, has_a_chain: bool) -> StatementBlock {
+    if !has_a_chain {
+        return StatementBlock::NoneAnywhere;
+    }
+    let branch = match current_branch::current_branch_or_why_not(layout) {
+        Ok(branch) => branch,
+        Err(why) => return StatementBlock::NotFromTheCurrentBranch(why),
+    };
+    let tip = match prikk_store::load_ref_history(layout, &branch, 1) {
+        Ok(history) => history.entries.first().map(|entry| entry.block_id.to_hex()),
+        Err(err) => return StatementBlock::NotFromTheCurrentBranch(err.to_string()),
+    };
+    if let Some(block) = tip {
+        return StatementBlock::Tip(block);
+    }
+    match RefStore::new(layout.clone()).list_ref_pointers() {
+        Ok(pointers) if pointers.is_empty() => StatementBlock::NoneAnywhere,
+        Ok(_) => StatementBlock::NotFromTheCurrentBranch(format!(
+            "the current branch {branch} has no block yet, and the block a statement names is read from it"
+        )),
+        Err(err) => StatementBlock::NotFromTheCurrentBranch(err.to_string()),
+    }
+}
 
 /// `prikk trust maintainer list`, prose. An empty policy is a successful, empty answer (RFC 138
 /// control 3), never an error.
 pub(crate) fn print_trust_list(
     policy: &MaintainerTrustPolicy,
     chain: &TrustChainView,
-    tip_block: Option<&str>,
+    block: &StatementBlock,
 ) {
     print_adopted_keys(policy);
     // 0.61.0 Series 2 part 4: a format-9 repository shows its chain, the trust tip, and what a statement is made from. A format-6, 7 or 8 repository has no chain and
     // its list reads as it always did.
     if chain.format_has_a_chain {
-        print_chain(chain, tip_block);
+        print_chain(chain, block);
     }
 }
 
 /// The chain's lines (RFC 172 §3A): each transition marked `unsigned` or `signed by <id>`, then **`trust tip: <hash>`**, then the one line a statement is made from.
-fn print_chain(chain: &TrustChainView, tip_block: Option<&str>) {
+fn print_chain(chain: &TrustChainView, block: &StatementBlock) {
     if chain.records.is_empty() {
         println!("trust chain: no transitions yet");
     } else {
@@ -56,13 +107,17 @@ fn print_chain(chain: &TrustChainView, tip_block: Option<&str>) {
         }
     }
     println!("trust tip: {}", chain.trust_tip);
-    match tip_block {
-        Some(block) => println!(
+    match block {
+        StatementBlock::Tip(block) => println!(
             "for a statement: --trust-tip {} --in-history {block}",
             chain.trust_tip
         ),
-        None => println!(
+        StatementBlock::NoneAnywhere => println!(
             "for a statement: --trust-tip {} (a statement cannot be made here yet: it names a block a local branch holds, and no branch has one)",
+            chain.trust_tip
+        ),
+        StatementBlock::NotFromTheCurrentBranch(why) => println!(
+            "for a statement: --trust-tip {} (a statement cannot be made here: {why})",
             chain.trust_tip
         ),
     }
@@ -104,7 +159,7 @@ fn print_adopted_keys(policy: &MaintainerTrustPolicy) {
 pub(crate) fn print_trust_list_json(
     policy: &MaintainerTrustPolicy,
     chain: &TrustChainView,
-    tip_block: Option<&str>,
+    block: &StatementBlock,
 ) {
     let mut json = String::new();
     json.push_str("{\n");
@@ -154,7 +209,9 @@ pub(crate) fn print_trust_list_json(
     json.push_str(&format!(
         "  \"for_a_statement\": {{\"trust_tip\": {}, \"in_history\": {}}}\n}}",
         escape_json_string(&chain.trust_tip),
-        tip_block.map_or_else(|| "null".to_string(), escape_json_string)
+        block
+            .hex()
+            .map_or_else(|| "null".to_string(), escape_json_string)
     ));
     println!("{json}");
 }

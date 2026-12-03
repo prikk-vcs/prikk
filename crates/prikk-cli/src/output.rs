@@ -54,7 +54,7 @@ pub(crate) use sync::{print_sync_accept_json, print_sync_pending_json};
 pub(crate) use tag::{TagListEntry, print_tag_list_json};
 pub(crate) use trust::{
     print_trust_add_json, print_trust_check, print_trust_check_json, print_trust_list,
-    print_trust_list_json,
+    print_trust_list_json, statement_block,
 };
 pub(crate) use unlock_json::print_unlock_listing_json;
 pub(crate) use verification::{

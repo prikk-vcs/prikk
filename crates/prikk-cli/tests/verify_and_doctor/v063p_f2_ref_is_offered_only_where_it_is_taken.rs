@@ -90,7 +90,6 @@ fn a_command_that_takes_no_ref_does_not_offer_it() {
         &["diff"][..],
         &["branch", "create", "heads/new"],
         &["doctor", "--rebuild-caches", "--plan-only"],
-        &["trust", "maintainer", "list"],
     ] {
         let said = refused(&repo, args);
         assert!(!said.contains("--ref"), "{args:?}: {said}");

@@ -47,6 +47,21 @@ fn resolve(
     }
 }
 
+/// The current branch for a read-only report that must answer whatever the pointer holds: its name, or why there is
+/// none, worded as [`resolve_without_ref_flag`]'s refusal words it (0.63.0 release preparation F3).
+pub(crate) fn current_branch_or_why_not(
+    layout: &RepositoryLayout,
+) -> std::result::Result<String, String> {
+    current_branch(layout).map_err(|err| match err {
+        PrikkError::Precondition(message) => prikk_store::with_current_branch_way_out(
+            layout,
+            &message,
+            WayOutReader::CommandWithoutRef,
+        ),
+        other => other.to_string(),
+    })
+}
+
 /// The current branch for display beside a report, or `None` when the pointer cannot be resolved.
 /// Display never refuses: a command run with `--ref` must not fail because the default it did not
 /// use is broken (`doctor` reports that).
