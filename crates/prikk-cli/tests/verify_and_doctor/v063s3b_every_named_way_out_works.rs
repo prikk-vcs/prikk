@@ -12,18 +12,18 @@ use super::v063s2a5_the_trust_anchor::text;
 use crate::support;
 
 #[derive(Clone, Copy, Debug)]
-enum Made {
+pub(super) enum Made {
     ByInit,
     BySetup,
 }
 
 const BOTH: [Made; 2] = [Made::ByInit, Made::BySetup];
 
-fn pointer(repo: &Path) -> PathBuf {
+pub(super) fn pointer(repo: &Path) -> PathBuf {
     repo.join(".prikk/current-branch")
 }
 
-fn repository(tag: &str, made: Made) -> PathBuf {
+pub(super) fn repository(tag: &str, made: Made) -> PathBuf {
     let repo = support::unique_repo(tag);
     match made {
         Made::ByInit => support::init(&repo),
@@ -55,11 +55,11 @@ fn prikk_in(repo: &Path, made: Made) -> std::process::Command {
     command
 }
 
-fn run(repo: &Path, made: Made, args: &[&str]) -> Output {
+pub(super) fn run(repo: &Path, made: Made, args: &[&str]) -> Output {
     prikk_in(repo, made).args(args).output().unwrap()
 }
 
-fn write_and_commit(repo: &Path, made: Made, name: &str, extra: &[&str]) -> Output {
+pub(super) fn write_and_commit(repo: &Path, made: Made, name: &str, extra: &[&str]) -> Output {
     std::fs::write(repo.join(name), name).unwrap();
     let mut args = vec!["commit", "--from-worktree", "-m", name];
     args.extend_from_slice(extra);
@@ -83,7 +83,7 @@ fn advice(repo: &Path, made: Made) -> String {
 }
 
 /// The commands a sentence names: the backtick-quoted spans that start with `prikk `, as argument lists.
-fn named_commands(sentence: &str) -> Vec<Vec<String>> {
+pub(super) fn named_commands(sentence: &str) -> Vec<Vec<String>> {
     sentence
         .split('`')
         .skip(1)

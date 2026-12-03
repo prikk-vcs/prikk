@@ -227,7 +227,14 @@ pub struct Shape {
     /// A state that must never exist right after a kill, whatever the recovery would make of it (0.59.0 K6: no key file is part-written; a torn file
     /// that a sentence and a removal can clear is a handled state, and is still not allowed to exist). Run before anything recovers; a message is an X.
     pub never_after_a_kill: Option<NeverAfterAKill>,
+    /// A way out the shape follows **before** the command is run again (0.63.0 Series 3c G1): the command swept may succeed when run again while
+    /// the repository's other commands name something that must work too. Run after the locks are cleared. `Ok` holds the command it ran, empty
+    /// where nothing named one; a message is an X.
+    pub before_the_rerun: Option<BeforeTheRerun>,
 }
+
+/// See [`Shape::before_the_rerun`].
+pub type BeforeTheRerun = Box<dyn Fn(&Ctx, &Path) -> Result<String, String>>;
 
 /// See [`Shape::never_after_a_kill`].
 pub type NeverAfterAKill = Box<dyn Fn(&Ctx, &Path) -> Result<(), String>>;
@@ -351,6 +358,12 @@ pub fn sweep(ctx: &Ctx, shape: &Shape) -> Outcome {
             }
         }
         let mut named = String::new();
+        if let Some(way_out) = &shape.before_the_rerun {
+            match way_out(ctx, &work) {
+                Ok(command) => named = command,
+                Err(message) => bad = bad.or(Some(message)),
+            }
+        }
         let mut rerun = real_command(ctx, shape, &work).output().expect("rerun");
         if !rerun.status.success() && shape.follow_named {
             if let Some(command) = backticked_command(&text(&rerun), &shape.argv) {

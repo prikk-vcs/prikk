@@ -883,10 +883,16 @@ fn run_status(format_json: bool) -> std::result::Result<(), CliError> {
     if prikk_store::worktree_materialization_interrupted(&layout).map_err(CliError::from)? {
         let branch = current_branch::displayed_current_branch(&layout)
             .unwrap_or_else(|| "<the current branch>".to_string());
+        // 0.63.0 Series 3c G1: a checkout of a branch with no published history refuses, so it is not named.
+        let checkout =
+            if prikk_store::is_unpublished_local_branch(&layout, &branch).unwrap_or(false) {
+                String::new()
+            } else {
+                format!("prikk checkout --patch-materialize --ref {branch} or ")
+            };
         println!(
             "interrupted materialization: a checkout or branch switch stopped part-way; move aside \
-             any file it named, then run prikk checkout --patch-materialize --ref {branch} or prikk \
-             branch switch {branch}"
+             any file it named, then run {checkout}prikk branch switch {branch}"
         );
     }
     // DC-66 criterion 7: report the queued patch count and the ref the queue targets, distinct from

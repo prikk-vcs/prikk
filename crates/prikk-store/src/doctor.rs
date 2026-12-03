@@ -829,7 +829,7 @@ fn push_provisional_worktree_issue(layout: &RepositoryLayout, issues: &mut Vec<D
 }
 
 /// Checkout-refusal round §2.4: `doctor` reports a checkout or branch switch that stopped part-way (the
-/// RFC 102 dirty marker), naming the two routes that clear it. A warning: nothing is damaged.
+/// RFC 102 dirty marker), naming the routes that clear it. A warning: nothing is damaged.
 fn push_interrupted_materialization_issue(
     layout: &RepositoryLayout,
     issues: &mut Vec<DoctorIssue>,
@@ -843,7 +843,11 @@ fn push_interrupted_materialization_issue(
                 "PRIKK-DOCTOR-INTERRUPTED-MATERIALIZATION",
                 "a checkout or branch switch stopped part-way, so the worktree is not verified \
                  against its baseline and `commit` refuses",
-                advice::finish_the_interrupted_checkout(&branch),
+                if crate::is_unpublished_local_branch(layout, &branch).unwrap_or(false) {
+                    advice::finish_the_interrupted_switch(&branch)
+                } else {
+                    advice::finish_the_interrupted_checkout(&branch)
+                },
             ));
         }
         Err(err) => issues.push(DoctorIssue::warning_with(

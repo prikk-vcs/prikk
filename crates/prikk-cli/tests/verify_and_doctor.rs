@@ -115,6 +115,8 @@ mod v063s2b2_a_repaired_anchor_restores;
 mod v063s2c_the_anchor_checks_hold_the_tip;
 #[path = "verify_and_doctor/v063s3b_every_named_way_out_works.rs"]
 mod v063s3b_every_named_way_out_works;
+#[path = "verify_and_doctor/v063s3c_an_interrupted_publication_has_a_way_out.rs"]
+mod v063s3c_an_interrupted_publication_has_a_way_out;
 #[path = "verify_and_doctor/v063s3d2_a_killed_init_leaves_a_working_repository.rs"]
 mod v063s3d2_a_killed_init_leaves_a_working_repository;
 #[path = "verify_and_doctor/v063s3d3_the_content_creators.rs"]

@@ -88,6 +88,10 @@ pub struct BranchSwitchReport {
     /// baseline was absent or ignored, and the worktree is clean against the branch -- so the switch
     /// wrote the record (and nothing else). `false` otherwise.
     pub worktree_record_restored: bool,
+    /// 0.63.0 Series 3c G1: `true` when `to` was already the current branch, unpublished, and a switch marker naming it was
+    /// left over a worktree the record does not show behind it -- a command interrupted before its publish. The switch cleared
+    /// the marker. `false` otherwise.
+    pub interrupted_marker_cleared: bool,
     /// The replay-verified snapshot the switch could not anchor at, if any (RFC 136 increment 2b). The
     /// switch replayed from genesis instead; the worktree is the same either way.
     pub anchor_fallback: Option<SnapshotAnchorFallback>,
@@ -129,7 +133,21 @@ pub fn switch_branch(
     // no-op, so there was no command that could ever bring a stale worktree back in sync). A cheap,
     // separate WAL read here (not the one `active_replay` below becomes) -- its own soundness is
     // refusal 2's job, just below, not this check's.
-    if from == Some(target.as_str()) && !worktree_is_dirty(layout)? {
+    //
+    // 0.63.0 Series 3c G1: one case passes with the marker set. A command that publishes the current branch marks it first
+    // (`mark_current_branch_switch_pending`); killed before the publish, it leaves a switch marker naming an unpublished
+    // branch, which refusal 1 below answered with "does not exist". Clearing it is sound because of two facts:
+    // - no such command writes the worktree before its publish;
+    // - the one marker writer that writes before publishing anything, the self-switch of an unpublished branch below, leaves
+    //   the record `Behind` until after it has cleared its marker (the record is written last).
+    // So under such a marker, `Current | NoRecord` means nothing was written; `Behind` goes on to the path below, unchanged.
+    let interrupted_publication = from == Some(target.as_str())
+        && matches!(
+            crate::worktree_marker::interrupted_target(layout)?,
+            Some(MarkedTarget::Switch(ref marked)) if *marked == target
+        )
+        && crate::is_unpublished_local_branch(layout, &target)?;
+    if from == Some(target.as_str()) && (!worktree_is_dirty(layout)? || interrupted_publication) {
         let probe_replay = Wal::for_layout(layout, DEFAULT_ACTIVE_NAME).replay()?;
         let comparison =
             crate::worktree_baseline::compare_worktree_baseline(layout, &target, &probe_replay)?;
@@ -139,6 +157,10 @@ pub fn switch_branch(
                 | crate::worktree_baseline::WorktreeBaselineComparison::Current
         );
         if current {
+            // Before the record restore below, which writes nothing while the marker is set.
+            if interrupted_publication {
+                clear_worktree_dirty(layout)?;
+            }
             // 0.57.0 step 1c: an absent or ignored record is restored here, but only when the
             // worktree is clean against the branch -- the one condition under which "last written
             // from this tip" is true. Otherwise nothing is written, as before.
@@ -172,6 +194,7 @@ pub fn switch_branch(
                 already_current: true,
                 pointer_completed,
                 worktree_record_restored,
+                interrupted_marker_cleared: interrupted_publication,
                 anchor_fallback: None,
             });
         }
@@ -422,6 +445,7 @@ pub fn switch_branch(
         already_current: false,
         pointer_completed,
         worktree_record_restored: false,
+        interrupted_marker_cleared: false,
         anchor_fallback,
     })
 }

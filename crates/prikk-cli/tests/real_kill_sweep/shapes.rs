@@ -14,7 +14,7 @@
 use super::harness::{Ctx, Shape, args, copy_tree, snapshot, text};
 use std::path::{Path, PathBuf};
 
-fn shape(
+pub(super) fn shape(
     name: &'static str,
     base: PathBuf,
     argv: Vec<String>,
@@ -30,6 +30,7 @@ fn shape(
         program: None,
         config_base: None,
         never_after_a_kill: None,
+        before_the_rerun: None,
     }
 }
 
@@ -1285,7 +1286,7 @@ pub fn control_destroyer(ctx: &Ctx) -> Shape {
 /// A kill and a rerun must end in exactly this, bar the exceptions [`the_repository_works`] names. (`verify` 0 is not enough: a killed `init` once left `.prikk/current-branch` empty,
 /// which `verify` and `doctor` pass and `commit` refuses; external review 067's own blind spot, and ours.) `setup` writes keys, so its clean run starts from the shape's own key
 /// directory, which is put back after it.
-fn the_tree_of_a_clean_run(
+pub(super) fn the_tree_of_a_clean_run(
     ctx: &Ctx,
     base: &Path,
     argv: &[String],
@@ -1318,7 +1319,7 @@ fn the_tree_of_a_clean_run(
 /// (the documented way out, 0.59.0 K6), which the sweep runs; that adopts the key by a chain record, so the chain, its witness and its anchor exist and differ from a clean run's,
 /// which adopts it in the root epoch with no record. Those files are accepted (and not compared) **only when the chain file is there**, and nothing else is.
 /// The commit: an author key is made in the sweep's own key directory if there is none (an `init` makes no key), a file is written, and `commit --from-worktree` exits 0.
-fn the_repository_works(
+pub(super) fn the_repository_works(
     ctx: &Ctx,
     dir: &Path,
     clean: &std::collections::BTreeMap<PathBuf, Vec<u8>>,
@@ -1384,6 +1385,12 @@ fn the_repository_works(
         );
         return false;
     }
+    a_commit_succeeds(ctx, dir)
+}
+
+/// The second half of D1's judgement: an author key is made in the sweep's own key directory if there is none, a file is written, and
+/// `commit --from-worktree` exits 0.
+pub(super) fn a_commit_succeeds(ctx: &Ctx, dir: &Path) -> bool {
     let seed = ctx.config.join("prikk/author.seed");
     if !seed.exists() {
         let made = ctx.out(

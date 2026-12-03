@@ -483,7 +483,13 @@ fn run_switch(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliEr
         // RFC 147 §2j: the current branch is never "does not exist" here either, published or not --
         // named plainly rather than through the ordinary "already on" line, which says nothing about
         // publication and would otherwise be the only answer for a state worth calling out.
-        if prikk_store::is_unpublished_local_branch(&layout, &report.to)
+        if report.interrupted_marker_cleared {
+            println!(
+                "an interrupted command published nothing for {}, so it wrote nothing to the worktree; the marker is \
+                 cleared. Run that command again (for example `prikk bundle import --input <file> --adopt`).",
+                report.to
+            );
+        } else if prikk_store::is_unpublished_local_branch(&layout, &report.to)
             .map_err(|err| err.to_string())?
         {
             println!(

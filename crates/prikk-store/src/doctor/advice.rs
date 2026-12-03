@@ -291,6 +291,17 @@ pub(super) fn finish_the_interrupted_checkout(branch: &str) -> Advice {
     )
 }
 
+/// As [`finish_the_interrupted_checkout`], where the current branch has no published history: a checkout of it refuses, so only
+/// the switch is named (0.63.0 Series 3c G1).
+pub(super) fn finish_the_interrupted_switch(branch: &str) -> Advice {
+    Advice::manual(
+        format!(
+            "move aside any file the stopped command named, then run `prikk branch switch {branch}`; it clears it"
+        ),
+        "it rewrites the worktree after a person moves files aside",
+    )
+}
+
 /// The dirty marker could not be read.
 pub(super) fn finish_the_interrupted_checkout_unread() -> Advice {
     Advice::manual(
@@ -450,6 +461,10 @@ pub(super) fn samples() -> Vec<(&'static str, Advice)> {
         (
             "finish_the_interrupted_checkout",
             finish_the_interrupted_checkout("heads/main"),
+        ),
+        (
+            "finish_the_interrupted_switch",
+            finish_the_interrupted_switch("heads/main"),
         ),
         (
             "finish_the_interrupted_checkout_unread",

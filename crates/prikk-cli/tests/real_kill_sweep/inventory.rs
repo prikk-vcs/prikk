@@ -71,9 +71,10 @@ pub const VERBS: &[(&str, Status)] = &[
             &[
                 "branch_create",
                 "switch_refused_w2",
+                "self_switch_from_a_record_behind",
                 "w3_branch_create_refusal",
             ],
-            "`branch switch` and `branch close` publishing paths are not measured (the switch marker has failpoint rows)",
+            "of `branch switch` only the self-switch of an unborn current branch is measured, and `branch close` is not (the switch marker has failpoint rows)",
         ),
     ),
     ("tag", Swept(&["tag_create"])),
@@ -81,7 +82,10 @@ pub const VERBS: &[(&str, Status)] = &[
     (
         "bundle",
         Partly(
-            &["w3_bundle_adopt_refusal"],
+            &[
+                "bundle_adopt_onto_the_unborn_current_branch",
+                "w3_bundle_adopt_refusal",
+            ],
             "`bundle import` killed mid-import has its own real-kill row; `bundle export` is an output file",
         ),
     ),
