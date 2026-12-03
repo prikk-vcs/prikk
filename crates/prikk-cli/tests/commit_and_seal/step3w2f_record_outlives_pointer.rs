@@ -120,6 +120,13 @@ fn case1_self_switch_to_pointer_target_resyncs_from_the_stuck_state() {
         "this must be a real resync, not a no-op: {}",
         stdout(&result)
     );
+    // 0.63.0 Series 3b: it says what it did, not that it switched from a branch to itself.
+    assert!(
+        stdout(&result).contains("brought the worktree up to date with heads/main")
+            && !stdout(&result).contains("switched from heads/main to heads/main"),
+        "{}",
+        stdout(&result)
+    );
     assert_eq!(
         std::fs::read(repo.join("readme.txt")).unwrap(),
         b"l1\n",
