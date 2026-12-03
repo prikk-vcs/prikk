@@ -335,7 +335,9 @@ do. Until that run is finished, `branch switch` and both forms of `checkout --pa
 `merge`, `branch create --from`, `sync seal` and `archive`/`bundle import --adopt` into the current branch **refuse before writing anything**
 when they would write another ref: ``precondition not met: a switch of <ref> stopped part-way; run `prikk branch switch <ref>` to finish it
 first, then run this command again`` (or *a checkout of …*, naming `prikk checkout --patch-materialize --ref <ref>`). Over a stopped **switch**,
-`checkout --patch-materialize` and `--snapshot-materialize` refuse even for the same ref: they remove no file.
+`checkout --patch-materialize` and `--snapshot-materialize` refuse even for the same ref: they remove no file. **The ref of a stopped run is
+also neither closed nor moved until the run is finished:** `branch close` of it, and `merge`, `sync seal` and
+`rollback-draft --append-inverse` onto it, refuse in the same sentence. `seal` and `ref complete` are not refused.
 
 **The worktree's recorded baseline.** `setup`/`init`, `branch switch`, both
 `checkout --patch-materialize`/`--snapshot-materialize` writers, `commit` and `seal` each record

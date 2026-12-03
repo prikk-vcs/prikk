@@ -109,6 +109,11 @@ pub fn execute_merge(
     // its own writes -- `execute_merge` held no lock of its own before this round because it never
     // wrote the worktree before this round either.
     let _active_lock = ActiveLock::acquire_for_write(layout, DEFAULT_ACTIVE_NAME)?;
+    // 0.63.0 Series 3f K3: a merge must not move a ref whose stopped run is unfinished. Into the current branch, the producer's own check
+    // below judges the marker.
+    if current_branch != Some(into_ref.as_str()) {
+        crate::worktree_marker::refuse_while_a_stopped_run_names(layout, &into_ref)?;
+    }
     // RFC 165 R3 (C3): refuse while another ref's publication is incomplete, before any write --
     // `into_ref` excluded, since this merge is the thing that would resolve its own state, not
     // something blocked by it. A merge never writes `from_ref`, so it is never excluded.

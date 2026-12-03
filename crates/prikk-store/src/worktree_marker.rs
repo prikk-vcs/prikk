@@ -84,6 +84,13 @@ impl MarkedTarget {
         }
     }
 
+    /// The ref the stopped run was writing.
+    fn ref_name(&self) -> &str {
+        match self {
+            Self::Switch(ref_name) | Self::Checkout(ref_name) => ref_name,
+        }
+    }
+
     /// What was interrupted, in words.
     fn describe(&self) -> String {
         match self {
@@ -147,17 +154,41 @@ pub(crate) fn refuse_a_run_that_would_not_finish_the_marker(
     let Some(marked) = interrupted_target(layout)? else {
         return Ok(());
     };
-    let (finishes, stopped) = match &marked {
-        MarkedTarget::Switch(of) => (of == to && removes_files, format!("a switch of {of}")),
-        MarkedTarget::Checkout(of) => (of == to, format!("a checkout of {of}")),
+    let finishes = match &marked {
+        MarkedTarget::Switch(of) => of == to && removes_files,
+        MarkedTarget::Checkout(of) => of == to,
     };
     if finishes {
         return Ok(());
     }
-    Err(PrikkError::Precondition(format!(
+    Err(finish_it_first(&marked))
+}
+
+/// Refuse, before any write, a command that would close or move `ref_name` while a stopped run of it is not finished (0.63.0 Series 3f K3):
+/// `branch close`, and `merge`, `sync seal` and `rollback-draft` onto a ref this worktree is not on. After a close the marker's switch refuses;
+/// after a move the finishing run no longer knows the files the stopped run wrote, and the next `commit` records them. `seal` and `ref complete`
+/// are not refused: they publish only what was already queued or written, which the stopped run did not touch, and the finishing run works
+/// after them.
+///
+/// # Errors
+///
+/// A set marker names `ref_name`, or the marker cannot be read.
+pub fn refuse_while_a_stopped_run_names(layout: &RepositoryLayout, ref_name: &str) -> Result<()> {
+    match interrupted_target(layout)? {
+        Some(marked) if marked.ref_name() == ref_name => Err(finish_it_first(&marked)),
+        _ => Ok(()),
+    }
+}
+
+fn finish_it_first(marked: &MarkedTarget) -> PrikkError {
+    let stopped = match marked {
+        MarkedTarget::Switch(of) => format!("a switch of {of}"),
+        MarkedTarget::Checkout(of) => format!("a checkout of {of}"),
+    };
+    PrikkError::Precondition(format!(
         "{stopped} stopped part-way; run `{}` to finish it first, then run this command again",
         marked.command()
-    )))
+    ))
 }
 
 /// The route a refusal over a set marker names (RFC 168 §3.3): the exact command when the marker names its target, otherwise

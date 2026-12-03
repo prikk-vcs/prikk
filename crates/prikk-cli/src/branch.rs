@@ -550,6 +550,8 @@ fn run_close(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliErr
         .require_current_format()
         .map_err(|err| err.to_string())?;
     let canonical = validate_local_branch_ref(&name).map_err(|err| err.to_string())?;
+    // 0.63.0 Series 3f K3: the switch an unfinished run names refuses a closed branch.
+    prikk_store::refuse_while_a_stopped_run_names(&layout, &canonical).map_err(CliError::from)?;
     // RFC 165 R3 (C3) + Addendum 1 §1: refuse while another ref's publication is incomplete, or
     // while the ref log has a lead-free tail (Rule D), before any write -- `canonical` excluded,
     // since this close is the thing that would resolve its own state.

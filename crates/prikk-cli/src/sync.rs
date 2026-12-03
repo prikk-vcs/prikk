@@ -523,6 +523,12 @@ fn run_seal(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliErro
     let judges_the_state =
         !ordered.is_empty() && current_branch.as_deref() == Some(canonical_ref.as_str());
     plan.fold(&layout, &ordered, judges_the_state);
+    // 0.63.0 Series 3f K3: and onto a branch this worktree is not on, a batch must not move a ref whose stopped run is unfinished. Onto
+    // the current branch, the producer's own check below judges the marker.
+    if !ordered.is_empty() && !judges_the_state {
+        prikk_store::refuse_while_a_stopped_run_names(&layout, &canonical_ref)
+            .map_err(CliError::from)?;
+    }
 
     // Steps 1-2: the clean check and the pre-write in-the-way check, once, before the first
     // claim's first write -- only when `canonical_ref` is the current branch, and only when there

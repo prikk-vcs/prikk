@@ -142,6 +142,8 @@ pub fn append_rollback_draft(
 
     let wal = Wal::for_layout(layout, DEFAULT_ACTIVE_NAME);
     let active_lock = ActiveLock::acquire_for_write(layout, DEFAULT_ACTIVE_NAME)?;
+    // 0.63.0 Series 3f K3: a draft queued on the ref of an unfinished stopped run, then sealed, would move it.
+    crate::worktree_marker::refuse_while_a_stopped_run_names(layout, &canonical_ref)?;
     crate::refs::ensure_no_incomplete_publication(layout).map_err(|error| {
         crate::ref_completion::refine_incomplete_publication(layout, error, None)
     })?;

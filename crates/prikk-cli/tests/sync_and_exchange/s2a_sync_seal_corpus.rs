@@ -1061,6 +1061,21 @@ fn a_sync_seal_over_another_refs_stopped_run_refuses_before_any_write() {
         "{said}"
     );
     assert!(before == whole(&receiver), "the refusal wrote something");
+    // K3: and onto a branch the worktree is not on, which the producers' check does not reach, while a stopped run of it is unfinished.
+    std::fs::write(
+        &marker,
+        "PRIKK-WORKTREE-DIRTY\ntarget checkout heads/other\n",
+    )
+    .unwrap();
+    let before = whole(&receiver);
+    let out = seal(&receiver, "heads/other", &claims);
+    let said = String::from_utf8_lossy(&out.stderr).into_owned();
+    assert_eq!(out.status.code(), Some(1), "{said}");
+    assert!(
+        said.contains("a checkout of heads/other stopped part-way; run `prikk checkout --patch-materialize --ref heads/other` to finish it first"),
+        "{said}"
+    );
+    assert!(before == whole(&receiver), "the refusal wrote something");
     std::fs::write(&marker, b"").unwrap();
     support::ok(
         &seal(&receiver, "heads/main", &claims),

@@ -1435,7 +1435,9 @@ with it. Move aside any file the stopped run named, and run that command.
 and a command that would write another ref's files, refuses before it writes anything:
 `a switch of heads/topic stopped part-way; run … to finish it first, then run this command again`. So does a
 `checkout --patch-materialize` or `--snapshot-materialize` over a stopped switch, even of the same ref: those
-remove no file, and the files the switch had not yet removed would stay to be committed. Through 0.62.0, and
+remove no file, and the files the switch had not yet removed would stay to be committed. For the same reason
+`branch close` of the stopped run's ref, and `merge`, `sync seal` and `rollback-draft --append-inverse` onto
+it, refuse until it is finished. Through 0.62.0, and
 in the two commands `status` and `doctor` then named for the current branch, such a run cleared the marker and
 the next `commit` could record what the stopped run had written or left.
 

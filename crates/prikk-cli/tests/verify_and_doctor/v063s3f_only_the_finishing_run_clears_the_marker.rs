@@ -278,3 +278,62 @@ fn the_runs_that_finish_a_marker_are_unchanged() {
     ok(&repo, &["branch", "switch", "heads/main"]);
     let _ = std::fs::remove_dir_all(repo);
 }
+
+/// K3: while a stopped run is unfinished, no command closes or moves the ref it was writing: the switch it names would refuse a closed branch, and
+/// after a move the finishing run would leave the files the stopped run wrote to be committed. Another ref is untouched by the rule.
+#[test]
+fn the_ref_of_an_unfinished_run_is_neither_closed_nor_moved() {
+    for (target, sentence) in [
+        (
+            "switch heads/topic",
+            "a switch of heads/topic stopped part-way; run `prikk branch switch heads/topic` to finish it first, then run this command again",
+        ),
+        (
+            "checkout heads/topic",
+            "a checkout of heads/topic stopped part-way; run `prikk checkout --patch-materialize --ref heads/topic` to finish it first, then run this command again",
+        ),
+    ] {
+        let repo = three_refs("s3f-moved");
+        let log = text(&ok(
+            &repo,
+            &["log", "--ref", "heads/topic", "--format", "json"],
+        ));
+        let (_, rest) = log.split_once("\"block_id\": \"").expect("a block");
+        let topic = &rest[..64];
+        mark(&repo, target);
+        for args in [
+            &["branch", "close", "heads/topic"][..],
+            &[
+                "rollback-draft",
+                "--append-inverse",
+                "--ref",
+                "heads/topic",
+                "-m",
+                "undo",
+            ],
+            &[
+                "merge",
+                "--allow-no-audit",
+                "--baseline-block",
+                topic,
+                "--into",
+                "heads/topic",
+                "--from",
+                "heads/old",
+            ],
+        ] {
+            refuses_and_writes_nothing(&repo, args, sentence);
+        }
+        ok(&repo, &["branch", "close", "heads/old"]);
+        let _ = std::fs::remove_dir_all(repo);
+    }
+    // The current branch too: a command that publishes it marks it, and its switch refuses a closed branch.
+    let repo = three_refs("s3f-moved-current");
+    mark(&repo, "switch heads/main");
+    refuses_and_writes_nothing(
+        &repo,
+        &["branch", "close", "heads/main"],
+        "a switch of heads/main stopped part-way",
+    );
+    let _ = std::fs::remove_dir_all(repo);
+}
