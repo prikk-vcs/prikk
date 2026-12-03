@@ -1222,7 +1222,7 @@ What the text prints, and the ids the document carries. **Generated from the one
 | `trailing_partial_bytes` | array | P | 0.60.0 | the containers that end in a trailing partial record; empty when there is none |
 | `trailing_partial_bytes[]` | object | P | 0.60.0 |  |
 | `trailing_partial_bytes[].bytes` | integer | P | 0.60.0 | the bytes after the last sound record; never `0` (a container without a tail is not listed) |
-| `trailing_partial_bytes[].container` | string | P | 0.60.0 | open: active-wal, object-index, pointer-index, ref-log, trust-keys, trust-policy, <type>-objects |
+| `trailing_partial_bytes[].container` | string | P | 0.60.0 | open: active-wal, author-keys, object-index, pointer-index, received-index, ref-log, trust-anchor (0.63.0, format 10), trust-chain, trust-keys, trust-policy, trust-witness, <type>-objects |
 | `unreached_objects` | array | P | 0.54.0 |  |
 | `unreached_objects[]` | object | P | 0.54.0 | [code] {object_id, object_type}: an object no ref reaches |
 | `unreached_objects[].object_id` | string | P | 0.54.0 | [code] the object |
