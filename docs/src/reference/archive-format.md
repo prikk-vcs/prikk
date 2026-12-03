@@ -160,7 +160,7 @@ before the journal or any write, naming `prikk format upgrade`, because a format
 a format-6 or format-7 one cannot. Otherwise `archive import` always writes the **receiving** repository's own real, current
 format, never the carried number. A format-6 archive
 built from format-7 bytes, or any other mismatch between the carried number and the carried
-content's own real shape, changes nothing about what import actually writes. **A format-9 repository's archive declares 8** (0.61.0: format 9 adds only the trust chain, which never travels), so a receiver that knows format 8 (0.60.0 included) imports it. **The two trust sections** (`trust-policy`, `maintainer-keys`) are an inert record of the keys the source adopted and are never adopted on import; **from a repository with a trust chain they carry the adopted set the chain derives** (one policy snapshot and the key material of every key the repository bound), not the stale root epoch, and the chain itself is not carried.
+content's own real shape, changes nothing about what import actually writes. **A format-9 or format-10 repository's archive declares 8** (0.61.0: format 9 adds only the trust chain, which never travels), so a receiver that knows format 8 (0.60.0 included) imports it. **The two trust sections** (`trust-policy`, `maintainer-keys`) are an inert record of the keys the source adopted and are never adopted on import; **from a repository with a trust chain they carry the adopted set the chain derives** (one policy snapshot and the key material of every key the repository bound), not the stale root epoch, and the chain itself is not carried.
 
 ## Carry-forward
 

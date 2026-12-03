@@ -57,13 +57,13 @@ Prikk is not yet the right tool if you need:
   It is information, not a failure, because only a `remotes/` ref reaches it; **a seal that a local branch or tag of the copy
   reaches stays a `verify` failure** (exit 1, "publication trust issues"). Nothing in the copy treats the foreign seal as its own.
   What 0.60.0 built of how a repository's trust changes: the sentences that tell an author-only machine its first step, the author
-  key each patch names, and received history signed by an unadopted key as information. **What 0.61.0 adds is the record:** a format-9
-  repository (every new one; `prikk format upgrade` moves an older one) writes each `trust maintainer add` and `remove` as an unsigned,
+  key each patch names, and received history signed by an unadopted key as information. **What 0.61.0 adds is the record:** a format-9 or
+  format-10 repository (a new one is format 10 from 0.63.0; `prikk format upgrade` moves an older one) writes each `trust maintainer add` and `remove` as an unsigned,
   hash-linked transition in a trust chain, shows it and its **trust tip** in `trust maintainer list`, and has `verify` find a chain that
   is broken or carries a signature that does not verify, naming a way out. **That is evidence, not a lock:** a chain checked only from its own
   root is self-attesting, so whoever can write `.prikk` can write the chain, and nothing is adopted from a bundle or an archive. **Retiring a key from a recorded point and rotating one are built**
   (`trust maintainer retire` and `rotate`, each one unsigned record, with `--plan-only` first): what the key signed up to the point keeps verifying, what it signs after does not, and a ref whose history
-  passes through such an object has a named way out, the sound-copy sequence. **Statements are built too** (`trust statement` signs a trust change for one repository with no repository open, bound to a block that repository holds, and `trust apply` appends it without a seed: planeter's forge flow). **A trust record can be carried to a fresh stage** (`trust export` and `trust import`: the whole record, trust tip included, a deliberate adoption). What is not built: who may adopt a key.
+  passes through such an object has a named way out, the sound-copy sequence. **The anchor is built (0.63.0, format 10):** a second witness outside `trust/`, so that a chain and witness lost or restored together are refused, not read as a repository that never had them; it does not catch all of `.prikk` restored to one older state. **Statements are built too** (`trust statement` signs a trust change for one repository with no repository open, bound to a block that repository holds, and `trust apply` appends it without a seed: planeter's forge flow). **A trust record can be carried to a fresh stage** (`trust export` and `trust import`: the whole record, trust tip included, a deliberate adoption). What is not built: who may adopt a key.
 
 Other projects are built around prikk; see [Related projects](#related-projects).
 

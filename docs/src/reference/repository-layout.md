@@ -39,7 +39,8 @@ For format stability, migration limits, and release identity, see
 A fresh `prikk init` creates the repository directory, the initialized directories below, the format
 marker file, and the leaf files the default session and the write state need before their first write:
 `worktree.marker`, `worktree.provisional`, `worktree.baseline`, `current-branch` (`heads/main`), `active/default/queue.wal`,
-`active/default/ref-name`, `active/default/declarations`, `active/default/witness`, and `recovery/log`
+`active/default/ref-name`, `active/default/declarations`, `active/default/witness`, `recovery/log`, and, at format 10,
+`trust/witness.container` and `anchor/trust.container` (both empty)
 (`crates/prikk-store/src/foundation/layout.rs:280-305`, and `ensure_write_state` at `layout.rs:740-751`).
 The active WAL and active ref metadata are therefore empty when `init` returns. Ref, received-ref, and
 trust storage are fixed, named container files allocated by `init` itself, empty until first use —
@@ -75,6 +76,7 @@ then writes it and changes no file.
     tag/{a,b}.container
     attestation/{a,b}.container
     blob/{a,b}.container
+    recognition-claim/{a,b}.container
     index.container
     generations.log
   active/
@@ -93,8 +95,13 @@ then writes it and changes no file.
     locks/
   trust/
     keys.container
+    author-keys.container
     policy-{a,b}.container
     policy-generation.log
+    witness.container        (format 10; at format 9, from the first chain record)
+    transitions.container    (from the first chain record)
+  anchor/
+    trust.container          (format 10)
   cache/
 ```
 
@@ -408,6 +415,8 @@ persist across key removal, so it stays a single append-only file, never compact
 | `containers/<type>/a.container` | Content-addressed object authority | One checksum-framed record per object in format 6; in formats 7 and 8 an id may hold several, and the last is authoritative. Authority when the frame checksum verifies, the envelope validates, and its computed id/type match the requested object. `objects/` is a retired remnant no longer created by `init`; authority for nothing. |
 | `refs/containers/log-a.container` (`log-b.container` reserved) | Publication evidence | Shared, append-only signed RefUpdate records for every ref, interleaved; authoritative only with valid chain, object, signature, and trust checks. |
 | `trust/policy-{a,b}.container` and `trust/keys.container` | Repository-local trust authority | Current local MAINTAINER trust input for seal and verify publication-trust checks. `policy-{a,b}` is compacted by `prikk compact --trust-policy` (the live slot is named by its own generation log); `keys.container` has no slot pair and is never compacted — TOFU history must persist across key removal. |
+| `trust/transitions.container`, `trust/witness.container` | The trust chain and its witness (0.61.0) | One record per change to the adopted set (format 9 and 10), and one record per chain record beside it. See [the threat model](trust-threat-model.md). |
+| `anchor/trust.container` | The chain's anchor (0.63.0, format 10) | A second witness, outside `trust/`, so that losing that directory is refused: at format 10 an absent anchor is `PRIKK-TRUST-CHAIN-BROKEN`. It never travels in a bundle or an archive. |
 | `active/default/queue.wal` | Local active-session state | Pending signed Patch envelopes before seal; load-bearing for the active session, not sealed history. |
 | `active/default/ref-name` | Local active-session metadata | Identifies which ref owns a non-empty active WAL; not sealed history. |
 | `refs/containers/pointer-index-{a,b}.container` | Mutable convenience pointer | Shared, append-only, last-entry-wins RefState pointer for every ref; fast current-state lookup and recovery target; not trusted without RefState/ref-log checks. Compacted by `prikk compact --pointer-index`; the live slot is named by its own generation log, not always `a` — see [Compaction](#compaction). |

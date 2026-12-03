@@ -563,7 +563,7 @@ history relates to the pointer it would replace, which can disagree with the cla
   different version of `prikk` may have written it, so the sentence says so (`… which this build does not know how to read; that is
   outside what this version … so this is not damage`; an archive's used to begin `malformed persisted data:`).
   `verify` has no receiving repository, so it checks only the number.
-  Every artifact from a format-8 repository declares 8, even one with only ASCII paths, **and so does one from a format-9 repository** (0.61.0: the trust chain never travels, so
+  Every artifact from a format-8 repository declares 8, even one with only ASCII paths, **and so does one from a format-9 or format-10 repository** (0.61.0: the trust chain never travels, so
   nothing an artifact carries needs 9) (the declaration is the repository's, which
   costs nothing to read; the archive writer does not decode history). Under `--format json`, `bundle import`, `bundle preview` and
   `archive import` print a `refusal-v1` document for both refusals, with `"refusal": "repository-format-too-old"` for the first and

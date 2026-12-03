@@ -170,7 +170,7 @@ as repository damage rather than as a correctable argument.
 - **`error: integrity error: the format marker is lost (.prikk/FORMAT is absent): `prikk format upgrade` verifies the repository and writes format 9 …`.**
   The repository holds more than `init` creates, so the format number it had (6, 7, 8, 9 or 10) cannot be read back, and `init` refuses
   rather than label it. Run `prikk format upgrade`: it runs `prikk verify`'s own check and, if that passes, writes format 9. Nothing
-  stored changes, and prikk before 0.61.0 does not open format 9. If it refuses, `prikk verify` cannot say why (it needs the marker too):
+  stored changes, and prikk before 0.61.0 does not open format 9. Run it once more to move the repository on to format 10. If it refuses, `prikk verify` cannot say why (it needs the marker too):
   restore a sound copy, as the sentence says. If a `format upgrade` was killed and left its lock, `prikk unlock` clears it.
 
 ## `the repository format marker .prikk/FORMAT holds "8", which is not a well-formed format marker` (0.61.0)
@@ -1035,10 +1035,10 @@ non-ASCII path:
 prikk format upgrade
 ```
 
-then repeat the import. `format upgrade` verifies the repository first and changes only the `FORMAT` marker, and there is no
-downgrade: a prikk older than this one (0.60.0 and earlier) cannot open the repository afterwards. Every artifact from a format-8
-or format-9 repository declares 8, even one with only ASCII paths, because the declaration is the repository's (a format-9 repository adds only the trust chain, which never
-travels). `bundle verify` and `archive
+then repeat the import. `format upgrade` verifies the repository first and changes only the chain's anchor (and its witness, where there is none) and the
+`FORMAT` marker, and there is no downgrade: a prikk older than this one (0.60.0 and earlier) cannot open the repository afterwards. Every artifact from a format-8,
+format-9 or format-10 repository declares 8, even one with only ASCII paths, because the declaration is the repository's (formats 9 and 10 add only the trust chain and its
+anchor, which never travel). `bundle verify` and `archive
 verify` need no repository and still pass; `bundle preview` gives the same refusal as `bundle import`. Under `--format json`, the
 three import and preview commands print a `refusal-v1` document with `"refusal": "repository-format-too-old"`.
 

@@ -255,7 +255,7 @@ this repository trusts). Once a chain exists the policy snapshot is never rewrit
   found; and a later check against **what the checker already holds** (a trust tip a reader kept, a key it already trusts) can mean something.
 - **Nothing is adopted from an artifact.** The chain never travels: `bundle export`, `archive export` and `sync` carry no transition, and `archive import`, `bundle import`, `bundle import --adopt`,
   `sync accept` and `sync seal` never adopt a key, a transition or a retirement from one. An archive from a repository with a chain carries, in its trust sections, the adopted set the chain derives, as
-  the inert record it has always carried. Importing leaves the importer's adopted set and trust tip as they were (a test holds it). **A format-9 repository's artifacts declare format 8.**
+  the inert record it has always carried. Importing leaves the importer's adopted set and trust tip as they were (a test holds it). **A format-9 or format-10 repository's artifacts declare format 8.**
 - **A repository that was never upgraded keeps today's behaviour:** `trust maintainer add` and `remove` write the snapshots they always wrote, and no chain exists. `prikk format upgrade` writes the
   marker (and the replay-verified cache its `verify` writes, nothing stored); the chain begins with the first trust change after it.
 
@@ -313,7 +313,7 @@ repository (planeter's forge) holds no seed.
   either moves, so a statement made for a copy is also a statement for the original**: that is by design, and why only an explicit command writes one. **Two unrelated repositories can share a trust tip**
   (two set up from one key directory, no transition since); the block is what tells them apart: it is in the history of one and not of the other, so the statement applies to the first and is
   refused by the second (`block-not-in-history`).
-- **`apply`'s checks, in order, all before the first write** (a refusal leaves `.prikk` byte for byte as it was; each has a `refusal-v1` id): format 9 (`chain-needs-upgrade`); the file decodes
+- **`apply`'s checks, in order, all before the first write** (a refusal leaves `.prikk` byte for byte as it was; each has a `refusal-v1` id): format 9 or 10 (`chain-needs-upgrade`); the file decodes
   (`input-undecodable`); **the signer is adopted at this repository's current trust tip, not removed and not retired** (`statement-signer-not-adopted`) **and the signature verifies**
   (`statement-signature-invalid`: a changed file, or another key); **the statement's trust tip is this repository's** (`statement-trust-tip-mismatch`: a replay into a later state, or a reordering);
   **a local branch or tag holds the block** (`block-not-in-history`: a block only `remotes/` holds does not count); **the action is valid now**, by the one-step verbs' rules (`statement-action-invalid`,
