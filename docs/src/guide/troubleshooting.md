@@ -1273,7 +1273,8 @@ file is torn, and the switch recognises the half-switched files and completes (0
   not seal it**: `prikk uncommit <patch-id>` takes it out and changes no file (the id is in that commit's output and in
   `prikk status --format json`; it takes the newest queued commit, so take later ones back first), then run the switch.
 - **A file named `<file>.tmp.<number>.<32 hex digits>` beside a file the switch was writing** is prikk's own temporary, left by a kill
-  inside that write. Delete it before you commit, or `commit` records it as a new file.
+  inside that write. Running the switch again removes it, as every command that writes `<file>` again does (see
+  [temporary files in the worktree](#a-temporary-file-in-the-worktree)).
 
 ## `error: precondition not met: <n> file(s) are in the way of heads/<name>'s files: <path> (…); move them aside before <action> (nothing was written)`
 
@@ -1434,8 +1435,12 @@ the stopped checkout had already written stays in the worktree as an untracked f
 the whole worktree as it always does. Earlier releases reported this as an `integrity error:` whose
 suggested route could refuse again.
 
-A file named `<file>.tmp.<number>.<32 hex digits>` beside a file the stopped command was writing is prikk's own temporary, left by a
-kill inside that write. Running the command again does not remove it. Delete it before you commit, or `commit` records it as a new file.
+**A checkout stopped after it wrote the worktree's record and before it cleared the marker** reads the same: `commit` names
+`prikk checkout --patch-materialize --ref <the ref that checkout read>`; run it. Through 0.62.0 a checkout cleared the marker first,
+and a kill between the two let the next `commit` record the other branch's files.
+
+A file named `<file>.tmp.<number>.<32 hex digits>` beside a file the stopped command was writing is prikk's own temporary: see
+[temporary files in the worktree](#a-temporary-file-in-the-worktree).
 
 A `sync seal` onto the current branch that was stopped leaves the same marker. The same `sync seal` run again
 (after `prikk unlock` for the lock the stopped process left) finishes it: see [Sync](sync.md).
@@ -1445,6 +1450,20 @@ repository, stopped part-way; or an `archive import --adopt` after `doctor --can
 `sync seal` or `branch create … --from` onto it). A checkout of such a branch refuses, so `commit`,
 `status` and `doctor` name only `prikk branch switch heads/<current branch>`. Where the stopped command had
 published nothing, the switch says so, clears the marker and writes no file: **run that command again.**
+
+## A temporary file in the worktree
+
+`error: precondition not met: refusing to commit: <path> is a temporary file prikk leaves when it is stopped while writing <name>; …`
+
+prikk writes a worktree file through a temporary beside it, named `<name>.tmp.<number>.<32 hex digits>`. A kill inside that write
+leaves it.
+
+- **Run the stopped command again.** When it writes `<name>`, it removes a temporary of that shape beside it, and only one that holds
+  the start of what it is writing there (an empty one included). It says how many it removed.
+- **One that is left** holds other bytes, or no later run wrote `<name>`: a leftover of 0.62.0 or earlier, for instance. `commit`
+  records nothing while a **new** file of that shape is there, and names it. **Delete it, or rename it if it is yours.**
+- Through 0.62.0 `commit` recorded such a file as a new file of yours. Where that commit is still queued, `prikk uncommit <patch-id>`
+  takes it out and changes no file. A commit already sealed is not undone.
 
 ## `error: precondition not met: no object <id> in the object store or the active WAL; …`
 
