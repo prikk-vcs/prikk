@@ -1209,6 +1209,19 @@ not, by design — see [Platform Support](../reference/platform-support.md).
 on with `prikk branch create heads/<name>`, then switch. The same command says `heads/<name> is
 closed` for a closed branch: `prikk branch list` shows the open ones.
 
+Since 0.63.0 the refusal says something else where `create` would not work:
+
+- **`heads/<name> has queued commits and no published history yet`**: you committed to it and have not
+  sealed. `create` refuses a branch the queue belongs to; run the `prikk seal … --ref heads/<name>` the
+  message prints, which publishes it, then switch.
+- **Nothing is published yet and the queued commits belong to another branch**: the message names that
+  branch's `seal`, then the switch to it.
+- **`… and the current branch cannot be resolved: …`**: fix `.prikk/current-branch` first with the
+  command the message names (see the `.prikk/current-branch` section further down).
+
+In a repository with nothing published and nothing queued there is no branch for `create` to start
+from: commit and `prikk seal` first.
+
 ## `error: precondition not met: the active WAL holds unsealed work for heads/<name>; seal it …`
 
 You committed on one branch and have not sealed, and are switching to another. Unsealed work belongs
