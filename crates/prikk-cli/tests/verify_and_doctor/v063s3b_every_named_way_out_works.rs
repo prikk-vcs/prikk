@@ -474,6 +474,47 @@ fn a_pending_switch_marker_names_only_its_own_way_out() {
     }
 }
 
+/// **Damage keeps its own sentence: no switch is named as its way out.** A healthy pointer over a missing object (the branch's `RefState`), a healthy pointer over a
+/// damaged pointer index, and a broken pointer beside a damaged pointer index: the refusal of a reader of the default ref names no `branch switch`.
+#[test]
+fn damage_under_the_pointer_is_not_answered_with_a_switch() {
+    let ref_states = ".prikk/containers/ref-state/a.container";
+    let index = ".prikk/refs/containers/pointer-index-a.container";
+    for (what, held, damaged) in [
+        ("a missing RefState", &b"heads/other\n"[..], ref_states),
+        ("a damaged pointer index", b"heads/other\n", index),
+        ("a broken pointer and a damaged pointer index", b"", index),
+    ] {
+        let repo = repository("s3b-damage", Made::ByInit);
+        for name in ["a.txt", "b.txt"] {
+            let queued = write_and_commit(&repo, Made::ByInit, name, &["--ref", "heads/other"]);
+            assert_eq!(queued.status.code(), Some(0), "{}", text(&queued));
+            support::ok(
+                &run(
+                    &repo,
+                    Made::ByInit,
+                    &["seal", "--allow-no-audit", "--ref", "heads/other"],
+                ),
+                "seal heads/other",
+            );
+        }
+        std::fs::write(pointer(&repo), held).unwrap();
+        let path = repo.join(damaged);
+        let mut bytes = std::fs::read(&path).unwrap();
+        if damaged == ref_states {
+            bytes.clear();
+        } else {
+            bytes[40] ^= 0xff;
+        }
+        std::fs::write(&path, bytes).unwrap();
+        let refused = run(&repo, Made::ByInit, &["log"]);
+        let said = text(&refused);
+        assert_eq!(refused.status.code(), Some(1), "{what}: {said}");
+        assert!(!said.contains("branch switch"), "{what}: {said}");
+        let _ = std::fs::remove_dir_all(repo);
+    }
+}
+
 /// **The readers' refusal names the way out** (E2): `commit`, and a reader of the default ref, over each unresolvable pointer, name something to type -- the same sentence
 /// `doctor` prints.
 #[test]

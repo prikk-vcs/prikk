@@ -793,7 +793,10 @@ fn push_current_branch_issue(layout: &RepositoryLayout, issues: &mut Vec<DoctorI
         let recommendation = if crate::refs::pointer_index_interior_damage(layout).is_some() {
             advice::rebuild_the_pointer_index(None)
         } else {
-            advice::switch_or_create_the_branch(crate::current_branch_way_out(layout))
+            advice::switch_or_create_the_branch(
+                crate::current_branch_way_out(layout)
+                    .unwrap_or_else(|| crate::branch_switch::WAY_OUT_GENERAL.to_string()),
+            )
         };
         issues.push(DoctorIssue::warning_with(
             "PRIKK-DOCTOR-CURRENT-BRANCH",

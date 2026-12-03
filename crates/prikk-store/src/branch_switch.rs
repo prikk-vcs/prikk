@@ -508,7 +508,7 @@ fn missing_target_sentence(
         ),
         _ if pointer_unresolved => format!(
             "{target} does not exist, and the current branch cannot be resolved: {}",
-            current_branch_way_out(layout)
+            current_branch_way_out(layout).unwrap_or_else(|| WAY_OUT_GENERAL.to_string())
         ),
         _ => format!("{target} does not exist; run `prikk branch create {target}` first"),
     })
@@ -522,10 +522,11 @@ fn unborn_default_way_out_applies(layout: &RepositoryLayout, target: &str) -> Re
 }
 
 /// The way out `doctor`, `verify` and the CLI's refusals name for an unresolvable current-branch pointer: one function, the predicate A uses. A pending switch marker
-/// keeps its own way out, in the marker's own words (the ones the pointer's refusal already carries).
+/// keeps its own way out, in the marker's own words (the ones the pointer's refusal already carries). **`None` when the repository's state cannot be read** (a damaged
+/// pointer index, say): a switch is no way out of that, so a caller names nothing here and leaves the damage's own sentence, or `doctor`'s, to say what to do.
 #[must_use]
-pub fn current_branch_way_out(layout: &RepositoryLayout) -> String {
-    match pointer_way_out(layout).unwrap_or(PointerWayOut::General) {
+pub fn current_branch_way_out(layout: &RepositoryLayout) -> Option<String> {
+    Some(match pointer_way_out(layout).ok()? {
         PointerWayOut::SwitchToDefault => WAY_OUT_SWITCH_TO_THE_DEFAULT.to_string(),
         PointerWayOut::SealThenSwitch(owner) => way_out_seal_then_switch(&owner),
         PointerWayOut::Marker => crate::worktree_marker::interrupted_sentence(layout)
@@ -533,7 +534,7 @@ pub fn current_branch_way_out(layout: &RepositoryLayout) -> String {
             .flatten()
             .unwrap_or_else(|| WAY_OUT_GENERAL.to_string()),
         PointerWayOut::General => WAY_OUT_GENERAL.to_string(),
-    }
+    })
 }
 
 pub(crate) const WAY_OUT_SWITCH_TO_THE_DEFAULT: &str =

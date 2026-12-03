@@ -5,6 +5,7 @@
 //! readers in the product: this module and `doctor` (a test over both production trees holds it).
 //! `--ref` given explicitly never reaches the pointer at all.
 
+use prikk_error::PrikkError;
 use prikk_store::{RepositoryLayout, current_branch};
 
 use crate::commands::CliError;
@@ -17,21 +18,21 @@ pub(crate) fn resolve_ref(
 ) -> std::result::Result<String, CliError> {
     match explicit {
         Some(ref_name) => Ok(ref_name),
-        None => current_branch(layout).map_err(|err| {
+        None => current_branch(layout).map_err(|err| match err {
             // 0.63.0 Series 3b E2: the refusal names the way out, from the function `doctor` and `verify` print it from (the store's reader sits below it and
-            // names `prikk doctor`).
-            CliError::from(with_way_out(layout, &err.to_string()))
+            // names `prikk doctor`). **Only the pointer's own refusals** (`Precondition`): damage found while reading the branch it names keeps its own sentence,
+            // and no switch is a way out of it.
+            PrikkError::Precondition(_) => CliError::from(with_way_out(layout, &err.to_string())),
+            _ => CliError::from(err.to_string()),
         }),
     }
 }
 
 /// `refusal` about an unresolvable pointer, followed by its way out -- once: under a pending switch marker the refusal already carries the marker's own sentence.
 pub(crate) fn with_way_out(layout: &RepositoryLayout, refusal: &str) -> String {
-    let way = prikk_store::current_branch_way_out(layout);
-    if refusal.contains(&way) {
-        refusal.to_string()
-    } else {
-        format!("{refusal}; {way}")
+    match prikk_store::current_branch_way_out(layout) {
+        Some(way) if !refusal.contains(&way) => format!("{refusal}; {way}"),
+        _ => refusal.to_string(),
     }
 }
 
