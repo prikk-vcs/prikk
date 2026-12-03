@@ -2,6 +2,10 @@
 //!
 //! # The classes, enumerated from the code
 //!
+//! **The worktree's temporaries are a class of their own** (0.63.0 Series 3e): `<file>.tmp.<pid>.<random>`, never with a token, beside a file that `branch switch`, a checkout or a
+//! command that moves the current branch was writing. They are not judged here. The run that writes the file again removes one whose bytes are a prefix of what it writes
+//! ([`remove_leftover_worktree_temporaries`]), and `commit` records none ([`refuse_to_author_worktree_temporaries`]).
+//!
 //! | class | name | where | writer |
 //! |---|---|---|---|
 //! | **atomic replace** | `<file>.tmp.<pid>.<writer token>.<random>` (before 0.61.0 `<file>.tmp.<pid>.<random>`) | `.prikk/` (`FORMAT`, and since 0.63.0 `current-branch`, which `init` writes whole), `.prikk/cache/` (`commit-index.v1`, `replay-verified-blocks.v1`, `lifecycle-state.v1`), `.prikk/containers/` (`index.container`) | `write_file_atomically`: `commit`, `seal`, **and `verify`** (the replay-verified record, with no writer lock), `init`/`setup`/`format upgrade` (`FORMAT`), `doctor --rebuild-caches` / `--repair-index` |
@@ -21,11 +25,16 @@
 //! the file: the safe direction.** An old-style name, another machine's, or another pid namespace's cannot be judged: it is listed, and cleared only by
 //! the person's `--force`, as `unlock` does. See `lock_holder::judge_temp_writer`.
 
+use std::collections::BTreeMap;
+use std::ffi::OsStr;
 use std::path::Path;
 
-use prikk_error::Result;
+use prikk_error::{PrikkError, Result};
 
-use crate::foundation::fsutil::{EntryKind, list_directory};
+use crate::foundation::fsutil::{
+    EntryKind, MutationRoot, list_directory, read_file_if_exists, remove_worktree_file_required,
+    stat_file_state_if_exists,
+};
 use crate::foundation::layout::RepositoryLayout;
 use crate::lock_holder::{TempUnjudgeable, TempWriter};
 
@@ -45,6 +54,101 @@ fn is_lower_hex(text: &str, len: usize) -> bool {
         && text
             .bytes()
             .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+
+/// The file a **worktree** temporary was written for, if `path` (a name, or a repository path) has exactly that shape: `<target>.tmp.<pid>.<32 lowercase hex>`, to the end.
+pub(crate) fn worktree_temporary_target(path: &str) -> Option<&str> {
+    let (target, rest) = path.rsplit_once(".tmp.")?;
+    let (pid, random) = rest.split_once('.')?;
+    let shaped = !target.is_empty()
+        && !target.ends_with('/')
+        && !pid.is_empty()
+        && pid.bytes().all(|b| b.is_ascii_digit())
+        && is_lower_hex(random, 32);
+    shaped.then_some(target)
+}
+
+/// **The run that writes a file removes what a stopped run left of that file** (0.63.0 Series 3e F9 (a)): beside each path of `writes` (the path and the bytes about to
+/// be written there), a regular file of [`worktree_temporary_target`]'s shape for it, **only when its bytes are a prefix of those bytes**, so nothing goes that the
+/// repository does not hold. Any other sibling stays, and `commit` refuses it by name. Best effort: a listing, a read or a removal that fails leaves the file and
+/// never fails the write. Returns how many were removed.
+pub(crate) fn remove_leftover_worktree_temporaries<'a>(
+    root: &MutationRoot,
+    writes: impl IntoIterator<Item = (&'a str, &'a [u8])>,
+) -> usize {
+    let mut by_directory: BTreeMap<&Path, BTreeMap<&str, &[u8]>> = BTreeMap::new();
+    for (path, bytes) in writes {
+        let path = Path::new(path);
+        if let Some(name) = path.file_name().and_then(OsStr::to_str) {
+            let directory = path.parent().unwrap_or_else(|| Path::new(""));
+            by_directory
+                .entry(directory)
+                .or_default()
+                .insert(name, bytes);
+        }
+    }
+    let mut removed = 0;
+    for (directory, targets) in by_directory {
+        // A directory that is not there yet holds nothing left behind.
+        let Ok(entries) = list_directory(root, directory) else {
+            continue;
+        };
+        for entry in entries {
+            let Some(name) = entry.name.to_str() else {
+                continue;
+            };
+            let Some(bytes) = worktree_temporary_target(name).and_then(|of| targets.get(of)) else {
+                continue;
+            };
+            if entry.kind != EntryKind::Regular {
+                continue;
+            }
+            let relative = directory.join(name);
+            // The size first, so a larger file of this name is never read.
+            let fits = matches!(
+                stat_file_state_if_exists(root, &relative),
+                Ok(Some(stat)) if stat.size <= bytes.len() as u64
+            );
+            let is_prefix = fits
+                && matches!(
+                    read_file_if_exists(root, &relative),
+                    Ok(Some(held)) if bytes.starts_with(&held)
+                );
+            if is_prefix && remove_worktree_file_required(root, &relative).is_ok() {
+                removed += 1;
+            }
+        }
+    }
+    removed
+}
+
+/// **No commit records a worktree temporary** (0.63.0 Series 3e F9 (c)): refuse, before anything is written, if a path about to be authored as a **new** file has the
+/// shape. It covers what no finishing run removes: a leftover of an earlier release, of a switch that was not run again, or one whose bytes are not provably prikk's.
+pub(crate) fn refuse_to_author_worktree_temporaries<'a>(
+    new_paths: impl IntoIterator<Item = &'a str>,
+) -> Result<()> {
+    let found: Vec<(&str, &str)> = new_paths
+        .into_iter()
+        .filter_map(|path| worktree_temporary_target(path).map(|target| (path, target)))
+        .collect();
+    let said = match found.as_slice() {
+        [] => return Ok(()),
+        [(path, target)] => format!(
+            "{path} is a temporary file prikk leaves when it is stopped while writing {target}; delete it, or rename it if it is yours"
+        ),
+        several => format!(
+            "{} files are temporaries prikk leaves when it is stopped while writing a file: {}; delete them, or rename any that is yours",
+            several.len(),
+            several
+                .iter()
+                .map(|(path, target)| format!("{path} (left while writing {target})"))
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
+    };
+    Err(PrikkError::Precondition(format!(
+        "refusing to commit: {said} (nothing was written)"
+    )))
 }
 
 /// Take `name` apart if it is `<stem>.tmp.<pid>.<random>` or `<stem>.tmp.<pid>.<token>.<random>` (random: 32 lowercase hex digits; token: 16).

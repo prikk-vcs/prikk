@@ -69,6 +69,7 @@ use crate::foundation::fsutil::{
     write_worktree_file_atomically,
 };
 use crate::foundation::layout::RepositoryLayout;
+use crate::foundation::temp_files::remove_leftover_worktree_temporaries;
 use crate::node::node_lifecycle::{NodeContent, NodeLifecycleState};
 use crate::object_store::{ObjectReadSnapshot, ObjectReader};
 use crate::patch_replay::{
@@ -362,10 +363,17 @@ pub(crate) fn plan_materialization<'a>(
     })
 }
 
+/// Returns how many temporaries of a stopped run it removed beside the files it wrote (0.63.0 Series 3e F9 (a)).
 pub(crate) fn apply_materialization_plan(
     root: &MutationRoot,
     plan: &MaterializationPlan<'_>,
-) -> Result<()> {
+) -> Result<usize> {
+    let removed_temporaries = remove_leftover_worktree_temporaries(
+        root,
+        plan.writes
+            .iter()
+            .map(|entry| (entry.path.as_str(), entry.bytes.as_slice())),
+    );
     for entry in &plan.writes {
         let relative = Path::new(entry.path.as_str());
         let parent = relative.parent().unwrap_or_else(|| Path::new(""));
@@ -385,7 +393,7 @@ pub(crate) fn apply_materialization_plan(
     for path in &plan.deletes {
         remove_worktree_file_required(root, Path::new(path))?;
     }
-    Ok(())
+    Ok(removed_temporaries)
 }
 
 /// What step 1-2 capture, for step 4 ([`materialize_after_publish`]) to consume across the
@@ -651,6 +659,8 @@ pub struct CurrentBranchMaterializeReport {
     /// Files the pre-publish worktree held that the newly published tip lacks, deleted while
     /// materializing.
     pub deleted_files: usize,
+    /// Temporaries a stopped run left beside the files written, removed by this one (their bytes were a prefix of what it wrote).
+    pub removed_temporaries: usize,
     /// The replay-verified snapshot the materialization could not anchor at, if any (RFC 136
     /// increment 2b).
     pub anchor_fallback: Option<SnapshotAnchorFallback>,
@@ -685,7 +695,7 @@ pub fn materialize_after_publish(
             pending.current_branch,
         )));
     }
-    apply_materialization_plan(root, &plan)?;
+    let removed_temporaries = apply_materialization_plan(root, &plan)?;
     record_worktree_baseline(
         layout,
         &pending.current_branch,
@@ -698,6 +708,7 @@ pub fn materialize_after_publish(
         written_files: plan.writes.len(),
         unchanged_files: plan.unchanged.len(),
         deleted_files: plan.deletes.len(),
+        removed_temporaries,
         anchor_fallback,
     })
 }

@@ -54,6 +54,7 @@ use crate::foundation::fsutil::{
     set_regular_file_mode_required, stat_file_state_if_exists, write_worktree_file_atomically,
 };
 use crate::foundation::layout::{DEFAULT_ACTIVE_NAME, RepositoryLayout};
+use crate::foundation::temp_files::remove_leftover_worktree_temporaries;
 use crate::lock::ActiveLock;
 use crate::object_store::{ObjectReadSnapshot, ObjectReader};
 use crate::patch_replay::{ReplayManifest, ReplayManifestEntry, SnapshotAnchorFallback};
@@ -79,6 +80,8 @@ pub struct BranchSwitchReport {
     pub unchanged_files: usize,
     /// Files of the old baseline the target lacks, removed.
     pub deleted_files: usize,
+    /// Temporaries a stopped run left beside the files written, removed by this one (their bytes were a prefix of what it wrote).
+    pub removed_temporaries: usize,
     /// `true` when `to` was already the current branch and nothing was done.
     pub already_current: bool,
     /// `true` when the pointer could not be resolved and the switch wrote it naming `to`: the unborn default `heads/main` (0.63.0 Series 3
@@ -198,6 +201,7 @@ pub fn switch_branch(
                 written_files: 0,
                 unchanged_files: 0,
                 deleted_files: 0,
+                removed_temporaries: 0,
                 already_current: true,
                 pointer_completed,
                 worktree_record_restored,
@@ -409,6 +413,13 @@ pub fn switch_branch(
     // interruption anywhere, the pointer write included, leaves a switch that running it again
     // completes (module doc).
     mark_worktree_dirty(layout, &MarkedTarget::Switch(target.to_string()))?;
+    // 0.63.0 Series 3e F9 (a): what a stopped run left of the files about to be written goes first.
+    let removed_temporaries = remove_leftover_worktree_temporaries(
+        root,
+        writes
+            .iter()
+            .map(|entry| (entry.path.as_str(), entry.bytes.as_slice())),
+    );
     for entry in &writes {
         let relative = Path::new(entry.path.as_str());
         let parent = relative.parent().unwrap_or_else(|| Path::new(""));
@@ -449,6 +460,7 @@ pub fn switch_branch(
         written_files: writes.len(),
         unchanged_files: unchanged.len(),
         deleted_files: deletes.len(),
+        removed_temporaries,
         already_current: false,
         pointer_completed,
         worktree_record_restored: false,

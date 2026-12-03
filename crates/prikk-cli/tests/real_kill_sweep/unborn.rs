@@ -133,6 +133,7 @@ pub fn bundle_adopt(ctx: &Ctx) -> Shape {
         },
     );
     shape.before_the_rerun = Some(Box::new(follow_what_commit_names));
+    shape.commit_records_nothing = true;
     shape
 }
 

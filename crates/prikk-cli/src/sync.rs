@@ -642,10 +642,12 @@ fn run_seal(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliErro
                     written_files,
                     unchanged_files,
                     deleted_files,
+                    removed_temporaries,
                     anchor_fallback,
                     ..
                 }) => {
                     crate::warn_anchor_fallbacks(anchor_fallback.iter());
+                    crate::say_removed_temporaries(removed_temporaries);
                     println!(
                         "materialized into the worktree: files written: {written_files}, \
                          unchanged: {unchanged_files}, deleted: {deleted_files}",

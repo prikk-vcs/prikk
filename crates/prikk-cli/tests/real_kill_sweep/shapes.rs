@@ -31,6 +31,7 @@ pub(super) fn shape(
         config_base: None,
         never_after_a_kill: None,
         before_the_rerun: None,
+        commit_records_nothing: false,
     }
 }
 
@@ -193,7 +194,7 @@ pub fn sync_seal(ctx: &Ctx) -> Shape {
             claims.to_str().unwrap(),
         ],
     );
-    shape(
+    let mut shape = shape(
         "sync-seal-batch",
         base,
         args(&[
@@ -204,7 +205,9 @@ pub fn sync_seal(ctx: &Ctx) -> Shape {
             claims.to_str().unwrap(),
         ]),
         |ctx, d| ctx.tree_files(d) == 1,
-    )
+    );
+    shape.commit_records_nothing = true;
+    shape
 }
 
 /// `sync seal` of a batch of three claims onto a base of **62 sealed blocks**, so the batch crosses a checkpoint (a Block carries a snapshot of its
@@ -267,7 +270,7 @@ pub fn sync_seal_checkpoint(ctx: &Ctx) -> Shape {
             claims.to_str().unwrap(),
         ],
     );
-    shape(
+    let mut shape = shape(
         "sync-seal-checkpoint",
         base,
         args(&[
@@ -278,7 +281,9 @@ pub fn sync_seal_checkpoint(ctx: &Ctx) -> Shape {
             claims.to_str().unwrap(),
         ]),
         |ctx, d| ctx.tree_files(d) == 1,
-    )
+    );
+    shape.commit_records_nothing = true;
+    shape
 }
 
 pub fn uncommit(ctx: &Ctx) -> Shape {

@@ -314,8 +314,9 @@ fn an_inline_test_module_is_not_production() {
         // queue on its own side of the sentence, says when only the queue differs, and names `seal` before the switch, 1983 -> 2010. 0.59.0 step G2b: the same refusal names the two ways past a stale record when the user holds a change of their own, 2010 -> 2035.
         // 0.63.0 Series 3d H1: where the worktree already holds the current branch's files over a stale record, `commit` names the switch
         // to that branch (the stale refusal and the empty-worktree one) and offers no commit of what a command wrote, 2035 -> 2084.
+        // 0.63.0 Series 3e J1: `commit` refuses a new file that is a worktree temporary, before the first write, 2084 -> 2092.
         physical,
-        2084,
+        2092,
         "the fixture moved; re-read it before trusting this"
     );
 
@@ -327,8 +328,8 @@ fn an_inline_test_module_is_not_production() {
         .expect("node_authoring.rs is over the line");
     // 0.59.0 step W2: the stale-worktree refusal counts the live queue and names `seal` first, 1934 -> 1961 (production lines; the 49
     // lines of the inline test module stay excluded); 0.59.0 step G2b: 1961 -> 1986.
-    // 0.63.0 Series 3d H1: 1986 -> 2035.
-    assert_eq!(counted.production_lines, 2035);
+    // 0.63.0 Series 3d H1: 1986 -> 2035. 3e J1: 2035 -> 2043.
+    assert_eq!(counted.production_lines, 2043);
     assert_eq!(
         physical - counted.production_lines,
         49,

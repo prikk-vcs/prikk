@@ -408,6 +408,7 @@ fn run_merge(args: Vec<String>) -> std::result::Result<(), CliError> {
     // output already uses for its own written/unchanged/deleted counts.
     if report.materialized_into_worktree {
         crate::warn_anchor_fallbacks(report.materialization_anchor_fallback.iter());
+        say_removed_temporaries(report.materialized_removed_temporaries);
         println!(
             "materialized into the worktree: files written: {}, unchanged: {}, deleted: {}",
             report.materialized_written_files,
@@ -1389,6 +1390,15 @@ pub(crate) fn warn_anchor_fallbacks<'a>(
 ) {
     for fallback in fallbacks {
         eprintln!("{fallback}");
+    }
+}
+
+/// 0.63.0 Series 3e F9 (a): one line when a run removed temporaries a stopped one left. On stderr, so a `--format json` document is unchanged.
+pub(crate) fn say_removed_temporaries(removed: usize) {
+    if removed > 0 {
+        eprintln!(
+            "removed {removed} temporary file(s) a stopped run left beside the files this run wrote (each held only the start of what was written)"
+        );
     }
 }
 

@@ -81,6 +81,8 @@ pub struct MergeExecutionReport {
     pub materialized_unchanged_files: usize,
     /// Files of the pre-merge worktree the new tip lacks, deleted while materializing.
     pub materialized_deleted_files: usize,
+    /// Temporaries a stopped run left beside the files materialized, removed by this one.
+    pub materialized_removed_temporaries: usize,
     /// The replay-verified snapshot the materialization could not anchor at, if any (RFC 136
     /// increment 2b) -- `None` whenever `materialized_into_worktree` is `false` too.
     pub materialization_anchor_fallback: Option<crate::patch_replay::SnapshotAnchorFallback>,
@@ -425,21 +427,24 @@ pub fn execute_merge(
         materialized_written_files,
         materialized_unchanged_files,
         materialized_deleted_files,
+        materialized_removed_temporaries,
         materialization_anchor_fallback,
     ) = match materialization {
         Some(CurrentBranchMaterializeReport {
             written_files,
             unchanged_files,
             deleted_files,
+            removed_temporaries,
             anchor_fallback,
         }) => (
             true,
             written_files,
             unchanged_files,
             deleted_files,
+            removed_temporaries,
             anchor_fallback,
         ),
-        None => (false, 0, 0, 0, None),
+        None => (false, 0, 0, 0, 0, None),
     };
 
     Ok(MergeExecutionReport {
@@ -455,6 +460,7 @@ pub fn execute_merge(
         materialized_written_files,
         materialized_unchanged_files,
         materialized_deleted_files,
+        materialized_removed_temporaries,
         materialization_anchor_fallback,
     })
 }

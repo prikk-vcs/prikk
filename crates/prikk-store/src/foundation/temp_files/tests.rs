@@ -107,3 +107,39 @@ fn the_scan_lists_a_gone_writer_and_an_old_style_name_and_never_a_live_one() {
     );
     let _ = std::fs::remove_dir_all(root);
 }
+
+/// 0.63.0 Series 3e: the worktree temporary's shape, exactly.
+#[test]
+fn a_worktree_temporary_is_that_shape_to_the_end_of_the_name() {
+    let random = "0123456789abcdef0123456789abcdef";
+    for (path, target) in [
+        (format!("a.txt.tmp.1.{random}"), "a.txt"),
+        (format!("dir/sub/b.tmp.4294967296.{random}"), "dir/sub/b"),
+        (
+            format!("c.tmp.9.{random}.tmp.10.{random}"),
+            "c.tmp.9.0123456789abcdef0123456789abcdef",
+        ),
+    ] {
+        assert_eq!(
+            super::worktree_temporary_target(&path),
+            Some(target),
+            "{path}"
+        );
+    }
+    for path in [
+        format!("a.tmp.1.{}", &random[..31]),
+        format!("a.tmp.1.{random}0"),
+        format!("a.tmp.1.{}", random.to_uppercase()),
+        format!("a.tmp.1.{random}.bak"),
+        format!("a.tmp.1.{random}/b"),
+        format!("a.tmp.x.{random}"),
+        format!("a.tmp..{random}"),
+        format!("a.tmp.{random}"),
+        format!(".tmp.1.{random}"),
+        format!("dir/.tmp.1.{random}"),
+        format!("a.tmp.1.0123456789abcdef.{random}"),
+        format!("a.tmp-1-{random}"),
+    ] {
+        assert_eq!(super::worktree_temporary_target(&path), None, "{path}");
+    }
+}

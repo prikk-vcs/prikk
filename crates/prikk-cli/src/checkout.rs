@@ -174,6 +174,7 @@ fn run_checkout_write(
     match mode {
         CheckoutMode::SnapshotMaterialize => {
             let report = materialize_snapshot_checkout(layout, ref_name).map_err(CliError::from)?;
+            crate::say_removed_temporaries(report.removed_temporaries);
             print_snapshot_materialization_report(layout, &report);
         }
         CheckoutMode::PatchMaterialize => {
@@ -181,6 +182,7 @@ fn run_checkout_write(
                 prikk_store::materialize_patch_checkout_reporting_anchor(layout, ref_name)
                     .map_err(CliError::from)?;
             warn_anchor_fallbacks(fallback.iter());
+            crate::say_removed_temporaries(report.removed_temporaries);
             print_patch_materialization_report(layout, &report);
         }
         CheckoutMode::PatchMaterializeDelete => {
@@ -190,6 +192,7 @@ fn run_checkout_write(
                 )
                 .map_err(CliError::from)?;
             warn_anchor_fallbacks(fallback.iter());
+            crate::say_removed_temporaries(report.removed_temporaries);
             print_patch_materialization_report(layout, &report);
         }
         CheckoutMode::PlanOnly

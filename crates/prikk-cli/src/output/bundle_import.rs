@@ -81,6 +81,7 @@ pub(crate) fn print_bundle_import_json(report: &BundleImportReport) {
     }
     if let Some(materialized) = &report.materialization {
         crate::warn_anchor_fallbacks(materialized.anchor_fallback.iter());
+        crate::say_removed_temporaries(materialized.removed_temporaries);
     }
     json.push_str(",\n  \"materialized_into_worktree\": ");
     json.push_str(if report.materialization.is_some() {

@@ -34,6 +34,8 @@ pub struct PatchMaterializationReport {
     pub written_files: usize,
     /// Number of files already present with identical bytes.
     pub unchanged_files: usize,
+    /// Temporaries a stopped run left beside the files written, removed by this one (their bytes were a prefix of what it wrote).
+    pub removed_temporaries: usize,
     /// Number of explicit patch-deleted files removed by this invocation.
     pub deleted_files: usize,
     /// Number of explicit patch-deleted files that were already absent.
@@ -259,6 +261,7 @@ fn materialize_patch_checkout_inner(
             planned_files: snapshot.manifest.files.len(),
             written_files: write_report.written_files,
             unchanged_files: write_report.unchanged_files,
+            removed_temporaries: write_report.removed_temporaries,
             deleted_files,
             already_absent_deleted_files: deletion_analysis.already_absent,
             deletion_conflicts: deletion_analysis.conflicts.len(),

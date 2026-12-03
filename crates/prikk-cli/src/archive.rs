@@ -638,6 +638,7 @@ fn print_import_report(report: &prikk_store::ArchiveImportReport) {
     // already use for their own written/unchanged/deleted counts.
     if report.materialized_into_worktree {
         crate::warn_anchor_fallbacks(report.materialization_anchor_fallback.iter());
+        crate::say_removed_temporaries(report.materialized_removed_temporaries);
         println!(
             "materialized into the worktree: files written: {}, unchanged: {}, deleted: {}",
             report.materialized_written_files,
@@ -824,6 +825,7 @@ fn print_import_report_json(report: &prikk_store::ArchiveImportReport) {
     // 0.56.0 step W3c-5 (R3): additive, never read by a prior consumer -- an adopted landing onto
     // the current branch also materializes it into the worktree.
     crate::warn_anchor_fallbacks(report.materialization_anchor_fallback.iter());
+    crate::say_removed_temporaries(report.materialized_removed_temporaries);
     json.push_str(&format!(
         "  \"materialized_into_worktree\": {},\n",
         report.materialized_into_worktree

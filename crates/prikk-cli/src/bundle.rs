@@ -192,6 +192,7 @@ fn print_bundle_import_plain(report: &prikk_store::BundleImportReport) {
         );
         if let Some(materialized) = &report.materialization {
             crate::warn_anchor_fallbacks(materialized.anchor_fallback.iter());
+            crate::say_removed_temporaries(materialized.removed_temporaries);
             println!(
                 "materialized into the worktree: files written: {}, unchanged: {}, deleted: {}",
                 materialized.written_files,

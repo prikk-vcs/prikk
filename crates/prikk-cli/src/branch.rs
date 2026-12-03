@@ -430,10 +430,12 @@ fn run_create(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliEr
         written_files,
         unchanged_files,
         deleted_files,
+        removed_temporaries,
         anchor_fallback,
         ..
     }) = materialization
     {
+        crate::say_removed_temporaries(removed_temporaries);
         // RFC 136 increment 2b: a replay-verified snapshot the materialization could not anchor
         // at is named on stderr -- the same helper `branch switch`'s and `merge`'s own output
         // already use.
@@ -522,6 +524,7 @@ fn run_switch(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliEr
             report.to
         ),
     }
+    crate::say_removed_temporaries(report.removed_temporaries);
     println!("files written: {}", report.written_files);
     println!("files unchanged: {}", report.unchanged_files);
     println!("files deleted: {}", report.deleted_files);

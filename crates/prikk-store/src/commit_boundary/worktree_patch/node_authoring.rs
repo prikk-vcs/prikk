@@ -859,6 +859,14 @@ fn author_inner<S: NodeIdEntropySource, A: AuthorSigner>(
         .iter()
         .map(|(_, new_path)| new_path.clone())
         .collect();
+    // 0.63.0 Series 3e F9 (c): no new file that is a worktree temporary is ever authored, and the refusal comes before the first write.
+    crate::foundation::temp_files::refuse_to_author_worktree_temporaries(
+        worktree
+            .keys()
+            .filter(|path| !tracked_paths.contains(*path) && !rename_targets.contains(*path))
+            .map(String::as_str),
+    )
+    .map_err(AuthorError::Store)?;
 
     // DC-56 changed-path index: per-path (size, mtime, mode) -> last-known content hash, so an
     // unchanged file's content read can be skipped. Rebuildable and never authoritative (NFR-PERF-04)

@@ -17,6 +17,7 @@ use crate::foundation::fsutil::{
     sync_directory_required, write_worktree_file_atomically,
 };
 use crate::foundation::layout::RepositoryLayout;
+use crate::foundation::temp_files::remove_leftover_worktree_temporaries;
 use crate::lock::ActiveLock;
 use crate::patch_replay::read::{files_to_replay_manifest, replay_state_from_snapshot};
 use crate::patch_replay::{ReplayManifest, ReplayManifestEntry};
@@ -42,6 +43,8 @@ pub struct SnapshotMaterializationReport {
     pub written_files: usize,
     /// Number of files already present with identical bytes.
     pub unchanged_files: usize,
+    /// Temporaries a stopped run left beside the files written, removed by this one (their bytes were a prefix of what it wrote).
+    pub removed_temporaries: usize,
     /// Total content bytes represented by the snapshot manifest.
     pub total_content_bytes: u64,
     /// Repository-relative paths in materialization order.
@@ -105,6 +108,7 @@ pub fn materialize_snapshot_checkout(
         planned_files: plan.file_count,
         written_files: write_report.written_files,
         unchanged_files: write_report.unchanged_files,
+        removed_temporaries: write_report.removed_temporaries,
         total_content_bytes: plan.total_content_bytes,
         paths: plan.paths,
     })
@@ -138,6 +142,8 @@ pub(crate) struct ManifestMaterializationReport {
     pub(crate) written_files: usize,
     /// Number of files already present with identical bytes.
     pub(crate) unchanged_files: usize,
+    /// Temporaries of a stopped run removed beside the files written.
+    pub(crate) removed_temporaries: usize,
 }
 
 /// Materialize a mode-aware replay manifest without deleting extra files (DC-73) -- the one
@@ -151,6 +157,15 @@ pub(crate) fn materialize_replay_manifest_entries(
     if let Some(change) = BETWEEN_PLAN_AND_WRITE.with(|slot| slot.borrow_mut().take()) {
         change();
     }
+    // 0.63.0 Series 3e F9 (a): the files about to be written are the absent ones, and this run removes what a stopped run left of them.
+    let root = layout.worktree_mutation_root();
+    let mut absent = Vec::new();
+    for entry in &manifest.files {
+        if inspect_entry(root, Path::new(entry.path.as_str()))?.is_none() {
+            absent.push((entry.path.as_str(), entry.bytes.as_slice()));
+        }
+    }
+    let removed_temporaries = remove_leftover_worktree_temporaries(root, absent);
     let mut written_files = 0_usize;
     let mut unchanged_files = 0_usize;
     for entry in &manifest.files {
@@ -162,6 +177,7 @@ pub(crate) fn materialize_replay_manifest_entries(
     Ok(ManifestMaterializationReport {
         written_files,
         unchanged_files,
+        removed_temporaries,
     })
 }
 

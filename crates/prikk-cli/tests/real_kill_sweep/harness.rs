@@ -231,6 +231,20 @@ pub struct Shape {
     /// the repository's other commands name something that must work too. Run after the locks are cleared. `Ok` holds the command it ran, empty
     /// where nothing named one; a message is an X.
     pub before_the_rerun: Option<BeforeTheRerun>,
+    /// **The invariant of a command that writes the worktree (0.63.0 Series 3e): after any kill, no `commit` records, as the user's change, bytes prikk
+    /// wrote.** The user changes nothing in these shapes, so a plain `commit` queues nothing: right after the kill (the locks cleared), and again after
+    /// the way out and the rerun. Set by the rows whose command writes worktree files.
+    pub commit_records_nothing: bool,
+}
+
+/// What a plain `commit` on a copy of `state` recorded, if it recorded anything.
+pub fn plain_commit_recorded(ctx: &Ctx, state: &Path) -> Option<String> {
+    let copy = ctx.root.join("plain-commit");
+    let _ = std::fs::remove_dir_all(&copy);
+    copy_tree(state, &copy);
+    let said = text(&ctx.out(&copy, &["commit", "--from-worktree", "-m", "plain"]));
+    let _ = std::fs::remove_dir_all(&copy);
+    said.contains("recorded worktree patch").then_some(said)
 }
 
 /// See [`Shape::before_the_rerun`].
@@ -304,6 +318,19 @@ pub fn sweep(ctx: &Ctx, shape: &Shape) -> Outcome {
         ordinals: total,
         ..Outcome::default()
     };
+    if shape.commit_records_nothing {
+        // The check can fail: in the starting state, a file the user did write is recorded.
+        let probe = ctx.root.join("plain-commit-control");
+        let _ = std::fs::remove_dir_all(&probe);
+        copy_tree(&shape.base, &probe);
+        std::fs::write(probe.join("user-wrote-this.txt"), "mine\n").unwrap();
+        assert!(
+            plain_commit_recorded(ctx, &probe).is_some(),
+            "{}: a plain commit records nothing even of a user's file here, so the invariant check could not fail",
+            shape.name
+        );
+        let _ = std::fs::remove_dir_all(&probe);
+    }
     for n in 1..=total {
         let _ = std::fs::remove_dir_all(&work);
         copy_tree(&shape.base, &work);
@@ -357,6 +384,13 @@ pub fn sweep(ctx: &Ctx, shape: &Shape) -> Outcome {
                 }
             }
         }
+        if shape.commit_records_nothing {
+            if let Some(said) = plain_commit_recorded(ctx, &work) {
+                bad = bad.or(Some(format!(
+                    "right after the kill a plain commit recorded: {said}"
+                )));
+            }
+        }
         let mut named = String::new();
         if let Some(way_out) = &shape.before_the_rerun {
             match way_out(ctx, &work) {
@@ -400,6 +434,13 @@ pub fn sweep(ctx: &Ctx, shape: &Shape) -> Outcome {
                 }
                 named = format!("remove {} file(s)", paths.len());
                 rerun = real_command(ctx, shape, &work).output().expect("rerun");
+            }
+        }
+        if shape.commit_records_nothing {
+            if let Some(said) = plain_commit_recorded(ctx, &work) {
+                bad = bad.or(Some(format!(
+                    "after the rerun a plain commit recorded: {said}"
+                )));
             }
         }
         let v2 = ctx.exit(&work, &["verify"]);
