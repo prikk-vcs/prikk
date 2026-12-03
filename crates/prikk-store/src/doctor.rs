@@ -800,7 +800,7 @@ fn push_current_branch_issue(layout: &RepositoryLayout, issues: &mut Vec<DoctorI
         };
         issues.push(DoctorIssue::warning_with(
             "PRIKK-DOCTOR-CURRENT-BRANCH",
-            err.to_string(),
+            crate::branch_switch::without_ask_doctor(&err.to_string()),
             recommendation,
         ));
     }

@@ -601,16 +601,19 @@ pub fn current_branch_way_out(layout: &RepositoryLayout) -> Option<String> {
 /// place of** the refusal's pointer to `prikk doctor`; where there is none, or the refusal already carries it, the refusal is unchanged.
 #[must_use]
 pub fn with_current_branch_way_out(layout: &RepositoryLayout, refusal: &str) -> String {
-    let doctor = crate::worktree_marker::ASK_DOCTOR;
     match current_branch_way_out(layout) {
-        Some(way) if !refusal.contains(&way) => {
-            let said = refusal
-                .replace(&format!("; {doctor}"), "")
-                .replace(&format!(" ({doctor})"), "");
-            format!("{said}; {way}")
-        }
+        Some(way) if !refusal.contains(&way) => format!("{}; {way}", without_ask_doctor(refusal)),
         _ => refusal.to_string(),
     }
+}
+
+/// `refusal` without its pointer to `prikk doctor`, in either form it takes: for a caller that says the way out itself, and for `doctor`
+/// (0.63.0 Series 3d H3: its own message does not send the reader to itself; the recommendation follows).
+pub(crate) fn without_ask_doctor(refusal: &str) -> String {
+    let doctor = crate::worktree_marker::ASK_DOCTOR;
+    refusal
+        .replace(&format!("; {doctor}"), "")
+        .replace(&format!(" ({doctor})"), "")
 }
 
 pub(crate) const WAY_OUT_SWITCH_TO_THE_DEFAULT: &str =

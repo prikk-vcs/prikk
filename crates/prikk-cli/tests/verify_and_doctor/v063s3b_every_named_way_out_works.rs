@@ -673,3 +673,28 @@ fn a_refusal_holds_exactly_one_way_out() {
     }
     let _ = std::fs::remove_dir_all(repo);
 }
+
+/// 0.63.0 Series 3d H3: `doctor` does not send its reader to `doctor`; its recommendation follows the message.
+#[test]
+fn doctors_own_message_does_not_name_doctor() {
+    for broken in ["", "heads/gone\n"] {
+        let repo = repository("s3d-doctor-itself", Made::ByInit);
+        std::fs::write(pointer(&repo), broken).unwrap();
+        for args in [&["doctor"][..], &["doctor", "--format", "json"]] {
+            let said = text(&run(&repo, Made::ByInit, args));
+            assert!(
+                said.contains("PRIKK-DOCTOR-CURRENT-BRANCH"),
+                "{broken:?}: {said}"
+            );
+            assert!(
+                said.contains("prikk branch switch heads/main"),
+                "{broken:?}: {said}"
+            );
+            assert!(
+                !said.contains("names the way out"),
+                "{broken:?} {args:?}: {said}"
+            );
+        }
+        let _ = std::fs::remove_dir_all(repo);
+    }
+}
