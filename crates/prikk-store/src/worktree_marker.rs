@@ -141,7 +141,8 @@ pub(crate) fn malformed_pointer_message(
 ) -> String {
     let fix = match interrupted_sentence(layout) {
         Ok(Some(sentence)) => sentence,
-        _ => "it must hold one local branch ref name followed by a newline, such as heads/main"
+        // 0.63.0 Series 3b E2: this layer sits below the switch, so it cannot ask which way out applies; `prikk doctor` can, and the CLI's refusal adds it.
+        _ => "it must hold one local branch ref name followed by a newline, such as heads/main (`prikk doctor` names the way out)"
             .to_string(),
     };
     format!("{display} is malformed ({detail}); {fix}")

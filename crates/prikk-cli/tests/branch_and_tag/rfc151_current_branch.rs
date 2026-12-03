@@ -138,7 +138,13 @@ fn a_malformed_pointer_is_refused_naming_the_file() {
         assert_refused(
             &output,
             &what,
-            &["precondition not met", ".prikk/current-branch is malformed"],
+            // 0.63.0 Series 3b E2: the refusal names the way out, from the one function `doctor` and `verify` print it from (here a populated repository, so
+            // the general sentence). The test held only "is malformed" before, a refusal with nothing to type.
+            &[
+                "precondition not met",
+                ".prikk/current-branch is malformed",
+                "prikk branch switch heads/<name>",
+            ],
         );
 
         let explicit = support::prikk(&repo)

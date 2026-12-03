@@ -17,7 +17,14 @@ pub(crate) fn resolve_ref(
 ) -> std::result::Result<String, CliError> {
     match explicit {
         Some(ref_name) => Ok(ref_name),
-        None => current_branch(layout).map_err(|err| CliError::from(err.to_string())),
+        None => current_branch(layout).map_err(|err| {
+            // 0.63.0 Series 3b E2: the refusal names the way out, from the function `doctor` and `verify` print it from (the store's reader sits below it and
+            // names `prikk doctor`).
+            CliError::from(format!(
+                "{err}; {}",
+                prikk_store::current_branch_way_out(layout)
+            ))
+        }),
     }
 }
 
