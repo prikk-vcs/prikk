@@ -22,6 +22,8 @@ mod harness;
 mod inventory;
 #[path = "real_kill_sweep/shapes.rs"]
 mod shapes;
+#[path = "real_kill_sweep/switched.rs"]
+mod switched;
 #[path = "real_kill_sweep/unborn.rs"]
 mod unborn;
 
@@ -279,6 +281,35 @@ fn self_switch_from_a_record_behind() {
     sweep(
         "self_switch_from_a_record_behind",
         unborn::self_switch_from_a_record_behind,
+    );
+}
+
+/// 0.63.0 Series 3d H4: `branch switch` between two published branches, killed at every ordinal, in both directions. After the kill no advice, followed,
+/// queues anything (the user changed nothing), nor does a plain commit after it; then the way out `commit` and `doctor` name, and the switch again,
+/// leave a clean switch's tree. **One exception is pinned** (see `switched`): the temporary a killed file write leaves. The test fails if it is not met,
+/// so fixing it takes the exception out.
+fn switch_sweep(tag: &str, build: fn(&Ctx, switched::Seen) -> Shape) {
+    let seen = switched::Seen::default();
+    sweep(tag, |ctx| build(ctx, seen.clone()));
+    assert!(
+        seen.get() > 0,
+        "no kill left a temporary that a commit records: take the exception out of `switched`"
+    );
+}
+
+#[test]
+fn switch_to_a_branch_with_more() {
+    switch_sweep(
+        "switch_to_a_branch_with_more",
+        switched::to_a_branch_with_more,
+    );
+}
+
+#[test]
+fn switch_to_a_branch_with_less() {
+    switch_sweep(
+        "switch_to_a_branch_with_less",
+        switched::to_a_branch_with_less,
     );
 }
 
