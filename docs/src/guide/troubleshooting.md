@@ -1453,7 +1453,9 @@ published nothing, the switch says so, clears the marker and writes no file: **r
 
 ## A temporary file in the worktree
 
-`error: precondition not met: refusing to commit: <path> is a temporary file prikk leaves when it is stopped while writing <name>; …`
+`error: precondition not met: refusing to commit: <path> is a temporary file …`
+
+The message goes on: it is a temporary prikk leaves when it is stopped while writing `<name>`; delete it, or rename it if it is yours.
 
 prikk writes a worktree file through a temporary beside it, named `<name>.tmp.<number>.<32 hex digits>`. A kill inside that write
 leaves it.
