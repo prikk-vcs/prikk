@@ -221,9 +221,24 @@ pub fn record_rename_declaration(
     old_path: &str,
     new_path: &str,
 ) -> Result<DeclarationRecordOutcome> {
-    // Held across the whole read-modify-write -- see this module's own doc comment for the race
-    // this closes (a concurrent `commit` clearing the store between this call's read and write).
-    let _lock = ActiveLock::acquire_for_write(layout, DEFAULT_ACTIVE_NAME)?;
+    let lock = ActiveLock::acquire_for_write(layout, DEFAULT_ACTIVE_NAME)?;
+    record_rename_declaration_under_lock(layout, &lock, old_path, new_path)
+}
+
+/// [`record_rename_declaration`] for a caller that already holds the default active lock: `prikk mv`, which takes it before it renames the
+/// file and holds it until the move is declared (0.64.0 Series 2b E3). The lock is held across the whole read-modify-write -- see this
+/// module's own doc comment for the race that closes (a concurrent `commit` clearing the store between the read and the write).
+///
+/// # Errors
+///
+/// `lock` is another repository's, the worktree is not replay-verified, or the store cannot be read or written.
+pub fn record_rename_declaration_under_lock(
+    layout: &RepositoryLayout,
+    lock: &ActiveLock,
+    old_path: &str,
+    new_path: &str,
+) -> Result<DeclarationRecordOutcome> {
+    lock.require_layout(layout)?;
     // RFC 136 §10.3b.3: the derivation gate, before any write.
     crate::worktree_marker::ensure_worktree_replay_verified(layout)?;
     let mut map = read_declarations_map(layout)?;

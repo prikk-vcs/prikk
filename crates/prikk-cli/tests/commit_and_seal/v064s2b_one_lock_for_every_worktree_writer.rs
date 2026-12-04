@@ -84,6 +84,7 @@ fn a_writer_beside_a_held_active_lock_refuses_and_changes_nothing() {
             "heads/other",
         ],
         &["checkout", "--snapshot-materialize", "--ref", "heads/main"],
+        &["mv", "a.txt", "z.txt"],
     ] {
         std::fs::write(active_lock(&repo), "held\n").unwrap();
         let before = (files(&repo), support::store_bytes(&repo));
@@ -99,6 +100,13 @@ fn a_writer_beside_a_held_active_lock_refuses_and_changes_nothing() {
             "{args:?}: {}",
             stderr(&out)
         );
+        if args[0] == "mv" {
+            assert!(
+                stderr(&out).contains("; nothing was moved or declared"),
+                "{}",
+                stderr(&out)
+            );
+        }
         assert_eq!(
             (files(&repo), support::store_bytes(&repo)),
             before,
@@ -116,16 +124,18 @@ fn a_writer_beside_a_held_active_lock_refuses_and_changes_nothing() {
 fn what_a_writer_acts_on_is_read_under_the_lock() {
     let repo = two_branches("v064s2b-read-under");
     std::fs::write(active_lock(&repo), "held\n").unwrap();
-    let out = run(
-        &repo,
-        &["checkout", "--snapshot-materialize", "--ref", "heads/other"],
-    );
-    assert_eq!(out.status.code(), Some(1), "{}", stderr(&out));
-    assert!(
-        stderr(&out).contains("active lock already exists"),
-        "{}",
-        stderr(&out)
-    );
+    for args in [
+        &["checkout", "--snapshot-materialize", "--ref", "heads/other"][..],
+        &["mv", "absent.txt", "z.txt"],
+    ] {
+        let out = run(&repo, args);
+        assert_eq!(out.status.code(), Some(1), "{args:?}: {}", stderr(&out));
+        assert!(
+            stderr(&out).contains("active lock already exists"),
+            "{args:?}: {}",
+            stderr(&out)
+        );
+    }
     let _ = std::fs::remove_dir_all(repo);
 }
 
@@ -174,5 +184,28 @@ fn a_checkout_that_waited_judges_the_worktree_as_it_is_after_the_wait() {
     let now = files(&repo);
     assert_eq!(now["d.txt"], b"the user's own\n");
     assert!(!now.contains_key("e.txt"), "{now:?}");
+    let _ = std::fs::remove_dir_all(repo);
+}
+
+/// **`mv` over a snapshot that is not replay-verified refuses before the rename** (E3: the derivation gate came only with the declaration, after it).
+/// Perturb: no gate in `run_mv` before the rename: the file has moved: red.
+#[test]
+fn mv_runs_the_derivation_gate_before_the_rename() {
+    let repo = two_branches("v064s2b-gate");
+    // A locally sealed tip is replay-verified; without the record it reads as a received one and the marker is written.
+    std::fs::remove_file(repo.join(".prikk/cache/replay-verified-blocks.v1")).unwrap();
+    run_ok(
+        &repo,
+        &["checkout", "--snapshot-materialize", "--ref", "heads/main"],
+    );
+    let before = (files(&repo), support::store_bytes(&repo));
+    let out = run(&repo, &["mv", "a.txt", "z.txt"]);
+    assert_eq!(out.status.code(), Some(1), "{}", stderr(&out));
+    assert!(
+        stderr(&out).contains("not replay-verified"),
+        "{}",
+        stderr(&out)
+    );
+    assert_eq!((files(&repo), support::store_bytes(&repo)), before);
     let _ = std::fs::remove_dir_all(repo);
 }

@@ -386,7 +386,7 @@ pub use refs::{
 };
 pub use rename_declaration::{
     DeclarationRecordOutcome, RenameDeclaration, clear_rename_declarations,
-    read_rename_declarations, record_rename_declaration,
+    read_rename_declarations, record_rename_declaration, record_rename_declaration_under_lock,
 };
 #[cfg(feature = "test-support")]
 pub use rfc111_seal_simulation::simulate_one_seal_for_test_support;

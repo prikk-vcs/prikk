@@ -125,10 +125,12 @@ const GATED: &[(&str, &str, &str, &str)] = &[
         "ensure_worktree_replay_verified(layout)",
     ),
     (
+        // 0.64.0 Series 2b E3: the rename is `mv`'s first write, so its entry point calls the gate before it; the store function that declares the
+        // move calls it again, under the lock `mv` holds.
         "mv",
-        "crates/prikk-store/src/rename_declaration.rs",
-        "pub fn record_rename_declaration(",
-        "ensure_worktree_replay_verified(layout)",
+        "crates/prikk-cli/src/mv.rs",
+        "pub(crate) fn run_mv(",
+        "ensure_worktree_replay_verified(&layout)",
     ),
     (
         "seal",

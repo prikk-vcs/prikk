@@ -5,8 +5,10 @@
 
 use std::path::PathBuf;
 
+use prikk_error::PrikkError;
 use prikk_store::{
-    DeclarationRecordOutcome, RepoPath, RepositoryLayout, record_rename_declaration,
+    ActiveLock, DEFAULT_ACTIVE_NAME, DeclarationRecordOutcome, RepoPath, RepositoryLayout,
+    ensure_worktree_replay_verified, record_rename_declaration_under_lock,
 };
 
 use crate::args::current_dir;
@@ -45,30 +47,35 @@ pub(crate) fn run_mv(args: Vec<String>) -> std::result::Result<(), CliError> {
 
     let old_disk_path = worktree_path(&layout, &old_repo_path);
     let new_disk_path = worktree_path(&layout, &new_repo_path);
+    // 0.64.0 Series 2b E3: the active lock is taken before the worktree is looked at, and held until the move is declared. Renamed first,
+    // a file moved beside a running `commit` was recorded as a delete and a create, and the declaration then named a move already committed.
+    let lock = ActiveLock::acquire_for_write(&layout, DEFAULT_ACTIVE_NAME)
+        .map_err(|err| CliError::from(nothing_was_done(err)))?;
     let old_exists = std::fs::symlink_metadata(&old_disk_path).is_ok();
     let new_exists = std::fs::symlink_metadata(&new_disk_path).is_ok();
+    let record = || {
+        record_rename_declaration_under_lock(
+            &layout,
+            &lock,
+            old_repo_path.as_str(),
+            new_repo_path.as_str(),
+        )
+        .map_err(CliError::from)
+    };
 
     // §4o.1's four worktree states, keyed on existence only -- content is never inspected to decide
     // among them (§4g).
-    let outcome = match (old_exists, new_exists) {
+    let (outcome, moved) = match (old_exists, new_exists) {
         (true, false) => {
+            // RFC 136 §10.3b.3: the derivation gate, before the rename -- the first write this command makes.
+            ensure_worktree_replay_verified(&layout).map_err(CliError::from)?;
             std::fs::rename(&old_disk_path, &new_disk_path)
                 .map_err(|err| format!("failed to rename {old_arg} to {new_arg}: {err}"))?;
-            let outcome =
-                record_rename_declaration(&layout, old_repo_path.as_str(), new_repo_path.as_str())
-                    .map_err(CliError::from)?;
-            println!("moved {old_arg} -> {new_arg}");
-            outcome
+            (record()?, true)
         }
-        (false, true) => {
-            // The realistic flow this row exists for: a shell `mv` already happened, and the user
-            // is only now telling prikk about it. Touch no bytes -- record the declaration alone.
-            let outcome =
-                record_rename_declaration(&layout, old_repo_path.as_str(), new_repo_path.as_str())
-                    .map_err(CliError::from)?;
-            println!("declared {old_arg} -> {new_arg} (already moved on disk; no bytes touched)");
-            outcome
-        }
+        // The realistic flow this row exists for: a shell `mv` already happened, and the user
+        // is only now telling prikk about it. Touch no bytes -- record the declaration alone.
+        (false, true) => (record()?, false),
         (true, true) => {
             return Err(format!(
                 "refusing to move {old_arg} to {new_arg}: both paths exist, and which one is the \
@@ -83,6 +90,12 @@ pub(crate) fn run_mv(args: Vec<String>) -> std::result::Result<(), CliError> {
             .into());
         }
     };
+    drop(lock);
+    if moved {
+        println!("moved {old_arg} -> {new_arg}");
+    } else {
+        println!("declared {old_arg} -> {new_arg} (already moved on disk; no bytes touched)");
+    }
     // RFC 144 §4p.2: this call's own chain-collapse may have resolved to something other than the
     // rename just asserted -- say so here, since the declaration store never carries a round trip
     // forward for `commit` to disclose later (it is dropped the moment it nets to no move, right
@@ -107,6 +120,20 @@ fn worktree_path(layout: &RepositoryLayout, path: &RepoPath) -> PathBuf {
         out.push(component);
     }
     out
+}
+
+/// A lock refusal comes before this command's first look at the worktree, and says so: the file is where the user left it.
+fn nothing_was_done(err: PrikkError) -> PrikkError {
+    match err {
+        PrikkError::LockConflict {
+            message,
+            holder_pid,
+        } => PrikkError::LockConflict {
+            message: format!("{message}; nothing was moved or declared"),
+            holder_pid,
+        },
+        other => other,
+    }
 }
 
 fn unknown_mv_argument(arg: &str) -> CliError {
