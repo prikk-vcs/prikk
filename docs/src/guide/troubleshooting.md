@@ -1522,7 +1522,9 @@ owner, below):
 
 - **Nothing queued, or the queue is `heads/main`'s own** (what `commit --ref heads/main`, which the
   warning says still works, leaves): `prikk branch switch heads/main` alone. It writes `heads/main`
-  into the pointer and says the previous current branch could not be resolved.
+  into the pointer and says the previous current branch could not be resolved. **Where the worktree's record is behind that queue** (after
+  `doctor --discard-damaged-commits` removed a later commit), the sentence names `prikk seal --allow-no-audit --ref heads/main` first and
+  then the switch (0.64.0): the switch alone refuses there.
 - **The queue belongs to another ref `R`** (`commit --ref heads/x`, say): `prikk seal --allow-no-audit
   --ref R`, then `prikk branch switch R`. Switching to `R` first, or to `heads/main`, refuses, and the
   refusal says to seal.

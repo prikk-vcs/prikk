@@ -281,17 +281,13 @@ pub fn switch_branch(
     // (`WorktreeBaselineIdentity::queued_fold`, compared by `compare_worktree_baseline`) is kept --
     // it is what *detects* this case; only the materialization branch that tried to *act* on the
     // detection by writing unverified bytes is removed.
-    if from == Some(target.as_str()) && !active_replay.records.is_empty() {
-        if let crate::worktree_baseline::WorktreeBaselineComparison::Behind { .. } =
-            crate::worktree_baseline::compare_worktree_baseline(layout, &target, &active_replay)?
-        {
-            return Err(PrikkError::Precondition(format!(
-                "the active WAL holds a queued fold for {target} that has moved without its \
-                 sealed block moving; a self-switch cannot resync it without bypassing the \
-                 verified-anchor write gate. Run `prikk seal --allow-no-audit --ref {target}` to \
-                 drain the queue, then `prikk branch switch {target}` again (nothing was written)"
-            )));
-        }
+    if from == Some(target.as_str()) && queued_fold_is_ahead(layout, &target, &active_replay)? {
+        return Err(PrikkError::Precondition(format!(
+            "the active WAL holds a queued fold for {target} that has moved without its \
+             sealed block moving; a self-switch cannot resync it without bypassing the \
+             verified-anchor write gate. Run `prikk seal --allow-no-audit --ref {target}` to \
+             drain the queue, then `prikk branch switch {target}` again (nothing was written)"
+        )));
     }
 
     // RFC 136 increment 2b: the target's tree may start only at a replay-verified snapshot --
@@ -577,13 +573,7 @@ fn queue_repair_first(layout: &RepositoryLayout) -> Result<Option<String>> {
             )
         }
     };
-    let leaves_behind = || -> Result<bool> {
-        Ok(!replay.records.is_empty()
-            && matches!(
-                crate::worktree_baseline::compare_worktree_baseline(layout, main, &replay)?,
-                crate::worktree_baseline::WorktreeBaselineComparison::Behind { .. }
-            ))
-    };
+    let leaves_behind = || queued_fold_is_ahead(layout, main, &replay);
     let owner = match &metadata {
         ActiveRefMetadata::Valid(owner) => owner.as_str(),
         _ => main,
@@ -698,6 +688,20 @@ fn stopped_at_the_pointer_by_a_self_switch(
     ))
 }
 
+/// Whether `replay` holds queued commits of `target` that the worktree record is behind, as after `doctor --discard-damaged-commits` removed a later commit. **The one
+/// predicate** of the self-switch's refusal and of the ways out that must name `seal` before that switch.
+fn queued_fold_is_ahead(
+    layout: &RepositoryLayout,
+    target: &str,
+    replay: &crate::wal::WalReplay,
+) -> Result<bool> {
+    Ok(!replay.records.is_empty()
+        && matches!(
+            crate::worktree_baseline::compare_worktree_baseline(layout, target, replay)?,
+            crate::worktree_baseline::WorktreeBaselineComparison::Behind { .. }
+        ))
+}
+
 /// Who reads the way out, which decides one clause of it: whether it goes on to say that `--ref` given explicitly still works
 /// (0.63.0 release preparation F2 and G1). A command that takes no `--ref` must not offer one, and no reader is told so where nothing is published.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -750,7 +754,18 @@ pub fn current_branch_way_out(layout: &RepositoryLayout, reader: WayOutReader) -
     let sentence = match (repair, &way) {
         (Ok(Some(sentence)), _) => sentence,
         (Err(_), _) => WAY_OUT_GENERAL.to_string(),
-        (Ok(None), PointerWayOut::SwitchToDefault) => WAY_OUT_SWITCH_TO_THE_DEFAULT.to_string(),
+        // 0.64.0 S2 0b: words only (what a switch grants is `pointer_way_out`'s). Where the self-switch would refuse for the queued fold, `seal` comes first.
+        (Ok(None), PointerWayOut::SwitchToDefault) => {
+            let main = crate::refs::UNBORN_DEFAULT_BRANCH;
+            match Wal::for_layout(layout, DEFAULT_ACTIVE_NAME)
+                .replay()
+                .and_then(|replay| queued_fold_is_ahead(layout, main, &replay))
+            {
+                Ok(true) => way_out_seal_then_switch(main),
+                Ok(false) => WAY_OUT_SWITCH_TO_THE_DEFAULT.to_string(),
+                Err(_) => WAY_OUT_GENERAL.to_string(),
+            }
+        }
         (Ok(None), PointerWayOut::SealThenSwitch(owner)) => way_out_seal_then_switch(owner),
         (Ok(None), PointerWayOut::Marker) => {
             match crate::worktree_marker::interrupted_sentence(layout) {

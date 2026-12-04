@@ -321,3 +321,26 @@ fn the_no_command_sentence_leads_to_a_commit_in_a_new_directory() {
     let _ = std::fs::remove_dir_all(old);
     let _ = std::fs::remove_dir_all(new);
 }
+
+/// 0.64.0 S2 0b: **a second reading of `doctor`, after the discard,** names `seal` before the switch: a commit stays queued, its worktree record is behind it, and the switch
+/// alone refuses. Walked to a working `commit`.
+#[test]
+fn after_a_discard_leaves_a_commit_the_way_out_names_seal_then_switch() {
+    for made in BOTH {
+        let (repo, ends) = queued("v064s2-0b", made, None, &["a.txt", "b.txt"]);
+        damage(&repo, ends[0] + (ends[1] - ends[0]) / 2);
+        break_the_pointer(&repo);
+        let discard = run(&repo, made, &["doctor", "--discard-damaged-commits"]);
+        assert_eq!(discard.status.code(), Some(0), "{}", text(&discard));
+        walk(
+            &repo,
+            made,
+            &format!("{made:?} one commit left, behind"),
+            &[
+                "prikk seal --allow-no-audit --ref heads/main",
+                "prikk branch switch heads/main",
+            ],
+        );
+        let _ = std::fs::remove_dir_all(repo);
+    }
+}
