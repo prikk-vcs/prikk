@@ -63,7 +63,7 @@ pub(crate) use kept_pointer_index::pointer_summaries_of;
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) use pointer_fresh::read_current_ref_tip_block;
 pub(crate) use pointer_fresh::{
-    PointerFreshReader, open_at_ref_tip, read_pointer_named, ref_tip_block_of,
+    PointerFreshReader, branch_is_closed, open_at_ref_tip, read_pointer_named, ref_tip_block_of,
 };
 pub(crate) use pointer_index::decode_pointer_index_records;
 pub(crate) use pointer_index::{

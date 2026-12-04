@@ -4,12 +4,12 @@
 //! repository-validated snapshot entries, refuses conflicting existing files, refuses symlinked
 //! parents/targets, and never removes files.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use prikk_error::{PrikkError, Result};
 use prikk_object::ObjectId;
 
-use crate::DEFAULT_ACTIVE_NAME;
 use crate::checkout::load_snapshot_checkout;
 use crate::foundation::fsutil::{
     EntryKind, RootFileStat, ensure_directory_required, inspect_entry, read_file_if_exists,
@@ -19,13 +19,22 @@ use crate::foundation::fsutil::{
 use crate::foundation::layout::RepositoryLayout;
 use crate::foundation::temp_files::remove_leftover_worktree_temporaries;
 use crate::lock::ActiveLock;
+use crate::node::node_lifecycle::NodeContent;
+use crate::object_store::ObjectReadSnapshot;
 use crate::patch_replay::read::{files_to_replay_manifest, replay_state_from_snapshot};
-use crate::patch_replay::{ReplayManifest, ReplayManifestEntry};
+use crate::patch_replay::{
+    ReplayManifest, ReplayManifestEntry,
+    recorded_baseline::state_at_recorded_baseline_with_own_cache,
+    resolve_folded_worktree_baseline_without_cache_write,
+};
 use crate::path::join_repo_path_to_root;
+use crate::wal::Wal;
+use crate::worktree_baseline::{read_worktree_baseline, recorded_baseline_block_is_held};
 use crate::worktree_marker::{
     MarkedTarget, clear_worktree_dirty, dirty_marker_route, mark_worktree_dirty,
     mark_worktree_provisional, refuse_a_run_that_would_not_finish_the_marker,
 };
+use crate::{ActiveRefOwnership, DEFAULT_ACTIVE_NAME, active_ref_ownership};
 
 /// Result of an opt-in snapshot worktree materialization.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -108,6 +117,14 @@ pub fn materialize_snapshot_checkout_under_lock(
     // The marker is durable before the first write; a crash between the two leaves it set, which fails closed.
     // 0.63.0 Series 3f: a stopped run this one does not finish is finished first. A snapshot checkout removes nothing.
     refuse_a_run_that_would_not_finish_the_marker(layout, ref_name, false)?;
+    refuse_to_leave_recorded_files(
+        layout,
+        ref_name,
+        block_id,
+        &manifest,
+        &BTreeSet::new(),
+        None,
+    )?;
     // Checkout-refusal round §2.1: every conflict refuses here, before the provisional marker and the
     // dirty marker, so a refused materialization writes nothing at all.
     refuse_manifest_conflicts(layout, &manifest)?;
@@ -320,6 +337,131 @@ fn ensure_target_is_inside_root(root: &Path, target: &Path) -> Result<()> {
         )));
     }
     Ok(())
+}
+
+/// 0.64.0 Series 2c G1: **a checkout refuses before its first write where it would leave a file its target does not have.** The files asked
+/// about are those of the state the worktree's record names, which is what prikk last wrote or committed here. Left beside the target's files,
+/// a later `commit` onto the target recorded them as the user's own.
+///
+/// `removes`: what this run itself removes. `delete_form`: what `--patch-materialize-delete` of the same ref would remove, where this run is
+/// not it and it would not refuse; the refusal names it only where that is every file. With no record, or one naming a Block this repository
+/// does not hold, there is nothing to ask.
+pub(crate) fn refuse_to_leave_recorded_files(
+    layout: &RepositoryLayout,
+    ref_name: &str,
+    target_block_id: ObjectId,
+    manifest: &ReplayManifest,
+    removes: &BTreeSet<&str>,
+    delete_form: Option<&BTreeSet<&str>>,
+) -> Result<()> {
+    let Some(recorded) = read_worktree_baseline(layout)? else {
+        return Ok(());
+    };
+    // The record names the very state being written, or an unborn one: it holds nothing the target lacks.
+    if recorded.wal_sequence == 0
+        && recorded
+            .baseline
+            .is_none_or(|block| block == target_block_id)
+    {
+        return Ok(());
+    }
+    let reader = ObjectReadSnapshot::open(layout)?;
+    if !recorded_baseline_block_is_held(&reader, &recorded)? {
+        return Ok(());
+    }
+    let replay = Wal::for_layout(layout, DEFAULT_ACTIVE_NAME).replay()?;
+    let state = state_at_recorded_baseline_with_own_cache(
+        layout,
+        &reader,
+        recorded.baseline,
+        recorded.wal_sequence,
+        &replay,
+    )?;
+    let target: BTreeSet<&str> = manifest
+        .files
+        .iter()
+        .map(|entry| entry.path.as_str())
+        .collect();
+    let mut left = Vec::new();
+    for (_, node) in state.live_nodes() {
+        let path = node.path.as_str();
+        if matches!(node.content, NodeContent::File { .. })
+            && !target.contains(path)
+            && !removes.contains(path)
+            && holds_a_file(layout, Path::new(path))?
+        {
+            left.push(path.to_string());
+        }
+    }
+    if left.is_empty() {
+        return Ok(());
+    }
+    left.sort();
+    // Files only the target's own queued commits hold are not the record of another state: `seal` publishes them.
+    let queued = !replay.records.is_empty()
+        && matches!(
+            active_ref_ownership(layout, ref_name),
+            Ok(ActiveRefOwnership::Owned)
+        )
+        && {
+            // A refusal writes nothing, a rebuildable cache included.
+            let folded = resolve_folded_worktree_baseline_without_cache_write(
+                layout,
+                &reader,
+                ref_name,
+                &replay,
+                &mut Default::default(),
+            )?;
+            let held: BTreeSet<&str> = folded
+                .state
+                .live_nodes()
+                .map(|(_, node)| node.path.as_str())
+                .collect();
+            left.iter().all(|path| held.contains(path.as_str()))
+        };
+    let (count, list) = (left.len(), left.join(", "));
+    if queued {
+        return Err(PrikkError::Precondition(format!(
+            "refusing to materialize: the commits queued for {ref_name} hold {count} file(s) its sealed tip does not, and this checkout \
+             writes the sealed tip: {list}; run `prikk seal --allow-no-audit --ref {ref_name}`, then the checkout again; to take one file \
+             from the sealed tip meanwhile, `prikk cat --path <path> --ref {ref_name} --output <path>` (nothing was written)"
+        )));
+    }
+    let switch = (ref_name.starts_with("heads/")
+        && !crate::refs::branch_is_closed(layout, ref_name)?)
+    .then(|| format!("run `prikk branch switch {ref_name}`, which removes them"));
+    let delete = delete_form
+        .is_some_and(|removed| left.iter().all(|path| removed.contains(path.as_str())))
+        .then(|| {
+            format!(
+                "run `prikk checkout --patch-materialize-delete --ref {ref_name}`, which removes them"
+            )
+        });
+    let ways: String = switch
+        .into_iter()
+        .chain(delete)
+        .map(|way| format!("{way}, or "))
+        .collect();
+    Err(PrikkError::Precondition(format!(
+        "refusing to materialize: {ref_name} does not have {count} file(s) this worktree was last written with, and this checkout would \
+         leave them for a later `commit` to record: {list}; {ways}move them aside and run the checkout again (nothing was written)"
+    )))
+}
+
+/// Whether the worktree holds a file or a link at `relative`. Walked from the top, as [`entry_conflict`] walks, so no read follows a link.
+fn holds_a_file(layout: &RepositoryLayout, relative: &Path) -> Result<bool> {
+    let root = layout.worktree_mutation_root();
+    let mut ancestor = PathBuf::new();
+    for component in relative.parent().into_iter().flat_map(Path::components) {
+        ancestor.push(component);
+        if inspect_entry(root, &ancestor)? != Some(EntryKind::Directory) {
+            return Ok(false);
+        }
+    }
+    Ok(matches!(
+        inspect_entry(root, relative)?,
+        Some(EntryKind::Regular | EntryKind::Symlink)
+    ))
 }
 
 /// Checkout-refusal round §2.1, the one planner: a pure pass over every manifest entry, applying the

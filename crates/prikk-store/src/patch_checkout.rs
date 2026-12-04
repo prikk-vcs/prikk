@@ -4,6 +4,7 @@
 //! narrowly scoped: only files removed by replayed `DeleteFile` operations are eligible, and the
 //! current worktree bytes must still match the delete precondition bytes before removal.
 
+use std::collections::BTreeSet;
 use std::path::Path;
 
 use prikk_error::{PrikkError, Result};
@@ -16,7 +17,9 @@ use crate::foundation::layout::RepositoryLayout;
 use crate::lock::ActiveLock;
 use crate::patch_replay::{PatchReplayDeletedFile, SnapshotAnchorFallback};
 use crate::path::join_repo_path_to_root;
-use crate::worktree::{materialize_replay_manifest_entries, refuse_manifest_conflicts};
+use crate::worktree::{
+    materialize_replay_manifest_entries, refuse_manifest_conflicts, refuse_to_leave_recorded_files,
+};
 use crate::worktree_marker::{
     MarkedTarget, clear_worktree_dirty, mark_worktree_dirty,
     refuse_a_run_that_would_not_finish_the_marker,
@@ -260,6 +263,25 @@ fn materialize_patch_checkout_inner(
                 .join(", ")
         )));
     }
+    // 0.64.0 Series 2c G1: and so does a file this run would leave that the target does not have.
+    let deletable: BTreeSet<&str> = deletion_analysis
+        .deletable
+        .iter()
+        .map(|entry| entry.path.path.as_str())
+        .collect();
+    let no_removals = BTreeSet::new();
+    refuse_to_leave_recorded_files(
+        layout,
+        &snapshot.ref_name,
+        snapshot.target_block_id,
+        &snapshot.manifest,
+        if delete_removed {
+            &deletable
+        } else {
+            &no_removals
+        },
+        (!delete_removed && deletion_analysis.conflicts.is_empty()).then_some(&deletable),
+    )?;
     // Checkout-refusal round §2.1: every write conflict refuses before the dirty marker below, so a
     // refused checkout writes nothing.
     refuse_manifest_conflicts(layout, &snapshot.manifest)?;

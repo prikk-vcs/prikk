@@ -29,6 +29,11 @@ fn two_branches(tag: &str) -> PathBuf {
 
 fn run(repo: &Path, args: &[&str]) -> Output {
     support::prikk(repo)
+        .env("PRIKK_AUTHOR_KEY_ID", support::AUTHOR_KEY_ID)
+        .env(
+            "PRIKK_AUTHOR_SEED_FILE",
+            support::seed_file(support::AUTHOR_SEED_HEX),
+        )
         .env("PRIKK_MAINTAINER_KEY_ID", support::MAINTAINER_KEY_ID)
         .env(
             "PRIKK_MAINTAINER_SEED_FILE",
@@ -41,6 +46,10 @@ fn run(repo: &Path, args: &[&str]) -> Output {
 
 fn run_ok(repo: &Path, args: &[&str]) {
     support::ok(&run(repo, args), &args.join(" "));
+}
+
+fn stderr(output: &Output) -> String {
+    String::from_utf8_lossy(&output.stderr).into_owned()
 }
 
 /// The worktree's files and their bytes.
@@ -96,5 +105,128 @@ fn a_checkout_without_ref_reads_the_current_branch_under_the_lock() {
 
     assert_eq!(status.code(), Some(0), "{rest}");
     assert_eq!(files(&repo).keys().collect::<Vec<_>>(), ["a.txt", "e.txt"]);
+    let _ = std::fs::remove_dir_all(repo);
+}
+
+/// Every worktree writing mode, and what it must say where it would leave `d.txt`.
+const FORMS: [&str; 2] = ["--patch-materialize", "--patch-materialize-delete"];
+
+fn store_and_files(repo: &Path) -> (BTreeMap<String, Vec<u8>>, BTreeMap<PathBuf, Vec<u8>>) {
+    (files(repo), support::store_bytes(repo))
+}
+
+/// A refusal that names `left`, the switch, and (`delete_too`) the `-delete` form, and wrote nothing.
+fn refused_naming(repo: &Path, args: &[&str], left: &str, delete_too: bool) {
+    let before = store_and_files(repo);
+    let out = run(repo, args);
+    let said = stderr(&out);
+    assert_eq!(out.status.code(), Some(1), "{args:?}: {said}");
+    assert!(
+        said.contains("would leave them") && said.contains(left),
+        "{args:?}: {said}"
+    );
+    assert!(said.contains("(nothing was written)"), "{args:?}: {said}");
+    assert!(said.contains("`prikk branch switch "), "{args:?}: {said}");
+    assert_eq!(
+        said.contains("run `prikk checkout --patch-materialize-delete --ref "),
+        delete_too,
+        "{args:?}: {said}"
+    );
+    assert_eq!(store_and_files(repo), before, "{args:?}");
+}
+
+/// **G1, both kinds.** A file `other` deleted (`d.txt`, on `main`'s worktree) and a file `main` never had (`e.txt`, on `other`'s): the checkout
+/// that would leave it refuses before any write, and the switch it names reaches a `commit` that records only the user's own change. Perturb:
+/// skip the check: the checkout exits 0: red.
+#[test]
+fn a_checkout_that_would_leave_a_file_its_target_does_not_have_writes_nothing() {
+    let repo = two_branches("v064s2c-left");
+    refused_naming(
+        &repo,
+        &["checkout", "--patch-materialize", "--ref", "heads/other"],
+        "d.txt",
+        true,
+    );
+    // The `-delete` form removes `d.txt`, so it is not refused; from there `main` has `d.txt` and `other` never had `e.txt`'s absence to delete.
+    run_ok(
+        &repo,
+        &[
+            "checkout",
+            "--patch-materialize-delete",
+            "--ref",
+            "heads/other",
+        ],
+    );
+    assert_eq!(files(&repo).keys().collect::<Vec<_>>(), ["a.txt", "e.txt"]);
+    for form in FORMS {
+        refused_naming(
+            &repo,
+            &["checkout", form, "--ref", "heads/main"],
+            "e.txt",
+            false,
+        );
+    }
+    run_ok(&repo, &["branch", "switch", "heads/other"]);
+    run_ok(&repo, &["branch", "switch", "heads/main"]);
+    std::fs::write(repo.join("u.txt"), "mine\n").unwrap();
+    let out = run(&repo, &["commit", "-m", "mine"]);
+    support::ok(&out, "commit");
+    let said = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        said.contains("u.txt") && !said.contains("e.txt") && !said.contains("d.txt"),
+        "{said}"
+    );
+    let _ = std::fs::remove_dir_all(repo);
+}
+
+/// **A worktree with nothing to leave is unaffected:** an empty one, and one already at the target, a deleted file restored included.
+#[test]
+fn a_checkout_over_an_empty_worktree_or_one_at_the_target_is_as_before() {
+    let repo = two_branches("v064s2c-plain");
+    for form in FORMS {
+        for name in files(&repo).keys() {
+            std::fs::remove_file(repo.join(name)).unwrap();
+        }
+        run_ok(&repo, &["checkout", form, "--ref", "heads/other"]);
+        assert_eq!(files(&repo).keys().collect::<Vec<_>>(), ["a.txt", "e.txt"]);
+        std::fs::remove_file(repo.join("a.txt")).unwrap();
+        run_ok(&repo, &["checkout", form, "--ref", "heads/other"]);
+        assert_eq!(files(&repo).keys().collect::<Vec<_>>(), ["a.txt", "e.txt"]);
+    }
+    let _ = std::fs::remove_dir_all(repo);
+}
+
+/// **The same ref, where only its queued commits hold the file:** the checkout writes the sealed tip, so it names `seal`, not a switch that
+/// would do nothing, and after the `seal` the same checkout succeeds.
+#[test]
+fn a_checkout_over_queued_work_of_its_target_names_seal() {
+    let repo = two_branches("v064s2c-queued");
+    std::fs::write(repo.join("u.txt"), "queued\n").unwrap();
+    run_ok(&repo, &["commit", "-m", "queued"]);
+    std::fs::remove_file(repo.join("a.txt")).unwrap();
+    let before = store_and_files(&repo);
+    let out = run(
+        &repo,
+        &["checkout", "--patch-materialize", "--ref", "heads/main"],
+    );
+    let said = stderr(&out);
+    assert_eq!(out.status.code(), Some(1), "{said}");
+    assert!(
+        said.contains("queued for heads/main")
+            && said.contains("u.txt")
+            && said.contains("prikk seal --allow-no-audit --ref heads/main")
+            && !said.contains("branch switch"),
+        "{said}"
+    );
+    assert_eq!(store_and_files(&repo), before);
+    run_ok(&repo, &["seal", "--allow-no-audit", "--ref", "heads/main"]);
+    run_ok(
+        &repo,
+        &["checkout", "--patch-materialize", "--ref", "heads/main"],
+    );
+    assert_eq!(
+        files(&repo).keys().collect::<Vec<_>>(),
+        ["a.txt", "d.txt", "u.txt"]
+    );
     let _ = std::fs::remove_dir_all(repo);
 }

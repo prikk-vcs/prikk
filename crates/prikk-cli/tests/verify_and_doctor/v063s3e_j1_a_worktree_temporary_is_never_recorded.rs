@@ -253,8 +253,8 @@ fn a_merge_onto_the_current_branch_removes_the_start_of_what_it_writes() {
 /// A repository whose history **already holds** a file of the shape (0.62.0 committed one after a kill): it is the repository's file, not a leftover.
 /// Made here by committing it under another name and moving it with `mv`, which declares the new path rather than authoring an untracked file. Each
 /// run writes `a.txt`, and the tracked file beside it holds the start of those bytes. The cases ask each source of what is tracked: the target (the
-/// switch), the worktree's record alone (`heads/old` does not have the file), and the files a merge is replacing. (The snapshot checkout shares the
-/// patch checkout's write function.)
+/// switch), and the files a merge is replacing. Where the worktree's record alone holds it (`heads/old` does not have the file), a checkout refuses
+/// before its first write (0.64.0 Series 2c G1). (The snapshot checkout shares the patch checkout's write function.)
 #[test]
 fn a_tracked_file_of_the_shape_is_never_removed() {
     for case in ["switch", "checkout", "checkout-older", "merge"] {
@@ -299,6 +299,23 @@ fn a_tracked_file_of_the_shape_is_never_removed() {
         if case.starts_with("checkout") {
             std::fs::remove_file(repo.join("a.txt")).unwrap();
         }
+        // 0.64.0 Series 2c G1: `heads/old` does not have the tracked file, so its checkout refuses before it writes anything.
+        if case == "checkout-older" {
+            let out = run(&repo, MADE, &args);
+            assert_eq!(out.status.code(), Some(1), "{}", text(&out));
+            assert!(
+                text(&out).contains("would leave them") && text(&out).contains(&tracked),
+                "{}",
+                text(&out)
+            );
+            assert!(!repo.join("a.txt").exists());
+            assert_eq!(
+                std::fs::read_to_string(repo.join(&tracked)).ok().as_deref(),
+                Some("on")
+            );
+            let _ = std::fs::remove_dir_all(repo);
+            continue;
+        }
         let out = ok(&repo, &args);
         assert_eq!(
             std::fs::read_to_string(repo.join(&tracked)).ok().as_deref(),
@@ -311,7 +328,6 @@ fn a_tracked_file_of_the_shape_is_never_removed() {
             "{case}: {}",
             text(&out)
         );
-        // `checkout --ref heads/old` leaves the record of that ref, so the commit onto `heads/main` refuses as stale there.
         let said = text(&commit(&repo));
         assert!(!said.contains("delete-file"), "{case}: {said}");
         let _ = std::fs::remove_dir_all(repo);

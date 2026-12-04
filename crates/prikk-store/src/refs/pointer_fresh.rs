@@ -128,6 +128,21 @@ pub(crate) fn ref_tip_block_of(
     Ok(block_id)
 }
 
+/// Whether local branch `ref_name` is published and closed. `false` where nothing is published under it.
+pub(crate) fn branch_is_closed(layout: &RepositoryLayout, ref_name: &str) -> Result<bool> {
+    let Some(ref_state_id) = RefStore::new(layout.clone()).read_current_ref_state_id(ref_name)?
+    else {
+        return Ok(false);
+    };
+    let envelope = FileObjectStore::new(layout.clone())
+        .read_typed(ref_state_id, ObjectType::RefState)?
+        .ok_or_else(|| crate::refs::missing_ref_state(Some(ref_name), ref_state_id))?;
+    Ok(
+        RefStatePayload::decode_canonical(&envelope.canonical_payload, envelope.schema_version)?
+            .closed,
+    )
+}
+
 /// The tip Block of a ref, for a caller that has no object handle yet (0.59.0 RS2b): the pointer is read **first** and the snapshot is opened
 /// **after** it, so the snapshot holds every object the pointer names -- the RefState, its Block and the Block's ancestors were durable before the
 /// pointer was written. Returns the snapshot with the tip, for the caller's walk.
