@@ -1,7 +1,8 @@
 //! Changed-path commit index (DC-56).
 //!
 //! A rebuildable, non-authoritative cache under `cache_dir()` that lets `commit` skip reading a
-//! worktree file's content when its size and mtime match what was last recorded for it —
+//! worktree file's content when its size, mtime, change time and identity match what was last recorded for it (0.64.0: until then
+//! size and mtime alone, so a rewrite that kept both, as extracting an archive with fixed timestamps does, was left out of the commit) —
 //! [`CommitIndexEntry::matches_stat`] deliberately excludes mode from the trust condition, since a
 //! permission change does not change content; `mode` is carried on the entry as plain bookkeeping,
 //! not as a cache-validity input (DC-87 §3.3/§4.3 — it is also `None`-able at the source on a
@@ -14,7 +15,7 @@
 //!
 //! **Two further rules keep an entry from ever changing an answer.** `commit` trusts an entry unread
 //! only to say a file is *unchanged* (a disagreeing "differs" is a miss, re-read and corrected --
-//! `resolve_existing_file`), and records none for a file whose mtime is not older than the file
+//! `resolve_existing_file`), and records none for a file whose mtime or change time is not older than the file
 //! system's clock at the moment the commit took its lock ([`CommitIndex::set_racy_horizon`], git's
 //! racy-entry rule). `prikk doctor --rebuild-caches` rebuilds the whole file.
 //!
@@ -30,21 +31,26 @@ use prikk_error::Result;
 use prikk_object::{BlobKind, CanonicalEncode, ObjectId};
 
 use crate::foundation::fsutil::{
-    RootFileStat, read_file_if_exists, stat_file_state_if_exists, write_file_atomically,
+    ChangeStamp, RootFileStat, read_file_if_exists, remove_file_if_present_required,
+    stat_file_state_if_exists, write_file_atomically,
 };
 use crate::foundation::layout::RepositoryLayout;
 
-const INDEX_FILE_NAME: &str = "commit-index.v1";
-const INDEX_MAGIC: &str = "PRIKK-COMMIT-INDEX-V1";
-const FIELD_COUNT: usize = 7;
+const INDEX_FILE_NAME: &str = "commit-index.v2";
+const INDEX_MAGIC: &str = "PRIKK-COMMIT-INDEX-V2";
+const FIELD_COUNT: usize = 11;
+/// The cache of 0.63.0 and earlier, whose entries have no change time: never read, and removed when this one is written.
+const RETIRED_INDEX_FILE_NAME: &str = "commit-index.v1";
 
-/// One path's cached content state: the stat triple it was last computed against, and the resulting
+/// One path's cached content state: the stat it was last computed against, and the resulting
 /// content-addressed hash under the node kind that stat was read for.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct CommitIndexEntry {
     pub(crate) size: u64,
     pub(crate) mtime_secs: i64,
     pub(crate) mtime_nanos: u32,
+    /// `None` is never recorded ([`CommitIndex::record`]): without it nothing is trusted unread.
+    pub(crate) change: Option<ChangeStamp>,
     pub(crate) mode: u32,
     pub(crate) kind: BlobKind,
     pub(crate) content_hash: ObjectId,
@@ -58,6 +64,8 @@ impl CommitIndexEntry {
         self.size == stat.size
             && self.mtime_secs == stat.mtime_secs
             && self.mtime_nanos == stat.mtime_nanos
+            && self.change.is_some()
+            && self.change == stat.change
     }
 }
 
@@ -84,14 +92,20 @@ impl CommitIndex {
         Ok(parse(&bytes).unwrap_or_default())
     }
 
-    /// Persist the index through a durable atomic replace.
+    /// Persist the index through a durable atomic replace, and remove the retired cache file if it is there.
     pub(crate) fn save(&self, layout: &RepositoryLayout) -> Result<()> {
         let relative = layout.repository_relative(&index_path(layout))?;
         write_file_atomically(
             layout.repository_mutation_root(),
             &relative,
             &serialize(self),
-        )
+        )?;
+        let retired =
+            layout.repository_relative(&layout.cache_dir().join(RETIRED_INDEX_FILE_NAME))?;
+        if stat_file_state_if_exists(layout.repository_mutation_root(), &retired)?.is_some() {
+            remove_file_if_present_required(layout.repository_mutation_root(), &retired)?;
+        }
+        Ok(())
     }
 
     /// Look up a path's cached content state.
@@ -100,7 +114,7 @@ impl CommitIndex {
     }
 
     /// Arm the racy-entry rule for the records that follow (specification §5): an entry whose file
-    /// mtime is not older than `horizon` is **not recorded**, and any older entry for the same path
+    /// mtime, or change time, is not older than `horizon` is **not recorded**, and any older entry for the same path
     /// is dropped, so the next `commit` reads that file instead of trusting a stat that a rewrite in
     /// the same timestamp tick would reproduce. The horizon must come from the **file system's own
     /// clock**, taken before the first content read (see [`file_system_horizon`]): a file written
@@ -112,10 +126,14 @@ impl CommitIndex {
 
     /// Record or replace a path's content state (unless the racy-entry rule leaves it out).
     pub(crate) fn record(&mut self, path: String, entry: CommitIndexEntry) {
-        if self
-            .racy_horizon
-            .is_some_and(|horizon| (entry.mtime_secs, entry.mtime_nanos) >= horizon)
-        {
+        let Some(change) = entry.change else {
+            self.entries.remove(&path);
+            return;
+        };
+        if self.racy_horizon.is_some_and(|horizon| {
+            (entry.mtime_secs, entry.mtime_nanos) >= horizon
+                || (change.secs, change.nanos) >= horizon
+        }) {
             self.entries.remove(&path);
             return;
         }
@@ -238,6 +256,9 @@ pub(crate) fn serialize(index: &CommitIndex) -> Vec<u8> {
     out.push_str(INDEX_MAGIC);
     out.push('\n');
     for (path, entry) in &index.entries {
+        let Some(change) = entry.change else {
+            continue;
+        };
         out.push_str(path);
         out.push('\t');
         out.push_str(&entry.size.to_string());
@@ -245,6 +266,14 @@ pub(crate) fn serialize(index: &CommitIndex) -> Vec<u8> {
         out.push_str(&entry.mtime_secs.to_string());
         out.push('\t');
         out.push_str(&entry.mtime_nanos.to_string());
+        out.push('\t');
+        out.push_str(&change.secs.to_string());
+        out.push('\t');
+        out.push_str(&change.nanos.to_string());
+        out.push('\t');
+        out.push_str(&change.volume.to_string());
+        out.push('\t');
+        out.push_str(&change.file.to_string());
         out.push('\t');
         out.push_str(&entry.mode.to_string());
         out.push('\t');
@@ -280,16 +309,23 @@ pub(crate) fn parse(bytes: &[u8]) -> Option<CommitIndex> {
         let size: u64 = fields.get(1)?.parse().ok()?;
         let mtime_secs: i64 = fields.get(2)?.parse().ok()?;
         let mtime_nanos: u32 = fields.get(3)?.parse().ok()?;
-        let mode: u32 = fields.get(4)?.parse().ok()?;
-        let kind_code: u16 = fields.get(5)?.parse().ok()?;
+        let change = ChangeStamp {
+            secs: fields.get(4)?.parse().ok()?,
+            nanos: fields.get(5)?.parse().ok()?,
+            volume: fields.get(6)?.parse().ok()?,
+            file: fields.get(7)?.parse().ok()?,
+        };
+        let mode: u32 = fields.get(8)?.parse().ok()?;
+        let kind_code: u16 = fields.get(9)?.parse().ok()?;
         let kind = BlobKind::from_code(kind_code).ok()?;
-        let content_hash: ObjectId = fields.get(6)?.parse().ok()?;
+        let content_hash: ObjectId = fields.get(10)?.parse().ok()?;
         entries.insert(
             path,
             CommitIndexEntry {
                 size,
                 mtime_secs,
                 mtime_nanos,
+                change: Some(change),
                 mode,
                 kind,
                 content_hash,

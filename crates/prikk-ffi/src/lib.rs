@@ -5,7 +5,7 @@
 //! What it holds, per platform (a platform with no FFI need compiles to nothing, and this crate does not anticipate
 //! needs that do not exist yet):
 //!
-//! - **Windows:** a file's identity (`FileIdentity`, `identity_of`) and current path (`current_path_of`), advisory
+//! - **Windows:** a file's identity (`FileIdentity`, `identity_of`), change time (`change_time_of`) and current path (`current_path_of`), advisory
 //!   process liveness (`ProcessLiveness`, `process_liveness`), a no-replace rename (`rename_no_replace`), a process's
 //!   start time (`ProcessStart`, `process_start_time`) and the machine's identity (`machine_guid`).
 //! - **macOS** (0.57.0, a lock names its holder): a process's start time (`ProcessStart`, `process_start_time`, from
@@ -16,7 +16,8 @@
 /// Identity of an open filesystem object on Windows -- the value that confirms an anchor handle
 /// still refers to the object it was bound to (DC-96). Meaningful only within one boot on one
 /// volume -- never derive an object id, a container path, or any on-disk artifact from it, and
-/// never persist it past the process that read it.
+/// never persist it past the process that read it. **One exception** (0.64.0): the commit-index cache keeps it as one more
+/// condition for skipping a read, beside size and both times, where a difference only causes the file to be read again.
 ///
 /// **Two variants, not one uniform 128-bit shape padded from the 64-bit fallback -- deliberately**
 /// (DC-99 Stage 2). `microsoft/STL`'s own `_Get_file_id_by_handle` (`stl/src/filesystem.cpp`,
@@ -150,6 +151,36 @@ pub fn identity_of(file: &std::fs::File) -> std::io::Result<FileIdentity> {
         volume_serial_number: info.dwVolumeSerialNumber,
         file_index: (u64::from(info.nFileIndexHigh) << 32) | u64::from(info.nFileIndexLow),
     })
+}
+
+/// The **change time** of an open file (`FILE_BASIC_INFO::ChangeTime`), in 100-nanosecond ticks since 1601-01-01 UTC. The file system moves it at every write and metadata
+/// change, and the calls that restore a file's timestamps (`SetFileTime`) do not set it. The handle needs no more than read access.
+#[cfg(windows)]
+pub fn change_time_of(file: &std::fs::File) -> std::io::Result<i64> {
+    use std::os::windows::io::AsRawHandle;
+
+    use windows_sys::Win32::Foundation::HANDLE;
+    use windows_sys::Win32::Storage::FileSystem::{
+        FILE_BASIC_INFO, FileBasicInfo, GetFileInformationByHandleEx,
+    };
+
+    let handle: HANDLE = file.as_raw_handle();
+    let mut info = FILE_BASIC_INFO::default();
+    // SAFETY: `handle` is a valid, open HANDLE for the duration of this call, borrowed from `file`. `info` is `#[repr(C)]` and
+    // `Default`-initialized, and its size is passed as `dwBufferSize`, so the `&mut` pointer is a correctly sized write target. On
+    // failure nothing written is read, and the OS error is read immediately, before any other call can overwrite it.
+    let succeeded = unsafe {
+        GetFileInformationByHandleEx(
+            handle,
+            FileBasicInfo,
+            (&raw mut info).cast(),
+            u32::try_from(size_of::<FILE_BASIC_INFO>()).unwrap_or(u32::MAX),
+        )
+    };
+    if succeeded == 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    Ok(info.ChangeTime)
 }
 
 /// The current path of an already-open handle's object (`GetFinalPathNameByHandle`, Microsoft

@@ -119,7 +119,7 @@ fn patch_id_line(stdout: &[u8]) -> String {
 }
 
 fn commit_index_path(repo: &Path) -> PathBuf {
-    repo.join(".prikk").join("cache").join("commit-index.v1")
+    repo.join(".prikk").join("cache").join("commit-index.v2")
 }
 
 fn copy_dir_recursive(src: &Path, dst: &Path) {
@@ -201,10 +201,10 @@ fn commit_populates_the_index_under_cache_dir() {
     let index_path = commit_index_path(&repo);
     assert!(
         index_path.exists(),
-        "commit-index.v1 must exist under .prikk/cache/ after a commit"
+        "commit-index.v2 must exist under .prikk/cache/ after a commit"
     );
     let contents = std::fs::read_to_string(&index_path).unwrap();
-    assert!(contents.starts_with("PRIKK-COMMIT-INDEX-V1\n"));
+    assert!(contents.starts_with("PRIKK-COMMIT-INDEX-V2\n"));
     assert!(contents.contains("a.txt\t"));
 
     let _ = std::fs::remove_dir_all(&repo);
@@ -269,20 +269,15 @@ fn verify_reports_a_deliberately_stale_index_entry_as_divergence() {
     let entry_fields: Vec<&str> = lines[1].split('\t').collect();
     assert_eq!(
         entry_fields.len(),
-        7,
-        "expected the documented 7-field entry format"
+        11,
+        "expected the documented 11-field entry format"
     );
     // Replace only the trailing content-hash field, leaving size/mtime/mode — the trust
     // condition's inputs — untouched, so the entry still passes `matches_stat`.
     let fabricated_hash = "0".repeat(64);
     let corrupted_entry = format!(
-        "{}\t{}\t{}\t{}\t{}\t{}\t{fabricated_hash}",
-        entry_fields[0],
-        entry_fields[1],
-        entry_fields[2],
-        entry_fields[3],
-        entry_fields[4],
-        entry_fields[5],
+        "{}\t{fabricated_hash}",
+        entry_fields[..entry_fields.len() - 1].join("\t")
     );
     lines[1] = &corrupted_entry;
     let rewritten = format!("{}\n{}\n", lines[0], lines[1]);
@@ -402,9 +397,38 @@ fn a_damaged_hash_digit_is_a_miss_for_commit_and_a_finding_for_verify_and_doctor
     let _ = std::fs::remove_dir_all(&repo);
 }
 
-/// The other half of §5, stated and held: an entry that wrongly says "unchanged" (the file was
-/// rewritten with the same size and modification time -- an mtime put back by a tool: class 2) is the
-/// accepted residual risk of the stat heuristic. `commit` does not see the change; `verify` and
+/// Rewrite `file` and leave the cache saying it is unchanged: rebuild the index from the new bytes, then put the old content's hash back in the entry.
+fn make_the_entry_hide_a_rewrite(repo: &Path, file: &Path, bytes: &[u8]) {
+    let hash_of = |name: &str| {
+        let index = std::fs::read_to_string(commit_index_path(repo)).unwrap();
+        let line = index
+            .lines()
+            .find(|line| line.starts_with(&format!("{name}\t")))
+            .unwrap()
+            .to_string();
+        let hash = line.rsplit('\t').next().unwrap().to_string();
+        (index, line, hash)
+    };
+    let name = file.file_name().unwrap().to_str().unwrap();
+    let (_, _, old_hash) = hash_of(name);
+    std::fs::write(file, bytes).unwrap();
+    support::backdate_mtime(file);
+    ok(
+        &prikk(repo)
+            .args(["doctor", "--rebuild-caches"])
+            .output()
+            .unwrap(),
+        "rebuild",
+    );
+    let (index, line, new_hash) = hash_of(name);
+    assert_ne!(new_hash, old_hash);
+    let hiding = line.replace(&new_hash, &old_hash);
+    std::fs::write(commit_index_path(repo), index.replace(&line, &hiding)).unwrap();
+}
+
+/// The other half of §5, stated and held: an entry that wrongly says "unchanged" over a rewritten file. Since 0.64.0 a rewrite with the same size and modification time is
+/// read (its change time moved), so the entry here is **made** to hide: its stat is the rewritten file's own and its hash the old content's, which is what a file system that
+/// keeps no change time leaves. `commit` does not see the change; `verify` and
 /// `doctor` do, and both name `prikk doctor --rebuild-caches`, which cures it: `--plan-only`
 /// writes nothing, the real run rebuilds, `verify` is clean, and the next `commit` authors the edit.
 ///
@@ -421,14 +445,7 @@ fn an_entry_that_hides_a_rewrite_is_found_by_verify_and_doctor_and_cured_by_the_
     support::backdate_mtime(&file);
     ok(&commit(&repo, "genesis"), "genesis commit");
 
-    let mtime = std::fs::metadata(&file).unwrap().modified().unwrap();
-    std::fs::write(&file, "omega\n").unwrap(); // same size, new bytes
-    std::fs::File::options()
-        .write(true)
-        .open(&file)
-        .unwrap()
-        .set_modified(mtime)
-        .unwrap();
+    make_the_entry_hide_a_rewrite(&repo, &file, b"omega\n"); // same size, new bytes
 
     let diff = prikk(&repo).arg("diff").output().unwrap();
     ok(&diff, "diff");

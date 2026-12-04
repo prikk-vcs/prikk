@@ -103,3 +103,5 @@ mod u2_unicode_authoring;
 mod u3_collisions;
 #[path = "commit_and_seal/v063s1l_a_lock_refusal_names_its_way.rs"]
 mod v063s1l_a_lock_refusal_names_its_way;
+#[path = "commit_and_seal/v064_c1_a_rewrite_that_keeps_size_and_mtime.rs"]
+mod v064_c1_a_rewrite_that_keeps_size_and_mtime;

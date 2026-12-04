@@ -14,7 +14,7 @@ use super::{
     WorktreeEntryShape, authoring_refusal,
 };
 use crate::foundation::fsutil::{
-    EntryKind, RootFileStat, list_directory, stat_file_state_if_exists,
+    ChangeStamp, EntryKind, RootFileStat, list_directory, stat_file_state_if_exists,
 };
 use crate::ignore::{IgnoreRules, should_skip_discovery};
 use crate::path::{authoring_path_error, pathbuf_to_slash_string};
@@ -29,6 +29,7 @@ pub(super) struct WorktreeFileMeta {
     pub(super) mtime_secs: i64,
     pub(super) mtime_nanos: u32,
     pub(super) mode: Option<u32>,
+    pub(super) change: Option<ChangeStamp>,
 }
 
 /// `tracked` is every path the baseline already has a node for (files and symlinks together) —
@@ -228,6 +229,7 @@ fn insert_regular_file(
             mtime_secs: stat.mtime_secs,
             mtime_nanos: stat.mtime_nanos,
             mode: normalize_file_mode(stat.mode),
+            change: stat.change,
         },
     );
     Ok(())

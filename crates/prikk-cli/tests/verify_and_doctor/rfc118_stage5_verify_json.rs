@@ -37,7 +37,7 @@ fn fail(output: &Output, what: &str) {
 }
 
 fn commit_index_path(repo: &Path) -> PathBuf {
-    repo.join(".prikk").join("cache").join("commit-index.v1")
+    repo.join(".prikk").join("cache").join("commit-index.v2")
 }
 
 /// Same "stray non-file entry inside an object prefix directory" technique
@@ -139,18 +139,13 @@ fn verdict_catches_a_commit_index_divergence_outside_stage_and_item_failure() {
     let entry_fields: Vec<&str> = lines[1].split('\t').collect();
     assert_eq!(
         entry_fields.len(),
-        7,
-        "expected the documented 7-field entry format"
+        11,
+        "expected the documented 11-field entry format"
     );
     let fabricated_hash = "0".repeat(64);
     let corrupted_entry = format!(
-        "{}\t{}\t{}\t{}\t{}\t{}\t{fabricated_hash}",
-        entry_fields[0],
-        entry_fields[1],
-        entry_fields[2],
-        entry_fields[3],
-        entry_fields[4],
-        entry_fields[5],
+        "{}\t{fabricated_hash}",
+        entry_fields[..entry_fields.len() - 1].join("\t")
     );
     lines[1] = &corrupted_entry;
     std::fs::write(&index_path, format!("{}\n{}\n", lines[0], lines[1])).unwrap();

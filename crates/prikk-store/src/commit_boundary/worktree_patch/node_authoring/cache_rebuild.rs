@@ -62,7 +62,7 @@ pub struct LifecycleCacheRebuildReport {
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct CachesRebuildReport {
-    /// The commit-index (`.prikk/cache/commit-index.v1`).
+    /// The commit-index (`.prikk/cache/commit-index.v2`).
     pub commit_index: CommitIndexRebuildReport,
     /// The lifecycle-state cache (`.prikk/cache/lifecycle-state.v1`).
     pub lifecycle: LifecycleCacheRebuildReport,
@@ -210,6 +210,7 @@ fn rebuild_commit_index_inner(
                     now.size == meta.size
                         && now.mtime_secs == meta.mtime_secs
                         && now.mtime_nanos == meta.mtime_nanos
+                        && now.change == meta.change
                 });
         if !unchanged_since_walk {
             continue;
@@ -220,6 +221,7 @@ fn rebuild_commit_index_inner(
                 size: meta.size,
                 mtime_secs: meta.mtime_secs,
                 mtime_nanos: meta.mtime_nanos,
+                change: meta.change,
                 mode: meta.mode.unwrap_or(mode_default),
                 kind: blob_kind,
                 content_hash: commit_index::content_hash(blob_kind, &bytes)?,

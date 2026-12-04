@@ -41,9 +41,9 @@ pub(crate) use read::opens_for_range_read_for_test;
 #[cfg(test)]
 pub(crate) use read::read_tally;
 pub(crate) use read::{
-    EntryKind, FileIdentity, KeptRangeReader, RootDirEntry, RootFileStat, inspect_entry,
-    list_directory, read_file_if_exists, read_file_range_if_exists, read_file_required,
-    stat_file_identity_if_exists, stat_file_state_if_exists,
+    ChangeStamp, EntryKind, FileIdentity, KeptRangeReader, RootDirEntry, RootFileStat,
+    inspect_entry, list_directory, read_file_if_exists, read_file_range_if_exists,
+    read_file_required, stat_file_identity_if_exists, stat_file_state_if_exists,
 };
 #[cfg(all(test, any(target_os = "linux", target_os = "macos")))]
 pub(crate) use regular::append_pieces;

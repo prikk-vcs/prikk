@@ -50,6 +50,19 @@ pub(crate) struct RootFileStat {
     pub(crate) mtime_secs: i64,
     pub(crate) mtime_nanos: u32,
     pub(crate) mode: Option<u32>,
+    pub(crate) change: Option<ChangeStamp>,
+}
+
+/// What still tells a rewrite apart when its size and modification time are the same (0.64.0, C1): the **change time**, which the file system sets at every write and every
+/// metadata change and which no ordinary call sets back, and the **file's identity** (which volume, which file). Linux and macOS take both from the one `stat`; Windows from the
+/// handle the stat already holds. `None` where the platform gives none: nothing is then trusted unread.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct ChangeStamp {
+    /// Seconds since the Unix epoch.
+    pub(crate) secs: i64,
+    pub(crate) nanos: u32,
+    pub(crate) volume: u64,
+    pub(crate) file: u128,
 }
 
 /// The identity of a regular file, `(device, inode)`, where the platform has one (0.58.0 S4): Linux and macOS. `None` on every other
@@ -386,11 +399,21 @@ impl AnchoredReader for PosixReader {
         let mode = stat.st_mode;
         #[cfg(target_os = "macos")]
         let mode = u32::from(stat.st_mode);
+        #[cfg(target_os = "linux")]
+        let volume = stat.st_dev;
+        #[cfg(target_os = "macos")]
+        let volume = u64::from(u32::from_ne_bytes(stat.st_dev.to_ne_bytes()));
         Ok(Some(RootFileStat {
             size: u64::try_from(stat.st_size).unwrap_or_default(),
             mtime_secs: stat.st_mtime,
             mtime_nanos: u32::try_from(stat.st_mtime_nsec).unwrap_or_default(),
             mode: Some(mode),
+            change: Some(ChangeStamp {
+                secs: stat.st_ctime,
+                nanos: u32::try_from(stat.st_ctime_nsec).unwrap_or_default(),
+                volume,
+                file: u128::from(stat.st_ino),
+            }),
         }))
     }
 
@@ -550,7 +573,7 @@ impl AnchoredReader for WindowsReader {
             return Ok(None);
         };
         let path = parent.join(required_file_name(relative)?);
-        let Some(metadata) = stat_file_no_follow(&path)? else {
+        let Some((metadata, change)) = stat_file_no_follow(&path)? else {
             return Ok(None);
         };
         let modified = metadata
@@ -564,6 +587,7 @@ impl AnchoredReader for WindowsReader {
             mtime_nanos: modified.subsec_nanos(),
             // No POSIX mode on Windows (DC-87 §3.3/§4.3) -- never a synthetic stand-in.
             mode: None,
+            change,
         }))
     }
 
@@ -689,11 +713,24 @@ impl AnchoredReader for PathOnlyReader {
                 };
                 #[cfg(not(unix))]
                 let (mode, mtime_secs, mtime_nanos): (Option<u32>, i64, u32) = (None, 0_i64, 0_u32);
+                #[cfg(unix)]
+                let change = {
+                    use std::os::unix::fs::MetadataExt;
+                    Some(ChangeStamp {
+                        secs: metadata.ctime(),
+                        nanos: u32::try_from(metadata.ctime_nsec()).unwrap_or_default(),
+                        volume: metadata.dev(),
+                        file: u128::from(metadata.ino()),
+                    })
+                };
+                #[cfg(not(unix))]
+                let change = None;
                 Ok(Some(RootFileStat {
                     size: metadata.len(),
                     mtime_secs,
                     mtime_nanos,
                     mode,
+                    change,
                 }))
             }
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),

@@ -197,7 +197,7 @@ nothing is.
 **`doctor --remove-stale-temps` removes the temporary files an atomic replace left behind (0.61.0).** `commit`, `seal`, **`verify`** (it writes the replay-verified record with no writer lock), `init`, `format upgrade` and `doctor --rebuild-caches` write a file whole beside its destination (`<file>.tmp.<pid>.<writer token>.<random>`, in `.prikk/`, `.prikk/cache/` and `.prikk/containers/`) and rename it over the destination; a command killed in between leaves the copy. **The destination holds the real bytes, so removing a temporary loses nothing and the verb saves nothing** (it writes no recovery-log entry). **The rule:** a temporary is removed only when its **name proves it was made on this machine** (the token is a hash of the machine identity and pid namespace the lock judge reads, never the identity itself) **and the pid in it is not running**; the judgement is made again, under the lock, just before each removal, and **a pid that is running, a reused one included, keeps the file.** `verify` prints one `warning:` line per such file (nothing at zero) and `temp_files.stale` in JSON; `--plan-only` lists what would be removed. **A temporary whose writer cannot be judged** (a name from a prikk before 0.61.0, another machine's, another pid namespace's) is listed as such (`temp_files.unjudgeable`, with its reason) and removed only with **`--force`**, which is a person's decision, as for `unlock`. `--remove-stale-temps` without `--force` is on the machine-repair list (`is_machine_repair`); with `--force` it is not. It refuses at a running holder of the active lock (it never waits) and runs alone (only `--plan-only` and `--force` go with it). **No prikk command deletes key material:** a `setup` or `key generate` that stopped may leave `<seed>.tmp.<pid>.<nanos>` beside a key, which `key status` lists as the user's to remove (`temporary file: <path> (…)`; `roles[].temporary_files` in JSON). The retired `object temp warnings: N` line of `verify` (a class nothing has written since format 3) and `PRIKK-DOCTOR-OBJECT-TEMP-DEBRIS` are gone; `warning_counts.object_temp_files` stays in `verify-report-v1` at `0`.
 
 **`doctor --rebuild-caches` rebuilds every derived cache that has a divergence check.** There are two,
-`.prikk/cache/commit-index.v1` and `.prikk/cache/lifecycle-state.v1`; both only save `commit` work and hold
+`.prikk/cache/commit-index.v2` and `.prikk/cache/lifecycle-state.v1`; both only save `commit` work and hold
 no history, so the verb writes no recovery-log entry. It names each cache and the count it read:
 - **the commit-index** is rebuilt from the worktree: every file `commit` would scan is read once (the
   current branch's baseline decides each file's kind) and a correct index is written. A file written too
@@ -215,12 +215,21 @@ find either divergence; for the lifecycle cache they say **before your next comm
 trusts that cache for an incremental step (a full replay replaces it only every 64 steps), so a divergent one
 can make the next commits wrong. `doctor`'s severity stays a warning, so no repair is blocked.
 
+**`commit` skips reading a file only where its size, modification time, change time and identity are those it recorded (0.64.0).** The change
+time (`ctime`; on Windows `ChangeTime`) is set by the file system at every write and metadata change, and the calls that restore a file's
+timestamps do not set it; the identity is the volume and the file (device and inode). So a file rewritten with the same length and the same
+modification time, as extracting an archive with fixed timestamps again, `cp -p` and `rsync -t` do, is read and its edit committed; through
+0.63.0 it was left out. A `chmod`, a `touch` or a copy of the whole repository costs one more read of the files concerned and records nothing
+they did not change. **Where this still cannot tell:** a file system that keeps no change time of its own (FAT and exFAT may not), and, on
+Windows, a program that sets `ChangeTime` itself. The cache is `.prikk/cache/commit-index.v2`; the first `commit` after upgrading reads every
+tracked file once and removes the old `commit-index.v1`. 0.63.0 and earlier do not read `v2`: they rebuild their own.
+
 **`commit` does not record an entry for a file written inside the file system's current timestamp tick.**
-An entry is left out when the file's mtime is not older than the file system's own clock at the moment
+An entry is left out when the file's mtime or change time is not older than the file system's own clock at the moment
 `commit` took its lock (the creation stamp of the lock file, so the comparison holds on a coarse-clock
 file system too). The next `commit` reads that file once; nothing else changes. This closes the
 cache-validity specification's first residual-risk class (a rewrite in the same tick as the recorded
-mtime); an mtime put back by a tool stays `verify`'s to find.
+times).
 
 **What `--from` and `--target` accept.** `branch create --from REF` takes any published ref: a
 branch ref names its Block directly, and a tag ref is dereferenced through its tag object, so

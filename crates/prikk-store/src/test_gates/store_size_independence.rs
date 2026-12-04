@@ -106,6 +106,8 @@ fn store_of(content_bytes: usize) -> Result<(RepositoryLayout, std::path::PathBu
             .open(layout.root().join(format!("data{index}.bin")))?
             .set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(86_400))?;
     }
+    // The change time cannot be set (0.64.0: the racy-entry rule holds it too): wait for the file system's clock to move on.
+    std::thread::sleep(std::time::Duration::from_millis(50));
     commit_worktree_changes_signed(
         &layout,
         REF_NAME,

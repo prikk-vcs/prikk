@@ -1030,6 +1030,7 @@ fn author_inner<S: NodeIdEntropySource, A: AuthorSigner>(
                     size: meta.size,
                     mtime_secs: meta.mtime_secs,
                     mtime_nanos: meta.mtime_nanos,
+                    change: meta.change,
                     mode: resolved_mode,
                     kind: blob_kind,
                     content_hash,
@@ -1123,6 +1124,7 @@ fn author_inner<S: NodeIdEntropySource, A: AuthorSigner>(
                 size: meta.size,
                 mtime_secs: meta.mtime_secs,
                 mtime_nanos: meta.mtime_nanos,
+                change: meta.change,
                 mode: resolved_mode,
                 kind: blob_kind,
                 content_hash,
@@ -1867,6 +1869,7 @@ fn resolve_existing_file(
         mtime_secs: meta.mtime_secs,
         mtime_nanos: meta.mtime_nanos,
         mode: meta.mode,
+        change: meta.change,
     };
     if let Some(cached) = commit_index.get(path) {
         if cached.kind == blob_kind
@@ -1891,6 +1894,7 @@ fn resolve_existing_file(
             size: meta.size,
             mtime_secs: meta.mtime_secs,
             mtime_nanos: meta.mtime_nanos,
+            change: meta.change,
             mode: meta.mode.unwrap_or(base_mode),
             kind: blob_kind,
             content_hash,

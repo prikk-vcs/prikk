@@ -613,10 +613,14 @@ fn commit_index() {
     let hash = "0".repeat(64);
     text.extend_from_slice(
         format!(
-            "a.txt\t{}\t{}\t{}\t{}\t1\t{hash}\n",
+            "a.txt\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t1\t{hash}\n",
             u64::MAX,
             i64::MAX,
             u32::MAX,
+            i64::MAX,
+            u32::MAX,
+            u64::MAX,
+            u128::MAX,
             u32::MAX
         )
         .as_bytes(),

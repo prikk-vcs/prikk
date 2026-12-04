@@ -520,7 +520,7 @@ fn one_rebuild_caches_run_cures_both_caches() {
     support::backdate_mtime(&repo.join("a.txt"));
     ok(&commit(&repo, "second"), "second commit");
     corrupt_lifecycle_cache(&repo);
-    let index_path = repo.join(".prikk").join("cache").join("commit-index.v1");
+    let index_path = repo.join(".prikk").join("cache").join("commit-index.v2");
     let original = std::fs::read_to_string(&index_path).unwrap();
     let damaged: String = original
         .lines()
@@ -596,7 +596,7 @@ fn rebuild_caches_conflicts_with_a_held_lock_and_changes_neither_cache() {
     ok(&commit(&repo, "second"), "second commit");
     corrupt_lifecycle_cache(&repo);
     let cache = std::fs::read(lifecycle_cache_path(&repo)).unwrap();
-    let index_path = repo.join(".prikk").join("cache").join("commit-index.v1");
+    let index_path = repo.join(".prikk").join("cache").join("commit-index.v2");
     let index = std::fs::read(&index_path).ok();
 
     let layout = prikk_store::RepositoryLayout::open(&repo).unwrap();

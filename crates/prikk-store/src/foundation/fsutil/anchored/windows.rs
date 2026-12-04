@@ -46,7 +46,7 @@ use super::directory::{
 use super::regular::{required_file_name, required_parent};
 use super::{failpoints, prikk_to_io};
 use crate::foundation::fsutil::contract::DurabilityContract;
-use crate::foundation::fsutil::temporary_path;
+use crate::foundation::fsutil::{ChangeStamp, temporary_path};
 
 /// `CreateFile`'s `dwFlagsAndAttributes` bit required to obtain a handle to a directory at all
 /// (Microsoft Learn, `CreateFileA`, `dwFlagsAndAttributes`: *"You must set this flag to obtain a
@@ -214,16 +214,42 @@ pub(super) fn classify_no_follow(path: &Path) -> Result<Option<RawKind>> {
     }
 }
 
-/// Stat `path`'s final component without opening or reading its content, `None` when absent.
+/// Stat `path`'s final component without reading its content, `None` when absent, with its change stamp read from the same handle (no second open).
 /// Refuses a reparse point or non-file the same way `open_existing_file_no_follow` does, since a
 /// stat that silently accepted either would be a weaker guarantee than the read path gives.
-pub(super) fn stat_file_no_follow(path: &Path) -> Result<Option<std::fs::Metadata>> {
+pub(super) fn stat_file_no_follow(
+    path: &Path,
+) -> Result<Option<(std::fs::Metadata, Option<ChangeStamp>)>> {
     match open_existing_file_no_follow(path, OpenOptions::new().read(true))? {
-        Some(file) => Ok(Some(
+        Some(file) => Ok(Some((
             file.metadata().map_err(|error| io_error(path, error))?,
-        )),
+            change_stamp(&file),
+        ))),
         None => Ok(None),
     }
+}
+
+/// The change time (`FILE_BASIC_INFO::ChangeTime`, moved to the Unix epoch) and the file's identity. `None` where either cannot be read.
+fn change_stamp(file: &File) -> Option<ChangeStamp> {
+    /// Seconds from 1601-01-01 to 1970-01-01.
+    const EPOCH_DIFFERENCE_SECS: i64 = 11_644_473_600;
+    let ticks = prikk_ffi::change_time_of(file).ok()?;
+    let (volume, identity) = match prikk_ffi::identity_of(file).ok()? {
+        prikk_ffi::FileIdentity::Id128 {
+            volume_serial_number,
+            file_id,
+        } => (volume_serial_number, u128::from_le_bytes(file_id)),
+        prikk_ffi::FileIdentity::Id64 {
+            volume_serial_number,
+            file_index,
+        } => (u64::from(volume_serial_number), u128::from(file_index)),
+    };
+    Some(ChangeStamp {
+        secs: ticks.div_euclid(10_000_000) - EPOCH_DIFFERENCE_SECS,
+        nanos: u32::try_from(ticks.rem_euclid(10_000_000) * 100).ok()?,
+        volume,
+        file: identity,
+    })
 }
 
 /// Open an existing regular file, no-follow, refusing a reparse point or non-file. `None` (not an

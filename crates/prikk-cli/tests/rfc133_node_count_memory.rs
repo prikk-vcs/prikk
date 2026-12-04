@@ -80,7 +80,7 @@
 //!   packed size (the handoff's own caution: allocator behaviour, page granularity, and
 //!   `BTreeMap`/`BTreeSet` node overhead all sit between "bytes the structure logically needs" and
 //!   "RSS the process shows", and this measures the latter, honestly).
-//! - **(b) `.prikk/cache/commit-index.v1`'s own growth.** Read off the same measured commits step 1's
+//! - **(b) `.prikk/cache/commit-index.v2`'s own growth.** Read off the same measured commits step 1's
 //!   own incremental series already runs — no new repositories, no new commits.
 //! - **(c) A third grower, found by sweeping rather than assumed absent.** `containers/index.container`
 //!   (`FileObjectStore`'s own object index, `foundation/index.rs`) is loaded **wholesale** into a
@@ -416,11 +416,11 @@ fn cache_file_size(root: &Path) -> Option<u64> {
         .map(|metadata| metadata.len())
 }
 
-/// §6c.2(b): `.prikk/cache/commit-index.v1`, DC-56's own changed-path cache -- loaded wholesale by
+/// §6c.2(b): `.prikk/cache/commit-index.v2`, DC-56's own changed-path cache -- loaded wholesale by
 /// `CommitIndex::load` on every commit (`commit_index.rs`), read off the same measured commit
 /// `cache_file_size` reads its own file from, no new repository or commit needed.
 fn commit_index_file_size(root: &Path) -> Option<u64> {
-    std::fs::metadata(root.join(".prikk/cache/commit-index.v1"))
+    std::fs::metadata(root.join(".prikk/cache/commit-index.v2"))
         .ok()
         .map(|metadata| metadata.len())
 }
@@ -1048,7 +1048,7 @@ fn render_attribution_report(
          (`getrusage` KiB); (b)/(c) are disk-byte series, shown separately, never assumed \
          RSS-equivalent.\n\n"
     ));
-    out.push_str("| N | RSS growth (KiB) | (a) isolated NodeLifecycleState growth (KiB) | residual = RSS growth − (a) (KiB) | (b) commit-index.v1 (bytes) | (c) object index.container (bytes) |\n");
+    out.push_str("| N | RSS growth (KiB) | (a) isolated NodeLifecycleState growth (KiB) | residual = RSS growth − (a) (KiB) | (b) commit-index.v2 (bytes) | (c) object index.container (bytes) |\n");
     out.push_str("|---|---|---|---|---|---|\n");
     for node_count in NODE_COUNTS {
         let rss = incremental_rss
@@ -2121,7 +2121,7 @@ fn rfc133_node_count_memory_attribution() {
             peak_kib.push(kib);
             commit_index_bytes.push(commit_index_file_size(&root).unwrap_or_else(|| {
                 panic!(
-                    "no commit-index.v1 cache file after an incremental commit at N={node_count}"
+                    "no commit-index.v2 cache file after an incremental commit at N={node_count}"
                 )
             }));
             object_index_bytes.push(object_index_file_size(&root).unwrap_or_else(|| {

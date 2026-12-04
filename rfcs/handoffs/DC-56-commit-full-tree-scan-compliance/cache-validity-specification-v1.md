@@ -165,3 +165,20 @@ read fresh exactly as the first commit against a repository would, is what makes
 construction rather than by a special case — there is no "index present" code path that differs in
 outcome from the "index absent" code path, only in how much is read to get there. The evidence test
 is `crates/prikk-cli/tests/dc56_commit_index.rs::deleting_the_index_does_not_change_commit_outcome`.
+
+## 8. Amendment, 0.64.0 (2026-12-04): the change time and the file's identity
+
+§5's second mode was reached by ordinary tools (an archive extracted again with normalized timestamps, `cp -p`, `rsync -t`): `commit` left a real
+edit out of the patch while `worktree-status` reported it. The condition is therefore wider, and where this section and §1, §2 or §5 differ, this
+one holds.
+
+- **The file is `cache_dir()/commit-index.v2`.** Each entry also holds the file's change time (seconds and nanoseconds since the Unix epoch) and
+  its identity (volume and file: device and inode; on Windows the volume serial number and file id). `commit-index.v1` is not read, and is removed
+  when `v2` is written. No repository-format step: the index is derived.
+- **Condition 1 now requires all of size, mtime, change time and identity to be equal.** Where a platform gives no change stamp, the entry is
+  neither recorded nor trusted: the file is read.
+- **Condition 4 applies to both times:** an entry is not recorded unless its mtime and its change time are both older than the horizon.
+- **§2's last paragraph:** a `chmod` moves the change time, so it now costs one read; mode is still compared directly from the stat.
+- **What remains of §5's second mode:** a file system that keeps no change time of its own; on Windows, a program that sets `ChangeTime` through
+  the information class that allows it. §6's check still reports such an entry.
+

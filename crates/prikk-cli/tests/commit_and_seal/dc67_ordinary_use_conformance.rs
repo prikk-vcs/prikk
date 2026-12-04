@@ -440,7 +440,7 @@ fn sequence_09_delete_caches_mid_sequence_and_continue() {
         );
     }
 
-    let commit_index_path = repo.join(".prikk/cache/commit-index.v1");
+    let commit_index_path = repo.join(".prikk/cache/commit-index.v2");
     let lifecycle_cache_path = repo.join(".prikk/cache/lifecycle-state.v1");
     assert!(
         commit_index_path.exists(),

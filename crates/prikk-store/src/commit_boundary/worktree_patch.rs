@@ -355,7 +355,7 @@ pub fn plan_caches_rebuild(
     rebuild_caches_for(layout, ref_name, true)
 }
 
-/// Rebuild every derived cache that has a divergence check: `.prikk/cache/commit-index.v1` from the
+/// Rebuild every derived cache that has a divergence check: `.prikk/cache/commit-index.v2` from the
 /// worktree (every file `commit` would scan, read once) and `.prikk/cache/lifecycle-state.v1` from a full
 /// replay of `ref_name`'s lineage from scratch. One lock, the one `commit` takes, so a `commit` running
 /// meanwhile fails with `lock conflict` instead of racing it. Caches: no recovery-log entry.

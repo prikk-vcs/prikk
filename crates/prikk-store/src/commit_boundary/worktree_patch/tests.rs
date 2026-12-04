@@ -1789,7 +1789,7 @@ fn second_commit_report_is_identical_whether_the_commit_index_cache_is_warm_cold
 
     fn cache_relative(layout: &RepositoryLayout) -> std::path::PathBuf {
         layout
-            .repository_relative(&layout.cache_dir().join("commit-index.v1"))
+            .repository_relative(&layout.cache_dir().join("commit-index.v2"))
             .unwrap()
     }
 

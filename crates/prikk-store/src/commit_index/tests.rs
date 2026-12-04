@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 use prikk_object::{BlobKind, CanonicalEncode, ObjectId};
 
 use crate::RepositoryLayout;
-use crate::foundation::fsutil::RootFileStat;
+use crate::foundation::fsutil::{ChangeStamp, RootFileStat};
 use crate::test_gates::test_support::unique_temp_dir;
 
 use super::{CommitIndex, CommitIndexEntry, content_hash};
@@ -19,6 +19,12 @@ fn sample_entry(seed: u8) -> CommitIndexEntry {
         size: 42,
         mtime_secs: 1_700_000_000,
         mtime_nanos: 123_456,
+        change: Some(ChangeStamp {
+            secs: 1_700_000_001,
+            nanos: 7,
+            volume: 2,
+            file: u128::from(u64::MAX) + 9,
+        }),
         mode: 0o100_644,
         kind: BlobKind::Text,
         content_hash: ObjectId::from_bytes(bytes),
@@ -66,7 +72,7 @@ fn a_corrupt_index_file_loads_as_empty_not_an_error() {
     let layout = RepositoryLayout::init(root.clone());
     assert!(layout.is_ok());
     if let Ok(layout) = layout {
-        let relative = layout.repository_relative(&layout.cache_dir().join("commit-index.v1"));
+        let relative = layout.repository_relative(&layout.cache_dir().join("commit-index.v2"));
         assert!(relative.is_ok());
         if let Ok(relative) = relative {
             let write = crate::foundation::fsutil::write_file_atomically(
@@ -109,6 +115,7 @@ fn matches_stat_requires_size_and_mtime_equality() {
         mtime_secs: entry.mtime_secs,
         mtime_nanos: entry.mtime_nanos,
         mode: Some(entry.mode),
+        change: entry.change,
     };
     assert!(entry.matches_stat(&same));
 
@@ -123,6 +130,60 @@ fn matches_stat_requires_size_and_mtime_equality() {
         ..same
     };
     assert!(!entry.matches_stat(&different_mtime));
+
+    // 0.64.0: any part of the change stamp, or none where the platform gives none, means the file is read.
+    let held = entry.change.unwrap();
+    for other in [
+        ChangeStamp {
+            secs: held.secs + 1,
+            ..held
+        },
+        ChangeStamp {
+            nanos: held.nanos + 1,
+            ..held
+        },
+        ChangeStamp {
+            volume: held.volume + 1,
+            ..held
+        },
+        ChangeStamp {
+            file: held.file + 1,
+            ..held
+        },
+    ] {
+        assert!(!entry.matches_stat(&RootFileStat {
+            change: Some(other),
+            ..same
+        }));
+    }
+    assert!(!entry.matches_stat(&RootFileStat {
+        change: None,
+        ..same
+    }));
+    let mut none = entry.clone();
+    none.change = None;
+    assert!(!none.matches_stat(&RootFileStat {
+        change: None,
+        ..same
+    }));
+}
+
+/// The racy-entry rule holds for the change time too: a rewrite in the same tick as the read could otherwise carry the recorded change time.
+#[test]
+fn an_entry_whose_change_time_is_not_older_than_the_horizon_is_not_recorded() {
+    let entry = sample_entry(4);
+    let change = entry.change.unwrap();
+    let mut index = CommitIndex::default();
+    index.set_racy_horizon((change.secs, change.nanos));
+    index.record("a".to_string(), entry.clone());
+    assert_eq!(index.len(), 0);
+    index.set_racy_horizon((change.secs, change.nanos + 1));
+    index.record("a".to_string(), entry.clone());
+    assert_eq!(index.len(), 1);
+    let mut none = entry;
+    none.change = None;
+    index.record("a".to_string(), none);
+    assert_eq!(index.len(), 0);
 }
 
 #[test]
