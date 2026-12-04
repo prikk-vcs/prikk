@@ -721,6 +721,8 @@ pub struct RepositoryVerification {
     /// 0.59.0 step G2e: a non-file entry (a directory, a symbolic link) in `.prikk/refs/tmp`, read directly (never from the failed `refs` stage's
     /// message). The stage still fails, as it always did; this is what lets `verify` and `doctor` name the way out, which depends on the entry.
     pub ref_tmp_non_file: Option<RefTmpNonFile>,
+    /// 0.64.0: a queued record was substituted and nothing is published here (no ref pointer, and the unborn default has no history), which changes that finding's way out.
+    pub(crate) substituted_with_nothing_published: bool,
     /// 0.59.0 RS2e: a note for a stage reported `Evaluated` that did not classify what it reads (the active queue changed on every bounded read while
     /// another command held the active lock). Text only; the stage's status stays `evaluated`.
     pub stage_notes: Vec<(VerificationStage, String)>,
@@ -2451,6 +2453,14 @@ pub fn verify_repository_with_options(
         .map(|(verdict, _)| verdict.clone());
     let commit_witness_running_hash_agrees =
         commit_witness_stage_result.and_then(|(_, agrees)| agrees);
+    // Asked only where there is a substituted record to word: it reads the unborn default's ref log. A read that fails is "something is published", which keeps naming the
+    // sound copy.
+    let substituted_with_nothing_published = (matches!(
+        commit_witness_verdict,
+        Some(crate::commit_boundary::classification::Verdict::SubstitutedRecord { .. })
+    ) || commit_witness_running_hash_agrees
+        == Some(false))
+        && !crate::branch_switch::something_is_published(layout).unwrap_or(true);
 
     // Stage: PublicationReclassification. Cannot run at all without Refs (needs `issues` to mutate),
     // WalReplay (needs `records`), or ActiveWalMetadata (needs `metadata`) -- `NotEvaluated`, naming
@@ -2612,6 +2622,7 @@ pub fn verify_repository_with_options(
         unreached_withheld,
         ref_state_missing,
         ref_tmp_non_file,
+        substituted_with_nothing_published,
         stage_notes: queue_in_flight
             .map(|pid| {
                 [

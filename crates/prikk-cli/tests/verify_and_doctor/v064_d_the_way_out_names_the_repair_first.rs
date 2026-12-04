@@ -7,6 +7,7 @@
 use std::path::{Path, PathBuf};
 
 use crate::support;
+use crate::support::json::parse;
 
 use super::v063s2a5_the_trust_anchor::text;
 use super::v063s3b_every_named_way_out_works::{
@@ -257,27 +258,87 @@ fn a_refused_switch_to_the_unborn_default_writes_nothing() {
     }
 }
 
+/// A repository whose queued record at an acknowledged sequence is not the one that was acknowledged; with `published`, a block is sealed first.
+fn a_substituted_record(tag: &str, published: bool) -> PathBuf {
+    let made = Made::BySetup;
+    let (repo, _) = queued(tag, made, None, &["a.txt"]);
+    if published {
+        let out = run(&repo, made, &["seal", "--allow-no-audit"]);
+        assert_eq!(out.status.code(), Some(0), "{}", text(&out));
+        let out = write_and_commit(&repo, made, "q.txt", &[]);
+        assert_eq!(out.status.code(), Some(0), "{}", text(&out));
+    }
+    let state = |name: &str| std::fs::read(session(&repo, name)).unwrap();
+    let before: Vec<(&str, Vec<u8>)> = ["queue.wal", "witness", "ref-name", "declarations"]
+        .into_iter()
+        .filter(|name| session(&repo, name).exists())
+        .map(|name| (name, state(name)))
+        .collect();
+    let out = write_and_commit(&repo, made, "b.txt", &[]);
+    assert_eq!(out.status.code(), Some(0), "{}", text(&out));
+    let acknowledged = state("witness");
+    for (name, bytes) in before {
+        std::fs::write(session(&repo, name), bytes).unwrap();
+    }
+    let out = write_and_commit(&repo, made, "c.txt", &[]);
+    assert_eq!(out.status.code(), Some(0), "{}", text(&out));
+    std::fs::write(session(&repo, "witness"), acknowledged).unwrap();
+    repo
+}
+
+/// 0.64.0 S2 0c: **where nothing is published, the substituted-record finding says what the pointer's way out says** -- there is no sealed history to restore. Its kind is
+/// unchanged and its repair is `manual`. Where something is published it names the sound copy, as before.
+#[test]
+fn a_substituted_record_names_a_backup_only_where_something_is_published() {
+    for published in [false, true] {
+        let repo = a_substituted_record("v064s2-0c", published);
+        for (args, list, kind) in [
+            (&["doctor", "--format", "json"][..], "issues", "code"),
+            (&["verify", "--format", "json"], "ways_out", "kind"),
+        ] {
+            let out = run(&repo, Made::BySetup, args);
+            let document = parse(&String::from_utf8_lossy(&out.stdout));
+            let entry = document
+                .get(list)
+                .as_array()
+                .iter()
+                .find(|entry| {
+                    let id = entry.get(kind).as_str();
+                    id == "PRIKK-DOCTOR-COMMIT-WITNESS-SUBSTITUTED-RECORD"
+                        || id == "substituted-record"
+                })
+                .unwrap_or_else(|| panic!("no substituted entry: {}", text(&out)));
+            let said = entry
+                .get(if list == "issues" {
+                    "recommendation"
+                } else {
+                    "message"
+                })
+                .as_str();
+            let action = entry.get("repair").get("action").as_str();
+            if published {
+                assert!(said.contains("restore a sound copy"), "{list}: {said}");
+                assert_eq!(action, "sound-copy", "{list}");
+            } else {
+                assert!(
+                    said.contains("nothing is published: keep this directory")
+                        && said.contains("prikk setup <new-dir>")
+                        && !said.contains("archive"),
+                    "{list}: {said}"
+                );
+                assert_eq!(action, "manual", "{list}");
+            }
+        }
+        let _ = std::fs::remove_dir_all(repo);
+    }
+}
+
 /// 0.64.0 D2: the substituted-record state, walked through the no-command sentence to a `commit` that works in the new directory. `prikk setup <new-dir>` is run from the
 /// old one, and the keys it holds serve the new one.
 #[test]
 fn the_no_command_sentence_leads_to_a_commit_in_a_new_directory() {
     let made = Made::BySetup;
-    let (old, _) = queued("v064d2-substituted", made, None, &["a.txt"]);
-    let state = |name: &str| std::fs::read(session(&old, name)).unwrap();
-    let after_a: Vec<(&str, Vec<u8>)> = ["queue.wal", "witness", "ref-name", "declarations"]
-        .into_iter()
-        .filter(|name| session(&old, name).exists())
-        .map(|name| (name, state(name)))
-        .collect();
-    let out = write_and_commit(&old, made, "b.txt", &[]);
-    assert_eq!(out.status.code(), Some(0), "{}", text(&out));
-    let acknowledged = state("witness");
-    for (name, bytes) in after_a {
-        std::fs::write(session(&old, name), bytes).unwrap();
-    }
-    let out = write_and_commit(&old, made, "c.txt", &[]);
-    assert_eq!(out.status.code(), Some(0), "{}", text(&out));
-    std::fs::write(session(&old, "witness"), acknowledged).unwrap();
+    let old = a_substituted_record("v064d2-substituted", false);
     break_the_pointer(&old);
     let said = advice(&old, made);
     assert!(

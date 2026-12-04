@@ -311,7 +311,9 @@ five it used to pass over, with what to do:
   `error [PRIKK-DOCTOR-COMMIT-WITNESS-SUBSTITUTED-EARLIER-RECORD]` — the active WAL's records are out of
   order, or an earlier record was substituted. Each is scoped to the `default` session, so it refuses
   that session's repair and no other's. Sealed history is not affected; the queued commits are, and only
-  sealed history travels in a backup.
+  sealed history travels in a backup. **With nothing published** a substituted record's finding says so
+  instead (0.64.0): keep the directory, run `prikk setup <new-dir>`, copy your files there and commit them
+  again.
 
 ## `error: commit-index cache disagrees with the worktree for at least one path`
 

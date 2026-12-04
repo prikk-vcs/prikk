@@ -496,7 +496,7 @@ pub(crate) enum PointerWayOut {
 }
 
 /// Whether anything is published: any ref pointer, or history of `heads/main`.
-fn something_is_published(layout: &RepositoryLayout) -> Result<bool> {
+pub(crate) fn something_is_published(layout: &RepositoryLayout) -> Result<bool> {
     Ok(!RefStore::new(layout.clone())
         .list_ref_pointers()?
         .is_empty()
@@ -545,7 +545,7 @@ pub(crate) fn pointer_way_out(layout: &RepositoryLayout) -> Result<PointerWayOut
 }
 
 /// The way out where nothing is published and no repair verb takes the queue (0.64.0): there is no history to restore, so the way on is a new repository.
-const NO_COMMAND_REPAIRS_THE_QUEUE: &str = "the queue is damaged, no command repairs it in place, and nothing is published: keep this directory, run `prikk setup <new-dir>`, copy your files there and commit them again";
+pub(crate) const NO_COMMAND_REPAIRS_THE_QUEUE: &str = "the queue is damaged, no command repairs it in place, and nothing is published: keep this directory, run `prikk setup <new-dir>`, copy your files there and commit them again";
 
 /// The sentence for a queue that must be repaired before any switch leads to a working `commit` (0.64.0): **only where nothing is published,** so that the general
 /// sentence's *a branch that exists* names none. **It names the repair first, then the switch,** from the same verdict `doctor` and `commit` give the queue

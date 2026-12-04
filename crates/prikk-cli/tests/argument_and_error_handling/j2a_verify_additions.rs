@@ -121,6 +121,7 @@ fn a_repair_is_never_a_usage_error() {
         WayOut::AcknowledgedCommit,
         WayOut::OwnershipMismatch,
         WayOut::SubstitutedRecord,
+        WayOut::SubstitutedRecordUnpublished,
         WayOut::MergeBaseline,
         WayOut::WalOrdering,
         WayOut::ReceivedRef("remotes/heads/main".to_string()),

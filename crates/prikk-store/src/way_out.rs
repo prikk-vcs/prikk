@@ -51,6 +51,9 @@ pub enum WayOut {
     OwnershipMismatch,
     /// A record before the last acknowledged one was substituted.
     SubstitutedRecord,
+    /// The same finding in a repository with nothing published (0.64.0): there is no sealed history to restore, so the way on is a new repository and the files. Its kind is
+    /// [`Self::SubstitutedRecord`]'s.
+    SubstitutedRecordUnpublished,
     /// A merge block's recorded baseline is not a common ancestor of its parents.
     MergeBaseline,
     /// The active WAL's sequence does not increase.
@@ -160,6 +163,9 @@ impl WayOut {
                 "no command repairs a substituted record in place, by design (a repair that rewrote it could not \
                  tell damage from tampering), and `prikk doctor --discard-damaged-commits` refuses it: {SOUND_COPY}"
             ),
+            Self::SubstitutedRecordUnpublished => {
+                crate::branch_switch::NO_COMMAND_REPAIRS_THE_QUEUE.to_string()
+            }
             Self::MergeBaseline => format!(
                 "no command rewrites signed history: {SOUND_COPY}"
             ),
@@ -387,7 +393,7 @@ impl WayOut {
             Self::ActiveMetadata => "active-metadata",
             Self::AcknowledgedCommit => "acknowledged-commit",
             Self::OwnershipMismatch => "ownership-mismatch",
-            Self::SubstitutedRecord => "substituted-record",
+            Self::SubstitutedRecord | Self::SubstitutedRecordUnpublished => "substituted-record",
             Self::MergeBaseline => "merge-baseline",
             Self::WalOrdering => "wal-ordering",
             Self::ReceivedRef(_) => "received-ref",
@@ -418,6 +424,8 @@ impl WayOut {
         match self {
             // The cause is in the findings listed with this one.
             Self::StageIncomplete => WayOutRepair::of(Manual),
+            // A person chooses the new directory and copies the files.
+            Self::SubstitutedRecordUnpublished => WayOutRepair::of(Manual),
             Self::StoredObject
             | Self::BlockState
             | Self::Connectivity
@@ -482,6 +490,16 @@ impl WayOut {
             | Self::TrustChain
             | Self::SignedAfterRetirement => WayOutRepair::of(Manual),
         }
+    }
+}
+
+/// The way out of a substituted queued record, for `doctor` and `verify` alike.
+#[must_use]
+pub(crate) fn substituted_record(nothing_published: bool) -> WayOut {
+    if nothing_published {
+        WayOut::SubstitutedRecordUnpublished
+    } else {
+        WayOut::SubstitutedRecord
     }
 }
 
@@ -612,7 +630,10 @@ pub fn ways_out(report: &RepositoryVerification) -> Vec<(&'static str, WayOut)> 
             WayOut::AcknowledgedCommit,
         )),
         Some(Verdict::SubstitutedRecord { .. }) => {
-            out.push(("a queued commit was substituted", WayOut::SubstitutedRecord));
+            out.push((
+                "a queued commit was substituted",
+                substituted_record(report.substituted_with_nothing_published),
+            ));
         }
         Some(Verdict::OwnershipMissing) => {
             out.push((
@@ -625,7 +646,7 @@ pub fn ways_out(report: &RepositoryVerification) -> Vec<(&'static str, WayOut)> 
     if report.has_commit_witness_substituted_earlier_record() {
         out.push((
             "an earlier queued record was substituted",
-            WayOut::SubstitutedRecord,
+            substituted_record(report.substituted_with_nothing_published),
         ));
     }
     for issue in report

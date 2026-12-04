@@ -36,6 +36,12 @@
 
 **Shipped since 0.57.0.** The commit index let `commit` skip reading a file whose size and modification time were the ones it had recorded. A file rewritten with both unchanged, as extracting an archive with normalized timestamps again, `cp -p` or `rsync -t` do, was then **left out of the commit**: `worktree-status` said `modified`, `commit` recorded only the other changes, and the next `commit` left it out again (`verify` exited 1 over the index). **The entry now also holds the file's change time, which no ordinary call sets, and its identity (device and inode; on Windows the change time and file id); any difference means the file is read.** The cache is `.prikk/cache/commit-index.v2`, no repository-format step: the first `commit` after upgrading reads every tracked file once and removes `commit-index.v1`; 0.63.0 reads a repository holding only `v2` by rebuilding its own `v1`. A `chmod` or a `touch` now costs one read of that file. **Still not told apart:** a rewrite that keeps size and modification time on a file system that keeps no change time of its own, or, on Windows, by a program that sets `ChangeTime` itself.
 
+### Fixed — with nothing published, a substituted queued record asked for a restore from a backup
+
+**Shipped in 0.63.0.** `PRIKK-DOCTOR-COMMIT-WITNESS-SUBSTITUTED-RECORD`, `-SUBSTITUTED-EARLIER-RECORD` and `verify`'s `substituted-record` way out named a sound copy of the sealed
+history, of which a repository with nothing published has none. There they now say to keep the directory, run `prikk setup <new-dir>`, copy the files there and commit them again. For a
+JSON consumer: the same `kind` and codes, and `repair.action` is `manual` there instead of `sound-copy`. Where something is published nothing changes.
+
 ### Fixed — with nothing published, the way out named a switch that refused until `seal` had run
 
 **Shipped in 0.63.0.** Over an unusable `.prikk/current-branch` in a repository with nothing published, where `heads/main`'s queue holds commits the worktree's record is behind (after

@@ -522,7 +522,9 @@ fn every_way_out_line_a_damage_causes_is_true_not_only_the_damaged_files() {
                     assert_eq!(code, Some(0), "{name}: {out}");
                     assert!(gone(&copy), "{name}: the queue-owner sentence clears it");
                 }
-                WayOut::SubstitutedRecord | WayOut::WalOrdering => {
+                WayOut::SubstitutedRecord
+                | WayOut::SubstitutedRecordUnpublished
+                | WayOut::WalOrdering => {
                     let (_, _) = env.text(&copy, &["doctor", "--discard-damaged-commits"]);
                     assert!(
                         !gone(&copy),

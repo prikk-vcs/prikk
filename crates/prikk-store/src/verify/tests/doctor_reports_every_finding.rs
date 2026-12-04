@@ -181,13 +181,13 @@ fn doctor_reports_a_substituted_earlier_record_that_only_the_running_hash_sees()
     );
     assert_eq!(
         found.recommendation,
-        crate::WayOut::SubstitutedRecord.sentence(),
-        "doctor says the shared sentence"
+        crate::WayOut::SubstitutedRecordUnpublished.sentence(),
+        "doctor says the shared sentence (nothing is published here)"
     );
     assert!(
         crate::ways_out(&verify_repository(&layout).unwrap())
             .iter()
-            .any(|(_, kind)| *kind == crate::WayOut::SubstitutedRecord),
+            .any(|(_, kind)| *kind == crate::WayOut::SubstitutedRecordUnpublished),
         "verify's way-out list carries the same kind"
     );
     assert!(

@@ -1385,7 +1385,9 @@ pub fn doctor_repository(layout: &RepositoryLayout) -> DoctorReport {
                          for a different one after the fact: the last record is itself sound, but the \
                          chain behind it disagrees with the acknowledgment history's running hash \
                          (RFC 166 D4)",
-                        Advice::way_out(&crate::way_out::WayOut::SubstitutedRecord),
+                        Advice::way_out(&crate::way_out::substituted_record(
+                            verification.substituted_with_nothing_published,
+                        )),
                     )
                     .for_active_session(DEFAULT_ACTIVE_NAME),
                 );
@@ -2108,7 +2110,7 @@ fn add_commit_witness_issues(verification: &RepositoryVerification, issues: &mut
             DoctorIssue::error_with(
                 "PRIKK-DOCTOR-COMMIT-WITNESS-SUBSTITUTED-RECORD",
                 format!("sequence {witnessed_seq} does not match the queued commit you were told had succeeded"),
-                Advice::way_out(&crate::way_out::WayOut::SubstitutedRecord),
+                Advice::way_out(&crate::way_out::substituted_record(verification.substituted_with_nothing_published)),
             )
             .for_active_session(DEFAULT_ACTIVE_NAME),
         ),

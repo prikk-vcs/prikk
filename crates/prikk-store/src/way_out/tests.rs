@@ -22,6 +22,7 @@ fn samples() -> Vec<WayOut> {
         WayOut::AcknowledgedCommit,
         WayOut::OwnershipMismatch,
         WayOut::SubstitutedRecord,
+        WayOut::SubstitutedRecordUnpublished,
         WayOut::MergeBaseline,
         WayOut::WalOrdering,
         WayOut::ReceivedRef("remotes/heads/main".to_string()),
@@ -124,6 +125,8 @@ fn kind_ids_are_kebab_and_distinct_per_variant() {
         );
         let variant = format!("{way_out:?}");
         let variant = variant.split(['(', ' ', '{']).next().unwrap().to_string();
+        // One finding with two ways out, by whether anything is published: the one kind.
+        let variant = variant.replace("SubstitutedRecordUnpublished", "SubstitutedRecord");
         if let Some(other) = seen.insert(id, variant.clone()) {
             assert_eq!(other, variant, "{id} names two variants");
         }
