@@ -783,7 +783,7 @@ fn push_container_interior_damage_issues(
 
 /// RFC 151 §2.1: a current-branch pointer no default can resolve -- malformed, or naming a branch
 /// that does not exist or is closed. A **warning**, not an error: the repository is intact and
-/// every command still works with `--ref` given explicitly; only the default is unusable.
+/// only the default is unusable (`--ref` given explicitly does not read it).
 fn push_current_branch_issue(layout: &RepositoryLayout, issues: &mut Vec<DoctorIssue>) {
     if let Err(err) = crate::refs::current_branch(layout) {
         // 0.50.0 P3c: when the pointer index itself is what is broken, "run branch switch" is
@@ -799,7 +799,7 @@ fn push_current_branch_issue(layout: &RepositoryLayout, issues: &mut Vec<DoctorI
                         format!(
                             "{}{}",
                             crate::branch_switch::WAY_OUT_GENERAL,
-                            crate::branch_switch::EXPLICIT_REF_STILL_WORKS
+                            crate::branch_switch::explicit_ref_clause(layout)
                         )
                     },
                 ),

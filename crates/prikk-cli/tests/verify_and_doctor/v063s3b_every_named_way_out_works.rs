@@ -93,7 +93,8 @@ pub(super) fn named_commands(sentence: &str) -> Vec<Vec<String>> {
         .collect()
 }
 
-/// Read the advice, see it in `verify` and in `commit`'s refusal, run exactly what it names, and `commit`. Returns the advice.
+/// Read the advice, see it in `verify` and in `commit`'s refusal, run exactly what it names, and `commit`. Returns the advice. **Its callers' states have nothing
+/// published, so none of the three says that `--ref` still works** (release preparation G1).
 fn walk(repo: &Path, made: Made, what: &str, expect_in_advice: &[&str]) -> String {
     let said = advice(repo, made);
     for needle in expect_in_advice {
@@ -101,11 +102,20 @@ fn walk(repo: &Path, made: Made, what: &str, expect_in_advice: &[&str]) -> Strin
     }
     let verify = text(&run(repo, made, &["verify"]));
     assert!(verify.contains(&said), "{what}: verify names it\n{verify}");
+    assert!(
+        !said.contains("still works meanwhile") && !verify.contains("still works meanwhile"),
+        "{what}: nothing is published: {said}\n{verify}"
+    );
     let refused = write_and_commit(repo, made, "refused.txt", &[]);
     assert_eq!(refused.status.code(), Some(1), "{what}: {}", text(&refused));
     assert!(
         text(&refused).contains(&said),
         "{what}: the refusal names the same way out\n{}",
+        text(&refused)
+    );
+    assert!(
+        !text(&refused).contains("still works meanwhile"),
+        "{what}: {}",
         text(&refused)
     );
     std::fs::remove_file(repo.join("refused.txt")).unwrap();
@@ -166,7 +176,7 @@ fn a_queue_owned_by_the_default_is_the_self_switch() {
             std::fs::write(pointer(&repo), held).unwrap();
             let first = advice(&repo, made);
             assert!(first.contains("prikk branch switch heads/main"), "{first}");
-            // The warning says `--ref` given explicitly still works meanwhile: do it literally.
+            // A commit to the default, given explicitly, works over the broken pointer and leads to the same advice.
             let explicit = write_and_commit(&repo, made, "explicit.txt", &["--ref", "heads/main"]);
             assert_eq!(explicit.status.code(), Some(0), "{}", text(&explicit));
             let said = walk(

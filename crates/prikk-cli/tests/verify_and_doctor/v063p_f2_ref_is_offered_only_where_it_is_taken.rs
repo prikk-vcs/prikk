@@ -1,13 +1,15 @@
 //! 0.63.0 release preparation F2, through the compiled binary: **a refusal over an unusable current branch says that `--ref` given explicitly still works only when
 //! the refusing command takes `--ref`.** The two tables below are the whole class: every command that reads the current branch as a default, by whether it takes
-//! the flag. `doctor` and `verify` report the pointer and say what 0.62.0 said. Walked to the end for one command of each kind.
+//! the flag. `doctor` and `verify` report the pointer and say it too. Walked to the end for one command of each kind.
+//!
+//! **And only where something is published** (G1): with nothing published, most commands given `--ref` answer that the ref does not exist, so no reader is told.
 
 #![allow(clippy::expect_used, clippy::indexing_slicing, clippy::unwrap_used)]
 
 use std::path::Path;
 
 use super::v063s2a5_the_trust_anchor::text;
-use super::v063s3b_every_named_way_out_works::{Made, repository, run, write_and_commit};
+use super::v063s3b_every_named_way_out_works::{Made, pointer, repository, run, write_and_commit};
 
 const CLAUSE: &str = "`--ref` given explicitly still works meanwhile";
 const CLOSED: &str = ".prikk/current-branch names heads/main, which is closed";
@@ -78,6 +80,7 @@ fn a_command_that_takes_ref_says_it_still_works() {
     }
     // To the end: the flag works meanwhile, and the switch ends it.
     ok(&repo, &["log", "--ref", "heads/x"]);
+    ok(&repo, &["log", "--ref", "heads/main"]);
     ok(&repo, &["branch", "switch", "heads/x"]);
     ok(&repo, &["log"]);
     let _ = std::fs::remove_dir_all(repo);
@@ -110,7 +113,7 @@ fn a_command_that_takes_no_ref_does_not_offer_it() {
 }
 
 #[test]
-fn doctor_and_verify_say_what_they_said() {
+fn doctor_and_verify_say_it_where_something_is_published() {
     let repo = closed_current_branch("f2-reports");
     for args in [&["doctor"][..], &["verify"]] {
         let said = text(&run(&repo, Made::BySetup, args));
@@ -118,4 +121,73 @@ fn doctor_and_verify_say_what_they_said() {
         assert!(said.contains(CLAUSE), "{args:?}: {said}");
     }
     let _ = std::fs::remove_dir_all(repo);
+}
+
+/// G1: every command that reads the current branch as a default, `doctor` and `verify`, over a repository with nothing published: an emptied pointer with nothing
+/// queued, with a queue of `heads/main`'s own, with another ref's queue, and with a torn queue (which gets the general sentence, not the unborn default's).
+#[test]
+fn nothing_published_and_no_reader_is_told_that_ref_works() {
+    for state in [
+        "nothing queued",
+        "the default's queue",
+        "another ref's queue",
+        "a torn queue",
+    ] {
+        let repo = repository("g1-unpublished", Made::BySetup);
+        let queued: &[&str] = match state {
+            "another ref's queue" => &["--ref", "heads/t"],
+            _ => &[],
+        };
+        if state != "nothing queued" {
+            let committed = write_and_commit(&repo, Made::BySetup, "a.txt", queued);
+            assert_eq!(committed.status.code(), Some(0), "{}", text(&committed));
+        }
+        if state == "a torn queue" {
+            let wal = repo.join(".prikk/active/default/queue.wal");
+            let mut bytes = std::fs::read(&wal).unwrap();
+            bytes.extend_from_slice(b"PRIKKtorn");
+            std::fs::write(&wal, bytes).unwrap();
+        }
+        std::fs::write(repo.join("b.txt"), "b\n").unwrap();
+        std::fs::write(pointer(&repo), b"").unwrap();
+        for args in [
+            &["commit", "-m", "m"][..],
+            &["seal", "--allow-no-audit"],
+            &["log"],
+            &["tree"],
+            &["cat", "--path", "a.txt"],
+            &["extract", "../g1-extract-never-written"],
+            &["checkout", "--plan-only"],
+            &["worktree-status"],
+            &["inverse-plan"],
+            &["rollback-preview"],
+            &["rollback-draft", "--append-inverse", "-m", "m"],
+            &["rollback-draft-verify"],
+            &["diff"],
+            &["branch", "create", "heads/new"],
+            &["branch", "switch", "heads/absent"],
+            &["doctor", "--rebuild-caches", "--plan-only"],
+        ] {
+            let out = run(&repo, Made::BySetup, args);
+            let said = text(&out);
+            assert_eq!(out.status.code(), Some(1), "{state} {args:?}: {said}");
+            assert!(
+                !said.contains("still works meanwhile"),
+                "{state} {args:?}: {said}"
+            );
+        }
+        for args in [
+            &["doctor"][..],
+            &["doctor", "--format", "json"],
+            &["verify"],
+        ] {
+            let said = text(&run(&repo, Made::BySetup, args));
+            assert!(said.contains("current-branch"), "{state} {args:?}: {said}");
+            assert!(
+                !said.contains("still works meanwhile"),
+                "{state} {args:?}: {said}"
+            );
+        }
+        let _ = std::fs::remove_dir_all(repo);
+    }
 }

@@ -493,6 +493,24 @@ pub(crate) enum PointerWayOut {
     General,
 }
 
+/// Whether anything is published: any ref pointer, or history of `heads/main`.
+fn something_is_published(layout: &RepositoryLayout) -> Result<bool> {
+    Ok(!RefStore::new(layout.clone())
+        .list_ref_pointers()?
+        .is_empty()
+        || !crate::is_unpublished_local_branch(layout, crate::refs::UNBORN_DEFAULT_BRANCH)?)
+}
+
+/// [`EXPLICIT_REF_STILL_WORKS`] where it is true, and nothing where it is not (0.63.0 release preparation G1): **only where something is published.** With nothing
+/// published, most commands given `--ref` answer that the ref does not exist. A read that fails grants nothing.
+pub(crate) fn explicit_ref_clause(layout: &RepositoryLayout) -> &'static str {
+    if something_is_published(layout).unwrap_or(false) {
+        EXPLICIT_REF_STILL_WORKS
+    } else {
+        ""
+    }
+}
+
 /// The way out of an unresolvable pointer in this repository, read from the repository. An error in a read is `General`, never a grant.
 pub(crate) fn pointer_way_out(layout: &RepositoryLayout) -> Result<PointerWayOut> {
     let main = crate::refs::UNBORN_DEFAULT_BRANCH;
@@ -507,11 +525,7 @@ pub(crate) fn pointer_way_out(layout: &RepositoryLayout) -> Result<PointerWayOut
         return Ok(PointerWayOut::General);
     }
     // Nothing published: no ref pointer at all, and `heads/main` has no history (no `RefState`, an empty ref log).
-    if !RefStore::new(layout.clone())
-        .list_ref_pointers()?
-        .is_empty()
-        || !crate::is_unpublished_local_branch(layout, main)?
-    {
+    if something_is_published(layout)? {
         return Ok(PointerWayOut::General);
     }
     let replay = Wal::for_layout(layout, DEFAULT_ACTIVE_NAME).replay()?;
@@ -602,10 +616,10 @@ fn stopped_at_the_pointer_by_a_self_switch(
 }
 
 /// Who reads the way out, which decides one clause of it: whether it goes on to say that `--ref` given explicitly still works
-/// (0.63.0 release preparation F2). A command that takes no `--ref` must not offer one.
+/// (0.63.0 release preparation F2 and G1). A command that takes no `--ref` must not offer one, and no reader is told so where nothing is published.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WayOutReader {
-    /// `doctor` and `verify`: their report on the pointer, which says the clause as 0.62.0's did.
+    /// `doctor` and `verify`: their report on the pointer.
     Report,
     /// The refusal of a command that takes `--ref`.
     CommandTakingRef,
@@ -634,7 +648,7 @@ pub fn current_branch_way_out(layout: &RepositoryLayout, reader: WayOutReader) -
         WayOutReader::CommandWithoutRef => false,
     };
     Some(if offers_ref {
-        format!("{sentence}{EXPLICIT_REF_STILL_WORKS}")
+        format!("{sentence}{}", explicit_ref_clause(layout))
     } else {
         sentence
     })
@@ -665,7 +679,7 @@ pub(crate) fn without_ask_doctor(refusal: &str) -> String {
 
 pub(crate) const WAY_OUT_SWITCH_TO_THE_DEFAULT: &str = "run `prikk branch switch heads/main`";
 pub(crate) const WAY_OUT_GENERAL: &str = "run `prikk branch switch heads/<name>` to a branch that exists and is open; where none is, `prikk branch create heads/<new> --from heads/<name>` makes one to switch to";
-/// What [`current_branch_way_out`] adds for a reader that can give `--ref` ([`WayOutReader`]).
+/// What [`current_branch_way_out`] adds for a reader that can give `--ref` ([`WayOutReader`]), where something is published ([`explicit_ref_clause`]).
 pub(crate) const EXPLICIT_REF_STILL_WORKS: &str =
     "; `--ref` given explicitly still works meanwhile";
 
