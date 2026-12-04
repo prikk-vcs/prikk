@@ -9,6 +9,11 @@
 ### Output changes
 
 - **The lost-marker restore's `note:` says whether it wrote the chain's anchor, and by how many records** (`prikk format upgrade`, text only; it has no JSON form). Where it brought a far-behind anchor level: *… and the chain's anchor, which it brought from 1 record to 3; nothing else.* Where it did not write the anchor, the anchor is not named. 0.63.0 printed one sentence for both: *… and, only where the anchor was more than one record behind the chain, the anchor; nothing else.*
+- **The way out over an unusable `.prikk/current-branch`, where nothing is published and the queue is damaged or has lost its owner, names the repair first** (see *Fixed* below). A JSON consumer sees it in `doctor-report-v1`: the `recommendation` of `PRIKK-DOCTOR-CURRENT-BRANCH`; in `verify`'s warning text; and in the `message` of `refusal-v1` where the pointer is what refuses. No code, id, exit status or key changes.
+
+### Fixed — with nothing published and a damaged queue, the way out asked for a switch to a branch that exists, and none did
+
+**Shipped in 0.63.0.** Over an unusable `.prikk/current-branch`, in a repository with nothing published and a queue that ends in an unfinished record, holds a damaged commit, or has lost its owner, the sentence was *run `prikk branch switch heads/<name>` to a branch that exists and is open …*. Where the queue had instead lost whole commits (cut short or emptied), it was *run `prikk branch switch heads/main`* alone, after which `commit` refused. **Now the sentence names the repair first** (`doctor --repair-wal-tail`, `--discard-damaged-commits` or `--restore-queue-target`), then the switch, with `seal` between them where the switch needs it. **Where no command repairs the queue** (a damaged record with sound ones behind it; no owner and an unfinished record together; a record that is not the one acknowledged), it says so and names `prikk setup <new-dir>`. What a switch is allowed to do does not change: these are words only.
 
 ## 0.63.0 — 2026-12-04
 

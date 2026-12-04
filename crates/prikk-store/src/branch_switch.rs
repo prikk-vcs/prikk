@@ -48,6 +48,9 @@ use prikk_error::{PrikkError, Result};
 use prikk_object::{NodeKind, ObjectId, ObjectType, RefStatePayload};
 
 use crate::blob_access::ensure_blob_matches_node_kind;
+use crate::commit_boundary::active::{ActiveRefMetadata, read_active_ref_metadata_for};
+use crate::commit_boundary::classification::{Verdict, classify};
+use crate::commit_boundary::witness::{WitnessState, read_witness};
 use crate::foundation::fsutil::{
     EntryKind, ensure_directory_required, inspect_entry, read_file_required,
     remove_worktree_file_required, rewrite_in_place_or_create_required,
@@ -542,6 +545,83 @@ pub(crate) fn pointer_way_out(layout: &RepositoryLayout) -> Result<PointerWayOut
     })
 }
 
+/// The way out where nothing is published and no repair verb takes the queue (0.64.0): there is no history to restore, so the way on is a new repository.
+const NO_COMMAND_REPAIRS_THE_QUEUE: &str = "the queue is damaged, no command repairs it in place, and nothing is published: keep this directory, run `prikk setup <new-dir>`, copy your files there and commit them again";
+
+/// The sentence for a queue that must be repaired before any switch leads to a working `commit` (0.64.0): **only where nothing is published,** so that the general
+/// sentence's *a branch that exists* names none. **It names the repair first, then the switch,** from the same verdict `doctor` and `commit` give the queue
+/// ([`classify`]). What follows the repair depends on what it leaves: the switch to `heads/main` alone where no record stays, or `heads/main`'s own stay and its
+/// worktree record still matches them; otherwise `seal --ref <owner>` and then the switch (the self-switch refuses a record left `Behind`). Where no command repairs
+/// the queue ([`NO_COMMAND_REPAIRS_THE_QUEUE`]) it says so. `None` where nothing needs repairing, where something is published or a worktree marker is pending; an
+/// error in a read is the caller's general sentence. **It changes words only:** what a switch grants stays [`pointer_way_out`]'s.
+fn queue_repair_first(layout: &RepositoryLayout) -> Result<Option<String>> {
+    if worktree_is_dirty(layout)? || something_is_published(layout)? {
+        return Ok(None);
+    }
+    let main = crate::refs::UNBORN_DEFAULT_BRANCH;
+    let replay = Wal::for_layout(layout, DEFAULT_ACTIVE_NAME).replay()?;
+    let metadata = read_active_ref_metadata_for(layout, DEFAULT_ACTIVE_NAME)?;
+    let witness = read_witness(layout, DEFAULT_ACTIVE_NAME)?;
+    let torn = replay.trailing_partial_bytes != 0;
+    // `behind` is asked only where a repair removes records: the records it leaves are the sound ones `replay` holds, so the switch's own question can be asked
+    // of them now. Restoring an owner removes nothing, and the question cannot be asked without one.
+    let switch_to = |owner: &str, behind: bool| {
+        if replay.records.is_empty() || (owner == main && !behind) {
+            format!("then run `prikk branch switch {main}`")
+        } else {
+            format!(
+                "then run `prikk seal --allow-no-audit --ref {owner}`, then `prikk branch switch {owner}`"
+            )
+        }
+    };
+    let leaves_behind = || -> Result<bool> {
+        Ok(!replay.records.is_empty()
+            && matches!(
+                crate::worktree_baseline::compare_worktree_baseline(layout, main, &replay)?,
+                crate::worktree_baseline::WorktreeBaselineComparison::Behind { .. }
+            ))
+    };
+    let owner = match &metadata {
+        ActiveRefMetadata::Valid(owner) => owner.as_str(),
+        _ => main,
+    };
+    let verdict = classify(layout, &replay, &metadata, &witness)?;
+    // A damaged record with sound ones behind it is not a tail, and no repair verb takes it.
+    if replay.has_item_failure() {
+        return Ok(Some(NO_COMMAND_REPAIRS_THE_QUEUE.to_string()));
+    }
+    Ok(Some(match verdict {
+        Verdict::AcknowledgedDamage { .. }
+        | Verdict::AcknowledgedLoss { .. }
+        | Verdict::UnknownWithDamagedWitness => format!(
+            "the queue has lost or damaged a commit you were told had succeeded: run `prikk doctor --discard-damaged-commits` (`--plan-only` first shows what it removes), {}",
+            switch_to(owner, owner == main && leaves_behind()?)
+        ),
+        Verdict::SubstitutedRecord { .. } => NO_COMMAND_REPAIRS_THE_QUEUE.to_string(),
+        // Neither repair runs while the other's damage is there: `--repair-wal-tail` skips a queue with no owner, and the owner is not restored over a tail.
+        Verdict::OwnershipMissing if torn => NO_COMMAND_REPAIRS_THE_QUEUE.to_string(),
+        Verdict::OwnershipMissing => match &witness {
+            WitnessState::Valid(record) => format!(
+                "the queued commits have lost the record of their branch: run `prikk doctor --restore-queue-target --ref {0}` (`--plan-only` first shows what it does), {1}",
+                record.ref_name,
+                switch_to(&record.ref_name, false)
+            ),
+            _ => format!(
+                "the queued commits have lost the record of their branch: run `prikk doctor --restore-queue-target --ref <ref> --not-current-branch`, naming the branch they belong to (`--plan-only` first shows what it does), then run `prikk branch switch {main}` where that branch is {main}, or else `prikk seal --allow-no-audit --ref <ref>` and `prikk branch switch <ref>`"
+            ),
+        },
+        _ if torn => format!(
+            "the queue ends in an unfinished record: run `prikk doctor --repair-wal-tail`, {}",
+            switch_to(owner, owner == main && leaves_behind()?)
+        ),
+        Verdict::NoWitness { .. }
+        | Verdict::Healthy { .. }
+        | Verdict::Pending { .. }
+        | Verdict::CrashTail { .. }
+        | Verdict::WitnessDamaged => return Ok(None),
+    }))
+}
+
 /// The refusal for a switch to a ref that is not published (0.63.0 Series 3b E1, Series 3c G2): **the sentence says what works, and this is the one place that decides it.**
 /// `branch create` without `--from` starts at the current branch, so it needs one that resolves and is published, and it refuses a ref the active queue owns. Where a queue
 /// is what stands in the way the sentence names `seal`; over an unresolvable pointer, the pointer's way out; with nothing published, no command; where only the current
@@ -634,14 +714,23 @@ pub enum WayOutReader {
 #[must_use]
 pub fn current_branch_way_out(layout: &RepositoryLayout, reader: WayOutReader) -> Option<String> {
     let way = pointer_way_out(layout).ok()?;
-    let sentence = match &way {
-        PointerWayOut::SwitchToDefault => WAY_OUT_SWITCH_TO_THE_DEFAULT.to_string(),
-        PointerWayOut::SealThenSwitch(owner) => way_out_seal_then_switch(owner),
-        PointerWayOut::Marker => match crate::worktree_marker::interrupted_sentence(layout) {
-            Ok(Some(sentence)) => return Some(sentence),
-            _ => WAY_OUT_GENERAL.to_string(),
-        },
-        PointerWayOut::General => WAY_OUT_GENERAL.to_string(),
+    // A queue that needs a repair first says so, whatever a switch alone would be granted; a read that fails there is the general sentence.
+    let repair = match &way {
+        PointerWayOut::Marker => Ok(None),
+        _ => queue_repair_first(layout),
+    };
+    let sentence = match (repair, &way) {
+        (Ok(Some(sentence)), _) => sentence,
+        (Err(_), _) => WAY_OUT_GENERAL.to_string(),
+        (Ok(None), PointerWayOut::SwitchToDefault) => WAY_OUT_SWITCH_TO_THE_DEFAULT.to_string(),
+        (Ok(None), PointerWayOut::SealThenSwitch(owner)) => way_out_seal_then_switch(owner),
+        (Ok(None), PointerWayOut::Marker) => {
+            match crate::worktree_marker::interrupted_sentence(layout) {
+                Ok(Some(sentence)) => return Some(sentence),
+                _ => WAY_OUT_GENERAL.to_string(),
+            }
+        }
+        (Ok(None), PointerWayOut::General) => WAY_OUT_GENERAL.to_string(),
     };
     let offers_ref = match reader {
         WayOutReader::Report | WayOutReader::CommandTakingRef => true,

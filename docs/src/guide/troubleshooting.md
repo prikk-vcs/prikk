@@ -1517,7 +1517,8 @@ meanwhile.
 was killed at the pointer's write is one), the file may be empty, or hold something that is not a
 branch, and `prikk branch create` cannot make anything: there is nothing to create it from. The refusal,
 `prikk doctor` and `prikk verify` all name the way out that applies, **and doing what it says reaches a
-working `prikk commit` in at most two steps:**
+working `prikk commit` in at most three steps** (0.64.0: also where the queue is damaged or has lost its
+owner, below):
 
 - **Nothing queued, or the queue is `heads/main`'s own** (what `commit --ref heads/main`, which the
   warning says still works, leaves): `prikk branch switch heads/main` alone. It writes `heads/main`
@@ -1527,6 +1528,17 @@ working `prikk commit` in at most two steps:**
   refusal says to seal.
 - **Anything published:** the general sentence above. `prikk branch switch heads/main` refuses there as
   it does over a healthy pointer; switch to a branch that exists.
+- **Nothing published, and the queue is damaged or has lost its owner** (0.64.0): the sentence names
+  the repair first, then the switch. `prikk doctor --repair-wal-tail` for an unfinished record;
+  `prikk doctor --discard-damaged-commits` for a commit you were told had succeeded and that is damaged
+  or gone; `prikk doctor --restore-queue-target --ref R` for a queue with no owner. Then `prikk branch
+  switch heads/main`; or, where the queued commits that stay are another ref's, or the discard left the
+  worktree's record ahead of them, `prikk seal --allow-no-audit --ref R` and then `prikk branch switch
+  R`. Up to 0.63.0 it asked for a switch to a branch that exists, and none did.
+- **Nothing published, and no command repairs the queue** (a damaged record with sound ones behind it;
+  a queue that has both lost its owner and ends in an unfinished record; a queued record that is not the
+  one you were told had succeeded): the sentence says so. Keep the directory, run `prikk setup
+  <new-dir>`, copy your files there and commit them again. The queued commits are not carried.
 - **A switch marked interrupted** (`.prikk/worktree.marker`): the switch the refusal names finishes it
   instead; nothing here overrides that marker.
 

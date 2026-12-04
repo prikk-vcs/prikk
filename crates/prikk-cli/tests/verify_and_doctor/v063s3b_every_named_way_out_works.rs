@@ -1,6 +1,6 @@
 //! 0.63.0 Series 3b E3, through the compiled binary: **the advice for an unresolvable current-branch pointer is walked to the end.** For every state the table in
 //! `0.63.0-series-3b-every-named-way-out-works-handoff-v1.md` lists, in a repository `init` made and one `setup` made: read the advice from `doctor --format json`, see
-//! it in `verify` and in `commit`'s refusal, **run exactly the commands it names** (at most two), and **`commit` works.** A broken pointer never grants what a whole one
+//! it in `verify` and in `commit`'s refusal, **run exactly the commands it names** (at most three: 0.64.0's repair, then `seal` and the switch), and **`commit` works.** A broken pointer never grants what a whole one
 //! refuses: with a branch published, `branch switch heads/main` over the broken pointer refuses.
 
 #![allow(clippy::expect_used, clippy::indexing_slicing, clippy::unwrap_used)]
@@ -68,7 +68,7 @@ pub(super) fn write_and_commit(repo: &Path, made: Made, name: &str, extra: &[&st
 
 /// The advice `doctor --format json` carries for the current-branch pointer: the `recommendation` of that issue, read from the text (the sentence holds no quote and
 /// no backslash, so it is not escaped; the test crate has no JSON dependency and takes none for this).
-fn advice(repo: &Path, made: Made) -> String {
+pub(super) fn advice(repo: &Path, made: Made) -> String {
     let out = run(repo, made, &["doctor", "--format", "json"]);
     let body = text(&out);
     let at = body
@@ -95,7 +95,7 @@ pub(super) fn named_commands(sentence: &str) -> Vec<Vec<String>> {
 
 /// Read the advice, see it in `verify` and in `commit`'s refusal, run exactly what it names, and `commit`. Returns the advice. **Its callers' states have nothing
 /// published, so none of the three says that `--ref` still works** (release preparation G1).
-fn walk(repo: &Path, made: Made, what: &str, expect_in_advice: &[&str]) -> String {
+pub(super) fn walk(repo: &Path, made: Made, what: &str, expect_in_advice: &[&str]) -> String {
     let said = advice(repo, made);
     for needle in expect_in_advice {
         assert!(said.contains(needle), "{what}: {said}");
@@ -121,8 +121,8 @@ fn walk(repo: &Path, made: Made, what: &str, expect_in_advice: &[&str]) -> Strin
     std::fs::remove_file(repo.join("refused.txt")).unwrap();
     let commands = named_commands(&said);
     assert!(
-        !commands.is_empty() && commands.len() <= 2,
-        "{what}: one or two commands, not {commands:?}"
+        !commands.is_empty() && commands.len() <= 3,
+        "{what}: one to three commands, not {commands:?}"
     );
     for argv in &commands {
         let args: Vec<&str> = argv.iter().map(String::as_str).collect();
