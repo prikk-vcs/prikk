@@ -945,8 +945,9 @@ pub(crate) fn print_verify_report(
         }
     }
     println!(
-        "commit-index divergences: {}",
-        report.commit_index_divergences.len()
+        "commit-index divergences: {} that `commit` would trust, {} it reads again",
+        report.commit_index_divergences.len(),
+        report.commit_index_stale_entries.len()
     );
     for divergence in &report.commit_index_divergences {
         println!(

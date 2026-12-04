@@ -13,7 +13,8 @@
   `verify` exited `1`): `commit` reads that file again. For a JSON consumer: `verify`'s `commit-index-divergence` and `doctor`'s `error` severity under
   `PRIKK-DOCTOR-COMMIT-INDEX-DIVERGENCE` now mean the first kind only; the second is the new `warning_counts.commit_index_stale_entries`, with the same `doctor` code at `warning`
   severity and the same repair (`doctor --rebuild-caches`). For a `prikk-store` library user: `RepositoryVerification::commit_index_divergences` holds the first kind, the new
-  `commit_index_stale_entries` the second.
+  `commit_index_stale_entries` the second. `verify`'s text line now gives both counts, *commit-index divergences: N that `commit` would trust, M it reads again* (through
+  0.63.0 its one number was every disagreeing entry).
 
 - **A refused `branch switch heads/main` over an unusable `.prikk/current-branch` no longer writes the pointer** (0.64.0). With nothing published, 0.63.0 wrote it first and then could
   refuse with *"(nothing was written)"* (a queue whose worktree record is behind it, as after `doctor --discard-damaged-commits` removed a later commit). The refusal is the same and now

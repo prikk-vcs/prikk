@@ -100,7 +100,12 @@ fn an_entry_commit_reads_again_is_a_warning_in_both() {
     let repo = with_a_cached("v064-c2-reread");
     set_hash(&repo, "a.txt", &"0".repeat(64));
     assert_eq!(judged(&repo), (0, 0, "warning".to_string()));
-    assert!(text(&run(&repo, &["verify"])).contains(WARNING));
+    let said = text(&run(&repo, &["verify"]));
+    assert!(said.contains(WARNING), "{said}");
+    assert!(
+        said.contains("commit-index divergences: 0 that `commit` would trust, 1 it reads again"),
+        "{said}"
+    );
     let _ = std::fs::remove_dir_all(repo);
 }
 
@@ -117,6 +122,13 @@ fn an_entry_commit_would_trust_is_exit_1_in_both_and_blocks_no_repair() {
             judged(&repo),
             (1, 1, "error".to_string()),
             "sealed {sealed}"
+        );
+        let said = text(&run(&repo, &["verify"]));
+        assert!(
+            said.contains(
+                "commit-index divergences: 1 that `commit` would trust, 0 it reads again"
+            ),
+            "{said}"
         );
         let repair = run(&repo, &["doctor", "--repair-tails"]);
         assert!(
