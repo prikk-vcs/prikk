@@ -208,16 +208,13 @@ fn a_killed_upgrade_then_format_9_writers_then_the_upgrade_is_not_refused() {
     }
 }
 
-/// **The same rule on the lost-marker path, for a repository that is sound:** the marker is restored (as 9), and the run again upgrades; neither refuses.
+/// **The same rule on the lost-marker path, for a repository that is sound:** the marker is restored (as 10, the anchor being there), and nothing refuses.
 #[test]
-fn a_sound_format_10_repository_with_a_lost_marker_is_restored_and_upgraded() {
+fn a_sound_format_10_repository_with_a_lost_marker_is_restored_as_10() {
     let repo = the_repository("b1-sound-lost", 10);
     std::fs::write(repo.join(".prikk/FORMAT"), b"").unwrap();
     let restored = run(&repo, &["format", "upgrade"]);
     assert_eq!(restored.status.code(), Some(0), "{}", text(&restored));
-    assert_eq!(std::fs::read(repo.join(".prikk/FORMAT")).unwrap(), b"9\n");
-    let upgraded = run(&repo, &["format", "upgrade"]);
-    assert_eq!(upgraded.status.code(), Some(0), "{}", text(&upgraded));
     assert_eq!(std::fs::read(repo.join(".prikk/FORMAT")).unwrap(), b"10\n");
     assert_eq!(run(&repo, &["verify"]).status.code(), Some(0));
 }

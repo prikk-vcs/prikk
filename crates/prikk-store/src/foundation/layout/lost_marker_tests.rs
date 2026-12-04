@@ -254,7 +254,7 @@ fn every_command_that_opens_a_layout_prints_the_sentence_of_the_state() {
         "{sentence}"
     );
     assert!(
-        sentence.contains("prikk before 0.61.0 does not open format 9"),
+        sentence.contains("writes format 9, or 10 where the chain's anchor"),
         "{sentence}"
     );
     assert!(sentence.contains(SOUND_COPY), "{sentence}");

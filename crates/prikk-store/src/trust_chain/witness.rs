@@ -100,6 +100,11 @@ pub(crate) fn replay_witness_present(layout: &RepositoryLayout) -> Result<(Witne
     Ok((decode_frames::<WitnessSpec>(&bytes)?, true))
 }
 
+/// Whether the witness file is there, whatever the repository's format.
+pub(crate) fn witness_file_exists(layout: &RepositoryLayout) -> Result<bool> {
+    Ok(read_file_if_exists(layout.repository_mutation_root(), &relative(layout)?)?.is_some())
+}
+
 /// The sentence for a witness that is not there at format 10.
 pub(crate) fn absent_detail() -> String {
     "the chain's witness (`.prikk/trust/witness.container`) is absent: it was deleted, or a tool that skips the files it does not know dropped it".to_string()

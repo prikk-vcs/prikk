@@ -284,8 +284,7 @@ impl RepositoryLayout {
     }
 
     /// `new`'s second half: read the marker, or refuse with the sentence of a lost one. `lost_marker_is_a_format_8_layout` is `prikk format
-    /// upgrade`'s one exception: a populated repository whose marker is lost opens as format 8, flagged, so the verification it runs reads it as it
-    /// will be labelled.
+    /// upgrade`'s one exception: a populated repository whose marker is lost opens as format 9, flagged, so the verification it runs reads the trust chain.
     fn opened(
         root: PathBuf,
         prikk_dir: PathBuf,
@@ -316,7 +315,7 @@ impl RepositoryLayout {
     }
 
     /// Open for the two commands a lost marker's way out runs through: `prikk format upgrade` (which writes the marker) and `prikk unlock` (which clears
-    /// the lock a killed `format upgrade` left, and which that refusal names). A populated repository whose marker is lost opens as format 8, flagged
+    /// the lock a killed `format upgrade` left, and which that refusal names). A populated repository whose marker is lost opens as format 9, flagged
     /// (`marker_is_lost`); an unpopulated `.prikk` still refuses, naming `prikk init`. No other command opens one.
     ///
     /// # Errors

@@ -183,6 +183,10 @@ pub const VERBS: &[(&str, Status)] = &[
     ),
     (
         "format",
-        Swept(&["format_upgrade", "format_upgrade_lost_marker"]),
+        Swept(&[
+            "format_upgrade",
+            "format_upgrade_lost_marker",
+            "format_upgrade_lost_marker_behind_anchor",
+        ]),
     ),
 ];

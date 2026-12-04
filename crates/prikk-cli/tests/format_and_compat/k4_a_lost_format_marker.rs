@@ -91,7 +91,7 @@ fn named(sentence: &str) -> String {
 }
 
 #[test]
-fn every_state_names_a_command_that_works_and_verify_is_then_clean_at_format_9() {
+fn every_state_names_a_command_that_works_and_verify_is_then_clean_at_format_10() {
     for state in [
         State::KilledInitAbsent,
         State::PopulatedAbsent,
@@ -121,7 +121,7 @@ fn every_state_names_a_command_that_works_and_verify_is_then_clean_at_format_9()
                 );
                 assert_eq!(named(&text), "format upgrade", "{state:?}: {text}");
                 assert!(
-                    text.contains("prikk before 0.61.0 does not open format 9"),
+                    text.contains("writes format 9, or 10 where the chain's anchor"),
                     "{text}"
                 );
                 assert!(text.contains("restore a sound copy"), "{text}");
@@ -162,8 +162,8 @@ fn every_state_names_a_command_that_works_and_verify_is_then_clean_at_format_9()
             before,
             "{state:?}: {refused_args:?} wrote nothing"
         );
-        // The one it names exits 0 and verifies: a populated repository is restored to format 9 (the number it held is not known, and 10 needs the anchor, which only `format upgrade` writes
-        // from 9); a killed `init` is finished at the current format, 10.
+        // The one it names exits 0 and verifies: a populated repository that holds the chain's anchor, as this one does, is restored to format 10 (0.63.0); a killed `init` is finished
+        // at the current format, 10.
         let (_, sentence) = run(&repo, &["status"]);
         let command = named(&sentence);
         let words: Vec<&str> = command.split_whitespace().collect();
@@ -171,18 +171,13 @@ fn every_state_names_a_command_that_works_and_verify_is_then_clean_at_format_9()
         assert_eq!(code, Some(0), "{state:?} `prikk {command}`: {text}");
         if populated {
             assert!(text.contains("the format marker was lost"), "{text}");
-            assert!(text.contains("is now format 9"), "{text}");
+            assert!(text.contains("is now format 10"), "{text}");
             assert!(
                 !text.contains("from"),
                 "no earlier number is claimed: {text}"
             );
         }
-        let expected_marker: &[u8] = if populated { b"9\n" } else { b"10\n" };
-        assert_eq!(
-            std::fs::read(marker(&repo)).unwrap(),
-            expected_marker,
-            "{state:?}"
-        );
+        assert_eq!(std::fs::read(marker(&repo)).unwrap(), b"10\n", "{state:?}");
         let (code, text) = run(&repo, &["verify"]);
         assert_eq!(code, Some(0), "{state:?}: {text}");
         // And the repository kept everything it held: `format upgrade` moved nothing but the marker.

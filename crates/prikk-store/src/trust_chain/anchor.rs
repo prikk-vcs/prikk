@@ -79,7 +79,7 @@ pub(crate) fn replay_anchor(layout: &RepositoryLayout) -> Result<AnchorRead> {
 
 /// **An anchor file already there, held to the chain before `format upgrade` replaces it** (0.63.0 Series 2b, review F1). The upgrade writes the anchor whole from the witness,
 /// which would erase what a format-10 repository's anchor had caught (the chain and witness cut back together, then a lost marker, then the way out the marker's own
-/// sentence names). **Whatever format the layout stands for** (a lost marker opens as 8, a killed upgrade leaves a 9) the file is read as it is, and: every whole record it holds
+/// sentence names). **Whatever format the layout stands for** (a lost marker opens as 9, a killed upgrade leaves a 9) the file is read as it is, and: every whole record it holds
 /// must name the chain's record at that place with that tip ([`super::witness::check_prefix`], with the anchor's words). **The chain may be any number of records ahead:** a
 /// 0.62.0 writer after a killed upgrade appends without the anchor. A record the chain lacks or has another of, or a record of the anchor that does not read, is a refusal
 /// (`PRIKK-TRUST-CHAIN-BROKEN`'s sentence and the sound-copy way out), and nothing is written. **A torn tail is not a loss:** it holds no whole record, and the anchor is replaced
@@ -102,6 +102,30 @@ pub(crate) fn require_held_anchor_is_a_prefix_of_the_chain(
         super::witness::check_prefix(&chain.items, &held.items, &super::witness::ANCHOR_WORDS)
     {
         return Err(super::container::damaged_chain_error(&detail));
+    }
+    Ok(())
+}
+
+/// Whether the anchor file is there, **whatever it holds** (`init` at format 10 writes it empty). The lost-marker restore's one question: a repository that holds it was format 10,
+/// or an upgrade to 10 was stopped after the anchor's rename.
+pub(crate) fn anchor_file_exists(layout: &RepositoryLayout) -> Result<bool> {
+    Ok(read_file_if_exists(layout.repository_mutation_root(), &relative(layout)?)?.is_some())
+}
+
+/// **A held anchor that is more than one record behind the chain, brought level with it** (0.63.0, the lost-marker restore, which writes format 10 over it): what an upgrade
+/// stopped after the anchor's rename leaves once an older writer has appended. Format 10 would call that gap a loss. Written whole from the chain's records, **which hold every
+/// record the anchor held** ([`require_held_anchor_is_a_prefix_of_the_chain`], checked again here). An anchor within one record of the chain is left as it is, its torn tail
+/// included: `doctor --repair-tails` cuts that at format 10. The caller holds the writers' locks and has derived the trust set from the chain.
+pub(crate) fn level_a_far_behind_anchor(layout: &RepositoryLayout) -> Result<()> {
+    require_held_anchor_is_a_prefix_of_the_chain(layout)?;
+    let Some(bytes) = read_file_if_exists(layout.repository_mutation_root(), &relative(layout)?)?
+    else {
+        return Ok(());
+    };
+    let held = decode_frames::<AnchorSpec>(&bytes)?.items.len();
+    let chain = super::container::replay_transitions_file(layout)?;
+    if chain.items.len() > held + 1 {
+        write_anchor_whole(layout, &super::witness::witness_for(&chain.items))?;
     }
     Ok(())
 }

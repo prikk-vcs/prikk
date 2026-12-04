@@ -27,6 +27,9 @@ use crate::foundation::layout::{
     RepositoryFormat, RepositoryLayout, SOUND_COPY,
 };
 use crate::lock::{ActiveLock, acquire_container_locks};
+use crate::trust_chain::anchor::{anchor_file_exists, level_a_far_behind_anchor};
+use crate::trust_chain::container::damaged_chain_error;
+use crate::trust_chain::witness::{absent_detail as witness_absent_detail, witness_file_exists};
 use crate::verify::{RepositoryVerification, verify_repository};
 
 /// What `prikk format upgrade` did.
@@ -38,8 +41,8 @@ pub enum FormatUpgradeOutcome {
         /// The format it is at.
         format: u32,
     },
-    /// The marker was lost (absent or empty) on a populated repository, and is written again: the repository verified, and it is format 8 now. The
-    /// number it held is not known, so none is claimed (0.59.0 step K4).
+    /// The marker was lost (absent, empty or damaged) on a populated repository, and is written again: the repository verified, and it is format 10 now where the
+    /// chain's anchor (`anchor/trust.container`) is there, 9 where it is not (0.63.0). The number it held is not known, so none is claimed (0.59.0 step K4).
     MarkerRestored {
         /// The format it is at now.
         to: u32,
@@ -106,8 +109,8 @@ pub fn upgrade_repository_format(
     // RFC 168 §3.3: the marker is overwritten in place and flushed, never renamed, so a later format-10 write cannot outlive a marker that reverts. **From 6, 7, 8 or 9 to 10 it is
     // not one byte any more** (`10\n` over `9\n`): one three-byte write at offset 0, which the file grows into (two bytes to three). **A process killed around it leaves the old
     // marker or the new**, because one `write` call is not interrupted part way. **A power cut may leave `10` without its newline** (the data persisted, the file's new size did not):
-    // that reads as a damaged marker, the lost-marker path above restores it as 9 (after holding the anchor to the chain, review F1) and a second run goes to 10; the store test
-    // `a_marker_that_reads_10_without_its_newline_is_restored_then_upgraded` holds that sequence. The ruling (in place, not renamed) stands.
+    // that reads as a damaged marker, and the lost-marker path above restores it as 10, the anchor being there already (after holding it to the chain, review F1); the store test
+    // `a_marker_that_reads_10_without_its_newline_is_restored_as_10` holds that sequence. The ruling (in place, not renamed) stands.
     overwrite_in_place_required(
         current.repository_mutation_root(),
         Path::new("FORMAT"),
@@ -153,18 +156,28 @@ fn seed_the_anchor(current: &RepositoryLayout) -> Result<()> {
     crate::trust_chain::anchor::write_anchor_whole(current, &witness.items)
 }
 
-/// `prikk format upgrade` over a marker that is absent or empty on a **populated** repository (0.59.0 step K4; an unpopulated `.prikk` is an `init` that did
-/// not finish, and opening it refuses naming `prikk init`). The earlier number is lost, so none is claimed: the repository must verify, and the marker is
-/// written as format 9, which holds everything formats 6, 7 and 8 hold (**not 10**: the number it held is not known, and a format-10 marker without an anchor is a refusal; `prikk format
-/// upgrade` again moves it to 10). Written through a temporary file and a rename, because there is no marker to overwrite:
-/// a kill leaves the marker absent or empty as it was, or format 8, never a part of it.
+/// `prikk format upgrade` over a marker that is absent, empty or damaged on a **populated** repository (0.59.0 step K4; an unpopulated `.prikk` is an `init` that did
+/// not finish, and opening it refuses naming `prikk init`). The earlier number is lost, so none is claimed: the repository must verify, and the marker is written as
+///
+/// - **format 10 where the chain's anchor is there**, whatever it holds (0.63.0). Writing 9 over it would stop the anchor being read: the anchor is held to the chain at 10
+///   only, so a lost marker and then this command would have turned it off, and an older copy of `trust/` restored after would adopt a removed key again without a word;
+/// - **format 9 where there is none**, which holds everything formats 6, 7 and 8 hold. A format-10 repository that lost its anchor as well reads this way, and nothing here
+///   can tell: the command says so.
+///
+/// Before 10 is written the repository is held to what format 10 asks beyond 9: the anchor is a prefix of the chain, the witness is there, and an anchor more than one record
+/// behind the chain (an upgrade stopped after the anchor's rename, then an older writer) is brought level. Written through a temporary file and a rename, because there is no
+/// marker to overwrite: a kill leaves the marker lost as it was, or the new one, never a part of it.
 fn restore_lost_marker(
     current: &RepositoryLayout,
     verdict: impl FnOnce(&RepositoryVerification) -> std::result::Result<(), String>,
 ) -> Result<FormatUpgradeOutcome> {
     // **Before anything is written** (review F1): the lost marker is one `prikk`-named command from a format-10 repository whose anchor had caught a loss; the way out must not
-    // erase it. The run again is the ordinary upgrade, which holds the anchor too.
+    // erase it, nor stop reading it.
     hold_an_existing_anchor_to_the_chain(current)?;
+    let anchored = anchor_file_exists(current)?;
+    if anchored && !witness_file_exists(current)? {
+        return Err(damaged_chain_error(&witness_absent_detail()));
+    }
 
     let report = verify_repository(current)?;
     verdict(&report).map_err(|reason| {
@@ -174,25 +187,37 @@ fn restore_lost_marker(
         ))
     })?;
 
+    if anchored {
+        let _trust_policy_lock =
+            acquire_container_locks(current, &[LockableContainer::TrustPolicy])?;
+        crate::trust_chain::derive::derive_trust_set(current)?;
+        level_a_far_behind_anchor(current)?;
+    }
+
     #[cfg(test)]
     if let Some(change) = BEFORE_MARKER_WRITE.with(|slot| slot.borrow_mut().take()) {
         change();
     }
 
+    let (marker, format) = if anchored {
+        (CURRENT_FORMAT_VERSION, RepositoryFormat::V10)
+    } else {
+        (FORMAT_9_VERSION, RepositoryFormat::V9)
+    };
     write_file_atomically(
         current.repository_mutation_root(),
         Path::new("FORMAT"),
-        FORMAT_9_VERSION,
+        marker,
     )?;
     let restored = RepositoryLayout::open(current.root().to_path_buf())?;
-    if restored.format() != RepositoryFormat::V9 {
+    if restored.format() != format {
         return Err(PrikkError::Integrity(format!(
             "the format marker was written but reads format {} afterwards",
             restored.format().number()
         )));
     }
     Ok(FormatUpgradeOutcome::MarkerRestored {
-        to: RepositoryFormat::V9.number(),
+        to: format.number(),
     })
 }
 

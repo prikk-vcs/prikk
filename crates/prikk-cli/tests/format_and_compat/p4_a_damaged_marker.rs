@@ -1,8 +1,8 @@
 //! 0.61.0 release prep P4 item 1: **a present marker that is not a well-formed number is a lost marker**, and `prikk format upgrade` restores it.
 //!
 //! * `8`, `8\r`, ` 8`, `x`, `9` (a number this version reads, without its newline) and the like: every command refuses with the sentence that names the way out, the kind is
-//!   `damaged-repository`, and `format upgrade` (the writer lock, `verify` must pass, the current format written, no earlier number claimed) restores it: the marker reads
-//!   `9\n`, `verify` exits 0, and no stored file but the marker and the replay-verified cache changed.
+//!   `damaged-repository`, and `format upgrade` (the writer lock, `verify` must pass, no earlier number claimed) restores it: the repository holds the chain's anchor, so the marker reads
+//!   `10\n`, `verify` exits 0, and no stored file but the marker and the replay-verified cache changed.
 //! * **A well-formed number this version does not read** (`10`, `10\n`, `11\n`) **is never touched:** it may be a newer prikk's repository. It stays `unsupported format
 //!   version`, and `format upgrade` refuses it writing nothing.
 //! * A damaged marker over a repository that does not verify is **not** restored, and nothing is written.
@@ -93,7 +93,7 @@ fn a_damaged_marker_is_restored_by_format_upgrade() {
                 "{held:?}: {said}"
             );
             assert!(
-                said.contains("`prikk format upgrade` verifies the repository and writes format 9"),
+                said.contains("`prikk format upgrade` verifies the repository and writes format 9, or 10 where the chain's anchor"),
                 "{held:?} names the way out: {said}"
             );
             assert!(
@@ -117,11 +117,11 @@ fn a_damaged_marker_is_restored_by_format_upgrade() {
         );
         assert!(
             text(&upgraded)
-                .contains("the number it held is not known, and the repository is now format 9"),
+                .contains("the number it held is not known. The chain's anchor (.prikk/anchor/trust.container) is here, so the repository is now format 10"),
             "{held:?}: {}",
             text(&upgraded)
         );
-        assert_eq!(std::fs::read(marker(&repo)).unwrap(), b"9\n", "{held:?}");
+        assert_eq!(std::fs::read(marker(&repo)).unwrap(), b"10\n", "{held:?}");
         assert!(stored(&repo) == before, "{held:?}: nothing stored changed");
         let verified = run(&repo, &["verify"]);
         assert_eq!(
@@ -130,13 +130,7 @@ fn a_damaged_marker_is_restored_by_format_upgrade() {
             "{held:?}: {}",
             text(&verified)
         );
-        // Restored as 9 (0.63.0): the run again is the ordinary upgrade from 9 to 10, and the one after it changes nothing.
-        let again = run(&repo, &["format", "upgrade"]);
-        assert!(
-            text(&again).contains("repository format: upgraded from 9 to 10"),
-            "{held:?}: {}",
-            text(&again)
-        );
+        // Restored as 10 (0.63.0): the run again changes nothing.
         let last = run(&repo, &["format", "upgrade"]);
         assert!(
             text(&last).contains("already 10; nothing changed"),
@@ -168,7 +162,7 @@ fn the_sentence_quotes_the_marker_untrimmed_and_escaped() {
         let said = text(&refused);
         assert!(
             said.contains(&format!(
-                "the repository format marker .prikk/FORMAT holds {shown}, which is not a well-formed format marker (one of 6, 7, 8, 9 or 10 followed by a newline): `prikk format upgrade` verifies the repository and writes format 9"
+                "the repository format marker .prikk/FORMAT holds {shown}, which is not a well-formed format marker (one of 6, 7, 8, 9 or 10 followed by a newline): `prikk format upgrade` verifies the repository and writes format 9, or 10"
             )),
             "{held:?}: {said}"
         );

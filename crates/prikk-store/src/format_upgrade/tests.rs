@@ -267,7 +267,7 @@ fn a_lost_marker_on_a_populated_repository_is_written_after_it_verifies() -> pri
             FormatUpgradeOutcome::MarkerRestored { to: 9 },
             "empty marker: {empty}"
         );
-        // **Format 9, not 10** (0.63.0): the number it held is not known, and a format-10 marker needs the anchor, which only `format upgrade` from 9 writes.
+        // **Format 9** (0.63.0): the number it held is not known, and there is no anchor here (a repository that holds one is restored as 10).
         assert_eq!(marker(&root), b"9\n");
         assert_eq!(
             RepositoryLayout::open(root.clone())?.format(),
@@ -562,10 +562,10 @@ mod anchor_seeding {
     }
 
     /// **A power cut during the marker's write (0.63.0 Series 2b B3, review F3):** the three bytes `10\n` are written over `9\n`, a file that grows from two bytes to three, and a
-    /// power cut may persist the data without the new size: **the marker reads `10` with no newline**. That is a damaged marker; `format upgrade` restores it (as 9, holding the
-    /// anchor to the chain first), and a second run goes to 10. It ends at 10, `verify` passes, and the anchor is exactly what it was.
+    /// power cut may persist the data without the new size: **the marker reads `10` with no newline**. That is a damaged marker; `format upgrade` restores it as 10 (the anchor
+    /// is there, and is held to the chain first). `verify` passes, and the anchor is exactly what it was.
     #[test]
-    fn a_marker_that_reads_10_without_its_newline_is_restored_then_upgraded() {
+    fn a_marker_that_reads_10_without_its_newline_is_restored_as_10() {
         let (root, layout) = format_9_with_chain("upgrade-marker-no-newline", 2);
         upgrade_repository_format(&layout, passes).unwrap();
         assert_eq!(marker(&root), b"10\n");
@@ -575,11 +575,7 @@ mod anchor_seeding {
 
         let first =
             crate::format_upgrade::upgrade_repository_format_in(root.clone(), passes).unwrap();
-        assert_eq!(first, FormatUpgradeOutcome::MarkerRestored { to: 9 });
-        assert_eq!(marker(&root), b"9\n");
-        let second =
-            crate::format_upgrade::upgrade_repository_format_in(root.clone(), passes).unwrap();
-        assert_eq!(second, FormatUpgradeOutcome::Upgraded { from: 9, to: 10 });
+        assert_eq!(first, FormatUpgradeOutcome::MarkerRestored { to: 10 });
         assert_eq!(marker(&root), b"10\n");
 
         let upgraded = RepositoryLayout::open(root.clone()).unwrap();

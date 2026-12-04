@@ -532,13 +532,27 @@ fn run_format(args: Vec<String>) -> std::result::Result<(), CliError> {
                  prikk 0.62.0 and earlier refuse a format-{to} repository at open, and there is no downgrade"
             );
         }
+        // The format written says whether the chain's anchor was there (0.63.0): 10 where it was, 9 where it was not.
+        prikk_store::FormatUpgradeOutcome::MarkerRestored { to: to @ 10 } => {
+            println!(
+                "repository format: the format marker was lost or damaged; the number it held is not known. The chain's anchor (.prikk/anchor/trust.container) is here, so the repository is now format {to}"
+            );
+            println!(
+                "note: it wrote the marker, through the verification it ran the replay-verified cache (.prikk/cache/replay-verified-blocks.v1), and, only where the anchor was more than \
+                 one record behind the chain, the anchor; nothing else. prikk 0.62.0 and earlier refuse a format-{to} repository at open, and there is no downgrade"
+            );
+        }
         prikk_store::FormatUpgradeOutcome::MarkerRestored { to } => {
             println!(
-                "repository format: the format marker was lost or damaged; the number it held is not known, and the repository is now format {to}"
+                "repository format: the format marker was lost or damaged; the number it held is not known. No chain anchor (.prikk/anchor/trust.container) is here, so the repository is now format {to}"
             );
             println!(
                 "note: it wrote the marker and, through the verification it ran, the replay-verified cache (.prikk/cache/replay-verified-blocks.v1), and nothing else; \
-                 prikk 0.60.0 and earlier refuse a format-{to} repository at open, and there is no downgrade"
+                 prikk 0.60.0 and earlier refuse a format-{to} repository at open"
+            );
+            println!(
+                "limit: a format-10 repository that lost its anchor as well as its marker also reads as format {to}, and nothing here can tell them apart; from then on the anchor no longer protects it. \
+                 `prikk format upgrade` moves it to format 10 and makes a new anchor from the chain as it is now"
             );
         }
         prikk_store::FormatUpgradeOutcome::AlreadyCurrent { format } => {

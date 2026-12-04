@@ -183,7 +183,7 @@ pub(super) fn damaged_marker_error(marker: &[u8]) -> PrikkError {
     let held = quoted_marker(marker);
     PrikkError::Integrity(format!(
         "the repository format marker .prikk/FORMAT holds {held}, which is not a well-formed format marker (one of 6, 7, 8, 9 or 10 followed by a newline): \
-         `prikk format upgrade` verifies the repository and writes format 9 (the number it held is not known, and prikk before 0.61.0 does not open format 9); or {SOUND_COPY}"
+         `prikk format upgrade` verifies the repository and writes format 9, or 10 where the chain's anchor (`.prikk/anchor/trust.container`) is there (the number it held is not known); or {SOUND_COPY}"
     ))
 }
 

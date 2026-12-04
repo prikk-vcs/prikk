@@ -270,13 +270,17 @@ See [Release Compatibility](release-compatibility.md).
 finish** (`.prikk` holds only what `init` creates, each file empty or with the bytes `init` writes there, and nothing else): the sentence names
 `prikk init`, which finishes it and writes the marker last. A **repository that lost its marker** (anything else, an unknown file included):
 `init` refuses and writes nothing, and the sentence names `prikk format upgrade`, which takes the writer lock, runs the same verification, and
-writes format 9 through a temporary file and a rename. **Two `init`s started at once** in one directory can leave a loser: when it met a
+writes the marker through a temporary file and a rename: **format 10 where the chain's anchor (`.prikk/anchor/trust.container`) is there,
+whatever it holds, and format 9 where it is not** (0.63.0). **Two `init`s started at once** in one directory can leave a loser: when it met a
 name the other had just made, or an entry the other had just renamed, it exits `1` and says so (`another `prikk init` was creating <path> at the same moment; run `prikk init`
 again, which finishes the repository (if it fails the same way with no other `prikk init` running, something else is changing <path>)`; the id `concurrent-init` is on the error, and `init` has no `--format json`, so no document carries
 it); a rerun of `init` finishes the repository. A loser that finds no marker over a state that is not a killed `init`'s says both branches:
 *if another `prikk init` is creating this repository now, run `prikk init` again when it has finished; if none is, the format marker is
 lost* (and the way out above). No other command's lost-marker sentence says this. It claims no earlier number, because none can be read back; formats 6 and 7 are subsets of 8,
-so nothing stored changes, and prikk before 0.61.0 does not open format 9; **a lost or damaged marker is restored as 9** (the number it held is not known, and a format-10 marker without an anchor is a refusal), and the run again is the ordinary upgrade from 9 to 10. A failed verification refuses, naming a sound copy to restore
+so history and keys are not changed. Before it writes 10 the anchor is held to the chain and the witness must be there (else
+`PRIKK-TRUST-CHAIN-BROKEN`'s sentence, nothing written), and an anchor more than one record behind the chain is brought level. At 9 it
+prints a `limit:` line: a format-10 repository that lost its anchor as well reads the same, and the anchor no longer protects it until
+the run again moves it to 10. A failed verification refuses, naming a sound copy to restore
 (`prikk verify` cannot run without a marker). `prikk unlock` opens such a repository too, because a killed `format upgrade` leaves its lock.
 
 **Non-ASCII repository paths (0.57.0).** `commit` records a non-ASCII name in a format-8 repository **if the name is in Unicode

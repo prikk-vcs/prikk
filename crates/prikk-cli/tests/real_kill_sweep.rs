@@ -405,6 +405,15 @@ fn format_upgrade_lost_marker() {
     );
 }
 
+/// The same where the chain is two records ahead of its anchor: the anchor is written, then the marker.
+#[test]
+fn format_upgrade_lost_marker_behind_anchor() {
+    sweep(
+        "format upgrade (lost marker, anchor behind)",
+        shapes::format_upgrade_lost_marker_behind_anchor,
+    );
+}
+
 /// `setup` in an empty directory with no keys (a temporary `HOME`, test keys only). Red at 271 of 273 ordinals until 0.59.0 step K6 (K5's finding: a kill
 /// left a `.prikk` that a rerun refused, naming a command that could not work, and a part-written key file in the user's key directory). Now a rerun
 /// finishes, or refuses naming the files to remove (which the sweep removes) or the one `trust maintainer add` that adopts the keys.

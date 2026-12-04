@@ -1510,8 +1510,8 @@ pub fn format_upgrade(ctx: &Ctx) -> Shape {
 }
 
 /// `prikk format upgrade` over a populated repository whose marker is gone: the marker is written through a temporary and a rename, so a kill leaves it
-/// absent (every command then names `prikk format upgrade`) or format 9, never a part of it. The temporary a kill leaves is counted. **The rerun after a kill that landed
-/// the marker is an ordinary upgrade from 9, so the run ends at 9 (the marker was restored by the rerun) or 10 (the first run's marker was kept and the rerun upgraded it).**
+/// absent (every command then names `prikk format upgrade`) or format 10 (the chain's anchor being there, 0.63.0), never a part of it. The temporary a kill leaves is counted.
+/// A rerun after a kill that landed the marker changes nothing.
 pub fn format_upgrade_lost_marker(ctx: &Ctx) -> Shape {
     let base = ctx.repo("base-format-upgrade-lost");
     std::fs::write(base.join("a.txt"), "a\n").unwrap();
@@ -1524,7 +1524,40 @@ pub fn format_upgrade_lost_marker(ctx: &Ctx) -> Shape {
         args(&["format", "upgrade"]),
         |ctx, d| {
             let marker = std::fs::read(d.join(".prikk/FORMAT")).unwrap();
-            ctx.exit(d, &["verify"]) == 0 && (marker == b"9\n" || marker == b"10\n")
+            ctx.exit(d, &["verify"]) == 0 && marker == b"10\n"
+        },
+    )
+}
+
+/// The same over a lost marker whose chain is **two records ahead of its anchor** (an upgrade stopped after the anchor's rename, then an older writer): the command writes the
+/// anchor and then the marker, so a kill between leaves the marker lost and the rerun finishes. At the end the anchor holds a record per chain record.
+pub fn format_upgrade_lost_marker_behind_anchor(ctx: &Ctx) -> Shape {
+    let base = ctx.repo("base-format-upgrade-lost-behind");
+    for (id, key) in [("one", SWEPT_KEY.to_string()), ("two", swept_other_key())] {
+        ctx.ok(
+            &base,
+            &[
+                "trust",
+                "maintainer",
+                "add",
+                "--key-id",
+                id,
+                "--public-key",
+                &key,
+            ],
+        );
+    }
+    std::fs::write(base.join(".prikk/anchor/trust.container"), b"").unwrap();
+    std::fs::remove_file(base.join(".prikk/FORMAT")).unwrap();
+    shape(
+        "format upgrade (lost marker, anchor behind)",
+        base,
+        args(&["format", "upgrade"]),
+        |ctx, d| {
+            let marker = std::fs::read(d.join(".prikk/FORMAT")).unwrap();
+            let anchor = std::fs::read(d.join(".prikk/anchor/trust.container")).unwrap();
+            let witness = std::fs::read(d.join(".prikk/trust/witness.container")).unwrap();
+            ctx.exit(d, &["verify"]) == 0 && marker == b"10\n" && anchor.len() == witness.len()
         },
     )
 }

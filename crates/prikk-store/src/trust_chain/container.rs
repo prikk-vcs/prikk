@@ -73,7 +73,7 @@ pub(crate) fn replay_transitions(layout: &RepositoryLayout) -> Result<ChainRepla
     replay_transitions_file(layout)
 }
 
-/// The chain file as it is, **whatever format the layout stands for** (a lost marker opens as format 8, which has no chain): what `format upgrade` reads to hold an anchor
+/// The chain file as it is, **whatever format the layout stands for** (a lost marker included): what `format upgrade` reads to hold an anchor
 /// already there to the chain before it writes anything. An absent file is an empty chain.
 pub(crate) fn replay_transitions_file(layout: &RepositoryLayout) -> Result<ChainReplay> {
     let Some(bytes) = read_file_if_exists(layout.repository_mutation_root(), &relative(layout)?)?
