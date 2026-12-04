@@ -85,6 +85,7 @@ fn a_writer_beside_a_held_active_lock_refuses_and_changes_nothing() {
         ],
         &["checkout", "--snapshot-materialize", "--ref", "heads/main"],
         &["mv", "a.txt", "z.txt"],
+        &["branch", "close", "heads/other"],
     ] {
         std::fs::write(active_lock(&repo), "held\n").unwrap();
         let before = (files(&repo), support::store_bytes(&repo));
@@ -126,6 +127,7 @@ fn what_a_writer_acts_on_is_read_under_the_lock() {
     std::fs::write(active_lock(&repo), "held\n").unwrap();
     for args in [
         &["checkout", "--snapshot-materialize", "--ref", "heads/other"][..],
+        &["branch", "close", "heads/absent"],
         &["mv", "absent.txt", "z.txt"],
     ] {
         let out = run(&repo, args);

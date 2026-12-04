@@ -552,6 +552,10 @@ fn run_close(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliErr
         .require_current_format()
         .map_err(|err| err.to_string())?;
     let canonical = validate_local_branch_ref(&name).map_err(|err| err.to_string())?;
+    // 0.64.0 Series 2b E4: the active lock, before the first check and held to the publish, as `branch create` holds it. Without it a switch
+    // running beside this could make the branch being closed the current one, and a commit beside it left a closed branch with a queued patch.
+    let _active_lock =
+        ActiveLock::acquire_for_write(&layout, DEFAULT_ACTIVE_NAME).map_err(CliError::from)?;
     // 0.63.0 Series 3f K3: the switch an unfinished run names refuses a closed branch.
     prikk_store::refuse_while_a_stopped_run_names(&layout, &canonical).map_err(CliError::from)?;
     // RFC 165 R3 (C3) + Addendum 1 §1: refuse while another ref's publication is incomplete, or
@@ -584,7 +588,7 @@ fn run_close(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliErr
         return Err(format!("branch {canonical} does not exist").into());
     };
     // 0.59.0 RS2b: the RefState the pointer names is read through a `FileObjectStore` (it checks the object index on every read); the write session
-    // opens after it, just before the publish. `branch close` takes no active lock, so a publication can land at any point before this.
+    // opens after it, just before the publish. A publisher that takes no active lock (a tag, a sync acceptance) can still land before this.
     let current_envelope = prikk_store::FileObjectStore::new(layout.clone())
         .read_typed(current_ref_state_id, ObjectType::RefState)
         .map_err(|err| err.to_string())?
