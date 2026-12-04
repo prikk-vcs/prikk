@@ -277,7 +277,7 @@ fn run_init(
     // start. A no-op on an already-initialized repository (`record_initial_worktree_baseline`'s own
     // doc).
     prikk_store::record_initial_worktree_baseline(&layout)
-        .map_err(|err| refusal::init_error(err, &root))?;
+        .map_err(|err| refusal::init_record_error(err, &root))?;
     if format_json {
         println!(
             "{{\"schema_version\": \"init-v1\", \"format\": {}}}",

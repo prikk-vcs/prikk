@@ -222,6 +222,16 @@ fn concurrent_inits_leave_a_loser_who_is_told_to_run_init_again_and_the_rerun_fi
             // **One family of sentences** (J-1c2): the loser met a name the other `init` made (or an entry it renamed), or it found no marker over a state that
             // is not a killed `init`'s and says both branches. Never `i/o error: File exists`, never `directory entry disappeared`, and never the bare "marker
             // is lost" advice without the branch that says to run `prikk init` again.
+            // 0.64.0 Series 2b E5: the loser at `init`'s last step, the worktree record, which a command other than `init` writes too.
+            if stderr.contains("wrote the worktree record") {
+                assert!(
+                    stderr.contains("another prikk command")
+                        && stderr.contains("run `prikk init` again")
+                        && !stderr.contains("os error 17"),
+                    "the record-step sentence: {stderr}"
+                );
+                continue;
+            }
             if stderr.contains("if another `prikk init` is creating this repository now") {
                 assert!(
                     stderr.contains("run `prikk init` again when it has finished; if none is, the format marker is lost"),
