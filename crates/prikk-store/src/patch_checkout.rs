@@ -8,10 +8,12 @@ use std::path::Path;
 
 use prikk_error::{PrikkError, Result};
 
+use crate::DEFAULT_ACTIVE_NAME;
 use crate::foundation::fsutil::{
     EntryKind, inspect_entry, read_file_required, remove_worktree_file_required,
 };
 use crate::foundation::layout::RepositoryLayout;
+use crate::lock::ActiveLock;
 use crate::patch_replay::{PatchReplayDeletedFile, SnapshotAnchorFallback};
 use crate::path::join_repo_path_to_root;
 use crate::worktree::{materialize_replay_manifest_entries, refuse_manifest_conflicts};
@@ -199,6 +201,9 @@ fn materialize_patch_checkout_inner(
     ref_name: &str,
     delete_removed: bool,
 ) -> Result<(PatchMaterializationReport, Option<SnapshotAnchorFallback>)> {
+    // 0.64.0 Series 2b E1: one lock for every worktree writer, from before the first read this run acts on to after the record. Without it a `commit`
+    // running beside this recorded the files written here as the user's, onto the current branch.
+    let _lock = ActiveLock::acquire_for_write(layout, DEFAULT_ACTIVE_NAME)?;
     // 0.63.0 Series 3f: a stopped run this one does not finish is finished first.
     refuse_a_run_that_would_not_finish_the_marker(layout, ref_name, delete_removed)?;
     // RFC 136 increment 2b: a worktree write may start only at a replay-verified snapshot.
