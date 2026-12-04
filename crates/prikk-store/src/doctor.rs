@@ -1269,15 +1269,17 @@ pub fn doctor_repository(layout: &RepositoryLayout) -> DoctorReport {
                 );
             }
             // 0.57.0 step 0b, 0.64.0 C2: commit-index entries that disagree with their files, as `verify` judges them. One `commit` would trust is an **error**, as `verify`
-            // fails on it (`commit-index-divergence`): the file's edit would be left out. One it reads again is a warning. Neither blocks a repair (`repair_repository`'s
+            // fails on it (`commit-index-divergence`): the file's edit would be left out. So is one that cannot be judged (no baseline), and the message claims no more than that.
+            // One it reads again is a warning. Neither blocks a repair (`repair_repository`'s
             // gate passes this code by): the index is a cache and holds no history.
             for divergence in &verification.commit_index_divergences {
                 issues.push(DoctorIssue::error_with(
                     COMMIT_INDEX_DIVERGENCE_CODE,
                     format!(
                         "commit-index entry for {} records content hash {}, but the file's \
-                         content hashes to {}, and `commit` would not read the file (its size, times \
-                         and identity match the entry): the edit would be left out of the commit",
+                         content hashes to {}. Its size, times and identity match the entry: where \
+                         the current branch holds the recorded hash, `commit` does not read the file, \
+                         and the edit is left out of the commit",
                         divergence.path, divergence.recorded_hash, divergence.actual_hash
                     ),
                     Advice::way_out(&crate::way_out::WayOut::CommitIndex),
