@@ -1490,23 +1490,67 @@ pub fn init_at_format_10(ctx: &Ctx) -> Shape {
     init_shape(ctx, "init --repository-format 10", Some(10))
 }
 
-/// `prikk format upgrade` over a format-7 repository: the marker is overwritten in place, so a kill leaves 7 or 10, and the command run again
-/// leaves 10. (A new repository holds nothing a format-7 repository could not, bar the witness and the anchor a format-10 `init` also makes, which a format-7 reader never reads.)
+/// `prikk format upgrade` over a format-7 repository: the marker is overwritten in place, so a kill leaves 7 or 10, and the command run again leaves 10.
 pub fn format_upgrade(ctx: &Ctx) -> Shape {
-    let base = ctx.repo("base-format-upgrade");
+    format_upgrade_from(ctx, "format upgrade", b"7\n")
+}
+
+/// The same from format 6 and from format 8 (0.64.0, A1).
+pub fn format_upgrade_from_6(ctx: &Ctx) -> Shape {
+    format_upgrade_from(ctx, "format upgrade (from 6)", b"6\n")
+}
+
+pub fn format_upgrade_from_8(ctx: &Ctx) -> Shape {
+    format_upgrade_from(ctx, "format upgrade (from 8)", b"8\n")
+}
+
+/// **A repository older than the trust chain, made at its format from the start** (`init --repository-format 8`, then `setup`, whose adoption is a policy record there; the marker
+/// rewritten to 6 or 7, which hold nothing 8 does not here). **After every kill, no run leaves a record below 9** (0.64.0, A1: such a state would be read as a damaged marker): the
+/// marker is the old one or 10; under the old one the chain, its witness and its anchor are absent or empty; and the repository opens. The rerun leaves 10, verified.
+fn format_upgrade_from(ctx: &Ctx, name: &'static str, old: &'static [u8]) -> Shape {
+    let base = ctx.root.join("base-format-upgrade-old");
+    std::fs::create_dir_all(&base).unwrap();
+    ctx.ok(&base, &["init", "--repository-format", "8"]);
+    ctx.ok(&base, &["setup", "."]);
+    std::fs::write(base.join(".prikk/FORMAT"), old).unwrap();
     std::fs::write(base.join("a.txt"), "a\n").unwrap();
     ctx.ok(&base, &["commit", "--from-worktree", "-m", "a"]);
     ctx.ok(&base, &["seal", "--allow-no-audit"]);
-    std::fs::write(base.join(".prikk/FORMAT"), b"7\n").unwrap();
-    shape(
-        "format upgrade",
-        base,
-        args(&["format", "upgrade"]),
-        |ctx, d| {
-            ctx.exit(d, &["verify"]) == 0
-                && std::fs::read(d.join(".prikk/FORMAT")).unwrap() == b"10\n"
-        },
-    )
+    assert_eq!(std::fs::read(base.join(".prikk/FORMAT")).unwrap(), old);
+    let mut shape = shape(name, base, args(&["format", "upgrade"]), |ctx, d| {
+        ctx.exit(d, &["verify"]) == 0 && std::fs::read(d.join(".prikk/FORMAT")).unwrap() == b"10\n"
+    });
+    shape.never_after_a_kill = Some(Box::new(move |ctx, work| {
+        let marker = std::fs::read(work.join(".prikk/FORMAT")).unwrap();
+        if marker == b"10\n" {
+            return Ok(());
+        }
+        if marker != old {
+            return Err(format!(
+                "the marker is neither the old one nor 10: {marker:?}"
+            ));
+        }
+        for file in [
+            "trust/transitions.container",
+            "trust/witness.container",
+            "anchor/trust.container",
+        ] {
+            let held = std::fs::read(work.join(".prikk").join(file)).unwrap_or_default();
+            if !held.is_empty() {
+                return Err(format!(
+                    "{file} holds {} bytes under {marker:?}",
+                    held.len()
+                ));
+            }
+        }
+        match ctx.exit(work, &["format", "show"]) {
+            0 => Ok(()),
+            code => Err(format!(
+                "the repository does not open under {marker:?}: {code}"
+            )),
+        }
+    }));
+    shape
 }
 
 /// `prikk format upgrade` over a populated repository whose marker is gone: the marker is written through a temporary and a rename, so a kill leaves it

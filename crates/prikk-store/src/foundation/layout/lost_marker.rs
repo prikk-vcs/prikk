@@ -32,11 +32,17 @@ pub(crate) enum MarkerState {
     /// The file holds bytes that are no well-formed marker (`x`, ` 8`, `8\r`, or `8` without its newline): **a lost marker whose number is not known** (0.61.0
     /// release prep P4). `prikk format upgrade` restores it as it restores an absent or an empty one.
     Damaged,
+    /// A well-formed marker for format 6, 7 or 8 **beside a chain, witness or anchor that holds something** (0.64.0, A1): no format below 9 writes there, so the marker does
+    /// not match the repository. A lost marker: read as the number it holds, it would adopt a key the chain removed.
+    Contradicted,
 }
 
 impl MarkerState {
     pub(crate) const fn is_lost(self) -> bool {
-        matches!(self, Self::Absent | Self::Empty | Self::Damaged)
+        matches!(
+            self,
+            Self::Absent | Self::Empty | Self::Damaged | Self::Contradicted
+        )
     }
 
     const fn words(self) -> &'static str {
@@ -45,6 +51,7 @@ impl MarkerState {
             Self::Empty => "empty",
             Self::Written => "written",
             Self::Damaged => "damaged",
+            Self::Contradicted => "contradicted",
         }
     }
 }
@@ -59,6 +66,49 @@ pub(super) fn state_of(bytes: Option<&[u8]>) -> MarkerState {
     }
 }
 
+/// Whether the marker's bytes name a format below 9, which has no trust chain.
+fn is_below_the_chain(marker: &[u8]) -> bool {
+    matches!(
+        marker,
+        super::FORMAT_6_VERSION | super::FORMAT_7_VERSION | super::FORMAT_8_VERSION
+    )
+}
+
+/// Which of the chain, its witness and its anchor hold at least one byte. **Any byte counts,** a record that does not read included: nothing below format 9 writes these
+/// files, and a damaged first record must not let the marker be believed.
+fn trust_files_holding_something(root: &MutationRoot) -> Result<Vec<&'static str>> {
+    let mut held = Vec::new();
+    for relative in super::trust_paths::TRUST_RECORD_FILES {
+        if read_file_range_if_exists(root, Path::new(relative), 0, 1)?
+            .is_some_and(|bytes| !bytes.is_empty())
+        {
+            held.push(relative);
+        }
+    }
+    Ok(held)
+}
+
+/// **The marker's bytes and what they say, judged against the repository** (0.64.0, A1): the one question every reader of the marker's number asks. The trust files are
+/// read only below format 9. The marker is read again after them: a `format upgrade` and then a trust change running meanwhile write the marker first and the record after,
+/// so a contradiction is reported only for a marker that did not move.
+pub(super) fn read_marker(root: &MutationRoot) -> Result<(Option<Vec<u8>>, MarkerState)> {
+    let mut bytes = read_file_if_exists(root, Path::new("FORMAT"))?;
+    loop {
+        let state = state_of(bytes.as_deref());
+        if state != MarkerState::Written
+            || !bytes.as_deref().is_some_and(is_below_the_chain)
+            || trust_files_holding_something(root)?.is_empty()
+        {
+            return Ok((bytes, state));
+        }
+        let again = read_file_if_exists(root, Path::new("FORMAT"))?;
+        if again == bytes {
+            return Ok((bytes, MarkerState::Contradicted));
+        }
+        bytes = again;
+    }
+}
+
 /// Read what the marker holds, one byte at most (a regular file only: a directory or link where it should be is read as written, and refused by the
 /// format read as it always was).
 pub(super) fn marker_state(root: &MutationRoot) -> Result<MarkerState> {
@@ -68,7 +118,7 @@ pub(super) fn marker_state(root: &MutationRoot) -> Result<MarkerState> {
             Some(bytes) if bytes.is_empty() => MarkerState::Empty,
             // Present: read it whole (a marker is a few bytes) to say whether it is well-formed. A directory or link where it should be is refused here, as the
             // format read always refused it.
-            Some(_) => state_of(read_file_if_exists(root, Path::new("FORMAT"))?.as_deref()),
+            Some(_) => read_marker(root)?.1,
         },
     )
 }
@@ -79,7 +129,7 @@ impl RepositoryLayout {
     /// place), so the sentence gives both branches, each true in its own state, and then today's way out unchanged. No other command's sentence changes:
     /// no `init` is in question there.
     pub(crate) fn lost_marker_refusal_for_init(&self, state: MarkerState) -> Result<PrikkError> {
-        if state == MarkerState::Damaged {
+        if matches!(state, MarkerState::Damaged | MarkerState::Contradicted) {
             // No `init` writes a damaged marker (it renames a whole one into place), so there is no other `init` to wait for.
             return self.lost_marker_refusal(state);
         }
@@ -94,6 +144,18 @@ impl RepositoryLayout {
     /// The refusal for a lost marker: the sentence of the state `.prikk` is in. Every command that opens a layout prints it.
     pub(crate) fn lost_marker_refusal(&self, state: MarkerState) -> Result<PrikkError> {
         let words = state.words();
+        if state == MarkerState::Contradicted {
+            let held = read_file_if_exists(self.repository_mutation_root(), Path::new("FORMAT"))?
+                .unwrap_or_default();
+            let files: Vec<String> =
+                trust_files_holding_something(self.repository_mutation_root())?
+                    .iter()
+                    .map(|file| format!("`.prikk/{file}`"))
+                    .collect();
+            return Ok(super::format_marker::contradicted_marker_error(
+                &held, &files,
+            ));
+        }
         if state == MarkerState::Damaged && !self.holds_only_a_killed_inits_state()? {
             let held = read_file_if_exists(self.repository_mutation_root(), Path::new("FORMAT"))?
                 .unwrap_or_default();

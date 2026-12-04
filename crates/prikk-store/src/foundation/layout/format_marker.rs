@@ -187,6 +187,18 @@ pub(super) fn damaged_marker_error(marker: &[u8]) -> PrikkError {
     ))
 }
 
+/// The refusal for a marker that names a format below 9 over trust files that hold something (0.64.0, A1): **the damaged marker's way out,** with what contradicts it, and the
+/// same kind, `damaged-repository`. `files` are named as the sentence quotes them.
+pub(super) fn contradicted_marker_error(marker: &[u8], files: &[String]) -> PrikkError {
+    let held = quoted_marker(marker);
+    let named = files.join(" and ");
+    let hold = if files.len() == 1 { "holds" } else { "hold" };
+    PrikkError::Integrity(format!(
+        "the repository format marker .prikk/FORMAT holds {held}, and {named} {hold} what no format below 9 writes, so the marker is damaged: \
+         `prikk format upgrade` verifies the repository and writes format 9, or 10 where the chain's anchor (`.prikk/anchor/trust.container`) is there; or {SOUND_COPY}"
+    ))
+}
+
 /// A `FORMAT` marker this binary does not read, **naming what it holds** (RFC 156 §5b): a number is reported as that version, anything else is a damaged marker
 /// (0.44.0 and earlier said `unsupported format version: 0` whatever the marker held).
 fn unsupported_format_marker(marker: &[u8]) -> PrikkError {

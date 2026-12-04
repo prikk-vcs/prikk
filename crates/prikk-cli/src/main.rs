@@ -538,7 +538,7 @@ fn run_format(args: Vec<String>) -> std::result::Result<(), CliError> {
             anchor,
         } => {
             println!(
-                "repository format: the format marker was lost or damaged; the number it held is not known. The chain's anchor (.prikk/anchor/trust.container) is here, so the repository is now format {to}"
+                "repository format: the format marker was lost or damaged, so the format it should name is not known. The chain's anchor (.prikk/anchor/trust.container) is here, so the repository is now format {to}"
             );
             // 0.64.0: whether it wrote the anchor, and by how many records. Where it did not, the anchor is not named.
             let written = match anchor {
@@ -556,7 +556,7 @@ fn run_format(args: Vec<String>) -> std::result::Result<(), CliError> {
         }
         prikk_store::FormatUpgradeOutcome::MarkerRestored { to, .. } => {
             println!(
-                "repository format: the format marker was lost or damaged; the number it held is not known. No chain anchor (.prikk/anchor/trust.container) is here, so the repository is now format {to}"
+                "repository format: the format marker was lost or damaged, so the format it should name is not known. No chain anchor (.prikk/anchor/trust.container) is here, so the repository is now format {to}"
             );
             println!(
                 "note: it wrote the marker and, through the verification it ran, the replay-verified cache (.prikk/cache/replay-verified-blocks.v1), and nothing else; \

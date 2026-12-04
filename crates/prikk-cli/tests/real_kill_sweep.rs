@@ -390,10 +390,20 @@ fn init_at_format_10() {
     sweep("init_at_format_10", shapes::init_at_format_10);
 }
 
-/// `format upgrade` over a format-7 repository (the marker's one byte overwritten in place).
+/// `format upgrade` over a format-7 repository (the marker overwritten in place); 6 and 8 beside it (0.64.0, A1: no kill leaves a trust record below format 9).
 #[test]
 fn format_upgrade() {
     sweep("format upgrade", shapes::format_upgrade);
+}
+
+#[test]
+fn format_upgrade_from_6() {
+    sweep("format upgrade from 6", shapes::format_upgrade_from_6);
+}
+
+#[test]
+fn format_upgrade_from_8() {
+    sweep("format upgrade from 8", shapes::format_upgrade_from_8);
 }
 
 /// `format upgrade` over a populated repository whose marker is lost (the marker written through a temporary and a rename).

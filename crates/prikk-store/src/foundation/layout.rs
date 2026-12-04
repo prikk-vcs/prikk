@@ -8,7 +8,7 @@ use prikk_object::{ObjectId, ObjectType, is_windows_reserved_name};
 
 use crate::foundation::fsutil::{
     EntryKind, MutationRoot, create_new_file_required, ensure_directory_required, inspect_entry,
-    list_directory, read_file_if_exists, read_file_range_if_exists,
+    list_directory, read_file_range_if_exists,
 };
 
 const REPO_DIR: &str = ".prikk";
@@ -292,9 +292,8 @@ impl RepositoryLayout {
         repository_mutation: MutationRoot,
         lost_marker_is_a_format_8_layout: bool,
     ) -> Result<Self> {
-        // One read of the marker serves both questions: is it lost, and what does it say.
-        let bytes = read_file_if_exists(&repository_mutation, Path::new("FORMAT"))?;
-        let state = lost_marker::state_of(bytes.as_deref());
+        // One read of the marker serves both questions: is it lost, and what does it say. Below format 9 it is judged against the trust files too (0.64.0, A1).
+        let (bytes, state) = lost_marker::read_marker(&repository_mutation)?;
         let mut layout = Self {
             root,
             prikk_dir,

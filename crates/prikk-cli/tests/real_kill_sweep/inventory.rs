@@ -185,6 +185,8 @@ pub const VERBS: &[(&str, Status)] = &[
         "format",
         Swept(&[
             "format_upgrade",
+            "format_upgrade_from_6",
+            "format_upgrade_from_8",
             "format_upgrade_lost_marker",
             "format_upgrade_lost_marker_behind_anchor",
         ]),

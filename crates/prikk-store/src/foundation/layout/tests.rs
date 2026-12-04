@@ -520,3 +520,21 @@ fn a_fresh_repository_opens_and_verifies_without_the_dead_directories() -> Resul
     let _ = std::fs::remove_dir_all(root);
     Ok(())
 }
+
+/// 0.64.0 A1: the relative names the marker check reads are the layout's own three paths, so the two spellings cannot drift.
+#[test]
+fn the_record_files_are_the_three_paths() -> Result<()> {
+    let root = unique_temp_dir("a1-record-files");
+    std::fs::create_dir_all(&root)?;
+    let layout = RepositoryLayout::init(root.clone())?;
+    let paths = [
+        layout.trust_transitions_container_path(),
+        layout.trust_witness_container_path(),
+        layout.trust_anchor_container_path(),
+    ];
+    for (relative, path) in super::trust_paths::TRUST_RECORD_FILES.iter().zip(paths) {
+        assert_eq!(layout.prikk_dir().join(relative), path, "{relative}");
+    }
+    std::fs::remove_dir_all(root)?;
+    Ok(())
+}

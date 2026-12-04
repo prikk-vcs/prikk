@@ -65,9 +65,8 @@ pub(super) fn store_bytes(repo: &Path) -> std::collections::BTreeMap<PathBuf, Ve
 /// A source repository at `format` with one sealed generation on `heads/main`, and its bundle and archive.
 pub(super) fn artifacts_from(tag: &str, format: u8) -> (PathBuf, PathBuf) {
     let source = support::unique_repo(tag);
-    support::init(&source);
+    made_at(&source, format);
     support::generation(&source, "heads/main", "a.txt", b"hello\n", "genesis");
-    set_marker(&source, format);
     let bundle = temp_file(tag, "pbndl");
     let export = support::prikk(&source)
         .args(["bundle", "export", "--ref", "heads/main", "--output"])
@@ -93,9 +92,17 @@ pub(super) fn artifacts_from(tag: &str, format: u8) -> (PathBuf, PathBuf) {
 
 pub(super) fn receiver(tag: &str, format: u8) -> PathBuf {
     let repo = support::unique_repo(tag);
-    support::init(&repo);
-    set_marker(&repo, format);
+    made_at(&repo, format);
     repo
+}
+
+/// A repository at `format` **from the start** (6 to 9; 10 is a plain `init`): rewriting the marker after a key was adopted is not that repository, and since 0.64.0 a marker
+/// below 9 over a trust chain is refused.
+fn made_at(repo: &Path, format: u8) {
+    match format {
+        10 => support::init(repo),
+        older => support::init_at_format(repo, older),
+    }
 }
 
 pub(super) fn import_bundle(repo: &Path, bundle: &Path) -> Output {

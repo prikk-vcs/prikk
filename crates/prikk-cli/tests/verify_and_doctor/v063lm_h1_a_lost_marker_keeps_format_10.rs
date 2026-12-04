@@ -17,8 +17,8 @@ use super::v063s2b1_the_upgrade_holds_the_anchor::{
 };
 use crate::support;
 
-const TEN: &str = "the number it held is not known. The chain's anchor (.prikk/anchor/trust.container) is here, so the repository is now format 10";
-const NINE: &str = "the number it held is not known. No chain anchor (.prikk/anchor/trust.container) is here, so the repository is now format 9";
+const TEN: &str = "so the format it should name is not known. The chain's anchor (.prikk/anchor/trust.container) is here, so the repository is now format 10";
+const NINE: &str = "so the format it should name is not known. No chain anchor (.prikk/anchor/trust.container) is here, so the repository is now format 9";
 const LIMIT: &str = "limit: a format-10 repository that lost its anchor as well as its marker also reads as format 9, and nothing here can tell them apart; from then on the anchor no longer protects it.";
 
 fn marker(repo: &Path) -> PathBuf {

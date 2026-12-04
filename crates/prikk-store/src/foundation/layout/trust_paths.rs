@@ -5,6 +5,14 @@ use std::path::PathBuf;
 
 use super::RepositoryLayout;
 
+/// The three files only a format-9 or format-10 writer puts a record in -- the chain, its witness and its anchor -- relative to `.prikk` (0.64.0, A1). `init` at 10 and
+/// `format upgrade` make the witness and the anchor **empty**, which is no record. Held to the three path methods by `the_record_files_are_the_three_paths`.
+pub(super) const TRUST_RECORD_FILES: [&str; 3] = [
+    "trust/transitions.container",
+    "trust/witness.container",
+    "anchor/trust.container",
+];
+
 impl RepositoryLayout {
     /// `trust import`'s own journal (0.61.0 release prep P6): written atomically before the import's first write and removed after its last, naming the hash of the
     /// trust-record file it imports. **Only `trust import` reads or writes it**; it is how a rerun tells an interrupted import of the same file from a repository that

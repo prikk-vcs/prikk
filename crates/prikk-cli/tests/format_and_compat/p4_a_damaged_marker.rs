@@ -117,7 +117,7 @@ fn a_damaged_marker_is_restored_by_format_upgrade() {
         );
         assert!(
             text(&upgraded)
-                .contains("the number it held is not known. The chain's anchor (.prikk/anchor/trust.container) is here, so the repository is now format 10"),
+                .contains("so the format it should name is not known. The chain's anchor (.prikk/anchor/trust.container) is here, so the repository is now format 10"),
             "{held:?}: {}",
             text(&upgraded)
         );
