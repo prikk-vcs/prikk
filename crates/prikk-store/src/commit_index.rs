@@ -216,13 +216,28 @@ pub const COMMIT_INDEX_DIVERGENCE_ADVICE: &str = "the commit-index is a cache an
 history, so nothing recorded in the repository is wrong; run `prikk doctor --rebuild-caches` to \
 rebuild it from the worktree (`--plan-only` first to see what it reads)";
 
-/// Check every commit-index entry whose recorded stat still matches the worktree against the file's
-/// actual current content. An entry whose stat no longer matches is not re-read here: that is the
-/// ordinary, expected "edited but not yet committed" case, not divergence — the next `commit` will
-/// already re-read it. See the cache-validity specification §6 before changing this check's scope.
-pub(crate) fn verify_divergence(layout: &RepositoryLayout) -> Result<Vec<CommitIndexDivergence>> {
+/// The entries that disagree with their files, split by what `commit` would do with each (0.64.0, C2).
+#[derive(Debug, Default)]
+pub(crate) struct CommitIndexCheck {
+    /// `commit` would not read the file: every stat field matches, and the recorded hash is the one the current branch's baseline holds for the path. The file's edit would be
+    /// left out of the commit. `verify` and `doctor` fail on these.
+    pub(crate) trusted: Vec<CommitIndexDivergence>,
+    /// `commit` reads the file again, so nothing is left out. A warning.
+    pub(crate) reread: Vec<CommitIndexDivergence>,
+}
+
+/// Check every commit-index entry whose recorded stat still matches the worktree against the file's actual current content. An entry whose stat no longer matches is not re-read here:
+/// that is the ordinary, expected "edited but not yet committed" case, not divergence — the next `commit` will already re-read it. See the cache-validity specification §6 before
+/// changing this check's scope.
+///
+/// `baseline` is the caller's: the kind and blob `commit` compares each path with. It is asked for only where something disagrees. **Where there is none** (the current branch
+/// cannot be resolved, or the queue cannot be folded), every disagreeing entry counts as trusted: nothing shows that `commit` would read the file.
+pub(crate) fn verify_divergence(
+    layout: &RepositoryLayout,
+    baseline: impl FnOnce() -> Option<BTreeMap<String, (BlobKind, ObjectId)>>,
+) -> Result<CommitIndexCheck> {
     let index = CommitIndex::load(layout)?;
-    let mut divergences = Vec::new();
+    let mut disagreeing = Vec::new();
     for (path, entry) in index.entries() {
         let relative = Path::new(path);
         let Some(stat) = stat_file_state_if_exists(layout.worktree_mutation_root(), relative)?
@@ -237,14 +252,32 @@ pub(crate) fn verify_divergence(layout: &RepositoryLayout) -> Result<Vec<CommitI
         };
         let actual_hash = content_hash(entry.kind, &bytes)?;
         if actual_hash != entry.content_hash {
-            divergences.push(CommitIndexDivergence {
-                path: path.clone(),
-                recorded_hash: entry.content_hash,
-                actual_hash,
-            });
+            disagreeing.push((
+                entry.kind,
+                CommitIndexDivergence {
+                    path: path.clone(),
+                    recorded_hash: entry.content_hash,
+                    actual_hash,
+                },
+            ));
         }
     }
-    Ok(divergences)
+    let mut check = CommitIndexCheck::default();
+    if disagreeing.is_empty() {
+        return Ok(check);
+    }
+    let baseline = baseline();
+    for (kind, divergence) in disagreeing {
+        let trusted = baseline.as_ref().is_none_or(|baseline| {
+            baseline.get(&divergence.path) == Some(&(kind, divergence.recorded_hash))
+        });
+        if trusted {
+            check.trusted.push(divergence);
+        } else {
+            check.reread.push(divergence);
+        }
+    }
+    Ok(check)
 }
 
 fn index_path(layout: &RepositoryLayout) -> std::path::PathBuf {

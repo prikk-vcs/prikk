@@ -11,7 +11,6 @@
 #![allow(clippy::expect_used, clippy::indexing_slicing, clippy::unwrap_used)]
 
 use crate::support;
-use std::path::{Path, PathBuf};
 use std::process::Output;
 
 use prikk_object::{ObjectEnvelope, ObjectType};
@@ -34,10 +33,6 @@ fn fail(output: &Output, what: &str) {
         String::from_utf8_lossy(&output.stdout),
         String::from_utf8_lossy(&output.stderr),
     );
-}
-
-fn commit_index_path(repo: &Path) -> PathBuf {
-    repo.join(".prikk").join("cache").join("commit-index.v2")
 }
 
 /// Same "stray non-file entry inside an object prefix directory" technique
@@ -128,27 +123,8 @@ fn verdict_catches_a_commit_index_divergence_outside_stage_and_item_failure() {
         "genesis commit",
     );
 
-    let index_path = commit_index_path(&repo);
-    let original = std::fs::read_to_string(&index_path).unwrap();
-    let mut lines: Vec<&str> = original.lines().collect();
-    assert_eq!(
-        lines.len(),
-        2,
-        "expected one header line and one entry line"
-    );
-    let entry_fields: Vec<&str> = lines[1].split('\t').collect();
-    assert_eq!(
-        entry_fields.len(),
-        11,
-        "expected the documented 11-field entry format"
-    );
-    let fabricated_hash = "0".repeat(64);
-    let corrupted_entry = format!(
-        "{}\t{fabricated_hash}",
-        entry_fields[..entry_fields.len() - 1].join("\t")
-    );
-    lines[1] = &corrupted_entry;
-    std::fs::write(&index_path, format!("{}\n{}\n", lines[0], lines[1])).unwrap();
+    // 0.64.0 C2: only an entry `commit` would trust fails verification.
+    super::v064_c2_verify_and_doctor_judge_the_cache_alike::make_the_entry_hide_a_rewrite(&repo);
 
     let out = support::prikk(&repo)
         .args(["verify", "--format", "json"])

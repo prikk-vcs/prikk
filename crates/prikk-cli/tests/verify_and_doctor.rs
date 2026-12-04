@@ -143,5 +143,7 @@ mod v064_a1_a_marker_the_trust_files_contradict;
 mod v064_a2_format_9_holds_the_anchor_it_has;
 #[path = "verify_and_doctor/v064_b_the_restore_note_says_what_it_wrote.rs"]
 mod v064_b_the_restore_note_says_what_it_wrote;
+#[path = "verify_and_doctor/v064_c2_verify_and_doctor_judge_the_cache_alike.rs"]
+mod v064_c2_verify_and_doctor_judge_the_cache_alike;
 #[path = "verify_and_doctor/v064_d_the_way_out_names_the_repair_first.rs"]
 mod v064_d_the_way_out_names_the_repair_first;

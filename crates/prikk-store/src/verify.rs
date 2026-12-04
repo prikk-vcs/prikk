@@ -753,8 +753,11 @@ pub struct RepositoryVerification {
     pub commit_witness_running_hash_agrees: Option<bool>,
     /// DC-56 commit-index entries whose recorded content hash disagrees with the worktree's actual
     /// current content despite a matching stat — a stale-but-trusted cache entry, reported per the
-    /// cache-validity specification §6 rather than silently trusted by a future commit.
+    /// cache-validity specification §6 rather than silently trusted by a future commit. **Since 0.64.0 only the entries `commit` would trust** (every stat field matches and the
+    /// recorded hash is the current branch's): their edits would be left out of a commit. These fail verification.
     pub commit_index_divergences: Vec<CommitIndexDivergence>,
+    /// 0.64.0: commit-index entries that disagree with their files and that `commit` does not rely on (it reads the file again). A **warning**, never a failure.
+    pub commit_index_stale_entries: Vec<CommitIndexDivergence>,
     /// DC-64 incremental lifecycle-state cache entries whose contents disagree with an independent
     /// full replay of the block they claim to represent — reported per the design document §6
     /// rather than silently trusted by a future commit.
@@ -2485,8 +2488,14 @@ pub fn verify_repository_with_options(
     // `commit_index::verify_divergence` does return `Result`, unlike `LifecycleCache`'s. An empty
     // `Vec` on `Failed`/`NotEvaluated` is safe here (unlike a count): the stage's own outcome above
     // already says whether "no divergences" was actually established.
-    let commit_index_divergences = pipeline
-        .run(VerificationStage::CommitIndex, verify_divergence(layout))
+    let commit_index = pipeline
+        .run(
+            VerificationStage::CommitIndex,
+            verify_divergence(layout, || {
+                let branch = crate::refs::current_branch(layout).ok()?;
+                crate::commit_boundary::worktree_patch::commit_baseline_blobs(layout, &branch).ok()
+            }),
+        )
         .unwrap_or_default();
 
     // Stage: LifecycleCache. No upstream stage dependency; cannot fail by construction -- a replay
@@ -2642,7 +2651,8 @@ pub fn verify_repository_with_options(
         active_wal_metadata_status,
         commit_witness_verdict,
         commit_witness_running_hash_agrees,
-        commit_index_divergences,
+        commit_index_divergences: commit_index.trusted,
+        commit_index_stale_entries: commit_index.reread,
         lifecycle_cache_divergences,
         active_wal_ordering_issues,
         merge_baseline_divergences,

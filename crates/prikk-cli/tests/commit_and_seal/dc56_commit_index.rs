@@ -254,34 +254,13 @@ fn verify_does_not_flag_an_ordinary_uncommitted_edit_as_divergence() {
 fn verify_reports_a_deliberately_stale_index_entry_as_divergence() {
     let repo = unique_repo("verify-stale-entry");
     init(&repo);
-    std::fs::write(repo.join("a.txt"), "alpha\n").unwrap();
-    support::backdate_mtime(&repo.join("a.txt"));
+    let file = repo.join("a.txt");
+    std::fs::write(&file, "alpha\n").unwrap();
+    support::backdate_mtime(&file);
     ok(&commit(&repo, "genesis"), "genesis commit");
 
-    let index_path = commit_index_path(&repo);
-    let original = std::fs::read_to_string(&index_path).unwrap();
-    let mut lines: Vec<&str> = original.lines().collect();
-    assert_eq!(
-        lines.len(),
-        2,
-        "expected one header line and one entry line"
-    );
-    let entry_fields: Vec<&str> = lines[1].split('\t').collect();
-    assert_eq!(
-        entry_fields.len(),
-        11,
-        "expected the documented 11-field entry format"
-    );
-    // Replace only the trailing content-hash field, leaving size/mtime/mode — the trust
-    // condition's inputs — untouched, so the entry still passes `matches_stat`.
-    let fabricated_hash = "0".repeat(64);
-    let corrupted_entry = format!(
-        "{}\t{fabricated_hash}",
-        entry_fields[..entry_fields.len() - 1].join("\t")
-    );
-    lines[1] = &corrupted_entry;
-    let rewritten = format!("{}\n{}\n", lines[0], lines[1]);
-    std::fs::write(&index_path, rewritten).unwrap();
+    // An entry `commit` would trust: its stat the file's, its hash the baseline's, the bytes other.
+    make_the_entry_hide_a_rewrite(&repo, &file, b"omega\n");
 
     let out = prikk(&repo).arg("verify").output().unwrap();
     fail(&out, "verify with a deliberately stale index entry");
@@ -325,16 +304,15 @@ fn flip_one_hash_digit(index_path: &Path, path_in_repo: &str) {
 /// **0.57.0 step 0b (external review 046 §4).** One wrong hex digit of a recorded content hash, size
 /// and mtime untouched, used to make `commit` of an unrelated new file refuse with `integrity error:
 /// EditText requested for unchanged text`. Now:
-/// - `verify` still fails (exit 1) and names the path and a way out;
-/// - `doctor` reports the same divergence as a warning, with the same way out (it stays exit 0: an
-///   error would refuse every `doctor --repair-*` over a file that is only a cache);
+/// - since 0.64.0 (C2) `verify` **warns** (exit 0), naming the path and a way out: `commit` reads this file again;
+/// - `doctor` reports the same entry as a warning, with the same way out;
 /// - `commit` succeeds and authors **only** the new file (the unchanged file gets no operation);
 /// - afterwards the entry is corrected and `verify` is clean.
 ///
 /// **Perturb (red control):** drop `&& cached.content_hash == base.blob_id` from
 /// `resolve_existing_file` -- the `commit` assertion goes red with the 046 message.
 #[test]
-fn a_damaged_hash_digit_is_a_miss_for_commit_and_a_finding_for_verify_and_doctor() {
+fn a_damaged_hash_digit_is_a_miss_for_commit_and_a_warning_for_verify_and_doctor() {
     let repo = unique_repo("damaged-digit");
     init(&repo);
     std::fs::write(repo.join("a.txt"), "alpha\n").unwrap();
@@ -344,11 +322,11 @@ fn a_damaged_hash_digit_is_a_miss_for_commit_and_a_finding_for_verify_and_doctor
     flip_one_hash_digit(&commit_index_path(&repo), "a.txt");
 
     let verify = prikk(&repo).arg("verify").output().unwrap();
-    fail(&verify, "verify with a damaged commit-index hash");
+    ok(&verify, "verify warns over a damaged commit-index hash");
     let stdout = String::from_utf8_lossy(&verify.stdout);
-    assert!(stdout.contains("commit-index divergences: 1"), "{stdout}");
+    assert!(stdout.contains("commit-index divergences: 0"), "{stdout}");
     assert!(
-        stdout.contains("commit-index [divergence] a.txt"),
+        stdout.contains("warning: commit-index entry for a.txt"),
         "{stdout}"
     );
     assert!(
@@ -357,10 +335,7 @@ fn a_damaged_hash_digit_is_a_miss_for_commit_and_a_finding_for_verify_and_doctor
     );
 
     let doctor = prikk(&repo).arg("doctor").output().unwrap();
-    ok(
-        &doctor,
-        "doctor stays exit 0: a cache divergence is a warning",
-    );
+    ok(&doctor, "doctor: a warning, exit 0");
     let stdout = String::from_utf8_lossy(&doctor.stdout);
     assert!(
         stdout.contains("warning [PRIKK-DOCTOR-COMMIT-INDEX-DIVERGENCE]"),

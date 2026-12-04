@@ -16,7 +16,7 @@
 //! stat and its read is not entered either. `--plan-only` takes no lock, reads nothing and writes nothing:
 //! it counts what a real run would read.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use prikk_error::{PrikkError, Result};
@@ -131,6 +131,37 @@ fn rebuild_lifecycle_cache_inner(
         represents_block: Some(baseline),
         written: true,
     })
+}
+
+/// The kind and blob `commit` compares each baseline file with on `ref_name`: the branch's state with the queue's sound records folded in (0.64.0, C2). A damaged record in the
+/// queue is an error; an unfinished last record is not part of the queue.
+pub(crate) fn commit_baseline_blobs(
+    layout: &RepositoryLayout,
+    ref_name: &str,
+) -> Result<BTreeMap<String, (BlobKind, ObjectId)>> {
+    let object_store = ObjectReadSnapshot::open(layout)?;
+    let active_replay = Wal::for_layout(layout, DEFAULT_ACTIVE_NAME).replay()?;
+    if active_replay.has_item_failure() {
+        return Err(PrikkError::Integrity(
+            "active WAL has a damaged record".to_string(),
+        ));
+    }
+    let resolved = resolve_folded_worktree_baseline_without_cache_write(
+        layout,
+        &object_store,
+        ref_name,
+        &active_replay,
+        &mut TextCache::new(),
+    )?;
+    let (files, _) = split_baseline(&resolved.state);
+    Ok(files
+        .into_iter()
+        .filter_map(|(path, file)| match file.kind {
+            NodeKind::TextFile => Some((path, (BlobKind::Text, file.blob_id))),
+            NodeKind::BinaryFile => Some((path, (BlobKind::Binary, file.blob_id))),
+            NodeKind::Symlink => None,
+        })
+        .collect())
 }
 
 /// The commit-index half, under the caller's lock (`None`: a plan).

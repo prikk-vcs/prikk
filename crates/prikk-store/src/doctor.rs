@@ -939,6 +939,9 @@ fn push_anchor_not_read_issue(layout: &RepositoryLayout, issues: &mut Vec<Doctor
     }
 }
 
+/// `doctor`'s code for a commit-index entry that disagrees with its file: an error where `commit` would trust it, a warning otherwise.
+const COMMIT_INDEX_DIVERGENCE_CODE: &str = "PRIKK-DOCTOR-COMMIT-INDEX-DIVERGENCE";
+
 /// RFC 155 Part I-B2, review finding IB2: every kill this module's own unit tests exercise is a
 /// seam that returns an `Err`, so `Drop` releases every lock normally before `doctor` ever runs --
 /// a real `SIGKILL` does not, and leaves the import's own lock files on disk. Resuming or
@@ -1260,19 +1263,27 @@ pub fn doctor_repository(layout: &RepositoryLayout) -> DoctorReport {
                     .for_active_session(DEFAULT_ACTIVE_NAME),
                 );
             }
-            // 0.57.0 step 0b: a commit-index entry whose stat still matches the file but whose
-            // recorded hash disagrees with the file's bytes -- the divergence `verify` already
-            // fails on (`commit-index-divergence`), reported here too so a repository `verify`
-            // fails is not one `doctor` calls healthy. A **warning**, not an error: the index is a
-            // cache and holds no history, and a repository-wide error would refuse every
-            // `doctor --repair-*` (`repair_repository`'s gate) over a file that is only a cache.
+            // 0.57.0 step 0b, 0.64.0 C2: commit-index entries that disagree with their files, as `verify` judges them. One `commit` would trust is an **error**, as `verify`
+            // fails on it (`commit-index-divergence`): the file's edit would be left out. One it reads again is a warning. Neither blocks a repair (`repair_repository`'s
+            // gate passes this code by): the index is a cache and holds no history.
             for divergence in &verification.commit_index_divergences {
-                issues.push(DoctorIssue::warning_with(
-                    "PRIKK-DOCTOR-COMMIT-INDEX-DIVERGENCE",
+                issues.push(DoctorIssue::error_with(
+                    COMMIT_INDEX_DIVERGENCE_CODE,
                     format!(
                         "commit-index entry for {} records content hash {}, but the file's \
-                         content hashes to {} (its size and modification time still match the \
-                         entry)",
+                         content hashes to {}, and `commit` would not read the file (its size, times \
+                         and identity match the entry): the edit would be left out of the commit",
+                        divergence.path, divergence.recorded_hash, divergence.actual_hash
+                    ),
+                    Advice::way_out(&crate::way_out::WayOut::CommitIndex),
+                ));
+            }
+            for divergence in &verification.commit_index_stale_entries {
+                issues.push(DoctorIssue::warning_with(
+                    COMMIT_INDEX_DIVERGENCE_CODE,
+                    format!(
+                        "commit-index entry for {} records content hash {}, but the file's \
+                         content hashes to {}; `commit` does not rely on it and reads the file again",
                         divergence.path, divergence.recorded_hash, divergence.actual_hash
                     ),
                     Advice::way_out(&crate::way_out::WayOut::CommitIndex),
@@ -1894,11 +1905,12 @@ pub fn repair_repository(
         crate::ref_completion::refine_incomplete_publication(layout, error, None)
     })?;
     let before = doctor_repository(layout);
-    if before
-        .issues
-        .iter()
-        .any(|issue| issue.severity == DoctorSeverity::Error && issue.active_session.is_none())
-    {
+    if before.issues.iter().any(|issue| {
+        issue.severity == DoctorSeverity::Error
+                && issue.active_session.is_none()
+                // A cache entry is no reason to refuse a repair of the repository.
+                && issue.code != COMMIT_INDEX_DIVERGENCE_CODE
+    }) {
         // RFC 108 increment 3b's message correction still applies (this may be a doctor-level
         // check, not a `verify` finding) -- now also naming that a *repository-wide* issue is what
         // refused everything, since increment 3d gives an active-scoped issue a narrower gate.

@@ -26,6 +26,8 @@ pub(crate) use node_authoring::{
     WorktreeEntryShape, authoring_refusal_reason, non_ascii_path_needs_upgrade,
 };
 
+/// What `commit` compares each worktree file with, for `verify`'s judgement of a commit-index entry (0.64.0, C2).
+pub(crate) use node_authoring::commit_baseline_blobs;
 use node_authoring::rebuild_caches_for;
 pub use node_authoring::{CachesRebuildReport, LifecycleCacheRebuildReport};
 /// The read-only view of what `commit` would author, for `prikk diff` (RFC 153 §6.2). Built from `commit`'s own

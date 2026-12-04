@@ -8,6 +8,13 @@
 
 ### Output changes
 
+- **`verify` and `doctor` now judge a commit-index entry that disagrees with its file alike, by what `commit` would do with it.** Where `commit` would trust the entry, so the file's edit
+  would be left out of the next commit, **both exit `1`** (until now `doctor` exited `0` with a warning). Every other disagreeing entry is **a warning and exit `0` in both** (until now
+  `verify` exited `1`): `commit` reads that file again. For a JSON consumer: `verify`'s `commit-index-divergence` and `doctor`'s `error` severity under
+  `PRIKK-DOCTOR-COMMIT-INDEX-DIVERGENCE` now mean the first kind only; the second is the new `warning_counts.commit_index_stale_entries`, with the same `doctor` code at `warning`
+  severity and the same repair (`doctor --rebuild-caches`). For a `prikk-store` library user: `RepositoryVerification::commit_index_divergences` holds the first kind, the new
+  `commit_index_stale_entries` the second.
+
 - **A format-9 repository that holds the trust chain's anchor is now held to it** (0.64.0). Where the chain does not agree with the anchor (cut, gone, or a record of the anchor that does not read), `verify` and `doctor` exit 1 with `PRIKK-TRUST-CHAIN-BROKEN`, and `trust maintainer list` and `check`, `trust export` and `import`, `seal`, `bundle import` and every trust writer refuse; 0.63.0 exited 0 with a warning, listed a removed key, and only `format upgrade` refused. Where it agrees, the `warning:` line and `PRIKK-DOCTOR-ANCHOR-NOT-READ` stay, with new text (*which format 9 holds the chain to and never adds to*); the code and `verify-report-v1`'s `warning_counts.anchor_not_read` keep their names. A format-9 repository with no anchor file is unchanged.
 - **The lost-marker restore's `note:` says whether it wrote the chain's anchor, and by how many records** (`prikk format upgrade`, text only; it has no JSON form). Where it brought a far-behind anchor level: *… and the chain's anchor, which it brought from 1 record to 3; nothing else.* Where it did not write the anchor, the anchor is not named. 0.63.0 printed one sentence for both: *… and, only where the anchor was more than one record behind the chain, the anchor; nothing else.*
 - **The way out over an unusable `.prikk/current-branch`, where nothing is published and the queue is damaged or has lost its owner, names the repair first** (see *Fixed* below). A JSON consumer sees it in `doctor-report-v1`: the `recommendation` of `PRIKK-DOCTOR-CURRENT-BRANCH`; in `verify`'s warning text; and in the `message` of `refusal-v1` where the pointer is what refuses. No code, id, exit status or key changes.

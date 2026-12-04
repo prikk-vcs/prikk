@@ -3,6 +3,21 @@
 use super::verification::escape_json_string;
 use crate::stdout::println;
 
+/// 0.64.0: the text lines of `commit_index_stale_entries`, one per entry (`warning_counts.commit_index_stale_entries`).
+pub(super) fn print_commit_index_stale_entry_warnings(
+    report: &prikk_store::RepositoryVerification,
+) {
+    for entry in &report.commit_index_stale_entries {
+        println!(
+            "warning: commit-index entry for {} records content hash {}, but the file's content hashes to {}; `commit` does not rely on it and reads the file again: {}",
+            entry.path,
+            entry.recorded_hash,
+            entry.actual_hash,
+            prikk_store::COMMIT_INDEX_DIVERGENCE_ADVICE
+        );
+    }
+}
+
 /// 0.63.0: the text line of `anchor_not_read` (`warning_counts.anchor_not_read`).
 pub(super) fn print_anchor_not_read_warning(report: &prikk_store::RepositoryVerification) {
     if report.anchor_not_read {

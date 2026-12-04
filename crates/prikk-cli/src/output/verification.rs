@@ -996,6 +996,7 @@ pub(crate) fn print_verify_report(
         println!("way out [{finding}]: {}", way_out.sentence());
     }
     super::verify_additions::print_anchor_not_read_warning(report);
+    super::verify_additions::print_commit_index_stale_entry_warnings(report);
     // RFC 151 §2.1, 0.50.0 step 1 A4: a warning, never a failure -- the same recommendation
     // `doctor`'s own `PRIKK-DOCTOR-CURRENT-BRANCH` issue gives, so the two reports never disagree
     // about what to do next. 0.50.0 P3c: "run branch switch" is wrong when the pointer index

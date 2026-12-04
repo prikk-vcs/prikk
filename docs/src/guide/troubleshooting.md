@@ -315,25 +315,20 @@ five it used to pass over, with what to do:
 
 ## `error: commit-index cache disagrees with the worktree for at least one path`
 
-`prikk verify` exits `1` with this line, and `prikk doctor` prints
-`warning [PRIKK-DOCTOR-COMMIT-INDEX-DIVERGENCE]`, when an entry of the commit-index
-(`.prikk/cache/commit-index.v2`) says a file has one content hash while the file's bytes produce
-another, although the entry's size, times and identity still match the file. The index is a cache
-that only saves `commit` a read; it holds no history, so nothing recorded in the repository is wrong.
+The commit-index (`.prikk/cache/commit-index.v2`) lets `commit` skip reading a file whose size, times and identity are the ones it recorded. It is a cache: it holds no history, so nothing
+recorded in the repository is wrong when it disagrees with a file. `verify` and `doctor` judge such an entry by what `commit` would do with it (0.64.0):
 
-Run `prikk doctor --rebuild-caches` (`--plan-only` first to see what it reads): it reads every file
-`commit` would scan once and writes a correct index, under the lock `commit` takes (and rebuilds the
-lifecycle-state cache too, see below), and `verify` is clean afterwards. Two shapes, both cured by it:
+- **`commit` would not read the file** — the entry matches the file's size, times and identity, and its recorded hash is the one the current branch holds, but the file's bytes are others.
+  The next commit would **leave the edit out**. `verify` exits `1` with the line above, and `doctor` exits `1` with `error [PRIKK-DOCTOR-COMMIT-INDEX-DIVERGENCE]`. Reaching this takes a
+  rewrite that moved nothing `commit` records: a file system that keeps no change time, or a program that sets it (through 0.63.0 any rewrite that kept the size and modification time
+  did, and `commit` left it out). Where the current branch cannot be resolved or the queue cannot be folded, there is nothing to judge by, and a disagreeing entry is reported here.
+- **`commit` reads the file again** — any other disagreement, such as an entry with a damaged hash. Nothing is left out. It is a **warning**, exit `0`, in both commands
+  (`warning: commit-index entry for …`, `doctor`'s `warning` under the same code); the next commit corrects the entry. Through 0.63.0 `verify` failed on it, and before 0.57.0 `commit`
+  refused with `integrity error: EditText requested for unchanged text`.
 
-- **The entry says the file differs from the last committed content, but it does not** (a damaged
-  entry). `prikk commit` re-reads the path, corrects the entry and authors nothing for that file — an
-  unrelated new file commits as usual — so this shape cures itself at the next commit. Before 0.57.0 it
-  refused the commit with `integrity error: EditText requested for unchanged text`.
-- **The entry says the file is unchanged, but it was rewritten** and nothing `commit` records about it
-  moved: possible only where the file system keeps no change time, or a program sets it (0.64.0; through
-  0.63.0 any rewrite that kept the size and modification time did this, and `commit` left it out).
-  `prikk diff` and `prikk worktree-status` show the change; `prikk commit` does not, because it trusts the
-  entry — until the rebuild, after which the next `commit` authors the edit.
+Run `prikk doctor --rebuild-caches` (`--plan-only` first to see what it reads): it reads every file `commit` would scan once and writes a correct index, under the lock `commit` takes (and
+rebuilds the lifecycle-state cache too, see below), and `verify` is clean afterwards. After the rebuild the next `commit` authors an edit the entry had hidden; until then
+`prikk diff` and `prikk worktree-status` show it.
 
 ## `error: integrity error: active WAL has a damaged record (damaged record at byte offset N; K sound record(s) follow it); …`
 

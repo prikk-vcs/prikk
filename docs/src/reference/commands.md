@@ -211,7 +211,7 @@ no history, so the verb writes no recovery-log entry. It names each cache and th
 Both run under one lock, the active lock `commit` takes: a `commit` running meanwhile fails with `lock
 conflict` instead of racing it. `--plan-only` takes no lock, counts what it would read (files; blocks) and
 writes nothing. It runs alone (only `--plan-only` goes with it). `verify` and `doctor` name it when they
-find either divergence; for the lifecycle cache they say **before your next commit**, because `commit`
+find either divergence (a commit-index entry `commit` would trust fails both; one it reads again is a warning in both, 0.64.0); for the lifecycle cache they say **before your next commit**, because `commit`
 trusts that cache for an incremental step (a full replay replaces it only every 64 steps), so a divergent one
 can make the next commits wrong. `doctor`'s severity stays a warning, so no repair is blocked.
 

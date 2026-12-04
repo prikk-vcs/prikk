@@ -545,8 +545,11 @@ fn one_rebuild_caches_run_cures_both_caches() {
         stdout.contains("lifecycle-cache divergences: 1"),
         "{stdout}"
     );
-    assert!(stdout.contains("commit-index divergences: "), "{stdout}");
-    assert!(!stdout.contains("commit-index divergences: 0"), "{stdout}");
+    // 0.64.0 C2: a fabricated hash is one `commit` does not rely on, so it is a warning, not a counted divergence.
+    assert!(
+        stdout.contains("warning: commit-index entry for "),
+        "{stdout}"
+    );
 
     ok(&rebuild(&repo, &[]), "one run");
     let verify = prikk(&repo).arg("verify").output().unwrap();

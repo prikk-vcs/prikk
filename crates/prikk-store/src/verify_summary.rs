@@ -92,6 +92,10 @@ impl RepositoryVerification {
             ("signature_envelope", self.signature_envelope_issues.len()),
             ("anchor_not_read", bool_count(self.anchor_not_read)),
             (
+                "commit_index_stale_entries",
+                self.commit_index_stale_entries.len(),
+            ),
+            (
                 "commit_witness_unreadable",
                 bool_count(matches!(
                     self.commit_witness_verdict,

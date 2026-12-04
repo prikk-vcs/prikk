@@ -1233,13 +1233,14 @@ What the text prints, and the ids the document carries. **Generated from the one
 | `verdict` | object | P | 0.25.0 |  |
 | `verdict.failed_conditions` | array | P | 0.25.0 |  |
 | `verdict.failed_conditions[]` | object | P | 0.25.0 |  |
-| `verdict.failed_conditions[].id` | string | P | 0.25.0 | open: stage-failure, item-failure, active-wal-metadata-integrity, commit-witness-integrity, commit-witness-substituted-earlier-record, blocking-ref-publication, publication-trust, commit-index-divergence, lifecycle-cache-divergence |
+| `verdict.failed_conditions[].id` | string | P | 0.25.0 | open: stage-failure, item-failure, active-wal-metadata-integrity, commit-witness-integrity, commit-witness-substituted-earlier-record, blocking-ref-publication, publication-trust, commit-index-divergence, lifecycle-cache-divergence; since 0.64.0 `commit-index-divergence` only for an entry `commit` would trust (any other disagreeing entry is `warning_counts.commit_index_stale_entries`) |
 | `verdict.failed_conditions[].message` | string | P | 0.25.0 |  |
 | `verdict.ok` | boolean | P | 0.25.0 |  |
 | `warning_counts` | object | P | 0.60.0 | one integer per kind of warning line the text prints, always all of them; a kind with no warning is `0`. **The sum is the number of `warning:` lines plus the `signature-envelope` lines of the text** |
 | `warning_counts.anchor_not_read` | integer | P | 0.63.0 | `0` or `1`: a format-9 repository holds a sound anchor of the trust chain, which format 9 holds the chain to and never adds to (0.64.0; 0.63.0 counted any anchor file there and did not read it) |
 | `warning_counts.appended_file_tails` | integer | P | 0.60.0 | an appended file (ref log, trust keys, trust policy, ...) with an incomplete tail |
 | `warning_counts.block_state_unreached` | integer | P | 0.60.0 | a block nothing reaches whose state this version cannot read |
+| `warning_counts.commit_index_stale_entries` | integer | P | 0.64.0 | a commit-index entry that disagrees with its file and that `commit` does not rely on (it reads the file again); one it would rely on is not a warning: `commit-index-divergence` in `verdict` |
 | `warning_counts.commit_witness_unreadable` | integer | P | 0.60.0 | `0` or `1`: the session's acknowledgment history is unreadable |
 | `warning_counts.current_branch_unresolved` | integer | P | 0.60.0 | `0` or `1` |
 | `warning_counts.generation_log_deductions` | integer | P | 0.60.0 | a container whose generation log named no live slot |
