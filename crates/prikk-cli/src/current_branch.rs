@@ -69,6 +69,13 @@ pub(crate) fn displayed_current_branch(layout: &RepositoryLayout) -> Option<Stri
     current_branch(layout).ok()
 }
 
+/// The branch `branch switch` is leaving: the current branch, or the one the pointer names where that one is closed (0.64.0 Series 2c F3 --
+/// its files are what the worktree holds, and a switch that did not know it left them for the next `commit`). `None` where neither reads.
+pub(crate) fn branch_being_left(layout: &RepositoryLayout) -> Option<String> {
+    displayed_current_branch(layout)
+        .or_else(|| prikk_store::closed_current_branch(layout).ok().flatten())
+}
+
 /// Whether `name` is the repository's current branch, and it has never been published (RFC 147 §2i): an
 /// explicit `--ref` naming it must answer exactly as leaving `--ref` off does, instead of the resolver's
 /// ordinary refusal or block-requiring path. `false`, never an error, when the pointer cannot be

@@ -58,12 +58,15 @@ pub(crate) use pointer_index::{
 pub use pointer_index::PointerIndexRepair;
 // 0.51.0 step 1 Part B item 4: `verify`'s own retired-slot tail check needs the raw decoder too,
 // so this is no longer test-only.
+mod pointed;
 mod pointer_fresh;
 pub(crate) use kept_pointer_index::pointer_summaries_of;
+pub(crate) use pointed::branch_is_closed;
+pub use pointed::closed_current_branch;
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) use pointer_fresh::read_current_ref_tip_block;
 pub(crate) use pointer_fresh::{
-    PointerFreshReader, branch_is_closed, open_at_ref_tip, read_pointer_named, ref_tip_block_of,
+    PointerFreshReader, open_at_ref_tip, read_pointer_named, ref_tip_block_of,
 };
 pub(crate) use pointer_index::decode_pointer_index_records;
 pub(crate) use pointer_index::{
@@ -1075,25 +1078,9 @@ fn malformed_pointer(layout: &RepositoryLayout, detail: String) -> PrikkError {
 ///
 /// Reads only; it never writes the file, so a pre-RFC repository stays exactly as it was.
 pub fn current_branch(layout: &RepositoryLayout) -> Result<String> {
-    let relative = layout.repository_relative(&layout.current_branch_path())?;
-    let Some(bytes) = crate::foundation::fsutil::read_file_if_exists(
-        layout.repository_mutation_root(),
-        &relative,
-    )?
-    else {
+    let Some(canonical) = pointed::pointed_name(layout)? else {
         return Ok(UNBORN_DEFAULT_BRANCH.to_string());
     };
-    let text = match std::str::from_utf8(&bytes) {
-        Ok(text) => text,
-        Err(err) => {
-            return Err(malformed_pointer(layout, format!("not UTF-8: {err}")));
-        }
-    };
-    let Some(name) = text.strip_suffix('\n') else {
-        return Err(malformed_pointer(layout, "no trailing newline".to_string()));
-    };
-    let canonical = validate_local_branch_ref(name)
-        .map_err(|err| malformed_pointer(layout, err.to_string()))?;
     // 0.63.0 Series 3b E2: this reader sits below the switch (a call up to the function `doctor` and the CLI's refusals share would make a cycle), so it names `prikk
     // doctor`, which can ask the whole question; the CLI's `resolve_ref` adds the way out itself.
     let routes = crate::worktree_marker::ASK_DOCTOR;

@@ -378,8 +378,9 @@ pub use refs::ref_log_summary::is_unpublished_local_branch;
 pub use refs::{
     PointerIndexRepair, RefFileOutcome, RefFileStatus, RefItemOutcome, RefItemStatus, RefLogRecord,
     RefLogReplay, RefPointerSummary, RefPublication, RefPublicationIssue, RefRecoveryCandidate,
-    RefStore, current_branch, ensure_may_publish, ensure_no_incomplete_publication_except,
-    resolve_ref_tip_block, validate_local_branch_ref, validate_local_tag_ref,
+    RefStore, closed_current_branch, current_branch, ensure_may_publish,
+    ensure_no_incomplete_publication_except, resolve_ref_tip_block, validate_local_branch_ref,
+    validate_local_tag_ref,
 };
 #[cfg(feature = "test-support")]
 pub use refs::{

@@ -230,3 +230,86 @@ fn a_checkout_over_queued_work_of_its_target_names_seal() {
     );
     let _ = std::fs::remove_dir_all(repo);
 }
+
+/// `heads/side`, current and closed: it changed `a.txt` and added `s.txt`.
+fn closed_current(tag: &str) -> PathBuf {
+    let repo = two_branches(tag);
+    support::ok(
+        &support::branch_create(&repo, "heads/side", "heads/main"),
+        "branch create",
+    );
+    run_ok(&repo, &["branch", "switch", "heads/side"]);
+    std::fs::write(repo.join("a.txt"), "a on side\n").unwrap();
+    support::generation(&repo, "heads/side", "s.txt", b"s\n", "side");
+    run_ok(&repo, &["branch", "close", "heads/side"]);
+    repo
+}
+
+/// **F3: a switch away from a closed current branch removes what it removes from an open one**, and the next `commit` records only the
+/// user's change. Perturb: leave the closed branch unknown to the switch (`from` = `None`): `s.txt` stays and `a.txt` is in the way: red.
+#[test]
+fn a_switch_away_from_a_closed_current_branch_removes_its_files() {
+    let repo = closed_current("v064s2c-closed");
+    let out = run(&repo, &["branch", "switch", "heads/side"]);
+    assert_eq!(out.status.code(), Some(1), "{}", stderr(&out));
+    assert!(
+        stderr(&out).contains("heads/side is closed"),
+        "{}",
+        stderr(&out)
+    );
+    let out = run(&repo, &["branch", "switch", "heads/absent"]);
+    assert!(
+        stderr(&out).contains("the current branch cannot be resolved"),
+        "{}",
+        stderr(&out)
+    );
+    run_ok(&repo, &["branch", "switch", "heads/main"]);
+    assert_eq!(files(&repo).keys().collect::<Vec<_>>(), ["a.txt", "d.txt"]);
+    assert_eq!(files(&repo)["a.txt"], b"a\n");
+    std::fs::write(repo.join("u.txt"), "mine\n").unwrap();
+    let out = run(&repo, &["commit", "-m", "mine"]);
+    support::ok(&out, "commit");
+    let said = String::from_utf8_lossy(&out.stdout);
+    assert!(said.contains("u.txt") && !said.contains("s.txt"), "{said}");
+    let _ = std::fs::remove_dir_all(repo);
+}
+
+/// **A user's change on the closed branch refuses the switch, and the way it names works** (nothing commits onto a closed branch without
+/// `--ref`, so "commit it" is not offered).
+#[test]
+fn a_change_on_a_closed_current_branch_is_named_with_a_way_that_works() {
+    let repo = closed_current("v064s2c-closed-dirty");
+    std::fs::write(repo.join("s.txt"), "my edit\n").unwrap();
+    // The worktree, the pointer and the record; the switch's clean check refreshes a rebuildable cache, as it does for an open branch.
+    let state = |repo: &Path| {
+        let at = |name: &str| std::fs::read(repo.join(".prikk").join(name)).unwrap();
+        (files(repo), at("current-branch"), at("worktree.baseline"))
+    };
+    let before = state(&repo);
+    let out = run(&repo, &["branch", "switch", "heads/main"]);
+    let said = stderr(&out);
+    assert_eq!(out.status.code(), Some(1), "{said}");
+    assert!(
+        said.contains("which is closed: s.txt (modified)")
+            && said.contains("prikk cat --path <path> --ref heads/side --output <path> --force")
+            && !said.contains("commit it"),
+        "{said}"
+    );
+    assert_eq!(state(&repo), before);
+    run_ok(
+        &repo,
+        &[
+            "cat",
+            "--path",
+            "s.txt",
+            "--ref",
+            "heads/side",
+            "--output",
+            "s.txt",
+            "--force",
+        ],
+    );
+    run_ok(&repo, &["branch", "switch", "heads/main"]);
+    assert_eq!(files(&repo).keys().collect::<Vec<_>>(), ["a.txt", "d.txt"]);
+    let _ = std::fs::remove_dir_all(repo);
+}

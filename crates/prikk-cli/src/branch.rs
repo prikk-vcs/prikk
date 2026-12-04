@@ -472,7 +472,7 @@ fn run_switch(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliEr
         ));
     };
     let layout = crate::open_repository(root)?;
-    let from = crate::current_branch::displayed_current_branch(&layout);
+    let from = crate::current_branch::branch_being_left(&layout);
     let report = prikk_store::switch_branch(&layout, from.as_deref(), &name)
         .map_err(|err| err.to_string())?;
     // RFC 136 increment 2b: a replay-verified snapshot the switch could not anchor at is named on stderr.

@@ -135,6 +135,12 @@ pub fn switch_branch(
         from
     };
     let pointer_completed = unborn_default || torn_self_switch;
+    // 0.64.0 Series 2c F3: a closed current branch is still the branch being left -- its files are what the worktree holds. It is not one
+    // to switch to again, nor one `branch create` starts from.
+    let leaving_closed = match from {
+        Some(from) => crate::refs::branch_is_closed(layout, from)?,
+        None => false,
+    };
 
     // RFC 147 §2j: naming the branch already current is a no-op whether or not it has ever been
     // sealed -- checked *before* refusal 1, which is about a target that names something else. The
@@ -162,7 +168,10 @@ pub fn switch_branch(
             Some(MarkedTarget::Switch(ref marked)) if *marked == target
         )
         && crate::is_unpublished_local_branch(layout, &target)?;
-    if from == Some(target.as_str()) && (!worktree_is_dirty(layout)? || interrupted_publication) {
+    if from == Some(target.as_str())
+        && !leaving_closed
+        && (!worktree_is_dirty(layout)? || interrupted_publication)
+    {
         let probe_replay = Wal::for_layout(layout, DEFAULT_ACTIVE_NAME).replay()?;
         let comparison =
             crate::worktree_baseline::compare_worktree_baseline(layout, &target, &probe_replay)?;
@@ -245,7 +254,7 @@ pub fn switch_branch(
             crate::worktree_baseline::WorktreeBaselineComparison::Behind { .. }
         );
     if !self_switch_unpublished_behind {
-        require_open_branch(layout, &target, from)?;
+        require_open_branch(layout, &target, from.filter(|_| !leaving_closed))?;
     }
 
     // Refusal 2: unsealed work belongs to the target or to nobody.
@@ -341,7 +350,14 @@ pub fn switch_branch(
 
     // Refusal 3: clean against the branch being left.
     if let Some(from) = from {
-        require_clean(layout, from, &target, &target_files, &active_replay)?;
+        require_clean(
+            layout,
+            from,
+            &target,
+            &target_files,
+            &active_replay,
+            leaving_closed,
+        )?;
     }
 
     // Refusal 4, and the plan: every decision made before the first write.
@@ -866,6 +882,7 @@ fn require_clean(
     target: &str,
     target_files: &BTreeMap<&str, &ReplayManifestEntry>,
     active_replay: &crate::wal::WalReplay,
+    leaving_closed: bool,
 ) -> Result<()> {
     let comparison =
         crate::worktree_baseline::compare_worktree_baseline(layout, from, active_replay)?;
@@ -898,6 +915,29 @@ fn require_clean(
     let dirty = crate::worktree_materialize::dirty_worktree_entries(&report, resumed);
     if dirty.is_empty() {
         return Ok(());
+    }
+    // 0.64.0 Series 2c F3: nothing is committed onto a closed branch without `--ref`, so "commit it" is not offered; the ways that work
+    // are said. Under a marker the shared refusal's own words apply.
+    if leaving_closed && !worktree_is_dirty(layout)? {
+        let at =
+            match &comparison {
+                crate::worktree_baseline::WorktreeBaselineComparison::Behind {
+                    recorded, ..
+                } if recorded.wal_sequence == 0 => recorded.baseline.map(|block| block.to_string()),
+                _ => None,
+            }
+            .unwrap_or_else(|| from.to_string());
+        let declaration = if report.declarations.is_empty() {
+            ""
+        } else {
+            "; `prikk mv <new> <old>` takes back a rename declaration"
+        };
+        return Err(PrikkError::Precondition(format!(
+            "the worktree is not clean against {from}, which is closed: {}; keep a copy of your changes, restore those files, switch, then \
+             put your changes back: `prikk cat --path <path> --ref {at} --output <path> --force` restores one{declaration} (nothing was \
+             written)",
+            dirty.join(", ")
+        )));
     }
     Err(crate::worktree_materialize::not_clean_refusal(
         layout,
