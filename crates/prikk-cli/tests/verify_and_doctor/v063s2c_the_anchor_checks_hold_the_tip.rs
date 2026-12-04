@@ -146,7 +146,7 @@ fn format_9_repository_and_its_trust_one_record_earlier(tag: &str) -> (PathBuf, 
 }
 
 /// **C2: the upgrade's tip (the held check).** A format-9 repository holds the anchor a killed upgrade leaves, at chain length *n*; `trust/` is restored from a copy at length
-/// *n - 1*; a format-9 writer (which ignores the anchor) adds a key the original did not add: the chain is length *n* again and its record *n* differs from the anchor's.
+/// *n - 1*; a format-9 writer that does not read the anchor adds a key the original did not add: the chain is length *n* again and its record *n* differs from the anchor's.
 ///
 /// `format upgrade`: refused, naming the anchor; **the marker stays `9`, and nothing is written.**
 #[test]
@@ -167,10 +167,13 @@ fn a_chain_as_long_as_the_held_anchor_but_another_is_refused_by_the_upgrade() {
         boundaries(&std::fs::read(chain(&repo)).unwrap()).len(),
         anchor_records - 1
     );
+    // A writer that does not read the anchor (0.62.0; since 0.64.0 this build holds it at 9 and would refuse here), stood in for by taking the file away around the append.
+    std::fs::remove_file(anchor(&repo)).unwrap();
     support::ok(
         &add(&repo, "other", 0x41),
         "a format-9 writer adds a key the original did not",
     );
+    std::fs::write(anchor(&repo), &whole_anchor).unwrap();
     assert_eq!(
         boundaries(&std::fs::read(chain(&repo)).unwrap()).len(),
         anchor_records,

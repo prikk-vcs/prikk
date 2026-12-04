@@ -124,7 +124,7 @@ impl RepositoryFormat {
         matches!(self, Self::V9 | Self::V10)
     }
 
-    /// Whether the chain has an anchor (0.63.0, RFC 172 §11): format 10 only. At 9 and below the anchor is neither written nor read.
+    /// Whether the chain has an anchor (0.63.0, RFC 172 §11): format 10 only. At 9 and below the anchor is not written; one a format-9 repository holds is read as a prefix (0.64.0).
     #[must_use]
     pub const fn has_trust_anchor(self) -> bool {
         matches!(self, Self::V10)

@@ -7,8 +7,8 @@ use crate::stdout::println;
 pub(super) fn print_anchor_not_read_warning(report: &prikk_store::RepositoryVerification) {
     if report.anchor_not_read {
         println!(
-            "warning: this format-9 repository holds the trust chain's anchor (.prikk/anchor/trust.container), which is read at format 10 only: run `prikk format upgrade`, which \
-             moves the repository to format 10, or refuses where the anchor and the chain disagree"
+            "warning: this format-9 repository holds the trust chain's anchor (.prikk/anchor/trust.container), which format 9 holds the chain to and never adds to: run \
+             `prikk format upgrade`, which moves the repository to format 10, whose writers keep the anchor"
         );
     }
 }

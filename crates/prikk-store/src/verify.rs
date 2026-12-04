@@ -836,7 +836,7 @@ pub struct RepositoryVerification {
     /// of `current_branch_issue`: the two can never both describe the same pointer, since an absent
     /// file always resolves (`current_branch`'s own unborn-default rule), never errors.
     pub current_branch_absent: bool,
-    /// 0.63.0: this format-9 repository holds the trust chain's anchor (`anchor/trust.container`), which is read at format 10 only. A **warning**, never a failure:
+    /// 0.63.0: this format-9 repository holds a sound anchor of the trust chain (`anchor/trust.container`), held as a prefix since 0.64.0 and never added to at 9. A **warning**, never a failure:
     /// `prikk format upgrade` holds the anchor to the chain and moves the repository to format 10.
     pub anchor_not_read: bool,
     /// 0.50.0 step 1 Part E2: one entry per compacting container whose generation log names no live

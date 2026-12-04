@@ -67,7 +67,7 @@ fn every_chain_append_writes_the_witness_and_then_the_anchor() {
     assert_ne!(anchor_bytes, witness_bytes, "frames of another magic");
 }
 
-/// **Below format 10 the anchor is neither written nor read.**
+/// **Below format 10 the anchor is not written**, and `replay_anchor` reads nothing (a file a format-9 repository holds is read by the derivation through `replay_held_anchor`).
 #[test]
 fn format_9_writes_no_anchor() {
     let layout = RepositoryLayout::init_at_format(unique_temp_dir("anchor-format-9"), 9).unwrap();

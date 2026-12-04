@@ -236,7 +236,7 @@ this repository trusts). Once a chain exists the policy snapshot is never rewrit
   writer completes the witness and then the anchor before it appends. **The anchor travels nowhere:** no archive, bundle or trust-record file carries it, and each repository's anchor follows its own chain. `verify` lists its torn tail as
   `trust anchor`, and `doctor --repair-tails` truncates it. **What it catches and what it does not** (the table is what a test holds, case by case, at both formats):
 
-  | case | format 9 | format 10, anchored |
+  | case | format 9, no anchor file | format 10, anchored |
   |---|---|---|
   | the chain and witness deleted | silent: the retired key is adopted again | **broken** |
   | both cut at a record boundary | silent | **broken** |
@@ -249,8 +249,9 @@ this repository trusts). Once a chain exists the policy snapshot is never rewrit
   | a format-10 repository whose marker is lost first, **`trust/` cut or older after the restore** | n/a (there is no anchor) | **broken: the restore writes 10 where the anchor is there**, so it is still read |
   | **the marker and the anchor lost together**, then `trust/` cut or older | n/a | **silent:** the restore writes 9, where no anchor is read, and says so (`limit:`), as a pair lost before the upgrade |
   | a pair lost before the repository was upgraded to 10 | silent | silent: nothing recorded it |
-  | a format-10 repository's marker written back to 9, then `trust/` cut or older | n/a | **not caught, and named:** nothing reads the anchor at 9; `verify` and `doctor` warn that it is there (0.63.0), and `format upgrade` then refuses |
+  | a format-10 repository's marker written back to 9, then `trust/` cut or older | n/a | **broken** (0.64.0): the anchor that is there is held at 9 too, by every reader and writer, as a prefix of the chain. 0.63.0 only warned |
 
+  **A format-9 repository that holds an anchor** (a stopped upgrade, or a marker written back) is held to it as a prefix: every record of the anchor must name the chain's record at that place. Nothing at 9 adds to the anchor, so a loss of what was appended after it is not caught; `verify` and `doctor` say the anchor is there and name `format upgrade`.
   It costs 90 bytes per chain append and one small file read per derivation.
 - **The format marker rewritten by hand** (or `.prikk/FORMAT` alone restored from an older copy). The marker decides which of these files are read, so it is held to them.
   - **Written below what the repository holds** (0.64.0): a marker of 6, 7 or 8 over a chain, witness or anchor that holds anything is **a damaged marker, refused at open by every command**, because the policy snapshot those formats read would adopt again what the chain removed. `format upgrade` writes 10 where the anchor is there, after holding it to the chain, and 9 with its `limit:` line where it is not. Through 0.63.0 it was believed, and an upgrade from it emptied the anchor. An empty file is not a record: a stopped upgrade leaves one. Nothing here checks a number rewritten among 6, 7 and 8, and someone who also removes the chain, witness and anchor leaves nothing to hold the marker to (the self-attesting case below).

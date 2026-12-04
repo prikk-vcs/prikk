@@ -37,7 +37,7 @@ impl RepositoryLayout {
     }
 
     /// The chain's anchor (0.63.0, RFC 172 §11.3): a second witness, in the witness's own frames (`PTRUANC1`), one record per chain length, written by the one chain append
-    /// after the chain and the witness. **Format 10 only**: at 9 and below it is neither written nor read. At 10 it exists from `init` or `format upgrade`, and an absent one is a
+    /// after the chain and the witness. **Written at format 10 only**; at 9 a file that is there is held as a prefix of the chain (0.64.0). At 10 it exists from `init` or `format upgrade`, and an absent one is a
     /// refusal, not an empty anchor.
     #[must_use]
     pub fn trust_anchor_container_path(&self) -> PathBuf {

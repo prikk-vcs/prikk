@@ -372,6 +372,9 @@ pub fn import_trust_record(layout: &RepositoryLayout, bytes: &[u8]) -> Result<Im
         ) {
             return Err(crate::trust_chain::container::damaged_chain_error(&detail));
         }
+    } else {
+        // At 9, an anchor that is there is held as a prefix (0.64.0); at 8 and below it can hold nothing.
+        crate::trust_chain::anchor::require_held_anchor_is_a_prefix_of_the_chain(layout)?;
     }
     // The journal: **only an import this file started is resumed** (0.61.0 release prep P6, external review 064 finding 1). A repository whose record merely is a prefix
     // of the file's (every repository the file was exported from, at an earlier state) is not a half-finished import, and finishing it would adopt keys into a working

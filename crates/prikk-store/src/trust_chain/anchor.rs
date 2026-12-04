@@ -1,5 +1,6 @@
 //! **The chain's anchor** (0.63.0 Series 2; RFC 172 §11): a second witness, `.prikk/anchor/trust.container`, **outside `trust/`**, in the witness's own frames (magic `PTRUANC1`, version
-//! 1, the same 40-byte body: the chain's length and the trust tip at it), one record per chain length. **Format 10 only**: at 9 and below it is neither written nor read.
+//! 1, the same 40-byte body: the chain's length and the trust tip at it), one record per chain length. **Written at format 10 only.** At 9 a file that is there is held too (0.64.0), as a prefix of
+//! the chain ([`require_held_anchor_is_a_prefix_of_the_chain`]'s rule: the chain may be any number of records ahead, since nothing at 9 appends to it); at 8 and below no file may hold anything.
 //!
 //! **Why a second witness.** The chain and its witness live side by side in `.prikk/trust/`. Lose or cut them together (a restore of `trust/` from an older backup, a tool that skips
 //! files it does not know, a hand), and the adopted set falls back to the root epoch: a key the chain retired, possibly because it was stolen, is adopted again, and `verify` and
@@ -56,7 +57,15 @@ fn relative(layout: &RepositoryLayout) -> Result<std::path::PathBuf> {
     layout.repository_relative(&layout.trust_anchor_container_path())
 }
 
-/// Read the anchor. **Only a format-10 repository has one**: below it the result is an empty, present anchor (nothing to judge). At format 10 an absent file is `present: false`.
+/// Read the anchor file as it is, **whatever the format**: `None` where there is none.
+pub(crate) fn replay_held_anchor(layout: &RepositoryLayout) -> Result<Option<AnchorReplay>> {
+    match read_file_if_exists(layout.repository_mutation_root(), &relative(layout)?)? {
+        Some(bytes) => Ok(Some(decode_frames::<AnchorSpec>(&bytes)?)),
+        None => Ok(None),
+    }
+}
+
+/// Read the anchor as format 10 does. **Only a format-10 repository writes one**: below it the result is an empty, present anchor (nothing to judge). At format 10 an absent file is `present: false`.
 pub(crate) fn replay_anchor(layout: &RepositoryLayout) -> Result<AnchorRead> {
     if !layout.format().has_trust_anchor() {
         return Ok(AnchorRead {
@@ -87,11 +96,9 @@ pub(crate) fn replay_anchor(layout: &RepositoryLayout) -> Result<AnchorRead> {
 pub(crate) fn require_held_anchor_is_a_prefix_of_the_chain(
     layout: &RepositoryLayout,
 ) -> Result<()> {
-    let Some(bytes) = read_file_if_exists(layout.repository_mutation_root(), &relative(layout)?)?
-    else {
+    let Some(held) = replay_held_anchor(layout)? else {
         return Ok(());
     };
-    let held = decode_frames::<AnchorSpec>(&bytes)?;
     if let Some((offset, message)) = held.first_failure() {
         return Err(super::container::damaged_chain_error(&format!(
             "a record of the chain's anchor at byte offset {offset} does not read: {message}"
@@ -112,11 +119,13 @@ pub(crate) fn anchor_file_exists(layout: &RepositoryLayout) -> Result<bool> {
     Ok(read_file_if_exists(layout.repository_mutation_root(), &relative(layout)?)?.is_some())
 }
 
-/// **A format-9 repository that holds an anchor file** (0.63.0): the anchor is read at format 10 only, so nothing holds the chain to it here. An upgrade to 10 stopped after the
-/// anchor's rename leaves this, and so does a marker written back to 9; `verify` and `doctor` say it, and `format upgrade` holds the anchor to the chain on the way to 10. A file
-/// that cannot be read counts as there.
+/// **A format-9 repository that holds a sound anchor file** (0.63.0; held since 0.64.0): an upgrade to 10 stopped after the anchor's rename leaves this, and so does a marker written back
+/// to 9. Every reader holds the chain to it, and nothing at 9 adds to it, so what is appended from here is not covered; `verify` and `doctor` say it and name `format upgrade`.
+/// **An anchor the chain does not agree with is not named here:** it is `PRIKK-TRUST-CHAIN-BROKEN`. (The name keeps the published `anchor_not_read` and `PRIKK-DOCTOR-ANCHOR-NOT-READ`.)
 pub(crate) fn held_but_not_read(layout: &RepositoryLayout) -> bool {
-    layout.format() == RepositoryFormat::V9 && anchor_file_exists(layout).unwrap_or(true)
+    layout.format() == RepositoryFormat::V9
+        && anchor_file_exists(layout).unwrap_or(true)
+        && require_held_anchor_is_a_prefix_of_the_chain(layout).is_ok()
 }
 
 /// **A held anchor that is more than one record behind the chain, brought level with it** (0.63.0, the lost-marker restore, which writes format 10 over it): what an upgrade

@@ -134,8 +134,8 @@ fn a_format_9_repository_holding_an_anchor_longer_than_its_chain_is_refused() {
     cut_trust_back_by_one_record(&repo);
     assert_eq!(
         run(&repo, &["verify"]).status.code(),
-        Some(0),
-        "at format 9 the anchor is not read"
+        Some(1),
+        "at format 9 an anchor that is there is held (0.64.0)"
     );
     let before = stored(&repo);
     let upgrade = run(&repo, &["format", "upgrade"]);

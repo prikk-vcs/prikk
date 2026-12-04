@@ -21,14 +21,14 @@ use std::collections::BTreeMap;
 use prikk_crypto::ED25519_KEY_LEN;
 use prikk_error::{PrikkError, Result};
 
-use super::anchor::{self, replay_anchor};
+use super::anchor::{self, replay_anchor, replay_held_anchor};
 use super::container::{StoredTransition, damaged_chain_error, replay_transitions};
 use super::witness::{
-    ANCHOR_WORDS, WitnessRecord, check as check_witness, check_against, replay_witness_present,
-    witness_for,
+    ANCHOR_WORDS, WitnessRecord, check as check_witness, check_against, check_prefix,
+    replay_witness_present, witness_for,
 };
 use super::{TransitionAction, TrustHash, TrustPoint, root_epoch_hash, signature_preimage};
-use crate::foundation::layout::RepositoryLayout;
+use crate::foundation::layout::{RepositoryFormat, RepositoryLayout};
 use crate::trust_index::{
     damaged_key_container_error, read_current_trust_policy_snapshot_with_tail, replay_trust_keys,
 };
@@ -182,8 +182,8 @@ pub(crate) struct TrustInput {
     /// **Format 10 only: the witness file is not there** (`init` and `format upgrade` make it; an absent one is a loss). Reported after the rules below, so that a chain that
     /// also lost more than the witness says the more specific thing.
     witness_missing: bool,
-    /// **Format 10 only: the chain's anchor** (`anchor.rs`), outside `trust/`: what the derivation holds the chain to a second time, by the witness's rule. `None` below format 10
-    /// and for a trust-record file (the anchor travels in no artifact).
+    /// **The chain's anchor** (`anchor.rs`), outside `trust/`: what the derivation holds the chain to a second time. Format 10, by the witness's rule; format 9 where a file is there
+    /// (0.64.0), as a prefix. `None` otherwise and for a trust-record file (the anchor travels in no artifact).
     pub(crate) anchor: Option<AnchorInput>,
     /// Whether the key container has a damaged entry (the derivation fails closed on it only when the snapshot needs a key from it).
     pub(crate) key_container_damaged: bool,
@@ -191,7 +191,7 @@ pub(crate) struct TrustInput {
     unreadable: Option<ChainDefect>,
 }
 
-/// What the derivation reads of the anchor (format 10).
+/// What the derivation reads of the anchor.
 #[derive(Debug, Clone)]
 pub(crate) struct AnchorInput {
     /// The anchor's records, in order.
@@ -202,6 +202,8 @@ pub(crate) struct AnchorInput {
     pub(crate) tail: TailStatus,
     /// The anchor's first record that does not read, as the defect it is.
     pub(crate) unreadable: Option<ChainDefect>,
+    /// Format 10's rule (the chain at most one record ahead). False at 9, where nothing appends to the anchor and the chain may be any number ahead.
+    pub(crate) level: bool,
 }
 
 impl TrustInput {
@@ -215,9 +217,19 @@ impl TrustInput {
         // (`replay_transitions` reads nothing in a format-6, 7 or 8 repository: only format 9 has a chain.)
         let replay = replay_transitions(layout)?;
         let (witness, witness_present) = replay_witness_present(layout)?;
-        let anchor = if layout.format().has_trust_anchor() {
+        // Format 10 has an anchor, present or lost. A format-9 repository may hold one (a stopped upgrade, a marker written back to 9): where it does, it is held (0.64.0). Its tail is
+        // not reported there: nothing at 9 appends to it, and a torn tail holds no whole record.
+        let level = layout.format().has_trust_anchor();
+        let read = if level {
             let read = replay_anchor(layout)?;
-            let unreadable = read.replay.first_failure().map(|(offset, message)| {
+            Some((read.replay, read.present))
+        } else if layout.format() == RepositoryFormat::V9 {
+            replay_held_anchor(layout)?.map(|replay| (replay, true))
+        } else {
+            None
+        };
+        let anchor = read.map(|(replay, present)| {
+            let unreadable = replay.first_failure().map(|(offset, message)| {
                 ChainDefect::broken(
                     None,
                     format!(
@@ -225,18 +237,22 @@ impl TrustInput {
                     ),
                 )
             });
-            Some(AnchorInput {
-                tail: TailStatus {
-                    trailing_partial_bytes: read.replay.trailing_partial_bytes,
-                    tail_offset: read.replay.tail_offset,
-                },
-                records: read.replay.items,
-                present: read.present,
+            let tail = if level {
+                TailStatus {
+                    trailing_partial_bytes: replay.trailing_partial_bytes,
+                    tail_offset: replay.tail_offset,
+                }
+            } else {
+                TailStatus::default()
+            };
+            AnchorInput {
+                tail,
+                records: replay.items,
+                present,
                 unreadable,
-            })
-        } else {
-            None
-        };
+                level,
+            }
+        });
         let keys = replay_trust_keys(layout)?;
         let keys_damaged = keys.has_item_failure();
         // A damaged key container fails closed when the snapshot needs a key from it (it always did, one lookup per id); with no id to look up it was never asked.
@@ -402,7 +418,12 @@ pub(crate) fn derive_input(
         if let Some(defect) = anchor.unreadable {
             return Ok(Err(defect));
         }
-        if let Err(detail) = check_against(&derived.chain, &anchor.records, &ANCHOR_WORDS) {
+        let held = if anchor.level {
+            check_against
+        } else {
+            check_prefix
+        };
+        if let Err(detail) = held(&derived.chain, &anchor.records, &ANCHOR_WORDS) {
             return Ok(Err(ChainDefect::broken(None, detail)));
         }
     }

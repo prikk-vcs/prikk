@@ -399,7 +399,7 @@ pub(super) fn upgrade_the_format() -> Advice {
 /// A format-9 repository holds an anchor (0.63.0).
 pub(super) fn upgrade_to_read_the_anchor() -> Advice {
     Advice::manual(
-        "run `prikk format upgrade`: it holds the anchor to the chain and moves the repository to format 10, which 0.62.0 and earlier refuse; where the two disagree it refuses and writes nothing",
+        "run `prikk format upgrade`: it moves the repository to format 10, whose writers keep the anchor and which 0.62.0 and earlier refuse",
         "upgrading the repository format is a decision a person makes",
     )
 }

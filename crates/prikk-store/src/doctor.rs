@@ -933,7 +933,7 @@ fn push_anchor_not_read_issue(layout: &RepositoryLayout, issues: &mut Vec<Doctor
     if crate::trust_chain::anchor::held_but_not_read(layout) {
         issues.push(DoctorIssue::warning_with(
             "PRIKK-DOCTOR-ANCHOR-NOT-READ",
-            "this format-9 repository holds the trust chain's anchor, .prikk/anchor/trust.container, which is read at format 10 only: an upgrade to 10 stopped before it wrote the marker, or the marker says an earlier format than the repository had",
+            "this format-9 repository holds the trust chain's anchor, .prikk/anchor/trust.container, which format 9 holds the chain to and never adds to: an upgrade to 10 stopped before it wrote the marker, or the marker says an earlier format than the repository had",
             advice::upgrade_to_read_the_anchor(),
         ));
     }

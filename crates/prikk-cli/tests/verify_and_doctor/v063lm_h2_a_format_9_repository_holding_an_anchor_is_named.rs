@@ -1,5 +1,6 @@
 //! 0.63.0, the lost-marker series H2 (the external architect's reply to 068 §2.3), through the compiled binary: **`verify` and `doctor` say a format-9 repository holds the
-//! chain's anchor**, which is read at format 10 only, and name `prikk format upgrade`. A warning: no exit code changes.
+//! chain's anchor**, which format 9 holds the chain to and never adds to, and name `prikk format upgrade`. A warning: no exit code changes. (0.64.0 A2: an anchor the chain does not
+//! agree with is `PRIKK-TRUST-CHAIN-BROKEN`, not this warning.)
 //!
 //! **Red control** (`.git-exclude/logs/release-0.63.0-lost-marker/h2-red.log`): the check removed.
 
@@ -14,7 +15,7 @@ use super::v063s2b1_the_upgrade_holds_the_anchor::{
 use crate::support;
 use crate::support::json::{Value, parse};
 
-const LINE: &str = "warning: this format-9 repository holds the trust chain's anchor (.prikk/anchor/trust.container), which is read at format 10 only: run `prikk format upgrade`";
+const LINE: &str = "warning: this format-9 repository holds the trust chain's anchor (.prikk/anchor/trust.container), which format 9 holds the chain to and never adds to: run `prikk format upgrade`";
 const CODE: &str = "PRIKK-DOCTOR-ANCHOR-NOT-READ";
 
 /// Whether `verify` (text and JSON) and `doctor` (text and JSON) name the state; each must agree, and each must exit 0.
@@ -70,7 +71,7 @@ fn a_repository_without_the_state_is_not_named() {
     let nine = format_9_with_a_record("lm-h2-plain");
     assert!(!named(&nine));
     support::ok(&run(&nine, &["format", "upgrade"]), "upgrade");
-    assert!(!named(&nine), "at format 10 the anchor is read");
+    assert!(!named(&nine), "at format 10 there is nothing to name");
     let _ = std::fs::remove_dir_all(nine);
 }
 
@@ -88,9 +89,9 @@ fn a_stopped_upgrade_is_named_and_the_upgrade_completes_it() {
     let _ = std::fs::remove_dir_all(repo);
 }
 
-/// **The marker written back from 10 to 9, then the chain and the witness from an older copy:** named, and `format upgrade` refuses with the chain's sentence.
+/// **The marker written back from 10 to 9:** named. Then the chain and the witness from an older copy: broken, and `format upgrade` refuses with the chain's sentence.
 #[test]
-fn a_marker_written_back_is_named_and_the_upgrade_refuses_a_cut_chain() {
+fn a_marker_written_back_is_named_and_a_cut_chain_is_broken() {
     let repo = format_9_with_a_record("lm-h2-rewritten");
     support::ok(&run(&repo, &["format", "upgrade"]), "upgrade");
     let older = (
@@ -99,9 +100,18 @@ fn a_marker_written_back_is_named_and_the_upgrade_refuses_a_cut_chain() {
     );
     support::ok(&add(&repo, "two", 0x72), "add two");
     std::fs::write(repo.join(".prikk/FORMAT"), b"9\n").unwrap();
+    assert!(named(&repo));
     std::fs::write(chain(&repo), older.0).unwrap();
     std::fs::write(witness(&repo), older.1).unwrap();
-    assert!(named(&repo));
+    for args in [["verify"], ["doctor"]] {
+        let out = run(&repo, &args);
+        assert_eq!(out.status.code(), Some(1), "{args:?}: {}", text(&out));
+        assert!(
+            !text(&out).contains(CODE) && !text(&out).contains(LINE),
+            "{}",
+            text(&out)
+        );
+    }
     let refused = run(&repo, &["format", "upgrade"]);
     assert_refused_naming_the_anchor(&refused, "the cut chain");
     assert_eq!(std::fs::read(repo.join(".prikk/FORMAT")).unwrap(), b"9\n");

@@ -139,6 +139,8 @@ mod v063s3e_j1_a_worktree_temporary_is_never_recorded;
 mod v063s3f_only_the_finishing_run_clears_the_marker;
 #[path = "verify_and_doctor/v064_a1_a_marker_the_trust_files_contradict.rs"]
 mod v064_a1_a_marker_the_trust_files_contradict;
+#[path = "verify_and_doctor/v064_a2_format_9_holds_the_anchor_it_has.rs"]
+mod v064_a2_format_9_holds_the_anchor_it_has;
 #[path = "verify_and_doctor/v064_b_the_restore_note_says_what_it_wrote.rs"]
 mod v064_b_the_restore_note_says_what_it_wrote;
 #[path = "verify_and_doctor/v064_d_the_way_out_names_the_repair_first.rs"]
