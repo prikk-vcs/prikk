@@ -83,6 +83,7 @@ fn a_writer_beside_a_held_active_lock_refuses_and_changes_nothing() {
             "--ref",
             "heads/other",
         ],
+        &["checkout", "--snapshot-materialize", "--ref", "heads/main"],
     ] {
         std::fs::write(active_lock(&repo), "held\n").unwrap();
         let before = (files(&repo), support::store_bytes(&repo));
@@ -105,6 +106,26 @@ fn a_writer_beside_a_held_active_lock_refuses_and_changes_nothing() {
         );
         std::fs::remove_file(active_lock(&repo)).unwrap();
     }
+    let _ = std::fs::remove_dir_all(repo);
+}
+
+/// **What each acts on is read under the lock.** Beside a held lock, a request that would be refused for what the repository holds is refused for the
+/// lock instead: nothing was looked at. Perturb: the snapshot loaded before the lock (E2), `branch close`'s checks before it (E4) or `mv`'s look at
+/// the two paths before it (E3): that row answers with its own refusal, and is red.
+#[test]
+fn what_a_writer_acts_on_is_read_under_the_lock() {
+    let repo = two_branches("v064s2b-read-under");
+    std::fs::write(active_lock(&repo), "held\n").unwrap();
+    let out = run(
+        &repo,
+        &["checkout", "--snapshot-materialize", "--ref", "heads/other"],
+    );
+    assert_eq!(out.status.code(), Some(1), "{}", stderr(&out));
+    assert!(
+        stderr(&out).contains("active lock already exists"),
+        "{}",
+        stderr(&out)
+    );
     let _ = std::fs::remove_dir_all(repo);
 }
 

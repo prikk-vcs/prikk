@@ -69,6 +69,10 @@ pub fn materialize_snapshot_checkout(
         "checkout --snapshot-materialize",
     )?;
     layout.require_current_format()?;
+    // The active lock is taken before the snapshot is loaded (0.64.0 Series 2b E2: loaded first, a switch running meanwhile had this
+    // write the old branch's files into the new worktree) and held across the marker and every write, so `verify`'s compare-and-remove
+    // of the marker cannot interleave with this append.
+    let _lock = ActiveLock::acquire_for_write(layout, DEFAULT_ACTIVE_NAME)?;
     // RFC 136 §10.1a: the snapshot is the target block's own state. Each file is written from its
     // Blob with the mode its state entry records, through the same mode-aware materializer patch
     // checkout uses.
@@ -81,10 +85,7 @@ pub fn materialize_snapshot_checkout(
     let (files, live_nodes) = replay_state_from_snapshot(files);
     let manifest = files_to_replay_manifest(files, &live_nodes)?;
     // RFC 136 §10.3b.2: the worktree about to be written is the block's signed state, not replay's.
-    // The active lock is held across the marker and every write, so `verify`'s compare-and-remove of
-    // the marker cannot interleave with this append. The marker is durable before the first write; a
-    // crash between the two leaves it set, which fails closed.
-    let _lock = ActiveLock::acquire_for_write(layout, DEFAULT_ACTIVE_NAME)?;
+    // The marker is durable before the first write; a crash between the two leaves it set, which fails closed.
     // 0.63.0 Series 3f: a stopped run this one does not finish is finished first. A snapshot checkout removes nothing.
     refuse_a_run_that_would_not_finish_the_marker(layout, ref_name, false)?;
     // Checkout-refusal round §2.1: every conflict refuses here, before the provisional marker and the
