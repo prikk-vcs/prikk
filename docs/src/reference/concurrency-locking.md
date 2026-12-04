@@ -131,7 +131,21 @@ The active lock protects writes to this active-session state. Current command pa
 - doctor WAL-tail repair acquires the active lock before its final publication guard and holds it
   through verification, truncation, and the post-repair report;
 - seal acquires the active lock before replaying the WAL, checking active ref metadata, publishing the
-  ref, and draining active state after successful publication.
+  ref, and draining active state after successful publication;
+- `checkout --patch-materialize`, `checkout --patch-materialize-delete` and `checkout --snapshot-materialize`
+  hold it from before they read what they will write until the run ends (0.64.0);
+- `mv` holds it from before it looks at its two paths until the move is declared (0.64.0);
+- `branch close` takes it before its checks, then the ref's lock (0.64.0);
+- `branch switch`, `uncommit` and the commands that write the worktree after publishing take it too.
+
+**Every command that writes the worktree takes this one lock** (0.64.0). A second one waits for it and
+then judges the worktree and the refs as the first left them, or is refused. Through 0.63.0 a patch
+checkout took no lock and `mv` renamed before it took one: a `commit` running beside a
+`--patch-materialize-delete` of another branch recorded that branch's files and deletions as yours.
+`init` and `setup` write the worktree record without the lock, where they find none: an `init` re-run over
+a missing record while a `branch switch` runs can replace the switch's record with an unborn `heads/main`
+one. `doctor` reports that as a record behind, and `commit` refuses a change it cannot tell from the old
+branch's files.
 
 The active WAL is paired with active ref metadata. A non-empty active WAL must have valid metadata
 identifying the local branch ref that owns those pending records. Missing, malformed, or mismatched
@@ -478,6 +492,10 @@ The current model is conservative:
 - read-only verification, doctor analysis, history inspection, checkout planning, merge evidence,
   merge planning, `bundle verify`, and `bundle preview` do not create these lock files, though they
   still read mutable repository state.
+
+**A lock keeps prikk's own writers apart, and nothing else.** An editor, a build or a shell that changes
+the worktree while a checkout or switch runs is not held by it: a file edited between the command's
+check of it and its write or delete can be overwritten or removed.
 
 This does not mean Prikk supports multi-user concurrent repository mutation, branch transactions,
 remote synchronization, or race-free behavior under arbitrary concurrent filesystem modification.

@@ -1358,7 +1358,9 @@ nor the claims are held, carry the branch it belongs to first (`sync have`, `syn
 *(A lock whose holder appears to be running reads `… -- its holder, pid N, appears to be running: wait for that process to finish, then run the command again`, 0.63.0: it does not name `prikk unlock`, which refuses such a holder. The rest of this section is for the sentence above, a holder that is gone.)*
 
 Another prikk process is writing this repository, or one that was writing it died and left its lock
-file. The message is the same for the active-session lock, a ref lock and a container lock, and names
+file. **Since 0.64.0 that includes a killed `checkout` of either materializing kind, `mv` or `branch close`:** clear the
+lock as below, then run what `prikk status` or `prikk doctor` names (for a stopped checkout), the same `mv` again, or the
+`branch close` or `ref complete` again. The message is the same for the active-session lock, a ref lock and a container lock, and names
 the file. `prikk unlock` lists every held lock with the recorded process id and start time and whether the process
 that took it still appears to be running; `prikk doctor` reports each one as `PRIKK-DOCTOR-HELD-LOCK`. Wait for a
 live process to finish: since 0.59.0 a writer does this itself for up to 5 seconds (`PRIKK_LOCK_WAIT_SECONDS`, `0` for none) and the message then ends `(waited 5 s: pid N still appears to be running)`; a holder that does not appear to be running is never waited for. Clear a lock (`prikk unlock --lock <path>`) only after you have confirmed the

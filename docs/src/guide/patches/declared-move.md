@@ -30,6 +30,15 @@ mv old-name.txt new-name.txt   # already moved by hand
 prikk mv old-name.txt new-name.txt   # records the declaration; touches no bytes
 ```
 
+## Beside another command
+
+`mv` takes the active lock before it looks at either path and holds it until the move is declared
+(0.64.0), so a `commit` running at the same moment sees the move and its declaration together or
+neither. If the lock stays held past the wait (5 seconds, `PRIKK_LOCK_WAIT_SECONDS`), the refusal ends
+``nothing was moved or declared``. A `mv` killed after the rename and before the declaration leaves
+`active.lock`; clear it with `prikk unlock`, then run the same `mv` again, which declares the move
+without touching the file. Committing instead records a deletion and a creation.
+
 ## Reviewing a live declaration before committing
 
 A declaration made and forgotten becomes permanent history at the next commit. `prikk worktree-status`

@@ -292,6 +292,10 @@ prints a `limit:` line: a format-10 repository that lost its anchor as well read
 the run again moves it to 10. A failed verification refuses, naming a sound copy to restore
 (`prikk verify` cannot run without a marker). `prikk unlock` opens such a repository too, because a killed `format upgrade` leaves its lock.
 
+Where another command writes the worktree record just as `init` is about to create it, `init` leaves that
+record, exits `1` and says that another command (a second `init`, or a `branch switch`, for example)
+wrote it: run `prikk init` again (0.64.0).
+
 **Non-ASCII repository paths (0.57.0).** `commit` records a non-ASCII name in a format-8 repository **if the name is in Unicode
 normalization form C (NFC)**, and never rewrites a name for you. A name in another form is refused, naming the name and its NFC
 spelling, both with the non-ASCII characters written `\u{..}` because the two look identical (rename the file to the NFC
@@ -351,6 +355,19 @@ first, then run this command again`` (or *a checkout of …*, naming `prikk chec
 `checkout --patch-materialize` and `--snapshot-materialize` refuse even for the same ref: they remove no file. **The ref of a stopped run is
 also neither closed nor moved until the run is finished:** `branch close` of it, and `merge`, `sync seal` and
 `rollback-draft --append-inverse` onto it, refuse in the same sentence. `seal` and `ref complete` are not refused.
+
+**One lock for every command that writes the worktree (0.64.0).** `checkout --patch-materialize`,
+`checkout --patch-materialize-delete`, `checkout --snapshot-materialize`, `mv` and `branch close` take
+the active lock, as `commit`, `seal`, `merge` and `branch switch` do, before the first thing they read to
+act on. Beside another writer they wait up to 5 seconds (`PRIKK_LOCK_WAIT_SECONDS`), then refuse with
+``lock conflict: active lock already exists``; `mv` adds ``nothing was moved or declared``. A patch
+checkout now also refuses while an `archive import` is unfinished, as every other writer does.
+**A killed run of any of them leaves `active.lock`**, and every writer says so until
+`prikk unlock --lock <path> --yes` (`prikk unlock` lists the lock and says whether its process still
+appears to be running). After that: a stopped checkout is finished by the command `status` names; a
+stopped `mv` is finished by running the same `mv` again, which declares a move already made; a stopped
+`branch close` is run again, or, where `doctor` names it, finished by `prikk ref complete heads/<name>`
+(after the ref's and the containers' locks, which `prikk unlock` lists, are cleared too).
 
 **The worktree's recorded baseline.** `setup`/`init`, `branch switch`, both
 `checkout --patch-materialize`/`--snapshot-materialize` writers, `commit` and `seal` each record

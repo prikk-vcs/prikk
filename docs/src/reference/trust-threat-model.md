@@ -470,6 +470,13 @@ objects, and legacy rollback marker signatures. Diagnostics should avoid raw tex
 text, blob bytes, absolute host paths, `.prikk` private paths, signer secrets, key material, and
 arbitrary object debug dumps.
 
+**What a signature says about the worktree.** `commit` signs what it reads. Since 0.64.0 every prikk
+command that writes the worktree takes the lock `commit` takes, so none of them can change it while
+`commit` reads; through 0.63.0 a patch checkout could, and another branch's files and deletions were
+then recorded, sealed and signed on the current branch with `verify` silent. **The lock holds only
+prikk:** a process of the same user that writes the worktree at the same time is not stopped by it, and
+what it wrote is committed as yours.
+
 **Not built yet, not refused** — this page's own Core Caveats already say so ("no key rotation,
 hardware signing, remote trust, a distinct peer/sync trust framework, or stable migration policy
 **yet**"): global identity trust, remote trust, hardware signing, key lifecycle management (with

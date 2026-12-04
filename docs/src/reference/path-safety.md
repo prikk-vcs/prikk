@@ -221,7 +221,9 @@ For each materialized file, the current implementation:
 This is intentionally conservative, but it is not complete symlink-escape protection. The containment
 check is lexical rather than canonicalized realpath proof. Parent and target checks happen before the
 write. A concurrent process that mutates the worktree between checks and writes is outside the current
-guarantee.
+guarantee. Another prikk writer is not such a process: both materializers hold the active lock from
+before their plan to the end of the run (0.64.0, [Concurrency and locking](concurrency-locking.md)). An
+editor, a build or a shell is: the lock does not hold them.
 
 ## Deletion Safety
 

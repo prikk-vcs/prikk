@@ -5,8 +5,11 @@
 ### Upgrading
 
 - **If you use `prikk-store` as a library:** `FormatUpgradeOutcome::MarkerRestored` gains `anchor: Option<AnchorLevelled>`, so a pattern that names its fields needs `..`, and `AnchorLevelled` (new, `#[non_exhaustive]`) holds the anchor's record counts before and after.
+- **If you use `prikk-store` as a library:** the four `materialize_patch_checkout*` functions now take the default active lock themselves, so a caller that holds it gets `LockConflict`; `Verdict::SubstitutedRecord` gains `nothing_published: bool`, so a pattern that names its fields needs `..`; `record_rename_declaration_under_lock` (new) records a declaration under a lock the caller already holds.
 
 ### Output changes
+
+- **`checkout --patch-materialize[-delete]`, `checkout --snapshot-materialize`, `mv` and `branch close` now wait for, or refuse over, the active lock, as `commit` and `branch switch` do** (0.64.0; see *Fixed* below). Beside another writer each waits up to 5 seconds (`PRIKK_LOCK_WAIT_SECONDS`), prints *waiting for the active lock held by pid N …* on stderr, then exits 1 with `lock conflict`; `mv`'s refusal ends *nothing was moved or declared*. A patch checkout also refuses while an `archive import` is unfinished (0.63.0 ran it). **A killed patch checkout, `branch close` or `mv` now leaves `.prikk/active/default/active.lock`** (a killed snapshot checkout already did), and every writer refuses until `prikk unlock --lock <path> --yes`; then a stopped checkout is finished by the command `status` names, a `mv` by running it again, a `branch close` by running it again or by the `ref complete` that `doctor` names.
 
 - **`verify` and `doctor` now judge a commit-index entry that disagrees with its file alike, by what `commit` would do with it.** Where `commit` would trust the entry, so the file's edit
   would be left out of the next commit, **both exit `1`** (until now `doctor` exited `0` with a warning). Every other disagreeing entry is **a warning and exit `0` in both** (until now
@@ -39,8 +42,9 @@
 ### Fixed — with nothing published, a substituted queued record asked for a restore from a backup
 
 **Shipped in 0.63.0.** `PRIKK-DOCTOR-COMMIT-WITNESS-SUBSTITUTED-RECORD`, `-SUBSTITUTED-EARLIER-RECORD` and `verify`'s `substituted-record` way out named a sound copy of the sealed
-history, of which a repository with nothing published has none. There they now say to keep the directory, run `prikk setup <new-dir>`, copy the files there and commit them again. For a
-JSON consumer: the same `kind` and codes, and `repair.action` is `manual` there instead of `sound-copy`. Where something is published nothing changes.
+history, of which a repository with nothing published has none, and the refusals of `commit`, `seal`, `uncommit` and `doctor --discard-damaged-commits`, `status`'s warning and a non-default
+session's sentence said that *a copy is the way out*. There all of them now say to keep the directory, run `prikk setup <new-dir>`, copy the files there and commit them again. For a
+JSON consumer: the same `kind` and codes; `repair.action` is `manual` there, instead of `sound-copy`, and instead of no repair for a non-default session's. Where something is published nothing changes.
 
 ### Fixed — with nothing published, the way out named a switch that refused until `seal` had run
 
@@ -51,6 +55,26 @@ JSON consumer: the same `kind` and codes, and `repair.action` is `manual` there 
 ### Fixed — with nothing published and a damaged queue, the way out asked for a switch to a branch that exists, and none did
 
 **Shipped in 0.63.0.** Over an unusable `.prikk/current-branch`, in a repository with nothing published and a queue that ends in an unfinished record, holds a damaged commit, or has lost its owner, the sentence was *run `prikk branch switch heads/<name>` to a branch that exists and is open …*. Where the queue had instead lost whole commits (cut short or emptied), it was *run `prikk branch switch heads/main`* alone, after which `commit` refused. **Now the sentence names the repair first** (`doctor --repair-wal-tail`, `--discard-damaged-commits` or `--restore-queue-target`), then the switch, with `seal` between them where the switch needs it. **Where no command repairs the queue** (a damaged record with sound ones behind it; no owner and an unfinished record together; a record that is not the one acknowledged), it says so and names `prikk setup <new-dir>`. What a switch is allowed to do does not change: these are words only.
+
+### Fixed — a `commit` beside a patch checkout recorded another branch's files and deletions as yours (security)
+
+**Shipped in 0.63.0, and in every release before it:** `checkout --patch-materialize` and `--patch-materialize-delete` took no lock from the first release that had them (0.0.1). Measured on 0.63.0: a `commit` running while `--patch-materialize-delete --ref <other>` wrote **recorded the other branch's files and its deletion beside your own change, on the current branch**; `seal` then sealed and signed them, and `verify` and `doctor` exited 0. The same checkout running as a `seal` or a `merge` finished left them for the next `commit` to record; one running as a `branch switch` did could write the checked-out branch's files into the switched-to worktree and, with `-delete`, remove a file of that branch. **Both forms now take the active lock before they read anything and hold it to the end:** a second writer waits and judges the worktree as the first left it, or is refused. Releases before 0.63.0 were read, not run. **To check a history you have:** the sign is a commit holding creations or deletions you did not make, at a time a checkout ran; nothing in the repository tells such a commit from an ordinary one. The lock holds prikk's own commands only, not an editor or a build writing the worktree.
+
+### Fixed — a snapshot checkout could write a snapshot the branch had already moved past
+
+**Shipped in 0.63.0.** `checkout --snapshot-materialize` read its snapshot before it took the lock. A `commit` and `seal` that finished between the two, deleting a file, left the checkout **writing the old snapshot, restoring the deleted file, and exiting 0**; `commit` then refused over the stale worktree record. It now takes the lock first and reads what the branch holds after the wait.
+
+### Fixed — `mv` moved the file before it took the lock
+
+**Shipped in 0.63.0** (`mv` since 0.38.0). Beside a running `commit`, the file was renamed at once and **recorded as a deletion and a creation**, and the declaration was then stored for a move already committed; where the lock stayed held, `mv` **moved the file and then refused**, without saying it had moved; and over a worktree whose snapshot is not replay-verified it moved the file and then refused. `mv` now takes the lock before it looks at either path, makes every check before the rename, and holds the lock until the move is declared.
+
+### Fixed — `branch close` held no lock beside another writer
+
+**Shipped in 0.63.0.** A `commit` queued while `branch close` ran left a closed branch owning a queued commit, a state `close` itself refuses to make; and a `branch switch` to the branch being closed succeeded beside the close, leaving the current branch closed. `branch close` now takes the active lock before its checks and holds it: the other command waits and sees the result. Over the queued commit the close refuses; after the close the switch refuses. Closing the current branch is allowed as before, so a close that runs after a switch to that branch still does it.
+
+### Fixed — `init` blamed a second `init` for a record any command may have written
+
+**Shipped in 0.63.0.** An `init` re-run over a repository without its worktree record, with a `branch switch` writing the record just before `init` created it, exited 1 saying *another `prikk init` was creating …*. It now says that another command wrote the record, that it left the record as it is, and to run `prikk init` again.
 
 ## 0.63.0 — 2026-12-04
 
