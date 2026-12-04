@@ -1574,6 +1574,12 @@ fn empty_dir(ctx: &Ctx, name: &str) -> PathBuf {
 
 /// `prikk setup .` in an empty directory with no keys: it makes the repository, the author and maintainer seeds and their key-id files, and adopts
 /// the maintainer key. A kill part-way must leave something `setup` again (or a command the refusal names) finishes.
+///
+/// **`setup` again alone does not finish every kill, and this row passes those by doing what the refusal says.** Two exceptions, each an act the sentence asks for:
+/// - **a kill between a key's `.key-id` and its seed** (author's, then maintainer's): the rerun refuses and names the one file to remove (*if this key never signed anything (a
+///   new install), remove `…/author.key-id` …*), because prikk never deletes a key file (0.59.0 K6). The sweep removes exactly that file (`harness::named_removals`), runs `setup`
+///   again, and holds the result to the same check. Measured 2026-12-04: ordinals 248-252 and 258-262 of 288.
+/// - **a kill inside the adoption of the maintainer key:** see [`SETUP_ADOPTED_BY_A_RECORD`].
 pub fn setup(ctx: &Ctx) -> Shape {
     let base = empty_dir(ctx, "base-setup");
     let config_base = empty_dir(ctx, "config-base-setup");
