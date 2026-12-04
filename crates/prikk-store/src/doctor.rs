@@ -928,6 +928,17 @@ fn push_trust_import_journal_issue(layout: &RepositoryLayout, issues: &mut Vec<D
     }
 }
 
+/// 0.63.0: a format-9 repository that holds the trust chain's anchor (`trust_chain::anchor::held_but_not_read`, the same question `verify` asks). A warning.
+fn push_anchor_not_read_issue(layout: &RepositoryLayout, issues: &mut Vec<DoctorIssue>) {
+    if crate::trust_chain::anchor::held_but_not_read(layout) {
+        issues.push(DoctorIssue::warning_with(
+            "PRIKK-DOCTOR-ANCHOR-NOT-READ",
+            "this format-9 repository holds the trust chain's anchor, .prikk/anchor/trust.container, which is read at format 10 only: an upgrade to 10 stopped before it wrote the marker, or the marker says an earlier format than the repository had",
+            advice::upgrade_to_read_the_anchor(),
+        ));
+    }
+}
+
 /// RFC 155 Part I-B2, review finding IB2: every kill this module's own unit tests exercise is a
 /// seam that returns an `Err`, so `Drop` releases every lock normally before `doctor` ever runs --
 /// a real `SIGKILL` does not, and leaves the import's own lock files on disk. Resuming or
@@ -999,6 +1010,7 @@ pub fn doctor_repository(layout: &RepositoryLayout) -> DoctorReport {
     push_interrupted_materialization_issue(layout, &mut issues);
     push_interrupted_import_issue(layout, &mut issues);
     push_trust_import_journal_issue(layout, &mut issues);
+    push_anchor_not_read_issue(layout, &mut issues);
     push_held_lock_issues(layout, &mut issues);
     match verify_repository(layout) {
         Ok(verification) => {

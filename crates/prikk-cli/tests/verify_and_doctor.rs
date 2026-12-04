@@ -105,6 +105,8 @@ mod u4_unreached_outside_version_rule;
 mod u4b_archive_unreached_outside_version_rule;
 #[path = "verify_and_doctor/v063lm_h1_a_lost_marker_keeps_format_10.rs"]
 mod v063lm_h1_a_lost_marker_keeps_format_10;
+#[path = "verify_and_doctor/v063lm_h2_a_format_9_repository_holding_an_anchor_is_named.rs"]
+mod v063lm_h2_a_format_9_repository_holding_an_anchor_is_named;
 #[path = "verify_and_doctor/v063p_f2_ref_is_offered_only_where_it_is_taken.rs"]
 mod v063p_f2_ref_is_offered_only_where_it_is_taken;
 #[path = "verify_and_doctor/v063p_f3_the_trust_list_answers_on_any_current_branch.rs"]

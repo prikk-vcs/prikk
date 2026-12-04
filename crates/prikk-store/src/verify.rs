@@ -836,6 +836,9 @@ pub struct RepositoryVerification {
     /// of `current_branch_issue`: the two can never both describe the same pointer, since an absent
     /// file always resolves (`current_branch`'s own unborn-default rule), never errors.
     pub current_branch_absent: bool,
+    /// 0.63.0: this format-9 repository holds the trust chain's anchor (`anchor/trust.container`), which is read at format 10 only. A **warning**, never a failure:
+    /// `prikk format upgrade` holds the anchor to the chain and moves the repository to format 10.
+    pub anchor_not_read: bool,
     /// 0.50.0 step 1 Part E2: one entry per compacting container whose generation log names no live
     /// slot right now, with content deducing it instead of a refusal -- every ordinary reader and
     /// writer already resolve this silently, so `verify`/`doctor` are what keep it visible. Empty in
@@ -2545,6 +2548,8 @@ pub fn verify_repository_with_options(
     // separate, informational fact `print_verify_report` needs to tell it apart from a pointer that
     // exists and correctly names the unborn default, both of which resolve identically otherwise.
     let current_branch_absent = !crate::refs::current_branch_pointer_exists(layout)?;
+    // 0.63.0: no stage dependency either -- one file's presence beside the marker's number.
+    let anchor_not_read = crate::trust_chain::anchor::held_but_not_read(layout);
     // Part E2: no upstream stage dependency -- reads all three compacting containers' own generation
     // logs directly, unconditionally, the same footing as `AppendedFileTails` above. 0.50.0 P3c: the
     // same reads also catch each container's own interior damage directly (`container_interior_
@@ -2652,6 +2657,7 @@ pub fn verify_repository_with_options(
         appended_file_tails,
         current_branch_issue,
         current_branch_absent,
+        anchor_not_read,
         generation_log_deductions,
         container_interior_damage,
         container_generation_ambiguity,

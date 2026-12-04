@@ -396,6 +396,14 @@ pub(super) fn upgrade_the_format() -> Advice {
     )
 }
 
+/// A format-9 repository holds an anchor (0.63.0).
+pub(super) fn upgrade_to_read_the_anchor() -> Advice {
+    Advice::manual(
+        "run `prikk format upgrade`: it holds the anchor to the chain and moves the repository to format 10, which 0.62.0 and earlier refuse; where the two disagree it refuses and writes nothing",
+        "upgrading the repository format is a decision a person makes",
+    )
+}
+
 const STAGE_EXCEPTION: &str = "the cause it names carries its own command and repair in its own issue; the other commands are examples and the sound-copy sequence, for a person";
 
 fn stage_incomplete(text: String) -> Advice {

@@ -3,6 +3,16 @@
 use super::verification::escape_json_string;
 use crate::stdout::println;
 
+/// 0.63.0: the text line of `anchor_not_read` (`warning_counts.anchor_not_read`).
+pub(super) fn print_anchor_not_read_warning(report: &prikk_store::RepositoryVerification) {
+    if report.anchor_not_read {
+        println!(
+            "warning: this format-9 repository holds the trust chain's anchor (.prikk/anchor/trust.container), which is read at format 10 only: run `prikk format upgrade`, which \
+             moves the repository to format 10, or refuses where the anchor and the chain disagree"
+        );
+    }
+}
+
 /// 0.60.0 J-2a (RFC 174 §4.1), additive within `verify-report-v1`, every field always written: the ref publication findings (an in-flight publication
 /// is `blocking: false` and does not fail the verdict), the way out of each finding with its typed repair, the warning counts, the containers that end in
 /// a trailing partial record, and whether the text withholds the unreached list. **No severity: `blocking` and `verdict.ok` are `verify`'s decisions.**

@@ -90,6 +90,7 @@ impl RepositoryVerification {
                 bool_count(self.current_branch_issue.is_some()),
             ),
             ("signature_envelope", self.signature_envelope_issues.len()),
+            ("anchor_not_read", bool_count(self.anchor_not_read)),
             (
                 "commit_witness_unreadable",
                 bool_count(matches!(

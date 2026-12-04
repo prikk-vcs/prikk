@@ -387,6 +387,7 @@ Its own (`PRIKK-DOCTOR-*`) and the ones it passes through from `verify`. **Gener
 - `PRIKK-DOCTOR-ACTIVE-SESSION-WAL-TRAILING-PARTIAL`
 - `PRIKK-DOCTOR-ACTIVE-SESSION-WAL-UNREADABLE`
 - `PRIKK-DOCTOR-ACTIVE-WAL-ORDERING`
+- `PRIKK-DOCTOR-ANCHOR-NOT-READ`
 - `PRIKK-DOCTOR-APPENDED-FILE-INTERIOR-DAMAGE`
 - `PRIKK-DOCTOR-APPENDED-FILE-TRAILING-PARTIAL`
 - `PRIKK-DOCTOR-COMMIT-INDEX-DIVERGENCE`
@@ -1236,6 +1237,7 @@ What the text prints, and the ids the document carries. **Generated from the one
 | `verdict.failed_conditions[].message` | string | P | 0.25.0 |  |
 | `verdict.ok` | boolean | P | 0.25.0 |  |
 | `warning_counts` | object | P | 0.60.0 | one integer per kind of warning line the text prints, always all of them; a kind with no warning is `0`. **The sum is the number of `warning:` lines plus the `signature-envelope` lines of the text** |
+| `warning_counts.anchor_not_read` | integer | P | 0.63.0 | `0` or `1`: a format-9 repository holds the trust chain's anchor, which is read at format 10 only |
 | `warning_counts.appended_file_tails` | integer | P | 0.60.0 | an appended file (ref log, trust keys, trust policy, ...) with an incomplete tail |
 | `warning_counts.block_state_unreached` | integer | P | 0.60.0 | a block nothing reaches whose state this version cannot read |
 | `warning_counts.commit_witness_unreadable` | integer | P | 0.60.0 | `0` or `1`: the session's acknowledgment history is unreadable |

@@ -20,7 +20,7 @@ use super::witness::{WitnessRecord, decode_witness_body, encode_witness_body};
 use crate::foundation::fsutil::{
     append_file_required, ensure_directory_required, read_file_if_exists, write_file_atomically,
 };
-use crate::foundation::layout::RepositoryLayout;
+use crate::foundation::layout::{RepositoryFormat, RepositoryLayout};
 
 /// The anchor's frame magic.
 pub(crate) const ANCHOR_MAGIC: &[u8; 8] = b"PTRUANC1";
@@ -110,6 +110,13 @@ pub(crate) fn require_held_anchor_is_a_prefix_of_the_chain(
 /// or an upgrade to 10 was stopped after the anchor's rename.
 pub(crate) fn anchor_file_exists(layout: &RepositoryLayout) -> Result<bool> {
     Ok(read_file_if_exists(layout.repository_mutation_root(), &relative(layout)?)?.is_some())
+}
+
+/// **A format-9 repository that holds an anchor file** (0.63.0): the anchor is read at format 10 only, so nothing holds the chain to it here. An upgrade to 10 stopped after the
+/// anchor's rename leaves this, and so does a marker written back to 9; `verify` and `doctor` say it, and `format upgrade` holds the anchor to the chain on the way to 10. A file
+/// that cannot be read counts as there.
+pub(crate) fn held_but_not_read(layout: &RepositoryLayout) -> bool {
+    layout.format() == RepositoryFormat::V9 && anchor_file_exists(layout).unwrap_or(true)
 }
 
 /// **A held anchor that is more than one record behind the chain, brought level with it** (0.63.0, the lost-marker restore, which writes format 10 over it): what an upgrade

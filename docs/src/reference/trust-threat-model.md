@@ -249,6 +249,7 @@ this repository trusts). Once a chain exists the policy snapshot is never rewrit
   | a format-10 repository whose marker is lost first, **`trust/` cut or older after the restore** | n/a (there is no anchor) | **broken: the restore writes 10 where the anchor is there**, so it is still read |
   | **the marker and the anchor lost together**, then `trust/` cut or older | n/a | **silent:** the restore writes 9, where no anchor is read, and says so (`limit:`), as a pair lost before the upgrade |
   | a pair lost before the repository was upgraded to 10 | silent | silent: nothing recorded it |
+  | a format-10 repository's marker written back to 9, then `trust/` cut or older | n/a | **not caught, and named:** nothing reads the anchor at 9; `verify` and `doctor` warn that it is there (0.63.0), and `format upgrade` then refuses |
 
   It costs 90 bytes per chain append and one small file read per derivation.
 - **What a chain checked from its own root does and does not prove.** The chain gives evidence and the relative checks below; it is not a lock. **A chain checked only from its own root is
