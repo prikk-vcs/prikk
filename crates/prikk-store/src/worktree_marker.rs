@@ -29,7 +29,8 @@
 //!
 //! | writer | marks | order at the end |
 //! |---|---|---|
-//! | `checkout --patch-materialize` and `-delete` (`patch_checkout`) | `Checkout(ref)` | record, clear |
+//! | `checkout --patch-materialize` (`patch_checkout`) | `Checkout(ref)` | record, clear |
+//! | `checkout --patch-materialize-delete` (`patch_checkout`) | `CheckoutDelete(ref)` | record, clear |
 //! | `checkout --snapshot-materialize` (`worktree`) | `Checkout(ref)` (and the provisional marker) | record, clear |
 //! | `merge`, `branch create --from`, `sync seal`, `archive`/`bundle import --adopt` (`worktree_materialize::materialize_after_publish`) | `Switch(current)`, before they publish | record, clear |
 //! | `branch switch` (`branch_switch`) | `Switch(target)` | pointer, **clear, record** |
@@ -40,9 +41,9 @@
 //!
 //! **Only the run that finishes a marker clears it** (0.63.0 Series 3f). Every writer above calls
 //! [`refuse_a_run_that_would_not_finish_the_marker`] before its first write. A run finishes a marker that names the ref it writes, with one
-//! exception: **a stopped switch is not finished by a checkout that removes nothing** (`--patch-materialize`, `--snapshot-materialize`), which
-//! would clear the marker over the files the switch had not removed yet, and the next `commit` records them. A marker with no target line, or a
-//! torn one, names nothing and refuses nothing.
+//! exception: **a stopped run that removes files is not finished by a checkout that removes nothing** (`--patch-materialize`,
+//! `--snapshot-materialize`), which would clear the marker over the files it had not removed yet, and the next `commit` records them. Such a run is
+//! a switch, or `--patch-materialize-delete` (0.64.0 Series 2c A1). A marker with no target line, or a torn one, names nothing and refuses nothing.
 //!
 //! A repository initialized before this marker existed has no marker file. Treated as clean (never
 //! dirty) rather than an error -- this project's standing direction is that migration for existing
@@ -71,6 +72,8 @@ pub(crate) enum MarkedTarget {
     Switch(String),
     /// `checkout` (`--patch-materialize` or a snapshot checkout) of `ref_name`.
     Checkout(String),
+    /// `checkout --patch-materialize-delete` of `ref_name` (0.64.0 Series 2c A1): finished only by a run that removes files.
+    CheckoutDelete(String),
 }
 
 impl MarkedTarget {
@@ -81,13 +84,18 @@ impl MarkedTarget {
             Self::Checkout(ref_name) => {
                 format!("prikk checkout --patch-materialize --ref {ref_name}")
             }
+            Self::CheckoutDelete(ref_name) => {
+                format!("prikk checkout --patch-materialize-delete --ref {ref_name}")
+            }
         }
     }
 
     /// The ref the stopped run was writing.
     fn ref_name(&self) -> &str {
         match self {
-            Self::Switch(ref_name) | Self::Checkout(ref_name) => ref_name,
+            Self::Switch(ref_name) | Self::Checkout(ref_name) | Self::CheckoutDelete(ref_name) => {
+                ref_name
+            }
         }
     }
 
@@ -95,25 +103,35 @@ impl MarkedTarget {
     fn describe(&self) -> String {
         match self {
             Self::Switch(ref_name) => format!("a branch switch to {ref_name} was interrupted"),
-            Self::Checkout(ref_name) => format!("a checkout of {ref_name} was interrupted"),
+            Self::Checkout(ref_name) | Self::CheckoutDelete(ref_name) => {
+                format!("a checkout of {ref_name} was interrupted")
+            }
         }
     }
 }
 
 /// The marker's target line: `target switch <ref>\n` or `target checkout <ref>\n`, after the sentinel (RFC 168 §3.3). A line
 /// without its newline is ignored, so a torn append of it leaves the refusal's fallback text.
+///
+/// A `--patch-materialize-delete` run writes `target checkout <ref>\n` and **then** `target checkout-delete <ref>\n` (0.64.0 Series 2c A1):
+/// the last line a binary knows wins, so 0.63.0 reads the first and says what it said. A third word on the first line would have made 0.63.0
+/// name `--ref <ref> delete`.
 const TARGET_PREFIX: &str = "target ";
 
 /// Mark the worktree dirty, naming what the marker covers. Must be called before the first worktree write of a materialization
 /// call, and its success must be confirmed before that write begins. The sentinel and the target line go in one append.
 pub(crate) fn mark_worktree_dirty(layout: &RepositoryLayout, target: &MarkedTarget) -> Result<()> {
     let relative = layout.repository_relative(&layout.worktree_unclean_shutdown_marker_path())?;
-    let (verb, ref_name) = match target {
-        MarkedTarget::Switch(ref_name) => ("switch", ref_name),
-        MarkedTarget::Checkout(ref_name) => ("checkout", ref_name),
+    let verbs: &[&str] = match target {
+        MarkedTarget::Switch(_) => &["switch"],
+        MarkedTarget::Checkout(_) => &["checkout"],
+        MarkedTarget::CheckoutDelete(_) => &["checkout", "checkout-delete"],
     };
     let mut record = DIRTY_SENTINEL.to_vec();
-    record.extend_from_slice(format!("{TARGET_PREFIX}{verb} {ref_name}\n").as_bytes());
+    for verb in verbs {
+        record
+            .extend_from_slice(format!("{TARGET_PREFIX}{verb} {}\n", target.ref_name()).as_bytes());
+    }
     append_file_required(layout.repository_mutation_root(), &relative, &record)
 }
 
@@ -137,6 +155,7 @@ pub(crate) fn interrupted_target(layout: &RepositoryLayout) -> Result<Option<Mar
             target = match verb {
                 "switch" => Some(MarkedTarget::Switch(ref_name.to_string())),
                 "checkout" => Some(MarkedTarget::Checkout(ref_name.to_string())),
+                "checkout-delete" => Some(MarkedTarget::CheckoutDelete(ref_name.to_string())),
                 _ => target,
             };
         }
@@ -155,7 +174,7 @@ pub(crate) fn refuse_a_run_that_would_not_finish_the_marker(
         return Ok(());
     };
     let finishes = match &marked {
-        MarkedTarget::Switch(of) => of == to && removes_files,
+        MarkedTarget::Switch(of) | MarkedTarget::CheckoutDelete(of) => of == to && removes_files,
         MarkedTarget::Checkout(of) => of == to,
     };
     if finishes {
@@ -183,7 +202,9 @@ pub fn refuse_while_a_stopped_run_names(layout: &RepositoryLayout, ref_name: &st
 fn finish_it_first(marked: &MarkedTarget) -> PrikkError {
     let stopped = match marked {
         MarkedTarget::Switch(of) => format!("a switch of {of}"),
-        MarkedTarget::Checkout(of) => format!("a checkout of {of}"),
+        MarkedTarget::Checkout(of) | MarkedTarget::CheckoutDelete(of) => {
+            format!("a checkout of {of}")
+        }
     };
     PrikkError::Precondition(format!(
         "{stopped} stopped part-way; run `{}` to finish it first, then run this command again",

@@ -322,3 +322,43 @@ fn a_file_changed_during_the_checkout_keeps_the_marker_and_names_the_route()
     let _ = std::fs::remove_dir_all(root);
     Ok(())
 }
+
+/// 0.64.0 Series 2c A1: a stopped `-delete` run's marker names the `-delete` form, in a second line after the one 0.63.0 reads; the
+/// form that removes nothing does not finish it, and the named one does. Perturb: mark both forms `Checkout`: the route names the
+/// non-delete form, and that form is accepted: red.
+#[test]
+fn a_stopped_delete_checkout_is_finished_by_the_delete_form_only() -> prikk_error::Result<()> {
+    let root = unique_temp_dir("checkout-delete-marker");
+    let layout = RepositoryLayout::init(root.clone())?;
+    publish_snapshot_then_patch_block(&layout)?;
+    let changed = root.join("extra.txt");
+    between_plan_and_write_for_test(move || {
+        let _ = std::fs::write(&changed, b"concurrent\n");
+    });
+    let route = "`prikk checkout --patch-materialize-delete --ref heads/main`";
+
+    let message = precondition_message(materialize_patch_checkout_with_deletions(
+        &layout,
+        "heads/main",
+    ))
+    .unwrap_or_default();
+    assert!(message.contains(route), "{message}");
+    let marker = std::fs::read_to_string(layout.worktree_unclean_shutdown_marker_path())?;
+    assert!(
+        marker.ends_with("target checkout heads/main\ntarget checkout-delete heads/main\n"),
+        "{marker}"
+    );
+
+    std::fs::remove_file(root.join("extra.txt"))?;
+    let refused =
+        precondition_message(materialize_patch_checkout(&layout, "heads/main")).unwrap_or_default();
+    assert!(
+        refused.contains("a checkout of heads/main stopped part-way") && refused.contains(route),
+        "{refused}"
+    );
+    assert!(worktree_is_dirty(&layout)?);
+    materialize_patch_checkout_with_deletions(&layout, "heads/main")?;
+    assert!(!worktree_is_dirty(&layout)?);
+    let _ = std::fs::remove_dir_all(root);
+    Ok(())
+}

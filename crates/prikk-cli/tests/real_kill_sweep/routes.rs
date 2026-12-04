@@ -154,10 +154,11 @@ pub fn every_route(ctx: &Ctx, state: &Path, producer: Option<&[String]>) -> Resu
     let Some((verb, target)) = marked_target(state) else {
         return Ok(());
     };
-    let finishes = if verb == "switch" {
-        format!("prikk branch switch {target}")
-    } else {
-        format!("prikk checkout --patch-materialize --ref {target}")
+    let finishes = match verb.as_str() {
+        "switch" => format!("prikk branch switch {target}"),
+        // 0.64.0 Series 2c A1: the last target line of a stopped `-delete` run.
+        "checkout-delete" => format!("prikk checkout --patch-materialize-delete --ref {target}"),
+        _ => format!("prikk checkout --patch-materialize --ref {target}"),
     };
     // `status` prints the marker's command and nothing else.
     let routes = named_by_status_json(&print(&["status", "--format", "json"]));
@@ -206,8 +207,8 @@ pub fn every_route(ctx: &Ctx, state: &Path, producer: Option<&[String]>) -> Resu
         let command_words: Vec<&str> = command.iter().map(String::as_str).collect();
         let ran = ctx.out(&copy, &command_words);
         let said = text(&ran);
-        // A stopped switch is not finished by a checkout that removes nothing: the files the switch had not removed yet stay.
-        let must_refuse = name != target || (verb == "switch" && !removes_files);
+        // A stopped switch or `-delete` checkout is not finished by a checkout that removes nothing: the files not removed yet stay.
+        let must_refuse = name != target || (verb != "checkout" && !removes_files);
         if must_refuse {
             let sentence = format!("stopped part-way; run `{finishes}` to finish it first");
             // A checkout resolves its ref before anything else, so over a ref with no published history that refusal comes first; it writes
