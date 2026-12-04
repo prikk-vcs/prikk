@@ -107,3 +107,5 @@ mod v063s1l_a_lock_refusal_names_its_way;
 mod v064_c1_a_rewrite_that_keeps_size_and_mtime;
 #[path = "commit_and_seal/v064s2b_one_lock_for_every_worktree_writer.rs"]
 mod v064s2b_one_lock_for_every_worktree_writer;
+#[path = "commit_and_seal/v064s2c_no_checkout_leaves_what_commit_would_record.rs"]
+mod v064s2c_no_checkout_leaves_what_commit_would_record;

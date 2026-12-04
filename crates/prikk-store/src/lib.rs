@@ -294,9 +294,11 @@ pub use object_store::{
 pub use patch_checkout::{
     PatchDeletionConflict, PatchDeletionPlan, PatchMaterializationReport,
     materialize_patch_checkout, materialize_patch_checkout_reporting_anchor,
+    materialize_patch_checkout_under_lock_reporting_anchor,
     materialize_patch_checkout_with_deletions,
-    materialize_patch_checkout_with_deletions_reporting_anchor, plan_patch_checkout_deletions,
-    plan_patch_checkout_deletions_at_point_reporting_anchor,
+    materialize_patch_checkout_with_deletions_reporting_anchor,
+    materialize_patch_checkout_with_deletions_under_lock_reporting_anchor,
+    plan_patch_checkout_deletions, plan_patch_checkout_deletions_at_point_reporting_anchor,
     plan_patch_checkout_deletions_reporting_anchor,
 };
 pub use patch_exchange::{
@@ -475,7 +477,10 @@ pub use verify::{
     VerifyOptions, verify_repository, verify_repository_with_options,
 };
 pub use wal::{Wal, WalRecord, WalRepair, WalReplay};
-pub use worktree::{SnapshotMaterializationReport, materialize_snapshot_checkout};
+pub use worktree::{
+    SnapshotMaterializationReport, materialize_snapshot_checkout,
+    materialize_snapshot_checkout_under_lock,
+};
 // 0.56.0 step W2 (R1): only the one entry point the CLI needs (`init`/`setup`'s own establishment of
 // a fresh repository's genesis record) is public -- the comparison predicate (R2) and the record
 // writer/reader stay `pub(crate)`, consumed only from inside this crate's own `commit`/`branch_switch`/

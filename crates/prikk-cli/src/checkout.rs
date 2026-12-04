@@ -4,7 +4,10 @@
 //! store's point-taking readers. The modes that write the worktree take a branch or tag by name, and the
 //! store refuses a bare block id there itself.
 
-use prikk_store::{RepositoryLayout, materialize_snapshot_checkout, prepare_checkout_plan};
+use prikk_store::{
+    ActiveLock, DEFAULT_ACTIVE_NAME, RepositoryLayout, materialize_snapshot_checkout_under_lock,
+    prepare_checkout_plan,
+};
 
 use crate::args::{CheckoutMode, parse_checkout_args};
 use crate::commands::CliError;
@@ -18,6 +21,23 @@ use crate::{current_branch, open_repository, warn_anchor_fallbacks};
 pub(crate) fn run_checkout(args: Vec<String>) -> std::result::Result<(), CliError> {
     let args = parse_checkout_args(args)?;
     let layout = open_repository(args.root)?;
+    // 0.64.0 Series 2c G0: a mode that writes the worktree takes the active lock first and resolves the ref under it. Resolved before it, a
+    // switch landing in between was followed by a checkout of the branch just left.
+    let lock = match args.mode {
+        CheckoutMode::SnapshotMaterialize
+        | CheckoutMode::PatchMaterialize
+        | CheckoutMode::PatchMaterializeDelete => {
+            layout.require_current_format().map_err(CliError::from)?;
+            Some(
+                ActiveLock::acquire_for_write(&layout, DEFAULT_ACTIVE_NAME)
+                    .map_err(CliError::from)?,
+            )
+        }
+        CheckoutMode::PlanOnly
+        | CheckoutMode::SnapshotPlan
+        | CheckoutMode::PatchPlan
+        | CheckoutMode::PatchDeletePlan => None,
+    };
     let ref_name = current_branch::resolve_ref(&layout, args.ref_name)?;
     // 0.53.0 step 1, item 3 (RFC 147 §2i): an unpublished local branch **with queued, unsealed
     // commits** is not absent. Every mode but `--plan-only` (whose own guarded arm below already
@@ -80,18 +100,12 @@ pub(crate) fn run_checkout(args: Vec<String>) -> std::result::Result<(), CliErro
     }
     // RFC 132 refusal sweep, rules 1-3: every checkout mode refuses an absent or received target first,
     // before any question of what the target holds (the snapshot modes' "not a checkpoint").
-    match args.mode {
-        CheckoutMode::SnapshotMaterialize
-        | CheckoutMode::PatchMaterialize
-        | CheckoutMode::PatchMaterializeDelete => {
-            prikk_store::require_existing_ref(
-                &layout,
-                &ref_name,
-                prikk_store::ReceivedRefs::Refused,
-            )
+    if let Some(lock) = &lock {
+        prikk_store::require_existing_ref(&layout, &ref_name, prikk_store::ReceivedRefs::Refused)
             .map_err(CliError::from)?;
-            return run_checkout_write(&layout, args.mode, &ref_name);
-        }
+        return run_checkout_write(&layout, lock, args.mode, &ref_name);
+    }
+    match args.mode {
         // Addendum 3, as amended by RFC 147 §2i: `--plan-only` on the current branch keeps answering
         // `<not published>` in a fresh repository -- a legitimate state, as for `log` and
         // `worktree-status` (rule 4) -- whether the branch is named with `--ref` or left implicit.
@@ -168,27 +182,31 @@ pub(crate) fn run_checkout(args: Vec<String>) -> std::result::Result<(), CliErro
 /// refused by the store function itself (RFC 153 point-resolver handoff §2.4).
 fn run_checkout_write(
     layout: &RepositoryLayout,
+    lock: &ActiveLock,
     mode: CheckoutMode,
     ref_name: &str,
 ) -> std::result::Result<(), CliError> {
     match mode {
         CheckoutMode::SnapshotMaterialize => {
-            let report = materialize_snapshot_checkout(layout, ref_name).map_err(CliError::from)?;
+            let report = materialize_snapshot_checkout_under_lock(layout, lock, ref_name)
+                .map_err(CliError::from)?;
             crate::say_removed_temporaries(report.removed_temporaries);
             print_snapshot_materialization_report(layout, &report);
         }
         CheckoutMode::PatchMaterialize => {
             let (report, fallback) =
-                prikk_store::materialize_patch_checkout_reporting_anchor(layout, ref_name)
-                    .map_err(CliError::from)?;
+                prikk_store::materialize_patch_checkout_under_lock_reporting_anchor(
+                    layout, lock, ref_name,
+                )
+                .map_err(CliError::from)?;
             warn_anchor_fallbacks(fallback.iter());
             crate::say_removed_temporaries(report.removed_temporaries);
             print_patch_materialization_report(layout, &report);
         }
         CheckoutMode::PatchMaterializeDelete => {
             let (report, fallback) =
-                prikk_store::materialize_patch_checkout_with_deletions_reporting_anchor(
-                    layout, ref_name,
+                prikk_store::materialize_patch_checkout_with_deletions_under_lock_reporting_anchor(
+                    layout, lock, ref_name,
                 )
                 .map_err(CliError::from)?;
             warn_anchor_fallbacks(fallback.iter());

@@ -69,10 +69,30 @@ pub fn materialize_snapshot_checkout(
         "checkout --snapshot-materialize",
     )?;
     layout.require_current_format()?;
-    // The active lock is taken before the snapshot is loaded (0.64.0 Series 2b E2: loaded first, a switch running meanwhile had this
-    // write the old branch's files into the new worktree) and held across the marker and every write, so `verify`'s compare-and-remove
-    // of the marker cannot interleave with this append.
-    let _lock = ActiveLock::acquire_for_write(layout, DEFAULT_ACTIVE_NAME)?;
+    let lock = ActiveLock::acquire_for_write(layout, DEFAULT_ACTIVE_NAME)?;
+    materialize_snapshot_checkout_under_lock(layout, &lock, ref_name)
+}
+
+/// [`materialize_snapshot_checkout`] under the active lock the caller already holds (0.64.0 Series 2c G0): a caller that resolves
+/// the ref from the current-branch pointer takes the lock first, so what it resolved is still current when this writes.
+///
+/// The lock is held before the snapshot is loaded (0.64.0 Series 2b E2: loaded first, a switch running meanwhile had this write the
+/// old branch's files into the new worktree) and across the marker and every write, so `verify`'s compare-and-remove of the marker
+/// cannot interleave with this append.
+///
+/// # Errors
+///
+/// As [`materialize_snapshot_checkout`].
+pub fn materialize_snapshot_checkout_under_lock(
+    layout: &RepositoryLayout,
+    _lock: &ActiveLock,
+    ref_name: &str,
+) -> Result<SnapshotMaterializationReport> {
+    crate::point::refuse_block_point_for_worktree_write(
+        ref_name,
+        "checkout --snapshot-materialize",
+    )?;
+    layout.require_current_format()?;
     // RFC 136 §10.1a: the snapshot is the target block's own state. Each file is written from its
     // Blob with the mode its state entry records, through the same mode-aware materializer patch
     // checkout uses.
