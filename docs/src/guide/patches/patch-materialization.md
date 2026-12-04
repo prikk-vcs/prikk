@@ -40,6 +40,8 @@ Safety boundaries:
 - Symlinked parents, symlink targets, non-file targets, and `.prikk/` metadata paths remain refused.
 - Neither mode removes a renamed file's *old* path from the worktree: `--patch-materialize` never deletes,
   and `--patch-materialize-delete` removes only files a `DeleteFile` removed.
+- Neither mode leaves behind a file of the worktree's recorded tree that the ref does not have, a renamed file's old path included (0.64.0): it
+  [refuses before its first write](../checkout/checkout.md#a-checkout-leaves-no-file-of-another-tree-behind), naming the files and a way on.
 - Symlinks, merge conflicts, and full patch algebra remain later increments. `commit` refuses a symlink
   outright, so there is nothing in ordinary history for materialization to act on (DC-73).
 

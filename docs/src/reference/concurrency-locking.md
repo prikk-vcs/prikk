@@ -133,7 +133,7 @@ The active lock protects writes to this active-session state. Current command pa
 - seal acquires the active lock before replaying the WAL, checking active ref metadata, publishing the
   ref, and draining active state after successful publication;
 - `checkout --patch-materialize`, `checkout --patch-materialize-delete` and `checkout --snapshot-materialize`
-  hold it from before they read what they will write until the run ends (0.64.0);
+  hold it from before they read what they will write, the current branch where `--ref` is not given included, until the run ends (0.64.0);
 - `mv` holds it from before it looks at its two paths until the move is declared (0.64.0);
 - `branch close` takes it before its checks, then the ref's lock (0.64.0);
 - `branch switch`, `uncommit` and the commands that write the worktree after publishing take it too.

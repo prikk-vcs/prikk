@@ -40,6 +40,23 @@ Then explicitly materialize validated snapshot files:
 prikk checkout --snapshot-materialize [path] [--ref heads/main]
 ```
 
+## A checkout leaves no file of another tree behind
+
+**0.64.0.** Prikk records the tree the worktree was last written with. A writing checkout that would leave on disk a file of that tree which its
+ref does not have **refuses before its first write**, naming the files: the next `commit` would otherwise record them as yours.
+
+```text
+error: precondition not met: refusing to materialize: heads/dev does not have 1 file(s) this worktree was last written with, and this checkout would leave them for a later `commit` to record: notes.txt; run `prikk branch switch heads/dev`, which removes them, or run `prikk checkout --patch-materialize-delete --ref heads/dev`, which removes them, or move them aside and run the checkout again (nothing was written)
+```
+
+- `prikk branch switch <ref>` is named for an open local branch: it moves to the branch and removes those files.
+- `--patch-materialize-delete` is named where it removes every one of them (history deleted each, and each still has the bytes it deleted).
+- Moving the files aside always works.
+
+Where only the **commits queued for that ref** hold the files (the checkout writes the sealed tip), it names `prikk seal` and the same
+checkout again. A checkout into an empty worktree, over a worktree already at its ref, or one restoring files you deleted is unchanged. Where
+the worktree has no record (`prikk doctor` reports that), there is nothing to compare and the checkout is not held to this.
+
 ## A refused checkout writes nothing
 
 `--patch-materialize`, `--patch-materialize-delete` and `--snapshot-materialize` check every file they

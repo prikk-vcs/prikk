@@ -351,7 +351,8 @@ mark when it is done; while a mark is left, `commit` refuses and names the one c
 do. Until that run is finished, `branch switch` and both forms of `checkout --patch-materialize`, `checkout --snapshot-materialize`, and
 `merge`, `branch create --from`, `sync seal` and `archive`/`bundle import --adopt` into the current branch **refuse before writing anything**
 when they would write another ref: ``precondition not met: a switch of <ref> stopped part-way; run `prikk branch switch <ref>` to finish it
-first, then run this command again`` (or *a checkout of …*, naming `prikk checkout --patch-materialize --ref <ref>`). Over a stopped **switch**,
+first, then run this command again`` (or *a checkout of …*, naming `prikk checkout --patch-materialize --ref <ref>`, or `--patch-materialize-delete`
+where that was the stopped run, 0.64.0). Over a stopped **switch** or **`--patch-materialize-delete`**,
 `checkout --patch-materialize` and `--snapshot-materialize` refuse even for the same ref: they remove no file. **The ref of a stopped run is
 also neither closed nor moved until the run is finished:** `branch close` of it, and `merge`, `sync seal` and
 `rollback-draft --append-inverse` onto it, refuse in the same sentence. `seal` and `ref complete` are not refused.
@@ -368,6 +369,12 @@ appears to be running). After that: a stopped checkout is finished by the comman
 stopped `mv` is finished by running the same `mv` again, which declares a move already made; a stopped
 `branch close` is run again, or, where `doctor` names it, finished by `prikk ref complete heads/<name>`
 (after the ref's and the containers' locks, which `prikk unlock` lists, are cleared too).
+
+**What a writing checkout checks under that lock (0.64.0).** Without `--ref`, it reads the current branch after it has the lock, so it writes
+the branch that is current when it writes. And it refuses before its first write where it would leave a file of the worktree's recorded tree
+that its ref does not have: ``refusing to materialize: <ref> does not have <n> file(s) this worktree was last written with, …``, naming the
+files, `prikk branch switch <ref>` or `--patch-materialize-delete` where either removes them, and moving them aside
+([checkout](../guide/checkout/checkout.md#a-checkout-leaves-no-file-of-another-tree-behind)).
 
 **The worktree's recorded baseline.** `setup`/`init`, `branch switch`, both
 `checkout --patch-materialize`/`--snapshot-materialize` writers, `commit` and `seal` each record
@@ -488,6 +495,9 @@ and is not reported.
   - **`rollback-draft --append-inverse`** moves only the active WAL's queued fold, never a sealed
     block or the worktree, and says so: ``note: the worktree is unchanged by this draft; run `prikk
     seal`, then `prikk branch switch <ref>`, to apply the inverse``.
+- **A switch away from a closed current branch** (0.64.0) removes that branch's files, as a switch away from an open one does. Where the
+  worktree changed against it, the refusal says so, and names `prikk cat --path <path> --ref <the closed branch or the recorded block> --output
+  <path> --force` to restore a file (nothing commits onto a closed branch without `--ref`): keep a copy, restore, switch, put the change back.
 - **`branch switch <the current branch>` is a no-op only when the record is current.** When the
   record shows the worktree behind that branch's live *sealed* tip, naming the current branch
   materializes the branch's current files and clears the staleness, the same write-then-publish

@@ -1424,6 +1424,26 @@ another branch's files over your own: move the listed paths aside, or commit the
 again. Earlier releases wrote every file before the first conflict, left the worktree part-written and
 reported `integrity error: refusing to overwrite existing file with different content`.
 
+## `error: precondition not met: refusing to materialize: <ref> does not have <n> file(s) this worktree was last written with, …`
+
+**0.64.0.** The checkout would have written its ref's files and left the listed ones, which the ref does not have, for the next `commit` to
+record as yours. Nothing was written. Run what the message names: `prikk branch switch <ref>` moves to the branch and removes them;
+`--patch-materialize-delete` removes them where it is named; or move them aside and run the checkout again.
+
+## `error: precondition not met: refusing to materialize: the commits queued for <ref> hold <n> file(s) its sealed tip does not, …`
+
+**0.64.0.** A checkout writes the **sealed** tip, and the listed files are only in commits you have not sealed yet: the checkout would have
+recorded the worktree as the sealed tip while they stayed. Nothing was written. Run `prikk seal --allow-no-audit --ref <ref>`, then the
+checkout again. To take one file from the sealed tip without sealing (to restore one you deleted or changed), run
+`prikk cat --path <path> --ref <ref> --output <path>` (`--force` to replace a file that is there).
+
+## `error: precondition not met: the worktree is not clean against <branch>, which is closed: …`
+
+**0.64.0.** `branch switch` away from a closed current branch removes that branch's files, so it first requires the worktree to match it. Keep
+a copy of your changes, restore the listed files (`prikk cat --path <path> --ref <block or branch the message names> --output <path> --force`;
+`prikk mv <new> <old>` takes back a rename declaration), switch, then put your changes back. Through 0.63.0 such a switch removed nothing and
+said so, and the next `commit` recorded the closed branch's files on the branch switched to.
+
 ## `error: precondition not met: refusing checkout deletion because <n> candidate(s) are unsafe: …`
 
 `--patch-materialize-delete` would delete files that no longer match what history deleted; each is named
@@ -1440,8 +1460,9 @@ file aside, then run the command the message names.
 
 A checkout or `branch switch` stopped part-way: a crash, or the change above. `commit` refuses, because it
 cannot tell a file you deleted from one the stopped run never wrote, and its message names **the one command
-that finishes the stopped run**: `prikk branch switch <ref>` or
-`prikk checkout --patch-materialize --ref <ref>`, with the ref that run was writing. `prikk status` prints the
+that finishes the stopped run**: `prikk branch switch <ref>`,
+`prikk checkout --patch-materialize --ref <ref>` or, for a stopped `--patch-materialize-delete` (0.64.0),
+`prikk checkout --patch-materialize-delete --ref <ref>`, with the ref that run was writing. `prikk status` prints the
 same command after `interrupted materialization: …`, `status --format json` carries it as
 `interrupted_materialization.routes`, and `prikk doctor` warns `PRIKK-DOCTOR-INTERRUPTED-MATERIALIZATION`
 with it. Move aside any file the stopped run named, and run that command.
@@ -1449,8 +1470,8 @@ with it. Move aside any file the stopped run named, and run that command.
 **Finish it first, then go where you want.** While the marker is set, a switch or checkout of another ref,
 and a command that would write another ref's files, refuses before it writes anything:
 `a switch of heads/topic stopped part-way; run … to finish it first, then run this command again`. So does a
-`checkout --patch-materialize` or `--snapshot-materialize` over a stopped switch, even of the same ref: those
-remove no file, and the files the switch had not yet removed would stay to be committed. For the same reason
+`checkout --patch-materialize` or `--snapshot-materialize` over a stopped switch or `--patch-materialize-delete`, even of the same ref: those
+remove no file, and the files not yet removed would stay to be committed. For the same reason
 `branch close` of the stopped run's ref, and `merge`, `sync seal` and `rollback-draft --append-inverse` onto
 it, refuse until it is finished. Through 0.62.0, and
 in the two commands `status` and `doctor` then named for the current branch, such a run cleared the marker and
@@ -1458,6 +1479,10 @@ the next `commit` could record what the stopped run had written or left.
 
 A file the stopped run had already written stays in the worktree until the run is finished. Earlier releases
 reported this as an `integrity error:` whose suggested route could refuse again.
+
+**A marker left by 0.63.0 or earlier names the non-delete checkout even where `--patch-materialize-delete` was stopped.** Where that command
+now refuses, naming files [it would leave](#error-precondition-not-met-refusing-to-materialize-ref-does-not-have-n-files-this-worktree-was-last-written-with-),
+run the `branch switch` or the `--patch-materialize-delete` the refusal names; either finishes the stopped run.
 
 **Where the marker names no target** (its target line is missing, or was torn by the same crash), the
 commands named are the current branch's: `prikk checkout --patch-materialize --ref heads/<current branch>` or
