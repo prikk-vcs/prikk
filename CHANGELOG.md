@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Upgrading
+
+- **If you use `prikk-store` as a library:** `FormatUpgradeOutcome::MarkerRestored` gains `anchor: Option<AnchorLevelled>`, so a pattern that names its fields needs `..`, and `AnchorLevelled` (new, `#[non_exhaustive]`) holds the anchor's record counts before and after.
+
+### Output changes
+
+- **The lost-marker restore's `note:` says whether it wrote the chain's anchor, and by how many records** (`prikk format upgrade`, text only; it has no JSON form). Where it brought a far-behind anchor level: *… and the chain's anchor, which it brought from 1 record to 3; nothing else.* Where it did not write the anchor, the anchor is not named. 0.63.0 printed one sentence for both: *… and, only where the anchor was more than one record behind the chain, the anchor; nothing else.*
+
 ## 0.63.0 — 2026-12-04
 
 ### Upgrading

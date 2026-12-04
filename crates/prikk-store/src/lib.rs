@@ -250,7 +250,7 @@ pub use extract_refusal::{
     ClaimSignatureInvalidInfo, ExtractError, ExtractRefusalKind, NoCheckpointReason,
 };
 pub use format_upgrade::{
-    FormatUpgradeOutcome, upgrade_repository_format, upgrade_repository_format_in,
+    AnchorLevelled, FormatUpgradeOutcome, upgrade_repository_format, upgrade_repository_format_in,
 };
 pub use foundation::fsutil::{directory_accepts_new_entries, report_sync_calls_if_requested};
 pub use foundation::index::IndexRepairReport;

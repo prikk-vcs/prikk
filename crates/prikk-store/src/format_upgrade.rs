@@ -32,6 +32,16 @@ use crate::trust_chain::container::damaged_chain_error;
 use crate::trust_chain::witness::{absent_detail as witness_absent_detail, witness_file_exists};
 use crate::verify::{RepositoryVerification, verify_repository};
 
+/// What a lost-marker restore wrote in the chain's anchor when it brought it level (0.64.0): the whole records the anchor held before and holds now.
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AnchorLevelled {
+    /// The whole records the anchor held.
+    pub from: usize,
+    /// The whole records it holds now: the chain's length.
+    pub to: usize,
+}
+
 /// What `prikk format upgrade` did.
 #[non_exhaustive]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -46,6 +56,9 @@ pub enum FormatUpgradeOutcome {
     MarkerRestored {
         /// The format it is at now.
         to: u32,
+        /// What the restore wrote in the chain's anchor (0.64.0): `Some` where the anchor was more than one record behind the chain and was brought level, `None` where
+        /// the restore did not write the anchor.
+        anchor: Option<AnchorLevelled>,
     },
     /// The marker was changed.
     Upgraded {
@@ -187,11 +200,12 @@ fn restore_lost_marker(
         ))
     })?;
 
+    let mut anchor = None;
     if anchored {
         let _trust_policy_lock =
             acquire_container_locks(current, &[LockableContainer::TrustPolicy])?;
         crate::trust_chain::derive::derive_trust_set(current)?;
-        level_a_far_behind_anchor(current)?;
+        anchor = level_a_far_behind_anchor(current)?.map(|(from, to)| AnchorLevelled { from, to });
     }
 
     #[cfg(test)]
@@ -218,6 +232,7 @@ fn restore_lost_marker(
     }
     Ok(FormatUpgradeOutcome::MarkerRestored {
         to: format.number(),
+        anchor,
     })
 }
 

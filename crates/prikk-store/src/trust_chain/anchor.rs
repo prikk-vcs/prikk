@@ -123,18 +123,23 @@ pub(crate) fn held_but_not_read(layout: &RepositoryLayout) -> bool {
 /// stopped after the anchor's rename leaves once an older writer has appended. Format 10 would call that gap a loss. Written whole from the chain's records, **which hold every
 /// record the anchor held** ([`require_held_anchor_is_a_prefix_of_the_chain`], checked again here). An anchor within one record of the chain is left as it is, its torn tail
 /// included: `doctor --repair-tails` cuts that at format 10. The caller holds the writers' locks and has derived the trust set from the chain.
-pub(crate) fn level_a_far_behind_anchor(layout: &RepositoryLayout) -> Result<()> {
+///
+/// **What it wrote is returned** (0.64.0): the number of whole records the anchor held and the number it holds now, or `None` where it wrote nothing.
+pub(crate) fn level_a_far_behind_anchor(
+    layout: &RepositoryLayout,
+) -> Result<Option<(usize, usize)>> {
     require_held_anchor_is_a_prefix_of_the_chain(layout)?;
     let Some(bytes) = read_file_if_exists(layout.repository_mutation_root(), &relative(layout)?)?
     else {
-        return Ok(());
+        return Ok(None);
     };
     let held = decode_frames::<AnchorSpec>(&bytes)?.items.len();
     let chain = super::container::replay_transitions_file(layout)?;
-    if chain.items.len() > held + 1 {
-        write_anchor_whole(layout, &super::witness::witness_for(&chain.items))?;
+    if chain.items.len() <= held + 1 {
+        return Ok(None);
     }
-    Ok(())
+    write_anchor_whole(layout, &super::witness::witness_for(&chain.items))?;
+    Ok(Some((held, chain.items.len())))
 }
 
 /// The anchor's own tail and damage, as `verify`'s tails row reports them (as the witness's: `(trailing partial bytes, where they begin, the first damaged frame's message)`).

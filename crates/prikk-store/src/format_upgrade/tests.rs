@@ -264,7 +264,10 @@ fn a_lost_marker_on_a_populated_repository_is_written_after_it_verifies() -> pri
         let before = without_the_marker(repository_bytes_of(&root)?);
         assert_eq!(
             upgrade_repository_format_in(root.clone(), passes)?,
-            FormatUpgradeOutcome::MarkerRestored { to: 9 },
+            FormatUpgradeOutcome::MarkerRestored {
+                to: 9,
+                anchor: None
+            },
             "empty marker: {empty}"
         );
         // **Format 9** (0.63.0): the number it held is not known, and there is no anchor here (a repository that holds one is restored as 10).
@@ -364,7 +367,10 @@ fn a_kill_in_the_restored_markers_write_leaves_it_lost_and_a_run_again_finishes(
     );
     assert_eq!(
         upgrade_repository_format_in(root.clone(), passes)?,
-        FormatUpgradeOutcome::MarkerRestored { to: 9 }
+        FormatUpgradeOutcome::MarkerRestored {
+            to: 9,
+            anchor: None
+        }
     );
     assert_eq!(marker(&root), b"9\n");
     let _ = std::fs::remove_dir_all(root);
@@ -575,7 +581,13 @@ mod anchor_seeding {
 
         let first =
             crate::format_upgrade::upgrade_repository_format_in(root.clone(), passes).unwrap();
-        assert_eq!(first, FormatUpgradeOutcome::MarkerRestored { to: 10 });
+        assert_eq!(
+            first,
+            FormatUpgradeOutcome::MarkerRestored {
+                to: 10,
+                anchor: None
+            }
+        );
         assert_eq!(marker(&root), b"10\n");
 
         let upgraded = RepositoryLayout::open(root.clone()).unwrap();

@@ -137,3 +137,5 @@ mod v063s3d_h2_a_torn_pointer_under_a_self_switchs_marker;
 mod v063s3e_j1_a_worktree_temporary_is_never_recorded;
 #[path = "verify_and_doctor/v063s3f_only_the_finishing_run_clears_the_marker.rs"]
 mod v063s3f_only_the_finishing_run_clears_the_marker;
+#[path = "verify_and_doctor/v064_b_the_restore_note_says_what_it_wrote.rs"]
+mod v064_b_the_restore_note_says_what_it_wrote;

@@ -172,7 +172,7 @@ as repository damage rather than as a correctable argument.
   rather than label it. Run `prikk format upgrade`: it runs `prikk verify`'s own check and, if that passes, writes the marker
   **(0.63.0): format 10 where the chain's anchor, `.prikk/anchor/trust.container`, is there, and format 9 where it is not.** It says
   which. History and keys are not changed (an anchor more than one record behind the chain, left by a stopped upgrade and then an older
-  prikk, is brought level). 0.62.0 and earlier refuse format 10; prikk before 0.61.0 does not open format 9.
+  prikk, is brought level, and the `note:` then says from how many records to how many (0.64.0)). 0.62.0 and earlier refuse format 10; prikk before 0.61.0 does not open format 9.
   - **At format 9 read the `limit:` line.** A format-10 repository that lost its anchor as well as its marker also reads as 9, and
     from then on the anchor does not protect it. `prikk format upgrade` again moves it to 10 and makes a new anchor from the chain as
     it is then, so first check the adopted keys (`prikk trust maintainer list`).

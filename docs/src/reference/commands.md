@@ -278,7 +278,7 @@ it); a rerun of `init` finishes the repository. A loser that finds no marker ove
 *if another `prikk init` is creating this repository now, run `prikk init` again when it has finished; if none is, the format marker is
 lost* (and the way out above). No other command's lost-marker sentence says this. It claims no earlier number, because none can be read back; formats 6 and 7 are subsets of 8,
 so history and keys are not changed. Before it writes 10 the anchor is held to the chain and the witness must be there (else
-`PRIKK-TRUST-CHAIN-BROKEN`'s sentence, nothing written), and an anchor more than one record behind the chain is brought level. At 9 it
+`PRIKK-TRUST-CHAIN-BROKEN`'s sentence, nothing written), and an anchor more than one record behind the chain is brought level, which the `note:` says with the record counts (0.64.0; *it brought from 1 record to 3*), naming the anchor only where it wrote it. At 9 it
 prints a `limit:` line: a format-10 repository that lost its anchor as well reads the same, and the anchor no longer protects it until
 the run again moves it to 10. A failed verification refuses, naming a sound copy to restore
 (`prikk verify` cannot run without a marker). `prikk unlock` opens such a repository too, because a killed `format upgrade` leaves its lock.

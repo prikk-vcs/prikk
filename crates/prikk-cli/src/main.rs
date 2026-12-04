@@ -533,16 +533,28 @@ fn run_format(args: Vec<String>) -> std::result::Result<(), CliError> {
             );
         }
         // The format written says whether the chain's anchor was there (0.63.0): 10 where it was, 9 where it was not.
-        prikk_store::FormatUpgradeOutcome::MarkerRestored { to: to @ 10 } => {
+        prikk_store::FormatUpgradeOutcome::MarkerRestored {
+            to: to @ 10,
+            anchor,
+        } => {
             println!(
                 "repository format: the format marker was lost or damaged; the number it held is not known. The chain's anchor (.prikk/anchor/trust.container) is here, so the repository is now format {to}"
             );
+            // 0.64.0: whether it wrote the anchor, and by how many records. Where it did not, the anchor is not named.
+            let written = match anchor {
+                Some(levelled) => format!(
+                    "it wrote the marker, through the verification it ran the replay-verified cache (.prikk/cache/replay-verified-blocks.v1), and the chain's anchor, which it brought \
+                     from {} to {}; nothing else",
+                    records(levelled.from),
+                    levelled.to
+                ),
+                None => "it wrote the marker and, through the verification it ran, the replay-verified cache (.prikk/cache/replay-verified-blocks.v1), and nothing else".to_string(),
+            };
             println!(
-                "note: it wrote the marker, through the verification it ran the replay-verified cache (.prikk/cache/replay-verified-blocks.v1), and, only where the anchor was more than \
-                 one record behind the chain, the anchor; nothing else. prikk 0.62.0 and earlier refuse a format-{to} repository at open, and there is no downgrade"
+                "note: {written}. prikk 0.62.0 and earlier refuse a format-{to} repository at open, and there is no downgrade"
             );
         }
-        prikk_store::FormatUpgradeOutcome::MarkerRestored { to } => {
+        prikk_store::FormatUpgradeOutcome::MarkerRestored { to, .. } => {
             println!(
                 "repository format: the format marker was lost or damaged; the number it held is not known. No chain anchor (.prikk/anchor/trust.container) is here, so the repository is now format {to}"
             );
@@ -561,6 +573,11 @@ fn run_format(args: Vec<String>) -> std::result::Result<(), CliError> {
         _ => {}
     }
     Ok(())
+}
+
+/// `1 record`, `3 records`.
+fn records(count: usize) -> String {
+    format!("{count} record{}", if count == 1 { "" } else { "s" })
 }
 
 /// `prikk format show [path] [--format json]` (0.62.0 Series 1): **the repository's format, read-only.** It opens the repository as every reader does and reads the marker:
