@@ -119,18 +119,15 @@ pub fn switch_branch(
     // 0.63.0 Series 3f: a stopped run of another ref is finished first; before the pointer writes below.
     refuse_a_run_that_would_not_finish_the_marker(layout, &target, true)?;
 
-    // 0.63.0 Series 3 D2.3 (A): an unresolvable pointer, in a repository that holds nothing but the unborn default, is written
-    // here -- the one case `switch` answered "does not exist; run `branch create` first" for a branch `create` cannot make.
-    // After the write the pointer is whole and the switch goes on as the self-switch it now is.
+    // 0.63.0 Series 3 D2.3 (A): over an unresolvable pointer, in a repository that holds nothing but the unborn default, the switch goes on as the self-switch -- the one
+    // case `switch` answered "does not exist; run `branch create` first" for a branch `create` cannot make. 0.64.0 D2: **the pointer is written after every refusal**, below
+    // (where the switch finds nothing to do, or before its first write); written here, a refused switch said "(nothing was written)" after writing it.
     let unborn_default = from.is_none() && unborn_default_way_out_applies(layout, &target)?;
     // 0.63.0 Series 3d H2: and a self-switch stopped while it wrote the pointer, which its marker names instead. It goes on as that
     // self-switch and writes the pointer where every switch does, under the marker.
     let torn_self_switch =
         from.is_none() && stopped_at_the_pointer_by_a_self_switch(layout, &target)?;
-    let from = if unborn_default {
-        write_current_branch_whole(layout, &target)?;
-        Some(target.as_str())
-    } else if torn_self_switch {
+    let from = if unborn_default || torn_self_switch {
         Some(target.as_str())
     } else {
         from
@@ -173,6 +170,9 @@ pub fn switch_branch(
                 | crate::worktree_baseline::WorktreeBaselineComparison::Current
         );
         if current {
+            if unborn_default {
+                write_current_branch_whole(layout, &target)?;
+            }
             // Before the record restore below, which writes nothing while the marker is set.
             if interrupted_publication {
                 clear_worktree_dirty(layout)?;
@@ -418,6 +418,9 @@ pub fn switch_branch(
     // The transition: writes, then deletions, then the pointer, and only then the marker -- so an
     // interruption anywhere, the pointer write included, leaves a switch that running it again
     // completes (module doc).
+    if unborn_default {
+        write_current_branch_whole(layout, &target)?;
+    }
     mark_worktree_dirty(layout, &MarkedTarget::Switch(target.to_string()))?;
     // 0.63.0 Series 3e F9 (a): what a stopped run left of the files about to be written goes first.
     let removed_temporaries = remove_leftover_worktree_temporaries(
@@ -705,6 +708,31 @@ pub enum WayOutReader {
     CommandTakingRef,
     /// The refusal of a command that takes no `--ref`.
     CommandWithoutRef,
+}
+
+/// What the first step of [`current_branch_way_out`]'s sentence is, for the reason `doctor` records beside its repair (0.64.0 D2).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum WayOutFirstStep {
+    /// A switch, a `seal`, or a pending marker's own way on.
+    Switch,
+    /// A repair of the queue.
+    QueueRepair,
+    /// A new repository: no command repairs the queue.
+    NewRepository,
+}
+
+/// [`current_branch_way_out`]'s own choice, as a value. A read that fails is the general sentence there, and [`WayOutFirstStep::Switch`] here.
+pub(crate) fn way_out_first_step(layout: &RepositoryLayout) -> WayOutFirstStep {
+    if !matches!(pointer_way_out(layout), Ok(way) if way != PointerWayOut::Marker) {
+        return WayOutFirstStep::Switch;
+    }
+    match queue_repair_first(layout) {
+        Ok(Some(sentence)) if sentence == NO_COMMAND_REPAIRS_THE_QUEUE => {
+            WayOutFirstStep::NewRepository
+        }
+        Ok(Some(_)) => WayOutFirstStep::QueueRepair,
+        _ => WayOutFirstStep::Switch,
+    }
 }
 
 /// The way out `doctor`, `verify` and the CLI's refusals name for an unresolvable current-branch pointer: one function, the predicate A uses, worded for its

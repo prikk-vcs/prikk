@@ -345,6 +345,22 @@ pub(super) fn switch_or_create_the_branch(sentence: impl Into<String>) -> Advice
     Advice::manual(sentence, "a person names the branch")
 }
 
+/// The same finding where the queue is repaired before any switch (0.64.0 D2).
+pub(super) fn repair_the_queue_before_the_switch(sentence: impl Into<String>) -> Advice {
+    Advice::manual(
+        sentence,
+        "a repair of the queue comes first, and a person runs it: it removes or restores what `--plan-only` shows",
+    )
+}
+
+/// The same finding where no command repairs the queue and nothing is published (0.64.0 D2).
+pub(super) fn start_again_in_a_new_repository(sentence: impl Into<String>) -> Advice {
+    Advice::manual(
+        sentence,
+        "no command repairs the queue: a person chooses the new directory and copies the files",
+    )
+}
+
 /// An archive import did not finish.
 pub(super) fn resume_or_cancel_the_import(id: &str) -> Advice {
     Advice::manual(
@@ -505,6 +521,16 @@ pub(super) fn samples() -> Vec<(&'static str, Advice)> {
         (
             "switch_or_create_the_branch",
             switch_or_create_the_branch(crate::branch_switch::WAY_OUT_GENERAL),
+        ),
+        (
+            "repair_the_queue_before_the_switch",
+            repair_the_queue_before_the_switch(
+                "run `prikk doctor --repair-wal-tail`, then run `prikk branch switch heads/main`",
+            ),
+        ),
+        (
+            "start_again_in_a_new_repository",
+            start_again_in_a_new_repository("keep this directory, run `prikk setup <new-dir>`"),
         ),
         (
             "switch_to_the_unborn_default",

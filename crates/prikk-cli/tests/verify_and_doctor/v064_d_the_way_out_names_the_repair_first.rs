@@ -6,6 +6,8 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::support;
+
 use super::v063s2a5_the_trust_anchor::text;
 use super::v063s3b_every_named_way_out_works::{
     Made, advice, pointer, repository, run, walk, write_and_commit,
@@ -195,4 +197,127 @@ fn where_no_command_repairs_the_queue_the_way_out_says_so() {
         assert_eq!(std::fs::read(session(&repo, "queue.wal")).unwrap(), before);
         let _ = std::fs::remove_dir_all(repo);
     }
+}
+
+/// Every file and directory under `repo`, with each file's bytes.
+fn everything(repo: &Path) -> std::collections::BTreeMap<PathBuf, Option<Vec<u8>>> {
+    let mut seen = std::collections::BTreeMap::new();
+    let mut open = vec![repo.to_path_buf()];
+    while let Some(dir) = open.pop() {
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                seen.insert(path.clone(), None);
+                open.push(path);
+            } else {
+                seen.insert(path.clone(), Some(std::fs::read(&path).unwrap()));
+            }
+        }
+    }
+    seen
+}
+
+/// 0.64.0 D2: a discarded second commit leaves the first one's worktree record behind it, and the self-switch refuses until `seal`. **Over an unusable pointer it used to
+/// write the pointer first and then say "(nothing was written)".** It now writes nothing, with the pointer sound or not; the refusal's own commands then work.
+#[test]
+fn a_refused_switch_to_the_unborn_default_writes_nothing() {
+    for made in BOTH {
+        for broken in [true, false] {
+            let (repo, ends) = queued("v064d2-refused", made, None, &["a.txt", "b.txt"]);
+            damage(&repo, ends[0] + (ends[1] - ends[0]) / 2);
+            if broken {
+                break_the_pointer(&repo);
+            }
+            let discard = run(&repo, made, &["doctor", "--discard-damaged-commits"]);
+            assert_eq!(discard.status.code(), Some(0), "{}", text(&discard));
+            let before = everything(&repo);
+            let refused = run(&repo, made, &["branch", "switch", "heads/main"]);
+            assert_eq!(refused.status.code(), Some(1), "{}", text(&refused));
+            assert!(
+                text(&refused).contains("(nothing was written)"),
+                "{}",
+                text(&refused)
+            );
+            assert_eq!(
+                everything(&repo),
+                before,
+                "{made:?}, pointer broken {broken}"
+            );
+            for args in [
+                &["seal", "--allow-no-audit", "--ref", "heads/main"][..],
+                &["branch", "switch", "heads/main"],
+            ] {
+                let out = run(&repo, made, args);
+                assert_eq!(out.status.code(), Some(0), "{args:?}: {}", text(&out));
+            }
+            let out = write_and_commit(&repo, made, "after.txt", &[]);
+            assert_eq!(out.status.code(), Some(0), "{}", text(&out));
+            let _ = std::fs::remove_dir_all(repo);
+        }
+    }
+}
+
+/// 0.64.0 D2: the substituted-record state, walked through the no-command sentence to a `commit` that works in the new directory. `prikk setup <new-dir>` is run from the
+/// old one, and the keys it holds serve the new one.
+#[test]
+fn the_no_command_sentence_leads_to_a_commit_in_a_new_directory() {
+    let made = Made::BySetup;
+    let (old, _) = queued("v064d2-substituted", made, None, &["a.txt"]);
+    let state = |name: &str| std::fs::read(session(&old, name)).unwrap();
+    let after_a: Vec<(&str, Vec<u8>)> = ["queue.wal", "witness", "ref-name", "declarations"]
+        .into_iter()
+        .filter(|name| session(&old, name).exists())
+        .map(|name| (name, state(name)))
+        .collect();
+    let out = write_and_commit(&old, made, "b.txt", &[]);
+    assert_eq!(out.status.code(), Some(0), "{}", text(&out));
+    let acknowledged = state("witness");
+    for (name, bytes) in after_a {
+        std::fs::write(session(&old, name), bytes).unwrap();
+    }
+    let out = write_and_commit(&old, made, "c.txt", &[]);
+    assert_eq!(out.status.code(), Some(0), "{}", text(&out));
+    std::fs::write(session(&old, "witness"), acknowledged).unwrap();
+    break_the_pointer(&old);
+    let said = advice(&old, made);
+    assert!(
+        said.contains("no command repairs it in place") && said.contains("prikk setup <new-dir>"),
+        "{said}"
+    );
+    assert!(
+        text(&run(&old, made, &["doctor"])).contains("COMMIT-WITNESS-SUBSTITUTED-RECORD"),
+        "the state this walks"
+    );
+
+    let new = support::unique_repo("v064d2-new-directory");
+    let setup = run(&old, made, &["setup", new.to_str().unwrap()]);
+    assert_eq!(setup.status.code(), Some(0), "{}", text(&setup));
+    for name in ["a.txt", "b.txt", "c.txt"] {
+        std::fs::copy(old.join(name), new.join(name)).unwrap();
+    }
+    let home = support::isolated_key_dir(&old);
+    let home = home.parent().unwrap();
+    let in_new = |args: &[&str]| {
+        let out = support::prikk(&new)
+            .env("XDG_CONFIG_HOME", home)
+            .env("HOME", home)
+            .env("APPDATA", home)
+            .args(args)
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(0), "{args:?}: {}", text(&out));
+        text(&out)
+    };
+    let committed = in_new(&["commit", "-m", "again"]);
+    for name in ["a.txt", "b.txt", "c.txt"] {
+        assert!(
+            committed.contains(&format!("create-file {name}")),
+            "{committed}"
+        );
+    }
+    in_new(&["seal", "--allow-no-audit"]);
+    in_new(&["verify"]);
+    in_new(&["doctor"]);
+    let _ = std::fs::remove_dir_all(old);
+    let _ = std::fs::remove_dir_all(new);
 }

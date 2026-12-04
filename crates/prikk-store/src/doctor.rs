@@ -785,6 +785,7 @@ fn push_container_interior_damage_issues(
 /// that does not exist or is closed. A **warning**, not an error: the repository is intact and
 /// only the default is unusable (`--ref` given explicitly does not read it).
 fn push_current_branch_issue(layout: &RepositoryLayout, issues: &mut Vec<DoctorIssue>) {
+    use crate::branch_switch::WayOutFirstStep;
     if let Err(err) = crate::refs::current_branch(layout) {
         // 0.50.0 P3c: when the pointer index itself is what is broken, "run branch switch" is
         // wrong -- the pointer file is fine, and switching or creating a branch does not touch the
@@ -793,17 +794,21 @@ fn push_current_branch_issue(layout: &RepositoryLayout, issues: &mut Vec<DoctorI
         let recommendation = if crate::refs::pointer_index_interior_damage(layout).is_some() {
             advice::rebuild_the_pointer_index(None)
         } else {
-            advice::switch_or_create_the_branch(
-                crate::current_branch_way_out(layout, crate::WayOutReader::Report).unwrap_or_else(
-                    || {
-                        format!(
-                            "{}{}",
-                            crate::branch_switch::WAY_OUT_GENERAL,
-                            crate::branch_switch::explicit_ref_clause(layout)
-                        )
-                    },
-                ),
-            )
+            let sentence = crate::current_branch_way_out(layout, crate::WayOutReader::Report)
+                .unwrap_or_else(|| {
+                    format!(
+                        "{}{}",
+                        crate::branch_switch::WAY_OUT_GENERAL,
+                        crate::branch_switch::explicit_ref_clause(layout)
+                    )
+                });
+            match crate::branch_switch::way_out_first_step(layout) {
+                WayOutFirstStep::Switch => advice::switch_or_create_the_branch(sentence),
+                WayOutFirstStep::QueueRepair => {
+                    advice::repair_the_queue_before_the_switch(sentence)
+                }
+                WayOutFirstStep::NewRepository => advice::start_again_in_a_new_repository(sentence),
+            }
         };
         issues.push(DoctorIssue::warning_with(
             "PRIKK-DOCTOR-CURRENT-BRANCH",
