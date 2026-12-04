@@ -49,6 +49,7 @@ use prikk_object::{NodeKind, ObjectId, ObjectType, RefStatePayload};
 
 use crate::blob_access::ensure_blob_matches_node_kind;
 use crate::commit_boundary::active::{ActiveRefMetadata, read_active_ref_metadata_for};
+use crate::commit_boundary::classification::NO_COMMAND_REPAIRS_THE_QUEUE;
 use crate::commit_boundary::classification::{Verdict, classify};
 use crate::commit_boundary::witness::{WitnessState, read_witness};
 use crate::foundation::fsutil::{
@@ -61,6 +62,7 @@ use crate::foundation::temp_files::remove_leftover_worktree_temporaries;
 use crate::lock::ActiveLock;
 use crate::object_store::{ObjectReadSnapshot, ObjectReader};
 use crate::patch_replay::{ReplayManifest, ReplayManifestEntry, SnapshotAnchorFallback};
+use crate::refs::ref_log_summary::something_is_published;
 use crate::refs::{RefStore, validate_local_branch_ref};
 use crate::wal::Wal;
 use crate::worktree_marker::{
@@ -495,14 +497,6 @@ pub(crate) enum PointerWayOut {
     General,
 }
 
-/// Whether anything is published: any ref pointer, or history of `heads/main`.
-pub(crate) fn something_is_published(layout: &RepositoryLayout) -> Result<bool> {
-    Ok(!RefStore::new(layout.clone())
-        .list_ref_pointers()?
-        .is_empty()
-        || !crate::is_unpublished_local_branch(layout, crate::refs::UNBORN_DEFAULT_BRANCH)?)
-}
-
 /// [`EXPLICIT_REF_STILL_WORKS`] where it is true, and nothing where it is not (0.63.0 release preparation G1): **only where something is published.** With nothing
 /// published, most commands given `--ref` answer that the ref does not exist. A read that fails grants nothing.
 pub(crate) fn explicit_ref_clause(layout: &RepositoryLayout) -> &'static str {
@@ -543,9 +537,6 @@ pub(crate) fn pointer_way_out(layout: &RepositoryLayout) -> Result<PointerWayOut
         Err(_) => PointerWayOut::General,
     })
 }
-
-/// The way out where nothing is published and no repair verb takes the queue (0.64.0): there is no history to restore, so the way on is a new repository.
-pub(crate) const NO_COMMAND_REPAIRS_THE_QUEUE: &str = "the queue is damaged, no command repairs it in place, and nothing is published: keep this directory, run `prikk setup <new-dir>`, copy your files there and commit them again";
 
 /// The sentence for a queue that must be repaired before any switch leads to a working `commit` (0.64.0): **only where nothing is published,** so that the general
 /// sentence's *a branch that exists* names none. **It names the repair first, then the switch,** from the same verdict `doctor` and `commit` give the queue

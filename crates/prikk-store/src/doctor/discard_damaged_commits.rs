@@ -78,9 +78,20 @@ fn refusal_reason(verdict: &Verdict) -> Option<&'static str> {
         Verdict::AcknowledgedDamage { .. }
         | Verdict::AcknowledgedLoss { .. }
         | Verdict::UnknownWithDamagedWitness => None,
-        Verdict::SubstitutedRecord { .. } => Some(
+        Verdict::SubstitutedRecord {
+            nothing_published: false,
+            ..
+        } => Some(
             "a substituted record is not a crash shape, and this verb does not act on it; a copy \
              is the way out",
+        ),
+        Verdict::SubstitutedRecord {
+            nothing_published: true,
+            ..
+        } => Some(
+            "a substituted record is not a crash shape, and this verb does not act on it; nothing \
+             is published: keep this directory, run `prikk setup <new-dir>`, copy your files there \
+             and commit them again",
         ),
         Verdict::OwnershipMissing => Some(
             "no durable owner names this session's queue; that is a different condition from \

@@ -1106,7 +1106,7 @@ fn print_commit_witness_verdict(verdict: &Verdict) {
                 "acknowledged commits: sequence {witnessed_seq} is no longer present in the WAL"
             );
         }
-        Verdict::SubstitutedRecord { witnessed_seq } => {
+        Verdict::SubstitutedRecord { witnessed_seq, .. } => {
             println!(
                 "acknowledged commits: sequence {witnessed_seq} does not match the queued \
                  commit you were told had succeeded"

@@ -239,7 +239,10 @@ fn row6_substituted_record() {
     .unwrap();
     assert_eq!(
         classify_now(&layout_a),
-        Verdict::SubstitutedRecord { witnessed_seq: 1 }
+        Verdict::SubstitutedRecord {
+            witnessed_seq: 1,
+            nothing_published: true
+        }
     );
     // Control: if the witness is simply absent, this is a legacy/no-witness session, never a
     // reported substitution -- confirming the verdict comes from the witness's own disagreement,

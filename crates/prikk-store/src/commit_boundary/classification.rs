@@ -21,6 +21,7 @@ use super::witness::{WitnessRecord, WitnessState};
 use crate::foundation::layout::RepositoryLayout;
 use crate::object_store::{FileObjectStore, ObjectReader};
 use crate::refs::RefStore;
+use crate::refs::ref_log_summary::something_is_published;
 use crate::wal::WalReplay;
 
 /// RFC 166 §5's own ten rows, 1-9 here (row 10, W3, is layered on by `verify` itself -- see the
@@ -76,11 +77,14 @@ pub enum Verdict {
     },
     /// Row 6: the witness names the WAL's own last sound seq, but a different Patch id or frame
     /// hash, and connectivity fails to explain it. Not a crash shape -- no repair verb; a copy is
-    /// the way out.
+    /// the way out, and where nothing is published, a new repository.
     SubstitutedRecord {
         /// The sequence number both the WAL and the witness agree on, whose identity they disagree
         /// on.
         witnessed_seq: u64,
+        /// Nothing is published here (no ref pointer, and the unborn default has no history), so there is no sealed history to copy and every
+        /// sentence over this verdict names a new repository instead (0.64.0). A read that fails says something is published.
+        nothing_published: bool,
     },
     /// Row 7: the WAL has a tail *and* the witness is damaged, so a reader cannot tell whether the
     /// tail is a genuine crash or acknowledged damage the witness would otherwise have named.
@@ -95,6 +99,9 @@ pub enum Verdict {
     /// without an owner. Refuses as today; round 2's `--restore-queue-target` is the way out.
     OwnershipMissing,
 }
+
+/// The way out where nothing is published and no repair verb takes the queue (0.64.0): there is no history to restore, so the way on is a new repository.
+pub(crate) const NO_COMMAND_REPAIRS_THE_QUEUE: &str = "the queue is damaged, no command repairs it in place, and nothing is published: keep this directory, run `prikk setup <new-dir>`, copy your files there and commit them again";
 
 /// D3's own classification. `owning_ref` is the session's own ownership read (`ActiveRefMetadata`),
 /// already performed by the caller (every caller already needs it for its own purposes, and D6's
@@ -169,6 +176,7 @@ pub fn classify(
             }
             return Ok(Verdict::SubstitutedRecord {
                 witnessed_seq: witness_record.last_seq,
+                nothing_published: !something_is_published(layout).unwrap_or(true),
             });
         }
         if witness_record.last_seq < last_seq {
@@ -339,9 +347,19 @@ pub fn write_refusal_reason(
              instead. If this follows an interrupted `prikk uncommit`, running that same command \
              again finishes it"
         )),
-        Verdict::SubstitutedRecord { witnessed_seq } => Some(format!(
+        Verdict::SubstitutedRecord {
+            witnessed_seq,
+            nothing_published: false,
+        } => Some(format!(
             "sequence {witnessed_seq} does not match the queued commit you were told had \
              succeeded; this is not a crash shape, and a copy is the way out"
+        )),
+        Verdict::SubstitutedRecord {
+            witnessed_seq,
+            nothing_published: true,
+        } => Some(format!(
+            "sequence {witnessed_seq} does not match the queued commit you were told had \
+             succeeded; this is not a crash shape: {NO_COMMAND_REPAIRS_THE_QUEUE}"
         )),
         Verdict::UnknownWithDamagedWitness => Some(
             "the queue has an unexplained tail, and this session's own acknowledgment history is \

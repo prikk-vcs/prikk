@@ -269,7 +269,7 @@ fn row7_discards_the_tail_with_no_sequence_named() {
 }
 
 /// Row 6 (a substituted record) is not this verb's job -- it refuses, writing nothing, and names
-/// a copy as the way out rather than inventing a verb that does not act on it.
+/// the way out (here, with nothing published, a new repository) rather than inventing a verb that does not act on it.
 #[test]
 fn row6_substituted_record_refuses_writing_nothing() {
     let root_a = unique_temp_dir("rfc166-d5-row6-a");
@@ -287,13 +287,16 @@ fn row6_substituted_record_refuses_writing_nothing() {
     .unwrap();
     assert_eq!(
         classify_now(&layout_a),
-        Verdict::SubstitutedRecord { witnessed_seq: 1 }
+        Verdict::SubstitutedRecord {
+            witnessed_seq: 1,
+            nothing_published: true
+        }
     );
 
     let before = snapshot_tree(&layout_a);
     let err = discard_damaged_commits(&layout_a).expect_err("row 6 is not this verb's job");
     assert!(
-        err.to_string().contains("a copy is the way out"),
+        err.to_string().contains("run `prikk setup <new-dir>`"),
         "unexpected error: {err}"
     );
     assert_eq!(

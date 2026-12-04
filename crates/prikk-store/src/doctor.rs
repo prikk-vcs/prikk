@@ -588,14 +588,26 @@ fn push_active_session_commit_witness_issue(
             )
             .for_active_session(name.to_os_string()),
         ),
-        Verdict::SubstitutedRecord { witnessed_seq } => issues.push(
+        Verdict::SubstitutedRecord {
+            witnessed_seq,
+            nothing_published,
+        } => issues.push(
             DoctorIssue::error_with(
                 "PRIKK-DOCTOR-ACTIVE-SESSION-COMMIT-WITNESS-SUBSTITUTED-RECORD",
                 format!(
                     "sequence {witnessed_seq} in active session {name:?}'s WAL does not match the \
                      queued commit it was told had succeeded"
                 ),
-                "preserve the repository; this is not a crash shape, and a copy is the way out",
+                if *nothing_published {
+                    advice::start_again_in_a_new_repository(format!(
+                        "preserve the repository; this is not a crash shape: {}",
+                        crate::commit_boundary::classification::NO_COMMAND_REPAIRS_THE_QUEUE
+                    ))
+                } else {
+                    Advice::prose(
+                        "preserve the repository; this is not a crash shape, and a copy is the way out",
+                    )
+                },
             )
             .for_active_session(name.to_os_string()),
         ),
@@ -2106,7 +2118,7 @@ fn add_commit_witness_issues(verification: &RepositoryVerification, issues: &mut
             )
             .for_active_session(DEFAULT_ACTIVE_NAME),
         ),
-        Verdict::SubstitutedRecord { witnessed_seq } => issues.push(
+        Verdict::SubstitutedRecord { witnessed_seq, .. } => issues.push(
             DoctorIssue::error_with(
                 "PRIKK-DOCTOR-COMMIT-WITNESS-SUBSTITUTED-RECORD",
                 format!("sequence {witnessed_seq} does not match the queued commit you were told had succeeded"),

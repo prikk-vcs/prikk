@@ -360,7 +360,8 @@ fn rows_4_to_9_refuse_with_their_own_verb_and_write_nothing() {
     .unwrap();
     let before = state(&layout_a);
     let text = uncommit(&layout_a, a).expect_err("row 6").to_string();
-    assert!(text.contains("a copy is the way out"), "{text}");
+    // Nothing is published in this fixture, so there is no copy to name (0.64.0 Series 2b W).
+    assert!(text.contains("run `prikk setup <new-dir>`"), "{text}");
     assert_eq!(state(&layout_a), before);
     std::fs::remove_dir_all(&root_a).ok();
     std::fs::remove_dir_all(&root_b).ok();

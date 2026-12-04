@@ -164,7 +164,7 @@ impl WayOut {
                  tell damage from tampering), and `prikk doctor --discard-damaged-commits` refuses it: {SOUND_COPY}"
             ),
             Self::SubstitutedRecordUnpublished => {
-                crate::branch_switch::NO_COMMAND_REPAIRS_THE_QUEUE.to_string()
+                crate::commit_boundary::classification::NO_COMMAND_REPAIRS_THE_QUEUE.to_string()
             }
             Self::MergeBaseline => format!(
                 "no command rewrites signed history: {SOUND_COPY}"

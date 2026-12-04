@@ -24,7 +24,9 @@ use std::collections::BTreeMap;
 use prikk_error::Result;
 use prikk_object::{ObjectEnvelope, ObjectId, RefUpdatePayload};
 
+use super::RefStore;
 use super::container::RefContainerRecord;
+use crate::foundation::layout::RepositoryLayout;
 
 /// Why a use of the summary did not stand and the whole walk ran instead. Each is a doubt, said where it is raised.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -178,3 +180,40 @@ impl RefLogSummary {
 
 #[cfg(all(test, any(target_os = "linux", target_os = "macos")))]
 mod tests;
+
+// Whether a branch, or anything at all, is published (0.64.0): here because the commit classification, below `ref_resolution`, asks it too.
+
+/// Whether `ref_name` is a local branch that has never been published: no `RefState`, and a log that
+/// holds no history at all. **Never** true for a name that [`crate::require_existing_ref`] would refuse (a
+/// typo, a tag, a received ref, a block id), and never true for a **damaged** branch -- a pointer gone
+/// while its log still holds real history, which stays `Integrity`, distinct from this.
+///
+/// This does **not** decide whether `ref_name` is the repository's current branch: RFC 151 §2.2 reserves
+/// reading that pointer to the CLI's own resolution module and `doctor`, so this store-layer function
+/// never touches it. A caller that already resolved the current branch through that one reader combines
+/// the two facts itself -- `ref_name == <the current branch>` and this -- to give an explicit `--ref`
+/// naming it the same answer its implicit (no `--ref`) path already gives (RFC 147 §2i), instead of the
+/// resolver's ordinary block-requiring path.
+///
+/// # Errors
+///
+/// Any read error.
+pub fn is_unpublished_local_branch(layout: &RepositoryLayout, ref_name: &str) -> Result<bool> {
+    if super::validate_local_branch_ref(ref_name).is_err() {
+        return Ok(false);
+    }
+    let ref_store = RefStore::new(layout.clone());
+    if ref_store.read_current_ref_state_id(ref_name)?.is_some() {
+        return Ok(false);
+    }
+    let log = ref_store.replay_log(ref_name)?;
+    Ok(log.records.is_empty() && log.trailing_partial_bytes == 0 && !log.has_item_failure())
+}
+
+/// Whether anything is published: any ref pointer, or history of `heads/main`.
+pub(crate) fn something_is_published(layout: &RepositoryLayout) -> Result<bool> {
+    Ok(!RefStore::new(layout.clone())
+        .list_ref_pointers()?
+        .is_empty()
+        || !is_unpublished_local_branch(layout, super::UNBORN_DEFAULT_BRANCH)?)
+}

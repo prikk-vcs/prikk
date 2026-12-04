@@ -368,11 +368,11 @@ pub use ref_completion::{
     refine_incomplete_publication,
 };
 pub use ref_resolution::{
-    BlockStanding, ReceivedRefs, block_standing, is_unpublished_local_branch,
-    require_block_reached_locally, require_existing_ref, resolve_branch_source_block,
-    resolve_point,
+    BlockStanding, ReceivedRefs, block_standing, require_block_reached_locally,
+    require_existing_ref, resolve_branch_source_block, resolve_point,
 };
 pub use refs::missing_ref_state_sentence;
+pub use refs::ref_log_summary::is_unpublished_local_branch;
 pub use refs::{
     PointerIndexRepair, RefFileOutcome, RefFileStatus, RefItemOutcome, RefItemStatus, RefLogRecord,
     RefLogReplay, RefPointerSummary, RefPublication, RefPublicationIssue, RefRecoveryCandidate,

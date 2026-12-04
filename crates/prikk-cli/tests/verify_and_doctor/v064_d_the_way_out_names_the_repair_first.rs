@@ -286,6 +286,10 @@ fn a_substituted_record(tag: &str, published: bool) -> PathBuf {
     repo
 }
 
+fn write_files(repo: &std::path::Path, name: &str) {
+    std::fs::write(repo.join(name), format!("{name}\n")).unwrap();
+}
+
 /// 0.64.0 S2 0c: **where nothing is published, the substituted-record finding says what the pointer's way out says** -- there is no sealed history to restore. Its kind is
 /// unchanged and its repair is `manual`. Where something is published it names the sound copy, as before.
 #[test]
@@ -329,6 +333,57 @@ fn a_substituted_record_names_a_backup_only_where_something_is_published() {
                 assert_eq!(action, "manual", "{list}");
             }
         }
+        // 0.64.0 Series 2b W: the refusals and the warnings over the same record say the same thing -- "a copy" only where there is one to take.
+        write_files(&repo, "x.txt");
+        for args in [
+            &["commit", "-m", "x"][..],
+            &["seal", "--allow-no-audit"],
+            &["status"],
+            &["verify"],
+            &["doctor", "--discard-damaged-commits"],
+        ] {
+            let out = run(&repo, Made::BySetup, args);
+            let said = text(&out);
+            if published {
+                assert!(said.contains("a copy"), "{args:?}: {said}");
+                assert!(!said.contains("nothing is published"), "{args:?}: {said}");
+            } else {
+                assert!(
+                    said.contains("run `prikk setup <new-dir>`, copy your files there"),
+                    "{args:?}: {said}"
+                );
+                assert!(!said.contains("a copy is the way out"), "{args:?}: {said}");
+            }
+        }
+        // And the sentence for a session that is not the default one, over the same bytes copied to one.
+        let second = repo.join(".prikk/active/second");
+        std::fs::create_dir_all(&second).unwrap();
+        for name in ["queue.wal", "witness", "ref-name"] {
+            std::fs::copy(session(&repo, name), second.join(name)).unwrap();
+        }
+        let out = run(&repo, Made::BySetup, &["doctor", "--format", "json"]);
+        let document = parse(&String::from_utf8_lossy(&out.stdout));
+        let said = document
+            .get("issues")
+            .as_array()
+            .iter()
+            .find(|entry| {
+                entry.get("code").as_str()
+                    == "PRIKK-DOCTOR-ACTIVE-SESSION-COMMIT-WITNESS-SUBSTITUTED-RECORD"
+            })
+            .unwrap_or_else(|| panic!("no entry for the second session: {}", text(&out)))
+            .get("recommendation")
+            .as_str();
+        assert_eq!(
+            said.contains("a copy is the way out"),
+            published,
+            "{published}: {said}"
+        );
+        assert_eq!(
+            said.contains("run `prikk setup <new-dir>`"),
+            !published,
+            "{published}: {said}"
+        );
         let _ = std::fs::remove_dir_all(repo);
     }
 }

@@ -2453,14 +2453,17 @@ pub fn verify_repository_with_options(
         .map(|(verdict, _)| verdict.clone());
     let commit_witness_running_hash_agrees =
         commit_witness_stage_result.and_then(|(_, agrees)| agrees);
-    // Asked only where there is a substituted record to word: it reads the unborn default's ref log. A read that fails is "something is published", which keeps naming the
-    // sound copy.
-    let substituted_with_nothing_published = (matches!(
-        commit_witness_verdict,
-        Some(crate::commit_boundary::classification::Verdict::SubstitutedRecord { .. })
-    ) || commit_witness_running_hash_agrees
-        == Some(false))
-        && !crate::branch_switch::something_is_published(layout).unwrap_or(true);
+    // The classification answered "is anything published" for its own finding; the running hash's alone is asked here, only where it disagrees.
+    let substituted_with_nothing_published = match commit_witness_verdict {
+        Some(crate::commit_boundary::classification::Verdict::SubstitutedRecord {
+            nothing_published,
+            ..
+        }) => nothing_published,
+        _ => {
+            commit_witness_running_hash_agrees == Some(false)
+                && !crate::refs::ref_log_summary::something_is_published(layout).unwrap_or(true)
+        }
+    };
 
     // Stage: PublicationReclassification. Cannot run at all without Refs (needs `issues` to mutate),
     // WalReplay (needs `records`), or ActiveWalMetadata (needs `metadata`) -- `NotEvaluated`, naming
