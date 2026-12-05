@@ -110,7 +110,7 @@ JSON consumer: the same `kind` and codes; `repair.action` is `manual` there, ins
 
 ### Fixed — `init` wrote a missing worktree record without the lock
 
-**Shipped in 0.63.0.** Where `init` (or `setup`) found no worktree record it wrote one for `heads/main` without the active lock. A `branch switch` writing the record at the same moment could have its record replaced, or leave `init` exiting 1 saying *another `prikk init` was creating …*. Both now take the lock, look again under it, and write only where the record is still missing; a record that is there is left, with no lock taken. A run killed while it held the lock leaves it: `init` and `setup` refuse naming `prikk unlock`, and the same command finishes after it.
+**Shipped in 0.63.0.** Where `init` (or `setup`) found no worktree record it wrote one for `heads/main` without the active lock. A `branch switch` writing the record at the same moment could have its record replaced, or leave `init` exiting 1 saying *another `prikk init` was creating …*. Both now take the lock, look again under it, and write only where the record is still missing; a record that is there is left, with no lock taken. A run killed while it held the lock leaves it: `init` and `setup` refuse naming `prikk unlock`, and the same command finishes after it. So now does a `setup` killed while it adopted the maintainer key: 0.63.0 told its rerun that the directory *already holds a repository*, while the next `commit` refused over the lock.
 
 ## 0.63.0 — 2026-12-04
 
