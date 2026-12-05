@@ -387,11 +387,11 @@ pub(crate) struct PatchReplayDeletedFile {
     pub(crate) path: RepoPath,
     /// Blob ID recorded as the delete precondition.
     pub(crate) old_blob_id: ObjectId,
-    /// The deleted node's kind, which with `old_blob_id` names the exact bytes an opt-in destructive
-    /// delete requires the worktree file to still hold. Recorded instead of the bytes themselves so a
-    /// read-only report can recover it by decoding history (RFC 136 increment 2a): an edited text's
-    /// post-edit content id is never stored (DC-65), but it is in the `DeleteNode` record.
+    /// The deleted node's kind, which with `old_blob_id` names the exact bytes an opt-in destructive delete requires the
+    /// worktree file to still hold, and `old_mode` the permission (0.64.0 Series 2h). An id, not the bytes, so a read-only report
+    /// can recover them from history (RFC 136 2a): an edited text's post-edit id is never stored (DC-65), the record has it.
     pub(crate) old_node_kind: NodeKind,
+    pub(crate) old_mode: u32,
 }
 
 /// Apply a decoded operation sequence -- already concatenated across whatever patch(es) produced

@@ -14,6 +14,20 @@ Patch generation is handled separately by `prikk commit --from-worktree`. To see
 `commit` would author, use [`prikk diff`](diff.md): a file this command calls *untracked* is an `added`
 entry there.
 
+## A mode change is a change
+
+`commit` records one thing about a file's permissions: whether it is executable. A tracked file whose executable bit differs from the
+baseline is `modified` (0.64.0; earlier releases compared bytes only and called it clean):
+
+```
+  modified build.sh — tracked file mode differs from the baseline (now executable)
+```
+
+The detail reads *(no longer executable)* the other way, and *tracked file bytes and mode differ from the baseline* where both changed.
+Other permission bits are not recorded, so `chmod 600` or a `umask` of `002` leaves a file clean. `branch switch`, the checkouts and the
+commands that move the current branch judge by the same rule and name `(mode)` when they refuse. Where the platform has no executable bit
+(Windows), there is no mode to differ.
+
 ## What the next commit would refuse
 
 Answering "what would the next commit author?" includes the paths it would *not* author. Every

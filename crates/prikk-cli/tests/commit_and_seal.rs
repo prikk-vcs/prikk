@@ -125,3 +125,5 @@ mod v064s2f_seal_reads_the_current_branch_under_the_lock;
 mod v064s2f_the_words_over_an_unborn_record;
 #[path = "commit_and_seal/v064s2g_an_unborn_record_reads_as_missing_when_leaving.rs"]
 mod v064s2g_an_unborn_record_reads_as_missing_when_leaving;
+#[path = "commit_and_seal/v064s2h_a_mode_change_is_a_change.rs"]
+mod v064s2h_a_mode_change_is_a_change;

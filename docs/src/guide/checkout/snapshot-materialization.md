@@ -8,7 +8,8 @@ prikk checkout --snapshot-materialize [path] [--ref REF]
 
 The command writes files only from a validated snapshot manifest. It does not apply patch algebra and
 does not remove extra files. Before writing anything it checks every file it would write: an existing
-file with different content, a non-file at a path, a symlink target or a symlinked parent directory is a
+file with different content (or with a mode no state this worktree holds records), a non-file at a path, a symlink target or a symlinked
+parent directory is a
 conflict, and any conflict refuses the whole checkout with every such path named and nothing written (see
 [checkout](checkout.md#a-refused-checkout-writes-nothing)). So snapshot checkout cannot be used to write
 outside the repository worktree.

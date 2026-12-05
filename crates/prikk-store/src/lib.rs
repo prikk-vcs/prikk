@@ -55,6 +55,7 @@ mod diff;
 mod doctor;
 mod extract;
 mod extract_refusal;
+mod file_mode;
 mod format_upgrade;
 mod signature_admission;
 // RFC 131 §2 / RFC 130 §2.3's "foundation" grouping: layout, fsutil, byte_cursor, file_codec,

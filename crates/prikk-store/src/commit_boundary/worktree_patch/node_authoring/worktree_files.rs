@@ -9,10 +9,8 @@ use std::path::{Path, PathBuf};
 
 use prikk_error::PrikkError;
 
-use super::{
-    AuthorError, EXECUTABLE_FILE_MODE, REGULAR_FILE_MODE, RepoPath, RepositoryLayout,
-    WorktreeEntryShape, authoring_refusal,
-};
+use super::{AuthorError, RepoPath, RepositoryLayout, WorktreeEntryShape, authoring_refusal};
+use crate::file_mode::normalize_file_mode;
 use crate::foundation::fsutil::{
     ChangeStamp, EntryKind, RootFileStat, list_directory, stat_file_state_if_exists,
 };
@@ -233,16 +231,6 @@ fn insert_regular_file(
         },
     );
     Ok(())
-}
-
-fn normalize_file_mode(mode: Option<u32>) -> Option<u32> {
-    mode.map(|mode| {
-        if mode & 0o111 != 0 {
-            EXECUTABLE_FILE_MODE
-        } else {
-            REGULAR_FILE_MODE
-        }
-    })
 }
 
 fn join_relative(parent: &Path, name: &std::ffi::OsStr) -> PathBuf {

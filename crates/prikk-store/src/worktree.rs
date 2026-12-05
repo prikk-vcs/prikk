@@ -4,13 +4,14 @@
 //! repository-validated snapshot entries, refuses conflicting existing files, refuses symlinked
 //! parents/targets, and never removes files.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use prikk_error::{PrikkError, Result};
 use prikk_object::ObjectId;
 
 use crate::checkout::load_snapshot_checkout;
+use crate::file_mode::{mode_differs, mode_may_be_set, observed_file_mode};
 use crate::foundation::fsutil::{
     EntryKind, RootFileStat, ensure_directory_required, inspect_entry, read_file_if_exists,
     read_file_required, set_regular_file_mode_required, stat_file_state_if_exists,
@@ -135,7 +136,7 @@ pub fn materialize_snapshot_checkout_under_lock(
     )?;
     // Checkout-refusal round §2.1: every conflict refuses here, before the provisional marker and the
     // dirty marker, so a refused materialization writes nothing at all.
-    refuse_manifest_conflicts(layout, &manifest)?;
+    refuse_manifest_conflicts(layout, &manifest, current_branch)?;
     let provisional = !snapshot_state_is_authenticated(layout, block_id);
     if provisional {
         mark_worktree_provisional(layout, ref_name, block_id)?;
@@ -521,17 +522,40 @@ fn holds_a_file(layout: &RepositoryLayout, relative: &Path) -> Result<bool> {
 pub(crate) fn refuse_manifest_conflicts(
     layout: &RepositoryLayout,
     manifest: &ReplayManifest,
+    current_branch: Option<&str>,
 ) -> Result<()> {
     refuse_colliding_manifest_paths(manifest)?;
     let root = layout.root();
     let mut conflicts = Vec::new();
+    // Read only where a file's bytes are the wanted ones and its mode is not.
+    let mut held = None;
+    let marked = crate::worktree_marker::worktree_is_dirty(layout)?;
     for entry in &manifest.files {
         let target = join_repo_path_to_root(&entry.path, root);
         ensure_target_is_inside_root(root, &target)?;
-        if let Some(conflict) =
-            entry_conflict(layout, Path::new(entry.path.as_str()), &entry.bytes)?
-        {
+        let relative = Path::new(entry.path.as_str());
+        if let Some(conflict) = entry_conflict(layout, relative, &entry.bytes)? {
             conflicts.push(format!("{} ({conflict})", entry.path.as_str()));
+            continue;
+        }
+        // 0.64.0 Series 2h: a permission `commit` would record is the user's change, as other content is. A mode a state this
+        // worktree holds records is the checkout's own to set.
+        let observed = observed_file_mode(layout.worktree_mutation_root(), relative)?;
+        if !mode_differs(observed, entry.mode) {
+            continue;
+        }
+        let held = match &mut held {
+            Some(held) => held,
+            None => held.insert(modes_this_worktree_holds(layout, current_branch)?),
+        };
+        let prior = held
+            .iter()
+            .filter_map(|modes| modes.get(entry.path.as_str()).copied());
+        if !mode_may_be_set(observed, entry.mode, prior, marked) {
+            conflicts.push(format!(
+                "{} (an existing file with a different mode)",
+                entry.path.as_str()
+            ));
         }
     }
     if conflicts.is_empty() {
@@ -561,6 +585,44 @@ pub(crate) fn refuse_colliding_manifest_paths(manifest: &ReplayManifest) -> Resu
             "refusing to materialize: {err}; nothing was written"
         ))
     })
+}
+
+/// The modes by path of the states this worktree can hold: the one its record names and the current branch's, each where it can be
+/// read.
+fn modes_this_worktree_holds(
+    layout: &RepositoryLayout,
+    current_branch: Option<&str>,
+) -> Result<Vec<BTreeMap<String, u32>>> {
+    let reader = ObjectReadSnapshot::open(layout)?;
+    let replay = Wal::for_layout(layout, DEFAULT_ACTIVE_NAME).replay()?;
+    let recorded = match read_worktree_baseline(layout)? {
+        Some(record) if recorded_baseline_block_is_held(&reader, &record)? => Some(record),
+        _ => None,
+    };
+    let current = match current_branch {
+        Some(branch) => Some(live_baseline_identity(layout, branch, &replay)?),
+        None => None,
+    };
+    recorded
+        .into_iter()
+        .chain(current)
+        .map(|identity| {
+            let state = state_at_recorded_baseline_with_own_cache(
+                layout,
+                &reader,
+                identity.baseline,
+                identity.wal_sequence,
+                &replay,
+            )?;
+            Ok(state
+                .live_nodes()
+                .filter_map(|(_, node)| match &node.content {
+                    NodeContent::File { mode, .. } => Some((node.path.as_str().to_string(), *mode)),
+                    _ => None,
+                })
+                .collect())
+        })
+        .collect()
 }
 
 /// Why writing `bytes` at `relative` would refuse, if it would: a parent that is a symlink or not a

@@ -21,6 +21,7 @@ use crate::blob_access::ensure_blob_matches_node_kind;
 use crate::commit_boundary::worktree_patch::{
     WorktreeEntryShape, authoring_refusal_reason, non_ascii_path_needs_upgrade,
 };
+use crate::file_mode::{EXECUTABLE_FILE_MODE, mode_differs, mode_in, normalize_file_mode};
 use crate::foundation::layout::{DEFAULT_ACTIVE_NAME, RepositoryFormat, RepositoryLayout};
 use crate::ignore::{IgnoreRules, should_skip_discovery};
 use crate::lifecycle_cache::replay::TextCache;
@@ -52,7 +53,7 @@ pub struct WorktreeStatusReport {
     pub ref_name: String,
     /// Number of tracked files in the baseline.
     pub tracked_files: usize,
-    /// Number of tracked files that match the baseline bytes.
+    /// Number of tracked files that match the baseline, in bytes and in the permission `commit` records.
     pub unchanged_files: usize,
     /// Worktree changes detected against the baseline.
     pub changes: Vec<WorktreeChange>,
@@ -149,6 +150,35 @@ pub struct WorktreeChange {
     /// (`node_authoring::authoring_refusal_reason`), not re-derived here, so it is the same text
     /// `commit` prints when it refuses the same path.
     pub refusal: Option<String>,
+    /// For a `Modified` entry, which of the two things `commit` records differs: the content (or the entry's shape), and the
+    /// permission. Both `false` for every other kind.
+    pub(crate) content_differs: bool,
+    pub(crate) mode_differs: bool,
+}
+
+impl WorktreeChange {
+    /// What a refusal calls the change: the kind, with a permission difference said.
+    pub(crate) fn label(&self) -> &'static str {
+        match (self.content_differs, self.mode_differs) {
+            (false, true) => "mode",
+            (true, true) => "modified, mode",
+            _ => self.kind.as_str(),
+        }
+    }
+}
+
+/// The `detail` of a `Modified` entry for a regular file.
+fn modified_detail(content_changed: bool, mode_changed: bool, observed: Option<u32>) -> String {
+    let now = if normalize_file_mode(observed) == Some(EXECUTABLE_FILE_MODE) {
+        "now executable"
+    } else {
+        "no longer executable"
+    };
+    match (content_changed, mode_changed) {
+        (false, true) => format!("tracked file mode differs from the baseline ({now})"),
+        (true, true) => format!("tracked file bytes and mode differ from the baseline ({now})"),
+        _ => "tracked file bytes differ from the baseline".to_string(),
+    }
 }
 
 /// Worktree change kind.
@@ -156,7 +186,7 @@ pub struct WorktreeChange {
 pub enum WorktreeChangeKind {
     /// A tracked file is missing from the worktree.
     Missing,
-    /// A tracked file exists but differs from the baseline bytes.
+    /// A tracked file exists but differs from the baseline, in its bytes or in the permission `commit` records.
     Modified,
     /// A worktree file is not present in the baseline.
     Untracked,
@@ -351,24 +381,22 @@ fn worktree_status_from_resolved(
         // refuses one outright) — no current authoring path creates one anyway (module doc: "symlink
         // authoring fails closed"), and the snapshot-manifest baseline this replaced never carried
         // symlinks either, so this is the same, pre-existing blind spot, not a new one.
-        let NodeContent::File { blob_id, .. } = &node.content else {
+        let NodeContent::File { blob_id, mode } = &node.content else {
             continue;
         };
         tracked_files += 1;
         let path_text = node.path.as_str().to_string();
         // RFC 147 §2f: the same baseline view the declaration classifier needs, built from the walk
         // this command already performs rather than resolved a second time.
-        if let NodeContent::File { blob_id, mode } = &node.content {
-            baseline_nodes.insert(
-                path_text.clone(),
-                DeclaredSource {
-                    node_id: *node_id,
-                    kind: node.kind,
-                    blob_id: *blob_id,
-                    mode: *mode,
-                },
-            );
-        }
+        baseline_nodes.insert(
+            path_text.clone(),
+            DeclaredSource {
+                node_id: *node_id,
+                kind: node.kind,
+                blob_id: *blob_id,
+                mode: *mode,
+            },
+        );
         baseline_paths.insert(path_text.clone());
         seen_paths.insert(path_text.clone());
         let target = join_repo_path_to_root(&node.path, layout.root());
@@ -388,6 +416,8 @@ fn worktree_status_from_resolved(
                 kind: WorktreeChangeKind::Missing,
                 detail: "tracked file is absent from the worktree".to_string(),
                 refusal: None,
+                content_differs: false,
+                mode_differs: false,
             });
             continue;
         };
@@ -405,18 +435,26 @@ fn worktree_status_from_resolved(
                 kind: WorktreeChangeKind::Modified,
                 detail: "tracked path is not a regular file".to_string(),
                 refusal,
+                content_differs: true,
+                mode_differs: false,
             });
             continue;
         }
         let bytes = fs::read(&target)?;
-        if ensure_blob_matches_node_kind(&bytes, *blob_id, node.kind).is_ok() {
+        let content_changed = ensure_blob_matches_node_kind(&bytes, *blob_id, node.kind).is_err();
+        // 0.64.0 Series 2h: and the permission `commit` records, or a mode change reads as clean and a switch resets it.
+        let observed = mode_in(&metadata);
+        let mode_changed = mode_differs(observed, *mode);
+        if !content_changed && !mode_changed {
             unchanged_files += 1;
         } else {
             changes.push(WorktreeChange {
                 path: path_text,
                 kind: WorktreeChangeKind::Modified,
-                detail: "tracked file bytes differ from the baseline".to_string(),
+                detail: modified_detail(content_changed, mode_changed, observed),
                 refusal: None,
+                content_differs: content_changed,
+                mode_differs: mode_changed,
             });
         }
     }
@@ -541,6 +579,8 @@ fn scan_untracked(
                         kind: WorktreeChangeKind::Untracked,
                         detail: "worktree file is not in the baseline".to_string(),
                         refusal,
+                        content_differs: false,
+                        mode_differs: false,
                     });
                 }
             }
@@ -561,6 +601,8 @@ fn scan_untracked(
                         "worktree path is not representable as a safe Prikk path: {err}"
                     ),
                     refusal: Some(err.to_string()),
+                    content_differs: false,
+                    mode_differs: false,
                 });
             }
         }

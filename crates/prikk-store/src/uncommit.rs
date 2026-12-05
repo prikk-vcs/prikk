@@ -34,6 +34,7 @@ use crate::commit_boundary::classification::{
     RestoreRefusalContext, Verdict, classify, write_refusal_reason,
 };
 use crate::commit_boundary::witness::{WitnessState, read_witness, rebuild_witness_over_sound_wal};
+use crate::file_mode::{mode_differs, observed_file_mode};
 use crate::foundation::layout::{DEFAULT_ACTIVE_NAME, RepositoryLayout};
 use crate::lock::ActiveLock;
 use crate::object_store::{ObjectReadSnapshot, ObjectReader};
@@ -447,8 +448,8 @@ fn newest(
                 "queued patch {patch_id} is not in the queue enumeration"
             ))
         })?;
-    // A mode-only change is invisible to the worktree status (it compares bytes), but `commit` authors it from the file's mode, so
-    // the status cannot answer for it: read the mode the patch set, in the operation's own order, and compare the file.
+    // The status says that a file's mode differs from the baseline, not which mode the patch set: read that, in the operation's own
+    // order, and compare the file.
     let new_modes: Vec<Option<u32>> = replay
         .records
         .iter()
@@ -482,12 +483,14 @@ fn newest(
             .paths
             .iter()
             .any(|path| matches!(path, QueuedPathResolution::Unresolved { .. }));
+        // `Modified` here is the content: a mode change alone is not an edit `commit` would author.
         let holds = |path: &str, kind: WorktreeChangeKind| {
             status.as_ref().is_some_and(|status| {
-                status
-                    .changes
-                    .iter()
-                    .any(|change| change.path == path && change.kind == kind)
+                status.changes.iter().any(|change| {
+                    change.path == path
+                        && change.kind == kind
+                        && (kind != WorktreeChangeKind::Modified || change.content_differs)
+                })
             })
         };
         let fate = if unresolved || status.is_none() {
@@ -650,22 +653,11 @@ fn clear_owner_when_empty(layout: &RepositoryLayout, sound_after: &WalReplay) ->
     Ok(())
 }
 
-/// Whether the file at `path` in the worktree has the executable bit `mode` records (`0o755` set, `0o644` clear). Off Unix there
-/// is no such bit to read, and `commit` authors no mode change there, so the answer is no.
+/// Whether the file at `path` in the worktree has the executable bit `mode` records (`0o755` set, `0o644` clear). Where there is no
+/// such bit to read, `commit` authors no mode change, so the answer is no.
 fn worktree_has_mode(layout: &RepositoryLayout, path: &str, mode: u32) -> bool {
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let Ok(metadata) = std::fs::symlink_metadata(layout.root().join(path)) else {
-            return false;
-        };
-        metadata.is_file() && ((metadata.permissions().mode() & 0o111 != 0) == (mode & 0o111 != 0))
-    }
-    #[cfg(not(unix))]
-    {
-        let _ = (layout, path, mode);
-        false
-    }
+    observed_file_mode(layout.worktree_mutation_root(), std::path::Path::new(path))
+        .is_ok_and(|observed| observed.is_some() && !mode_differs(observed, mode))
 }
 
 /// The distinct blobs a patch's operations wrote (a create's and a binary replace's new blob).

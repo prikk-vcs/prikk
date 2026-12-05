@@ -67,13 +67,10 @@ use crate::{
     validate_local_branch_ref,
 };
 
+#[cfg(test)]
+use crate::file_mode::EXECUTABLE_FILE_MODE;
+use crate::file_mode::{REGULAR_FILE_MODE, mode_differs};
 use worktree_files::{WorktreeFileMeta, enumerate_worktree_files};
-
-/// Canonical mode recorded for a created regular file with no executable bit, and the default on
-/// platforms without an executable-bit source (4.4a-2aR, ratified rule).
-const REGULAR_FILE_MODE: u32 = 0o100_644;
-/// Canonical mode for a created regular file with an executable bit (4.4a-2aR, ratified rule).
-const EXECUTABLE_FILE_MODE: u32 = 0o100_755;
 
 /// Structured authoring failure. Kept structured internally (review E2/E3/E4) and flattened into
 /// [`PrikkError`] only at the public command boundary.
@@ -1355,7 +1352,10 @@ fn author_inner<S: NodeIdEntropySource, A: AuthorSigner>(
                         NodeKind::BinaryFile => BlobKind::Binary,
                         NodeKind::Symlink => return None,
                     };
-                    if !worktree.contains_key(path) {
+                    let Some(meta) = worktree.get(path) else {
+                        return Some(path.clone());
+                    };
+                    if mode_differs(meta.mode, file.mode) {
                         return Some(path.clone());
                     }
                     let bytes = read_existing_file_bytes(layout, path, kind).ok()?;

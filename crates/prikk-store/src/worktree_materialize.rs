@@ -63,6 +63,7 @@ use prikk_error::{PrikkError, Result};
 use prikk_object::{NodeKind, ObjectId};
 
 use crate::blob_access::ensure_blob_matches_node_kind;
+use crate::file_mode::{RecordedFile, mode_may_be_set, observed_file_mode};
 use crate::foundation::fsutil::{
     EntryKind, MutationRoot, ensure_directory_required, inspect_entry, read_file_required,
     remove_worktree_file_required, set_regular_file_mode_required, stat_file_state_if_exists,
@@ -105,7 +106,7 @@ pub(crate) fn dirty_worktree_entries(
         match change.kind {
             WorktreeChangeKind::Untracked => {}
             _ if resumed(change) => {}
-            kind => dirty.push(format!("{} ({})", change.path, kind.as_str())),
+            _ => dirty.push(format!("{} ({})", change.path, change.label())),
         }
     }
     for declaration in &report.declarations {
@@ -252,7 +253,7 @@ pub(crate) fn baseline_files_against_record_or_live(
     layout: &RepositoryLayout,
     ref_name: &str,
     active_replay: &WalReplay,
-) -> Result<BTreeMap<String, (ObjectId, NodeKind)>> {
+) -> Result<BTreeMap<String, RecordedFile>> {
     if let WorktreeBaselineComparison::Behind { recorded, .. } =
         compare_worktree_baseline(layout, ref_name, active_replay)?
     {
@@ -277,7 +278,7 @@ pub(crate) fn baseline_files(
     layout: &RepositoryLayout,
     ref_name: &str,
     active_replay: &WalReplay,
-) -> Result<BTreeMap<String, (ObjectId, NodeKind)>> {
+) -> Result<BTreeMap<String, RecordedFile>> {
     let object_store = ObjectReadSnapshot::open(layout)?;
     let resolved = resolve_folded_worktree_baseline_with_own_cache(
         layout,
@@ -288,12 +289,12 @@ pub(crate) fn baseline_files(
     Ok(file_map_from_state(&resolved.state))
 }
 
-fn file_map_from_state(state: &NodeLifecycleState) -> BTreeMap<String, (ObjectId, NodeKind)> {
+fn file_map_from_state(state: &NodeLifecycleState) -> BTreeMap<String, RecordedFile> {
     state
         .live_nodes()
         .filter_map(|(_, node)| match &node.content {
-            NodeContent::File { blob_id, .. } => {
-                Some((node.path.as_str().to_string(), (*blob_id, node.kind)))
+            NodeContent::File { blob_id, mode } => {
+                Some((node.path.as_str().to_string(), (*blob_id, node.kind, *mode)))
             }
             _ => None,
         })
@@ -318,7 +319,8 @@ pub(crate) struct MaterializationPlan<'a> {
 pub(crate) fn plan_materialization<'a>(
     root: &MutationRoot,
     target_manifest: &'a ReplayManifest,
-    old_files: &BTreeMap<String, (ObjectId, NodeKind)>,
+    old_files: &BTreeMap<String, RecordedFile>,
+    stopped: bool,
 ) -> Result<MaterializationPlan<'a>> {
     let target_files: BTreeMap<&str, &ReplayManifestEntry> = target_manifest
         .files
@@ -335,11 +337,23 @@ pub(crate) fn plan_materialization<'a>(
             None => writes.push(entry),
             Some(EntryKind::Regular) => {
                 let current = read_file_required(root, Path::new(path))?;
+                // 0.64.0 Series 2h: a permission `commit` would record is the user's change, as other content is.
+                let mode_is_ours = mode_may_be_set(
+                    observed_file_mode(root, Path::new(path))?,
+                    entry.mode,
+                    old_files.get(path).map(|file| file.2),
+                    stopped,
+                );
                 if current == entry.bytes {
-                    unchanged.push(entry);
+                    if mode_is_ours {
+                        unchanged.push(entry);
+                    } else {
+                        in_the_way.push(format!("{path} (its mode is not the one to be written)"));
+                    }
                 } else if old_files
                     .get(path)
-                    .is_some_and(|(blob, kind)| matches_blob(&current, *blob, *kind))
+                    .is_some_and(|file| matches_blob(&current, file.0, file.1))
+                    && mode_is_ours
                 {
                     writes.push(entry);
                 } else {
@@ -351,7 +365,7 @@ pub(crate) fn plan_materialization<'a>(
             Some(_) => in_the_way.push(format!("{path} (not a regular file)")),
         }
     }
-    for (path, (blob, kind)) in old_files {
+    for (path, (blob, kind, mode)) in old_files {
         if target_files.contains_key(path.as_str()) {
             continue;
         }
@@ -359,7 +373,10 @@ pub(crate) fn plan_materialization<'a>(
             None => {}
             Some(EntryKind::Regular) => {
                 let current = read_file_required(root, Path::new(path))?;
-                if matches_blob(&current, *blob, *kind) {
+                let observed = observed_file_mode(root, Path::new(path))?;
+                if matches_blob(&current, *blob, *kind)
+                    && mode_may_be_set(observed, *mode, [], false)
+                {
                     deletes.push(path.clone());
                 } else {
                     in_the_way.push(format!("{path} (changed since the prior state)"));
@@ -374,6 +391,123 @@ pub(crate) fn plan_materialization<'a>(
         deletes,
         in_the_way,
     })
+}
+
+/// `branch switch`'s refusal 4 and its plan (R2), every decision made before the first write: the switch to `target` over `from_files`, the files of the tree being left. `marked` says that this
+/// run finishes a stopped one (0.64.0 Series 2h: what a stopped write leaves of a mode is not the user's change).
+/// `record_says_nothing` words a file `from_files` lacks only because the record says nothing was written (0.64.0 Series 2f W4).
+pub(crate) fn plan_switch<'a>(
+    layout: &RepositoryLayout,
+    target: &str,
+    target_manifest: &'a ReplayManifest,
+    from_files: &BTreeMap<String, RecordedFile>,
+    record_says_nothing: bool,
+    marked: bool,
+) -> Result<MaterializationPlan<'a>> {
+    let root = layout.worktree_mutation_root();
+    let mut writes = Vec::new();
+    let mut unchanged = Vec::new();
+    let mut deletes = Vec::new();
+    let mut in_the_way = Vec::new();
+    for entry in &target_manifest.files {
+        let path = entry.path.as_str();
+        match inspect_entry(root, Path::new(path))? {
+            None => writes.push(entry),
+            Some(EntryKind::Regular) => {
+                let current = read_file_required(root, Path::new(path))?;
+                // 0.64.0 Series 2h: a permission `commit` would record is the user's change, as other content is.
+                let mode_is_ours = mode_may_be_set(
+                    observed_file_mode(root, Path::new(path))?,
+                    entry.mode,
+                    from_files.get(path).map(|file| file.2),
+                    marked,
+                );
+                if current == entry.bytes {
+                    if mode_is_ours {
+                        unchanged.push(entry);
+                    } else {
+                        in_the_way.push(format!("{path} (its mode is not the one to be written)"));
+                    }
+                } else if from_files
+                    .get(path)
+                    .is_some_and(|file| matches_blob(&current, file.0, file.1))
+                    && mode_is_ours
+                {
+                    writes.push(entry);
+                } else if from_files.contains_key(path) {
+                    // Reached only where the dirty check is not asked (S1).
+                    in_the_way.push(format!("{path} (changed since the branch being left)"));
+                } else {
+                    let why = if record_says_nothing {
+                        "differs, and the worktree's record says nothing was written here"
+                    } else {
+                        "a file that is not part of the branch being left"
+                    };
+                    in_the_way.push(format!("{path} ({why})"));
+                }
+            }
+            Some(_) => in_the_way.push(format!("{path} (not a regular file)")),
+        }
+    }
+    for (path, (blob, kind, mode)) in from_files {
+        if target_manifest
+            .files
+            .iter()
+            .any(|entry| entry.path.as_str() == path)
+        {
+            continue;
+        }
+        match inspect_entry(root, Path::new(path))? {
+            None => {}
+            Some(EntryKind::Regular) => {
+                let current = read_file_required(root, Path::new(path))?;
+                let observed = observed_file_mode(root, Path::new(path))?;
+                if matches_blob(&current, *blob, *kind)
+                    && mode_may_be_set(observed, *mode, [], false)
+                {
+                    deletes.push(path.clone());
+                } else {
+                    in_the_way.push(format!("{path} (changed since the branch being left)"));
+                }
+            }
+            Some(_) => in_the_way.push(format!("{path} (not a regular file)")),
+        }
+    }
+    if !in_the_way.is_empty() {
+        return Err(PrikkError::Precondition(format!(
+            "refusing to switch to {target}: {} in the way of its files: {}; move them aside and \
+             run the switch again (nothing was written)",
+            in_the_way.len(),
+            in_the_way.join(", ")
+        )));
+    }
+    Ok(MaterializationPlan {
+        writes,
+        unchanged,
+        deletes,
+        in_the_way,
+    })
+}
+
+/// Whether `change` is what a switch to the target left before it stopped: the file holds the target's bytes, with the target's mode or
+/// the mode a write leaves before it is set (`marked`), or is gone where the target has no such file.
+pub(crate) fn left_by_the_switch(
+    layout: &RepositoryLayout,
+    change: &WorktreeChange,
+    target_files: &BTreeMap<&str, &ReplayManifestEntry>,
+    marked: bool,
+) -> bool {
+    let target_entry = target_files.get(change.path.as_str());
+    match change.kind {
+        WorktreeChangeKind::Modified => target_entry.is_some_and(|entry| {
+            let relative = Path::new(&change.path);
+            std::fs::read(layout.root().join(relative)).is_ok_and(|bytes| bytes == entry.bytes)
+                && observed_file_mode(layout.worktree_mutation_root(), relative)
+                    .is_ok_and(|observed| mode_may_be_set(observed, entry.mode, [], marked))
+        }),
+        WorktreeChangeKind::Missing => target_entry.is_none(),
+        WorktreeChangeKind::Untracked | WorktreeChangeKind::UnsupportedPath => false,
+    }
 }
 
 /// Returns how many temporaries of a stopped run it removed beside the files it wrote (0.63.0 Series 3e F9 (a)).
@@ -422,7 +556,7 @@ pub(crate) fn apply_materialization_plan(
 /// refactor with no behaviour attached).
 pub struct PendingCurrentBranchMaterialization {
     current_branch: String,
-    old_files: BTreeMap<String, (ObjectId, NodeKind)>,
+    old_files: BTreeMap<String, RecordedFile>,
     /// The worktree carried this branch's interrupted-materialization marker when it was captured: an earlier run published and was
     /// stopped before it wrote the worktree (0.58.0 S2b, crash row 5).
     interrupted_before: bool,
@@ -522,7 +656,12 @@ pub(crate) fn require_nothing_in_the_way_or_queued(
     queue_held: bool,
 ) -> Result<()> {
     let root = layout.worktree_mutation_root();
-    let plan = plan_materialization(root, target_manifest, &pending.old_files)?;
+    let plan = plan_materialization(
+        root,
+        target_manifest,
+        &pending.old_files,
+        pending.interrupted_before,
+    )?;
     if !plan.in_the_way.is_empty() {
         return Err(PrikkError::Precondition(format!(
             "{} file(s) are in the way of {}'s files: {}; move them aside before {action} ({})",
@@ -703,7 +842,12 @@ pub fn materialize_after_publish(
     let (target_replay, anchor_fallback) =
         replay_for_verified_worktree_write(layout, &pending.current_branch)?;
     let root = layout.worktree_mutation_root();
-    let plan = plan_materialization(root, &target_replay.manifest, &pending.old_files)?;
+    let plan = plan_materialization(
+        root,
+        &target_replay.manifest,
+        &pending.old_files,
+        pending.interrupted_before,
+    )?;
     if !plan.in_the_way.is_empty() {
         return Err(PrikkError::Precondition(format!(
             "{} was published, but {} file(s) are in the way of materializing it into the worktree: \

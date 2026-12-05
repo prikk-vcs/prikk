@@ -14,7 +14,8 @@ prikk checkout --patch-materialize-delete [path] [--ref REF]
 
 Deletion is intentionally narrow. Prikk deletes only files that the replayed patch chain removed
 with a `DeleteFile` operation. Before removing a worktree file, Prikk checks that the current file
-bytes still match the operation's old Blob precondition.
+bytes still match the operation's old Blob precondition, and that its executable bit is the one that precondition names (0.64.0). The
+plan lists a file that fails either as *refused* and exits `1`.
 
 Safety boundaries:
 

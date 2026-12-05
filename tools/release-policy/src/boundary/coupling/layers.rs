@@ -97,7 +97,7 @@ pub(super) const UPPER_LAYER: [&str; 36] = [
 /// A new top-level module appears on neither list and fails the gate until someone decides which
 /// side it belongs on. That decision is the growth-direction control: without it, a new module lands
 /// on whichever side a default puts it and the rule silently stops describing the store.
-pub(super) const LOWER_LAYER: [&str; 44] = [
+pub(super) const LOWER_LAYER: [&str; 45] = [
     // The core: the five modules of the declared cycles.
     "commit_boundary",
     "lifecycle_cache",
@@ -111,6 +111,9 @@ pub(super) const LOWER_LAYER: [&str; 44] = [
     "author",
     "blob_access",
     "commit_index",
+    // 0.64.0 Series 2h: the one permission rule, `commit`'s own, which every reader of the worktree asks. A leaf over `foundation::fsutil`;
+    // `commit_boundary` and `worktree_baseline` (lower) and the readers above reach it.
+    "file_mode",
     "format",
     "foundation",
     "ignore",

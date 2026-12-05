@@ -472,8 +472,8 @@ fn w5_ignored_paths_never_appear_and_cannot_hide_a_tracked_one() {
 }
 
 /// Control W6: **`worktree-status` agreement.** Its `untracked` files are `added` here (or a rename's
-/// destination), its `missing` ones are `deleted` (or a rename's source), its `modified` ones are `modified` or
-/// `binary` -- and nothing `diff` reports as a content change is one `worktree-status` does not.
+/// destination), its `missing` ones are `deleted` (or a rename's source), its `modified` ones are `modified`,
+/// `binary` or `mode` -- and nothing `diff` reports is one `worktree-status` does not.
 #[test]
 fn w6_worktree_status_and_diff_agree() {
     let w = worktree_fixture("rfc153-wt-w6");
@@ -508,7 +508,7 @@ fn w6_worktree_status_and_diff_agree() {
                 status_of(path)
             ),
             "modified" => assert!(
-                matches!(status_of(path), Some("modified" | "binary")),
+                matches!(status_of(path), Some("modified" | "binary" | "mode")),
                 "modified {path}, got {:?}",
                 status_of(path)
             ),
@@ -519,18 +519,15 @@ fn w6_worktree_status_and_diff_agree() {
         seen >= 5,
         "the fixture has at least five changes status can see, saw {seen}"
     );
-    // The converse: every content-level entry here is a change status sees too. (`mode` and the rename itself
-    // are declarations and permission bits status does not report.)
+    // The converse: every entry here is a change status sees too, the permission one among them (0.64.0 Series 2h).
+    // The fixture's rename shows as its source and destination.
     for (path, status_name) in &diff {
         let known = status
             .get("changes")
             .as_array()
             .iter()
             .any(|c| c.get("path").as_str() == path);
-        match status_name.as_str() {
-            "mode" => {}
-            _ => assert!(known, "{path} ({status_name}) is not in worktree-status"),
-        }
+        assert!(known, "{path} ({status_name}) is not in worktree-status");
     }
     let _ = std::fs::remove_dir_all(&w.repo);
 }

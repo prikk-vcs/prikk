@@ -504,6 +504,9 @@ and is not reported.
 - **A switch away from a closed current branch** (0.64.0) removes that branch's files, as a switch away from an open one does. Where the
   worktree changed against it, the refusal says so, and names `prikk cat --path <path> --ref <the closed branch or the recorded block> --output
   <path> --force` to restore a file (nothing commits onto a closed branch without `--ref`): keep a copy, restore, switch, put the change back.
+- **A change of a file's executable bit is a change (0.64.0).** The worktree is not clean over one (`<path> (mode)`), an untracked file with
+  the bytes to be written and the other bit is in the way, and nothing is removed whose bit differs: the rule is `commit`'s, and other
+  permission bits are not looked at.
 - **`branch switch <the current branch>` is a no-op only when the record is current.** When the
   record shows the worktree behind that branch's live *sealed* tip, naming the current branch
   materializes the branch's current files and clears the staleness, the same write-then-publish

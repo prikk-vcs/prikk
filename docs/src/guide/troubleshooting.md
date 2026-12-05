@@ -1253,7 +1253,8 @@ would move a branch that holds unsealed work: seal it, then run the command agai
 The switch replaces the worktree's tracked files with the other branch's, so it refuses while any of
 them differs from the branch you are on — it would otherwise overwrite or delete your edits. The
 message lists each path and whether it is `modified`, `missing` or an `unsupported-path`;
-`prikk worktree-status` shows the same list. Commit the changes, or restore the files, and switch
+`prikk worktree-status` shows the same list. **`(mode)` means only the executable bit differs** (a `chmod +x` or `-x`; `(modified, mode)`
+means the content too, 0.64.0): `commit` records it, or `chmod` it back. Commit the changes, or restore the files, and switch
 again. Untracked files do not count and are never touched. The same message (`… before creating
 heads/<name>`, `… before merging <from> into <into>`, `… before sealing onto <ref>`, `… before adopting <ref>`) comes from the other commands that bring a worktree along
 with a branch (`merge --into`, `branch create --from`, `sync seal` and `archive import --adopt` onto the
@@ -1281,7 +1282,8 @@ can hold their old contents, deleted files can come back, and created files can 
 
 A file the other branch has would land on a path that already holds something that is not part of
 the branch you are on — usually an untracked file with the same name. Nothing was written. Move the
-listed paths aside and switch again.
+listed paths aside and switch again. *Its mode is not the one to be written* (0.64.0) is a file with the right content whose executable bit
+differs: `chmod` it to match, or move it aside.
 
 Where `branch switch <the current branch>` says *differs, and the worktree's record says nothing was written here* (0.64.0), the record is
 the one `init` of 0.56.0 through 0.63.0 wrote over history: the file may well be your branch's own, with your change. Move it aside, run
@@ -1433,7 +1435,8 @@ names nothing here refuses with `block <id> is not in this repository`.
 
 `checkout --patch-materialize`, `--patch-materialize-delete` or `--snapshot-materialize` found files
 that would have to be overwritten: each is listed with why, such as `an existing file with different
-content` or `not a regular file`. Nothing was written. This is the ordinary result of checking out
+content`, `an existing file with a different mode` (0.64.0: the content is right, the executable bit is your own change; `chmod` it back,
+or move or commit it) or `not a regular file`. Nothing was written. This is the ordinary result of checking out
 another branch's files over your own: move the listed paths aside, or commit them, and run the checkout
 again. Earlier releases wrote every file before the first conflict, left the worktree part-written and
 reported `integrity error: refusing to overwrite existing file with different content`.
@@ -1465,7 +1468,7 @@ said so, and the next `commit` recorded the closed branch's files on the branch 
 ## `error: precondition not met: refusing checkout deletion because <n> candidate(s) are unsafe: …`
 
 `--patch-materialize-delete` would delete files that no longer match what history deleted; each is named
-with the reason. Nothing was written. Earlier releases reported this as an `integrity error:` without the
+with the reason, a differing executable bit among them (0.64.0: `chmod` it to the mode the message names). Nothing was written. Earlier releases reported this as an `integrity error:` without the
 paths.
 
 ## `error: precondition not met: <path> changed during the checkout, so the worktree is partly written; …`

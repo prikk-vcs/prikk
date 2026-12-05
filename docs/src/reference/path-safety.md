@@ -213,8 +213,9 @@ For each materialized file, the current implementation:
 - checks an existing final target with symlink-aware metadata;
 - refuses symlink targets;
 - refuses non-file targets;
-- leaves existing files unchanged when bytes already match;
-- refuses to overwrite existing files with different bytes;
+- leaves existing files unchanged when bytes and executable bit already match, and sets the bit only where the old one is the worktree
+  record's or the current branch's (0.64.0);
+- refuses to overwrite existing files with different bytes, or with an executable bit of the user's own;
 - writes new file bytes through the current atomic file-write helper;
 - never removes extra worktree files during ordinary snapshot or patch materialization; and
 - refuses, before its first write, a checkout that would leave a file the worktree was last written with (with no record, one of the current

@@ -265,7 +265,7 @@ fn decode_history(
                             DecodedDeletePreimage::File {
                                 old_node_kind,
                                 old_blob_id,
-                                ..
+                                old_mode,
                             },
                         ..
                     } => {
@@ -273,6 +273,7 @@ fn decode_history(
                             path: RepoPath::parse(&path)?,
                             old_blob_id,
                             old_node_kind,
+                            old_mode,
                         };
                         chain.deleted_files.insert(path, deleted);
                     }

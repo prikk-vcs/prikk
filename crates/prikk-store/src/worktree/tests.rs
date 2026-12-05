@@ -52,13 +52,17 @@ fn a_manifest_with_two_names_for_one_file_is_refused_before_any_write() {
 fn the_conflict_planner_every_checkout_runs_asks_the_collision_rule_first() {
     let root = unique_temp_dir("worktree-collision-planner");
     let layout = RepositoryLayout::init(root.clone()).unwrap();
-    let err = refuse_manifest_conflicts(&layout, &manifest(&["Stra\u{df}e.txt", "strasse.txt"]))
-        .expect_err("collision");
+    let err = refuse_manifest_conflicts(
+        &layout,
+        &manifest(&["Stra\u{df}e.txt", "strasse.txt"]),
+        None,
+    )
+    .expect_err("collision");
     assert!(
         err.to_string().contains("case-insensitive path collision"),
         "{err}"
     );
-    refuse_manifest_conflicts(&layout, &manifest(&["a.md", "b.md"]))
+    refuse_manifest_conflicts(&layout, &manifest(&["a.md", "b.md"]), None)
         .expect("no collision, no conflict");
     let _ = std::fs::remove_dir_all(root);
 }

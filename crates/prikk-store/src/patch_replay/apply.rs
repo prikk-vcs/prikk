@@ -128,7 +128,7 @@ pub(super) fn apply_decoded_operation(
                 DecodedDeletePreimage::File {
                     old_node_kind,
                     old_blob_id,
-                    old_mode: _,
+                    old_mode,
                 },
         } => {
             let old_bytes = files.get(&path).ok_or_else(|| {
@@ -148,6 +148,7 @@ pub(super) fn apply_decoded_operation(
                 path: repo_path,
                 old_blob_id,
                 old_node_kind,
+                old_mode,
             };
             files.remove(&path);
             if let Some(live) = live_nodes.remove(&node_id) {

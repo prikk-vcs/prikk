@@ -70,9 +70,10 @@ use prikk_error::Result;
 use prikk_object::{NodeKind, ObjectId, ObjectType};
 
 use crate::blob_access::ensure_blob_matches_node_kind;
+use crate::file_mode::{RecordedFile, mode_differs, observed_file_mode};
 use crate::foundation::fsutil::{
     EntryKind, MutationRoot, inspect_entry, read_file_if_exists, read_file_required,
-    rewrite_in_place_or_create_required, stat_file_state_if_exists,
+    rewrite_in_place_or_create_required,
 };
 use crate::foundation::layout::RepositoryLayout;
 use crate::lock::ActiveLock;
@@ -281,7 +282,7 @@ fn path_states(
 }
 
 /// Whether the worktree holds `state` at `path`: absent for `None`, else a regular file with those bytes and, where the platform
-/// has one, that mode.
+/// has one, a mode `commit` would record as that one (0.64.0 Series 2h; it compared the permission bits exactly).
 fn disk_holds(root: &MutationRoot, path: &str, state: Option<&PathState>) -> Result<bool> {
     let relative = Path::new(path);
     Ok(match (inspect_entry(root, relative)?, state) {
@@ -289,9 +290,7 @@ fn disk_holds(root: &MutationRoot, path: &str, state: Option<&PathState>) -> Res
         (Some(EntryKind::Regular), Some((blob, kind, mode))) => {
             ensure_blob_matches_node_kind(&read_file_required(root, relative)?, *blob, *kind)
                 .is_ok()
-                && stat_file_state_if_exists(root, relative)?
-                    .and_then(|stat| stat.mode)
-                    .is_none_or(|on_disk| on_disk & 0o7777 == mode & 0o7777)
+                && !mode_differs(observed_file_mode(root, relative)?, *mode)
         }
         _ => false,
     })
@@ -435,7 +434,7 @@ pub fn record_worktree_baseline(
 pub(crate) fn paths_held_around(
     layout: &RepositoryLayout,
     manifest: &ReplayManifest,
-    old: Option<&BTreeMap<String, (ObjectId, NodeKind)>>,
+    old: Option<&BTreeMap<String, RecordedFile>>,
 ) -> Option<BTreeSet<String>> {
     let at_record = || -> Result<Option<BTreeSet<String>>> {
         let Some(recorded) = read_worktree_baseline(layout)? else {

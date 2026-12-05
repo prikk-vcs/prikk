@@ -10,6 +10,7 @@ use std::path::Path;
 use prikk_error::{PrikkError, Result};
 
 use crate::DEFAULT_ACTIVE_NAME;
+use crate::file_mode::{mode_differs, observed_file_mode};
 use crate::foundation::fsutil::{
     EntryKind, inspect_entry, read_file_required, remove_worktree_file_required,
 };
@@ -290,7 +291,7 @@ fn materialize_patch_checkout_inner(
     )?;
     // Checkout-refusal round §2.1: every write conflict refuses before the dirty marker below, so a
     // refused checkout writes nothing.
-    refuse_manifest_conflicts(layout, &snapshot.manifest)?;
+    refuse_manifest_conflicts(layout, &snapshot.manifest, current_branch)?;
 
     // RFC 102 Stage 1: brackets the write phase *and* the deletion phase in one dirty/clean cycle,
     // deliberately, not just the writes. `apply_deletions`' own targets are precondition-verified
@@ -416,6 +417,18 @@ fn analyze_deletions(
                 reason: format!(
                     "current file bytes do not match delete precondition blob {}",
                     deleted_file.old_blob_id
+                ),
+            });
+            continue;
+        }
+        // 0.64.0 Series 2h: and the mode it names, or the deletion takes an uncommitted permission change with it.
+        let observed = observed_file_mode(layout.worktree_mutation_root(), relative)?;
+        if mode_differs(observed, deleted_file.old_mode) {
+            conflicts.push(PatchDeletionConflict {
+                path: deleted_file.path.as_str().to_string(),
+                reason: format!(
+                    "current file mode does not match delete precondition mode {:o}",
+                    deleted_file.old_mode
                 ),
             });
             continue;

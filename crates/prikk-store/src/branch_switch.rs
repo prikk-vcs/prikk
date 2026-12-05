@@ -48,16 +48,14 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use prikk_error::{PrikkError, Result};
-use prikk_object::{NodeKind, ObjectId, ObjectType, RefStatePayload};
+use prikk_object::{ObjectId, ObjectType, RefStatePayload};
 
-use crate::blob_access::ensure_blob_matches_node_kind;
 use crate::commit_boundary::active::{ActiveRefMetadata, read_active_ref_metadata_for};
 use crate::commit_boundary::classification::NO_COMMAND_REPAIRS_THE_QUEUE;
 use crate::commit_boundary::classification::{Verdict, classify};
 use crate::commit_boundary::witness::{WitnessState, read_witness};
 use crate::foundation::fsutil::{
-    EntryKind, ensure_directory_required, inspect_entry, read_file_required,
-    remove_worktree_file_required, rewrite_in_place_or_create_required,
+    ensure_directory_required, remove_worktree_file_required, rewrite_in_place_or_create_required,
     set_regular_file_mode_required, stat_file_state_if_exists, write_worktree_file_atomically,
 };
 use crate::foundation::layout::{DEFAULT_ACTIVE_NAME, RepositoryLayout};
@@ -72,7 +70,8 @@ use crate::worktree_marker::{
     MarkedTarget, clear_worktree_dirty, mark_worktree_dirty,
     refuse_a_run_that_would_not_finish_the_marker, worktree_is_dirty,
 };
-use crate::worktree_status::{WorktreeChange, WorktreeChangeKind, worktree_status};
+use crate::worktree_materialize::MaterializationPlan;
+use crate::worktree_status::{WorktreeChange, worktree_status};
 use crate::{ActiveRefOwnership, active_ref_ownership};
 
 /// What a completed `branch switch` did.
@@ -419,63 +418,19 @@ pub fn switch_branch(
 
     // Refusal 4, and the plan: every decision made before the first write.
     let root = layout.worktree_mutation_root();
-    let mut writes = Vec::new();
-    let mut unchanged = Vec::new();
-    let mut deletes = Vec::new();
-    let mut in_the_way = Vec::new();
-    for entry in &target_manifest.files {
-        let path = entry.path.as_str();
-        match inspect_entry(root, Path::new(path))? {
-            None => writes.push(entry),
-            Some(EntryKind::Regular) => {
-                let current = read_file_required(root, Path::new(path))?;
-                if current == entry.bytes {
-                    unchanged.push(entry);
-                } else if from_files
-                    .get(path)
-                    .is_some_and(|(blob, kind)| matches_blob(&current, *blob, *kind))
-                {
-                    writes.push(entry);
-                } else if from_files.contains_key(path) {
-                    // Reached only where the dirty check is not asked (S1).
-                    in_the_way.push(format!("{path} (changed since the branch being left)"));
-                } else {
-                    let why = if record_says_nothing {
-                        "differs, and the worktree's record says nothing was written here"
-                    } else {
-                        "a file that is not part of the branch being left"
-                    };
-                    in_the_way.push(format!("{path} ({why})"));
-                }
-            }
-            Some(_) => in_the_way.push(format!("{path} (not a regular file)")),
-        }
-    }
-    for (path, (blob, kind)) in &from_files {
-        if target_files.contains_key(path.as_str()) {
-            continue;
-        }
-        match inspect_entry(root, Path::new(path))? {
-            None => {}
-            Some(EntryKind::Regular) => {
-                let current = read_file_required(root, Path::new(path))?;
-                if matches_blob(&current, *blob, *kind) {
-                    deletes.push(path.clone());
-                } else {
-                    in_the_way.push(format!("{path} (changed since the branch being left)"));
-                }
-            }
-            Some(_) => in_the_way.push(format!("{path} (not a regular file)")),
-        }
-    }
-    if !in_the_way.is_empty() {
-        return Err(PrikkError::Precondition(format!(
-            "refusing to switch to {target}: {} in the way of its files: {}; move them aside and \
-             run the switch again (nothing was written)",
-            in_the_way.len(),
-            in_the_way.join(", ")
-        )));
-    }
+    let MaterializationPlan {
+        writes,
+        unchanged,
+        deletes,
+        ..
+    } = crate::worktree_materialize::plan_switch(
+        layout,
+        &target,
+        &target_manifest,
+        &from_files,
+        record_says_nothing,
+        worktree_is_dirty(layout)?,
+    )?;
 
     // Refusal 5 (0.59.0 step W2): a path the target's queue holds is never changed on disk. After refusal 4 and before the
     // first write, like it.
@@ -969,18 +924,11 @@ fn require_clean(
         _ => (worktree_status(layout, from)?, false),
     };
     let finishing_a_self_switch = from == target && behind;
-    let resuming = worktree_is_dirty(layout)? || finishing_a_self_switch;
+    let marked = worktree_is_dirty(layout)?;
+    let resuming = marked || finishing_a_self_switch;
     let resumed = |change: &WorktreeChange| {
-        let target_entry = target_files.get(change.path.as_str());
         resuming
-            && match change.kind {
-                WorktreeChangeKind::Modified => target_entry.is_some_and(|entry| {
-                    std::fs::read(layout.root().join(&change.path))
-                        .is_ok_and(|bytes| bytes == entry.bytes)
-                }),
-                WorktreeChangeKind::Missing => target_entry.is_none(),
-                WorktreeChangeKind::Untracked | WorktreeChangeKind::UnsupportedPath => false,
-            }
+            && crate::worktree_materialize::left_by_the_switch(layout, change, target_files, marked)
     };
     let dirty = crate::worktree_materialize::dirty_worktree_entries(&report, resumed);
     if dirty.is_empty() {
@@ -1038,10 +986,6 @@ fn require_clean(
         &dirty,
         active_replay,
     ))
-}
-
-fn matches_blob(bytes: &[u8], blob: ObjectId, kind: NodeKind) -> bool {
-    ensure_blob_matches_node_kind(bytes, blob, kind).is_ok()
 }
 
 /// The one writer of the pointer besides `init`: `heads/<name>\n`, in place (RFC 168 §3.3: truncate, then append), after every

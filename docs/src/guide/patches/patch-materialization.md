@@ -32,10 +32,12 @@ Safety boundaries:
 
 - Existing files with identical bytes and mode are left unchanged.
 - Existing files with different bytes are refused.
-- Existing files with identical bytes but a different mode have their mode corrected in place.
+- Existing files with identical bytes but a different mode have their mode corrected in place where the old mode is one the worktree's
+  record or the current branch holds for that path. Any other difference in the executable bit is your change and is refused (0.64.0).
 - `--patch-materialize` never deletes files.
 - `--patch-materialize-delete` deletes only files explicitly removed by replayed `DeleteFile` operations.
-- Deletion is refused unless the current worktree bytes still match the old Blob precondition.
+- Deletion is refused unless the current worktree bytes still match the old Blob precondition, and the executable bit the deletion's
+  precondition names (0.64.0).
 - Extra untracked files are never deleted.
 - Symlinked parents, symlink targets, non-file targets, and `.prikk/` metadata paths remain refused.
 - Neither mode removes a renamed file's *old* path from the worktree: `--patch-materialize` never deletes,

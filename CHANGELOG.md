@@ -11,6 +11,12 @@
 
 ### Output changes
 
+- **A mode change of a tracked file is a change wherever a worktree is judged** (0.64.0; see *Fixed* below). `worktree-status` exits as for any
+  change over one; in `worktree-status-report-v1`, `clean` is `false`, `unchanged_files` no longer counts it, and `changes[]` holds a `modified`
+  entry with a new `detail` text (no new key or `kind`). **A script that relied on `branch switch`, `checkout` or `merge` restoring a mode now
+  gets a refusal** with exit `1`: restore the mode first, or commit it. A declared rename's line says *mode also changes* only where `commit`
+  records one (0.63.0 also said it for `0664` or `0600`).
+
 - **`branch switch` names the branch it left as it was when it switched** (0.64.0). It reads the current branch under the active lock, so after waiting for another switch it prints *switched from <the branch that one left you on> to <branch>*; 0.63.0 printed the branch that was current when the command was typed.
 - **`seal` reads the current branch under the active lock** (0.64.0). It seals onto the branch that is current when it writes. Over a held lock, its refusals about that branch (an incomplete publication of another ref, a current-branch pointer that does not resolve) now come after the wait, not before it.
 
@@ -36,6 +42,28 @@
 - **A format-9 repository that holds the trust chain's anchor is now held to it** (0.64.0). Where the chain does not agree with the anchor (cut, gone, or a record of the anchor that does not read), `verify` and `doctor` exit 1 with `PRIKK-TRUST-CHAIN-BROKEN`, and `trust maintainer list` and `check`, `trust export` and `import`, `seal`, `bundle import` and every trust writer refuse; 0.63.0 exited 0 with a warning, listed a removed key, and only `format upgrade` refused. Where it agrees, the `warning:` line and `PRIKK-DOCTOR-ANCHOR-NOT-READ` stay, with new text (*which format 9 holds the chain to and never adds to*); the code and `verify-report-v1`'s `warning_counts.anchor_not_read` keep their names. A format-9 repository with no anchor file is unchanged.
 - **The lost-marker restore's `note:` says whether it wrote the chain's anchor, and by how many records** (`prikk format upgrade`, text only; it has no JSON form). Where it brought a far-behind anchor level: *… and the chain's anchor, which it brought from 1 record to 3; nothing else.* Where it did not write the anchor, the anchor is not named. 0.63.0 printed one sentence for both: *… and, only where the anchor was more than one record behind the chain, the anchor; nothing else.*
 - **The way out over an unusable `.prikk/current-branch`, where nothing is published and the queue is damaged or has lost its owner, names the repair first** (see *Fixed* below). A JSON consumer sees it in `doctor-report-v1`: the `recommendation` of `PRIKK-DOCTOR-CURRENT-BRANCH`; in `verify`'s warning text; and in the `message` of `refusal-v1` where the pointer is what refuses. No code, id, exit status or key changes.
+
+### Fixed — a switch dropped an uncommitted mode change without a word, and `worktree-status` called it clean
+
+`commit` records whether a file is executable. The commands that judge whether a worktree is *clean*, or a file *unchanged*, compared bytes
+only. So after `chmod +x` of a tracked file (or `chmod -x` of an executable one), `worktree-status` said *clean*, `branch switch` exited `0`
+and the change was gone, back on the branch too. Measured on every release from 0.54.0 through 0.63.0. Each of these now counts what `commit`
+would record, and where there is something to lose it refuses before its first write, as for a content change:
+
+- `worktree-status`: the file is `modified`, *tracked file mode differs from the baseline (now executable)*, or *(no longer executable)*.
+- `branch switch`, `merge` into the current branch, `branch create <the current branch> --from`, `sync seal` onto it, and `archive import
+  --adopt` and `bundle import --adopt` that move it: *not clean … <path> (mode)*, or *(modified, mode)* where the content changed too.
+- `checkout --patch-materialize` and `--snapshot-materialize`: *<path> (an existing file with a different mode)*.
+  `--patch-materialize-delete` also keeps a file it would delete: *current file mode does not match delete precondition mode …*.
+  `--patch-delete-plan` lists that file as *refused* with the same words and exits `1`; 0.63.0 listed it as deletable and exited `0`.
+- An untracked file that already holds the bytes to be written, with the other mode, is in the way: *its mode is not the one to be written*.
+- `commit`'s refusal over a stale worktree record names the way past a mode change as it does past a content change.
+- `doctor` no longer says the worktree matches the branch, and `branch switch <the current branch>` no longer writes a missing record, over one.
+
+Only the executable bit counts, as for `commit`: other permission bits (`0600`, `0664`) leave a file clean, and a command that writes or
+keeps such a file still sets it to `0644` or `0755`, as before. Where the platform has no executable bit (Windows), neither `commit` nor these
+commands see a difference. A mode that only the target changes is still set, and a switch, checkout or merge stopped between a file's write
+and its mode is finished by running its route again.
 
 ### Fixed — `archive export` and `archive import` said `refused`, not `lock-conflict`, over a held lock
 

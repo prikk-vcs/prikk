@@ -17,10 +17,10 @@ use std::collections::BTreeSet;
 use prikk_error::Result;
 use prikk_object::{NodeId, NodeKind, ObjectId};
 
+use crate::file_mode::{mode_differs, observed_file_mode};
 use crate::foundation::fsutil::{EntryKind, inspect_entry, read_file_if_exists};
 use crate::foundation::layout::RepositoryLayout;
 use crate::ignore::{IgnoreRules, should_skip_discovery};
-use crate::path::{RepoPath, join_repo_path_to_root};
 use crate::rename_declaration::RenameDeclaration;
 
 /// What the next `commit` will do with one declaration.
@@ -254,8 +254,6 @@ fn destination_differences(
     new_path: &str,
     source: &DeclaredSource,
 ) -> Result<(bool, bool)> {
-    let repo_path = RepoPath::parse(new_path)?;
-    let on_disk = join_repo_path_to_root(&repo_path, layout.root());
     // Commit's own anchored read: opened non-blocking and without following a link, and refused unless
     // it is still a regular file — so a destination swapped for a FIFO between the classification above
     // and this read cannot block it either.
@@ -274,20 +272,11 @@ fn destination_differences(
         // A symlink node has no file-content blob; commit refuses symlink authoring outright.
         NodeKind::Symlink => false,
     };
-    let mode_changed = observed_mode(&on_disk).is_some_and(|mode| mode != source.mode & 0o7777);
-    Ok((content_changed, mode_changed))
-}
-
-#[cfg(unix)]
-fn observed_mode(path: &std::path::Path) -> Option<u32> {
-    use std::os::unix::fs::PermissionsExt;
-    Some(std::fs::symlink_metadata(path).ok()?.permissions().mode() & 0o7777)
-}
-
-/// No observable POSIX mode: report no mode change rather than a synthetic one (DC-87 §3.3/§4.3).
-#[cfg(not(unix))]
-fn observed_mode(_path: &std::path::Path) -> Option<u32> {
-    None
+    let observed = observed_file_mode(
+        layout.worktree_mutation_root(),
+        std::path::Path::new(new_path),
+    )?;
+    Ok((content_changed, mode_differs(observed, source.mode)))
 }
 
 /// The source is back in the worktree. Both commands named here were measured to work in this state
