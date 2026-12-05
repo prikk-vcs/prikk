@@ -32,7 +32,7 @@ use prikk_object::{BlobKind, CanonicalEncode, ObjectId};
 
 use crate::foundation::fsutil::{
     ChangeStamp, RootFileStat, read_file_if_exists, remove_file_if_present_required,
-    stat_file_state_if_exists, write_file_atomically,
+    stat_file_content_state_if_exists, stat_file_state_if_exists, write_file_atomically,
 };
 use crate::foundation::layout::RepositoryLayout;
 
@@ -240,7 +240,8 @@ pub(crate) fn verify_divergence(
     let mut disagreeing = Vec::new();
     for (path, entry) in index.entries() {
         let relative = Path::new(path);
-        let Some(stat) = stat_file_state_if_exists(layout.worktree_mutation_root(), relative)?
+        let Some(stat) =
+            stat_file_content_state_if_exists(layout.worktree_mutation_root(), relative)?
         else {
             continue;
         };

@@ -545,7 +545,11 @@ fn the_driver_counts_what_the_kit_counted_and_the_chmod_the_kit_missed() {
         (
             "commit",
             harness::dry_count(&ctx, &shapes::commit(&ctx)),
-            63,
+            // 0.64.0 Series 2i: 63 -> 66. A command that reads a worktree file's mode first asks the filesystem whether it keeps one: an anonymous file
+            // (`O_TMPFILE`) made and set `0700` and `0600`, three mutating syscalls that leave nothing behind (a kill at one is a kill before the command began).
+            // The same three in `sync seal` (154 -> 157) and `uncommit` (35 -> 38); the commands that read no worktree file's mode keep their count (the commit-index
+            // check that `doctor` and `verify` make compares a stat and reads no mode, so it asks nothing).
+            66,
         ),
         ("seal", harness::dry_count(&ctx, &shapes::seal(&ctx)), 89),
         (
@@ -556,12 +560,12 @@ fn the_driver_counts_what_the_kit_counted_and_the_chmod_the_kit_missed() {
         (
             "sync seal (the kit: 187; plus one fchmod; less the lock syncs)",
             harness::dry_count(&ctx, &shapes::sync_seal(&ctx)),
-            154,
+            157,
         ),
         (
             "uncommit",
             harness::dry_count(&ctx, &shapes::uncommit(&ctx)),
-            35,
+            38,
         ),
         // 0.61.0 Series 1 part 4: 89 and 117 before, one fewer each: `doctor` prints `verify`'s text, and the retired `object temp warnings: 0` line was one `write`
         // of the standard output (a mutating syscall the driver counts), which a repository with no temporary file no longer prints.
@@ -585,6 +589,6 @@ fn the_driver_counts_what_the_kit_counted_and_the_chmod_the_kit_missed() {
     for (name, got, want) in &counts {
         assert_eq!(got, want, "{name}");
     }
-    assert_eq!(counts.iter().map(|c| c.1).sum::<u64>(), 628);
+    assert_eq!(counts.iter().map(|c| c.1).sum::<u64>(), 637);
     let _ = std::fs::remove_dir_all(&ctx.root);
 }

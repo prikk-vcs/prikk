@@ -2,7 +2,7 @@
 
 use std::fmt;
 use std::path::{Component, Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use prikk_error::{PrikkError, Result};
 
@@ -67,6 +67,11 @@ pub(crate) struct MutationRoot {
     /// judge's machine identity. **Held here, as data, so `fsutil` reaches no other module** (it has no production out-edge). `None` for a root nobody gave one: its
     /// temporaries are named the old way and cannot be judged.
     writer_token: Option<Arc<str>>,
+    /// Whether the filesystem under this root keeps an executable bit (0.64.0 Series 2i), asked once and shared by every clone. Held here only
+    /// for the life of the process: nothing is stored where a copy of the repository would carry it.
+    keeps_modes: Arc<OnceLock<bool>>,
+    /// Whether this root is the worktree, the one place a mode is read or written (`observing_modes`). Other roots keep what they read.
+    observes_modes: bool,
 }
 
 impl fmt::Debug for MutationRoot {
@@ -83,6 +88,29 @@ impl MutationRoot {
     pub(crate) fn with_writer_token(mut self, token: Option<String>) -> Self {
         self.writer_token = token.map(Arc::from);
         self
+    }
+
+    /// This root as the worktree: the filesystem under it is asked whether it keeps an executable bit (`keeps_modes`). No other root is asked
+    /// (a command that never reads a worktree file's mode makes no probe).
+    #[must_use]
+    pub(crate) fn observing_modes(mut self) -> Self {
+        self.observes_modes = true;
+        self
+    }
+
+    /// Whether the filesystem under this root keeps an executable bit. Where it does not, a file's mode is unobserved (`RootFileStat::mode` is
+    /// `None`) and no writer sets one, as on Windows. See `keeps_modes.rs`. A root that is not the worktree is not asked and answers yes.
+    pub(crate) fn keeps_modes(&self) -> bool {
+        #[cfg(test)]
+        if let Some(answer) = super::keeps_modes_test::injected() {
+            return answer;
+        }
+        if !self.observes_modes {
+            return true;
+        }
+        *self
+            .keeps_modes
+            .get_or_init(|| super::keeps_modes::probe(self))
     }
 
     /// The writer token for a temporary file's name, when this root has one.
@@ -163,6 +191,8 @@ impl MutationRoot {
             authority: Authority::bind(path)?,
             held: HeldDirectories::new(),
             writer_token: None,
+            keeps_modes: Arc::new(OnceLock::new()),
+            observes_modes: false,
         })
     }
 
@@ -173,6 +203,8 @@ impl MutationRoot {
             authority: self.authority.ensure_child(relative)?,
             held: HeldDirectories::new(),
             writer_token: None,
+            keeps_modes: Arc::new(OnceLock::new()),
+            observes_modes: false,
         })
     }
 
@@ -183,6 +215,8 @@ impl MutationRoot {
             authority: self.authority.open_child(relative)?,
             held: HeldDirectories::new(),
             writer_token: None,
+            keeps_modes: Arc::new(OnceLock::new()),
+            observes_modes: false,
         })
     }
 

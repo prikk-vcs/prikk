@@ -25,7 +25,7 @@ use prikk_object::{BlobKind, NodeKind, ObjectId};
 use crate::commit_index::{
     self, CommitIndex, CommitIndexEntry, CommitIndexRebuildReport, file_system_horizon,
 };
-use crate::foundation::fsutil::stat_file_state_if_exists;
+use crate::foundation::fsutil::stat_file_content_state_if_exists;
 use crate::foundation::layout::{DEFAULT_ACTIVE_NAME, RepositoryLayout};
 use crate::lock::ActiveLock;
 use crate::object_store::ObjectReadSnapshot;
@@ -236,7 +236,7 @@ fn rebuild_commit_index_inner(
         }
         // The stat the entry will record must still describe the bytes just read.
         let unchanged_since_walk =
-            stat_file_state_if_exists(layout.worktree_mutation_root(), Path::new(path))?
+            stat_file_content_state_if_exists(layout.worktree_mutation_root(), Path::new(path))?
                 .is_some_and(|now| {
                     now.size == meta.size
                         && now.mtime_secs == meta.mtime_secs

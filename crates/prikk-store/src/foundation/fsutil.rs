@@ -103,15 +103,17 @@ pub(crate) use anchored::{
     overwrite_in_place_required, read_file_if_exists, read_file_range_if_exists,
     read_file_required, remove_lock_file_best_effort, remove_worktree_file_required,
     rewrite_in_place_or_create_required, set_regular_file_mode_required,
-    stat_file_identity_if_exists, stat_file_state_if_exists, sync_directory_required,
-    truncate_existing_file_required, truncate_file_empty_required, write_file_atomically,
-    write_worktree_file_atomically,
+    stat_file_content_state_if_exists, stat_file_identity_if_exists, stat_file_state_if_exists,
+    sync_directory_required, truncate_existing_file_required, truncate_file_empty_required,
+    write_file_atomically, write_worktree_file_atomically,
 };
 
 #[cfg(all(test, target_os = "linux"))]
 pub(in crate::foundation::fsutil) use anchored::LinuxDurability;
 #[cfg(all(test, target_os = "macos"))]
 pub(in crate::foundation::fsutil) use anchored::MacosDurability;
+#[cfg(all(test, unix))]
+pub(crate) use anchored::keeps_modes_test;
 #[cfg(all(test, any(target_os = "linux", target_os = "macos")))]
 pub(crate) use anchored::opens_for_range_read_for_test;
 #[cfg(test)]

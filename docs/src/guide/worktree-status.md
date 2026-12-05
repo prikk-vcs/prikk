@@ -26,7 +26,8 @@ baseline is `modified` (0.64.0; earlier releases compared bytes only and called 
 The detail reads *(no longer executable)* the other way, and *tracked file bytes and mode differ from the baseline* where both changed.
 Other permission bits are not recorded, so `chmod 600` or a `umask` of `002` leaves a file clean. `branch switch`, the checkouts and the
 commands that move the current branch judge by the same rule and name `(mode)` when they refuse. Where the platform has no executable bit
-(Windows), there is no mode to differ.
+(Windows), or the filesystem cannot keep one (FAT and exFAT, 0.64.0: a `chmod` there is forgotten and every file reads as the mount
+was given), there is no mode to differ, and `commit` records none.
 
 ## What the next commit would refuse
 

@@ -363,6 +363,15 @@ one where a different platform checks Windows' output.
   Windows backend is architecture-specific (it is `#[cfg(target_os = ...)]`, not
   target-triple-specific), so this is a coverage gap in CI breadth, not a known or suspected
   difference in behavior.
+- **A filesystem that cannot keep an executable bit (0.64.0):** FAT and exFAT take a `chmod` and forget it, and show every file with the mode the
+  mount was given (FAT usually `0644`, exFAT `0755`). prikk asks once per command, of the filesystem under the repository's root and by what it
+  does and not by its name, whether a bit set is a bit read back: on Linux by setting an anonymous file (`O_TMPFILE`: no name, nothing written to
+  the directory, so a read-only mount can be asked) to `0700` and to `0600`; where that cannot be made, by the mode its own `.prikk/FORMAT`
+  (created `0600`) reads back as. Nothing is stored, so a copy of the repository to another filesystem is asked again. Where the bit is not kept, **a
+  mode is unobserved, exactly as on Windows (the next entry)**: `commit` records no permission change and a new file `100644`, an existing file's
+  recorded mode is carried forward, no reader counts a mode difference, and no writer sets one. A real edit is still seen. **Read, not
+  measured:** WSL's drives, `ntfs-3g`, macOS FAT and exFAT (the second step only), network mounts; FAT mounted with `fmask=0177` reads every file
+  `0600`, as a file prikk made does, so it is told apart only where the anonymous file can be made.
 - **File mode / executable-bit authoring on Windows, or any platform with no observable POSIX mode**
   (DC-87 §3.3/§4.3): worktree authoring never derives a node's recorded mode from such a platform's
   filesystem — an existing node's already-recorded mode is always carried forward untouched, and a

@@ -443,7 +443,7 @@ fn worktree_status_from_resolved(
         let bytes = fs::read(&target)?;
         let content_changed = ensure_blob_matches_node_kind(&bytes, *blob_id, node.kind).is_err();
         // 0.64.0 Series 2h: and the permission `commit` records, or a mode change reads as clean and a switch resets it.
-        let observed = mode_in(&metadata);
+        let observed = mode_in(layout.worktree_mutation_root(), &metadata);
         let mode_changed = mode_differs(observed, *mode);
         if !content_changed && !mode_changed {
             unchanged_files += 1;

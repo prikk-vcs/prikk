@@ -109,6 +109,7 @@ trait AnchoredReader {
         &self,
         root: &MutationRoot,
         relative: &Path,
+        with_mode: bool,
     ) -> Result<Option<RootFileStat>>;
     /// [`Self::stat_file_state_if_exists`] with the file's `(device, inode)` where the platform has one. The default has none.
     fn stat_file_identity_if_exists(
@@ -117,7 +118,7 @@ trait AnchoredReader {
         relative: &Path,
     ) -> Result<Option<RootFileIdentity>> {
         Ok(self
-            .stat_file_state_if_exists(root, relative)?
+            .stat_file_state_if_exists(root, relative, false)?
             .map(|stat| RootFileIdentity {
                 identity: None,
                 size: stat.size,
@@ -170,7 +171,16 @@ pub(crate) fn stat_file_state_if_exists(
     root: &MutationRoot,
     relative: &Path,
 ) -> Result<Option<RootFileStat>> {
-    ACTIVE_READER.stat_file_state_if_exists(root, relative)
+    ACTIVE_READER.stat_file_state_if_exists(root, relative, true)
+}
+
+/// [`stat_file_state_if_exists`] for a caller that does not read the mode: `mode` is `None`, and the filesystem is not asked whether it keeps one
+/// (a command that only compares what a file's stat says has changed makes no probe, 0.64.0 Series 2i).
+pub(crate) fn stat_file_content_state_if_exists(
+    root: &MutationRoot,
+    relative: &Path,
+) -> Result<Option<RootFileStat>> {
+    ACTIVE_READER.stat_file_state_if_exists(root, relative, false)
 }
 
 /// Stat a regular file's size and, on Linux and macOS, its `(device, inode)`, without opening or reading its content.
@@ -372,6 +382,7 @@ impl AnchoredReader for PosixReader {
         &self,
         root: &MutationRoot,
         relative: &Path,
+        with_mode: bool,
     ) -> Result<Option<RootFileStat>> {
         let Some(directory) = open_existing_directory_for_read(root, required_parent(relative)?)?
         else {
@@ -407,7 +418,7 @@ impl AnchoredReader for PosixReader {
             size: u64::try_from(stat.st_size).unwrap_or_default(),
             mtime_secs: stat.st_mtime,
             mtime_nanos: u32::try_from(stat.st_mtime_nsec).unwrap_or_default(),
-            mode: Some(mode),
+            mode: (with_mode && root.keeps_modes()).then_some(mode),
             change: Some(ChangeStamp {
                 secs: stat.st_ctime,
                 nanos: u32::try_from(stat.st_ctime_nsec).unwrap_or_default(),
@@ -566,6 +577,7 @@ impl AnchoredReader for WindowsReader {
         &self,
         root: &MutationRoot,
         relative: &Path,
+        _with_mode: bool,
     ) -> Result<Option<RootFileStat>> {
         let Some(parent) =
             open_existing_windows_directory_for_read(root, required_parent(relative)?)?
@@ -689,6 +701,7 @@ impl AnchoredReader for PathOnlyReader {
         &self,
         root: &MutationRoot,
         relative: &Path,
+        with_mode: bool,
     ) -> Result<Option<RootFileStat>> {
         let path = root.fallback_path(relative)?;
         match std::fs::symlink_metadata(&path) {
@@ -706,7 +719,7 @@ impl AnchoredReader for PathOnlyReader {
                 let (mode, mtime_secs, mtime_nanos) = {
                     use std::os::unix::fs::MetadataExt;
                     (
-                        Some(metadata.mode()),
+                        (with_mode && root.keeps_modes()).then_some(metadata.mode()),
                         metadata.mtime(),
                         u32::try_from(metadata.mtime_nsec()).unwrap_or_default(),
                     )

@@ -1278,6 +1278,17 @@ can hold their old contents, deleted files can come back, and created files can 
 
 `prikk worktree-status` should then list nothing for those paths.
 
+## A repository made on a USB stick (FAT or exFAT) has every file executable, or none
+
+**0.64.0.** FAT and exFAT forget a `chmod` and show every file with the mode the mount was given, so through 0.63.0 a `commit` made there
+recorded that mode (exFAT: `100755` for every file; FAT: `100644`, a script's bit lost), and a `commit` after copying a Linux repository
+onto one recorded a `change-perm` for files nobody touched. Now prikk asks the filesystem whether it keeps a bit, and where it does not a mode is
+not read or written, as on Windows (see [platform support](../reference/platform-support.md)): nothing is recorded for it, and `worktree-status`
+says *clean*. **History already made is not rewritten.** To put it right, on a Linux filesystem: copy the repository there, `chmod +x` the files
+that are programs, and `prikk commit` (it records `change-perm` for each file whose bit differs from the history), then `prikk seal`. The
+repository then reads clean on the Linux copy and back on the stick. A script made on the stick is recorded without its bit, as on Windows; set
+it from Linux the same way.
+
 ## `error: precondition not met: refusing to switch to heads/<name>: <n> in the way of its files: …`
 
 A file the other branch has would land on a path that already holds something that is not part of

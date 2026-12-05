@@ -16,6 +16,9 @@ mod directory;
 #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
 mod failpoints;
 mod held_directories;
+mod keeps_modes;
+#[cfg(test)]
+pub(crate) mod keeps_modes_test;
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(target_os = "macos")]
@@ -43,7 +46,8 @@ pub(crate) use read::read_tally;
 pub(crate) use read::{
     ChangeStamp, EntryKind, FileIdentity, KeptRangeReader, RootDirEntry, RootFileStat,
     inspect_entry, list_directory, read_file_if_exists, read_file_range_if_exists,
-    read_file_required, stat_file_identity_if_exists, stat_file_state_if_exists,
+    read_file_required, stat_file_content_state_if_exists, stat_file_identity_if_exists,
+    stat_file_state_if_exists,
 };
 #[cfg(all(test, any(target_os = "linux", target_os = "macos")))]
 pub(crate) use regular::append_pieces;
@@ -214,6 +218,10 @@ pub(crate) fn set_regular_file_mode_required(
     relative: &Path,
     mode: u32,
 ) -> Result<()> {
+    // Where the filesystem forgets a `chmod`, no mode is written (it would be ignored or refused), as on Windows.
+    if !root.keeps_modes() {
+        return Ok(());
+    }
     ACTIVE_DURABILITY.set_permission_bits(root, relative, mode)
 }
 

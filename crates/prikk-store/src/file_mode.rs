@@ -38,16 +38,16 @@ pub(crate) fn observed_file_mode(root: &MutationRoot, relative: &Path) -> Result
     Ok(stat_file_state_if_exists(root, relative)?.and_then(|stat| stat.mode))
 }
 
-/// The same mode from metadata a caller already holds (not following a link).
-pub(crate) fn mode_in(metadata: &std::fs::Metadata) -> Option<u32> {
+/// The same mode from metadata a caller already holds (not following a link). `None` too where `root`'s filesystem does not keep one.
+pub(crate) fn mode_in(root: &MutationRoot, metadata: &std::fs::Metadata) -> Option<u32> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        Some(metadata.permissions().mode())
+        root.keeps_modes().then(|| metadata.permissions().mode())
     }
     #[cfg(not(unix))]
     {
-        let _ = metadata;
+        let _ = (root, metadata);
         None
     }
 }
@@ -73,51 +73,4 @@ pub(crate) fn mode_may_be_set(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{EXECUTABLE_FILE_MODE, REGULAR_FILE_MODE, mode_differs, mode_may_be_set};
-
-    /// Only the executable bit counts, and where there is no mode nothing differs. Perturb: compare the permission bits exactly, and the
-    /// `0o100664` and `0o100600` rows go red.
-    #[test]
-    fn only_what_commit_records_differs() {
-        for observed in [0o100_644, 0o100_664, 0o100_600] {
-            assert!(
-                !mode_differs(Some(observed), REGULAR_FILE_MODE),
-                "{observed:o}"
-            );
-            assert!(
-                mode_differs(Some(observed), EXECUTABLE_FILE_MODE),
-                "{observed:o}"
-            );
-        }
-        for observed in [0o100_755, 0o100_700, 0o100_654] {
-            assert!(
-                mode_differs(Some(observed), REGULAR_FILE_MODE),
-                "{observed:o}"
-            );
-            assert!(
-                !mode_differs(Some(observed), EXECUTABLE_FILE_MODE),
-                "{observed:o}"
-            );
-        }
-        assert!(!mode_differs(None, REGULAR_FILE_MODE));
-        assert!(!mode_differs(None, EXECUTABLE_FILE_MODE));
-    }
-
-    /// A stopped write leaves a file not yet executable; it never leaves one executable that should not be.
-    #[test]
-    fn a_writer_sets_a_mode_only_where_nothing_of_the_users_is_lost() {
-        let (plain, executable) = (Some(0o100_644), Some(0o100_755));
-        assert!(!mode_may_be_set(executable, REGULAR_FILE_MODE, [], false));
-        assert!(!mode_may_be_set(executable, REGULAR_FILE_MODE, [], true));
-        assert!(!mode_may_be_set(plain, EXECUTABLE_FILE_MODE, [], false));
-        assert!(mode_may_be_set(plain, EXECUTABLE_FILE_MODE, [], true));
-        assert!(mode_may_be_set(
-            executable,
-            REGULAR_FILE_MODE,
-            [EXECUTABLE_FILE_MODE],
-            false
-        ));
-        assert!(mode_may_be_set(None, EXECUTABLE_FILE_MODE, [], false));
-    }
-}
+mod tests;

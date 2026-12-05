@@ -443,7 +443,8 @@ fn a_cfg_test_subtree_is_never_walked() {
     // 0.61.0 Series 1 part 4 added `foundation/temp_files.rs` and `doctor/remove_stale_temps.rs`: 211 -> 213.
     // 0.61.0 Series 2 part 1 added `trust_chain.rs`, `trust_chain/container.rs` and `trust_chain/derive.rs`: 213 -> 216; part 3 added `archive/carried_trust.rs`: 216 -> 217; part 4 added `trust_chain/view.rs`: 217 -> 218. Series 3 part 1 added `trust_retirement.rs` and `trust_retirement/point.rs`: 218 -> 220; part 2 added `trust/retired.rs` and `trust_chain/point_reach.rs`: 220 -> 222; part 3 added `trust_retirement/plan.rs`: 222 -> 223. Series 4 part 1 added `trust_chain/statement.rs`: 223 -> 224; part 2 added `trust_retirement/apply.rs`: 224 -> 225. Series 5 part 0 added `trust_chain/record_file.rs` and `trust_retirement/transfer.rs`: 225 -> 227. Release prep P0 item 1 added `trust/rules.rs`: 227 -> 228. Release prep P6 added `trust_chain/framed.rs` and `trust_chain/witness.rs`: 228 -> 230, and `foundation/layout/trust_paths.rs`: 230 -> 231; 0.62.0 Series 1 part 0 added `foundation/layout/init_run.rs`: 231 -> 232. 0.63.0 Series 2 A2 added `trust_chain/anchor.rs`: 232 -> 233. 0.63.0 Series 3 added `refs/routes.rs` (split out of `refs.rs` for the line limit): 233 -> 234; Series 3b removed it: 234 -> 233. 0.64.0 Series 2c added `refs/pointed.rs` (`refs.rs` is at the line limit): 233 -> 234.
     // 0.64.0 Series 2h added `file_mode.rs` (the one permission rule): 234 -> 235.
-    assert_eq!(store.production_files, 235);
+    // 0.64.0 Series 2i added `foundation/fsutil/anchored/keeps_modes.rs` (whether the filesystem under a root keeps an executable bit): 235 -> 236.
+    assert_eq!(store.production_files, 236);
 }
 
 /// Control 4: the report serialises, and its verdict is the one the exit code is taken from.
