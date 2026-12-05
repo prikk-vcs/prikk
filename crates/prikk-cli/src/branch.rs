@@ -520,11 +520,19 @@ fn run_switch(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliEr
             println!("brought the worktree up to date with {}", report.to);
         }
         Some(from) => println!("switched from {from} to {}", report.to),
-        None => println!(
-            "switched to {} (the previous current branch could not be resolved, so nothing was \
-             replaced or deleted)",
-            report.to
-        ),
+        None => match &report.left_by_the_record {
+            // 0.64.0 Series 2d S1: the record said what was here.
+            Some(left) => println!(
+                "switched to {} (the previous current branch could not be resolved; the worktree record names {left}, whose files were \
+                 the ones replaced or deleted)",
+                report.to
+            ),
+            None => println!(
+                "switched to {} (the previous current branch could not be resolved and there is no worktree record, so nothing was \
+                 replaced or deleted)",
+                report.to
+            ),
+        },
     }
     crate::say_removed_temporaries(report.removed_temporaries);
     println!("files written: {}", report.written_files);

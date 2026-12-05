@@ -511,6 +511,8 @@ and is not reported.
   resync, both succeed after a `commit --ref <other>` left the record naming a different ref than
   the current-branch pointer. Switching to a *different* branch materializes only that branch's
   sealed tip, never its queued fold.
+  - **Over a current-branch pointer that does not resolve (0.64.0)**, the files being left are the worktree record's: the switch removes or
+    replaces the unchanged ones, refuses a changed one as *in the way*, and says whose they were. With no record it removes nothing.
   - **A switch never changes, on disk, a path the target's own queue holds (0.59.0).** When the
     active queue is the target's and holds a path the switch would overwrite, create, delete or give
     a new mode — a queued new file, edit, deletion or rename, which the sealed files the switch writes

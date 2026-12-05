@@ -478,8 +478,8 @@ prikk:** a process of the same user that writes the worktree at the same time is
 what it wrote is committed as yours.
 
 **What an earlier release may have left in a worktree** (0.63.0 and earlier). A checkout of one branch over another left the first branch's
-files that the second does not have, and so did a `branch switch` away from a closed current branch: the next `commit` recorded them as new
-files of yours. Since 0.64.0 the checkout refuses and the switch removes them, but **neither finds files already left**: after such a run the
+files that the second does not have, and so did a `branch switch` away from a closed current branch, or over a current-branch pointer that was
+unreadable or named no branch: the next `commit` recorded them as new files of yours. Since 0.64.0 the checkout refuses and the switch removes them, but **neither finds files already left**: after such a run the
 worktree's record names what was written, and the left files are files you added, as far as prikk can tell. Read `prikk worktree-status` before
 your next `commit`. Nothing in a repository's history tells such a commit from an ordinary one. The check itself rests on the worktree's record:
 where there is none, or it is behind (a run killed between its pointer and its record), it does not hold.

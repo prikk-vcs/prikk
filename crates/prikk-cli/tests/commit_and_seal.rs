@@ -113,3 +113,5 @@ mod v064s2c_no_checkout_leaves_what_commit_would_record;
 mod v064s2d_every_writer_reads_the_branch_under_its_lock;
 #[path = "commit_and_seal/v064s2d_init_takes_the_lock_for_the_record.rs"]
 mod v064s2d_init_takes_the_lock_for_the_record;
+#[path = "commit_and_seal/v064s2d_the_switchs_last_routes.rs"]
+mod v064s2d_the_switchs_last_routes;

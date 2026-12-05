@@ -36,10 +36,10 @@
 //! paths end where the target puts them -- and "already on the target" is not a no-op until the
 //! marker has been cleared.
 //!
-//! **An unresolvable pointer** (malformed, or naming a missing branch) passes `from = None`: there is
-//! no old baseline, so refusal 3 cannot be asked, no file counts as replaceable and nothing is
-//! deleted -- the target's files are written only where absent or already identical. That keeps
-//! `doctor`'s route ("run `prikk branch switch`") usable without risking a byte.
+//! **An unresolvable pointer** (malformed, or naming a missing branch) passes `from = None`. The files being left are then the worktree
+//! record's (0.64.0 Series 2d S1): refusal 3 is not asked, and the plan removes or replaces those the worktree still holds unchanged
+//! and refuses a changed one as in the way. With no record either, no file counts as replaceable and nothing is deleted. Either way
+//! `doctor`'s route ("run `prikk branch switch`") is usable without risking a byte.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -78,6 +78,9 @@ use crate::{ActiveRefOwnership, active_ref_ownership};
 pub struct BranchSwitchReport {
     /// The branch left, when the pointer could be resolved; `None` otherwise.
     pub from: Option<String>,
+    /// 0.64.0 Series 2d S1: where the pointer could not be resolved, the ref the worktree record names, whose recorded files this
+    /// switch took as the ones being left. `None` where the pointer resolved, and where there is no record to go by.
+    pub left_by_the_record: Option<String>,
     /// The branch the pointer now names.
     pub to: String,
     /// Files created or replaced with the target's bytes.
@@ -214,6 +217,7 @@ pub fn switch_branch(
             };
             return Ok(BranchSwitchReport {
                 from: Some(target.clone()),
+                left_by_the_record: None,
                 to: target,
                 written_files: 0,
                 unchanged_files: 0,
@@ -339,7 +343,26 @@ pub fn switch_branch(
         .iter()
         .map(|entry| (entry.path.as_str(), entry))
         .collect();
-    let from_files = match from {
+    // 0.64.0 Series 2d S1: where the pointer says nothing, the worktree record still names what was written here, so its tree is the one
+    // being left -- without it the switch removed nothing, and the next `commit` recorded the left branch's files. A record that names a
+    // Block the repository does not hold reads as no record, as everywhere. The helpers below take the record's ref name: where that
+    // ref still holds the recorded state they read it, and where it moved on they read the recorded one.
+    let left_by_the_record = match from {
+        Some(_) => None,
+        None => match crate::worktree_baseline::read_worktree_baseline(layout)? {
+            Some(recorded)
+                if crate::worktree_baseline::recorded_baseline_block_is_held(
+                    &ObjectReadSnapshot::open(layout)?,
+                    &recorded,
+                )? =>
+            {
+                Some(recorded.ref_name)
+            }
+            _ => None,
+        },
+    };
+    let tree_left = from.or(left_by_the_record.as_deref());
+    let from_files = match tree_left {
         Some(from) => crate::worktree_materialize::baseline_files_against_record_or_live(
             layout,
             from,
@@ -348,7 +371,8 @@ pub fn switch_branch(
         None => BTreeMap::new(),
     };
 
-    // Refusal 3: clean against the branch being left.
+    // Refusal 3: clean against the branch being left. Not asked of a tree the record alone names (S1): a switch over an unresolvable
+    // pointer is a way out, and the plan below already refuses a changed file and removes only an unchanged one.
     if let Some(from) = from {
         require_clean(
             layout,
@@ -379,6 +403,9 @@ pub fn switch_branch(
                     .is_some_and(|(blob, kind)| matches_blob(&current, *blob, *kind))
                 {
                     writes.push(entry);
+                } else if from_files.contains_key(path) {
+                    // Reached only where the dirty check is not asked (S1).
+                    in_the_way.push(format!("{path} (changed since the branch being left)"));
                 } else {
                     in_the_way.push(format!(
                         "{path} (a file that is not part of the branch being left)"
@@ -483,6 +510,7 @@ pub fn switch_branch(
 
     Ok(BranchSwitchReport {
         from: from.map(str::to_string),
+        left_by_the_record,
         to: target,
         written_files: writes.len(),
         unchanged_files: unchanged.len(),

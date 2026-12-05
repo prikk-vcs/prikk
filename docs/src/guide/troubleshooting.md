@@ -1536,8 +1536,11 @@ names a branch that is not there. The same message says `which is closed` for a 
 `.prikk/current-branch is malformed (…)` when the file does not hold exactly one `heads/<name>` line.
 Nothing is damaged, and both `prikk doctor` (the warning `PRIKK-DOCTOR-CURRENT-BRANCH`) and `prikk
 verify` report it, as a warning that never changes either command's exit status. Run `prikk branch
-switch heads/<name>` to an existing, open branch — with an unusable pointer the switch writes only
-what is absent and deletes nothing. Where no published branch is open, `prikk branch create
+switch heads/<name>` to an existing, open branch. Over an unusable pointer the switch takes the files the
+worktree record names as the ones being left (0.64.0): it removes those the target lacks, replaces
+those it has differently, restores a missing one, and refuses, naming them as *in the way*, where you
+changed one (move it aside and run the switch again). With no record either, it writes
+what is absent and deletes nothing: read `prikk worktree-status` before your next commit. Where no published branch is open, `prikk branch create
 heads/<new> --from heads/<name>` makes one to switch to (`create` without `--from` starts at the
 current branch, which cannot be read here). Any command still works with `--ref` given explicitly
 meanwhile.

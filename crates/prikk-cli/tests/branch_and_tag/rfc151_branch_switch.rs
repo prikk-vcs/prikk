@@ -214,7 +214,7 @@ fn an_untracked_file_in_the_way_is_refused_before_any_write() {
 }
 
 /// `doctor`'s route out of a broken pointer works: with the pointer on a branch that does not exist,
-/// the switch runs without an old baseline -- it writes what is absent and deletes nothing.
+/// the switch takes the worktree record's tree as the one left (0.64.0 Series 2d S1).
 #[test]
 fn a_broken_pointer_can_be_switched_away_from() {
     let repo = disjoint_repo("switch-broken-pointer");
@@ -224,8 +224,8 @@ fn a_broken_pointer_can_be_switched_away_from() {
     assert!(stdout(&out).contains("could not be resolved"));
     assert_eq!(pointer(&repo), "heads/other\n");
     assert!(
-        repo.join("readme.txt").exists(),
-        "nothing is deleted without an old baseline"
+        !repo.join("readme.txt").exists(),
+        "the record's file the target lacks is removed"
     );
     assert_eq!(std::fs::read(repo.join("other.txt")).unwrap(), b"other\n");
 }

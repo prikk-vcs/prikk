@@ -220,6 +220,8 @@ fn refusals_come_in_order_and_write_nothing() {
 fn an_unresolvable_pointer_switches_without_replacing_or_deleting() {
     let (root, layout) = two_branches("switch-no-from");
     std::fs::remove_file(root.join("shared.txt")).unwrap();
+    // 0.64.0 Series 2d S1: this is the case with no worktree record either; with one, its tree is the one left.
+    std::fs::remove_file(root.join(".prikk/worktree.baseline")).unwrap();
 
     let report = switch_branch(&layout, None, "heads/other").unwrap();
     assert_eq!(report.deleted_files, 0);
