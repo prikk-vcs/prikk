@@ -106,7 +106,7 @@ treats it as an ordinary refusal.
 | `object-not-found` | `show` of an id the store does not hold |
 | `not-an-ancestor` | `log --after <block>`: the repository holds the block and the ref's own listing does not contain it (a block of another branch, or one that is in the history only as a merge's parent); the message names `prikk log --ref <ref> --paths`, which builds an index from the root |
 | `path-not-found` | `cat`: the point resolves and the path is not a file there |
-| `lock-conflict` | another command holds a lock, or is publishing: wait and run the command again |
+| `lock-conflict` | another command holds a lock, or is publishing: wait and run the command again. **`archive export` and `archive import` print it since 0.64.0**; 0.60.0 through 0.63.0 printed `refused` for them over a held lock |
 | `interrupted-publication` | a publication stopped before it finished; the message names `prikk ref complete` or `prikk unlock` |
 | `damaged-repository` | a missing or damaged object |
 | `io-failure` | a real I/O or resource failure |
@@ -223,7 +223,7 @@ One section per schema, in alphabetical order. A heading is the schema name; the
 | `landed_as` | string | P | 0.56.0 |  |
 | `materialized_deleted_files` | integer | P | 0.56.0 |  |
 | `materialized_into_worktree` | boolean | P | 0.56.0 |  |
-| `materialized_unchanged_files` | integer | P | 0.56.0 |  |
+| `materialized_unchanged_files` | integer | P | 0.56.0 | since 0.64.0 a file that already holds its bytes and its executable bit counts here whatever its other permission bits (0.63.0 counted a `0600` file as written) |
 | `materialized_written_files` | integer | P | 0.56.0 |  |
 | `merged_object_count` | integer | P | 0.56.0 |  |
 | `object_count` | integer | P | 0.56.0 |  |
@@ -738,7 +738,7 @@ What the text prints, and the ids the document carries. **Generated from the one
 | `landings[].remote_reason` | string | N | 0.51.0 | why a delivery was not adopted; `null` otherwise |
 | `materialized_deleted_files` | integer | P | 0.56.0 |  |
 | `materialized_into_worktree` | boolean | P | 0.56.0 |  |
-| `materialized_unchanged_files` | integer | P | 0.56.0 |  |
+| `materialized_unchanged_files` | integer | P | 0.56.0 | since 0.64.0 a file that already holds its bytes and its executable bit counts here whatever its other permission bits (0.63.0 counted a `0600` file as written) |
 | `materialized_written_files` | integer | P | 0.56.0 |  |
 | `merged_objects` | object | P | 0.51.0 |  |
 | `merged_objects.attestation` | integer | P | 0.51.0 | existing objects of this type that gained a signature |
@@ -1279,7 +1279,7 @@ What the text prints, and the ids the document carries. **Generated from the one
 | `changes` | array | P | 0.38.0 |  |
 | `changes[]` | object | P | 0.38.0 |  |
 | `changes[].authoring` | string | P | 0.39.0 | closed: authored, refused; `refused` comes with `refusal` |
-| `changes[].detail` | string | P | 0.38.0 |  |
+| `changes[].detail` | string | P | 0.38.0 | prose, not promised. **Since 0.64.0 a mode change of a tracked file is a `modified` entry:** *tracked file mode differs from the baseline (now executable)* or *(no longer executable)*, and *tracked file bytes and mode differ from the baseline (…)* where the content changed too; none of these is a new `kind` |
 | `changes[].kind` | string | P | 0.38.0 | closed: missing, modified, untracked, unsupported-path |
 | `changes[].path` | string | P | 0.38.0 |  |
 | `changes[].refusal` | string | N | 0.39.0 | why `commit` would refuse this path; `null` when `authoring` is `authored` |
