@@ -115,6 +115,10 @@ JSON consumer: the same `kind` and codes; `repair.action` is `manual` there, ins
 
 **Shipped in 0.63.0.** Where `init` (or `setup`) found no worktree record it wrote one for `heads/main` without the active lock. A `branch switch` writing the record at the same moment could have its record replaced, or leave `init` exiting 1 saying *another `prikk init` was creating …*. Both now take the lock, look again under it, and write only where the record is still missing; a record that is there is left, with no lock taken. A run killed while it held the lock leaves it: `init` and `setup` refuse naming `prikk unlock`, and the same command finishes after it. So now does a `setup` killed while it adopted the maintainer key: 0.63.0 told its rerun that the directory *already holds a repository*, while the next `commit` refused over the lock.
 
+### Fixed — `init` over published history wrote an unborn record, and the next switch left files to be committed
+
+**Shipped in 0.56.0 and still in 0.63.0** (measured on 0.56.0, 0.57.0 and 0.63.0). Where the worktree record was missing or empty, `init` wrote one saying `heads/main` had nothing, in a repository where it was published. `doctor` reported a record behind; a `branch switch` then exited 0 and left the files of `main` that the other branch does not have, and the next `commit` recorded them there as yours. `init` and `setup` now write the record only where the repository holds nothing (no published ref, nothing queued). Elsewhere they write none, and a switch reads what it is leaving from the branch. **A record an earlier release wrote this way stays:** `doctor` names `prikk branch switch heads/main`, which puts it right; run that before switching elsewhere.
+
 ## 0.63.0 — 2026-12-04
 
 ### Upgrading

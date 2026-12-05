@@ -292,8 +292,10 @@ prints a `limit:` line: a format-10 repository that lost its anchor as well read
 the run again moves it to 10. A failed verification refuses, naming a sound copy to restore
 (`prikk verify` cannot run without a marker). `prikk unlock` opens such a repository too, because a killed `format upgrade` leaves its lock.
 
-Where `init` or `setup` finds no worktree record, it takes the active lock, looks again and writes one only
-if it is still missing (0.64.0): beside a `branch switch` it waits and leaves the record that switch wrote.
+Where `init` or `setup` finds no worktree record **and the repository holds nothing** (no published ref, nothing queued), it takes the
+active lock, looks again and writes one only if it is still missing (0.64.0): beside a `branch switch` it waits and leaves the record that
+switch wrote. Over published history or a queued commit it writes none, since the record says what the worktree holds and neither command
+looks (0.64.0; 0.56.0 through 0.63.0 wrote an unborn `heads/main` there, and the next switch could leave `main`'s files to be committed).
 Over a lock a killed run left, both refuse naming `prikk unlock`, and the same command finishes after it.
 Two `init`s at once meet at that lock too: the second waits for the first, or, with the wait off, refuses over it.
 

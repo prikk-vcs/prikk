@@ -115,3 +115,5 @@ mod v064s2d_every_writer_reads_the_branch_under_its_lock;
 mod v064s2d_init_takes_the_lock_for_the_record;
 #[path = "commit_and_seal/v064s2d_the_switchs_last_routes.rs"]
 mod v064s2d_the_switchs_last_routes;
+#[path = "commit_and_seal/v064s2e_init_over_history_writes_no_record.rs"]
+mod v064s2e_init_over_history_writes_no_record;

@@ -148,9 +148,10 @@ with `--adopt`. A `branch switch` beside one of them runs before or after it. `s
 lock, checks that the queue is that branch's (a switch refuses to leave a queue behind). Through 0.63.0 `commit`, `rollback-draft`,
 `merge`, `branch switch` and the two imports read it first: see the CHANGELOG.
 
-`init` and `setup` take it too, where they find no worktree record: under it they look again, and write
-one only if it is still missing (0.64.0). Where the record is there they take no lock and leave it. A run
-killed while it held the lock leaves it, and `init` and `setup` then name `prikk unlock`.
+`init` and `setup` take it too, where they find no worktree record and the repository holds nothing (no published ref, nothing queued):
+under it they look again, and write one only if it is still missing (0.64.0). Where the record is there, or the repository holds
+something, they take no lock and write no record. A run killed while it held the lock leaves it, and `init` and `setup` then name
+`prikk unlock`.
 
 The active WAL is paired with active ref metadata. A non-empty active WAL must have valid metadata
 identifying the local branch ref that owns those pending records. Missing, malformed, or mismatched

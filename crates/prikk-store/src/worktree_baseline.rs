@@ -568,21 +568,42 @@ pub(crate) fn read_worktree_baseline(
 /// establishes (RFC 151 §2.1). A no-op when a record already exists -- `init`/`setup` on an
 /// already-initialized repository must not clobber a record a later `commit`/`seal`/`branch
 /// switch`/checkout has since advanced, the same "only when absent" rule `init`'s own current-branch
-/// pointer write follows. Called from the CLI (`run_init`, `run_setup`), not from
+/// pointer write follows.
+///
+/// **And a no-op where the repository holds anything** (0.64.0 Series 2e I2): the record asserts that the worktree holds what it
+/// names, and `init` checks no such thing over a published ref or a queued commit. Written there, an unborn `heads/main` record made
+/// the next `branch switch` leave `main`'s files, which the next `commit` then recorded. A missing record is read from the ref instead.
+///
+/// Called from the CLI (`run_init`, `run_setup`), not from
 /// `foundation::layout::RepositoryLayout::init` itself: `foundation` is this crate's base layer, and
 /// this module already depends on it (`fsutil`, `layout`) -- calling back into it from inside
 /// `foundation` would be the cycle the boundary-check gate exists to catch.
 pub fn record_initial_worktree_baseline(layout: &RepositoryLayout) -> Result<()> {
-    if read_worktree_baseline(layout)?.is_some() {
+    // Writing nothing needs no lock: at worst the record stays missing, which no command reads as an assertion.
+    if read_worktree_baseline(layout)?.is_some() || holds_anything(layout) {
         return Ok(());
     }
     // 0.64.0 Series 2d I1: every other writer of the record holds the active lock. So does this one, and it looks again under it: a
-    // `branch switch` that wrote the record meanwhile keeps it.
+    // `branch switch` that wrote the record meanwhile keeps it, and so does a ref or a queued commit made meanwhile.
     let _lock = ActiveLock::acquire_for_write(layout, DEFAULT_ACTIVE_NAME)?;
-    if read_worktree_baseline(layout)?.is_some() {
+    if read_worktree_baseline(layout)?.is_some() || holds_anything(layout) {
         return Ok(());
     }
     record_worktree_baseline(layout, "heads/main", None, 0, &[])
+}
+
+/// Whether a ref is published or anything is queued. A store or a queue that does not read counts as holding something: the answer
+/// decides only whether `init` asserts that the worktree is empty.
+fn holds_anything(layout: &RepositoryLayout) -> bool {
+    let published = crate::refs::ref_log_summary::something_is_published(layout).unwrap_or(true);
+    let queued = Wal::for_layout(layout, DEFAULT_ACTIVE_NAME)
+        .replay()
+        .map_or(true, |replay| {
+            !replay.records.is_empty()
+                || replay.trailing_partial_bytes != 0
+                || replay.has_item_failure()
+        });
+    published || queued
 }
 
 /// `ref_name`'s live identity, right now (R2): the sealed baseline it currently resolves to, plus the
