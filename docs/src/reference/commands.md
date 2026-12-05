@@ -518,6 +518,9 @@ and is not reported.
   sealed tip, never its queued fold.
   - **Over a current-branch pointer that does not resolve (0.64.0)**, the files being left are the worktree record's: the switch removes or
     replaces the unchanged ones, refuses a changed one as *in the way*, and says whose they were. With no record it removes nothing.
+  - **One record a switch that leaves its branch does not use (0.64.0):** an **unborn** record (no Block, nothing queued) naming the current
+    branch, where that branch has history, as `init` of 0.56.0 through 0.63.0 wrote it. The branch itself is then what is being left, as with
+    no record; a checkout of another ref reads it the same way, and the switch to the current branch reads the record.
   - **A switch never changes, on disk, a path the target's own queue holds (0.59.0).** When the
     active queue is the target's and holds a path the switch would overwrite, create, delete or give
     a new mode — a queued new file, edit, deletion or rename, which the sealed files the switch writes

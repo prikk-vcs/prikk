@@ -1259,6 +1259,13 @@ heads/<name>`, `… before merging <from> into <into>`, `… before sealing onto
 with a branch (`merge --into`, `branch create --from`, `sync seal` and `archive import --adopt` onto the
 current branch); the way out is the same, and they refuse before they write anything.
 
+**Where it goes on *its record says nothing was written here, so `commit` cannot record these yet*** (0.64.0; `branch switch` to another
+branch), the worktree's record is the one `init` of 0.56.0 through 0.63.0 wrote over history, and `commit` refuses over it too. To keep your
+changes: take back a declared rename (`prikk mv <new> <old>`), move aside the files you changed, run `prikk branch switch <the current
+branch>` (it writes the record, and brings back a file you deleted), redo your changes (move the files back, delete or rename again) and
+`prikk commit`. To give them up: restore the listed files (`prikk cat --path <path> --ref <the current branch> --output <path> --force`) and
+switch.
+
 **After a power loss on Windows, following a completed `branch switch` or `checkout` (RFC 168 residual (a)).** The rewritten files
 can hold their old contents, deleted files can come back, and created files can be lost. Nothing in the repository is damaged.
 `prikk worktree-status` lists what differs. The route, run in this order:
@@ -1276,9 +1283,9 @@ A file the other branch has would land on a path that already holds something th
 the branch you are on — usually an untracked file with the same name. Nothing was written. Move the
 listed paths aside and switch again.
 
-Where it says *differs, and the worktree's record says nothing was written here* (0.64.0), the record is the one `init` of 0.56.0 through
-0.63.0 wrote over history: the file may well be your branch's own, with your change. Move it aside, run the switch, and put your change
-back.
+Where `branch switch <the current branch>` says *differs, and the worktree's record says nothing was written here* (0.64.0), the record is
+the one `init` of 0.56.0 through 0.63.0 wrote over history: the file may well be your branch's own, with your change. Move it aside, run
+the switch, and put your change back.
 
 **If a switch was interrupted** (a crash, `kill -9`, a full disk), run the same `prikk branch switch heads/<name>` again: no tracked
 file is torn, and the switch recognises the half-switched files and completes (0.63.0 for the last two moments below).
@@ -1438,7 +1445,8 @@ record as yours. Nothing was written. Run what the message names: `prikk branch 
 `--patch-materialize-delete` removes them where it is named; or move them aside and run the checkout again.
 
 With no worktree record the message reads *does not have `<n>` file(s) of `<branch>`, the current branch (this worktree has no record)*: the
-current branch is read as what is being left. The ways on are the same.
+current branch is read as what is being left. So it is with the unborn record `init` of 0.56.0 through 0.63.0 wrote over history, for a
+checkout of another ref; the message then says *(this worktree's record says nothing was written here)*. The ways on are the same.
 
 ## `error: precondition not met: refusing to materialize: the commits queued for <ref> hold <n> file(s) its sealed tip does not, …`
 

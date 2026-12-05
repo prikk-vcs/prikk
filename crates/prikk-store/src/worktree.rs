@@ -31,7 +31,7 @@ use crate::path::join_repo_path_to_root;
 use crate::wal::Wal;
 use crate::worktree_baseline::{
     WorktreeBaselineIdentity, live_baseline_identity, read_worktree_baseline,
-    recorded_baseline_block_is_held,
+    recorded_baseline_block_is_held, unborn_record_reads_as_missing,
 };
 use crate::worktree_marker::{
     MarkedTarget, clear_worktree_dirty, dirty_marker_route, mark_worktree_dirty,
@@ -354,7 +354,8 @@ fn ensure_target_is_inside_root(root: &Path, target: &Path) -> Result<()> {
 /// **With no record, or one naming a Block this repository does not hold, the current branch is what is being left** (0.64.0 Series 2f U1(a)),
 /// as `branch switch` and `commit` read it: its tip, with its queued commits. `current_branch` is the caller's answer, read under the lock the
 /// caller holds (the store never reads the pointer itself, RFC 151 §2.1); `None`, where the pointer says nothing or a caller gives none, leaves
-/// nothing to ask.
+/// nothing to ask. The same where the record is the unborn one of the current branch, over its history, and `ref_name` is another ref
+/// (0.64.0 Series 2g, [`unborn_record_reads_as_missing`]).
 ///
 /// `removes`: what this run itself removes. `delete_form`: what `--patch-materialize-delete` of the same ref would remove, where this run is
 /// not it and it would not refuse; the refusal names it only where that is every file.
@@ -375,12 +376,18 @@ pub(crate) fn refuse_to_leave_recorded_files(
                 .is_none_or(|block| block == target_block_id)
     };
     let record = read_worktree_baseline(layout)?;
-    if record.as_ref().is_some_and(names_nothing_to_leave) {
+    let unwritten = match current_branch {
+        Some(current) => unborn_record_reads_as_missing(layout, current, ref_name)?,
+        None => false,
+    };
+    if !unwritten && record.as_ref().is_some_and(names_nothing_to_leave) {
         return Ok(());
     }
     let reader = ObjectReadSnapshot::open(layout)?;
     let record = match record {
-        Some(record) if recorded_baseline_block_is_held(&reader, &record)? => Some(record),
+        Some(record) if !unwritten && recorded_baseline_block_is_held(&reader, &record)? => {
+            Some(record)
+        }
         _ => None,
     };
     if record.is_none() && current_branch.is_none() {
@@ -473,7 +480,14 @@ pub(crate) fn refuse_to_leave_recorded_files(
         .collect();
     let whose = instead_of_a_record.map_or_else(
         || "this worktree was last written with".to_string(),
-        |branch| format!("of {branch}, the current branch (this worktree has no record)"),
+        |branch| {
+            let record = if unwritten {
+                "this worktree's record says nothing was written here"
+            } else {
+                "this worktree has no record"
+            };
+            format!("of {branch}, the current branch ({record})")
+        },
     );
     Err(PrikkError::Precondition(format!(
         "refusing to materialize: {ref_name} does not have {count} file(s) {whose}, and this checkout would \

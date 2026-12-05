@@ -303,6 +303,26 @@ pub(crate) fn says_nothing_was_written(recorded: &WorktreeBaselineIdentity) -> b
     recorded.baseline.is_none() && recorded.wal_sequence == 0
 }
 
+/// **When an unborn record reads as missing** (0.64.0 Series 2g): it names `current`, the current branch, `current` has history, and the run
+/// is leaving it for `target`, another ref. Such a record says nothing about what the worktree holds, so what is left is `current`'s own state.
+/// A run to `current` itself (the self-switch, a checkout of it) reads the record as it is: that is how a command stopped before its first
+/// worktree write, whose record is true, is finished.
+pub(crate) fn unborn_record_reads_as_missing(
+    layout: &RepositoryLayout,
+    current: &str,
+    target: &str,
+) -> Result<bool> {
+    if current == target {
+        return Ok(false);
+    }
+    let Some(recorded) = read_worktree_baseline(layout)? else {
+        return Ok(false);
+    };
+    Ok(says_nothing_was_written(&recorded)
+        && recorded.ref_name == current
+        && !crate::is_unpublished_local_branch(layout, current)?)
+}
+
 /// The sentence for a worktree that already holds `branch` where its record describes another state: the switch to `branch` writes the
 /// record, and nothing here is the user's to commit. Over an unborn record the record names no state to be "still of" (0.64.0 Series 2f W4).
 pub(crate) fn switch_to_write_the_record_first(

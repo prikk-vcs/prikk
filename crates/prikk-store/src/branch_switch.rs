@@ -40,6 +40,9 @@
 //! record's (0.64.0 Series 2d S1): refusal 3 is not asked, and the plan removes or replaces those the worktree still holds unchanged
 //! and refuses a changed one as in the way. With no record either, no file counts as replaceable and nothing is deleted. Either way
 //! `doctor`'s route ("run `prikk branch switch`") is usable without risking a byte.
+//!
+//! **An unborn record of the branch left, over its history** (0.64.0 Series 2g), reads as no record where the switch leaves that branch
+//! (`unborn_record_reads_as_missing`), and as it is for the self-switch.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -370,7 +373,17 @@ pub fn switch_branch(
         },
     };
     let tree_left = from.or(left_by_the_record.as_deref());
+    // 0.64.0 Series 2g: an unborn record of the branch left, over its history, reads as missing here.
+    let unwritten = match from {
+        Some(from) => {
+            crate::worktree_baseline::unborn_record_reads_as_missing(layout, from, &target)?
+        }
+        None => false,
+    };
     let from_files = match tree_left {
+        Some(from) if unwritten => {
+            crate::worktree_materialize::baseline_files(layout, from, &active_replay)?
+        }
         Some(from) => crate::worktree_materialize::baseline_files_against_record_or_live(
             layout,
             from,
@@ -389,18 +402,19 @@ pub fn switch_branch(
             &target_files,
             &active_replay,
             leaving_closed,
+            unwritten,
         )?;
     }
 
     // 0.64.0 Series 2f W4: over an unborn record of a branch with history, `from_files` is empty because the record says nothing was written,
     // not because a file is not that branch's.
     let record_says_nothing = match tree_left {
-        Some(left) => matches!(
+        Some(left) if !unwritten => matches!(
             crate::worktree_baseline::compare_worktree_baseline(layout, left, &active_replay)?,
             crate::worktree_baseline::WorktreeBaselineComparison::Behind { ref recorded, .. }
                 if crate::worktree_baseline::says_nothing_was_written(recorded)
         ),
-        None => false,
+        _ => false,
     };
 
     // Refusal 4, and the plan: every decision made before the first write.
@@ -935,9 +949,13 @@ fn require_clean(
     target_files: &BTreeMap<&str, &ReplayManifestEntry>,
     active_replay: &crate::wal::WalReplay,
     leaving_closed: bool,
+    unwritten: bool,
 ) -> Result<()> {
-    let comparison =
-        crate::worktree_baseline::compare_worktree_baseline(layout, from, active_replay)?;
+    let comparison = if unwritten {
+        crate::worktree_baseline::WorktreeBaselineComparison::NoRecord
+    } else {
+        crate::worktree_baseline::compare_worktree_baseline(layout, from, active_replay)?
+    };
     let (report, behind) = match &comparison {
         crate::worktree_baseline::WorktreeBaselineComparison::Behind { recorded, .. } => (
             crate::worktree_status::worktree_status_against_recorded_baseline(
@@ -988,6 +1006,22 @@ fn require_clean(
             "the worktree is not clean against {from}, which is closed: {}; keep a copy of your changes, restore those files, switch, then \
              put your changes back: `prikk cat --path <path> --ref {at} --output <path> --force` restores one{declaration} (nothing was \
              written)",
+            dirty.join(", ")
+        )));
+    }
+    // 0.64.0 Series 2g: over an unborn record `commit` refuses until a switch of `from` writes it, so "commit it" is not offered alone.
+    // Under a marker the shared refusal's own words apply.
+    if unwritten && !worktree_is_dirty(layout)? {
+        let declared = if report.declarations.is_empty() {
+            ""
+        } else {
+            "take back each declared rename with `prikk mv <new> <old>`, then "
+        };
+        return Err(PrikkError::Precondition(format!(
+            "the worktree is not clean against {from}: {}; its record says nothing was written here, so `commit` cannot record these \
+             yet: {declared}move aside the files you changed, run `prikk branch switch {from}` (it writes the record, and a file you deleted comes \
+             back), redo your changes and commit; or give the changes up: restore the files and switch (`prikk worktree-status` lists \
+             them) (nothing was written)",
             dirty.join(", ")
         )));
     }

@@ -57,7 +57,8 @@ Where only the **commits queued for that ref** hold the files (the checkout writ
 checkout again. A checkout into an empty worktree, over a worktree already at its ref, or one restoring files you deleted is unchanged. Where
 the worktree has no record (`prikk doctor` reports that), the current branch is what is being left, as `branch switch` reads it: the files
 asked about are its tip's, with its queued commits, and the refusal says so. Where the current-branch pointer does not resolve either,
-there is nothing to compare and the checkout is not held to this.
+there is nothing to compare and the checkout is not held to this. An unborn record of the current branch, over its history (as `init` of
+0.56.0 through 0.63.0 left it), reads the same way for a checkout of another ref.
 
 ## A refused checkout writes nothing
 
