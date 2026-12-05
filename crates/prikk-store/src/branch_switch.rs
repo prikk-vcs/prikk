@@ -1078,12 +1078,13 @@ pub(crate) fn plan_worktree_record_restore(
 }
 
 /// `doctor`'s question (0.63.0 Series 3d H1): does the worktree already hold the current branch's files where its record describes
-/// another state, as a switch stopped before its record leaves it? Then the recorded ref's name, for the notice. `None` while a
-/// marker is set or the queue is not empty (each has its own notice or refusal).
+/// another state, as a switch stopped before its record leaves it, or as the unborn record `init` wrote over history through 0.63.0
+/// reads? Then what the record says, for the notice. `None` while a marker is set or the queue is not empty (each has its own notice
+/// or refusal).
 pub(crate) fn record_left_behind_the_files(
     layout: &RepositoryLayout,
     branch: &str,
-) -> Result<Option<String>> {
+) -> Result<Option<crate::worktree_baseline::WorktreeBaselineIdentity>> {
     if worktree_is_dirty(layout)? {
         return Ok(None);
     }
@@ -1098,7 +1099,7 @@ pub(crate) fn record_left_behind_the_files(
         return Ok(None);
     };
     let over = crate::worktree_baseline::branch_over_record(layout, branch, &recorded, &replay)?;
-    Ok(over.whole().then_some(recorded.ref_name))
+    Ok(over.whole().then_some(recorded))
 }
 
 /// `doctor`'s question: is the current branch's worktree record absent or ignored **and** would

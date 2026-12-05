@@ -16,6 +16,7 @@
 //! a `--plan-only`.
 
 use crate::way_out::{WayOut, WayOutRepair};
+use crate::worktree_baseline::WorktreeBaselineIdentity;
 
 /// A recommendation and its typed repair. `repair` is `None` for advice that names no action to type ("preserve the repository").
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -328,11 +329,39 @@ pub(super) fn switch_to_write_the_record(branch: &str) -> Advice {
     )
 }
 
-/// The worktree record is older than the files: a switch to the current branch writes it (0.63.0 Series 3d H1).
-pub(super) fn switch_to_bring_the_record_up_to_date(branch: &str) -> Advice {
-    Advice::manual(
-        format!("run `prikk branch switch {branch}`: it brings the record up to date"),
-        "a switch is a worktree command a person runs",
+/// `PRIKK-DOCTOR-WORKTREE-RECORD-BEHIND`'s sentence and recommendation.
+///
+/// **An unborn record is worded apart** (0.64.0 Series 2e W3). It says nothing was written here, so it holds no file to compare with:
+/// the finding then needs only one file of `branch` to be here, whatever was edited or deleted beside it, and no switch need have
+/// been stopped (`init` wrote such a record over history through 0.63.0). The switch writes what is not here and refuses over a file
+/// whose content differs.
+pub(super) fn record_behind(branch: &str, recorded: &WorktreeBaselineIdentity) -> (String, Advice) {
+    let by_hand = "a switch is a worktree command a person runs";
+    if recorded.baseline.is_none() && recorded.wal_sequence == 0 {
+        return (
+            format!(
+                ".prikk/worktree.baseline says that nothing was written to this worktree, but {branch} has history and the \
+                 worktree holds files of it"
+            ),
+            Advice::manual(
+                format!(
+                    "run `prikk branch switch {branch}`: it writes the record, and any file of {branch} that is not here (one you \
+                     deleted comes back); over a file you changed it refuses and names it"
+                ),
+                by_hand,
+            ),
+        );
+    }
+    (
+        format!(
+            ".prikk/worktree.baseline is still of {}, but the worktree already holds {branch}'s files, as a switch stopped before \
+             it wrote the record leaves it",
+            recorded.ref_name
+        ),
+        Advice::manual(
+            format!("run `prikk branch switch {branch}`: it brings the record up to date"),
+            by_hand,
+        ),
     )
 }
 
@@ -455,6 +484,12 @@ pub(super) fn stage_incomplete_after_resolving(codes: &str) -> Advice {
 /// Every named advice, with sample arguments: the tests read each one.
 #[cfg(test)]
 pub(super) fn samples() -> Vec<(&'static str, Advice)> {
+    let record = |baseline| WorktreeBaselineIdentity {
+        ref_name: "heads/main".to_string(),
+        baseline,
+        wal_sequence: 0,
+        queued_fold: [0; 32],
+    };
     vec![
         (
             "repair_wal_tail_of_an_active_session",
@@ -515,8 +550,16 @@ pub(super) fn samples() -> Vec<(&'static str, Advice)> {
             switch_to_write_the_record("heads/main"),
         ),
         (
-            "switch_to_bring_the_record_up_to_date",
-            switch_to_bring_the_record_up_to_date("heads/main"),
+            "record_behind, of a branch",
+            record_behind(
+                "heads/main",
+                &record(Some(prikk_object::ObjectId::from_bytes([1; 32]))),
+            )
+            .1,
+        ),
+        (
+            "record_behind, unborn",
+            record_behind("heads/main", &record(None)).1,
         ),
         (
             "switch_or_create_the_branch",

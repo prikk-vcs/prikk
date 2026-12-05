@@ -1334,13 +1334,11 @@ pub fn doctor_repository(layout: &RepositoryLayout) -> DoctorReport {
                 if let Ok(Some(recorded)) =
                     crate::branch_switch::record_left_behind_the_files(layout, &branch)
                 {
+                    let (message, recommendation) = advice::record_behind(&branch, &recorded);
                     issues.push(DoctorIssue::warning_with(
                         "PRIKK-DOCTOR-WORKTREE-RECORD-BEHIND",
-                        format!(
-                            ".prikk/worktree.baseline is still of {recorded}, but the worktree already holds {branch}'s \
-                             files, as a switch stopped before it wrote the record leaves it"
-                        ),
-                        advice::switch_to_bring_the_record_up_to_date(&branch),
+                        message,
+                        recommendation,
                     ));
                 }
             }

@@ -99,3 +99,41 @@ fn init_writes_no_record_over_a_queued_commit_and_writes_one_over_nothing() {
     assert!(!record_path(&repo).exists(), "a queued commit: none");
     let _ = std::fs::remove_dir_all(repo);
 }
+
+/// 0.64.0 Series 2e W3: the record 0.63.0's `init` left. `doctor` says what the record says, and the switch it names is walked: over
+/// an edit it refuses, and with the file moved aside it finishes. Perturb: word it as any stale record, red.
+#[test]
+fn doctor_words_an_unborn_record_over_history_and_its_way_on_works() {
+    let repo = support::unique_repo("v064s2e-doctor-unborn");
+    support::init(&repo);
+    let unborn = std::fs::read(record_path(&repo)).unwrap();
+    support::generation(&repo, "heads/main", "a.txt", b"a\n", "genesis");
+    std::fs::write(record_path(&repo), &unborn).unwrap();
+    std::fs::write(repo.join("b.txt"), "b\n").unwrap();
+
+    let said = text(&run(&repo, &["doctor"]));
+    assert!(
+        said.contains("nothing was written to this worktree, but heads/main has history"),
+        "{said}"
+    );
+    assert!(!said.contains("a switch stopped"), "{said}");
+    assert!(
+        said.contains("run `prikk branch switch heads/main`"),
+        "{said}"
+    );
+
+    std::fs::write(repo.join("c.txt"), "c\n").unwrap();
+    support::generation(&repo, "heads/main", "c.txt", b"c\n", "second");
+    std::fs::write(record_path(&repo), &unborn).unwrap();
+    std::fs::write(repo.join("a.txt"), "mine\n").unwrap();
+    let refused = run(&repo, &["branch", "switch", "heads/main"]);
+    assert_eq!(refused.status.code(), Some(1), "{}", text(&refused));
+    assert!(text(&refused).contains("a.txt"), "{}", text(&refused));
+    std::fs::rename(repo.join("a.txt"), repo.join("a.mine")).unwrap();
+    support::ok(
+        &run(&repo, &["branch", "switch", "heads/main"]),
+        "switch with the file aside",
+    );
+    assert!(!text(&run(&repo, &["doctor"])).contains("WORKTREE-RECORD"));
+    let _ = std::fs::remove_dir_all(repo);
+}
