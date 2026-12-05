@@ -311,8 +311,13 @@ pub(crate) fn render_incoming_error(err: PrikkError, object_bound: &SizeBound) -
             object_bound.description
         ));
     }
-    // 0.60.0 J-3a: a held lock is the one error here whose variant carries a refusal id (`lock-conflict`, with its `holder_pid`): `sync accept` (and a bundle
-    // import) under `--format json` prints it, so planeter, which reads the store after a lock conflict, does not meet the fallback.
+    keeping_a_lock_conflicts_id(err)
+}
+
+/// An error as its text, except a held lock, which keeps its `refusal-v1` id (`lock-conflict`, with its `holder_pid`). For a command that otherwise prints an
+/// error's text and classifies it elsewhere: under `--format json` a held lock must not be the fallback `refused`, because a consumer reads the repository again
+/// after a lock conflict. `sync accept` and `bundle import` (0.60.0 J-3a); `archive import` and `archive export` (0.64.0 Series 2f J1).
+pub(crate) fn keeping_a_lock_conflicts_id(err: PrikkError) -> CliError {
     if matches!(err, PrikkError::LockConflict { .. }) {
         return CliError::from(err);
     }

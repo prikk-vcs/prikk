@@ -76,11 +76,21 @@ fn run_export(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliEr
         )));
     }
     let layout = crate::open_repository(root)?;
-    let report = crate::durable_output::write_new_file_durably_streaming(&parsed.output, |file| {
+    // The writer takes text; the store's own error is kept beside it, so a held lock keeps its id (0.64.0 Series 2f J1).
+    let mut refused_by_the_store = None;
+    let written = crate::durable_output::write_new_file_durably_streaming(&parsed.output, |file| {
         let mut writer = std::io::BufWriter::new(file);
-        let report = export_archive(&layout, &mut writer).map_err(|err| err.to_string())?;
+        let report = export_archive(&layout, &mut writer).map_err(|err| {
+            let text = err.to_string();
+            refused_by_the_store = Some(err);
+            text
+        })?;
         std::io::Write::flush(&mut writer).map_err(|err| err.to_string())?;
         Ok(report)
+    });
+    let report = written.map_err(|text| match refused_by_the_store {
+        Some(err) => crate::bounded_read::keeping_a_lock_conflicts_id(err),
+        None => CliError::from(text),
     })?;
 
     if parsed.format_json {
@@ -548,7 +558,8 @@ fn run_import(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliEr
     options.current_branch = Some(crate::current_branch::displayed_current_branch);
     let report = prikk_store::import_archive(&layout, &mut reader, &options).map_err(|err| {
         // 0.60.0 J-1a: classified by variant, by the one function the importers share; the message is `err`'s own text, as before.
-        let plain = CliError::Failure(err.to_string());
+        // 0.64.0 Series 2f J1: a held lock keeps `lock-conflict`.
+        let plain = crate::bounded_read::keeping_a_lock_conflicts_id(err.clone());
         crate::bundle::classified_importer_error(&err, "archive-import", plain)
     })?;
 

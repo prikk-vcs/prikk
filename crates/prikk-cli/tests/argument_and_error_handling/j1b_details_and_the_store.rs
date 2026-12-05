@@ -442,3 +442,88 @@ fn over_max_bytes_names_the_size_and_the_bound_for_cat_and_nothing_for_extract()
     );
     assert!(!out.exists(), "nothing was written");
 }
+
+/// **`lock-conflict` for the two archive writers** (0.64.0 Series 2f J1; planeter reads the store again after it). Both were `refused`, the fallback, through
+/// 0.63.0: each printed the error's text and classified the text's carrier, not the error. A held container lock refuses `archive export` and `archive import`,
+/// and the active lock refuses `archive import`, each as one `refusal-v1` document with `details`. **Red control:** `CliError::Failure(err.to_string())` for
+/// every error in `keeping_a_lock_conflicts_id`: `refused`, red.
+#[cfg(unix)]
+#[test]
+fn the_archive_writers_meeting_a_held_lock_are_lock_conflict() {
+    let f = fixture();
+    let archive = f.repo.join("source.prepo");
+    support::ok(
+        &run(&f.repo, &["archive", "export", archive.to_str().unwrap()]),
+        "archive export",
+    );
+    let target = support::unique_repo("j1-archive-target");
+    support::init(&target);
+    let object_lock =
+        |repo: &Path| container_lock(repo, prikk_store::LockableContainer::ObjectStore);
+    let out = f.repo.join("second.prepo");
+    let cases: [(&Path, PathBuf, &str, Vec<&str>, &str); 3] = [
+        (
+            &f.repo,
+            object_lock(&f.repo),
+            "container:object-store",
+            vec![
+                "archive",
+                "export",
+                out.to_str().unwrap(),
+                "--format",
+                "json",
+            ],
+            "archive-export",
+        ),
+        (
+            &target,
+            object_lock(&target),
+            "container:object-store",
+            vec![
+                "archive",
+                "import",
+                archive.to_str().unwrap(),
+                "--format",
+                "json",
+            ],
+            "archive-import",
+        ),
+        (
+            &target,
+            target.join(".prikk/active/default/active.lock"),
+            "active",
+            vec![
+                "archive",
+                "import",
+                archive.to_str().unwrap(),
+                "--format",
+                "json",
+            ],
+            "archive-import",
+        ),
+    ];
+    for (repo, lock, kind, args, command) in cases {
+        let (holder, body) = live_holder(kind);
+        std::fs::write(&lock, body).unwrap();
+        let before = snapshot(repo);
+        let (doc, stderr, code) = one_refusal(&run(repo, &args));
+        assert_eq!(code, 1, "{doc}\n{stderr}");
+        assert_eq!(
+            string_field(&doc, "refusal").as_deref(),
+            Some("lock-conflict"),
+            "{command} over {kind}: {doc}"
+        );
+        assert_eq!(
+            string_field(&doc, "command").as_deref(),
+            Some(command),
+            "{doc}"
+        );
+        assert_eq!(details(&doc), "{}", "{doc}");
+        assert!(stderr.contains("lock conflict:"), "{stderr}");
+        assert_eq!(before, snapshot(repo), "{command} over {kind}");
+        assert!(!out.exists(), "{command}: nothing written");
+        std::fs::remove_file(&lock).unwrap();
+        stop(holder);
+    }
+    let _ = std::fs::remove_dir_all(target);
+}
