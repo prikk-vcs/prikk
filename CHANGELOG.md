@@ -76,6 +76,10 @@ JSON consumer: the same `kind` and codes; `repair.action` is `manual` there, ins
 
 **Shipped in 0.63.0.** Where `.prikk/current-branch` was unreadable or named no branch, `branch switch` said *nothing was replaced or deleted* and wrote only what was missing, so **the next `commit` recorded the files of the branch left as new files of yours**. The switch now takes the worktree record's tree as the one being left: it removes what the target lacks, replaces what the target has differently, says whose files they were, and refuses, naming them as *in the way*, where you changed one. As before, a file you deleted that the target has is written again, and with no record either nothing is removed.
 
+### Fixed — the JSON page said `verify`'s `ways_out` was empty whenever the verdict was ok
+
+**Shipped in 0.60.0** (the page; the behaviour is unchanged). `verify-report-v1`'s `ways_out` also holds the way out of three warnings, so `verdict.ok` `true` can stand beside `stale-temps`, `unjudgeable-temps` or `ref-publication` (a leftover file in `refs/tmp`). The page now says so. A consumer that read a non-empty `ways_out` as a failure should read `verdict.ok`.
+
 ### Fixed — a `branch switch` stopped at its last step left no marker and a record of the branch left
 
 **Shipped in 0.63.0.** A switch cleared its marker and then wrote the worktree's record. Stopped between the two, it left the current branch and the files on the target, **no marker, and the record still naming the branch left**; `commit` refused naming the switch, but a checkout of the branch left compared with that record, exited `0` and left the target's files. The record is now written before the marker is cleared: a switch stopped there reads as interrupted, and running it again finishes it. A repository an earlier release left in that state is read as before.

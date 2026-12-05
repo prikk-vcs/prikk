@@ -906,6 +906,15 @@ fn build_corpus() -> Corpus {
             Corpus::cmd(&temps, &["verify", "--format", "json"]),
             &[0],
         );
+        // 0.64.0 Series 2d W2a: the third warning that has a way out, a leftover ref candidate file.
+        let candidate = setup_repo(&w, "candidate");
+        std::fs::create_dir_all(candidate.join(".prikk/refs/tmp")).unwrap();
+        std::fs::write(candidate.join(".prikk/refs/tmp/left"), b"x").unwrap();
+        c.keep(
+            "verify-ref-candidate",
+            Corpus::cmd(&candidate, &["verify", "--format", "json"]),
+            &[0],
+        );
     }
 
     // ---- 0.61.0 Series 2 part 4: the trust chain (a list with a chain, and a chain with a damaged record)
@@ -2091,6 +2100,33 @@ fn a_rule_verify_stages() {
         .map(|s| (*s).to_string())
         .collect();
     assert_eq!(seen, want);
+}
+
+/// `verify`: the `ways_out` kinds that stand beside `verdict.ok` `true` are warnings, and the page's `ways_out` row names each (0.64.0
+/// Series 2d W2a: it said the array was empty then). **Red control:** the row's old words.
+#[test]
+fn a_rule_ways_out_beside_an_ok_verdict() {
+    let mut seen = BTreeSet::new();
+    for doc in docs_of("verify-report-v1") {
+        if matches!(doc.value.get("verdict").get("ok"), Value::Bool(true)) {
+            for way in doc.value.get("ways_out").as_array() {
+                seen.insert(way.get("kind").as_str().to_string());
+            }
+        }
+    }
+    let want: BTreeSet<String> = ["ref-publication", "stale-temps", "unjudgeable-temps"]
+        .iter()
+        .map(|s| (*s).to_string())
+        .collect();
+    assert_eq!(seen, want);
+    let page = page_text();
+    let row = page
+        .lines()
+        .find(|line| line.starts_with("| `ways_out` | array |"))
+        .unwrap();
+    for kind in &seen {
+        assert!(row.contains(&format!("`{kind}`")), "{kind}: {row}");
+    }
 }
 
 /// `show`'s content union: the keys of `content` depend on `content.kind`, exactly; a blob content object likewise; a path is `{path}` or

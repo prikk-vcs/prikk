@@ -520,8 +520,8 @@ pub(crate) fn for_ref_issue(issue: &crate::refs::RefPublicationIssue) -> WayOut 
     }
 }
 
-/// The ways out `verify` prints, one per kind of finding it fails on, each with a short label for the
-/// finding. The same kinds `doctor` reports, in the same words ([`WayOut::sentence`]).
+/// The ways out `verify` prints, one per kind of finding it names, each with a short label for the
+/// finding. Three are warnings and can stand beside an `ok` verdict: temporaries stale or unjudgeable, and a leftover ref candidate file. The same kinds `doctor` reports, in the same words ([`WayOut::sentence`]).
 #[must_use]
 pub fn ways_out(report: &RepositoryVerification) -> Vec<(&'static str, WayOut)> {
     use crate::commit_boundary::classification::Verdict;

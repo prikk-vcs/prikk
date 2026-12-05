@@ -1259,7 +1259,7 @@ What the text prints, and the ids the document carries. **Generated from the one
 | `warning_counts.unreached_objects` | integer | P | 0.60.0 | a block or ref state nothing reaches (`0` while a writer holds the lock: see `unreached_withheld`) |
 | `warning_counts.unreferenced_remnants` | integer | P | 0.60.0 | an unreachable object that names a missing one |
 | `warning_counts.wal_trailing_partial` | integer | P | 0.60.0 | `0` or `1`: the active WAL ends in an incomplete record |
-| `ways_out` | array | P | 0.60.0 | the way out of each finding `verify` fails on, in the order the text prints them; empty when the verdict is ok |
+| `ways_out` | array | P | 0.60.0 | the way out of each finding `verify` names, in the order the text prints them. **It can be non-empty when `verdict.ok` is `true`:** three kinds are warnings, `stale-temps`, `unjudgeable-temps` and `ref-publication` (for a leftover file in `refs/tmp`); every other kind stands beside a failed condition. Read `verdict.ok` for the verdict, not the length of this list |
 | `ways_out[]` | object | P | 0.60.0 |  |
 | `ways_out[].kind` | string | P | 0.60.0 | open; a kebab-case id of the kind of finding (`ref-publication`, `stage-incomplete`, `publication-key-not-adopted`, …) |
 | `ways_out[].message` | string | P | 0.60.0 | the sentence the text prints; prose, not promised |
