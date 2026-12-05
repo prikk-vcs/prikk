@@ -80,6 +80,10 @@ JSON consumer: the same `kind` and codes; `repair.action` is `manual` there, ins
 
 **Shipped in 0.60.0** (the page; the behaviour is unchanged). `verify-report-v1`'s `ways_out` also holds the way out of three warnings, so `verdict.ok` `true` can stand beside `stale-temps`, `unjudgeable-temps` or `ref-publication` (a leftover file in `refs/tmp`). The page now says so. A consumer that read a non-empty `ways_out` as a failure should read `verdict.ok`.
 
+### Fixed — 0.63.0's note on a stopped run's ref said more than shipped
+
+**Shipped in 0.63.0** (the note and two pages; the behaviour is unchanged). *The ref a stopped run was writing could be closed or moved under it* said that `merge`, `sync seal` and `rollback-draft --append-inverse` onto that ref refuse until the run is finished. That holds for `rollback-draft --append-inverse`, and for `merge` and `sync seal` **onto a branch the worktree is not on**. Into the **current** branch, over a stopped run of that branch, a `merge` (and `sync seal`, `branch create --from` and the `--adopt` imports) **finishes** it: the new tip is written in full, what it lacks is removed and the marker is cleared; where the worktree was changed it refuses. The command and troubleshooting pages now say so.
+
 ### Fixed — a `branch switch` stopped at its last step left no marker and a record of the branch left
 
 **Shipped in 0.63.0.** A switch cleared its marker and then wrote the worktree's record. Stopped between the two, it left the current branch and the files on the target, **no marker, and the record still naming the branch left**; `commit` refused naming the switch, but a checkout of the branch left compared with that record, exited `0` and left the target's files. The record is now written before the marker is cleared: a switch stopped there reads as interrupted, and running it again finishes it. A repository an earlier release left in that state is read as before.

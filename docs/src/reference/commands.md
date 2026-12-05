@@ -355,8 +355,11 @@ when they would write another ref: ``precondition not met: a switch of <ref> sto
 first, then run this command again`` (or *a checkout of …*, naming `prikk checkout --patch-materialize --ref <ref>`, or `--patch-materialize-delete`
 where that was the stopped run, 0.64.0). Over a stopped **switch** or **`--patch-materialize-delete`**,
 `checkout --patch-materialize` and `--snapshot-materialize` refuse even for the same ref: they remove no file. **The ref of a stopped run is
-also neither closed nor moved until the run is finished:** `branch close` of it, and `merge`, `sync seal` and
-`rollback-draft --append-inverse` onto it, refuse in the same sentence. `seal` and `ref complete` are not refused.
+also neither closed nor moved by a command that would not finish it:** `branch close` of it, `rollback-draft --append-inverse` onto it, and
+`merge` or `sync seal` onto it from a worktree on another branch refuse in the same sentence. **Into the current branch,** where the stopped
+run is that branch's own, `merge`, `branch create --from`, `sync seal` and the `--adopt` imports **finish it**: they write the new tip in
+full, remove what it lacks and clear the marker, and refuse, naming the stopped run's command, where you changed the worktree. `seal` and
+`ref complete` are not refused.
 
 **One lock for every command that writes the worktree (0.64.0).** `checkout --patch-materialize`,
 `checkout --patch-materialize-delete`, `checkout --snapshot-materialize`, `mv` and `branch close` take

@@ -337,3 +337,81 @@ fn the_ref_of_an_unfinished_run_is_neither_closed_nor_moved() {
     );
     let _ = std::fs::remove_dir_all(repo);
 }
+
+/// 0.64.0 Series 2d W2b: **into the current branch, a `merge` finishes a stopped switch of that branch** -- it writes the new tip, removes what
+/// the tip lacks and clears the marker -- **and refuses where the worktree changed against its record.** `rollback-draft`, which writes no
+/// worktree file, refuses there. Perturb: `refuse_while_a_stopped_run_names` for the current branch too in `merge`: red.
+#[test]
+fn a_merge_into_the_current_branch_finishes_a_stopped_switch_of_it() {
+    // `heads/less`, from `heads/main`: `m.txt` removed, `n.txt` added.
+    let build = |tag: &str| {
+        let repo = two_branches(tag);
+        let log = text(&ok(
+            &repo,
+            &["log", "--ref", "heads/main", "--format", "json"],
+        ));
+        let (_, rest) = log.split_once("\"block_id\": \"").expect("a block");
+        let tip = rest[..64].to_string();
+        ok(
+            &repo,
+            &["branch", "create", "heads/less", "--from", "heads/main"],
+        );
+        ok(&repo, &["branch", "switch", "heads/less"]);
+        std::fs::remove_file(repo.join("m.txt")).unwrap();
+        std::fs::write(repo.join("n.txt"), "less only\n").unwrap();
+        record(&repo, "less");
+        ok(&repo, &["branch", "switch", "heads/main"]);
+        mark(&repo, "switch heads/main");
+        (repo, tip)
+    };
+    let merge = |tip: &str| {
+        [
+            "merge",
+            "--allow-no-audit",
+            "--baseline-block",
+            tip,
+            "--into",
+            "heads/main",
+            "--from",
+            "heads/less",
+        ]
+        .map(str::to_string)
+    };
+    let marker = |repo: &Path| std::fs::read(repo.join(".prikk/worktree.marker")).unwrap();
+
+    let (repo, tip) = build("v064s2d-w2b-finishes");
+    refuses_and_writes_nothing(
+        &repo,
+        &[
+            "rollback-draft",
+            "--append-inverse",
+            "--ref",
+            "heads/main",
+            "-m",
+            "undo",
+        ],
+        "a switch of heads/main stopped part-way",
+    );
+    let args = merge(&tip);
+    ok(&repo, &args.each_ref().map(String::as_str));
+    assert_eq!(marker(&repo), b"");
+    assert!(repo.join("n.txt").exists() && !repo.join("m.txt").exists());
+    let after = run(&repo, MADE, &["commit", "--from-worktree", "-m", "next"]);
+    assert!(
+        text(&after).contains("no node-addressed changes"),
+        "{}",
+        text(&after)
+    );
+    let _ = std::fs::remove_dir_all(repo);
+
+    let (repo, tip) = build("v064s2d-w2b-changed");
+    std::fs::write(repo.join("a.txt"), "mine\n").unwrap();
+    let args = merge(&tip);
+    refuses_and_writes_nothing(
+        &repo,
+        &args.each_ref().map(String::as_str),
+        "run `prikk branch switch heads/main` to finish it",
+    );
+    assert_ne!(marker(&repo), b"");
+    let _ = std::fs::remove_dir_all(repo);
+}

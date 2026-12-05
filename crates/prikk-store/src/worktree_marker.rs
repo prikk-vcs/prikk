@@ -184,7 +184,8 @@ pub(crate) fn refuse_a_run_that_would_not_finish_the_marker(
 }
 
 /// Refuse, before any write, a command that would close or move `ref_name` while a stopped run of it is not finished (0.63.0 Series 3f K3):
-/// `branch close`, and `merge`, `sync seal` and `rollback-draft` onto a ref this worktree is not on. After a close the marker's switch refuses;
+/// `branch close` and `rollback-draft` of that ref, and `merge` and `sync seal` onto a ref this worktree is not on (into the current
+/// branch those two finish its stopped run). After a close the marker's switch refuses;
 /// after a move the finishing run no longer knows the files the stopped run wrote, and the next `commit` records them. `seal` and `ref complete`
 /// are not refused: they publish only what was already queued or written, which the stopped run did not touch, and the finishing run works
 /// after them.

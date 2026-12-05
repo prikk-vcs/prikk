@@ -1473,8 +1473,11 @@ and a command that would write another ref's files, refuses before it writes any
 `a switch of heads/topic stopped part-way; run … to finish it first, then run this command again`. So does a
 `checkout --patch-materialize` or `--snapshot-materialize` over a stopped switch or `--patch-materialize-delete`, even of the same ref: those
 remove no file, and the files not yet removed would stay to be committed. For the same reason
-`branch close` of the stopped run's ref, and `merge`, `sync seal` and `rollback-draft --append-inverse` onto
-it, refuse until it is finished. Through 0.62.0, and
+`branch close` of the stopped run's ref, `rollback-draft --append-inverse` onto it, and `merge` or
+`sync seal` onto it from a worktree on another branch, refuse until it is finished. **A `merge`,
+`branch create --from`, `sync seal` or `--adopt` import into the current branch finishes a stopped run
+of that branch instead:** it writes the new tip in full, removes what the tip lacks and clears the
+marker; where you changed the worktree it refuses, naming the stopped run's command. Through 0.62.0, and
 in the two commands `status` and `doctor` then named for the current branch, such a run cleared the marker and
 the next `commit` could record what the stopped run had written or left.
 
