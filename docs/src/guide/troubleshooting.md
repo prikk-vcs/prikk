@@ -1433,6 +1433,9 @@ reported `integrity error: refusing to overwrite existing file with different co
 record as yours. Nothing was written. Run what the message names: `prikk branch switch <ref>` moves to the branch and removes them;
 `--patch-materialize-delete` removes them where it is named; or move them aside and run the checkout again.
 
+With no worktree record the message reads *does not have `<n>` file(s) of `<branch>`, the current branch (this worktree has no record)*: the
+current branch is read as what is being left. The ways on are the same.
+
 ## `error: precondition not met: refusing to materialize: the commits queued for <ref> hold <n> file(s) its sealed tip does not, …`
 
 **0.64.0.** A checkout writes the **sealed** tip, and the listed files are only in commits you have not sealed yet: the checkout would have

@@ -9,11 +9,11 @@ use std::process::Output;
 
 use crate::support;
 
-fn record_path(repo: &Path) -> PathBuf {
+pub(crate) fn record_path(repo: &Path) -> PathBuf {
     repo.join(".prikk/worktree.baseline")
 }
 
-fn run(repo: &Path, args: &[&str]) -> Output {
+pub(crate) fn run(repo: &Path, args: &[&str]) -> Output {
     support::prikk(repo)
         .env("PRIKK_AUTHOR_KEY_ID", support::AUTHOR_KEY_ID)
         .env(
@@ -25,7 +25,7 @@ fn run(repo: &Path, args: &[&str]) -> Output {
         .unwrap()
 }
 
-fn text(output: &Output) -> String {
+pub(crate) fn text(output: &Output) -> String {
     format!(
         "{}{}",
         String::from_utf8_lossy(&output.stdout),
@@ -34,7 +34,7 @@ fn text(output: &Output) -> String {
 }
 
 /// `heads/main`: `a.txt` and `d.txt`; `heads/other`: `a.txt` and `e.txt`; on `main`, its record removed.
-fn two_branches_and_no_record(tag: &str) -> PathBuf {
+pub(crate) fn two_branches_and_no_record(tag: &str) -> PathBuf {
     let repo = support::unique_repo(tag);
     support::init(&repo);
     support::generation(&repo, "heads/main", "a.txt", b"a\n", "genesis");

@@ -55,7 +55,9 @@ error: precondition not met: refusing to materialize: heads/dev does not have 1 
 
 Where only the **commits queued for that ref** hold the files (the checkout writes the sealed tip), it names `prikk seal` and the same
 checkout again. A checkout into an empty worktree, over a worktree already at its ref, or one restoring files you deleted is unchanged. Where
-the worktree has no record (`prikk doctor` reports that), there is nothing to compare and the checkout is not held to this.
+the worktree has no record (`prikk doctor` reports that), the current branch is what is being left, as `branch switch` reads it: the files
+asked about are its tip's, with its queued commits, and the refusal says so. Where the current-branch pointer does not resolve either,
+there is nothing to compare and the checkout is not held to this.
 
 ## A refused checkout writes nothing
 

@@ -378,7 +378,7 @@ stopped `mv` is finished by running the same `mv` again, which declares a move a
 
 **What a writing checkout checks under that lock (0.64.0).** Without `--ref`, it reads the current branch after it has the lock, so it writes
 the branch that is current when it writes. And it refuses before its first write where it would leave a file of the worktree's recorded tree
-that its ref does not have: ``refusing to materialize: <ref> does not have <n> file(s) this worktree was last written with, …``, naming the
+(with no record, the current branch's) that its ref does not have: ``refusing to materialize: <ref> does not have <n> file(s) this worktree was last written with, …``, naming the
 files, `prikk branch switch <ref>` or `--patch-materialize-delete` where either removes them, and moving them aside
 ([checkout](../guide/checkout/checkout.md#a-checkout-leaves-no-file-of-another-tree-behind)).
 

@@ -217,7 +217,8 @@ For each materialized file, the current implementation:
 - refuses to overwrite existing files with different bytes;
 - writes new file bytes through the current atomic file-write helper;
 - never removes extra worktree files during ordinary snapshot or patch materialization; and
-- refuses, before its first write, a checkout that would leave a file the worktree was last written with that the ref does not have (0.64.0,
+- refuses, before its first write, a checkout that would leave a file the worktree was last written with (with no record, one of the current
+  branch's) that the ref does not have (0.64.0,
   [checkout](../guide/checkout/checkout.md#a-checkout-leaves-no-file-of-another-tree-behind)).
 
 This is intentionally conservative, but it is not complete symlink-escape protection. The containment

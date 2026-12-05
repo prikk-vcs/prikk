@@ -117,3 +117,5 @@ mod v064s2d_init_takes_the_lock_for_the_record;
 mod v064s2d_the_switchs_last_routes;
 #[path = "commit_and_seal/v064s2e_init_over_history_writes_no_record.rs"]
 mod v064s2e_init_over_history_writes_no_record;
+#[path = "commit_and_seal/v064s2f_a_missing_record_reads_the_current_branch.rs"]
+mod v064s2f_a_missing_record_reads_the_current_branch;

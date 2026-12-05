@@ -186,9 +186,12 @@ fn run_checkout_write(
     mode: CheckoutMode,
     ref_name: &str,
 ) -> std::result::Result<(), CliError> {
+    // 0.64.0 Series 2f U1(a): what is read as left where the worktree has no record. Read here, under the lock the caller holds.
+    let current = crate::current_branch::branch_being_left(layout);
+    let current = current.as_deref();
     match mode {
         CheckoutMode::SnapshotMaterialize => {
-            let report = materialize_snapshot_checkout_under_lock(layout, lock, ref_name)
+            let report = materialize_snapshot_checkout_under_lock(layout, lock, ref_name, current)
                 .map_err(CliError::from)?;
             crate::say_removed_temporaries(report.removed_temporaries);
             print_snapshot_materialization_report(layout, &report);
@@ -196,7 +199,7 @@ fn run_checkout_write(
         CheckoutMode::PatchMaterialize => {
             let (report, fallback) =
                 prikk_store::materialize_patch_checkout_under_lock_reporting_anchor(
-                    layout, lock, ref_name,
+                    layout, lock, ref_name, current,
                 )
                 .map_err(CliError::from)?;
             warn_anchor_fallbacks(fallback.iter());
@@ -206,7 +209,7 @@ fn run_checkout_write(
         CheckoutMode::PatchMaterializeDelete => {
             let (report, fallback) =
                 prikk_store::materialize_patch_checkout_with_deletions_under_lock_reporting_anchor(
-                    layout, lock, ref_name,
+                    layout, lock, ref_name, current,
                 )
                 .map_err(CliError::from)?;
             warn_anchor_fallbacks(fallback.iter());

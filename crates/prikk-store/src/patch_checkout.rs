@@ -116,11 +116,13 @@ pub fn materialize_patch_checkout_reporting_anchor(
     crate::point::refuse_block_point_for_worktree_write(ref_name, "checkout --patch-materialize")?;
     layout.require_current_format()?;
     let lock = ActiveLock::acquire_for_write(layout, DEFAULT_ACTIVE_NAME)?;
-    materialize_patch_checkout_inner(layout, &lock, ref_name, false)
+    materialize_patch_checkout_inner(layout, &lock, ref_name, false, None)
 }
 
 /// [`materialize_patch_checkout_reporting_anchor`] under the active lock the caller already holds (0.64.0 Series 2c G0): a caller that
 /// resolves the ref from the current-branch pointer takes the lock first, so what it resolved is still current when this writes.
+/// `current_branch` is the current branch it read under that lock, or `None`: what is read as left where the worktree has no record
+/// (0.64.0 Series 2f U1(a)).
 ///
 /// # Errors
 ///
@@ -129,10 +131,11 @@ pub fn materialize_patch_checkout_under_lock_reporting_anchor(
     layout: &RepositoryLayout,
     lock: &ActiveLock,
     ref_name: &str,
+    current_branch: Option<&str>,
 ) -> Result<(PatchMaterializationReport, Option<SnapshotAnchorFallback>)> {
     crate::point::refuse_block_point_for_worktree_write(ref_name, "checkout --patch-materialize")?;
     layout.require_current_format()?;
-    materialize_patch_checkout_inner(layout, lock, ref_name, false)
+    materialize_patch_checkout_inner(layout, lock, ref_name, false, current_branch)
 }
 
 /// Materialize the supported patch replay result and remove explicit patch-deleted files.
@@ -159,7 +162,7 @@ pub fn materialize_patch_checkout_with_deletions_reporting_anchor(
     )?;
     layout.require_current_format()?;
     let lock = ActiveLock::acquire_for_write(layout, DEFAULT_ACTIVE_NAME)?;
-    materialize_patch_checkout_inner(layout, &lock, ref_name, true)
+    materialize_patch_checkout_inner(layout, &lock, ref_name, true, None)
 }
 
 /// [`materialize_patch_checkout_with_deletions_reporting_anchor`] under the active lock the caller already holds, as
@@ -172,13 +175,14 @@ pub fn materialize_patch_checkout_with_deletions_under_lock_reporting_anchor(
     layout: &RepositoryLayout,
     lock: &ActiveLock,
     ref_name: &str,
+    current_branch: Option<&str>,
 ) -> Result<(PatchMaterializationReport, Option<SnapshotAnchorFallback>)> {
     crate::point::refuse_block_point_for_worktree_write(
         ref_name,
         "checkout --patch-materialize-delete",
     )?;
     layout.require_current_format()?;
-    materialize_patch_checkout_inner(layout, lock, ref_name, true)
+    materialize_patch_checkout_inner(layout, lock, ref_name, true, current_branch)
 }
 
 /// [`plan_patch_checkout_deletions_reporting_anchor`] at a resolved [`crate::point::Point`] -- a ref, or a bare block id
@@ -243,6 +247,7 @@ fn materialize_patch_checkout_inner(
     _lock: &ActiveLock,
     ref_name: &str,
     delete_removed: bool,
+    current_branch: Option<&str>,
 ) -> Result<(PatchMaterializationReport, Option<SnapshotAnchorFallback>)> {
     // 0.63.0 Series 3f: a stopped run this one does not finish is finished first.
     refuse_a_run_that_would_not_finish_the_marker(layout, ref_name, delete_removed)?;
@@ -281,6 +286,7 @@ fn materialize_patch_checkout_inner(
             &no_removals
         },
         (!delete_removed && deletion_analysis.conflicts.is_empty()).then_some(&deletable),
+        current_branch,
     )?;
     // Checkout-refusal round §2.1: every write conflict refuses before the dirty marker below, so a
     // refused checkout writes nothing.

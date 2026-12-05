@@ -29,7 +29,10 @@ use crate::patch_replay::{
 };
 use crate::path::join_repo_path_to_root;
 use crate::wal::Wal;
-use crate::worktree_baseline::{read_worktree_baseline, recorded_baseline_block_is_held};
+use crate::worktree_baseline::{
+    WorktreeBaselineIdentity, live_baseline_identity, read_worktree_baseline,
+    recorded_baseline_block_is_held,
+};
 use crate::worktree_marker::{
     MarkedTarget, clear_worktree_dirty, dirty_marker_route, mark_worktree_dirty,
     mark_worktree_provisional, refuse_a_run_that_would_not_finish_the_marker,
@@ -79,7 +82,7 @@ pub fn materialize_snapshot_checkout(
     )?;
     layout.require_current_format()?;
     let lock = ActiveLock::acquire_for_write(layout, DEFAULT_ACTIVE_NAME)?;
-    materialize_snapshot_checkout_under_lock(layout, &lock, ref_name)
+    materialize_snapshot_checkout_under_lock(layout, &lock, ref_name, None)
 }
 
 /// [`materialize_snapshot_checkout`] under the active lock the caller already holds (0.64.0 Series 2c G0): a caller that resolves
@@ -89,6 +92,9 @@ pub fn materialize_snapshot_checkout(
 /// old branch's files into the new worktree) and across the marker and every write, so `verify`'s compare-and-remove of the marker
 /// cannot interleave with this append.
 ///
+/// `current_branch` is the current branch the caller read under this lock, or `None`: what is read as left where the worktree has no record
+/// (0.64.0 Series 2f U1(a)).
+///
 /// # Errors
 ///
 /// As [`materialize_snapshot_checkout`].
@@ -96,6 +102,7 @@ pub fn materialize_snapshot_checkout_under_lock(
     layout: &RepositoryLayout,
     _lock: &ActiveLock,
     ref_name: &str,
+    current_branch: Option<&str>,
 ) -> Result<SnapshotMaterializationReport> {
     crate::point::refuse_block_point_for_worktree_write(
         ref_name,
@@ -124,6 +131,7 @@ pub fn materialize_snapshot_checkout_under_lock(
         &manifest,
         &BTreeSet::new(),
         None,
+        current_branch,
     )?;
     // Checkout-refusal round §2.1: every conflict refuses here, before the provisional marker and the
     // dirty marker, so a refused materialization writes nothing at all.
@@ -343,9 +351,13 @@ fn ensure_target_is_inside_root(root: &Path, target: &Path) -> Result<()> {
 /// about are those of the state the worktree's record names, which is what prikk last wrote or committed here. Left beside the target's files,
 /// a later `commit` onto the target recorded them as the user's own.
 ///
+/// **With no record, or one naming a Block this repository does not hold, the current branch is what is being left** (0.64.0 Series 2f U1(a)),
+/// as `branch switch` and `commit` read it: its tip, with its queued commits. `current_branch` is the caller's answer, read under the lock the
+/// caller holds (the store never reads the pointer itself, RFC 151 §2.1); `None`, where the pointer says nothing or a caller gives none, leaves
+/// nothing to ask.
+///
 /// `removes`: what this run itself removes. `delete_form`: what `--patch-materialize-delete` of the same ref would remove, where this run is
-/// not it and it would not refuse; the refusal names it only where that is every file. With no record, or one naming a Block this repository
-/// does not hold, there is nothing to ask.
+/// not it and it would not refuse; the refusal names it only where that is every file.
 pub(crate) fn refuse_to_leave_recorded_files(
     layout: &RepositoryLayout,
     ref_name: &str,
@@ -353,23 +365,40 @@ pub(crate) fn refuse_to_leave_recorded_files(
     manifest: &ReplayManifest,
     removes: &BTreeSet<&str>,
     delete_form: Option<&BTreeSet<&str>>,
+    current_branch: Option<&str>,
 ) -> Result<()> {
-    let Some(recorded) = read_worktree_baseline(layout)? else {
-        return Ok(());
+    let names_nothing_to_leave = |identity: &WorktreeBaselineIdentity| {
+        // The very state being written, or an unborn one: it holds nothing the target lacks.
+        identity.wal_sequence == 0
+            && identity
+                .baseline
+                .is_none_or(|block| block == target_block_id)
     };
-    // The record names the very state being written, or an unborn one: it holds nothing the target lacks.
-    if recorded.wal_sequence == 0
-        && recorded
-            .baseline
-            .is_none_or(|block| block == target_block_id)
-    {
+    let record = read_worktree_baseline(layout)?;
+    if record.as_ref().is_some_and(names_nothing_to_leave) {
         return Ok(());
     }
     let reader = ObjectReadSnapshot::open(layout)?;
-    if !recorded_baseline_block_is_held(&reader, &recorded)? {
+    let record = match record {
+        Some(record) if recorded_baseline_block_is_held(&reader, &record)? => Some(record),
+        _ => None,
+    };
+    if record.is_none() && current_branch.is_none() {
         return Ok(());
     }
     let replay = Wal::for_layout(layout, DEFAULT_ACTIVE_NAME).replay()?;
+    // The branch read in the record's place, where there is none.
+    let (recorded, instead_of_a_record) = match (record, current_branch) {
+        (Some(record), _) => (record, None),
+        (None, Some(branch)) => (
+            live_baseline_identity(layout, branch, &replay)?,
+            Some(branch),
+        ),
+        (None, None) => return Ok(()),
+    };
+    if names_nothing_to_leave(&recorded) {
+        return Ok(());
+    }
     let state = state_at_recorded_baseline_with_own_cache(
         layout,
         &reader,
@@ -442,8 +471,12 @@ pub(crate) fn refuse_to_leave_recorded_files(
         .chain(delete)
         .map(|way| format!("{way}, or "))
         .collect();
+    let whose = instead_of_a_record.map_or_else(
+        || "this worktree was last written with".to_string(),
+        |branch| format!("of {branch}, the current branch (this worktree has no record)"),
+    );
     Err(PrikkError::Precondition(format!(
-        "refusing to materialize: {ref_name} does not have {count} file(s) this worktree was last written with, and this checkout would \
+        "refusing to materialize: {ref_name} does not have {count} file(s) {whose}, and this checkout would \
          leave them for a later `commit` to record: {list}; {ways}move them aside and run the checkout again (nothing was written)"
     )))
 }
