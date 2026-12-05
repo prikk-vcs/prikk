@@ -23,7 +23,6 @@ use crate::{
 
 type Files<'a> = &'a [(&'a str, &'a [u8])];
 
-/// Publish one root block on `ref_name` creating exactly `files`.
 /// The reader `switch_branch` calls under its lock, answering `branch`.
 fn at(branch: &str) -> impl FnOnce(&RepositoryLayout) -> Option<String> {
     let branch = branch.to_string();
@@ -35,6 +34,7 @@ fn unresolved(_: &RepositoryLayout) -> Option<String> {
     None
 }
 
+/// Publish one root block on `ref_name` creating exactly `files`.
 fn publish_branch(
     layout: &RepositoryLayout,
     ref_name: &str,
