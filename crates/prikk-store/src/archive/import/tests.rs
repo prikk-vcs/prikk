@@ -3453,7 +3453,7 @@ fn a_crash_between_the_current_branch_adoption_and_its_materialize_resumes_and_f
     let options = ArchiveImportOptions {
         adopt: true,
         allow_non_fast_forward: false,
-        current_branch: Some("heads/main".to_string()),
+        current_branch: Some(|_| Some("heads/main".to_string())),
     };
 
     // Arm the seam: the next call stops right after this landing's own publish loop, before
@@ -3747,6 +3747,7 @@ fn try_adopt_local_ref_never_treats_unknown_plan_time_state_as_proof() {
         &adopted_policy,
         &landing[0],
         &options,
+        None,
         &mut object_store,
         &[],
         &container_locks,

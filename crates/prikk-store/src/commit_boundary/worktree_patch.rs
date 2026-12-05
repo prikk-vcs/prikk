@@ -303,6 +303,30 @@ pub fn commit_worktree_changes_signed(
         options,
         &mut generator,
         signer,
+        None,
+    )
+}
+
+/// [`commit_worktree_changes_signed`] for a caller that already holds the default active lock. `commit` takes it before it reads the
+/// current branch (0.64.0 Series 2d C1), so a switch cannot move the pointer between that read and the queued patch.
+pub fn commit_worktree_changes_signed_under_lock(
+    layout: &RepositoryLayout,
+    lock: &crate::lock::ActiveLock,
+    ref_name: &str,
+    message: &str,
+    options: WorktreePatchCommitOptions,
+    signer: &impl AuthorSigner,
+) -> Result<WorktreePatchCommitReport> {
+    layout.require_current_format()?;
+    let mut generator = NodeIdGenerator::production();
+    node_authoring::author_worktree_patch(
+        layout,
+        ref_name,
+        message,
+        options,
+        &mut generator,
+        signer,
+        Some(lock),
     )
 }
 
@@ -321,7 +345,9 @@ where
     S: crate::node::node_id_gen::NodeIdEntropySource,
     A: AuthorSigner,
 {
-    node_authoring::author_worktree_patch(layout, ref_name, message, options, generator, signer)
+    node_authoring::author_worktree_patch(
+        layout, ref_name, message, options, generator, signer, None,
+    )
 }
 
 /// Assign a contiguous `op_seq` (1-based) for the operation at `index`. Used by node-addressed

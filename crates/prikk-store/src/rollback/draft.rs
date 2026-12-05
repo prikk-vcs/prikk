@@ -87,6 +87,28 @@ pub fn append_rollback_draft(
     message: &str,
     signer: &impl AuthorSigner,
 ) -> Result<RollbackDraftReport> {
+    append_draft(layout, ref_name, message, signer, None)
+}
+
+/// [`append_rollback_draft`] for a caller that already holds the default active lock: `rollback-draft` takes it before it reads the
+/// current branch (0.64.0 Series 2d C1).
+pub fn append_rollback_draft_under_lock(
+    layout: &RepositoryLayout,
+    lock: &ActiveLock,
+    ref_name: &str,
+    message: &str,
+    signer: &impl AuthorSigner,
+) -> Result<RollbackDraftReport> {
+    append_draft(layout, ref_name, message, signer, Some(lock))
+}
+
+fn append_draft(
+    layout: &RepositoryLayout,
+    ref_name: &str,
+    message: &str,
+    signer: &impl AuthorSigner,
+    held: Option<&ActiveLock>,
+) -> Result<RollbackDraftReport> {
     layout.require_current_format()?;
     crate::refs::ensure_no_incomplete_publication(layout).map_err(|error| {
         crate::ref_completion::refine_incomplete_publication(layout, error, None)
@@ -141,7 +163,8 @@ pub fn append_rollback_draft(
     let inverse_patch_id = envelope.object_id();
 
     let wal = Wal::for_layout(layout, DEFAULT_ACTIVE_NAME);
-    let active_lock = ActiveLock::acquire_for_write(layout, DEFAULT_ACTIVE_NAME)?;
+    let mut acquired = None;
+    let active_lock = ActiveLock::held_or_acquire(layout, held, &mut acquired)?;
     // 0.63.0 Series 3f K3: a draft queued on the ref of an unfinished stopped run, then sealed, would move it.
     crate::worktree_marker::refuse_while_a_stopped_run_names(layout, &canonical_ref)?;
     crate::refs::ensure_no_incomplete_publication(layout).map_err(|error| {
@@ -240,7 +263,7 @@ pub fn append_rollback_draft(
         layout,
         signer.key_id(),
         signer.public_key_bytes(),
-        &active_lock,
+        active_lock,
     )?;
     let wal_sequence = crate::commit_boundary::witness::append_patch_and_witness(
         layout,

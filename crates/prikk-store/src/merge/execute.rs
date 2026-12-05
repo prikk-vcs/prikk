@@ -102,13 +102,57 @@ pub fn execute_merge(
     signer: &impl MaintainerSigner,
     current_branch: Option<&str>,
 ) -> Result<MergeExecutionReport> {
+    merge_under(
+        layout,
+        None,
+        baseline_block_id,
+        into_ref,
+        from_ref,
+        signer,
+        current_branch,
+    )
+}
+
+/// [`execute_merge`] for a caller that already holds the default active lock: `merge` takes it before it reads the current branch
+/// (0.64.0 Series 2d C1), so `current_branch` is still the current branch when this merge writes the worktree.
+pub fn execute_merge_under_lock(
+    layout: &RepositoryLayout,
+    lock: &ActiveLock,
+    baseline_block_id: ObjectId,
+    into_ref: &str,
+    from_ref: &str,
+    signer: &impl MaintainerSigner,
+    current_branch: Option<&str>,
+) -> Result<MergeExecutionReport> {
+    merge_under(
+        layout,
+        Some(lock),
+        baseline_block_id,
+        into_ref,
+        from_ref,
+        signer,
+        current_branch,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn merge_under(
+    layout: &RepositoryLayout,
+    held: Option<&ActiveLock>,
+    baseline_block_id: ObjectId,
+    into_ref: &str,
+    from_ref: &str,
+    signer: &impl MaintainerSigner,
+    current_branch: Option<&str>,
+) -> Result<MergeExecutionReport> {
     layout.require_current_format()?;
     let into_ref = validate_local_branch_ref(into_ref)?;
     // 0.56.0 step W3b (R3): serialize with every other writer of the active WAL/worktree for the
     // whole call, exactly the discipline `branch_switch.rs`'s own `switch_branch` already holds for
     // its own writes -- `execute_merge` held no lock of its own before this round because it never
     // wrote the worktree before this round either.
-    let _active_lock = ActiveLock::acquire_for_write(layout, DEFAULT_ACTIVE_NAME)?;
+    let mut acquired = None;
+    let _active_lock = ActiveLock::held_or_acquire(layout, held, &mut acquired)?;
     // 0.63.0 Series 3f K3: a merge must not move a ref whose stopped run is unfinished. Into the current branch, the producer's own check
     // below judges the marker.
     if current_branch != Some(into_ref.as_str()) {

@@ -117,6 +117,25 @@ impl ActiveLock {
         Ok(lock)
     }
 
+    /// The default active lock for a writer that may be handed one: `held` where the caller took it before a read of its own (checked
+    /// to be of this repository), else acquired now into `slot`.
+    pub(crate) fn held_or_acquire<'a>(
+        layout: &RepositoryLayout,
+        held: Option<&'a Self>,
+        slot: &'a mut Option<Self>,
+    ) -> Result<&'a Self> {
+        match held {
+            Some(lock) => {
+                lock.require_layout(layout)?;
+                Ok(lock)
+            }
+            None => Ok(slot.insert(Self::acquire_for_write(
+                layout,
+                crate::foundation::layout::DEFAULT_ACTIVE_NAME,
+            )?)),
+        }
+    }
+
     /// Return lock file path.
     #[must_use]
     pub fn path(&self) -> &Path {

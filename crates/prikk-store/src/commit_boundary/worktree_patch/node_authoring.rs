@@ -472,6 +472,7 @@ pub(in crate::commit_boundary) fn author_worktree_patch<S: NodeIdEntropySource, 
     options: WorktreePatchCommitOptions,
     generator: &mut NodeIdGenerator<S>,
     signer: &A,
+    held: Option<&ActiveLock>,
 ) -> Result<WorktreePatchCommitReport> {
     if message.trim().is_empty() {
         return Err(PrikkError::InvalidName(
@@ -485,6 +486,7 @@ pub(in crate::commit_boundary) fn author_worktree_patch<S: NodeIdEntropySource, 
         options.active_patch_limit,
         generator,
         signer,
+        held,
     )
     .map_err(PrikkError::from)
 }
@@ -496,6 +498,7 @@ fn author_inner<S: NodeIdEntropySource, A: AuthorSigner>(
     active_patch_limit: usize,
     generator: &mut NodeIdGenerator<S>,
     signer: &A,
+    held: Option<&ActiveLock>,
 ) -> std::result::Result<WorktreePatchCommitReport, AuthorError> {
     let canonical_ref = validate_local_branch_ref(ref_name).map_err(AuthorError::Store)?;
     // 4.4bR2: hold the active-session lock across the entire critical section — the active-WAL
@@ -504,8 +507,10 @@ fn author_inner<S: NodeIdEntropySource, A: AuthorSigner>(
     // either loses the lock here (LockConflict) or, if it runs after this releases, sees the appended
     // record and fails the "seal first" guard. Released on return (RAII). The append below uses the
     // raw WAL under this held lock (not `ActiveSession::append_patch`, which would re-acquire).
+    // A caller that read the current branch hands in the lock it took before that read.
+    let mut acquired = None;
     let active_lock =
-        ActiveLock::acquire_for_write(layout, DEFAULT_ACTIVE_NAME).map_err(AuthorError::Store)?;
+        ActiveLock::held_or_acquire(layout, held, &mut acquired).map_err(AuthorError::Store)?;
     // 0.54.0 step 1 round 2: the precondition decodes the active WAL itself, at the same point it
     // always has (its own fifth and last sequential check, after ref-log damage, agreement,
     // object-index and candidate-debris) -- round 1 decoded here first, which let a decode failure
@@ -1548,7 +1553,7 @@ fn author_inner<S: NodeIdEntropySource, A: AuthorSigner>(
         layout,
         signer.key_id(),
         signer.public_key_bytes(),
-        &active_lock,
+        active_lock,
     )
     .map_err(AuthorError::Store)?;
 

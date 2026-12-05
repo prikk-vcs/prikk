@@ -41,13 +41,17 @@ pub(super) const BUNDLE_IMPORTER: Importer = Importer {
     verb: "bundle import",
 };
 
+/// How an importer asks its caller for the current branch. The store never reads the pointer itself (RFC 151 §2.1), and the answer
+/// is only good while no `branch switch` can run, so the importer calls this **after it holds the active lock** (0.64.0 Series 2d C1).
+pub type CurrentBranchReader = fn(&RepositoryLayout) -> Option<String>;
+
 /// What the caller supplies to make `--adopt` possible: the receiver's own maintainer key (it signs the `RefUpdate`s) and the
 /// current branch (adopting it also materializes it).
 pub struct BundleAdoption<'a> {
     /// The receiver's maintainer signer. Its key must be adopted here (`verify_signer_trusted`), as for every publisher.
     pub signer: &'a dyn MaintainerSigner,
-    /// The repository's current branch, if it has one (read by the caller, never by this crate).
-    pub current_branch: Option<String>,
+    /// Reads the repository's current branch, if it has one; called once, under the import's locks.
+    pub current_branch: CurrentBranchReader,
 }
 
 /// What the **decision** needs to know about `--adopt` (0.58.0 B′b): the receiver's configured maintainer key id, its public key if
@@ -64,11 +68,11 @@ pub struct AdoptionRequest {
 
 impl BundleAdoption<'_> {
     /// The decision's view of this adoption: the signer's identity, never the signer.
-    pub(super) fn request(&self) -> AdoptionRequest {
+    pub(super) fn request(&self, current_branch: Option<String>) -> AdoptionRequest {
         AdoptionRequest {
             key_id: self.signer.key_id().to_string(),
             public_key: Some(self.signer.public_key_bytes()),
-            current_branch: self.current_branch.clone(),
+            current_branch,
         }
     }
 }
@@ -267,6 +271,7 @@ pub(super) fn publish_adoption(
     adoption: &BundleAdoption<'_>,
     plan: &AdoptionPlan,
     origin_ref_name: &str,
+    current_branch: Option<&str>,
 ) -> Result<AdoptedOutcome> {
     let ref_store = RefStore::new(layout.clone());
     let final_state = plan.states.last().map(|(id, _)| *id).ok_or_else(|| {
@@ -274,7 +279,7 @@ pub(super) fn publish_adoption(
     })?;
     let pending = capture_for_current_branch(
         layout,
-        adoption.current_branch.as_deref(),
+        current_branch,
         origin_ref_name,
         &*object_store,
         final_state,

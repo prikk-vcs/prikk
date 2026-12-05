@@ -1,6 +1,9 @@
 //! `prikk merge` command implementation.
 
-use prikk_store::{MaintainerSigner, MergeExecutionReport, execute_merge};
+use prikk_store::{
+    ActiveLock, DEFAULT_ACTIVE_NAME, MaintainerSigner, MergeExecutionReport,
+    execute_merge_under_lock,
+};
 
 use crate::args::MergeExecuteArgs;
 use crate::commands::CliError;
@@ -14,12 +17,20 @@ pub(crate) fn run_merge(
     signer: &impl MaintainerSigner,
 ) -> std::result::Result<MergeExecutionReport, CliError> {
     let layout = open_repository(args.root)?;
+    layout
+        .require_current_format()
+        .map_err(|err| CliError::from(err.to_string()))?;
+    // 0.64.0 Series 2d C1: the active lock before the current branch is read. A switch beside this merge could otherwise move the
+    // pointer after the read, and the merge wrote its files into the other branch's worktree.
+    let lock = ActiveLock::acquire_for_write(&layout, DEFAULT_ACTIVE_NAME)
+        .map_err(|err| CliError::from(err.to_string()))?;
     // 0.56.0 step W3b (R3): resolved here, the one place the CLI reads the current-branch pointer
     // (RFC 151 §2.2), and threaded down as a plain `Option<&str>` -- `branch_switch.rs`'s own idiom
     // for `switch_branch`'s `from` parameter, never read from inside the store crate.
     let current_branch = crate::current_branch::displayed_current_branch(&layout);
-    execute_merge(
+    execute_merge_under_lock(
         &layout,
+        &lock,
         args.baseline_block_id,
         &args.into_ref,
         &args.from_ref,

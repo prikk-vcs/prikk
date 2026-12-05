@@ -109,3 +109,5 @@ mod v064_c1_a_rewrite_that_keeps_size_and_mtime;
 mod v064s2b_one_lock_for_every_worktree_writer;
 #[path = "commit_and_seal/v064s2c_no_checkout_leaves_what_commit_would_record.rs"]
 mod v064s2c_no_checkout_leaves_what_commit_would_record;
+#[path = "commit_and_seal/v064s2d_every_writer_reads_the_branch_under_its_lock.rs"]
+mod v064s2d_every_writer_reads_the_branch_under_its_lock;

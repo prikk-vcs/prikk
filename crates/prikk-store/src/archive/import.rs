@@ -343,20 +343,11 @@ pub struct ArchiveImportOptions {
     /// already held at the destination this entry would otherwise land at. `false` by default,
     /// matching `bundle import`'s own flag of the same name (0.56.0 step 3a).
     pub allow_non_fast_forward: bool,
-    /// 0.56.0 step W3c-5 (R3): RFC 151 §2.1 -- this crate never reads the current-branch pointer
-    /// itself, so the CLI resolves it (`crate::current_branch::displayed_current_branch`) and
-    /// passes it down here, the same `Option<&str>`-sourced value `execute_merge` and `run_create`
-    /// take as a plain parameter; a struct field is used here instead (the handoff's other option)
-    /// because `import_archive` already has dozens of call sites across this module's own tests
-    /// that construct `ArchiveImportOptions::default()` positionally -- widening the function's own
-    /// parameter list would have touched every one of them, while this field defaults to `None`
-    /// and only a handful of literal-constructed test fixtures needed a new field at all. Owned
-    /// (`String`, not `&str`), so this struct keeps deriving `Default` without a lifetime
-    /// parameter threading through every caller's own type annotations -- the cost is one
-    /// `.to_string()` at the one real call site (`prikk-cli`'s `run_import`). `None` when this
-    /// import is not running on behalf of a repository with a current branch at all, or when the
-    /// caller simply has not resolved one (every existing caller before this round).
-    pub current_branch: Option<String>,
+    /// Reads the repository's current branch (`--adopt` onto it also writes the worktree). RFC 151 §2.1: this crate never reads the
+    /// current-branch pointer itself, so the caller supplies the reader, and the import calls it **after it holds the active lock**
+    /// (0.64.0 Series 2d C1): a value read before the lock could name a branch a `branch switch` had left. A field rather than a
+    /// parameter, so `ArchiveImportOptions::default()` keeps working; `None` when the caller has no current branch to name.
+    pub current_branch: Option<crate::bundle::CurrentBranchReader>,
 }
 
 /// How one planned landing actually resolved at stage 3.
@@ -605,6 +596,9 @@ pub fn import_archive<R: Read + Seek>(
         layout,
         crate::foundation::layout::DEFAULT_ACTIVE_NAME,
     )?;
+    // 0.64.0 Series 2d C1: the current branch, read under that lock and used for every decision below.
+    let current_branch = options.current_branch.and_then(|read| read(layout));
+    let current_branch = current_branch.as_deref();
     // Moved up from immediately before stage 1 (0.56.0 step 3c2): the fresh branch below also
     // uses this as the local-side reader for its own early classification, under the same locks
     // just acquired -- one open, reused for both purposes, not two.
@@ -693,7 +687,7 @@ pub fn import_archive<R: Read + Seek>(
             // always runs after stage 1's unconditional writes and the journal -- not only in the
             // rare race it now mostly exists to catch.
             if options.adopt {
-                if let Some(branch) = options.current_branch.as_deref() {
+                if let Some(branch) = current_branch {
                     if let Some(current_branch_landing) = landing.iter().find(|entry| {
                         entry.origin == LandingOrigin::Local && entry.ref_name == branch
                     }) {
@@ -1033,6 +1027,7 @@ pub fn import_archive<R: Read + Seek>(
             &adopted_policy,
             landing,
             options,
+            current_branch,
             &mut object_store,
             &ref_log_records,
             &_container_locks,
@@ -1133,6 +1128,7 @@ pub fn import_archive<R: Read + Seek>(
             &adopted_policy,
             landing,
             options,
+            current_branch,
             &mut object_store,
             &ref_log_records,
             &_container_locks,
@@ -1232,6 +1228,7 @@ fn land_one_ref(
     adopted_policy: &crate::trust::MaintainerTrustPolicy,
     landing: &PlannedRefLanding,
     options: &ArchiveImportOptions,
+    current_branch: Option<&str>,
     object_store: &mut ObjectWriteSession,
     ref_log_records: &[crate::refs::RefLogRecord],
     container_locks: &ContainerLockGuard,
@@ -1338,6 +1335,7 @@ fn land_one_ref(
                 adopted_policy,
                 landing,
                 options,
+                current_branch,
                 object_store,
                 ref_log_records,
                 container_locks,
@@ -1596,6 +1594,7 @@ fn try_adopt_local_ref(
     adopted_policy: &crate::trust::MaintainerTrustPolicy,
     landing: &PlannedRefLanding,
     options: &ArchiveImportOptions,
+    current_branch: Option<&str>,
     object_store: &mut ObjectWriteSession,
     ref_log_records: &[crate::refs::RefLogRecord],
     container_locks: &ContainerLockGuard,
@@ -1640,7 +1639,7 @@ fn try_adopt_local_ref(
         && landing.plan_time_local_ref_state == PlanTimeRefState::Absent
         && existing_ref_state_id == Some(landing.ref_state_id)
     {
-        return already_completed_by_interrupted_run(layout, landing, options);
+        return already_completed_by_interrupted_run(layout, landing, current_branch);
     }
     // 0.57.0 S1b: the halves both importers share -- the ref is absent locally, the active queue does not own the name, and
     // the received pointer's class decides (refusing a non-fast-forward without `--allow-non-fast-forward`) -- are one
@@ -1728,7 +1727,7 @@ fn try_adopt_local_ref(
     // would be false here (0.56.0 step W3c-5b, defect 1): it names what is true instead.
     let pending_materialization = capture_for_current_branch(
         layout,
-        options.current_branch.as_deref(),
+        current_branch,
         &landing.ref_name,
         &*object_store,
         last_update.new_ref_state_id,
@@ -1834,10 +1833,9 @@ fn try_adopt_local_ref(
 fn already_completed_by_interrupted_run(
     layout: &RepositoryLayout,
     landing: &PlannedRefLanding,
-    options: &ArchiveImportOptions,
+    current_branch: Option<&str>,
 ) -> Result<AdoptOutcome> {
-    let marker_names_this_branch = options.current_branch.as_deref()
-        == Some(landing.ref_name.as_str())
+    let marker_names_this_branch = current_branch == Some(landing.ref_name.as_str())
         && matches!(
             crate::worktree_marker::interrupted_target(layout)?,
             Some(crate::worktree_marker::MarkedTarget::Switch(ref name)) if name == &landing.ref_name

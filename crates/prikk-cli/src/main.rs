@@ -77,13 +77,13 @@ use output::{
 };
 use prikk_object::Signature;
 use prikk_store::{
-    ActiveRefMetadata, ActiveSessionRepairStatus, DEFAULT_ACTIVE_NAME, DEFAULT_ACTIVE_PATCH_LIMIT,
-    DoctorRepairOptions, Ed25519AuthorSigner, Ed25519MaintainerSigner, MergeEvidenceTarget,
-    MoveHints, RefItemStatus, RefStore, RepositoryLayout, VerifyOptions, Wal,
-    WorktreePatchCommitOptions, add_trusted_maintainer, append_rollback_draft,
-    commit_worktree_changes_signed, doctor_repository, enumerate_queue, list_received_pointers,
-    load_maintainer_trust_policy_or_empty, load_received_ref_history, load_ref_history,
-    prepare_merge_evidence, prepare_merge_plan, prepare_patch_inverse_plan,
+    ActiveLock, ActiveRefMetadata, ActiveSessionRepairStatus, DEFAULT_ACTIVE_NAME,
+    DEFAULT_ACTIVE_PATCH_LIMIT, DoctorRepairOptions, Ed25519AuthorSigner, Ed25519MaintainerSigner,
+    MergeEvidenceTarget, MoveHints, RefItemStatus, RefStore, RepositoryLayout, VerifyOptions, Wal,
+    WorktreePatchCommitOptions, add_trusted_maintainer, append_rollback_draft_under_lock,
+    commit_worktree_changes_signed_under_lock, doctor_repository, enumerate_queue,
+    list_received_pointers, load_maintainer_trust_policy_or_empty, load_received_ref_history,
+    load_ref_history, prepare_merge_evidence, prepare_merge_plan, prepare_patch_inverse_plan,
     prepare_rollback_preview, read_active_ref_metadata, remove_trusted_maintainer,
     repair_repository, show, verify_active_rollback_draft, verify_repository_with_options,
     worktree_status,
@@ -304,24 +304,37 @@ fn run_commit(args: Vec<String>) -> std::result::Result<(), CliError> {
         WorktreePatchCommitOptions::file_level()
     }
     .with_active_patch_limit(thresholds.limit);
+    let signer = author_signer_from_env();
+    // 0.64.0 Series 2d C1: the active lock before the current branch is read. A switch beside this commit could otherwise move the
+    // pointer after the read, and the patch was queued for the branch the worktree had left.
+    let lock = ActiveLock::acquire_for_write(&layout, DEFAULT_ACTIVE_NAME)
+        .map_err(|err| err.to_string())?;
     let ref_name = current_branch::resolve_ref(&layout, args.ref_name)?;
-    let signer = author_signer_from_env()?;
-    let report =
-        commit_worktree_changes_signed(&layout, &ref_name, &args.message, options, &signer)
-            .map_err(|err| {
-                // 019 §5.2: `commit`'s own precondition lives in `commit_boundary::active`, a
-                // lower-layer module that cannot call `ref_completion` (RFC 149's layer rule). Only
-                // the CLI, outside that boundary, can ask whether the generic refusal is actually a
-                // genuine N3 lead and name `ref complete` for it. Part B review carry 1: matched by
-                // the error's own variant, never by its words.
-                if matches!(err, prikk_error::PrikkError::IncompletePublication(_)) {
-                    prikk_store::incomplete_publication_refusal_naming_any_lead(&layout, None)
-                        .map(|refined| refined.to_string())
-                        .unwrap_or_else(|_| err.to_string())
-                } else {
-                    err.to_string()
-                }
-            })?;
+    let signer = signer?;
+    let committed = commit_worktree_changes_signed_under_lock(
+        &layout,
+        &lock,
+        &ref_name,
+        &args.message,
+        options,
+        &signer,
+    );
+    // Before the refusal is refined: that read judges whether a publication is in flight.
+    drop(lock);
+    let report = committed.map_err(|err| {
+        // 019 §5.2: `commit`'s own precondition lives in `commit_boundary::active`, a
+        // lower-layer module that cannot call `ref_completion` (RFC 149's layer rule). Only
+        // the CLI, outside that boundary, can ask whether the generic refusal is actually a
+        // genuine N3 lead and name `ref complete` for it. Part B review carry 1: matched by
+        // the error's own variant, never by its words.
+        if matches!(err, prikk_error::PrikkError::IncompletePublication(_)) {
+            prikk_store::incomplete_publication_refusal_naming_any_lead(&layout, None)
+                .map(|refined| refined.to_string())
+                .unwrap_or_else(|_| err.to_string())
+        } else {
+            err.to_string()
+        }
+    })?;
     println!("recorded worktree patch in active WAL");
     println!("baseline ref: {}", report.ref_name);
     println!("patch id: {}", report.patch_id);
@@ -1338,10 +1351,16 @@ fn run_rollback_draft(args: Vec<String>) -> std::result::Result<(), CliError> {
     let args = parse_rollback_draft_args(args)?;
     let layout = open_repository(args.root)?;
     layout.require_current_format().map_err(CliError::from)?;
+    let signer = author_signer_from_env();
+    // 0.64.0 Series 2d C1: as `commit`.
+    let lock =
+        ActiveLock::acquire_for_write(&layout, DEFAULT_ACTIVE_NAME).map_err(CliError::from)?;
     let ref_name = current_branch::resolve_ref(&layout, args.ref_name)?;
-    let signer = author_signer_from_env()?;
-    let report = append_rollback_draft(&layout, &ref_name, &args.message, &signer)
-        .map_err(CliError::from)?;
+    let signer = signer?;
+    let appended =
+        append_rollback_draft_under_lock(&layout, &lock, &ref_name, &args.message, &signer);
+    drop(lock);
+    let report = appended.map_err(CliError::from)?;
     print_rollback_draft_report(&layout, &report);
     Ok(())
 }

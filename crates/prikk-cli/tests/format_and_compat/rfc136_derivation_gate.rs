@@ -139,9 +139,10 @@ const GATED: &[(&str, &str, &str, &str)] = &[
         "ensure_worktree_replay_verified(&layout)",
     ),
     (
+        // 0.64.0 Series 2d C1: the body `execute_merge` and `execute_merge_under_lock` (what `prikk merge` calls) share.
         "merge",
         "crates/prikk-store/src/merge/execute.rs",
-        "pub fn execute_merge(",
+        "fn merge_under(",
         "ensure_worktree_replay_verified(layout)",
     ),
     (
@@ -165,9 +166,10 @@ const GATED: &[(&str, &str, &str, &str)] = &[
         "ensure_worktree_replay_verified(&layout)",
     ),
     (
+        // 0.64.0 Series 2d C1: the body both `append_rollback_draft` forms share.
         "rollback-draft --append-inverse",
         "crates/prikk-store/src/rollback/draft.rs",
-        "pub fn append_rollback_draft(",
+        "fn append_draft(",
         "ensure_worktree_replay_verified(layout)",
     ),
     (

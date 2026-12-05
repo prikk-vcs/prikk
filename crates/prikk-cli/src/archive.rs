@@ -543,10 +543,9 @@ fn run_import(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliEr
     let mut options = ArchiveImportOptions::default();
     options.adopt = parsed.adopt;
     options.allow_non_fast_forward = parsed.allow_non_fast_forward;
-    // 0.56.0 step W3c-5 (R3, RFC 151 §2.1): this is the one place that reads the current-branch
-    // pointer at all -- `prikk-store` never does -- and threads it down as a field on `options`
-    // (see that field's own doc comment for why a field, not a plain parameter, here).
-    options.current_branch = crate::current_branch::displayed_current_branch(&layout);
+    // 0.56.0 step W3c-5 (R3, RFC 151 §2.1): `prikk-store` never reads the current-branch pointer, so the CLI hands it the reader, as a
+    // field on `options`. 0.64.0 Series 2d C1: the import calls it under its active lock.
+    options.current_branch = Some(crate::current_branch::displayed_current_branch);
     let report = prikk_store::import_archive(&layout, &mut reader, &options).map_err(|err| {
         // 0.60.0 J-1a: classified by variant, by the one function the importers share; the message is `err`'s own text, as before.
         let plain = CliError::Failure(err.to_string());

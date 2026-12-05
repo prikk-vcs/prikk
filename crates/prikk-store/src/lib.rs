@@ -179,7 +179,7 @@ pub use bundle::{
     BundleImportAdoption, BundleImportOptions, BundleImportRefusal, BundleImportReport,
     BundleManifest, BundlePreviewConflict, BundlePreviewConnectivity, BundlePreviewEffect,
     BundlePreviewEffectKind, BundlePreviewReport, BundlePreviewSealerSignature, BundleScope,
-    BundleSource, BundleVerifyReport, DEFAULT_BUNDLE_MAX_OBJECT_BYTES,
+    BundleSource, BundleVerifyReport, CurrentBranchReader, DEFAULT_BUNDLE_MAX_OBJECT_BYTES,
     DEFAULT_BUNDLE_MAX_OBJECT_COUNT, DEFAULT_BUNDLE_MAX_TOTAL_BYTES, RefStateChainRelation,
     export_bundle, import_bundle, import_bundle_adopting, preview_bundle, preview_bundle_adopting,
     preview_bundle_reporting_anchor, verify_bundle,
@@ -210,7 +210,7 @@ pub use commit_boundary::worktree_patch::{
     DeclarationDisclosureReason, LifecycleCacheRebuildReport, MOVE_HINT_SUMMARY_THRESHOLD,
     MoveHintCandidate, MoveHints, WorktreePatchCommitOptions, WorktreePatchCommitReport,
     WorktreePatchOperationKind, WorktreePatchOperationSummary, commit_worktree_changes_signed,
-    plan_caches_rebuild, rebuild_caches,
+    commit_worktree_changes_signed_under_lock, plan_caches_rebuild, rebuild_caches,
 };
 pub use commit_index::{
     COMMIT_INDEX_DIVERGENCE_ADVICE, CommitIndexDivergence, CommitIndexRebuildReport,
@@ -285,7 +285,7 @@ pub use merge::evidence::{
     MergeEvidenceDisplaySelector, MergeEvidenceTarget, MergePlanDisplay, MergePlanRow,
     merge_operation_kind_id, merge_outcome_id, prepare_merge_evidence, prepare_merge_plan,
 };
-pub use merge::execute::{MergeExecutionReport, execute_merge};
+pub use merge::execute::{MergeExecutionReport, execute_merge, execute_merge_under_lock};
 #[cfg(feature = "test-support")]
 pub use object_store::append_superseding_record_for_test_support;
 pub use object_store::{
@@ -395,7 +395,9 @@ pub use rename_declaration::{
 pub use rfc111_seal_simulation::simulate_one_seal_for_test_support;
 #[cfg(feature = "test-support")]
 pub use rfc111_seal_simulation::{SnapshotFixture, publish_snapshot_fixture_for_test_support};
-pub use rollback::draft::{RollbackDraftReport, append_rollback_draft};
+pub use rollback::draft::{
+    RollbackDraftReport, append_rollback_draft, append_rollback_draft_under_lock,
+};
 pub use rollback::preview::{
     RollbackPreviewChange, RollbackPreviewChangeKind, RollbackPreviewPlan, prepare_rollback_preview,
 };

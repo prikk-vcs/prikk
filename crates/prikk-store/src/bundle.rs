@@ -79,7 +79,7 @@ pub(crate) mod adopt_local_ref;
 mod decision;
 mod preview;
 
-pub use adopt::{AdoptionRequest, BundleAdoption};
+pub use adopt::{AdoptionRequest, BundleAdoption, CurrentBranchReader};
 
 use prikk_error::{PrikkError, Result};
 use prikk_object::{
@@ -2046,7 +2046,9 @@ pub fn import_bundle_adopting(
     // written, and the refusal raised is the first one the import has always raised. The snapshot is opened here, under the locks (it
     // used to be opened before them and again, as a write session, after), and dropped before the write session is opened.
     let mut store = ObjectReadSnapshot::open(layout)?;
-    let request = adoption.map(BundleAdoption::request);
+    // 0.64.0 Series 2d C1: read under the active lock, so no switch can move the pointer before the writes this answer decides.
+    let current_branch = adoption.and_then(|adoption| (adoption.current_branch)(layout));
+    let request = adoption.map(|adoption| adoption.request(current_branch.clone()));
     let decided = decision::decide(
         layout,
         options,
@@ -2251,6 +2253,7 @@ pub fn import_bundle_adopting(
                 adoption,
                 plan,
                 &origin_ref_name,
+                current_branch.as_deref(),
             )?;
             adopted = true;
             pointer_updated = false;

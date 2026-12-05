@@ -316,8 +316,9 @@ fn an_inline_test_module_is_not_production() {
         // to that branch (the stale refusal and the empty-worktree one) and offers no commit of what a command wrote, 2035 -> 2084.
         // 0.63.0 Series 3e J1: `commit` refuses a new file that is a worktree temporary, before the first write, 2084 -> 2092.
         // 0.64.0 C1: the four places that build a commit-index entry or the stat it is held to carry the change stamp, 2092 -> 2096.
+        // 0.64.0 Series 2d C1: the authoring takes the active lock a caller already holds, 2096 -> 2101.
         physical,
-        2096,
+        2101,
         "the fixture moved; re-read it before trusting this"
     );
 
@@ -329,8 +330,8 @@ fn an_inline_test_module_is_not_production() {
         .expect("node_authoring.rs is over the line");
     // 0.59.0 step W2: the stale-worktree refusal counts the live queue and names `seal` first, 1934 -> 1961 (production lines; the 49
     // lines of the inline test module stay excluded); 0.59.0 step G2b: 1961 -> 1986.
-    // 0.63.0 Series 3d H1: 1986 -> 2035. 3e J1: 2035 -> 2043. 0.64.0 C1: 2043 -> 2047.
-    assert_eq!(counted.production_lines, 2047);
+    // 0.63.0 Series 3d H1: 1986 -> 2035. 3e J1: 2035 -> 2043. 0.64.0 C1: 2043 -> 2047. 0.64.0 Series 2d C1: 2047 -> 2052.
+    assert_eq!(counted.production_lines, 2052);
     assert_eq!(
         physical - counted.production_lines,
         49,
