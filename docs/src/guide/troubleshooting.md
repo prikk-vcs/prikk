@@ -1276,6 +1276,10 @@ A file the other branch has would land on a path that already holds something th
 the branch you are on — usually an untracked file with the same name. Nothing was written. Move the
 listed paths aside and switch again.
 
+Where it says *differs, and the worktree's record says nothing was written here* (0.64.0), the record is the one `init` of 0.56.0 through
+0.63.0 wrote over history: the file may well be your branch's own, with your change. Move it aside, run the switch, and put your change
+back.
+
 **If a switch was interrupted** (a crash, `kill -9`, a full disk), run the same `prikk branch switch heads/<name>` again: no tracked
 file is torn, and the switch recognises the half-switched files and completes (0.63.0 for the last two moments below).
 

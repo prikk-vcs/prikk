@@ -121,3 +121,5 @@ mod v064s2e_init_over_history_writes_no_record;
 mod v064s2f_a_missing_record_reads_the_current_branch;
 #[path = "commit_and_seal/v064s2f_seal_reads_the_current_branch_under_the_lock.rs"]
 mod v064s2f_seal_reads_the_current_branch_under_the_lock;
+#[path = "commit_and_seal/v064s2f_the_words_over_an_unborn_record.rs"]
+mod v064s2f_the_words_over_an_unborn_record;

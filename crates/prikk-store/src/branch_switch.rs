@@ -392,6 +392,17 @@ pub fn switch_branch(
         )?;
     }
 
+    // 0.64.0 Series 2f W4: over an unborn record of a branch with history, `from_files` is empty because the record says nothing was written,
+    // not because a file is not that branch's.
+    let record_says_nothing = match tree_left {
+        Some(left) => matches!(
+            crate::worktree_baseline::compare_worktree_baseline(layout, left, &active_replay)?,
+            crate::worktree_baseline::WorktreeBaselineComparison::Behind { ref recorded, .. }
+                if crate::worktree_baseline::says_nothing_was_written(recorded)
+        ),
+        None => false,
+    };
+
     // Refusal 4, and the plan: every decision made before the first write.
     let root = layout.worktree_mutation_root();
     let mut writes = Vec::new();
@@ -415,9 +426,12 @@ pub fn switch_branch(
                     // Reached only where the dirty check is not asked (S1).
                     in_the_way.push(format!("{path} (changed since the branch being left)"));
                 } else {
-                    in_the_way.push(format!(
-                        "{path} (a file that is not part of the branch being left)"
-                    ));
+                    let why = if record_says_nothing {
+                        "differs, and the worktree's record says nothing was written here"
+                    } else {
+                        "a file that is not part of the branch being left"
+                    };
+                    in_the_way.push(format!("{path} ({why})"));
                 }
             }
             Some(_) => in_the_way.push(format!("{path} (not a regular file)")),

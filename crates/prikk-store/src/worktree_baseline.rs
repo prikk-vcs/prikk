@@ -297,12 +297,23 @@ fn disk_holds(root: &MutationRoot, path: &str, state: Option<&PathState>) -> Res
     })
 }
 
+/// Whether the record says that nothing was written to this worktree: unborn, with nothing queued. Over a branch with history it is what
+/// `init` of 0.56.0 through 0.63.0 left, and says nothing about whose the worktree's files are.
+pub(crate) fn says_nothing_was_written(recorded: &WorktreeBaselineIdentity) -> bool {
+    recorded.baseline.is_none() && recorded.wal_sequence == 0
+}
+
 /// The sentence for a worktree that already holds `branch` where its record describes another state: the switch to `branch` writes the
-/// record, and nothing here is the user's to commit.
+/// record, and nothing here is the user's to commit. Over an unborn record the record names no state to be "still of" (0.64.0 Series 2f W4).
 pub(crate) fn switch_to_write_the_record_first(
     branch: &str,
     recorded: &WorktreeBaselineIdentity,
 ) -> String {
+    if says_nothing_was_written(recorded) {
+        return format!(
+            "this worktree's record says nothing was written here, but {branch} has history and the worktree holds files of it"
+        );
+    }
     format!(
         "this worktree holds {branch}'s files and its record is still of {}",
         recorded.ref_name
