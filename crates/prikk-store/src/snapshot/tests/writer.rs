@@ -41,6 +41,12 @@ fn node(seed: u8) -> NodeId {
     NodeId::from_bytes([seed; 32])
 }
 
+/// The reader `switch_branch` calls under its lock, answering `branch`.
+fn at(branch: &str) -> impl FnOnce(&RepositoryLayout) -> Option<String> {
+    let branch = branch.to_string();
+    move |_| Some(branch)
+}
+
 /// The content identity of a text file's bytes: the id of the ordinary schema-1 Text Blob
 /// (`text_span.rs`), whether or not anyone stored it.
 fn text_blob_id(bytes: &[u8]) -> Result<ObjectId> {
@@ -415,7 +421,7 @@ fn every_report(sealer: &Sealer) -> Result<Vec<(&'static str, String)>> {
     sealer.publish_branch("heads/other", other)?;
     reports.push((
         "branch switch",
-        format!("{:?}", switch_branch(layout, Some(MAIN), "heads/other")),
+        format!("{:?}", switch_branch(layout, at(MAIN), "heads/other")),
     ));
     reports.push((
         "worktree after switch",
@@ -840,7 +846,7 @@ fn worktree_writes_and_rollback_preview_load_no_snapshot() -> Result<()> {
     let before = snapshot_anchor_loads_for_test();
     prepare_rollback_preview(&rename_free.layout, MAIN)?;
     materialize_patch_checkout_with_deletions(layout, MAIN)?;
-    switch_branch(layout, Some(MAIN), "heads/other")?;
+    switch_branch(layout, at(MAIN), "heads/other")?;
     assert_eq!(
         snapshot_anchor_loads_for_test(),
         before,
@@ -949,7 +955,7 @@ fn worktree_write_outputs(sealer: &Sealer) -> Result<Vec<String>> {
         crate::materialize_patch_checkout_with_deletions_reporting_anchor(layout, MAIN)?;
     outputs.push(format!("{deleting:?} {deleting_fallback:?}"));
     outputs.push(format!("{:?}", worktree_with_modes(layout.root())?));
-    let switched = switch_branch(layout, Some(MAIN), "heads/other")?;
+    let switched = switch_branch(layout, at(MAIN), "heads/other")?;
     outputs.push(format!("{switched:?}"));
     outputs.push(format!("{:?}", worktree_with_modes(layout.root())?));
     Ok(outputs)

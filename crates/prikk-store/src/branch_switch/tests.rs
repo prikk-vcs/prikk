@@ -24,6 +24,17 @@ use crate::{
 type Files<'a> = &'a [(&'a str, &'a [u8])];
 
 /// Publish one root block on `ref_name` creating exactly `files`.
+/// The reader `switch_branch` calls under its lock, answering `branch`.
+fn at(branch: &str) -> impl FnOnce(&RepositoryLayout) -> Option<String> {
+    let branch = branch.to_string();
+    move |_| Some(branch)
+}
+
+/// As [`at`], for a pointer that does not resolve.
+fn unresolved(_: &RepositoryLayout) -> Option<String> {
+    None
+}
+
 fn publish_branch(
     layout: &RepositoryLayout,
     ref_name: &str,
@@ -140,7 +151,7 @@ fn a_switch_creates_replaces_and_deletes_then_writes_the_pointer() {
     let (root, layout) = two_branches("switch-moves");
     std::fs::write(root.join("notes.txt"), b"mine\n").unwrap();
 
-    let report = switch_branch(&layout, Some("heads/main"), "heads/other").unwrap();
+    let report = switch_branch(&layout, at("heads/main"), "heads/other").unwrap();
     assert_eq!(
         (
             report.written_files,
@@ -158,14 +169,14 @@ fn a_switch_creates_replaces_and_deletes_then_writes_the_pointer() {
     assert_eq!(pointer(&root), "heads/other\n");
     assert!(!worktree_is_dirty(&layout).unwrap());
 
-    let back = switch_branch(&layout, Some("heads/other"), "heads/main").unwrap();
+    let back = switch_branch(&layout, at("heads/other"), "heads/main").unwrap();
     assert_eq!(back.deleted_files, 2);
     assert_eq!(read(&root, "a.txt").as_deref(), Some(&b"a\n"[..]));
     assert_eq!(read(&root, "b.txt"), None);
     assert_eq!(read(&root, "shared.txt").as_deref(), Some(&b"main\n"[..]));
     assert_eq!(pointer(&root), "heads/main\n");
 
-    let again = switch_branch(&layout, Some("heads/main"), "heads/main").unwrap();
+    let again = switch_branch(&layout, at("heads/main"), "heads/main").unwrap();
     assert!(again.already_current);
     let _ = std::fs::remove_dir_all(root);
 }
@@ -175,14 +186,14 @@ fn refusals_come_in_order_and_write_nothing() {
     let (root, layout) = two_branches("switch-refusals");
 
     assert_precondition(
-        switch_branch(&layout, Some("heads/main"), "heads/nowhere"),
+        switch_branch(&layout, at("heads/main"), "heads/nowhere"),
         &["heads/nowhere does not exist", "prikk branch create"],
     );
 
     // A tracked file modified on disk that the target lacks: the dirty refusal, not a deletion one.
     std::fs::write(root.join("a.txt"), b"edited\n").unwrap();
     assert_precondition(
-        switch_branch(&layout, Some("heads/main"), "heads/other"),
+        switch_branch(&layout, at("heads/main"), "heads/other"),
         &["not clean against heads/main", "a.txt (modified)"],
     );
     std::fs::write(root.join("a.txt"), b"a\n").unwrap();
@@ -190,7 +201,7 @@ fn refusals_come_in_order_and_write_nothing() {
     // An untracked file where the target writes: refused before any write.
     std::fs::write(root.join("b.txt"), b"someone else's\n").unwrap();
     assert_precondition(
-        switch_branch(&layout, Some("heads/main"), "heads/other"),
+        switch_branch(&layout, at("heads/main"), "heads/other"),
         &["in the way", "b.txt", "nothing was written"],
     );
     assert_eq!(
@@ -207,7 +218,7 @@ fn refusals_come_in_order_and_write_nothing() {
         .unwrap();
     std::fs::write(root.join("a.txt"), b"edited\n").unwrap();
     assert_precondition(
-        switch_branch(&layout, Some("heads/main"), "heads/other"),
+        switch_branch(&layout, at("heads/main"), "heads/other"),
         &["unsealed work for heads/main", "prikk seal"],
     );
 
@@ -223,7 +234,7 @@ fn an_unresolvable_pointer_switches_without_replacing_or_deleting() {
     // 0.64.0 Series 2d S1: this is the case with no worktree record either; with one, its tree is the one left.
     std::fs::remove_file(root.join(".prikk/worktree.baseline")).unwrap();
 
-    let report = switch_branch(&layout, None, "heads/other").unwrap();
+    let report = switch_branch(&layout, unresolved, "heads/other").unwrap();
     assert_eq!(report.deleted_files, 0);
     assert_eq!(
         read(&root, "a.txt").as_deref(),
@@ -235,7 +246,7 @@ fn an_unresolvable_pointer_switches_without_replacing_or_deleting() {
 
     std::fs::write(root.join("shared.txt"), b"neither\n").unwrap();
     assert_precondition(
-        switch_branch(&layout, None, "heads/main"),
+        switch_branch(&layout, unresolved, "heads/main"),
         &["in the way", "shared.txt"],
     );
     let _ = std::fs::remove_dir_all(root);
@@ -248,7 +259,7 @@ fn an_unresolvable_pointer_switches_without_replacing_or_deleting() {
 fn a_switch_interrupted_while_deleting_leaves_the_old_pointer_and_resumes() {
     let (root, layout) = two_branches("switch-crash-unlink");
     fail_once_for_test(TestFailPoint::Unlink);
-    assert!(switch_branch(&layout, Some("heads/main"), "heads/other").is_err());
+    assert!(switch_branch(&layout, at("heads/main"), "heads/other").is_err());
 
     assert_eq!(pointer(&root), "heads/main\n");
     assert!(worktree_is_dirty(&layout).unwrap());
@@ -256,7 +267,7 @@ fn a_switch_interrupted_while_deleting_leaves_the_old_pointer_and_resumes() {
     assert_eq!(read(&root, "b.txt").as_deref(), Some(&b"b\n"[..]));
     assert_eq!(read(&root, "shared.txt").as_deref(), Some(&b"other\n"[..]));
 
-    let report = switch_branch(&layout, Some("heads/main"), "heads/other").unwrap();
+    let report = switch_branch(&layout, at("heads/main"), "heads/other").unwrap();
     assert_eq!(report.deleted_files, 1);
     assert_on_other(&root);
     assert_eq!(pointer(&root), "heads/other\n");
@@ -270,13 +281,13 @@ fn a_switch_interrupted_while_deleting_leaves_the_old_pointer_and_resumes() {
 fn a_switch_interrupted_before_the_pointer_write_leaves_the_old_pointer_and_resumes() {
     let (root, layout) = two_branches("switch-crash-pointer");
     fail_once_for_test(TestFailPoint::Truncate);
-    assert!(switch_branch(&layout, Some("heads/main"), "heads/other").is_err());
+    assert!(switch_branch(&layout, at("heads/main"), "heads/other").is_err());
 
     assert_eq!(pointer(&root), "heads/main\n");
     assert!(worktree_is_dirty(&layout).unwrap());
     assert_on_other(&root);
 
-    let report = switch_branch(&layout, Some("heads/main"), "heads/other").unwrap();
+    let report = switch_branch(&layout, at("heads/main"), "heads/other").unwrap();
     assert_eq!((report.written_files, report.deleted_files), (0, 0));
     assert_eq!(pointer(&root), "heads/other\n");
     assert!(!worktree_is_dirty(&layout).unwrap());
@@ -291,7 +302,7 @@ fn a_switch_interrupted_between_the_pointer_truncate_and_append_leaves_a_torn_po
  {
     let (root, layout) = two_branches("switch-crash-pointer-torn");
     fail_after_for_test(TestFailPoint::AppendWrite, 1);
-    assert!(switch_branch(&layout, Some("heads/main"), "heads/other").is_err());
+    assert!(switch_branch(&layout, at("heads/main"), "heads/other").is_err());
     clear_failpoint_for_test();
 
     assert_eq!(
@@ -310,7 +321,7 @@ fn a_switch_interrupted_between_the_pointer_truncate_and_append_leaves_a_torn_po
     );
 
     // The command the refusal names: the CLI reads the pointer as `from`, and a torn one reads as none.
-    let report = switch_branch(&layout, None, "heads/other").unwrap();
+    let report = switch_branch(&layout, unresolved, "heads/other").unwrap();
     assert_eq!((report.written_files, report.deleted_files), (0, 0));
     assert_eq!(pointer(&root), "heads/other\n");
     assert!(!worktree_is_dirty(&layout).unwrap());
@@ -331,7 +342,7 @@ fn a_failpoint_after_the_pointer_leaves_the_marker_and_the_switch_finishes() {
     for (tag, skip, record_written) in [("record", 1, false), ("clear", 2, true)] {
         let (root, layout) = two_branches(&format!("switch-crash-{tag}"));
         fail_after_for_test(TestFailPoint::Truncate, skip);
-        assert!(switch_branch(&layout, Some("heads/main"), "heads/other").is_err());
+        assert!(switch_branch(&layout, at("heads/main"), "heads/other").is_err());
         clear_failpoint_for_test();
 
         assert_eq!(pointer(&root), "heads/other\n", "{tag}");
@@ -344,7 +355,7 @@ fn a_failpoint_after_the_pointer_leaves_the_marker_and_the_switch_finishes() {
             "{tag}: {record}"
         );
 
-        let report = switch_branch(&layout, Some("heads/other"), "heads/other").unwrap();
+        let report = switch_branch(&layout, at("heads/other"), "heads/other").unwrap();
         assert!(!report.already_current, "{tag}");
         assert!(!worktree_is_dirty(&layout).unwrap(), "{tag}");
         let record = std::fs::read_to_string(root.join(".prikk/worktree.baseline")).unwrap();
@@ -360,7 +371,7 @@ fn a_failpoint_after_the_pointer_leaves_the_marker_and_the_switch_finishes() {
 fn a_switch_interrupted_while_writing_leaves_every_old_file_and_resumes() {
     let (root, layout) = two_branches("switch-crash-write");
     fail_after_for_test(TestFailPoint::MutableRename, 3);
-    assert!(switch_branch(&layout, Some("heads/main"), "heads/other").is_err());
+    assert!(switch_branch(&layout, at("heads/main"), "heads/other").is_err());
 
     assert_eq!(pointer(&root), "heads/main\n");
     assert!(worktree_is_dirty(&layout).unwrap());
@@ -369,7 +380,7 @@ fn a_switch_interrupted_while_writing_leaves_every_old_file_and_resumes() {
     assert_eq!(read(&root, "dir/shared-deep.txt"), None);
     assert_eq!(read(&root, "shared.txt").as_deref(), Some(&b"main\n"[..]));
 
-    switch_branch(&layout, Some("heads/main"), "heads/other").unwrap();
+    switch_branch(&layout, at("heads/main"), "heads/other").unwrap();
     assert_on_other(&root);
     assert_eq!(pointer(&root), "heads/other\n");
     assert!(!worktree_is_dirty(&layout).unwrap());
@@ -393,7 +404,7 @@ fn a_switch_to_a_history_with_two_names_for_one_file_is_refused_before_any_write
     .expect("publish other");
     materialize_patch_checkout(&layout, "heads/main").expect("materialize main");
     let before = pointer(&root);
-    let result = switch_branch(&layout, Some("heads/main"), "heads/other");
+    let result = switch_branch(&layout, at("heads/main"), "heads/other");
     let message = match &result {
         Err(error) => error.to_string(),
         Ok(_) => panic!("the switch must be refused"),
@@ -532,7 +543,7 @@ mod queue_held {
             "the record-folded diff and the queue's own paths agree"
         );
         let record_before = std::fs::read(root.join(".prikk/worktree.baseline")).unwrap();
-        let result = switch_branch(&layout, Some("heads/main"), "heads/feature");
+        let result = switch_branch(&layout, at("heads/main"), "heads/feature");
         match &result {
             Err(prikk_error::PrikkError::Precondition(message)) => {
                 assert!(
@@ -622,7 +633,7 @@ mod queue_held {
         commit_onto_feature(&layout, "add");
         std::fs::remove_file(root.join("queued.txt")).unwrap();
         commit_onto_feature(&layout, "remove");
-        let report = switch_branch(&layout, Some("heads/main"), "heads/feature").unwrap();
+        let report = switch_branch(&layout, at("heads/main"), "heads/feature").unwrap();
         assert_eq!((report.written_files, report.deleted_files), (0, 0));
         assert_eq!(pointer(&root), "heads/feature\n");
         let _ = std::fs::remove_dir_all(root);
@@ -642,7 +653,7 @@ mod queue_held {
         )
         .unwrap();
         assert_precondition(
-            switch_branch(&layout, Some("heads/main"), "heads/third"),
+            switch_branch(&layout, at("heads/main"), "heads/third"),
             &[
                 "the active WAL holds unsealed work for heads/feature",
                 "prikk seal --allow-no-audit --ref heads/feature",

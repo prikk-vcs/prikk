@@ -110,16 +110,21 @@ pub struct BranchSwitchReport {
     pub anchor_fallback: Option<SnapshotAnchorFallback>,
 }
 
-/// Switch the worktree and the current branch from `from` to `target`. See the module doc for the
+/// Switch the worktree and the current branch to `target`, from the branch `branch_being_left` answers. See the module doc for the
 /// refusals, the order of writes and the crash posture.
+///
+/// `branch_being_left` is **called under the active lock** (0.64.0 Series 2e K1): the store never reads the pointer itself (RFC 151
+/// §2.1), and the caller's answer is only good while no other switch can run. It answers `None` where the pointer cannot be resolved.
 pub fn switch_branch(
     layout: &RepositoryLayout,
-    from: Option<&str>,
+    branch_being_left: impl FnOnce(&RepositoryLayout) -> Option<String>,
     target: &str,
 ) -> Result<BranchSwitchReport> {
     layout.require_current_format()?;
     let target = validate_local_branch_ref(target)?;
     let _lock = ActiveLock::acquire_for_write(layout, DEFAULT_ACTIVE_NAME)?;
+    let read = branch_being_left(layout);
+    let from = read.as_deref();
     // RFC 136 §10.3b.3: the derivation gate, before any write.
     crate::worktree_marker::ensure_worktree_replay_verified(layout)?;
     // 0.63.0 Series 3f: a stopped run of another ref is finished first; before the pointer writes below.

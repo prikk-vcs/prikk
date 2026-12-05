@@ -143,10 +143,10 @@ then judges the worktree and the refs as the first left them, or is refused. Thr
 checkout took no lock and `mv` renamed before it took one: a `commit` running beside a
 `--patch-materialize-delete` of another branch recorded that branch's files and deletions as yours.
 **What a command decides from the current branch, it reads under this lock** (0.64.0): `commit`, `rollback-draft`, `merge`,
-`sync seal`, `branch create`, a writing checkout, and `bundle import` and `archive import` with `--adopt`. A `branch switch` beside one
-of them runs before or after it. `seal` reads the current branch first and then, under the lock, checks that the queue is that branch's
-(a switch refuses to leave a queue behind), and `branch switch` judges the worktree it leaves by the worktree record, which it reads
-under the lock. Through 0.63.0 `commit`, `rollback-draft`, `merge` and the two imports read it first: see the CHANGELOG.
+`sync seal`, `branch create`, `branch switch` (the branch it is leaving), a writing checkout, and `bundle import` and `archive import`
+with `--adopt`. A `branch switch` beside one of them runs before or after it. `seal` reads the current branch first and then, under the
+lock, checks that the queue is that branch's (a switch refuses to leave a queue behind). Through 0.63.0 `commit`, `rollback-draft`,
+`merge`, `branch switch` and the two imports read it first: see the CHANGELOG.
 
 `init` and `setup` take it too, where they find no worktree record: under it they look again, and write
 one only if it is still missing (0.64.0). Where the record is there they take no lock and leave it. A run

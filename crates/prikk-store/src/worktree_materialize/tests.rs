@@ -39,6 +39,12 @@ use crate::{
 
 const MAIN: &str = "heads/main";
 
+/// The reader `switch_branch` calls under its lock, answering `branch`.
+fn at(branch: &str) -> impl FnOnce(&RepositoryLayout) -> Option<String> {
+    let branch = branch.to_string();
+    move |_| Some(branch)
+}
+
 /// Publish `heads/main`'s genesis block, containing `files`, as a root block.
 fn publish_genesis(
     layout: &RepositoryLayout,
@@ -236,7 +242,7 @@ fn a_crash_between_publish_and_materialize_recovers_via_branch_switch() {
     // Recovery: `branch switch <the current branch>` -- the marker's own named route -- finishes
     // the interrupted write through the ordinary verified path (the identical operation step 4
     // was in the middle of).
-    let recovered = switch_branch(&layout, Some(MAIN), MAIN).expect("recover via self-switch");
+    let recovered = switch_branch(&layout, at(MAIN), MAIN).expect("recover via self-switch");
     assert!(!recovered.already_current);
     assert!(!worktree_is_dirty(&layout).expect("dirty check"));
     assert_eq!(std::fs::read(root.join("a.txt")).unwrap(), b"a\n");

@@ -2,6 +2,8 @@
 //! and the `--adopt` imports read the pointer before they locked, so a `branch switch` between the two left an end state neither order of
 //! the two commands produces: a patch queued for the branch left, or its files written into the other branch's worktree.
 //!
+//! `branch switch` itself named the branch it left from before the lock (0.64.0 Series 2e K1).
+//!
 //! Each test holds the first lock the command waits for under a running process, waits for the command to say it is waiting, moves the
 //! pointer as a switch finishing then would, and releases. Perturb: read the branch before the lock: red.
 
@@ -222,4 +224,26 @@ fn archive_import_adopt_reads_the_current_branch_under_its_lock() {
                 .lockable_container_lock_path(prikk_store::LockableContainer::RefPointerIndex)
         },
     );
+}
+
+/// 0.64.0 Series 2e K1: the branch a switch says it left is the one that was current when it wrote, not the one that was when it was
+/// typed.
+#[test]
+fn a_switch_names_the_branch_it_leaves_when_it_writes() {
+    let repo = twins("v064s2e-switch");
+    support::ok(
+        &support::branch_create(&repo, "heads/third", "heads/main"),
+        "branch create",
+    );
+    let said = run_with_the_pointer_moved_while_it_waits(
+        &repo,
+        &active_lock(&repo),
+        &["branch", "switch", "heads/third"],
+        "heads/twin",
+    );
+    assert!(
+        said.contains("switched from heads/twin to heads/third"),
+        "{said}"
+    );
+    let _ = std::fs::remove_dir_all(repo);
 }

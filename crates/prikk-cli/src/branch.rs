@@ -472,9 +472,10 @@ fn run_switch(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliEr
         ));
     };
     let layout = crate::open_repository(root)?;
-    let from = crate::current_branch::branch_being_left(&layout);
-    let report = prikk_store::switch_branch(&layout, from.as_deref(), &name)
-        .map_err(|err| err.to_string())?;
+    // 0.64.0 Series 2e K1: the switch calls the reader under its lock, so what it leaves is what is current when it writes.
+    let report =
+        prikk_store::switch_branch(&layout, crate::current_branch::branch_being_left, &name)
+            .map_err(|err| err.to_string())?;
     // RFC 136 increment 2b: a replay-verified snapshot the switch could not anchor at is named on stderr.
     crate::warn_anchor_fallbacks(report.anchor_fallback.iter());
     if report.pointer_completed {
