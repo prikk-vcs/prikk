@@ -232,8 +232,10 @@ fn concurrent_inits_leave_a_loser_who_is_told_to_run_init_again_and_the_rerun_fi
                 continue;
             }
             if stderr.contains("if another `prikk init` is creating this repository now") {
+                // 0.64.0 Series 2f I0: the second branch is the lost marker's or, where the other `init` wrote between this one's two looks, a killed `init`'s.
                 assert!(
-                    stderr.contains("run `prikk init` again when it has finished; if none is, the format marker is lost"),
+                    stderr.contains("run `prikk init` again when it has finished; if none is, the format marker is lost")
+                        || stderr.contains("run `prikk init` again when it has finished; if none is, the format marker .prikk/FORMAT is absent: an `init` did not finish here: `prikk init` finishes it"),
                     "the two-branch sentence: {stderr}"
                 );
                 lost_marker_shape += 1;

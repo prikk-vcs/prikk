@@ -14,6 +14,7 @@ use std::path::{Path, PathBuf};
 use prikk_error::PrikkError;
 
 use super::init_set::InitEntry;
+use super::lost_marker::MarkerState;
 use super::{CURRENT_FORMAT_VERSION, RepositoryLayout, SOUND_COPY};
 use crate::foundation::fsutil::{TestFailPoint, clear_failpoint_for_test, fail_once_for_test};
 use crate::test_gates::test_support::unique_temp_dir;
@@ -312,4 +313,33 @@ fn init_over_a_present_marker_keeps_it() {
         assert_eq!(std::fs::read(prikk(&root).join("FORMAT")).unwrap(), marker);
         let _ = std::fs::remove_dir_all(root);
     }
+}
+
+/// 0.64.0 Series 2f I0: **`init`'s refusal over a killed `init`'s state says both branches.** `init` reaches it only where its first look found another
+/// state, so another `init` may be writing. Every other command's sentence is the killed-`init` one alone. Perturb: pass a `Precondition` through: red.
+#[test]
+fn inits_refusal_over_a_killed_inits_state_gives_both_branches() {
+    let (root, layout) = killed_before_the_marker("s2f-i0-killed-through-init");
+    assert!(asks(&layout));
+    let alone = "the format marker .prikk/FORMAT is absent: an `init` did not finish here: `prikk init` finishes it";
+    let both = format!(
+        "if another `prikk init` is creating this repository now, run `prikk init` again when it has finished; if none is, {alone}"
+    );
+    let said = |error: PrikkError| match error {
+        PrikkError::Precondition(message) => message,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(
+        said(
+            layout
+                .lost_marker_refusal_for_init(MarkerState::Absent)
+                .unwrap()
+        ),
+        both
+    );
+    assert_eq!(
+        said(layout.lost_marker_refusal(MarkerState::Absent).unwrap()),
+        alone
+    );
+    let _ = std::fs::remove_dir_all(root);
 }

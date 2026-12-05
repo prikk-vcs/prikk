@@ -167,6 +167,8 @@ as repository damage rather than as a correctable argument.
 - **`error: precondition not met: the format marker .prikk/FORMAT is absent: an `init` did not finish here: `prikk init` finishes it`.**
   `.prikk` holds only what a killed `prikk init` leaves. Run `prikk init`: it finishes and writes the marker. (An empty marker, left by
   a release before 0.59.0 whose `init` was killed, reads the same and is finished the same way.)
+  From `init` itself it begins *if another `prikk init` is creating this repository now, run `prikk init` again when it has finished; if
+  none is, …* (0.64.0): `init` meets it only where another one was writing.
 - **`error: integrity error: the format marker is lost (.prikk/FORMAT is absent): `prikk format upgrade` verifies the repository and writes format 9, or 10 …`.**
   The repository holds more than `init` creates, so the format number it had (6, 7, 8, 9 or 10) cannot be read back, and `init` refuses
   rather than label it. Run `prikk format upgrade`: it runs `prikk verify`'s own check and, if that passes, writes the marker

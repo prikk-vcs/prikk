@@ -128,15 +128,23 @@ impl RepositoryLayout {
     /// a repository that lost its marker from one **another `init` is making right now** (that `init` has created names and not yet renamed its marker into
     /// place), so the sentence gives both branches, each true in its own state, and then today's way out unchanged. No other command's sentence changes:
     /// no `init` is in question there.
+    ///
+    /// **The killed-`init` sentence too** (0.64.0 Series 2f I0). `init` asks for a refusal only after finding the state **not** a killed `init`'s, and the
+    /// sentence is chosen by looking again. Where the second look finds a killed `init`'s state, another `init` was writing between the two: told alone that
+    /// an `init` did not finish, its loser was told that while one was running.
     pub(crate) fn lost_marker_refusal_for_init(&self, state: MarkerState) -> Result<PrikkError> {
         if matches!(state, MarkerState::Damaged | MarkerState::Contradicted) {
             // No `init` writes a damaged marker (it renames a whole one into place), so there is no other `init` to wait for.
             return self.lost_marker_refusal(state);
         }
-        Ok(match self.lost_marker_refusal(state)? {
-            PrikkError::Integrity(message) => PrikkError::Integrity(format!(
+        let both = |message: String| {
+            format!(
                 "if another `prikk init` is creating this repository now, run `prikk init` again when it has finished; if none is, {message}"
-            )),
+            )
+        };
+        Ok(match self.lost_marker_refusal(state)? {
+            PrikkError::Integrity(message) => PrikkError::Integrity(both(message)),
+            PrikkError::Precondition(message) => PrikkError::Precondition(both(message)),
             other => other,
         })
     }
