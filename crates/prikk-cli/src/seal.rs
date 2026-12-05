@@ -45,8 +45,14 @@ pub fn run_seal(
     signer: &impl MaintainerSigner,
 ) -> std::result::Result<SealCommandResult, CliError> {
     let layout = RepositoryLayout::open(root).map_err(|err| err.to_string())?;
+    // RFC 136 §10.3b.3: the derivation gate, before any write.
+    prikk_store::ensure_worktree_replay_verified(&layout).map_err(|err| err.to_string())?;
+    let active_lock =
+        ActiveLock::acquire(&layout, DEFAULT_ACTIVE_NAME).map_err(|err| err.to_string())?;
+    // 0.64.0 Series 2f S3: the current branch is read under the lock, so a `seal` seals onto the branch that is current when it writes (a
+    // `branch switch` beside it runs before or after it). Over a held lock it waits, then refuses.
     let ref_name = crate::current_branch::resolve_ref(&layout, ref_name)?;
-    seal_active_no_audit(layout, &ref_name, signer).map_err(CliError::from)
+    seal_active_no_audit(layout, &active_lock, &ref_name, signer).map_err(CliError::from)
 }
 
 /// Parse `prikk seal`'s own arguments. `pub(crate)` so `main.rs` can call it before building the
@@ -81,6 +87,7 @@ pub(crate) fn parse_seal_args(args: Vec<String>) -> std::result::Result<Option<S
 
 fn seal_active_no_audit(
     layout: RepositoryLayout,
+    active_lock: &ActiveLock,
     ref_name: &str,
     signer: &impl MaintainerSigner,
 ) -> std::result::Result<SealCommandResult, String> {
@@ -101,10 +108,6 @@ fn seal_active_no_audit(
             err.to_string()
         }
     })?;
-    // RFC 136 §10.3b.3: the derivation gate, before any write.
-    prikk_store::ensure_worktree_replay_verified(&layout).map_err(|err| err.to_string())?;
-    let active_lock =
-        ActiveLock::acquire(&layout, DEFAULT_ACTIVE_NAME).map_err(|err| err.to_string())?;
     let wal = Wal::for_layout(&layout, DEFAULT_ACTIVE_NAME);
     let replay = wal.replay().map_err(|err| err.to_string())?;
     // RFC 166 round 2 §0: the commit-witness classification speaks first, before the older
@@ -212,12 +215,12 @@ fn seal_active_no_audit(
             finish_current_publication(
                 &ref_store,
                 &mut object_store,
-                &active_lock,
+                active_lock,
                 &ref_name,
                 current,
                 signer,
             )?;
-            finish_active_publication_cleanup(&layout, &active_lock)
+            finish_active_publication_cleanup(&layout, active_lock)
                 .map_err(|err| err.to_string())?;
             // 0.56.0 step W2 (R1), amended step W2e: the fold is now sealed -- the new block, WAL
             // back to empty -- but the record only advances to claim that when the worktree's own
@@ -311,11 +314,11 @@ fn seal_active_no_audit(
     let published_ref_state_id = ref_store
         .finish_interrupted_publication_with_object_store(
             &mut object_store,
-            &active_lock,
+            active_lock,
             &publication,
         )
         .map_err(|err| err.to_string())?;
-    finish_active_publication_cleanup(&layout, &active_lock).map_err(|err| err.to_string())?;
+    finish_active_publication_cleanup(&layout, active_lock).map_err(|err| err.to_string())?;
     // 0.56.0 step W2 (R1), amended step W2e: see the DC-38 retry path's own identical comment
     // above -- the same `record_matches_fold_being_sealed`, computed once before this seal drained
     // anything, gates this write too.

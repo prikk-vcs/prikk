@@ -133,9 +133,10 @@ const GATED: &[(&str, &str, &str, &str)] = &[
         "ensure_worktree_replay_verified(&layout)",
     ),
     (
+        // 0.64.0 Series 2f S3: the gate is `run_seal`'s, before the lock under which the ref is read and `seal_active_no_audit` runs.
         "seal",
         "crates/prikk-cli/src/seal.rs",
-        "fn seal_active_no_audit(",
+        "fn run_seal(",
         "ensure_worktree_replay_verified(&layout)",
     ),
     (

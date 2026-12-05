@@ -142,10 +142,9 @@ The active lock protects writes to this active-session state. Current command pa
 then judges the worktree and the refs as the first left them, or is refused. Through 0.63.0 a patch
 checkout took no lock and `mv` renamed before it took one: a `commit` running beside a
 `--patch-materialize-delete` of another branch recorded that branch's files and deletions as yours.
-**What a command decides from the current branch, it reads under this lock** (0.64.0): `commit`, `rollback-draft`, `merge`,
+**What a command decides from the current branch, it reads under this lock** (0.64.0): `commit`, `seal`, `rollback-draft`, `merge`,
 `sync seal`, `branch create`, `branch switch` (the branch it is leaving), a writing checkout, and `bundle import` and `archive import`
-with `--adopt`. A `branch switch` beside one of them runs before or after it. `seal` reads the current branch first and then, under the
-lock, checks that the queue is that branch's (a switch refuses to leave a queue behind). Through 0.63.0 `commit`, `rollback-draft`,
+with `--adopt`. A `branch switch` beside one of them runs before or after it. Through 0.63.0 `commit`, `seal`, `rollback-draft`,
 `merge`, `branch switch` and the two imports read it first: see the CHANGELOG.
 
 `init` and `setup` take it too, where they find no worktree record and the repository holds nothing (no published ref, nothing queued):
