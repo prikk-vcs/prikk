@@ -63,11 +63,12 @@ use prikk_error::{PrikkError, Result};
 use prikk_object::{NodeKind, ObjectId};
 
 use crate::blob_access::ensure_blob_matches_node_kind;
-use crate::file_mode::{RecordedFile, mode_may_be_set, observed_file_mode};
+use crate::file_mode::{
+    RecordedFile, keep_or_set_bits, mode_may_be_set, observed_file_mode, write_keeping_bits,
+};
 use crate::foundation::fsutil::{
     EntryKind, MutationRoot, ensure_directory_required, inspect_entry, read_file_required,
-    remove_worktree_file_required, set_regular_file_mode_required, stat_file_state_if_exists,
-    write_worktree_file_atomically,
+    remove_worktree_file_required,
 };
 use crate::foundation::layout::RepositoryLayout;
 use crate::foundation::temp_files::remove_leftover_worktree_temporaries;
@@ -527,17 +528,11 @@ pub(crate) fn apply_materialization_plan(
         let relative = Path::new(entry.path.as_str());
         let parent = relative.parent().unwrap_or_else(|| Path::new(""));
         ensure_directory_required(root, parent)?;
-        write_worktree_file_atomically(root, relative, &entry.bytes)?;
-        set_regular_file_mode_required(root, relative, entry.mode)?;
+        write_keeping_bits(root, relative, &entry.bytes, entry.mode)?;
     }
     for entry in &plan.unchanged {
         let relative = Path::new(entry.path.as_str());
-        let mode = stat_file_state_if_exists(root, relative)?
-            .and_then(|stat| stat.mode)
-            .map(|mode| mode & 0o7777);
-        if mode != Some(entry.mode & 0o7777) {
-            set_regular_file_mode_required(root, relative, entry.mode)?;
-        }
+        keep_or_set_bits(root, relative, entry.mode)?;
     }
     for path in &plan.deletes {
         remove_worktree_file_required(root, Path::new(path))?;

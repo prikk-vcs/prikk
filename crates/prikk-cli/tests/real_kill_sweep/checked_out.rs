@@ -39,6 +39,20 @@ fn left(dir: &Path) -> (Files, Vec<u8>) {
     (files, record)
 }
 
+/// What a stopped run's rerun may leave in place of a clean run's files (0.64.0 Series 2i): the same files, bytes and executable class, and **no
+/// permission bit a clean run does not give**. A file a run created and was stopped before it set its mode is `0600`, and the rerun cannot tell it from
+/// one the user narrowed, so it keeps the bits (`0600` where a clean run gives `0644`): narrower, never wider.
+fn the_same_files_and_never_wider(got: &Files, clean: &Files) -> bool {
+    got.len() == clean.len()
+        && got.iter().all(|(path, (mode, bytes))| {
+            clean.get(path).is_some_and(|(wanted, wanted_bytes)| {
+                bytes == wanted_bytes
+                    && (mode & 0o111 == 0) == (wanted & 0o111 == 0)
+                    && mode & !0o111 & !wanted == 0
+            })
+        })
+}
+
 fn marked(dir: &Path) -> bool {
     std::fs::metadata(dir.join(".prikk/worktree.marker")).is_ok_and(|meta| meta.len() > 0)
 }
@@ -100,7 +114,8 @@ fn writer(
     let mut shape = shape(name, base, argv, move |ctx, d| {
         let got = left(d);
         // A merge's block (and so the record that names it) differs from one run to the next, the files do not.
-        let same = got.0 == clean.0 && (name.starts_with("merge") || got.1 == clean.1);
+        let same = the_same_files_and_never_wider(&got.0, &clean.0)
+            && (name.starts_with("merge") || got.1 == clean.1);
         if !same {
             eprintln!("left differs from a clean run's: {got:?} against {clean:?}");
         }

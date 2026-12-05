@@ -32,8 +32,11 @@ Safety boundaries:
 
 - Existing files with identical bytes and mode are left unchanged.
 - Existing files with different bytes are refused.
-- Existing files with identical bytes but a different mode have their mode corrected in place where the old mode is one the worktree's
-  record or the current branch holds for that path. Any other difference in the executable bit is your change and is refused (0.64.0).
+- Existing files with identical bytes but a different mode have their executable bit corrected in place where the old mode is one the
+  worktree's record or the current branch holds for that path. Any other difference in the executable bit is your change and is refused
+  (0.64.0). **A writer never widens what you narrowed (0.64.0):** a file whose executable bit is already right is not touched, and one that is
+  corrected keeps its other permission bits (`0600` becomes `0700` where the bit is added, and `0640` becomes `0750`; the bit is added only where
+  the class can read the file).
 - `--patch-materialize` never deletes files.
 - `--patch-materialize-delete` deletes only files explicitly removed by replayed `DeleteFile` operations.
 - Deletion is refused unless the current worktree bytes still match the old Blob precondition, and the executable bit the deletion's

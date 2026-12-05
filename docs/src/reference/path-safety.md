@@ -214,7 +214,8 @@ For each materialized file, the current implementation:
 - refuses symlink targets;
 - refuses non-file targets;
 - leaves existing files unchanged when bytes and executable bit already match, and sets the bit only where the old one is the worktree
-  record's or the current branch's (0.64.0);
+  record's or the current branch's (0.64.0); **a file it keeps is not touched, and one it rewrites or re-modes keeps its permission bits
+  other than the executable bit** (a `0600` file is never made `0644`, 0.64.0);
 - refuses to overwrite existing files with different bytes, or with an executable bit of the user's own;
 - writes new file bytes through the current atomic file-write helper;
 - never removes extra worktree files during ordinary snapshot or patch materialization; and

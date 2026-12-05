@@ -43,6 +43,19 @@
 - **The lost-marker restore's `note:` says whether it wrote the chain's anchor, and by how many records** (`prikk format upgrade`, text only; it has no JSON form). Where it brought a far-behind anchor level: *… and the chain's anchor, which it brought from 1 record to 3; nothing else.* Where it did not write the anchor, the anchor is not named. 0.63.0 printed one sentence for both: *… and, only where the anchor was more than one record behind the chain, the anchor; nothing else.*
 - **The way out over an unusable `.prikk/current-branch`, where nothing is published and the queue is damaged or has lost its owner, names the repair first** (see *Fixed* below). A JSON consumer sees it in `doctor-report-v1`: the `recommendation` of `PRIKK-DOCTOR-CURRENT-BRANCH`; in `verify`'s warning text; and in the `message` of `refusal-v1` where the pointer is what refuses. No code, id, exit status or key changes.
 
+### Fixed — a switch or a checkout widened a file the user had restricted (security)
+
+**Shipped in 0.63.0, and in every release back to 0.54.0, the earliest measured; the writer that sets a file's mode (`set_regular_file_mode_required`) has been there since 0.18.4, read from the code.** A **local-exposure** fix. Measured on 0.63.0: a tracked file the user had set `0600` came out `0644` after `branch switch`, `checkout --patch-materialize`, `--patch-materialize-delete`, `--snapshot-materialize` and `merge` into the current branch, whether the file was kept (the same on both branches) or rewritten. `0640` and `0664` were set to `0644` the same way. The store keeps its own files owner-only (`0600`), so a file the user had made readable by themselves alone was made readable by **every local user**, and the same content sat owner-only in the store. `commit` records nothing for these bits, so nothing in the repository said it had happened.
+
+**Now** a writer gives a file the bits it had, other than the executable bit:
+
+- **A file a writer keeps** (its content and its executable bit already what the state says) is not touched: no `chmod`, no rewrite, and a checkout counts it as *unchanged files* (a `0600` file used to be counted as *written*).
+- **A file a writer rewrites or re-modes** keeps its permission bits. Setting the executable bit adds `x` only where the class can read the file (`0600` becomes `0700`, `0640` becomes `0750`, `0644` becomes `0755`); clearing it removes `x` from all three (`0700` becomes `0600`, `0755` becomes `0644`). No bit the user removed comes back.
+- **A file a writer creates** where there was none is as it has been: `0644`, or `0755` where the state says executable.
+- **A run stopped between a file's write and its mode** leaves the file `0600`, as before; running the same command again finishes it by the same rule (`0700` where the state says executable, not `0755`; a plain file stays `0600`). A file created by a killed run therefore ends narrower than an uninterrupted one, never wider.
+
+`prikk cat --output <file> --force` and `extract` replace a file you name with the recorded copy and its recorded mode, by your own request; they are unchanged.
+
 ### Fixed — on a filesystem that cannot keep a `chmod`, `commit` recorded the mode the filesystem invented
 
 **Shipped in 0.63.0, and in every release that records a mode** (`commit` has recorded a mode from the file's own mode since 0.2.0, read from the code; measured on 0.63.0). FAT and exFAT take a `chmod` and forget it, and show every file with the mode the mount was given. Measured on 0.63.0 with a real FAT mount (`fmask=0022`, `showexec`) and a real exFAT mount (`fmask=0022`):

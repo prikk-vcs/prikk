@@ -54,9 +54,9 @@ use crate::commit_boundary::active::{ActiveRefMetadata, read_active_ref_metadata
 use crate::commit_boundary::classification::NO_COMMAND_REPAIRS_THE_QUEUE;
 use crate::commit_boundary::classification::{Verdict, classify};
 use crate::commit_boundary::witness::{WitnessState, read_witness};
+use crate::file_mode::{keep_or_set_bits, write_keeping_bits};
 use crate::foundation::fsutil::{
     ensure_directory_required, remove_worktree_file_required, rewrite_in_place_or_create_required,
-    set_regular_file_mode_required, stat_file_state_if_exists, write_worktree_file_atomically,
 };
 use crate::foundation::layout::{DEFAULT_ACTIVE_NAME, RepositoryLayout};
 use crate::foundation::temp_files::remove_leftover_worktree_temporaries;
@@ -469,17 +469,11 @@ pub fn switch_branch(
         let relative = Path::new(entry.path.as_str());
         let parent = relative.parent().unwrap_or_else(|| Path::new(""));
         ensure_directory_required(root, parent)?;
-        write_worktree_file_atomically(root, relative, &entry.bytes)?;
-        set_regular_file_mode_required(root, relative, entry.mode)?;
+        write_keeping_bits(root, relative, &entry.bytes, entry.mode)?;
     }
     for entry in &unchanged {
         let relative = Path::new(entry.path.as_str());
-        let mode = stat_file_state_if_exists(root, relative)?
-            .and_then(|stat| stat.mode)
-            .map(|mode| mode & 0o7777);
-        if mode != Some(entry.mode & 0o7777) {
-            set_regular_file_mode_required(root, relative, entry.mode)?;
-        }
+        keep_or_set_bits(root, relative, entry.mode)?;
     }
     for path in &deletes {
         remove_worktree_file_required(root, Path::new(path))?;

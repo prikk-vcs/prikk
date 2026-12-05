@@ -11,11 +11,12 @@ use prikk_error::{PrikkError, Result};
 use prikk_object::ObjectId;
 
 use crate::checkout::load_snapshot_checkout;
-use crate::file_mode::{mode_differs, mode_may_be_set, observed_file_mode};
+use crate::file_mode::{
+    keep_or_set_bits, mode_differs, mode_may_be_set, observed_file_mode, write_keeping_bits,
+};
 use crate::foundation::fsutil::{
     EntryKind, RootFileStat, ensure_directory_required, inspect_entry, read_file_if_exists,
-    read_file_required, set_regular_file_mode_required, stat_file_state_if_exists,
-    sync_directory_required, write_worktree_file_atomically,
+    read_file_required, stat_file_state_if_exists, sync_directory_required,
 };
 use crate::foundation::layout::RepositoryLayout;
 use crate::foundation::temp_files::remove_leftover_worktree_temporaries;
@@ -287,14 +288,21 @@ fn materialize_replay_entry(
             // platform (`anchored/windows.rs::set_permission_bits`), so skipping it changes nothing
             // on disk — it only stops the report claiming a write that wrote nothing.
             None => return Ok(EntryWriteOutcome::Unchanged),
-            Some(mode) if mode == entry.mode & 0o7777 => return Ok(EntryWriteOutcome::Unchanged),
+            // 0.64.0 Series 2i: only the executable bit counts, and a file whose bit is right is not touched.
+            Some(mode) if !mode_differs(Some(mode), entry.mode) => {
+                return Ok(EntryWriteOutcome::Unchanged);
+            }
             Some(_) => {}
         }
-        set_regular_file_mode_required(layout.worktree_mutation_root(), relative, entry.mode)?;
+        keep_or_set_bits(layout.worktree_mutation_root(), relative, entry.mode)?;
         return Ok(EntryWriteOutcome::Written);
     }
-    write_worktree_file_atomically(layout.worktree_mutation_root(), relative, &entry.bytes)?;
-    set_regular_file_mode_required(layout.worktree_mutation_root(), relative, entry.mode)?;
+    write_keeping_bits(
+        layout.worktree_mutation_root(),
+        relative,
+        &entry.bytes,
+        entry.mode,
+    )?;
     Ok(EntryWriteOutcome::Written)
 }
 

@@ -127,3 +127,5 @@ mod v064s2f_the_words_over_an_unborn_record;
 mod v064s2g_an_unborn_record_reads_as_missing_when_leaving;
 #[path = "commit_and_seal/v064s2h_a_mode_change_is_a_change.rs"]
 mod v064s2h_a_mode_change_is_a_change;
+#[path = "commit_and_seal/v064s2i_a_writer_never_widens_a_mode.rs"]
+mod v064s2i_a_writer_never_widens_a_mode;

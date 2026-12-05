@@ -254,3 +254,34 @@ mod filesystem {
         }
     }
 }
+
+/// What a writer gives a file: the recorded mode's own bits where there is no file, and otherwise the file's own bits with `x` added only where it can
+/// read (or removed from all three). No bit the user removed comes back. Perturb: return `wanted & 0o7777` whatever the file had: every row but the
+/// first goes red.
+#[test]
+fn a_writer_gives_a_file_the_bits_it_had_but_the_executable_bit() {
+    use crate::file_mode::bits_to_write;
+
+    let (plain, executable) = (REGULAR_FILE_MODE, EXECUTABLE_FILE_MODE);
+    assert_eq!(bits_to_write(executable, None), 0o755);
+    assert_eq!(bits_to_write(plain, None), 0o644);
+    for (prior, wanted, gives) in [
+        (0o600, executable, 0o700),
+        (0o640, executable, 0o750),
+        (0o644, executable, 0o755),
+        (0o604, executable, 0o705),
+        (0o200, executable, 0o200),
+        (0o000, executable, 0o000),
+        (0o700, plain, 0o600),
+        (0o750, plain, 0o640),
+        (0o755, plain, 0o644),
+        (0o600, plain, 0o600),
+        (0o4755, plain, 0o4644),
+    ] {
+        assert_eq!(
+            bits_to_write(wanted, Some(prior | 0o100_000)),
+            gives,
+            "{prior:o} for {wanted:o}"
+        );
+    }
+}

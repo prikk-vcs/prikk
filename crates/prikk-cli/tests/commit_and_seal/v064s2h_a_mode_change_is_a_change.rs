@@ -313,9 +313,10 @@ fn a_write_stopped_before_its_mode_is_finished_by_the_same_command() {
         )
         .unwrap();
         done(&repo, command);
+        // Series 2i: the finish keeps the bits the stopped write left (`0600`) and adds `x` where it can read: `0700`, not `0755`.
         assert_eq!(
             (mode(&repo, "a.txt"), mode(&repo, "g.txt")),
-            (0o755, 0o755),
+            (0o700, 0o700),
             "{tag}"
         );
         let _ = std::fs::remove_dir_all(repo);
