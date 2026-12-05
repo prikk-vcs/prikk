@@ -15,7 +15,8 @@
 use std::path::{Path, PathBuf};
 
 use prikk_store::{
-    RepositoryLayout, add_trusted_maintainer_at_setup, load_maintainer_trust_policy_or_empty,
+    ActiveLock, DEFAULT_ACTIVE_NAME, RepositoryLayout, add_trusted_maintainer_at_setup,
+    load_maintainer_trust_policy_or_empty,
 };
 
 use crate::arg_scan::{SetOnce, flag_value, unknown_argument};
@@ -92,6 +93,16 @@ pub fn run_setup(args: Vec<String>) -> std::result::Result<(), CliError> {
     let existing = root.join(".prikk");
     let finishing = existing.exists()
         && RepositoryLayout::holds_nothing_yet(root.clone()).map_err(CliError::from)?;
+    // 0.64.0 Series 2d I1: a `setup` killed while it wrote the worktree record leaves the lock it held. Taking it refuses with that
+    // lock's own way out (`prikk unlock`), and the rerun after that finishes; a lock whose holder runs is waited for.
+    if existing.exists()
+        && !finishing
+        && RepositoryLayout::holds_nothing_yet_but_an_active_lock(root.clone())
+            .map_err(CliError::from)?
+    {
+        let layout = RepositoryLayout::open(root.clone()).map_err(CliError::from)?;
+        drop(ActiveLock::acquire_for_write(&layout, DEFAULT_ACTIVE_NAME).map_err(CliError::from)?);
+    }
     if existing.exists() && !finishing {
         return Err(CliError::Failure(
             prikk_error::PrikkError::Precondition(already_a_repository_sentence(&root)).to_string(),

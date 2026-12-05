@@ -148,10 +148,9 @@ of them runs before or after it. `seal` reads the current branch first and then,
 (a switch refuses to leave a queue behind), and `branch switch` judges the worktree it leaves by the worktree record, which it reads
 under the lock. Through 0.63.0 `commit`, `rollback-draft`, `merge` and the two imports read it first: see the CHANGELOG.
 
-`init` and `setup` write the worktree record without the lock, where they find none: an `init` re-run over
-a missing record while a `branch switch` runs can replace the switch's record with an unborn `heads/main`
-one. `doctor` reports that as a record behind, and `commit` refuses a change it cannot tell from the old
-branch's files.
+`init` and `setup` take it too, where they find no worktree record: under it they look again, and write
+one only if it is still missing (0.64.0). Where the record is there they take no lock and leave it. A run
+killed while it held the lock leaves it, and `init` and `setup` then name `prikk unlock`.
 
 The active WAL is paired with active ref metadata. A non-empty active WAL must have valid metadata
 identifying the local branch ref that owns those pending records. Missing, malformed, or mismatched

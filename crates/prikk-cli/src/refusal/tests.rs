@@ -193,49 +193,6 @@ fn a_document_is_due_only_under_the_three_conditions() {
     disarm_json_requested_for_test();
 }
 
-/// **`init`'s record write that finds the record there** (0.64.0 Series 2b E5): the record is the last thing `init` writes, and a `branch switch`
-/// beside a rerun makes it too, so the sentence names the record and no `init`. Every other failure of that step is `init`'s own. **Perturb:** the
-/// record step mapped through `init_error`: the sentence blames "another `prikk init`" and the first assertion fails.
-#[test]
-fn a_record_another_command_wrote_is_not_blamed_on_another_init() {
-    let root = std::path::Path::new("/tmp/x");
-    let taken = init_record_error(
-        PrikkError::Io {
-            kind: Some(std::io::ErrorKind::AlreadyExists),
-            context: "somewhere else entirely".to_string(),
-        },
-        root,
-    );
-    match &taken {
-        CliError::Refused(refusal) => {
-            assert_eq!(refusal.id, CONCURRENT_INIT);
-            assert!(
-                !refusal
-                    .message
-                    .contains("another `prikk init` was creating")
-                    && refusal.message.contains("another prikk command")
-                    && refusal.message.contains("wrote the worktree record")
-                    && refusal.message.contains("worktree.baseline")
-                    && refusal.message.contains("run `prikk init` again"),
-                "{}",
-                refusal.message
-            );
-        }
-        other => panic!("{other:?}"),
-    }
-    let other = init_record_error(
-        PrikkError::Io {
-            kind: Some(std::io::ErrorKind::PermissionDenied),
-            context: "denied".to_string(),
-        },
-        root,
-    );
-    match other {
-        CliError::Refused(refusal) => assert_eq!(refusal.id, IO_FAILURE),
-        other => panic!("{other:?}"),
-    }
-}
-
 /// **The loser of two concurrent `init`s** (0.60.0 J-1c): an `Io` error of the kind `AlreadyExists` is `concurrent-init`, whatever its words say, and the
 /// sentence names the way out. Any other `Io` error is `io-failure` as before. **Perturb:** match on the text `File exists`: the first assertion's error
 /// carries other words and fails.

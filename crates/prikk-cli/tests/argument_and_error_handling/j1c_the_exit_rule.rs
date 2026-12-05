@@ -222,13 +222,12 @@ fn concurrent_inits_leave_a_loser_who_is_told_to_run_init_again_and_the_rerun_fi
             // **One family of sentences** (J-1c2): the loser met a name the other `init` made (or an entry it renamed), or it found no marker over a state that
             // is not a killed `init`'s and says both branches. Never `i/o error: File exists`, never `directory entry disappeared`, and never the bare "marker
             // is lost" advice without the branch that says to run `prikk init` again.
-            // 0.64.0 Series 2b E5: the loser at `init`'s last step, the worktree record, which a command other than `init` writes too.
-            if stderr.contains("wrote the worktree record") {
+            // 0.64.0 Series 2d I1: the loser at `init`'s last step meets the other's active lock. This harness turns the wait off; with the
+            // default wait it waits and finishes.
+            if stderr.contains("lock conflict: active lock already exists") {
                 assert!(
-                    stderr.contains("another prikk command")
-                        && stderr.contains("run `prikk init` again")
-                        && !stderr.contains("os error 17"),
-                    "the record-step sentence: {stderr}"
+                    stderr.contains("prikk unlock"),
+                    "the lock sentence: {stderr}"
                 );
                 continue;
             }

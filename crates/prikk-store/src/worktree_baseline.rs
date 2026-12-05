@@ -75,6 +75,7 @@ use crate::foundation::fsutil::{
     rewrite_in_place_or_create_required, stat_file_state_if_exists,
 };
 use crate::foundation::layout::RepositoryLayout;
+use crate::lock::ActiveLock;
 use crate::node::node_lifecycle::NodeContent;
 use crate::object_store::{FileObjectStore, ObjectReadSnapshot, ObjectReader};
 use crate::patch_replay::{
@@ -572,6 +573,12 @@ pub(crate) fn read_worktree_baseline(
 /// this module already depends on it (`fsutil`, `layout`) -- calling back into it from inside
 /// `foundation` would be the cycle the boundary-check gate exists to catch.
 pub fn record_initial_worktree_baseline(layout: &RepositoryLayout) -> Result<()> {
+    if read_worktree_baseline(layout)?.is_some() {
+        return Ok(());
+    }
+    // 0.64.0 Series 2d I1: every other writer of the record holds the active lock. So does this one, and it looks again under it: a
+    // `branch switch` that wrote the record meanwhile keeps it.
+    let _lock = ActiveLock::acquire_for_write(layout, DEFAULT_ACTIVE_NAME)?;
     if read_worktree_baseline(layout)?.is_some() {
         return Ok(());
     }

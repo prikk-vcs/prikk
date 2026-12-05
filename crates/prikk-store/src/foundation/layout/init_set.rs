@@ -56,6 +56,8 @@ struct Tolerated {
     baseline: bool,
     /// Whatever the trust files hold.
     trust: bool,
+    /// The default session's active lock, which `init` and `setup` hold while they write the record (0.64.0 Series 2d I1).
+    active_lock: bool,
 }
 
 /// One thing `init` creates, named relative to `.prikk`.
@@ -201,6 +203,7 @@ impl RepositoryLayout {
         self.holds_only_inits_entries(Tolerated {
             baseline: false,
             trust: false,
+            active_lock: false,
         })
     }
 
@@ -210,7 +213,21 @@ impl RepositoryLayout {
         self.holds_only_inits_entries(Tolerated {
             baseline: true,
             trust: false,
+            active_lock: false,
         })
+    }
+
+    /// [`Self::holds_nothing_yet_checked`]'s state **with an active lock lying in it**: what a run killed while it held the lock leaves.
+    pub(crate) fn holds_nothing_yet_but_an_active_lock_checked(&self) -> Result<bool> {
+        let lock = self.repository_relative(&self.active_lock_path(super::DEFAULT_ACTIVE_NAME))?;
+        Ok(
+            read_file_range_if_exists(self.repository_mutation_root(), &lock, 0, 1)?.is_some()
+                && self.holds_only_inits_entries(Tolerated {
+                    baseline: true,
+                    trust: false,
+                    active_lock: true,
+                })?,
+        )
     }
 
     /// `true` when `.prikk` holds no history yet: [`Self::holds_nothing_yet_checked`]'s state, **with whatever the trust files hold** (0.63.0 Series 3 D2.3 B). A
@@ -221,6 +238,7 @@ impl RepositoryLayout {
         self.holds_only_inits_entries(Tolerated {
             baseline: true,
             trust: true,
+            active_lock: false,
         })
     }
 
@@ -291,6 +309,14 @@ impl RepositoryLayout {
                     }
                     return Ok(false);
                 }
+            }
+            if tolerated.active_lock
+                && entry.kind == EntryKind::Regular
+                && child
+                    == self
+                        .repository_relative(&self.active_lock_path(super::DEFAULT_ACTIVE_NAME))?
+            {
+                continue;
             }
             if tolerated.trust && entry.kind == EntryKind::Regular && self.is_a_trust_file(&child) {
                 continue;

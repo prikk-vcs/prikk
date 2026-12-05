@@ -292,9 +292,10 @@ prints a `limit:` line: a format-10 repository that lost its anchor as well read
 the run again moves it to 10. A failed verification refuses, naming a sound copy to restore
 (`prikk verify` cannot run without a marker). `prikk unlock` opens such a repository too, because a killed `format upgrade` leaves its lock.
 
-Where another command writes the worktree record just as `init` is about to create it, `init` leaves that
-record, exits `1` and says that another command (a second `init`, or a `branch switch`, for example)
-wrote it: run `prikk init` again (0.64.0).
+Where `init` or `setup` finds no worktree record, it takes the active lock, looks again and writes one only
+if it is still missing (0.64.0): beside a `branch switch` it waits and leaves the record that switch wrote.
+Over a lock a killed run left, both refuse naming `prikk unlock`, and the same command finishes after it.
+Two `init`s at once meet at that lock too: the second waits for the first, or, with the wait off, refuses over it.
 
 **Non-ASCII repository paths (0.57.0).** `commit` records a non-ASCII name in a format-8 repository **if the name is in Unicode
 normalization form C (NFC)**, and never rewrites a name for you. A name in another form is refused, naming the name and its NFC

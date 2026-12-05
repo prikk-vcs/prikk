@@ -225,32 +225,6 @@ pub(crate) fn init_error(error: PrikkError, root: &std::path::Path) -> CliError 
     )
 }
 
-/// `init`'s last step, recording the worktree record where there is none (0.64.0 Series 2b E5). The record is created exclusively, so
-/// "already there" means another command wrote it after `init` looked -- a second `init` beside this one, or a `branch switch` beside a rerun
-/// -- and the sentence says that and no more, naming neither as the one it was. Every other failure is [`init_error`]'s.
-pub(crate) fn init_record_error(error: PrikkError, root: &std::path::Path) -> CliError {
-    if !matches!(
-        error,
-        PrikkError::Io {
-            kind: Some(std::io::ErrorKind::AlreadyExists),
-            ..
-        }
-    ) {
-        return init_error(error, root);
-    }
-    CliError::Refused(
-        Refusal::new(
-            CONCURRENT_INIT,
-            format!(
-                "another prikk command (a second `prikk init`, or a `branch switch`, for example) wrote the worktree record {record} while \
-                 `init` was about to write it; `init` left that record as it is; run `prikk init` again",
-                record = root.join(".prikk").join("worktree.baseline").display()
-            ),
-        )
-        .with_command("init"),
-    )
-}
-
 thread_local! {
     static JSON_REQUESTED: Cell<bool> = const { Cell::new(false) };
 }

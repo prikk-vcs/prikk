@@ -352,10 +352,27 @@ impl RepositoryLayout {
     ///
     /// The directory cannot be read.
     pub fn holds_nothing_yet(root: impl Into<PathBuf>) -> Result<bool> {
-        let root = root.into();
+        Self::unread_marker(root.into())?
+            .map_or(Ok(false), |layout| layout.holds_nothing_yet_checked())
+    }
+
+    /// As [`Self::holds_nothing_yet`], for a repository that holds that **and a lock on the default session**: what a `setup` or `init`
+    /// killed while it wrote the worktree record leaves. `setup` then names the lock's way out rather than calling it a repository.
+    ///
+    /// # Errors
+    ///
+    /// The directory cannot be read.
+    pub fn holds_nothing_yet_but_an_active_lock(root: impl Into<PathBuf>) -> Result<bool> {
+        Self::unread_marker(root.into())?.map_or(Ok(false), |layout| {
+            layout.holds_nothing_yet_but_an_active_lock_checked()
+        })
+    }
+
+    /// The layout of the `.prikk` at `root` without its marker read; `None` where there is none.
+    fn unread_marker(root: PathBuf) -> Result<Option<Self>> {
         let prikk_dir = root.join(REPO_DIR);
         if std::fs::symlink_metadata(&prikk_dir).is_err() {
-            return Ok(false);
+            return Ok(None);
         }
         let worktree_mutation = MutationRoot::open(&root)?;
         let repository_mutation = worktree_mutation
@@ -369,7 +386,7 @@ impl RepositoryLayout {
             format: RepositoryFormat::V9,
             marker_lost: false,
         };
-        layout.holds_nothing_yet_checked()
+        Ok(Some(layout))
     }
 
     /// Whether this layout was opened over a lost marker (see `open_allowing_lost_marker`).

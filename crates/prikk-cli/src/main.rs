@@ -276,8 +276,7 @@ fn run_init(
     // the "no record reads as matching" migration fallback, so the record exists uniformly from the
     // start. A no-op on an already-initialized repository (`record_initial_worktree_baseline`'s own
     // doc).
-    prikk_store::record_initial_worktree_baseline(&layout)
-        .map_err(|err| refusal::init_record_error(err, &root))?;
+    prikk_store::record_initial_worktree_baseline(&layout).map_err(CliError::from)?;
     if format_json {
         println!(
             "{{\"schema_version\": \"init-v1\", \"format\": {}}}",
