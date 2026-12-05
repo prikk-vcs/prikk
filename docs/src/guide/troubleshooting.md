@@ -1277,10 +1277,11 @@ listed paths aside and switch again.
 **If a switch was interrupted** (a crash, `kill -9`, a full disk), run the same `prikk branch switch heads/<name>` again: no tracked
 file is torn, and the switch recognises the half-switched files and completes (0.63.0 for the last two moments below).
 
-- **Before the current branch is rewritten,** and while it is being rewritten, `commit` refuses with `worktree materialization was
-  interrupted` (below) and names the switch.
-- **After the files are written and before the worktree's record is,** the current branch is already `heads/<name>` and the worktree
-  holds its files, but the record still names the branch you left. `doctor` warns `PRIKK-DOCTOR-WORKTREE-RECORD-BEHIND`, and `commit`
+- **At every point of a switch up to the clearing of its marker** (0.64.0: the worktree's record is written before it),
+  `commit` refuses with `worktree materialization was interrupted` (below) and names the switch.
+- **A switch of 0.63.0 or earlier stopped after the files were written and before the worktree's record was** leaves no marker:
+  the current branch is already `heads/<name>` and the worktree holds its files, but the record still names the branch you left.
+  `doctor` warns `PRIKK-DOCTOR-WORKTREE-RECORD-BEHIND`, and `commit`
   and the commands that refuse there name `prikk branch switch heads/<name>`. Run it. Do not commit onto the branch you left: through
   0.62.0 a refusal advised that, and the commit records `heads/<name>`'s files as your changes. If you have such a queued commit, **do
   not seal it**: `prikk uncommit <patch-id>` takes it out and changes no file (the id is in that commit's output and in

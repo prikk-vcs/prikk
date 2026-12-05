@@ -21,14 +21,14 @@
 //! them. Untracked files are never read for deletion. The pointer is written **last**.
 //!
 //! **Crash posture.** Writes are atomic per file, and the whole transition -- writes, deletions and
-//! the pointer -- sits inside the worktree-dirty marker, which is cleared **after** the pointer is
-//! written. So an interrupted switch leaves no torn file and the marker set (which makes `commit`
+//! the pointer and the record -- sits inside the worktree-dirty marker, which is cleared **last**, after the pointer and the
+//! record are written (the record before the clear since 0.64.0 Series 2d S2). So an interrupted switch leaves no torn file and the marker set (which makes `commit`
 //! refuse until the worktree is re-verified), and:
 //! - interrupted in the write phase: the pointer names the old branch and every old file the target
 //!   lacks is still present;
 //! - interrupted in the delete phase or at the pointer write: the pointer names the old branch and
 //!   every target file is already in place;
-//! - interrupted at the marker clear: the pointer already names the target.
+//! - interrupted at the record's write or the marker clear: the pointer already names the target.
 //!
 //! **Running the same switch again completes it.** While the marker is set, refusal 3 also accepts a
 //! path already holding the target's bytes and a path already absent that the target lacks -- exactly
@@ -101,8 +101,9 @@ pub struct BranchSwitchReport {
     /// wrote the record (and nothing else). `false` otherwise.
     pub worktree_record_restored: bool,
     /// 0.63.0 Series 3c G1: `true` when `to` was already the current branch, unpublished, and a switch marker naming it was
-    /// left over a worktree the record does not show behind it -- a command interrupted before its publish. The switch cleared
-    /// the marker. `false` otherwise.
+    /// left over a worktree the record does not show behind it -- a command interrupted before its publish, or (0.64.0) the
+    /// switch of that branch stopped after its record. Nothing was left to write; the switch cleared the marker. `false`
+    /// otherwise.
     pub interrupted_marker_cleared: bool,
     /// The replay-verified snapshot the switch could not anchor at, if any (RFC 136 increment 2b). The
     /// switch replayed from genesis instead; the worktree is the same either way.
@@ -162,9 +163,11 @@ pub fn switch_branch(
     // (`mark_current_branch_switch_pending`); killed before the publish, it leaves a switch marker naming an unpublished
     // branch, which refusal 1 below answered with "does not exist". Clearing it is sound because of two facts:
     // - no such command writes the worktree before its publish;
-    // - the one marker writer that writes before publishing anything, the self-switch of an unpublished branch below, leaves
-    //   the record `Behind` until after it has cleared its marker (the record is written last).
-    // So under such a marker, `Current | NoRecord` means nothing was written; `Behind` goes on to the path below, unchanged.
+    // - the one marker writer that writes before publishing anything, the self-switch of an unpublished branch below, writes only
+    //   from a record `Behind`, and rewrites it only after its last file, deletion and pointer write (0.64.0 Series 2d S2: before
+    //   its marker clear). Until that rewrite begins the record stays `Behind`; a rewrite stopped part-way reads `NoRecord`.
+    // So under such a marker, `Current | NoRecord` means **nothing is left to write**: nothing was ever to be written, or all of it
+    // was and only the clear is missing. `Behind` goes on to the path below, unchanged.
     let interrupted_publication = from == Some(target.as_str())
         && matches!(
             crate::worktree_marker::interrupted_target(layout)?,
@@ -456,8 +459,8 @@ pub fn switch_branch(
         )?;
     }
 
-    // The transition: writes, then deletions, then the pointer, and only then the marker -- so an
-    // interruption anywhere, the pointer write included, leaves a switch that running it again
+    // The transition: writes, then deletions, then the pointer, then the record, and only then the marker -- so an
+    // interruption anywhere, the pointer's and the record's writes included, leaves a switch that running it again
     // completes (module doc).
     if unborn_default {
         write_current_branch_whole(layout, &target)?;
@@ -494,10 +497,10 @@ pub fn switch_branch(
         remove_worktree_file_required(root, Path::new(path))?;
     }
     write_current_branch(layout, &target)?;
-    clear_worktree_dirty(layout)?;
-    // 0.56.0 step W2 (R1), amended step W2c: written last, inside this same dirty-marker
-    // choreography, after the marker clears -- the worktree now matches `target`'s sealed tip, plus
-    // (for a self-switch whose active WAL was folded in above) that queue's own patch ids, in order.
+    // 0.56.0 step W2 (R1), amended step W2c: written inside the dirty-marker choreography -- the worktree now matches `target`'s sealed
+    // tip, plus (for a self-switch whose active WAL was folded in above) that queue's own patch ids, in order. **Before the marker is
+    // cleared** (0.64.0 Series 2d S2), as checkout and the producers do: written after it, a run killed between the two left the pointer
+    // on the target, no marker and the record of the branch left, which nothing finished.
     // Every ordinary switch still records `wal_sequence: 0` and an empty fold, exactly as before
     // this round: `recorded_queued_ids` is empty for every case but the one just fixed.
     crate::worktree_baseline::record_worktree_baseline(
@@ -507,6 +510,7 @@ pub fn switch_branch(
         recorded_wal_sequence,
         &recorded_queued_ids,
     )?;
+    clear_worktree_dirty(layout)?;
 
     Ok(BranchSwitchReport {
         from: from.map(str::to_string),
@@ -884,9 +888,10 @@ fn require_open_branch(layout: &RepositoryLayout, target: &str, from: Option<&st
 /// already absent where the target has no file, is where an interrupted switch left it -- accepted,
 /// so running the switch again completes it.
 ///
-/// **0.63.0 Series 3d H1: the same for `branch switch <the current branch>` over a stale record, with no marker.** The switch
-/// writes in this order: marker, files, deletions, pointer, marker cleared, record. Stopped before the record, it leaves the
-/// pointer on the target, no marker, the target's files and the record of the branch left; running it again is a self-switch
+/// **0.63.0 Series 3d H1: the same for `branch switch <the current branch>` over a stale record, with no marker.** A switch of
+/// 0.63.0 or earlier wrote in this order: marker, files, deletions, pointer, marker cleared, record. Stopped before the record, it
+/// left the pointer on the target, no marker, the target's files and the record of the branch left, and a repository may still be in
+/// that state (since 0.64.0 Series 2d S2 the record is written before the marker is cleared); running it again is a self-switch
 /// whose record is behind. Accepting those two states loses nothing the user wrote: such a path ends where the target puts it.
 /// A switch between two branches is not accepted here, whatever its record says.
 ///

@@ -36,23 +36,29 @@ fn invariant_then_the_named_way_out(
         |name: &str| std::fs::read_to_string(dir.join(".prikk").join(name)).unwrap_or_default();
     let marked = !read("worktree.marker").is_empty();
     let pointer_is_there = read("current-branch") == format!("heads/{}\n", short(to));
-    // The window after the marker's clear: the pointer on the target, no marker, the record of the branch left.
-    let before_the_record =
-        !marked && pointer_is_there && read("worktree.baseline").contains(&format!(" {from} "));
+    // 0.64.0 Series 2d S2: no kill leaves the pointer on the target, no marker and the record of the branch left -- the record is
+    // written before the marker is cleared.
+    if !marked && pointer_is_there && read("worktree.baseline").contains(&format!(" {from} ")) {
+        return Err(
+            "the pointer is on the target, no marker is set and the record is of the branch left"
+                .into(),
+        );
+    }
     let way_out = args(&["branch", "switch", to]);
     let refused = text(&ctx.out(dir, &["commit", "--from-worktree", "-m", "mine"]));
     let doctor = text(&ctx.out(dir, &["doctor"]));
-    if before_the_record {
+    // Over a switch marker `commit` and `doctor` both name the switch that finishes it, once the pointer is on the target.
+    if marked && pointer_is_there {
         for (who, said) in [("commit", &refused), ("doctor", &doctor)] {
             if !named(said).contains(&way_out) {
                 return Err(format!(
-                    "before the record, {who} does not name `prikk branch switch {to}`: {said}"
+                    "under the marker, {who} does not name `prikk branch switch {to}`: {said}"
                 ));
             }
         }
     }
     // Under a marker, or over a torn pointer, the way out is what `commit` names first.
-    let command = if marked || before_the_record {
+    let command = if marked {
         named(&refused).into_iter().next()
     } else {
         None

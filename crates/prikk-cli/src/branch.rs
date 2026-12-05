@@ -489,9 +489,10 @@ fn run_switch(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliEr
         // publication and would otherwise be the only answer for a state worth calling out.
         if report.interrupted_marker_cleared {
             println!(
-                "an interrupted command published nothing for {}, so it wrote nothing to the worktree; the marker is \
-                 cleared. Run that command again (for example `prikk bundle import --input <file> --adopt`).",
-                report.to
+                "an interrupted command published nothing for {to}, and nothing is left to write to the worktree; the marker \
+                 is cleared. If that command was publishing {to}, run it again (for example `prikk bundle import --input <file> \
+                 --adopt`).",
+                to = report.to
             );
         } else if prikk_store::is_unpublished_local_branch(&layout, &report.to)
             .map_err(|err| err.to_string())?

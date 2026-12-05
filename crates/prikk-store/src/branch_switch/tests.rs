@@ -322,24 +322,35 @@ fn a_switch_interrupted_between_the_pointer_truncate_and_append_leaves_a_torn_po
     let _ = std::fs::remove_dir_all(root);
 }
 
-/// Crash at the marker clear, after the pointer: the pointer already names the target and the marker is still set. "Already
-/// on the target" must then finish the job, not return early. The pointer's own truncate is the first truncate of a switch, so
-/// skip it: the marker clear is the second.
+/// Crash at the record's write and at the marker clear, both after the pointer: the pointer already names the target and the marker is
+/// still set, so "already on the target" must finish the job, not return early. **The record is written before the marker is cleared**
+/// (0.64.0 Series 2d S2): a switch's truncates are the pointer's, the record's and the marker's, in that order.
+/// Perturb: clear the marker first: the third truncate is the record's, the marker is already clear, red.
 #[test]
-fn a_failpoint_at_the_marker_clear_leaves_the_new_pointer_in_place() {
-    let (root, layout) = two_branches("switch-crash-marker");
-    fail_after_for_test(TestFailPoint::Truncate, 1);
-    assert!(switch_branch(&layout, Some("heads/main"), "heads/other").is_err());
-    clear_failpoint_for_test();
+fn a_failpoint_after_the_pointer_leaves_the_marker_and_the_switch_finishes() {
+    for (tag, skip, record_written) in [("record", 1, false), ("clear", 2, true)] {
+        let (root, layout) = two_branches(&format!("switch-crash-{tag}"));
+        fail_after_for_test(TestFailPoint::Truncate, skip);
+        assert!(switch_branch(&layout, Some("heads/main"), "heads/other").is_err());
+        clear_failpoint_for_test();
 
-    assert_eq!(pointer(&root), "heads/other\n");
-    assert!(worktree_is_dirty(&layout).unwrap());
-    assert_on_other(&root);
+        assert_eq!(pointer(&root), "heads/other\n", "{tag}");
+        assert!(worktree_is_dirty(&layout).unwrap(), "{tag}");
+        assert_on_other(&root);
+        let record = std::fs::read_to_string(root.join(".prikk/worktree.baseline")).unwrap();
+        assert_eq!(
+            record.contains(" heads/other "),
+            record_written,
+            "{tag}: {record}"
+        );
 
-    let report = switch_branch(&layout, Some("heads/other"), "heads/other").unwrap();
-    assert!(!report.already_current);
-    assert!(!worktree_is_dirty(&layout).unwrap());
-    let _ = std::fs::remove_dir_all(root);
+        let report = switch_branch(&layout, Some("heads/other"), "heads/other").unwrap();
+        assert!(!report.already_current, "{tag}");
+        assert!(!worktree_is_dirty(&layout).unwrap(), "{tag}");
+        let record = std::fs::read_to_string(root.join(".prikk/worktree.baseline")).unwrap();
+        assert!(record.contains(" heads/other "), "{tag}: {record}");
+        let _ = std::fs::remove_dir_all(root);
+    }
 }
 
 /// Crash in the write phase, at the second target file (rename ordinal 3, see above): `b.txt` is in

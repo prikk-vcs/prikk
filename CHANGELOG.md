@@ -22,6 +22,7 @@
   `commit_index_stale_entries` the second. `verify`'s text line now gives both counts, *commit-index divergences: N that `commit` would trust, M it reads again* (through
   0.63.0 its one number was every disagreeing entry).
 
+- **What `branch switch` says when it clears a marker over a branch with no published history** (0.64.0). **Before:** *an interrupted command published nothing for <branch>, so it wrote nothing to the worktree; the marker is cleared. Run that command again …*. **After:** *an interrupted command published nothing for <branch>, and nothing is left to write to the worktree; the marker is cleared. If that command was publishing <branch>, run it again …*. The same path now also finishes a switch of that branch stopped after its record, which did write to the worktree.
 - **A refused `branch switch heads/main` over an unusable `.prikk/current-branch` no longer writes the pointer** (0.64.0). With nothing published, 0.63.0 wrote it first and then could
   refuse with *"(nothing was written)"* (a queue whose worktree record is behind it, as after `doctor --discard-damaged-commits` removed a later commit). The refusal is the same and now
   true: the pointer is written once nothing can refuse the switch. Until its `seal` and second `switch` are run, `verify` and `doctor` go on reporting the pointer.
@@ -65,7 +66,7 @@ JSON consumer: the same `kind` and codes; `repair.action` is `manual` there, ins
 
 ### Fixed — a `commit` recorded the files a checkout of another branch had left
 
-**Shipped in 0.63.0.** A writing checkout of a branch left in the worktree the files the checked-out-from tree had and the new one did not. **The next `commit` recorded them as files you had created**: onto the checked-out branch with `commit --ref`, or, following the refusal `commit` then printed, after a `branch switch`. `seal` signed them and `verify` and `doctor` exited 0. The checkout now refuses before its first write (see *Output changes*). **A worktree that 0.63.0 already left this way is not detected:** the left files look like files you added. Read `prikk worktree-status` before your next commit. Over a marker 0.63.0 left for a stopped `--patch-materialize-delete`, the non-delete command it names may now refuse; the `branch switch` or `-delete` command the refusal names finishes the run. Where the worktree has no record, or the record is behind (a run killed between writing the pointer and the record), the check has nothing true to compare with.
+**Shipped in 0.63.0.** A writing checkout of a branch left in the worktree the files the checked-out-from tree had and the new one did not. **The next `commit` recorded them as files you had created**: onto the checked-out branch with `commit --ref`, or, following the refusal `commit` then printed, after a `branch switch`. `seal` signed them and `verify` and `doctor` exited 0. The checkout now refuses before its first write (see *Output changes*). **A worktree that 0.63.0 already left this way is not detected:** the left files look like files you added. Read `prikk worktree-status` before your next commit. Over a marker 0.63.0 left for a stopped `--patch-materialize-delete`, the non-delete command it names may now refuse; the `branch switch` or `-delete` command the refusal names finishes the run. Where the worktree has no record, or the record is behind (a `branch switch` of 0.63.0 or earlier killed between writing the pointer and the record leaves that), the check has nothing true to compare with.
 
 ### Fixed — a switch away from a closed current branch left its files to be committed
 
@@ -74,6 +75,10 @@ JSON consumer: the same `kind` and codes; `repair.action` is `manual` there, ins
 ### Fixed — a switch over an unreadable current-branch pointer left the files to be committed
 
 **Shipped in 0.63.0.** Where `.prikk/current-branch` was unreadable or named no branch, `branch switch` said *nothing was replaced or deleted* and wrote only what was missing, so **the next `commit` recorded the files of the branch left as new files of yours**. The switch now takes the worktree record's tree as the one being left: it removes what the target lacks, replaces what the target has differently, says whose files they were, and refuses, naming them as *in the way*, where you changed one. As before, a file you deleted that the target has is written again, and with no record either nothing is removed.
+
+### Fixed — a `branch switch` stopped at its last step left no marker and a record of the branch left
+
+**Shipped in 0.63.0.** A switch cleared its marker and then wrote the worktree's record. Stopped between the two, it left the current branch and the files on the target, **no marker, and the record still naming the branch left**; `commit` refused naming the switch, but a checkout of the branch left compared with that record, exited `0` and left the target's files. The record is now written before the marker is cleared: a switch stopped there reads as interrupted, and running it again finishes it. A repository an earlier release left in that state is read as before.
 
 ### Fixed — a `branch switch` beside `commit`, `rollback-draft`, `merge` or an `--adopt` import crossed their branches
 

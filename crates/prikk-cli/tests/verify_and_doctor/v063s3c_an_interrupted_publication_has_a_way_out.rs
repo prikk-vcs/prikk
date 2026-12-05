@@ -15,7 +15,7 @@ use super::v063s3b_every_named_way_out_works::{
 use crate::support;
 
 const MADE: Made = Made::ByInit;
-const CLEARED: &str = "an interrupted command published nothing for heads/main, so it wrote nothing to the worktree; the marker is cleared. Run that command again";
+const CLEARED: &str = "an interrupted command published nothing for heads/main, and nothing is left to write to the worktree; the marker is cleared. If that command was publishing heads/main, run it again";
 
 fn marker(repo: &Path) -> PathBuf {
     repo.join(".prikk/worktree.marker")
@@ -182,7 +182,7 @@ fn a_marker_naming_another_branch_is_not_cleared() {
     let out = run(&repo, MADE, &["branch", "switch", "heads/main"]);
     assert_eq!(out.status.code(), Some(1), "{}", text(&out));
     assert!(
-        !text(&out).contains("published nothing for heads/main, so"),
+        !text(&out).contains("published nothing for heads/main, and"),
         "{}",
         text(&out)
     );

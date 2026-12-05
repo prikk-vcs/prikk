@@ -60,7 +60,7 @@
 //! restore the record, by the same predicate. `verify` still does not look at the file.
 //!
 //! **0.63.0 Series 3d amends it for a second:** an old record under files that already are the current branch's, which a `branch switch`
-//! stopped before its record leaves. `doctor` warns, `commit` and the clean checks name the switch to the current branch, and that
+//! of 0.63.0 or earlier stopped before its record leaves (since 0.64.0 Series 2d S2 the record is written before the marker clear). `doctor` warns, `commit` and the clean checks name the switch to the current branch, and that
 //! switch writes the record ([`branch_over_record`] is the one question they all ask).
 
 use std::collections::{BTreeMap, BTreeSet};

@@ -482,7 +482,7 @@ files that the second does not have, and so did a `branch switch` away from a cl
 unreadable or named no branch: the next `commit` recorded them as new files of yours. Since 0.64.0 the checkout refuses and the switch removes them, but **neither finds files already left**: after such a run the
 worktree's record names what was written, and the left files are files you added, as far as prikk can tell. Read `prikk worktree-status` before
 your next `commit`. Nothing in a repository's history tells such a commit from an ordinary one. The check itself rests on the worktree's record:
-where there is none, or it is behind (a run killed between its pointer and its record), it does not hold.
+where there is none, or it is behind (a switch of 0.63.0 or earlier killed between its pointer and its record leaves that), it does not hold.
 
 **Not built yet, not refused** — this page's own Core Caveats already say so ("no key rotation,
 hardware signing, remote trust, a distinct peer/sync trust framework, or stable migration policy
