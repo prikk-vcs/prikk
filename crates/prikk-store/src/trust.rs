@@ -109,9 +109,9 @@ pub struct AdoptedMaintainerKey {
 }
 
 /// The repository-local set of adopted MAINTAINER keys (DC-78 §D2). A `Block`/`RefState` is trusted
-/// if *any* adopted key signed it — object trust, not ref authority: adopting a key moves no ref, and a ref moves only
-/// under a signature (`RefStore::publish` still requires one from the signer that publishes). Once a key is adopted,
-/// what it signs (seals, branch changes, closures) is accepted in this repository, as the first key's is.
+/// if *any* adopted key signed it. Adopting a key moves no ref by itself (`RefStore::publish` still requires a signature from the
+/// signer that publishes); from then on this repository accepts what that key signs: its seals, branch changes and closures
+/// included, since a RefState is one of the objects whose signature adoption accepts.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MaintainerTrustPolicy {
     /// Every currently adopted key, in the order it was adopted.

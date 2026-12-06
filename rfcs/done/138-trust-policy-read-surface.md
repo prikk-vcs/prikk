@@ -80,6 +80,10 @@ Two facts a read surface must not blur, both from `trust.rs:61-64`:
    signed it… adopting a key never lets it move a ref — `RefStore::publish` still requires a signature
    from this operator's own signer."* A listing answers "whose signatures does this repository accept
    on objects", **not** "who may publish here".
+   > **Amended 2026-12-07 (0.65.0 Series 2, C2): the distinction in this item is withdrawn.** A RefState is one of the objects whose signature
+   > adoption accepts, and a RefState is the ref, so "object trust, not ref authority" put a distinction the code does not have in the
+   > output's first words. What holds: adopting a key moves no ref by itself, and from then on this repository accepts what that key signs, its
+   > seals, branch changes and closures included. `list` and `check` say that, and nothing of the withdrawn head.
 2. **There is no threshold.** `MaintainerTrustPolicy` holds a `Vec` and nothing else. Trust is
    any-of-N by construction.
 
@@ -183,7 +187,8 @@ it.
   that literal is printed at two sites and read from nowhere. **This RFC adds no third site.**
 - **It must not read as ref authority.** §3.1: adopting a key means prikk accepts its signatures on
   objects; it never lets that key move a ref. Wording that lets a caller conclude otherwise is a
-  defect, not a nuance.
+  defect, not a nuance. *(Amended 2026-12-07, see §3.1: the wording that says what adopting does is "adopting a key moves no ref
+  by itself; from then on this repository accepts what that key signs, its seals, branch changes and closures included".)*
 
 ### 7.4 Status
 

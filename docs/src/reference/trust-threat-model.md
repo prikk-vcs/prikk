@@ -188,8 +188,7 @@ distribution.
 `prikk trust maintainer list` and `prikk trust maintainer check --key-id <ID>` (RFC 138) read that
 same set without changing it: `list` enumerates every currently adopted key and `check` answers
 whether one specific id is adopted, both with `--format json` for a machine-readable answer. Both
-answer *"whose signatures does this repository accept on objects"* — **object trust, not ref
-authority: adopting a key moves no ref, and a ref moves only under a signature; once a key is adopted, what it signs is accepted in this repository, its seals, branch changes and closures included, as the first key's are. Adopting is the operator's own decision, and `trust maintainer add` writes its record unsigned by design.** `check` exits `0` when the key is
+answer *"whose signatures does this repository accept"* — **adopting a key moves no ref by itself; from then on this repository accepts what that key signs, its seals, branch changes and closures included. Adopting is the operator's own decision, and `trust maintainer add` writes its record unsigned by design.** `check` exits `0` when the key is
 trusted and `1` when it is not (amended 2026-10-14; the original ruling exited `0` either way,
 which let `check && …` proceed for an untrusted key — a misreading that fails open on a trust
 question). `1` also stays the exit for an unreadable policy, since both mean "do not proceed"; `2`

@@ -234,16 +234,11 @@ fn list_reports_two_adopted_keys_in_adoption_order() {
         !stdout.contains("required="),
         "a listing must never report a threshold as policy: {stdout}"
     );
+    // 0.65.0 Series 2 C2: what adopting does and does not do, in one sentence; the head "not ref authority" is withdrawn.
     assert!(
-        stdout.contains("not ref authority"),
-        "a listing must state the object-trust/ref-authority distinction: {stdout}"
-    );
-    // 0.65.0 Series 1 C: and what adopting does let the key do, which the first wording left out.
-    assert!(
-        stdout.contains("adopting a key moves no ref, and a ref moves only under a signature")
-            && stdout.contains(
-                "its seals, branch changes and closures included, as the first key's are"
-            ),
+        stdout.contains(
+            "adopting a key moves no ref by itself; from then on this repository accepts what that key signs, its seals, branch changes and closures included"
+        ) && !stdout.contains("not ref authority"),
         "a listing must say that an adopted key's seals, branch changes and closures are accepted: {stdout}"
     );
 
@@ -333,7 +328,10 @@ fn check_reports_trusted_and_exits_zero() {
     let stdout = String::from_utf8_lossy(&out.stdout);
     assert!(stdout.contains("trusted: someone"), "{stdout}");
     assert!(stdout.contains(&key), "{stdout}");
-    assert!(stdout.contains("not ref authority"), "{stdout}");
+    assert!(
+        stdout.contains("adopting a key moves no ref by itself; from then on this repository accepts what that key signs"),
+        "{stdout}"
+    );
 
     let json_out = support::prikk(&repo)
         .args([
