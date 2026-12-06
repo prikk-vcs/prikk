@@ -1572,6 +1572,18 @@ repository. Sealed patch and block ids are listed by `prikk log`; queued (commit
 patch ids by `prikk status --format json`, and `show` accepts both. Earlier releases reported this as
 `error: integrity error: no object <id>`, which read as repository damage; nothing is damaged.
 
+## `error: heads/<name> is closed; `prikk branch reopen heads/<name>` opens it again`
+
+**0.65.0.** The branch was closed with `prikk branch close`, and the command you ran would extend it: `seal`, `merge --into`, `sync seal`,
+`commit` (the current branch or `--ref`), `rollback-draft --append-inverse`, or `branch create` over the name. It refused **before writing
+anything**, so nothing was queued and nothing moved. Run `prikk branch reopen heads/<name>` and run the command again, or put the work on
+another branch. Through 0.64.0 a `seal`, `merge --into` or `sync seal` opened the branch silently by publishing onto it, and `commit --ref`
+queued a commit a later `seal` then published.
+
+`branch reopen` itself refuses where the repository no longer trusts the branch's history: a block anywhere in it was sealed by a signer
+that has since been **removed** from the trust store (retired signers are accepted). The message counts the findings, quotes the first in `verify`'s own words and lists the ways out; that is the
+repository's decision, not damage, and `prikk verify` reports the same block.
+
 ## `error: precondition not met: .prikk/current-branch names heads/<name>, which does not exist; …`
 
 A command whose `--ref` you did not give defaults to the current branch, and `.prikk/current-branch`

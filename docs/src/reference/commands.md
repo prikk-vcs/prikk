@@ -63,6 +63,7 @@ prikk rollback-draft-verify [path] [--ref REF]
 prikk branch [list] [--all] [--format json]
 prikk branch create heads/<name> [--from REF|BLOCK-ID]
 prikk branch close heads/<name>
+prikk branch reopen heads/<name>
 prikk branch switch heads/<name>
 prikk tag [list] [--format json]
 prikk tag create tags/<name> --target <ref|block> [-m <message>]
@@ -346,6 +347,17 @@ visible name are valid stored history. See [Path and Worktree Safety](path-safet
   <id>` for a block sealed here. The RefState written is the one a ref route writes (`update_seq: 1`,
   no previous RefState, no attestations, open). When the new branch is the unborn current branch, a file
   in the way of the block's files refuses before the publish, as it does for a ref.
+- **A closed branch** (0.65.0). `prikk branch reopen heads/<name>` opens it again, **with the same target**: it publishes a new open ref state
+  (the next `update_seq`, the closed one as its previous) under the ref's lock, writes no worktree and queues nothing. It refuses a branch that is
+  already open (`branch heads/<name> is already open; there is nothing to reopen`), one that does not exist, and **one whose history carries work of a signer the repository has
+  removed** (a block anywhere in it, not only the tip; a signer that was *retired* is accepted), counting the findings and naming the first with its ways out. Until it is
+  run, every command that would extend the branch refuses **before its first write** with `heads/<name> is closed; `prikk branch reopen
+  heads/<name>` opens it again` (`refusal-v1` id `branch-closed`): `seal`, `merge --into`, `sync seal`, `commit` (the current branch or
+  `--ref`), `rollback-draft --append-inverse` and `branch create` over the closed name. A closed *current* branch refuses the same way for every
+  command that defaults to it. Not refused, because they do not extend the branch: `branch create --from` and `tag create --target` of it,
+  `merge --from` it, `uncommit`, `ref complete`, the `--adopt` imports, and every reader. **Closing is not a lock against a key holder** (a
+  holder of a trusted signing key can publish whatever the key may publish, including a reopen), and **a binary up to 0.64.0 still opens a
+  closed branch by sealing onto it.**
 - **A path with no repository** refuses as a precondition naming that path ("no prikk repository at
   <path>"), decided when the repository is opened, in every command that opens one. **So does a `.prikk` that is a
   symbolic link** (0.65.0): *.prikk is a symbolic link (to <target>); prikk does not follow one for its repository

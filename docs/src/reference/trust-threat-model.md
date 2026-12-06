@@ -485,6 +485,14 @@ worktree's record names what was written, and the left files are files you added
 your next `commit`. Nothing in a repository's history tells such a commit from an ordinary one. The check itself rests on the worktree's record:
 where there is none, or it is behind (a switch of 0.63.0 or earlier killed between its pointer and its record leaves that), it does not hold.
 
+**What closing a branch is, and is not** (0.65.0). `branch close` marks a branch; since 0.65.0 every command that would extend it refuses until
+`branch reopen` opens it (see [the lifecycle](data-model-lifecycle.md#lifecycle-a-ref)), and a publication that opens a closed ref state without
+keeping its target is refused at the publication itself. **That binds the commands of this release, not a key holder**: someone who holds a
+trusted signing key can publish whatever that key may publish, a reopen included, and a binary of 0.64.0 or older **still opens a closed
+branch by sealing onto it**, because it never asked. `branch reopen` refuses where a block anywhere in the branch's history was sealed by a
+signer the repository has since removed, and accepts a signer that was retired. **Not decided yet:** whether `seal`, `merge`, `commit` and the
+other writers should refuse to extend a branch whose history that same judgement would refuse; today they extend it, and only the reopen refuses.
+
 **Not built yet, not refused** — this page's own Core Caveats already say so ("no key rotation,
 hardware signing, remote trust, a distinct peer/sync trust framework, or stable migration policy
 **yet**"): global identity trust, remote trust, hardware signing, key lifecycle management (with

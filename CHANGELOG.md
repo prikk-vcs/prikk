@@ -2,7 +2,15 @@
 
 ## Unreleased
 
+### New surface
+
+- **`prikk branch reopen heads/<name>`** (0.65.0). Opens a closed branch again **with the same target**: one new open ref state (`update_seq + 1`, the closed state as its previous) under the ref's lock; it writes no worktree and queues nothing. It refuses a branch that is already open or does not exist, and **a branch whose history the repository no longer trusts**: a block anywhere in it (not only the tip) sealed by a signer that has since been *removed* (a *retired* signer passes), in `verify`'s own words with the ways out. A gated operation, judged as the seal is.
+
 ### Output changes
+
+- **A closed branch stays closed** (0.65.0). **Before:** `seal`, `merge --into` and `sync seal` onto a closed branch exited 0 and published an open ref state over the closed one, reopening it without a word; `commit --ref heads/<closed>` and `rollback-draft --append-inverse --ref heads/<closed>` queued work a later `seal` then published; `branch create heads/<closed>` said only that the branch already exists. **After:** each refuses **before its first write** (exit 1, nothing queued, nothing moved) with *heads/<name> is closed; `prikk branch reopen heads/<name>` opens it again*, and so does a defaulted closed current branch (the same refusal it already was, now naming the way out). The publication itself refuses an open successor of a closed ref state that does not keep its target, so a writer that forgot to ask cannot open it either. Not refused, because none extends the branch: `branch create --from`, `tag create --target`, `merge --from` a closed branch, `uncommit`, `ref complete`, the `--adopt` imports and every reader. **Stated limits:** closing does not protect against a holder of a trusted signing key, and **a binary of 0.64.0 or older still opens a closed branch by sealing onto it.**
+
+- **`refusal-v1` has an id `branch-closed`** (0.65.0), the id of every refusal above. **It is typed but not printed yet:** none of those commands has a `--format json` form, so no document carries it today; it is documented in `json.md` so a consumer that later receives it reads the id and not the words.
 
 - **`trust maintainer list` and `trust maintainer check` say what adopting a key lets it do** (0.65.0; text only, they have no JSON form for it). **Before:** *note: this is object trust, not ref authority -- an adopted key's signatures are accepted on objects it signed, but adopting a key never lets it move a ref by itself*. **After:** *note: adopting a key moves no ref by itself; from then on this repository accepts what that key signs, its seals, branch changes and closures included*. The head *object trust, not ref authority* is gone: a RefState is one of the objects whose signature adoption accepts, and a RefState is the ref. The behaviour is unchanged (measured on 0.64.0: a key adopted by `trust maintainer add` seals and closes branches from then on); the sentence now says it.
 

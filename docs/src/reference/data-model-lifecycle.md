@@ -210,16 +210,26 @@ stateDiagram-v2
     [*] --> Open: branch create
     Open --> Open: seal + publish (update_seq + 1)
     Open --> Closed: branch close
-    Closed --> Open: ordinary CAS publish
+    Closed --> Open: branch reopen
 ```
 
 Closure is a published ref state carrying `closed`, not a deletion — history and every object stay.
-Reopening is permitted and is an ordinary compare-and-swap update, though no `branch reopen` verb exists
-today.
 
-Note that neither `seal` nor `merge` inspects `closed`, so advancing a closed branch reopens it silently.
-This is consistent with closure being advisory rather than a lock, but it is unreported by those
-commands.
+**A closed branch stays closed (0.65.0).** Every command that would extend it refuses, before its first write, in one
+sentence that names the way back: `seal`, `merge --into`, `sync seal`, `commit` (the current branch or `--ref`),
+`rollback-draft --append-inverse`, and `branch create` over the closed name. The publication itself holds the same line: an
+open successor of a closed ref state that does not keep the target is refused, so no path reaches a closed branch's tip
+without going through `branch reopen`. Not refused, because none extends the branch: `branch create --from` and `tag create
+--target` (they read it), `merge --from` (it reads it), `uncommit`, `ref complete`, the `--adopt` imports and every reader.
+
+`prikk branch reopen heads/<name>` is the one way back. It publishes a new open ref state with **the same target**, the
+next `update_seq` and the closed state as its previous, under the ref's lock; it writes no worktree and queues nothing. It
+refuses where the branch is not closed, where the branch does not exist, and **where the repository no longer trusts the
+branch's history** — a block anywhere in it, not only at the tip, sealed by a signer the repository has since removed (a
+signer that was retired passes). Reopening is therefore a gated operation, judged by the same rule as the seal.
+
+Through 0.64.0 neither `seal` nor `merge` inspected `closed`, so advancing a closed branch reopened it silently. A binary of
+0.64.0 or older still does: closing does not bind it.
 
 ## Lifecycle: a repository
 
