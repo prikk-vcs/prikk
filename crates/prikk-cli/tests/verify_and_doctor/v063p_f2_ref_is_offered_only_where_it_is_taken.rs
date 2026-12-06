@@ -13,6 +13,8 @@ use super::v063s3b_every_named_way_out_works::{Made, pointer, repository, run, w
 
 const CLAUSE: &str = "`--ref` given explicitly still works meanwhile";
 const CLOSED: &str = ".prikk/current-branch names heads/main, which is closed";
+/// What a **writer** (`commit`, `seal`, `rollback-draft`) says in its place (0.65.0 Series 3b): the one sentence of every refusal onto a closed branch, then the way out.
+const CLOSED_WRITER: &str = "heads/main is closed; `prikk branch reopen heads/main` opens it again";
 
 fn ok(repo: &Path, args: &[&str]) {
     let out = run(repo, Made::BySetup, args);
@@ -49,7 +51,10 @@ fn refused(repo: &Path, args: &[&str]) -> String {
     let out = run(repo, Made::BySetup, args);
     let said = text(&out);
     assert_eq!(out.status.code(), Some(1), "{args:?}: {said}");
-    assert!(said.contains(CLOSED), "{args:?}: {said}");
+    assert!(
+        said.contains(CLOSED) || said.contains(CLOSED_WRITER),
+        "{args:?}: {said}"
+    );
     assert!(
         said.contains("run `prikk branch switch heads/<name>`"),
         "{args:?}: {said}"
