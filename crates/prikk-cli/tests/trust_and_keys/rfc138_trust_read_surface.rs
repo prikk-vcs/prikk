@@ -238,6 +238,12 @@ fn list_reports_two_adopted_keys_in_adoption_order() {
         stdout.contains("not ref authority"),
         "a listing must state the object-trust/ref-authority distinction: {stdout}"
     );
+    // 0.65.0 Series 1 C: and what adopting does let the key do, which the first wording left out.
+    assert!(
+        stdout.contains("adopting a key moves no ref, and a ref moves only under a signature")
+            && stdout.contains("its seals, branch changes and closures included, as the first key's are"),
+        "a listing must say that an adopted key's seals, branch changes and closures are accepted: {stdout}"
+    );
 
     let json_out = support::prikk(&repo)
         .args(["trust", "maintainer", "list", "--format", "json"])

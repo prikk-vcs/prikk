@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Output changes
+
+- **`trust maintainer list` and `trust maintainer check` say what adopting a key lets it do** (0.65.0; text only, they have no JSON form for it). **Before:** *note: this is object trust, not ref authority -- an adopted key's signatures are accepted on objects it signed, but adopting a key never lets it move a ref by itself*. **After:** *note: this is object trust, not ref authority -- adopting a key moves no ref, and a ref moves only under a signature; once a key is adopted, what it signs is accepted in this repository, its seals, branch changes and closures included, as the first key's are*. The behaviour is unchanged (measured on 0.64.0: a key adopted by `trust maintainer add` seals and closes branches from then on); the sentence now says it.
+
 ## 0.64.0 — 2026-12-06
 
 ### Security

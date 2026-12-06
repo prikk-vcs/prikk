@@ -1,6 +1,7 @@
 //! `prikk trust maintainer list`/`check` output (RFC 138). Both wordings must satisfy §3.1's own
-//! distinction: adopting a key means Prikk accepts its signatures on objects (Block/RefState); it
-//! never lets that key move a ref. **Neither format ever says "required" or otherwise reports a
+//! distinction: adopting a key means Prikk accepts its signatures on objects (Block/RefState); adopting moves
+//! no ref, and a ref moves only under a signature, but what an adopted key then signs (seals, branch changes,
+//! closures) is accepted in this repository, as the first key's is (0.65.0 Series 1 C). **Neither format ever says "required" or otherwise reports a
 //! threshold as policy** -- `MaintainerTrustPolicy` holds a `Vec` and nothing else, trust is
 //! any-of-N by construction. The `policy: required=1` literal this RFC declined to add a third
 //! site for is gone entirely now: the carried-defects round replaced both existing sites
@@ -16,9 +17,10 @@ use prikk_store::{
 use super::verification::escape_json_string;
 use crate::current_branch;
 
-const NOT_REF_AUTHORITY_NOTE: &str = "note: this is object trust, not ref authority -- an adopted \
-     key's signatures are accepted on objects it signed, but adopting a key never lets it move a \
-     ref by itself";
+const NOT_REF_AUTHORITY_NOTE: &str = "note: this is object trust, not ref authority -- adopting a \
+     key moves no ref, and a ref moves only under a signature; once a key is adopted, what it signs \
+     is accepted in this repository, its seals, branch changes and closures included, as the first \
+     key's are";
 
 /// What `trust maintainer list` can say about the block a statement names: the tip of the current branch where that
 /// branch has one. **The list never refuses for the current branch** (0.63.0 release preparation F3): in a key
