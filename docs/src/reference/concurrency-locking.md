@@ -147,6 +147,10 @@ checkout took no lock and `mv` renamed before it took one: a `commit` running be
 with `--adopt`. A `branch switch` beside one of them runs before or after it. Through 0.63.0 `commit`, `seal`, `rollback-draft`,
 `merge`, `branch switch` and the two imports read it first: see the CHANGELOG.
 
+**`tag create` takes none of this** (measured on 0.64.0 and on this build): it reads no current branch (`--target`
+is required), writes no worktree, and takes the ref's lock, not the active lock. So it neither waits for a `branch switch` nor refuses beside one:
+measured with a switch held inside its lock, `tag create` ended at once with exit 0 where `commit` beside the same switch refused on the active lock.
+
 `init` and `setup` take it too, where they find no worktree record and the repository holds nothing (no published ref, nothing queued):
 under it they look again, and write one only if it is still missing (0.64.0). Where the record is there, or the repository holds
 something, they take no lock and write no record. A run killed while it held the lock leaves it, and `init` and `setup` then name
