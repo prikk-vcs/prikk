@@ -66,9 +66,16 @@ fn author(repo: &Path, args: &[&str]) -> Output {
         .unwrap()
 }
 
+/// **One shape for the one sentence** (0.65.0 Series 3c, W2): every writer's refusal has a line that *begins* `error: precondition not met: ` and then the sentence,
+/// the form every named refusal prints in text (`PrikkError::Refusal` displays it so). A writer that prints it bare, or after other words, goes red here.
 fn expect_closed_refusal(output: &Output, said: &str, what: &str) {
     assert_eq!(output.status.code(), Some(1), "{what}: {}", stderr(output));
-    assert!(stderr(output).contains(said), "{what}: {}", stderr(output));
+    let line = format!("error: precondition not met: {said}");
+    assert!(
+        stderr(output).lines().any(|l| l.starts_with(&line)),
+        "{what}: no line begins {line:?}: {}",
+        stderr(output)
+    );
 }
 
 /// What `branch close` cannot do (it refuses a branch that owns queued work), done directly: `ref_name` published closed over its current RefState, as a
@@ -175,6 +182,20 @@ fn the_closed_current_branch_refuses_the_writers_in_the_one_clause_and_readers_s
     ] {
         let out = author(&repo, &args);
         expect_closed_refusal(&out, said, &args.join(" "));
+        // W1: the writers' route does not invite `--ref` (it would refuse on this branch in the same sentence); the readers' route below keeps it.
+        assert!(
+            !stderr(&out).contains("--ref"),
+            "{}: {}",
+            args.join(" "),
+            stderr(&out)
+        );
+        assert!(
+            stderr(&out).contains(
+                "prikk branch create heads/<new> --from heads/<name>` makes one to switch to"
+            ),
+            "the route to another branch is kept: {}",
+            stderr(&out)
+        );
     }
     assert_eq!(tree(&repo), before, "a refusal writes nothing");
     for reader in [vec!["log"], vec!["tree"], vec!["worktree-status"]] {
@@ -194,6 +215,11 @@ fn the_closed_current_branch_refuses_the_writers_in_the_one_clause_and_readers_s
         assert!(
             !stderr(&out).contains("reopen"),
             "a reader is not told to reopen: {}",
+            stderr(&out)
+        );
+        assert!(
+            stderr(&out).contains("`--ref` given explicitly still works meanwhile"),
+            "a reader keeps the clause, which is true for it: {}",
             stderr(&out)
         );
     }
@@ -408,6 +434,12 @@ fn sync_seal_onto_a_closed_branch_refuses() {
     assert_ne!(out.status.code(), Some(0), "{}", stderr(&out));
     let all = format!("{}{}", stderr(&out), String::from_utf8_lossy(&out.stdout));
     assert!(all.contains(X_CLOSED), "{all}");
+    // The last line of `sync seal` is the same refusal in the same form (the per-claim line above it is the batch's own report).
+    assert!(
+        all.lines()
+            .any(|l| l.starts_with(&format!("error: precondition not met: {X_CLOSED}"))),
+        "{all}"
+    );
     assert_eq!(pointer(&repo, "heads/x"), closed_id);
     assert_eq!(tree(&repo), before, "a refusal writes nothing");
     let _ = std::fs::remove_dir_all(&repo);

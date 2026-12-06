@@ -19,6 +19,9 @@ pub(crate) fn resolve_ref(
     resolve(layout, explicit, WayOutReader::CommandTakingRef)
 }
 
+/// The last clause of the reader's route (`with_current_branch_way_out`): true for a reader, and not for a writer onto the closed branch itself.
+const READER_ONLY_CLAUSE: &str = "; `--ref` given explicitly still works meanwhile";
+
 /// [`resolve_ref`] for a **writer** (`commit`, `seal`, `rollback-draft --append-inverse`): where the default branch is closed, the refusal is **the one
 /// sentence** every refusal of a writer onto a closed branch has (*heads/x is closed; `prikk branch reopen heads/x` opens it again*), with the `refusal-v1` id
 /// `branch-closed`, and then the way [`resolve_ref`] gives to work on another branch (0.65.0 Series 3 and 3b). Who refuses is unchanged; **the readers keep
@@ -37,10 +40,14 @@ pub(crate) fn resolve_ref_for_write(
         let route = message
             .split_once("which is closed; ")
             .map_or(message.as_str(), |(_, route)| route);
+        // 0.65.0 Series 3c, W1: **a writer's route stops short of the reader's last clause.** *`--ref` given explicitly still works meanwhile* is true of a reader; said
+        // to a writer that just refused on this branch it invites `--ref <this branch>`, which refuses in the same sentence.
+        let route = route.strip_suffix(READER_ONLY_CLAUSE).unwrap_or(route);
+        // W2: the form every named refusal prints in text: `PrikkError::Refusal` displays *precondition not met: <message>*, and so does this one.
         CliError::Refused(crate::refusal::Refusal::new(
             prikk_store::BRANCH_CLOSED_REFUSAL,
             format!(
-                "{closed} is closed; {}; or, to work on another branch, {route}",
+                "precondition not met: {closed} is closed; {}; or, to work on another branch, {route}",
                 prikk_store::reopen_clause(&closed)
             ),
         ))
