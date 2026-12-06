@@ -81,7 +81,11 @@ fn every_command_names_a_symlinked_prikk_and_follows_nothing() {
                 "{args:?}: the bare errno is not the answer: {stderr}"
             );
         }
-        let setup = support::prikk(&dir).arg("setup").arg(&dir).output().unwrap();
+        let setup = support::prikk(&dir)
+            .arg("setup")
+            .arg(&dir)
+            .output()
+            .unwrap();
         let stderr = String::from_utf8_lossy(&setup.stderr);
         assert_eq!(setup.status.code(), Some(1), "setup: {stderr}");
         assert!(stderr.contains(SENTENCE), "setup: {stderr}");

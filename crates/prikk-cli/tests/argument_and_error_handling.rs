@@ -19,9 +19,6 @@ mod j2a_verify_additions;
 #[allow(dead_code)]
 #[path = "merge_evidence_support/mod.rs"]
 mod merge_evidence_support;
-#[cfg(unix)]
-#[path = "argument_and_error_handling/s065f_a_symlinked_repository_dir.rs"]
-mod s065f_a_symlinked_repository_dir;
 #[path = "argument_and_error_handling/rfc121_argument_hygiene.rs"]
 mod rfc121_argument_hygiene;
 #[path = "argument_and_error_handling/rfc121_epipe.rs"]
@@ -38,5 +35,8 @@ mod rfc132_part1_precondition_ownership;
 mod rfc132_part2_precondition_prefix;
 #[path = "argument_and_error_handling/rfc147_authoring_refusal_field.rs"]
 mod rfc147_authoring_refusal_field;
+#[cfg(unix)]
+#[path = "argument_and_error_handling/s065f_a_symlinked_repository_dir.rs"]
+mod s065f_a_symlinked_repository_dir;
 #[path = "support/mod.rs"]
 mod support;
