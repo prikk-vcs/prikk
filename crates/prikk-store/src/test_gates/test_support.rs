@@ -168,6 +168,37 @@ pub(crate) fn signed_ref_state_envelope(
     envelope
 }
 
+/// [`signed_ref_state_envelope`] with the `closed` field (schema 2), set to `closed`.
+pub(crate) fn signed_ref_state_envelope_closed(
+    ref_name: &str,
+    previous_ref_state_id: Option<ObjectId>,
+    target_object_id: ObjectId,
+    update_seq: u64,
+    closed: bool,
+) -> ObjectEnvelope {
+    let payload = RefStatePayload {
+        ref_name: ref_name.to_string(),
+        kind: RefKind::Branch,
+        target_object_id,
+        update_seq,
+        previous_ref_state_id,
+        required_attestation_ids: Vec::new(),
+        closed,
+    };
+    let bytes = payload.to_canonical_bytes().unwrap_or_default();
+    let mut envelope = ObjectEnvelope::unsigned(
+        ObjectType::RefState,
+        if closed {
+            prikk_object::REF_STATE_CLOSED_SCHEMA
+        } else {
+            1
+        },
+        bytes,
+    );
+    assert!(envelope.add_signature(maintainer_signature()).is_ok());
+    envelope
+}
+
 /// A signed `RefUpdate` envelope recording one ref moving to `ref_state_id`.
 pub(crate) fn signed_ref_update_envelope(
     ref_name: &str,

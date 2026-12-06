@@ -319,6 +319,9 @@ fn merge_under(
         &into_ref_state_envelope.canonical_payload,
         into_ref_state_envelope.schema_version,
     )?;
+    // 0.65.0 Series 3 (A1): a closed branch stays closed. **The RefState checked is the one this publication's compare-and-swap expects** (`into_ref_state_id`,
+    // read once just above, under the active lock), and nothing has been written yet.
+    crate::ref_extension::ensure_ref_may_be_extended(&into_ref, &into_ref_state)?;
     let parent_block_id = into_ref_state.target_object_id;
     ensure_into_ref_unmoved(
         &into_ref,

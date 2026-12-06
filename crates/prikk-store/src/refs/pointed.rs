@@ -50,6 +50,19 @@ pub(crate) fn branch_is_closed(layout: &RepositoryLayout, ref_name: &str) -> Res
     )
 }
 
+/// [`crate::ref_extension::ensure_ref_may_be_extended`] for a writer that publishes nothing itself (`commit` and `rollback-draft` queue): the ref's current RefState,
+/// read now. A ref that has no RefState yet (an unborn branch) may be extended (0.65.0 Series 3, A1).
+///
+/// # Errors
+///
+/// The refusal for a closed branch, or the read's own error.
+pub fn ensure_ref_not_closed(layout: &RepositoryLayout, ref_name: &str) -> Result<()> {
+    if branch_is_closed(layout, ref_name)? {
+        return Err(crate::ref_extension::branch_closed_refusal(ref_name));
+    }
+    Ok(())
+}
+
 /// The branch the current-branch pointer names, where that branch is closed. For `branch switch` only, which leaves it; no command
 /// defaults to a closed branch ([`super::current_branch`]).
 ///

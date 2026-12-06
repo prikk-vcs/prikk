@@ -271,3 +271,29 @@ fn the_loser_of_two_concurrent_inits_is_told_to_run_init_again() {
         other => panic!("{other:?}"),
     }
 }
+
+/// 0.65.0 Series 3 (A1): a writer onto a closed branch refuses with the id `branch-closed`, from the error's variant (the store's own refusal), and
+/// the one place a defaulted closed current branch is refused as a *reader* keeps no id (`refused`), so only the writers carry it.
+#[test]
+fn a_writer_onto_a_closed_branch_carries_the_branch_closed_id() {
+    let error = prikk_store::branch_closed_refusal("heads/x");
+    assert_eq!(classify(&error), Some("branch-closed"));
+    assert_eq!(prikk_store::BRANCH_CLOSED_REFUSAL, "branch-closed");
+    let cli = CliError::from(error);
+    let CliError::Refused(refusal) = cli else {
+        panic!("a closed branch's refusal must keep its id on the CliError");
+    };
+    assert_eq!(refusal.id, "branch-closed");
+    // The prose is the one every refusal of a `Precondition`'s shape carries: its prefix, then the one sentence.
+    assert_eq!(
+        refusal.message,
+        "precondition not met: heads/x is closed; `prikk branch reopen heads/x` opens it again"
+    );
+    // The words alone make no id: a `Precondition` with this sentence is the fallback.
+    assert_eq!(
+        classify(&PrikkError::Precondition(
+            "heads/x is closed; `prikk branch reopen heads/x` opens it again".to_string()
+        )),
+        None
+    );
+}

@@ -229,6 +229,13 @@ fn publish_body(
             // below is what prevents a crash from ever producing it through normal publish.
             #[cfg(feature = "test-support")]
             pause_for_test("PRIKK_TEST_PAUSE_BEFORE_POINTER");
+            // 0.65.0 Series 3 (A2): a closed ref stays closed whatever wrote the successor -- the backstop for a writer that forgot to ask.
+            crate::ref_extension::ensure_closed_stays_closed(
+                &store.layout,
+                &publication.ref_name,
+                publication.expected_previous_ref_state_id,
+                &publication.ref_state,
+            )?;
             store.ensure_current_matches(
                 &publication.ref_name,
                 publication.expected_previous_ref_state_id,

@@ -308,7 +308,7 @@ fn run_commit(args: Vec<String>) -> std::result::Result<(), CliError> {
     // pointer after the read, and the patch was queued for the branch the worktree had left.
     let lock = ActiveLock::acquire_for_write(&layout, DEFAULT_ACTIVE_NAME)
         .map_err(|err| err.to_string())?;
-    let ref_name = current_branch::resolve_ref(&layout, args.ref_name)?;
+    let ref_name = current_branch::resolve_ref_for_write(&layout, args.ref_name)?;
     let signer = signer?;
     let committed = commit_worktree_changes_signed_under_lock(
         &layout,
@@ -1354,7 +1354,7 @@ fn run_rollback_draft(args: Vec<String>) -> std::result::Result<(), CliError> {
     // 0.64.0 Series 2d C1: as `commit`.
     let lock =
         ActiveLock::acquire_for_write(&layout, DEFAULT_ACTIVE_NAME).map_err(CliError::from)?;
-    let ref_name = current_branch::resolve_ref(&layout, args.ref_name)?;
+    let ref_name = current_branch::resolve_ref_for_write(&layout, args.ref_name)?;
     let signer = signer?;
     let appended =
         append_rollback_draft_under_lock(&layout, &lock, &ref_name, &args.message, &signer);

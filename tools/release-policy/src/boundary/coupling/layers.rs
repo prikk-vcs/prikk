@@ -97,7 +97,7 @@ pub(super) const UPPER_LAYER: [&str; 36] = [
 /// A new top-level module appears on neither list and fails the gate until someone decides which
 /// side it belongs on. That decision is the growth-direction control: without it, a new module lands
 /// on whichever side a default puts it and the rule silently stops describing the store.
-pub(super) const LOWER_LAYER: [&str; 45] = [
+pub(super) const LOWER_LAYER: [&str; 46] = [
     // The core: the five modules of the declared cycles.
     "commit_boundary",
     "lifecycle_cache",
@@ -105,6 +105,10 @@ pub(super) const LOWER_LAYER: [&str; 45] = [
     "refs",
     "trust",
     // Infrastructure the core reaches.
+    // 0.65.0 Series 3: the one question every writer asks of a ref before its first write (*may this ref be extended*), and the sentence that answers it. A leaf over
+    // `foundation::layout`, `object_store` and `prikk-object`; `refs` (the publication's own backstop and the default-branch sentence), `merge`,
+    // `seal_from_accepted` and `commit_boundary` reach it, and it reaches none of them.
+    "ref_extension",
     // 0.57.0 U4: what an artifact's declared repository format means to a receiver. A leaf over `foundation::layout` and
     // `prikk-error`; `archive` and `bundle` (both upper) are its only callers, and it reaches nothing above it.
     "artifact_format",

@@ -259,6 +259,8 @@ fn run_create(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliEr
             }
             Err(_) => {}
         }
+        // 0.65.0 Series 3 (A1): a closed name says it is closed, and names the way, where it said only that the name exists.
+        prikk_store::ensure_ref_not_closed(&layout, &canonical).map_err(CliError::from)?;
         return Err(format!("branch {canonical} already exists").into());
     }
 

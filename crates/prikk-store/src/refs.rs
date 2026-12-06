@@ -62,7 +62,7 @@ mod pointed;
 mod pointer_fresh;
 pub(crate) use kept_pointer_index::pointer_summaries_of;
 pub(crate) use pointed::branch_is_closed;
-pub use pointed::closed_current_branch;
+pub use pointed::{closed_current_branch, ensure_ref_not_closed};
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) use pointer_fresh::read_current_ref_tip_block;
 pub(crate) use pointer_fresh::{
@@ -1099,8 +1099,11 @@ pub fn current_branch(layout: &RepositoryLayout) -> Result<String> {
     let state =
         RefStatePayload::decode_canonical(&envelope.canonical_payload, envelope.schema_version)?;
     if state.closed {
+        // 0.65.0 Series 3 (A1): the way back is named, in the one clause every refusal of a closed branch ends in (`ref_extension::reopen_clause`). **Who
+        // refuses is unchanged**: this reader still refuses a closed current branch, for every command that defaults to it.
         return Err(PrikkError::Precondition(format!(
-            "{CURRENT_BRANCH_DISPLAY} names {canonical}, which is closed; {routes}"
+            "{CURRENT_BRANCH_DISPLAY} names {canonical}, which is closed; {}; {routes}",
+            crate::ref_extension::reopen_clause(&canonical)
         )));
     }
     Ok(canonical)

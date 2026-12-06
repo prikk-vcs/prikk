@@ -168,7 +168,8 @@ fn removing_a_declaration_names_its_file() {
         // pattern each, re-wrapped by `cargo fmt`), 2,877 -> 2,884. 0.57.0 U3: `NonAsciiPathInOldFormat`, its warning sentence, and
         // the report field that carries it, 2,884 -> 2,929. 0.57.0 U3b: `SealedPathCollision`, its warning sentence, and the report
         // field that carries it, 2,929 -> 2,972. 0.57.0 S5d: `mod unreached_content;` and its re-export, 2,972 -> 2,974. 0.57.0 prep P1: `#[non_exhaustive]` on `BlockSealers`, 2,974 -> 2,975. 0.57.0 prep P2: `#[non_exhaustive]` on `ObjectVerification`, 2,975 -> 2,976. 0.59.0 RS2a: the ref view `verify` reads once at its top (the ref log, the pointer index, then the object snapshot), 2,976 -> 2,988. 0.59.0 RS2c: the active session read as one moment at the top, the fresh-on-miss reader for the stages that compare the snapshot with newer state, 2,988 -> 3,006. 0.59.0 RS2d: the exhausted active view reports the publication in flight, 3,006 -> 3,031. 0.59.0 RS2e: an unreached Block or RefState beside a running writer is withheld from the text (two looks at the active lock and a second reachability read), and the exhausted stages carry a note, 3,031 -> 3,098. 0.59.0 G2c: `RepositoryVerification::ref_state_missing` and its computation, 3,098 -> 3,101. 0.59.0 G2e: `RefTmpNonFile` and `RepositoryVerification::ref_tmp_non_file` with its computation, 3,101 -> 3,120. 0.60.0 J-2b: `ReceivedUnadopted`, `RepositoryVerification::received_unadopted` and the one place the trust verdict is classified by reachability, 3,120 -> 3,163. 0.61.0 Series 1 part 4: `temp_files` replaces `object_temp_paths` (its field and its computation, and the temporary files' one scan), 3,163 -> 3,165. 0.61.0 Series 2 part 3: `RepositoryFormat::V9` in the two format matches, 3,165 -> 3,171 (six lines after rustfmt). Part 4: the chain check at the top of the trust stage (the call and its comment), 3,171 -> 3,173. Part 5: the trust chain's tails row (the ninth), 3,173 -> 3,183. Release prep P6: the chain's witness's tails row (the tenth), 3,183 -> 3,193. 0.63.0 Series 2 A1: `RepositoryFormat::V10` in the two format matches, 3,193 -> 3,195. 0.63.0 Series 2 A3: the chain's anchor's tails row (the eleventh), 3,195 -> 3,205. 0.63.0 H2: `RepositoryVerification::anchor_not_read` and its computation, 3,205 -> 3,211. 0.64.0 C2: `RepositoryVerification::commit_index_stale_entries` and the baseline the commit-index check is judged against, 3,211 -> 3,221. 0.64.0 S2 0c: whether a substituted queued record sits in a repository with nothing published, for its way out, 3,221 -> 3,232. 0.64.0 Series 2b W: the substituted flag is read from the verdict, 3,232 -> 3,235.
-        detail.contains("3235"),
+        // 0.65.0 Series 3 part 1: `mod history_trust;` and its re-export (`branch reopen` judges a branch's whole history with the verifier `verify` uses), 3,235 -> 3,237.
+        detail.contains("3237"),
         "the line count is in the message: {detail}"
     );
     assert!(
@@ -316,9 +317,10 @@ fn an_inline_test_module_is_not_production() {
         // to that branch (the stale refusal and the empty-worktree one) and offers no commit of what a command wrote, 2035 -> 2084.
         // 0.63.0 Series 3e J1: `commit` refuses a new file that is a worktree temporary, before the first write, 2084 -> 2092.
         // 0.64.0 C1: the four places that build a commit-index entry or the stat it is held to carry the change stamp, 2092 -> 2096.
-        // 0.64.0 Series 2d C1: the authoring takes the active lock a caller already holds, 2096 -> 2101.
+        // 0.64.0 Series 2d C1: the authoring takes the active lock a caller already holds, 2096 -> 2104.
+        // 0.65.0 Series 3 part 2 (A1): a closed branch takes no commit, the check under the active lock beside the other refusals before the first write, 2,101 -> 2,104.
         physical,
-        2101,
+        2104,
         "the fixture moved; re-read it before trusting this"
     );
 
@@ -330,8 +332,8 @@ fn an_inline_test_module_is_not_production() {
         .expect("node_authoring.rs is over the line");
     // 0.59.0 step W2: the stale-worktree refusal counts the live queue and names `seal` first, 1934 -> 1961 (production lines; the 49
     // lines of the inline test module stay excluded); 0.59.0 step G2b: 1961 -> 1986.
-    // 0.63.0 Series 3d H1: 1986 -> 2035. 3e J1: 2035 -> 2043. 0.64.0 C1: 2043 -> 2047. 0.64.0 Series 2d C1: 2047 -> 2052.
-    assert_eq!(counted.production_lines, 2052);
+    // 0.63.0 Series 3d H1: 1986 -> 2035. 3e J1: 2035 -> 2043. 0.64.0 C1: 2043 -> 2047. 0.64.0 Series 2d C1: 2047 -> 2052. 0.65.0 Series 3 part 2 (A1): 2052 -> 2055.
+    assert_eq!(counted.production_lines, 2055);
     assert_eq!(
         physical - counted.production_lines,
         49,
@@ -444,7 +446,8 @@ fn a_cfg_test_subtree_is_never_walked() {
     // 0.61.0 Series 2 part 1 added `trust_chain.rs`, `trust_chain/container.rs` and `trust_chain/derive.rs`: 213 -> 216; part 3 added `archive/carried_trust.rs`: 216 -> 217; part 4 added `trust_chain/view.rs`: 217 -> 218. Series 3 part 1 added `trust_retirement.rs` and `trust_retirement/point.rs`: 218 -> 220; part 2 added `trust/retired.rs` and `trust_chain/point_reach.rs`: 220 -> 222; part 3 added `trust_retirement/plan.rs`: 222 -> 223. Series 4 part 1 added `trust_chain/statement.rs`: 223 -> 224; part 2 added `trust_retirement/apply.rs`: 224 -> 225. Series 5 part 0 added `trust_chain/record_file.rs` and `trust_retirement/transfer.rs`: 225 -> 227. Release prep P0 item 1 added `trust/rules.rs`: 227 -> 228. Release prep P6 added `trust_chain/framed.rs` and `trust_chain/witness.rs`: 228 -> 230, and `foundation/layout/trust_paths.rs`: 230 -> 231; 0.62.0 Series 1 part 0 added `foundation/layout/init_run.rs`: 231 -> 232. 0.63.0 Series 2 A2 added `trust_chain/anchor.rs`: 232 -> 233. 0.63.0 Series 3 added `refs/routes.rs` (split out of `refs.rs` for the line limit): 233 -> 234; Series 3b removed it: 234 -> 233. 0.64.0 Series 2c added `refs/pointed.rs` (`refs.rs` is at the line limit): 233 -> 234.
     // 0.64.0 Series 2h added `file_mode.rs` (the one permission rule): 234 -> 235.
     // 0.64.0 Series 2i added `foundation/fsutil/anchored/keeps_modes.rs` (whether the filesystem under a root keeps an executable bit): 235 -> 236.
-    assert_eq!(store.production_files, 236);
+    // 0.65.0 Series 3 added `ref_extension.rs` (the one question every writer asks of a ref: may it be extended) and `verify/history_trust.rs` (`branch reopen`'s judgement of a branch's whole history): 236 -> 238.
+    assert_eq!(store.production_files, 238);
 }
 
 /// Control 4: the report serialises, and its verdict is the one the exit code is taken from.

@@ -13,7 +13,6 @@ use prikk_object::{ObjectType, RefStatePayload};
 
 use crate::foundation::layout::RepositoryLayout;
 use crate::object_store::ObjectReader;
-use crate::refs::RefStore;
 
 /// The `refusal-v1` id of every refusal of a writer onto a closed branch.
 pub const BRANCH_CLOSED_REFUSAL: &str = "branch-closed";
@@ -46,20 +45,43 @@ pub fn ensure_ref_may_be_extended(ref_name: &str, state: &RefStatePayload) -> Re
     Ok(())
 }
 
-/// [`ensure_ref_may_be_extended`] for a writer that publishes nothing itself (`commit` and `rollback-draft` queue): the ref's current RefState, read now.
-/// A ref that has no RefState yet (an unborn branch) may be extended.
+/// **A2, the invariant at the publication** (0.65.0 Series 3): an open RefState that follows a closed one **keeps its target and takes the next sequence.**
+/// That is exactly a reopen, which changes nothing but the flag; any other open-after-closed publication is a writer that forgot [`ensure_ref_may_be_extended`],
+/// and is refused with the same id. Called from `publish_body`'s `Ready` arm, beside the compare-and-swap and under the ref's lock; a publication that only
+/// finishes a RefState the pointer already leads with (`ref complete`, a seal's own retry) states nothing new and is not asked.
+///
+/// A predecessor this repository cannot read is not this check's to refuse: the compare-and-swap and the classification beside it speak for it.
 ///
 /// # Errors
-/// The refusal for a closed branch, or the read's own error.
-pub fn ensure_ref_not_closed(layout: &RepositoryLayout, ref_name: &str) -> Result<()> {
-    let Some(ref_state_id) = RefStore::new(layout.clone()).read_current_ref_state_id(ref_name)?
+/// [`branch_closed_refusal`] for an open, moved successor of a closed RefState.
+pub(crate) fn ensure_closed_stays_closed(
+    layout: &RepositoryLayout,
+    ref_name: &str,
+    expected_previous_ref_state_id: Option<prikk_object::ObjectId>,
+    ref_state: &prikk_object::ObjectEnvelope,
+) -> Result<()> {
+    let Some(expected) = expected_previous_ref_state_id else {
+        return Ok(());
+    };
+    let next =
+        RefStatePayload::decode_canonical(&ref_state.canonical_payload, ref_state.schema_version)?;
+    if next.closed {
+        return Ok(());
+    }
+    let Some(previous_envelope) =
+        crate::FileObjectStore::new(layout.clone()).read_typed(expected, ObjectType::RefState)?
     else {
         return Ok(());
     };
-    let envelope = crate::FileObjectStore::new(layout.clone())
-        .read_typed(ref_state_id, ObjectType::RefState)?
-        .ok_or_else(|| crate::refs::missing_ref_state(Some(ref_name), ref_state_id))?;
-    let state =
-        RefStatePayload::decode_canonical(&envelope.canonical_payload, envelope.schema_version)?;
-    ensure_ref_may_be_extended(ref_name, &state)
+    let previous = RefStatePayload::decode_canonical(
+        &previous_envelope.canonical_payload,
+        previous_envelope.schema_version,
+    )?;
+    if previous.closed
+        && (next.target_object_id != previous.target_object_id
+            || previous.update_seq.checked_add(1) != Some(next.update_seq))
+    {
+        return Err(branch_closed_refusal(ref_name));
+    }
+    Ok(())
 }

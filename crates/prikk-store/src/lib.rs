@@ -372,8 +372,7 @@ pub use ref_completion::{
     refine_incomplete_publication,
 };
 pub use ref_extension::{
-    BRANCH_CLOSED_REFUSAL, branch_closed_refusal, ensure_ref_may_be_extended,
-    ensure_ref_not_closed, reopen_clause,
+    BRANCH_CLOSED_REFUSAL, branch_closed_refusal, ensure_ref_may_be_extended, reopen_clause,
 };
 pub use ref_resolution::{
     BlockStanding, ReceivedRefs, block_standing, require_block_reached_locally,
@@ -385,8 +384,8 @@ pub use refs::{
     PointerIndexRepair, RefFileOutcome, RefFileStatus, RefItemOutcome, RefItemStatus, RefLogRecord,
     RefLogReplay, RefPointerSummary, RefPublication, RefPublicationIssue, RefRecoveryCandidate,
     RefStore, closed_current_branch, current_branch, ensure_may_publish,
-    ensure_no_incomplete_publication_except, resolve_ref_tip_block, validate_local_branch_ref,
-    validate_local_tag_ref,
+    ensure_no_incomplete_publication_except, ensure_ref_not_closed, resolve_ref_tip_block,
+    validate_local_branch_ref, validate_local_tag_ref,
 };
 #[cfg(feature = "test-support")]
 pub use refs::{

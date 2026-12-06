@@ -1,0 +1,472 @@
+//! 0.65.0 Series 3, part 2 (A1): **every writer onto a closed branch refuses, before its first write, in one sentence that names `prikk branch reopen`.**
+//!
+//! `commit` and `rollback-draft --append-inverse` (at the queue, `--ref` and the current branch alike), `seal`, `merge --into` and `sync seal` (on the RefState
+//! each reads for its compare-and-swap) and `branch create` over a closed name. Reading a closed branch's tip is not extending it (`branch create --from`,
+//! `tag create --target`), and `uncommit` still takes a queued patch back. A refusal writes nothing: each test compares the whole `.prikk` tree (sizes), before and after.
+
+#![allow(clippy::expect_used, clippy::indexing_slicing, clippy::unwrap_used)]
+
+use super::v065s3_branch_reopen::{
+    SEED_ONE, adopt, as_maintainer, closed_x, ok, one, pointer, prikk, seal_main, seeded, state_of,
+    stderr,
+};
+use crate::support;
+use std::path::{Path, PathBuf};
+use std::process::Output;
+
+use prikk_object::{
+    CanonicalEncode, ObjectEnvelope, ObjectType, REF_STATE_CLOSED_SCHEMA, RefStatePayload,
+    RefUpdatePayload,
+};
+use prikk_store::{
+    Ed25519MaintainerSigner, FileObjectStore, MaintainerSigner, ObjectWriter, RefPublication,
+    RefStore, RepositoryLayout, maintainer_signature,
+};
+
+/// What every refusal of a writer onto the closed `heads/x` says.
+const X_CLOSED: &str = "heads/x is closed; `prikk branch reopen heads/x` opens it again";
+
+/// Every file under `.prikk` (but the derived caches and the lock files that come and go) with its size: a refusal must leave it as it was.
+fn tree(repo: &Path) -> Vec<(String, u64)> {
+    fn walk(dir: &Path, base: &Path, out: &mut Vec<(String, u64)>) {
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let entry = entry.unwrap();
+            let path = entry.path();
+            let name = path
+                .strip_prefix(base)
+                .unwrap()
+                .to_string_lossy()
+                .to_string();
+            if name.starts_with(".prikk/cache") || name.ends_with(".lock") {
+                continue;
+            }
+            if entry.file_type().unwrap().is_dir() {
+                walk(&path, base, out);
+            } else {
+                out.push((name, entry.metadata().unwrap().len()));
+            }
+        }
+    }
+    let mut out = Vec::new();
+    walk(&repo.join(".prikk"), repo, &mut out);
+    out.sort();
+    out
+}
+
+fn author(repo: &Path, args: &[&str]) -> Output {
+    prikk(repo)
+        .env("PRIKK_MAINTAINER_KEY_ID", "key-one")
+        .env("PRIKK_MAINTAINER_SEED_FILE", support::seed_file(SEED_ONE))
+        .env("PRIKK_AUTHOR_KEY_ID", "e2e-author")
+        .env(
+            "PRIKK_AUTHOR_SEED_FILE",
+            support::seed_file("00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff"),
+        )
+        .args(args)
+        .output()
+        .unwrap()
+}
+
+fn expect_closed_refusal(output: &Output, said: &str, what: &str) {
+    assert_eq!(output.status.code(), Some(1), "{what}: {}", stderr(output));
+    assert!(stderr(output).contains(said), "{what}: {}", stderr(output));
+}
+
+/// What `branch close` cannot do (it refuses a branch that owns queued work), done directly: `ref_name` published closed over its current RefState, as a
+/// binary of 0.64.0 or earlier leaves a branch that a patch was queued for before it was closed.
+fn force_close(repo: &Path, ref_name: &str) {
+    let layout = RepositoryLayout::open(repo).unwrap();
+    let store = RefStore::new(layout.clone());
+    let previous = pointer(repo, ref_name);
+    let current = state_of(repo, previous);
+    let signer = Ed25519MaintainerSigner::from_seed(
+        "key-one",
+        &[
+            0x11, 0x11, 0x22, 0x22, 0x33, 0x33, 0x44, 0x44, 0x55, 0x55, 0x66, 0x66, 0x77, 0x77,
+            0x88, 0x88, 0x99, 0x99, 0xaa, 0xaa, 0xbb, 0xbb, 0xcc, 0xcc, 0xdd, 0xdd, 0xee, 0xee,
+            0xff, 0xff, 0x00, 0x00,
+        ],
+    )
+    .unwrap();
+    let sign = |object_type: ObjectType, schema: u32, bytes: Vec<u8>| {
+        let mut envelope = ObjectEnvelope::unsigned(object_type, schema, bytes);
+        let id = envelope.object_id();
+        envelope
+            .add_signature(maintainer_signature(&signer, object_type, id).unwrap())
+            .unwrap();
+        envelope
+    };
+    let state = RefStatePayload {
+        ref_name: ref_name.to_string(),
+        kind: current.kind,
+        target_object_id: current.target_object_id,
+        update_seq: current.update_seq + 1,
+        previous_ref_state_id: Some(previous),
+        required_attestation_ids: current.required_attestation_ids.clone(),
+        closed: true,
+    };
+    let state_envelope = sign(
+        ObjectType::RefState,
+        REF_STATE_CLOSED_SCHEMA,
+        state.to_canonical_bytes().unwrap(),
+    );
+    let update = RefUpdatePayload {
+        ref_name: ref_name.to_string(),
+        old_ref_state_id: Some(previous),
+        new_ref_state_id: state_envelope.object_id(),
+        new_target_object_id: current.target_object_id,
+        update_seq: current.update_seq + 1,
+        created_at: 0,
+        author_key_id: signer.key_id().to_string(),
+    };
+    let update_envelope = sign(
+        ObjectType::RefUpdate,
+        1,
+        update.to_canonical_bytes().unwrap(),
+    );
+    let mut objects = FileObjectStore::new(layout);
+    store
+        .publish_with_object_store(
+            &mut objects,
+            &RefPublication {
+                ref_name: ref_name.to_string(),
+                expected_previous_ref_state_id: Some(previous),
+                ref_state: state_envelope,
+                ref_update: update_envelope,
+            },
+        )
+        .unwrap();
+    assert!(state_of(repo, pointer(repo, ref_name)).closed);
+}
+
+fn write(repo: &Path, name: &str, text: &str) {
+    std::fs::write(repo.join(name), text).unwrap();
+}
+
+/// `commit --ref` onto a closed branch whose tip is this worktree's baseline (the one shape the worktree guard lets through, Series 2): refuses, queues nothing.
+#[test]
+fn commit_ref_onto_a_closed_branch_refuses_and_queues_nothing() {
+    let repo = seeded("a-commit-ref");
+    closed_x(&repo);
+    write(&repo, "q.md", "q\n");
+    let before = tree(&repo);
+    let out = author(&repo, &["commit", "-m", "q", "--ref", "heads/x"]);
+    expect_closed_refusal(&out, X_CLOSED, "commit --ref heads/x");
+    assert_eq!(tree(&repo), before, "a refusal writes nothing");
+    let _ = std::fs::remove_dir_all(&repo);
+}
+
+/// The current branch closed: `commit`, `seal` and `rollback-draft` without `--ref` say it in the one clause; **and the readers that refuse a closed current branch
+/// still do** (the words changed, not who refuses).
+#[test]
+fn the_closed_current_branch_refuses_the_writers_in_the_one_clause_and_readers_still_refuse() {
+    let repo = seeded("a-current");
+    ok(
+        &one(&repo, &["branch", "close", "heads/main"]),
+        "branch close heads/main",
+    );
+    let said = ".prikk/current-branch names heads/main, which is closed; `prikk branch reopen heads/main` opens it again";
+    write(&repo, "q.md", "q\n");
+    let before = tree(&repo);
+    for args in [
+        vec!["commit", "-m", "q"],
+        vec!["seal", "--allow-no-audit"],
+        vec!["rollback-draft", "--append-inverse", "-m", "r"],
+    ] {
+        let out = author(&repo, &args);
+        expect_closed_refusal(&out, said, &args.join(" "));
+    }
+    assert_eq!(tree(&repo), before, "a refusal writes nothing");
+    for reader in [vec!["log"], vec!["tree"], vec!["worktree-status"]] {
+        let out = prikk(&repo).args(&reader).output().unwrap();
+        assert_eq!(
+            out.status.code(),
+            Some(1),
+            "{} must still refuse a closed current branch: {}",
+            reader.join(" "),
+            stderr(&out)
+        );
+        assert!(stderr(&out).contains("which is closed"), "{}", stderr(&out));
+    }
+    let _ = std::fs::remove_dir_all(&repo);
+}
+
+/// `rollback-draft --append-inverse --ref` onto a closed branch.
+#[test]
+fn rollback_draft_ref_onto_a_closed_branch_refuses() {
+    let repo = seeded("a-rollback");
+    closed_x(&repo);
+    let before = tree(&repo);
+    let out = author(
+        &repo,
+        &[
+            "rollback-draft",
+            "--append-inverse",
+            "-m",
+            "r",
+            "--ref",
+            "heads/x",
+        ],
+    );
+    expect_closed_refusal(&out, X_CLOSED, "rollback-draft --ref heads/x");
+    assert_eq!(tree(&repo), before, "a refusal writes nothing");
+    let _ = std::fs::remove_dir_all(&repo);
+}
+
+/// `seal --ref` of a patch queued for a branch that is closed afterwards (what an older binary leaves): refuses on the RefState its swap expects; the patch stays
+/// queued, nothing is sealed, and `uncommit` still takes it back.
+#[test]
+fn seal_onto_a_closed_branch_refuses_and_uncommit_still_works() {
+    let repo = seeded("a-seal");
+    ok(
+        &one(
+            &repo,
+            &["branch", "create", "heads/x", "--from", "heads/main"],
+        ),
+        "branch create",
+    );
+    write(&repo, "q.md", "q\n");
+    let queued = author(&repo, &["commit", "-m", "q", "--ref", "heads/x"]);
+    ok(&queued, "commit --ref heads/x while open");
+    let patch_id = String::from_utf8_lossy(&queued.stdout)
+        .lines()
+        .find_map(|line| line.strip_prefix("patch id: ").map(str::to_string))
+        .unwrap();
+    force_close(&repo, "heads/x");
+    let closed_id = pointer(&repo, "heads/x");
+    let before = tree(&repo);
+    let out = one(&repo, &["seal", "--allow-no-audit", "--ref", "heads/x"]);
+    expect_closed_refusal(&out, X_CLOSED, "seal --ref heads/x");
+    assert_eq!(pointer(&repo, "heads/x"), closed_id);
+    assert_eq!(tree(&repo), before, "a refusal writes nothing");
+    let back = author(&repo, &["uncommit", &patch_id]);
+    ok(&back, "uncommit still works on a closed branch's queue");
+    let _ = std::fs::remove_dir_all(&repo);
+}
+
+/// `merge --into` a closed branch: refuses, writes nothing, and the closed branch keeps its RefState.
+#[test]
+fn merge_into_a_closed_branch_refuses() {
+    let repo = seeded("a-merge");
+    let baseline = state_of(&repo, pointer(&repo, "heads/main")).target_object_id;
+    for name in ["heads/x", "heads/y"] {
+        ok(
+            &one(&repo, &["branch", "create", name, "--from", "heads/main"]),
+            "branch create",
+        );
+    }
+    write(&repo, "y.md", "y\n");
+    ok(
+        &author(&repo, &["commit", "-m", "y", "--ref", "heads/y"]),
+        "commit heads/y",
+    );
+    ok(
+        &one(&repo, &["seal", "--allow-no-audit", "--ref", "heads/y"]),
+        "seal heads/y",
+    );
+    ok(
+        &one(&repo, &["branch", "close", "heads/x"]),
+        "branch close heads/x",
+    );
+    let closed_id = pointer(&repo, "heads/x");
+    let before = tree(&repo);
+    let out = one(
+        &repo,
+        &[
+            "merge",
+            "--allow-no-audit",
+            "--baseline-block",
+            &baseline.to_string(),
+            "--into",
+            "heads/x",
+            "--from",
+            "heads/y",
+        ],
+    );
+    expect_closed_refusal(&out, X_CLOSED, "merge --into heads/x");
+    assert_eq!(pointer(&repo, "heads/x"), closed_id);
+    assert_eq!(tree(&repo), before, "a refusal writes nothing");
+    let _ = std::fs::remove_dir_all(&repo);
+}
+
+/// `sync seal` onto a closed branch (the claims came from a second repository holding new work on `heads/x`).
+#[test]
+fn sync_seal_onto_a_closed_branch_refuses() {
+    let repo = seeded("a-sync-r");
+    ok(
+        &one(
+            &repo,
+            &["branch", "create", "heads/x", "--from", "heads/main"],
+        ),
+        "branch create",
+    );
+    let work = repo
+        .parent()
+        .unwrap()
+        .join(format!("{}-s", repo.file_name().unwrap().to_string_lossy()));
+    std::fs::create_dir_all(&work).unwrap();
+    let archive = work.join("r.prepo");
+    ok(
+        &one(&repo, &["archive", "export", &archive.to_string_lossy()]),
+        "archive export",
+    );
+    ok(&prikk(&work).arg("init").output().unwrap(), "init s");
+    adopt(&work, "key-one", SEED_ONE);
+    ok(
+        &one(
+            &work,
+            &["archive", "import", &archive.to_string_lossy(), "--adopt"],
+        ),
+        "archive import",
+    );
+    ok(
+        &one(&work, &["branch", "switch", "heads/x"]),
+        "switch s to heads/x",
+    );
+    write(&work, "s.md", "s\n");
+    ok(&author(&work, &["commit", "-m", "s"]), "commit in s");
+    ok(&one(&work, &["seal", "--allow-no-audit"]), "seal in s");
+
+    ok(
+        &one(&repo, &["branch", "close", "heads/x"]),
+        "branch close heads/x",
+    );
+    let have = work.join("have");
+    let exchange = work.join("ex");
+    let claims = work.join("claims");
+    ok(
+        &one(
+            &repo,
+            &[
+                "sync",
+                "have",
+                "heads/x",
+                "--output",
+                &have.to_string_lossy(),
+            ],
+        ),
+        "sync have",
+    );
+    ok(
+        &one(
+            &work,
+            &[
+                "sync",
+                "build",
+                "heads/x",
+                "--have",
+                &have.to_string_lossy(),
+                "--output",
+                &exchange.to_string_lossy(),
+            ],
+        ),
+        "sync build",
+    );
+    ok(
+        &one(
+            &repo,
+            &[
+                "sync",
+                "accept",
+                &exchange.to_string_lossy(),
+                "--claims-out",
+                &claims.to_string_lossy(),
+            ],
+        ),
+        "sync accept",
+    );
+    let closed_id = pointer(&repo, "heads/x");
+    let before = tree(&repo);
+    let out = one(
+        &repo,
+        &[
+            "sync",
+            "seal",
+            "heads/x",
+            "--claims",
+            &claims.to_string_lossy(),
+        ],
+    );
+    assert_ne!(out.status.code(), Some(0), "{}", stderr(&out));
+    let all = format!("{}{}", stderr(&out), String::from_utf8_lossy(&out.stdout));
+    assert!(all.contains(X_CLOSED), "{all}");
+    assert_eq!(pointer(&repo, "heads/x"), closed_id);
+    assert_eq!(tree(&repo), before, "a refusal writes nothing");
+    let _ = std::fs::remove_dir_all(&repo);
+    let _ = std::fs::remove_dir_all(&work);
+}
+
+/// `branch create` over a closed name says it is closed and names the way, where it said only that the name exists; over an open one it still says *already
+/// exists*.
+#[test]
+fn branch_create_over_a_closed_name_names_reopen() {
+    let repo = seeded("a-create");
+    closed_x(&repo);
+    let before = tree(&repo);
+    let out = one(
+        &repo,
+        &["branch", "create", "heads/x", "--from", "heads/main"],
+    );
+    expect_closed_refusal(&out, X_CLOSED, "branch create heads/x");
+    assert!(!stderr(&out).contains("already exists"), "{}", stderr(&out));
+    assert_eq!(tree(&repo), before);
+    let open = one(
+        &repo,
+        &["branch", "create", "heads/main", "--from", "heads/main"],
+    );
+    assert_eq!(open.status.code(), Some(1));
+    assert!(
+        stderr(&open).contains("already exists"),
+        "{}",
+        stderr(&open)
+    );
+    let _ = std::fs::remove_dir_all(&repo);
+}
+
+/// Reading a closed branch's tip is not extending it: `branch create --from` and `tag create --target` still work.
+#[test]
+fn reading_a_closed_tip_is_not_extending_it() {
+    let repo = seeded("a-reads");
+    closed_x(&repo);
+    ok(
+        &one(&repo, &["branch", "create", "heads/n", "--from", "heads/x"]),
+        "branch create --from a closed branch",
+    );
+    ok(
+        &one(&repo, &["tag", "create", "tags/t", "--target", "heads/x"]),
+        "tag create --target a closed branch",
+    );
+    let _ = std::fs::remove_dir_all(&repo);
+}
+
+/// Reopen is the way back: after it, the writer that refused goes through.
+#[test]
+fn after_reopen_the_writers_go_through() {
+    let repo = seeded("a-after-reopen");
+    closed_x(&repo);
+    write(&repo, "q.md", "q\n");
+    expect_closed_refusal(
+        &author(&repo, &["commit", "-m", "q", "--ref", "heads/x"]),
+        X_CLOSED,
+        "commit before reopen",
+    );
+    ok(&one(&repo, &["branch", "reopen", "heads/x"]), "reopen");
+    ok(
+        &author(&repo, &["commit", "-m", "q", "--ref", "heads/x"]),
+        "commit after reopen",
+    );
+    ok(
+        &one(&repo, &["seal", "--allow-no-audit", "--ref", "heads/x"]),
+        "seal after reopen",
+    );
+    let _ = std::fs::remove_dir_all(&repo);
+}
+
+#[allow(dead_code)]
+fn unused(_: PathBuf) {
+    let _ = (
+        adopt as fn(&Path, &str, &str),
+        seal_main as fn(&Path, &str, &str),
+    );
+    let _ = as_maintainer as fn(&Path, &str, &str, &[&str]) -> Output;
+}

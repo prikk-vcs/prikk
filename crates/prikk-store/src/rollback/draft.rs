@@ -122,6 +122,8 @@ fn append_draft(
         ));
     }
 
+    // 0.65.0 Series 3 (A1): as `commit`, which this queues beside: a closed branch takes nothing.
+    crate::refs::ensure_ref_not_closed(layout, &canonical_ref)?;
     let planned_tip = read_target_tip(layout, &canonical_ref)?;
     let mut inverse = prepare_patch_inverse_plan(layout, &canonical_ref)?;
     if inverse.inverse_operation_count == 0 {

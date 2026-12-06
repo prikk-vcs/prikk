@@ -202,7 +202,8 @@ fn walk_finds_the_confirmed_production_module_count() {
     // 0.64.0 Series 2c added `refs::pointed`, the pointer's name and a branch's closed state (`refs` is at the line limit): 232 -> 233.
     // 0.64.0 Series 2h added `file_mode`, the one permission rule: 233 -> 234.
     // 0.64.0 Series 2i added `foundation::fsutil::anchored::keeps_modes` (whether the filesystem under a root keeps an executable bit): 234 -> 235.
-    assert_eq!(modules.len(), 235, "modules: {modules:?}");
+    // 0.65.0 Series 3 added `ref_extension` (the one question every writer asks of a ref: may it be extended) and `verify::history_trust` (`branch reopen`'s judgement of a branch's whole history): 235 -> 237.
+    assert_eq!(modules.len(), 237, "modules: {modules:?}");
     assert!(
         !modules
             .iter()

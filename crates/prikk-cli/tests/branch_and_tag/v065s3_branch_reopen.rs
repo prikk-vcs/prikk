@@ -16,18 +16,19 @@ use prikk_store::{
     RepositoryLayout,
 };
 
-const SEED_ONE: &str = "111122223333444455556666777788889999aaaabbbbccccddddeeeeffff0000";
+pub(super) const SEED_ONE: &str =
+    "111122223333444455556666777788889999aaaabbbbccccddddeeeeffff0000";
 const SEED_TWO: &str = "2222222222222222222222222222222222222222222222222222222222222222";
 const SEED_STRANGER: &str = "3333333333333333333333333333333333333333333333333333333333333333";
 
-fn prikk(repo: &Path) -> Command {
+pub(super) fn prikk(repo: &Path) -> Command {
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_prikk"));
     cmd.current_dir(repo);
     support::isolate_key_environment(&mut cmd);
     cmd
 }
 
-fn as_maintainer(repo: &Path, key_id: &str, seed: &str, args: &[&str]) -> Output {
+pub(super) fn as_maintainer(repo: &Path, key_id: &str, seed: &str, args: &[&str]) -> Output {
     prikk(repo)
         .env("PRIKK_MAINTAINER_KEY_ID", key_id)
         .env("PRIKK_MAINTAINER_SEED_FILE", support::seed_file(seed))
@@ -36,11 +37,11 @@ fn as_maintainer(repo: &Path, key_id: &str, seed: &str, args: &[&str]) -> Output
         .unwrap()
 }
 
-fn one(repo: &Path, args: &[&str]) -> Output {
+pub(super) fn one(repo: &Path, args: &[&str]) -> Output {
     as_maintainer(repo, "key-one", SEED_ONE, args)
 }
 
-fn ok(output: &Output, what: &str) {
+pub(super) fn ok(output: &Output, what: &str) {
     assert!(
         output.status.success(),
         "{what} failed (status {:?})\nstdout: {}\nstderr: {}",
@@ -50,7 +51,7 @@ fn ok(output: &Output, what: &str) {
     );
 }
 
-fn stderr(output: &Output) -> String {
+pub(super) fn stderr(output: &Output) -> String {
     String::from_utf8_lossy(&output.stderr).to_string()
 }
 
@@ -67,7 +68,7 @@ fn hex_of(seed_hex: &str, key_id: &str) -> String {
         .collect()
 }
 
-fn unique_repo(tag: &str) -> PathBuf {
+pub(super) fn unique_repo(tag: &str) -> PathBuf {
     let mut dir = std::env::temp_dir();
     dir.push(format!(
         "prikk-cli-v065s3-{tag}-{}",
@@ -77,7 +78,7 @@ fn unique_repo(tag: &str) -> PathBuf {
     dir
 }
 
-fn adopt(repo: &Path, key_id: &str, seed: &str) {
+pub(super) fn adopt(repo: &Path, key_id: &str, seed: &str) {
     let out = prikk(repo)
         .args([
             "trust",
@@ -93,7 +94,7 @@ fn adopt(repo: &Path, key_id: &str, seed: &str) {
     ok(&out, "trust maintainer add");
 }
 
-fn commit_on_main(repo: &Path, content: &str) {
+pub(super) fn commit_on_main(repo: &Path, content: &str) {
     std::fs::write(repo.join("s.txt"), content).unwrap();
     let out = prikk(repo)
         .env("PRIKK_AUTHOR_KEY_ID", "e2e-author")
@@ -107,7 +108,7 @@ fn commit_on_main(repo: &Path, content: &str) {
     ok(&out, "commit heads/main");
 }
 
-fn seal_main(repo: &Path, key_id: &str, seed: &str) {
+pub(super) fn seal_main(repo: &Path, key_id: &str, seed: &str) {
     ok(
         &as_maintainer(
             repo,
@@ -120,7 +121,7 @@ fn seal_main(repo: &Path, key_id: &str, seed: &str) {
 }
 
 /// `init`, key one adopted, `heads/main` sealed once by key one.
-fn seeded(tag: &str) -> PathBuf {
+pub(super) fn seeded(tag: &str) -> PathBuf {
     let repo = unique_repo(tag);
     ok(&prikk(&repo).arg("init").output().unwrap(), "init");
     adopt(&repo, "key-one", SEED_ONE);
@@ -130,7 +131,7 @@ fn seeded(tag: &str) -> PathBuf {
 }
 
 /// `heads/x` created from `heads/main` and closed, by key one.
-fn closed_x(repo: &Path) {
+pub(super) fn closed_x(repo: &Path) {
     ok(
         &one(
             repo,
@@ -144,7 +145,7 @@ fn closed_x(repo: &Path) {
     );
 }
 
-fn pointer(repo: &Path, name: &str) -> ObjectId {
+pub(super) fn pointer(repo: &Path, name: &str) -> ObjectId {
     let layout = RepositoryLayout::open(repo).unwrap();
     RefStore::new(layout)
         .read_current_ref_state_id(name)
@@ -152,7 +153,7 @@ fn pointer(repo: &Path, name: &str) -> ObjectId {
         .unwrap()
 }
 
-fn state_of(repo: &Path, id: ObjectId) -> RefStatePayload {
+pub(super) fn state_of(repo: &Path, id: ObjectId) -> RefStatePayload {
     let layout = RepositoryLayout::open(repo).unwrap();
     let envelope = FileObjectStore::new(layout)
         .read_typed(id, ObjectType::RefState)
@@ -161,7 +162,7 @@ fn state_of(repo: &Path, id: ObjectId) -> RefStatePayload {
     RefStatePayload::decode_canonical(&envelope.canonical_payload, envelope.schema_version).unwrap()
 }
 
-fn verify_exit(repo: &Path) -> Option<i32> {
+pub(super) fn verify_exit(repo: &Path) -> Option<i32> {
     prikk(repo).arg("verify").output().unwrap().status.code()
 }
 

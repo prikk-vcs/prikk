@@ -1,5 +1,6 @@
 //! Ref publication tests.
 
+mod a_closed_ref_stays_closed;
 mod every_publication_refuses_first;
 mod hostile_lengths;
 mod no_refs_times_log_precondition;

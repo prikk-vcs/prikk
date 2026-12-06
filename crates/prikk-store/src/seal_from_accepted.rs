@@ -369,6 +369,11 @@ fn seal_from_accepted_claim_impl(
     // adds the tail half.
     ref_store.ensure_pointer_index_has_no_tail(&canonical_ref)?;
     let current = read_current_tip(&fresh, &ref_store, &canonical_ref)?;
+    // 0.65.0 Series 3 (A1): a closed branch stays closed. **The RefState checked is the one this publication's compare-and-swap expects** (`current`, read once
+    // just above, under the active lock), and nothing has been written yet.
+    if let Some(tip) = current.as_ref() {
+        crate::ref_extension::ensure_ref_may_be_extended(&canonical_ref, &tip.state)?;
+    }
     let parent = current.as_ref().map(|tip| tip.target_block_id);
     // 0.58.0 S3: the batch's history, when it ends at the tip just read; the claims, refreshed if the container changed.
     if !claim.parent_block_ids.is_empty() {
@@ -620,6 +625,8 @@ pub use batch::{SealBatchPlan, plan_seal_batch, require_nothing_in_the_way_for_s
 
 struct CurrentTip {
     ref_state_id: ObjectId,
+    /// The RefState as read, for [`crate::ref_extension::ensure_ref_may_be_extended`] (0.65.0 Series 3, A1).
+    state: RefStatePayload,
     target_block_id: ObjectId,
     update_seq: u64,
 }
@@ -660,6 +667,7 @@ fn read_current_tip(
         ref_state_id,
         target_block_id: payload.target_object_id,
         update_seq: payload.update_seq,
+        state: payload,
     }))
 }
 

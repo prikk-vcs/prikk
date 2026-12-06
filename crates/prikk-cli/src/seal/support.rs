@@ -133,6 +133,7 @@ pub(super) fn current_ref_state(
     }
     Ok(Some(CurrentRefState {
         ref_state_id,
+        payload: payload.clone(),
         target_block_id: payload.target_object_id,
         update_seq: payload.update_seq,
         previous_ref_state_id: payload.previous_ref_state_id,
@@ -201,4 +202,6 @@ pub(super) struct CurrentRefState {
     pub(super) update_seq: u64,
     pub(super) previous_ref_state_id: Option<prikk_object::ObjectId>,
     ref_state_envelope: ObjectEnvelope,
+    /// The RefState as read, for the one question every writer asks before its first write (`prikk_store::ensure_ref_may_be_extended`).
+    pub(super) payload: RefStatePayload,
 }

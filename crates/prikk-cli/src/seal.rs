@@ -51,7 +51,7 @@ pub fn run_seal(
         ActiveLock::acquire(&layout, DEFAULT_ACTIVE_NAME).map_err(|err| err.to_string())?;
     // 0.64.0 Series 2f S3: the current branch is read under the lock, so a `seal` seals onto the branch that is current when it writes (a
     // `branch switch` beside it runs before or after it). Over a held lock it waits, then refuses.
-    let ref_name = crate::current_branch::resolve_ref(&layout, ref_name)?;
+    let ref_name = crate::current_branch::resolve_ref_for_write(&layout, ref_name)?;
     seal_active_no_audit(layout, &active_lock, &ref_name, signer).map_err(CliError::from)
 }
 
@@ -90,7 +90,7 @@ fn seal_active_no_audit(
     active_lock: &ActiveLock,
     ref_name: &str,
     signer: &impl MaintainerSigner,
-) -> std::result::Result<SealCommandResult, String> {
+) -> std::result::Result<SealCommandResult, CliError> {
     let ref_name = validate_local_branch_ref(ref_name).map_err(|err| err.to_string())?;
     // RFC 165 R3 (C3) + Addendum 1 §1: refuse while another ref's publication is incomplete, or
     // while the ref log has a lead-free tail not attributable to this ref (Rule D), before any
@@ -130,46 +130,52 @@ fn seal_active_no_audit(
                 queued_count: replay.records.len(),
             }),
         ) {
-            return Err(reason);
+            return Err(CliError::from(reason));
         }
     }
     // Row 3 only past this point: a genuine crash tail the classification above already confirmed
     // is not acknowledged damage.
     if replay.trailing_partial_bytes != 0 {
-        return Err(format!(
+        return Err(CliError::from(format!(
             "active WAL has {} trailing partial bytes; run verify/doctor before seal",
             replay.trailing_partial_bytes
-        ));
+        )));
     }
     // RFC 102 Stage 2: a damaged record no longer makes `replay()` return `Err` -- without this,
     // `replay.records` below silently omits the damaged one, and `persist_wal_patches`/the sealed
     // Block's `patch_ids` would seal exactly that reduced set, permanently, with no refusal and no
     // trace of the dropped patch in history.
     if replay.has_item_failure() {
-        return Err("active WAL has a damaged record; run verify/doctor before seal".to_string());
+        return Err(CliError::from(
+            "active WAL has a damaged record; run verify/doctor before seal".to_string(),
+        ));
     }
     if replay.records.is_empty() {
         // 0.58.0 step 0b: a refusal comes before the first write ("every refusal before the first write"). This used to remove
         // stale active ref metadata and then refuse, so the command that said "nothing to seal" had written. The metadata stays;
         // `verify` and `doctor` report it as information, and the next `prikk commit` replaces it.
-        return Err("active WAL has no patch records to seal".to_string());
+        return Err(CliError::from(
+            "active WAL has no patch records to seal".to_string(),
+        ));
     }
     match owning_ref_now {
         ActiveRefMetadata::Valid(actual) if actual == ref_name => {}
         ActiveRefMetadata::Valid(actual) => {
             // 0.59.0 step G2a: a queue seals onto the branch it belongs to; naming it is the command that works from here (measured).
-            return Err(format!(
+            return Err(CliError::from(format!(
                 "active WAL is owned by {actual}; requested seal ref is {ref_name}: `prikk seal --allow-no-audit --ref {actual}` seals \
                  that queue onto {actual}"
-            ));
+            )));
         }
         ActiveRefMetadata::Missing => {
-            return Err("active WAL has records but active ref metadata is missing".to_string());
+            return Err(CliError::from(
+                "active WAL has records but active ref metadata is missing".to_string(),
+            ));
         }
         ActiveRefMetadata::Invalid(reason) => {
-            return Err(format!(
+            return Err(CliError::from(format!(
                 "active WAL has records but active ref metadata is malformed: {reason}"
-            ));
+            )));
         }
     }
 
@@ -191,6 +197,12 @@ fn seal_active_no_audit(
         &ref_store,
         &ref_name,
     )?;
+    // 0.65.0 Series 3 (A1): a closed branch stays closed. **The RefState checked is the one this publication's compare-and-swap expects** (`current`,
+    // read once above, under the active lock), and nothing has been written yet.
+    if let Some(state) = current.as_ref() {
+        prikk_store::ensure_ref_may_be_extended(&ref_name, &state.payload)
+            .map_err(CliError::from)?;
+    }
     let mut object_store = ObjectWriteSession::open(&layout).map_err(|err| err.to_string())?;
     // 0.56.0 step W2e: read once, here -- after `current_ref_state` above has already confirmed
     // the ref's own pointer/log state is sound (not before: this predicate's own

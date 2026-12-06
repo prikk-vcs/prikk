@@ -19,6 +19,25 @@ pub(crate) fn resolve_ref(
     resolve(layout, explicit, WayOutReader::CommandTakingRef)
 }
 
+/// [`resolve_ref`] for a **writer** (`commit`, `seal`, `rollback-draft --append-inverse`): where the default branch is closed, the refusal carries the
+/// `refusal-v1` id every refusal of a writer onto a closed branch has (`branch-closed`), with the words [`resolve_ref`] gives it (0.65.0 Series 3, A1). Who
+/// refuses is unchanged; readers keep [`resolve_ref`].
+pub(crate) fn resolve_ref_for_write(
+    layout: &RepositoryLayout,
+    explicit: Option<String>,
+) -> std::result::Result<String, CliError> {
+    let defaulted = explicit.is_none();
+    resolve_ref(layout, explicit).map_err(|error| {
+        if defaulted && matches!(prikk_store::closed_current_branch(layout), Ok(Some(_))) {
+            return CliError::Refused(crate::refusal::Refusal::new(
+                prikk_store::BRANCH_CLOSED_REFUSAL,
+                error.message().to_string(),
+            ));
+        }
+        error
+    })
+}
+
 /// [`resolve_ref`] for a command that takes **no** `--ref` (`diff` with no point, `branch create` without `--from`,
 /// `doctor --rebuild-caches`), whose refusal must not offer one (0.63.0 release preparation F2).
 pub(crate) fn resolve_without_ref_flag(
