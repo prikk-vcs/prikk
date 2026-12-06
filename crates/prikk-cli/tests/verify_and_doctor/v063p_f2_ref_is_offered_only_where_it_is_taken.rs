@@ -81,7 +81,13 @@ fn a_command_that_takes_ref_says_it_still_works() {
         &["bundle", "preview", "--input", ".prikk/out.bundle"],
     ] {
         let said = refused(&repo, args);
-        assert!(said.contains(CLAUSE), "{args:?}: {said}");
+        // 0.65.0 Series 3c, W1: a **writer** onto the closed branch does not say `--ref` still works (it invites `--ref <this branch>`, which refuses in the same
+        // sentence); a reader does.
+        if matches!(args[0], "commit" | "seal" | "rollback-draft") {
+            assert!(!said.contains(CLAUSE), "{args:?}: {said}");
+        } else {
+            assert!(said.contains(CLAUSE), "{args:?}: {said}");
+        }
     }
     // To the end: the flag works meanwhile, and the switch ends it.
     ok(&repo, &["log", "--ref", "heads/x"]);
