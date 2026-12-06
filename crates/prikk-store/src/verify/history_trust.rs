@@ -50,8 +50,15 @@ pub fn ensure_history_trusted(
     let mut chain: Vec<(ObjectId, ObjectEnvelope)> = Vec::new();
     let mut roots: BTreeSet<ObjectId> = BTreeSet::new();
     let mut ref_name: Option<String> = None;
+    // The RefState ids seen so far: a repeat is a cycle, and ends the walk at its first recurrence (not after a bound's worth of envelopes in memory).
+    let mut in_chain: BTreeSet<ObjectId> = BTreeSet::new();
     let mut next = Some(ref_state_id);
     while let Some(id) = next {
+        if !in_chain.insert(id) {
+            return Err(PrikkError::Integrity(format!(
+                "RefState chain behind {ref_state_id} does not end: {id} repeats"
+            )));
+        }
         let envelope = object_store
             .read_typed(id, ObjectType::RefState)?
             .ok_or_else(|| PrikkError::Integrity(format!("missing RefState {id}")))?;
@@ -77,11 +84,6 @@ pub fn ensure_history_trusted(
         roots.insert(payload.target_object_id);
         next = payload.previous_ref_state_id;
         chain.push((id, envelope));
-        if chain.len() > MAX_CHAIN {
-            return Err(PrikkError::Integrity(format!(
-                "RefState chain behind {ref_state_id} does not end"
-            )));
-        }
     }
     let Some(ref_name) = ref_name else {
         return Err(PrikkError::Integrity("no RefState to judge".to_string()));
@@ -92,7 +94,6 @@ pub fn ensure_history_trusted(
     }
 
     // Each RefUpdate of this ref's own log that publishes a RefState of the chain.
-    let in_chain: BTreeSet<ObjectId> = chain.iter().map(|(id, _)| *id).collect();
     let replay = RefStore::new(layout.clone()).replay_log(&ref_name)?;
     for record in &replay.records {
         let update = RefUpdatePayload::decode_canonical(&record.envelope.canonical_payload)?;
@@ -127,7 +128,3 @@ pub fn ensure_history_trusted(
         })),
     }
 }
-
-/// A bound on the RefState chain's length, so a corrupt cycle ends in an error and not a loop. Content addressing makes a real cycle impossible; this is the
-/// belt over that.
-const MAX_CHAIN: usize = 100_000_000;
