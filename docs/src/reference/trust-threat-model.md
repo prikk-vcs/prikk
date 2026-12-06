@@ -243,13 +243,16 @@ this repository trusts). Once a chain exists the policy snapshot is never rewrit
   | `trust/` restored from an older backup, the rest newer | silent | **broken** |
   | a tool that drops files it does not know (the anchor too) | silent | **broken**: an absent anchor is a refusal, not a fallback |
   | the chain alone lost or cut (the witness survives) | broken (0.61.0) | broken |
+  | **the anchor's last record lost** (an anchor emptied at a chain of one, or cut by one record) | n/a (there is no anchor) | **accepted:** it is the state a kill leaves between the witness's append and the anchor's. Nothing is adopted again, and the next trust change completes the anchor. An anchor two records behind, or emptied at a chain of two, is **broken** |
   | **all of `.prikk` restored to one older state** | silent | **silent:** a rollback of the whole repository, which no local file can see |
   | **someone rewriting the chain, witness and anchor consistently** | silent | **silent:** the self-attesting case below ("whoever can write `.prikk` writes the root epoch") |
-  | a format-10 repository whose marker is lost, **`trust/` cut or older first** | n/a (there is no anchor) | **broken: `format upgrade` holds the anchor to the chain before it writes anything, and refuses** (the lost-marker restore and the 9 → 10 upgrade both; the chain may be any number of records ahead of the anchor, never fewer) |
+  | a format-10 repository whose marker is lost, **`trust/` cut or older first** | n/a (there is no anchor) | **broken: `format upgrade` holds the anchor to the chain before it writes anything, and refuses** (the lost-marker restore and the 9 → 10 upgrade both; **at that step** the chain may be any number of records ahead of the anchor, never fewer, and the upgrade writes the anchor level with it; every other reader accepts one record, as the row above says) |
   | a format-10 repository whose marker is lost first, **`trust/` cut or older after the restore** | n/a (there is no anchor) | **broken: the restore writes 10 where the anchor is there**, so it is still read |
   | **the marker and the anchor lost together**, then `trust/` cut or older | n/a | **silent:** the restore writes 9, where no anchor is read, and says so (`limit:`), as a pair lost before the upgrade |
   | a pair lost before the repository was upgraded to 10 | silent | silent: nothing recorded it |
   | a format-10 repository's marker written back to 9, then `trust/` cut or older | n/a | **broken** (0.64.0): the anchor that is there is held at 9 too, by every reader and writer, as a prefix of the chain. 0.63.0 only warned |
+
+  **The limit of that row:** what is read as a torn tail can only be bytes that hold no complete record. A complete record that fails its checksum, or one whose body no record can have, is never a tail (`trust_chain/framed.rs`, RFC 164 Rule A), so an anchor made of junk reads as an incomplete tail, and `doctor --repair-tails` truncates it, only where the junk is not a record.
 
   **A format-9 repository that holds an anchor** (a stopped upgrade, or a marker written back) is held to it as a prefix: every record of the anchor must name the chain's record at that place. Nothing at 9 adds to the anchor, so a loss of what was appended after it is not caught; `verify` and `doctor` say the anchor is there and name `format upgrade`.
   It costs 90 bytes per chain append and one small file read per derivation.
