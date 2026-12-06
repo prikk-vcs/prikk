@@ -21,10 +21,10 @@ by sealing history into immutable blocks and keeping expensive patch reasoning b
 
 Prikk is designed to be:
 
-- easy to use for ordinary local development workflows;
+- easy to use for everyday development, alone or with others;
 - safe and secure by default, with role-bound signatures and fail-closed validation;
 - resilient against corruption, interrupted operations, and lost mutable pointers;
-- flexible enough for local and peer workflows, and for a forge built on its command line ([planeter](https://github.com/prikk-vcs/planeter) hosts repositories that exchange files with prikk);
+- distributed: every repository holds its whole history, and repositories exchange signed history with each other, peer to peer or through a forge built on prikk's command line ([planeter](https://github.com/prikk-vcs/planeter) hosts prikk repositories);
 - fast for long-lived repositories by separating active patch reasoning from sealed block history;
 - explainable when patch reasoning cannot prove a safe result.
 
@@ -49,7 +49,7 @@ Prikk may be a good match if you are:
 
 - evaluating next-generation VCS architecture;
 - interested in patch theory, commutation, conflict evidence, or signed history;
-- building tools that need verifiable local history and conservative recovery behavior;
+- building tools that need verifiable history and conservative recovery behavior;
 - contributing to a Rust implementation of a correctness-sensitive CLI and storage system;
 - reviewing security, durability, and publication-trust boundaries.
 
@@ -144,9 +144,10 @@ version-control system — the web service that hosts prikk repositories and the
 them"; [brygge](https://github.com/prikk-vcs/brygge) "carries version-control history from one system
 to another". They are released separately, and prikk's guarantees cover prikk, not them.
 
-What prikk itself does, as measured: it has no network code, so `sync`, `bundle` and `archive` write
-files that you carry to the other repository yourself; and a branch that already exists in a repository
-advances only by a signature made in that repository. The
+What prikk itself does, as measured: it has no network code of its own. `sync`, `bundle` and `archive`
+exchange history between repositories as files, which any transport can carry: a copy, a shared drive,
+or a forge such as planeter. A receiving repository judges what it receives by its own adopted keys,
+and a branch that already exists in a repository advances only by a signature made in that repository. The
 [current state reference](./docs/src/reference/current-state.md#related-projects) has the detail.
 
 ## Crates

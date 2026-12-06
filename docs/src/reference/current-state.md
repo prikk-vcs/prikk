@@ -79,11 +79,13 @@ described in the words of its own published README.
 - [brygge](https://github.com/prikk-vcs/brygge): "carries version-control history from one system to
   another".
 
-What prikk itself does, as measured: it has no network code, so `sync`, `bundle` and `archive` write
-files that you carry to the other repository yourself; and a branch that already exists in a repository
-advances only by a signature made in that repository. `bundle import` and `sync accept` bring in
-received pointers and claims and move no local ref; `archive import --adopt` can only create a branch
-that is absent here, signed by a key this repository has already adopted.
+What prikk itself does, as measured: it has no network code of its own. `sync`, `bundle` and `archive`
+exchange history between repositories as files, which any transport can carry: a copy, a shared drive,
+or a forge such as planeter. A receiving repository judges what it receives by its own adopted keys,
+and a branch that already exists in a repository advances only by a signature made in that repository.
+`bundle import` and `sync accept` bring in received pointers and claims and move no local ref;
+`bundle import --adopt` and `archive import --adopt` can only create a branch that is absent here,
+signed by a key this repository has already adopted.
 
 ## Known limitations, measured
 
