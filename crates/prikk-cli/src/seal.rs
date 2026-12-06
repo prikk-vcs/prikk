@@ -52,7 +52,7 @@ pub fn run_seal(
     // 0.64.0 Series 2f S3: the current branch is read under the lock, so a `seal` seals onto the branch that is current when it writes (a
     // `branch switch` beside it runs before or after it). Over a held lock it waits, then refuses.
     let ref_name = crate::current_branch::resolve_ref_for_write(&layout, ref_name)?;
-    seal_active_no_audit(layout, &active_lock, &ref_name, signer).map_err(CliError::from)
+    seal_active_no_audit(layout, &active_lock, &ref_name, signer)
 }
 
 /// Parse `prikk seal`'s own arguments. `pub(crate)` so `main.rs` can call it before building the

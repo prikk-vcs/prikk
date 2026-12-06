@@ -1,5 +1,6 @@
 //! 0.65.0 Series 3 (A2): the publication's own invariant. An open RefState after a closed one keeps its target and takes the next sequence (a reopen);
 //! any other is refused with the `branch-closed` id, whichever writer built it.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 
 use prikk_error::{PrikkError, RefusalKind};
 

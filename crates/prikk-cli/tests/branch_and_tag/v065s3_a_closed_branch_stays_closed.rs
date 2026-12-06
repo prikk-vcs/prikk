@@ -7,11 +7,10 @@
 #![allow(clippy::expect_used, clippy::indexing_slicing, clippy::unwrap_used)]
 
 use super::v065s3_branch_reopen::{
-    SEED_ONE, adopt, as_maintainer, closed_x, ok, one, pointer, prikk, seal_main, seeded, state_of,
-    stderr,
+    SEED_ONE, adopt, closed_x, ok, one, pointer, prikk, seeded, state_of, stderr,
 };
 use crate::support;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Output;
 
 use prikk_object::{
@@ -19,8 +18,8 @@ use prikk_object::{
     RefUpdatePayload,
 };
 use prikk_store::{
-    Ed25519MaintainerSigner, FileObjectStore, MaintainerSigner, ObjectWriter, RefPublication,
-    RefStore, RepositoryLayout, maintainer_signature,
+    Ed25519MaintainerSigner, FileObjectStore, MaintainerSigner, RefPublication, RefStore,
+    RepositoryLayout, maintainer_signature,
 };
 
 /// What every refusal of a writer onto the closed `heads/x` says.
@@ -460,13 +459,4 @@ fn after_reopen_the_writers_go_through() {
         "seal after reopen",
     );
     let _ = std::fs::remove_dir_all(&repo);
-}
-
-#[allow(dead_code)]
-fn unused(_: PathBuf) {
-    let _ = (
-        adopt as fn(&Path, &str, &str),
-        seal_main as fn(&Path, &str, &str),
-    );
-    let _ = as_maintainer as fn(&Path, &str, &str, &[&str]) -> Output;
 }
