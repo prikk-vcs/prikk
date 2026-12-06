@@ -19,22 +19,31 @@ pub(crate) fn resolve_ref(
     resolve(layout, explicit, WayOutReader::CommandTakingRef)
 }
 
-/// [`resolve_ref`] for a **writer** (`commit`, `seal`, `rollback-draft --append-inverse`): where the default branch is closed, the refusal carries the
-/// `refusal-v1` id every refusal of a writer onto a closed branch has (`branch-closed`), with the words [`resolve_ref`] gives it (0.65.0 Series 3, A1). Who
-/// refuses is unchanged; readers keep [`resolve_ref`].
+/// [`resolve_ref`] for a **writer** (`commit`, `seal`, `rollback-draft --append-inverse`): where the default branch is closed, the refusal is **the one
+/// sentence** every refusal of a writer onto a closed branch has (*heads/x is closed; `prikk branch reopen heads/x` opens it again*), with the `refusal-v1` id
+/// `branch-closed`, and then the way [`resolve_ref`] gives to work on another branch (0.65.0 Series 3 and 3b). Who refuses is unchanged; **the readers keep
+/// [`resolve_ref`]'s words, which do not advise a reopen** (a reader only wants to read).
 pub(crate) fn resolve_ref_for_write(
     layout: &RepositoryLayout,
     explicit: Option<String>,
 ) -> std::result::Result<String, CliError> {
     let defaulted = explicit.is_none();
     resolve_ref(layout, explicit).map_err(|error| {
-        if defaulted && matches!(prikk_store::closed_current_branch(layout), Ok(Some(_))) {
-            return CliError::Refused(crate::refusal::Refusal::new(
-                prikk_store::BRANCH_CLOSED_REFUSAL,
-                error.message().to_string(),
-            ));
-        }
-        error
+        let closed = match prikk_store::closed_current_branch(layout) {
+            Ok(Some(closed)) if defaulted => closed,
+            _ => return error,
+        };
+        let message = error.message().to_string();
+        let route = message
+            .split_once("which is closed; ")
+            .map_or(message.as_str(), |(_, route)| route);
+        CliError::Refused(crate::refusal::Refusal::new(
+            prikk_store::BRANCH_CLOSED_REFUSAL,
+            format!(
+                "{closed} is closed; {}; or, to work on another branch, {route}",
+                prikk_store::reopen_clause(&closed)
+            ),
+        ))
     })
 }
 

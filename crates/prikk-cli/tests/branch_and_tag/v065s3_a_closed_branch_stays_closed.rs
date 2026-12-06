@@ -155,8 +155,9 @@ fn commit_ref_onto_a_closed_branch_refuses_and_queues_nothing() {
     let _ = std::fs::remove_dir_all(&repo);
 }
 
-/// The current branch closed: `commit`, `seal` and `rollback-draft` without `--ref` say it in the one clause; **and the readers that refuse a closed current branch
-/// still do** (the words changed, not who refuses).
+/// The current branch closed: `commit`, `seal` and `rollback-draft` without `--ref` say it in **the one sentence**, then the way to work elsewhere; **and the
+/// readers that refuse a closed current branch still do, in 0.64.0's words, which do not advise a reopen** (0.65.0 Series 3b, R1: a reader only wants to read).
+/// **Perturb:** put `reopen_clause` back into the store's `current_branch()` (the reader's refusal): the reader assertion below goes red.
 #[test]
 fn the_closed_current_branch_refuses_the_writers_in_the_one_clause_and_readers_still_refuse() {
     let repo = seeded("a-current");
@@ -164,7 +165,7 @@ fn the_closed_current_branch_refuses_the_writers_in_the_one_clause_and_readers_s
         &one(&repo, &["branch", "close", "heads/main"]),
         "branch close heads/main",
     );
-    let said = ".prikk/current-branch names heads/main, which is closed; `prikk branch reopen heads/main` opens it again";
+    let said = "heads/main is closed; `prikk branch reopen heads/main` opens it again; or, to work on another branch, ";
     write(&repo, "q.md", "q\n");
     let before = tree(&repo);
     for args in [
@@ -185,8 +186,26 @@ fn the_closed_current_branch_refuses_the_writers_in_the_one_clause_and_readers_s
             reader.join(" "),
             stderr(&out)
         );
-        assert!(stderr(&out).contains("which is closed"), "{}", stderr(&out));
+        assert!(
+            stderr(&out).contains(".prikk/current-branch names heads/main, which is closed; "),
+            "{}",
+            stderr(&out)
+        );
+        assert!(
+            !stderr(&out).contains("reopen"),
+            "a reader is not told to reopen: {}",
+            stderr(&out)
+        );
     }
+    // `status` reports the pointer and does not refuse, and it does not advise a reopen either (the handoff's `log` and `status`).
+    let status = prikk(&repo).arg("status").output().unwrap();
+    assert!(
+        !stderr(&status).contains("reopen")
+            && !String::from_utf8_lossy(&status.stdout).contains("reopen"),
+        "status is not told to reopen: {} {}",
+        stderr(&status),
+        String::from_utf8_lossy(&status.stdout)
+    );
     let _ = std::fs::remove_dir_all(&repo);
 }
 

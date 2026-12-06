@@ -353,11 +353,11 @@ visible name are valid stored history. See [Path and Worktree Safety](path-safet
   removed** (a block anywhere in it, not only the tip; a signer that was *retired* is accepted), counting the findings and naming the first with its ways out. Until it is
   run, every command that would extend the branch refuses **before its first write** with `heads/<name> is closed; `prikk branch reopen
   heads/<name>` opens it again` (`refusal-v1` id `branch-closed`): `seal`, `merge --into`, `sync seal`, `commit` (the current branch or
-  `--ref`), `rollback-draft --append-inverse` and `branch create` over the closed name. A closed *current* branch refuses the same way for every
-  command that defaults to it. Not refused, because they do not extend the branch: `branch create --from` and `tag create --target` of it,
+  `--ref`), `rollback-draft --append-inverse` and `branch create` over the closed name. A closed *current* branch refuses a writer that defaults to it with that sentence, then the way to work on another branch; **a reader that defaults to it
+  (`log`, `tree`, `worktree-status`) refuses in 0.64.0's words and does not advise a reopen.** Not refused, because they do not extend the branch: `branch create --from` and `tag create --target` of it,
   `merge --from` it, `uncommit`, `ref complete`, the `--adopt` imports, and every reader. **Closing is not a lock against a key holder** (a
   holder of a trusted signing key can publish whatever the key may publish, including a reopen), and **a binary up to 0.64.0 still opens a
-  closed branch by sealing onto it.**
+  closed branch by sealing onto it** (`ref complete` finishes such an interrupted publication as it was written).
 - **A path with no repository** refuses as a precondition naming that path ("no prikk repository at
   <path>"), decided when the repository is opened, in every command that opens one. **So does a `.prikk` that is a
   symbolic link** (0.65.0): *.prikk is a symbolic link (to <target>); prikk does not follow one for its repository
