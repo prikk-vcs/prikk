@@ -17,7 +17,7 @@ use prikk_store::{
 use super::verification::escape_json_string;
 use crate::current_branch;
 
-const NOT_REF_AUTHORITY_NOTE: &str = "note: adopting a key moves no ref by itself; from then on this \
+const ADOPTION_NOTE: &str = "note: adopting a key moves no ref by itself; from then on this \
      repository accepts what that key signs, its seals, branch changes and closures included";
 
 /// What `trust maintainer list` can say about the block a statement names: the tip of the current branch where that
@@ -150,7 +150,7 @@ fn print_adopted_keys(policy: &MaintainerTrustPolicy) {
             println!("     note: {}", defect.describe_binding(&key.key_id));
         }
     }
-    println!("{NOT_REF_AUTHORITY_NOTE}");
+    println!("{ADOPTION_NOTE}");
 }
 
 /// `prikk trust maintainer list --format json`: `trust-list-v1`, named for the tool (`trust`), the
@@ -272,7 +272,7 @@ pub(crate) fn print_trust_check(key_id: &str, found: Option<&AdoptedMaintainerKe
                 key.key_id,
                 prikk_hash::to_hex(&key.public_key)
             );
-            println!("{NOT_REF_AUTHORITY_NOTE}");
+            println!("{ADOPTION_NOTE}");
         }
         None => println!("not trusted: {key_id}"),
     }
