@@ -24,7 +24,7 @@ Prikk is designed to be:
 - easy to use for everyday development, alone or with others;
 - safe and secure by default, with role-bound signatures and fail-closed validation;
 - resilient against corruption, interrupted operations, and lost mutable pointers;
-- distributed: every repository holds its whole history, and repositories exchange signed history with each other, peer to peer or through a forge built on prikk's command line ([planeter](https://github.com/prikk-vcs/planeter) hosts prikk repositories);
+- distributed: every repository holds the whole history of each branch it holds, and repositories exchange signed history with each other, peer to peer or through a forge built on prikk's command line ([planeter](https://github.com/prikk-vcs/planeter) hosts prikk repositories);
 - fast for long-lived repositories by separating active patch reasoning from sealed block history;
 - explainable when patch reasoning cannot prove a safe result.
 

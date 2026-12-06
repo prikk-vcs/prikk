@@ -1002,7 +1002,7 @@ The `.prikk` in the directory you ran the command in is a symbolic link, to a re
 repository directory, on purpose: the directory a repository lives in is the one that holds it. Run the command where the repository is (the
 message names the link's target), or move the directory here in place of the link. Nothing was written and the link was not followed.
 
-Before 0.65.0 this was `error: i/o error: Not a directory (os error 20)`, the same refusal in words that did not say what.
+Before 0.65.0 this was, on Linux, `error: i/o error: Not a directory (os error 20)`, the same refusal in words that did not say what (Windows refused a reparse point in its own words; macOS is not measured).
 
 ## `error: precondition not met: ref <ref> does not exist in this repository`
 
