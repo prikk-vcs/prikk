@@ -75,6 +75,7 @@ pub const VERBS: &[(&str, Status)] = &[
         Partly(
             &[
                 "branch_create",
+                "branch_reopen",
                 "switch_refused_w2",
                 "self_switch_from_a_record_behind",
                 "switch_to_a_branch_with_more",

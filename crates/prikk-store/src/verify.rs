@@ -295,6 +295,7 @@
 
 use std::path::PathBuf;
 
+mod history_trust;
 mod objects;
 // 0.52.0 step 0, Part C1: `pub(crate)`, not private -- `archive::verify`'s own closure pass shares
 // this module's own `expand_frontier` step (the frontier-expansion rule), rather than re-deriving a
@@ -347,6 +348,7 @@ use crate::trust_index::{
 };
 use crate::wal::{Wal, WalReplay};
 
+pub use history_trust::{HistoryTrustFinding, ensure_history_trusted};
 use objects::verify_objects;
 pub use objects::{InterruptedAppend, ObjectItemOutcome, ObjectItemStatus};
 use trust::PublicationTrustVerifier;

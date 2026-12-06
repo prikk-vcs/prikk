@@ -30,3 +30,5 @@ mod step1c_worktree_record_restore;
 mod step3_s1_branch_create_from_a_block_id;
 #[path = "support/mod.rs"]
 mod support;
+#[path = "branch_and_tag/v065s3_branch_reopen.rs"]
+mod v065s3_branch_reopen;

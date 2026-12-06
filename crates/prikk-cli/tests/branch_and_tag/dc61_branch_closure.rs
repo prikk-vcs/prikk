@@ -199,7 +199,8 @@ fn branch_close_publishes_and_verify_passes() {
     ok(&out, "branch close heads/topic");
     let stdout = String::from_utf8_lossy(&out.stdout);
     assert!(
-        stdout.contains("nothing was reclaimed") && stdout.contains("recoverable"),
+        stdout.contains("nothing was reclaimed")
+            && stdout.contains("`prikk branch reopen heads/topic` opens it again"),
         "stdout: {stdout}"
     );
 

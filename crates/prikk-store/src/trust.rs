@@ -707,6 +707,8 @@ pub enum GatedOperation {
     BranchCreate,
     /// `prikk branch close` (`crates/prikk-cli/src/branch.rs::run_close`).
     BranchClose,
+    /// `prikk branch reopen` (`crates/prikk-cli/src/branch.rs::run_reopen`).
+    BranchReopen,
     /// `prikk ref complete` (RFC 165 R4, `crates/prikk-store/src/ref_completion.rs::
     /// complete_ref_publication`) -- owner decision 2 (RFC 165 §6): any adopted maintainer key may
     /// complete another's interrupted publication, so this gates the *completing* signer, separate

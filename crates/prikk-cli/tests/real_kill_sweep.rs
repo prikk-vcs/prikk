@@ -105,6 +105,11 @@ fn branch_create() {
 }
 
 #[test]
+fn branch_reopen() {
+    sweep("branch_reopen", shapes::branch_reopen);
+}
+
+#[test]
 fn remove_ref_candidates() {
     sweep("remove_ref_candidates", shapes::remove_ref_candidates);
 }

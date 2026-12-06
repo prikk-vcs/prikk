@@ -390,6 +390,26 @@ pub fn branch_create(ctx: &Ctx) -> Shape {
     )
 }
 
+/// `branch reopen` (0.65.0 Series 3, rule 5): a closed branch, killed at every mutating syscall; the rerun or `ref complete` ends with it open and `verify` clean.
+pub fn branch_reopen(ctx: &Ctx) -> Shape {
+    let base = ctx.repo("base-reopen");
+    ctx.gens(&base, 1, true, 1);
+    ctx.ok(
+        &base,
+        &["branch", "create", "heads/k1", "--from", "heads/main"],
+    );
+    ctx.ok(&base, &["branch", "close", "heads/k1"]);
+    shape(
+        "branch-reopen",
+        base,
+        args(&["branch", "reopen", "heads/k1"]),
+        |ctx, d| {
+            text(&ctx.out(d, &["branch", "list"])).contains("heads/k1")
+                && ctx.exit(d, &["verify"]) == 0
+        },
+    )
+}
+
 fn candidate_repo(ctx: &Ctx, name: &str) -> PathBuf {
     let base = ctx.repo(name);
     ctx.gens(&base, 1, true, 1);

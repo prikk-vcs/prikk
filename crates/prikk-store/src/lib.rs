@@ -94,6 +94,7 @@ mod pointer_rebuild;
 mod received;
 mod recognition_claim;
 mod ref_completion;
+mod ref_extension;
 mod ref_resolution;
 mod refs;
 mod rename_declaration;
@@ -370,6 +371,10 @@ pub use ref_completion::{
     incomplete_publication_refusal_naming_any_lead, plan_ref_completion,
     refine_incomplete_publication,
 };
+pub use ref_extension::{
+    BRANCH_CLOSED_REFUSAL, branch_closed_refusal, ensure_ref_may_be_extended,
+    ensure_ref_not_closed, reopen_clause,
+};
 pub use ref_resolution::{
     BlockStanding, ReceivedRefs, block_standing, require_block_reached_locally,
     require_existing_ref, resolve_branch_source_block, resolve_point,
@@ -474,11 +479,11 @@ pub use unlock::{
 pub use verify::{
     ActiveWalMetadataStatus, ActiveWalOrderingIssue, AppendedFileTailStatus,
     AuthorSignatureVerification, BlockSealVerification, BlockSealers, ConnectivityIssue,
-    ContainerInteriorDamage, GenerationLogDeductionNote, InterruptedAppend,
+    ContainerInteriorDamage, GenerationLogDeductionNote, HistoryTrustFinding, InterruptedAppend,
     NonAsciiPathInOldFormat, ObjectItemOutcome, ObjectItemStatus, ObjectVerification,
     ReceivedUnadopted, RefTmpNonFile, RepositoryVerification, SealedPathCollision, StageOutcome,
     StageStatus, UnreachedContent, UnreachedObject, UnreferencedRemnant, VerificationStage,
-    VerifyOptions, verify_repository, verify_repository_with_options,
+    VerifyOptions, ensure_history_trusted, verify_repository, verify_repository_with_options,
 };
 pub use wal::{Wal, WalRecord, WalRepair, WalReplay};
 pub use worktree::{

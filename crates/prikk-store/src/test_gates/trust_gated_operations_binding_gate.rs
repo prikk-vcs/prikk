@@ -38,6 +38,7 @@ const ALL_GATED_OPERATIONS: &[GatedOperation] = &[
     GatedOperation::TagCreate,
     GatedOperation::BranchCreate,
     GatedOperation::BranchClose,
+    GatedOperation::BranchReopen,
     GatedOperation::RefComplete,
     GatedOperation::BundleAdopt,
 ];
@@ -55,6 +56,7 @@ fn marker(operation: GatedOperation) -> &'static str {
         GatedOperation::TagCreate => "prikk tag create",
         GatedOperation::BranchCreate => "prikk branch create",
         GatedOperation::BranchClose => "prikk branch close",
+        GatedOperation::BranchReopen => "prikk branch reopen",
         GatedOperation::RefComplete => "prikk ref complete",
         GatedOperation::BundleAdopt => "prikk bundle import --adopt",
     }
@@ -117,11 +119,12 @@ fn all_gated_operations_is_exhaustive() {
             | GatedOperation::TagCreate
             | GatedOperation::BranchCreate
             | GatedOperation::BranchClose
+            | GatedOperation::BranchReopen
             | GatedOperation::RefComplete
             | GatedOperation::BundleAdopt => {}
         }
     }
-    assert_eq!(ALL_GATED_OPERATIONS.len(), 10);
+    assert_eq!(ALL_GATED_OPERATIONS.len(), 11);
 }
 
 /// Forward direction: every `GatedOperation` variant is named in the page's list.

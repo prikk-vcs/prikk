@@ -1,4 +1,4 @@
-//! `prikk branch` — list, create, and close local branch refs.
+//! `prikk branch` — list, create, close, and reopen local branch refs.
 //!
 //! Branch creation already exists: `commit --ref heads/topic` followed by `seal --ref heads/topic`
 //! creates an unborn branch as a signed Root block at `update_seq = 1` (DC-13 Non-Default Ref
@@ -22,10 +22,10 @@
 //! present, so `verify`, `publish`, `recoverable_missing_ref`, and `doctor` all take their ordinary
 //! paths — no new state, no new arm, nothing to repair.
 //!
-//! **Reopening a closed branch is an ordinary CAS update** (publish a new ref state without the
-//! `closed` field) and is permitted, but this increment does not add a `branch reopen` CLI verb —
-//! the command surface DC-61 specifies is `close` and `list --all` only. The capability is
-//! exercised directly against `RefStore::publish` in the test suite.
+//! **`branch reopen` (0.65.0 Series 3) is the one way a closed branch opens again.** It publishes the closed RefState's own target with the `closed` field
+//! cleared and the next `update_seq`, against the closed RefState it read (an ordinary CAS update, as DC-61 §2.3 allowed), and moves nothing else. It is signed and
+//! gated as `close` is, and **refuses a branch whose history the repository no longer trusts** (`prikk_store::ensure_history_trusted`, the verifier `verify` uses).
+//! Every writer onto a closed branch refuses, naming it (`prikk_store::ensure_ref_may_be_extended`): no seal, merge or sync reopens one by the way.
 //!
 //! **The current branch (RFC 151).** `branch list` marks the branch `.prikk/current-branch` names,
 //! `branch create --from` defaults to it (`crate::current_branch`), and `branch switch` moves both the
@@ -65,6 +65,7 @@ pub fn run_branch(root: PathBuf, args: Vec<String>) -> std::result::Result<(), C
         None | Some("list") => run_list(root, iter.collect()),
         Some("create") => run_create(root, iter.collect()),
         Some("close") => run_close(root, iter.collect()),
+        Some("reopen") => run_reopen(root, iter.collect()),
         Some("switch") => run_switch(root, iter.collect()),
         // No explicit subcommand keyword: a leading flag (e.g. bare `prikk branch --all`) is an
         // argument to the implicit default, `list` — the same default `None` above already takes.
@@ -74,7 +75,7 @@ pub fn run_branch(root: PathBuf, args: Vec<String>) -> std::result::Result<(), C
             run_list(root, rest)
         }
         Some(other) => Err(CliError::Usage(format!(
-            "unknown branch subcommand: {other} (expected list, create, close, or switch)"
+            "unknown branch subcommand: {other} (expected list, create, close, reopen, or switch)"
         ))),
     }
 }
@@ -730,7 +731,172 @@ fn run_close(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliErr
     println!("closed branch {canonical}");
     println!("RefState: {published_ref_state_id}");
     println!(
-        "nothing was reclaimed; the pointer, its history, and every object remain, and the branch is recoverable"
+        "nothing was reclaimed; the pointer, its history, and every object remain; {}",
+        prikk_store::reopen_clause(&canonical)
+    );
+    Ok(())
+}
+
+/// `prikk branch reopen heads/<name>` (0.65.0 Series 3, rules 1, 2, 3 and 5).
+fn run_reopen(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliError> {
+    let mut name = None;
+    for arg in args {
+        if name.is_some() {
+            return Err(CliError::Usage(format!(
+                "branch reopen accepts at most one name, got extra: {arg}"
+            )));
+        }
+        name = Some(arg);
+    }
+    let Some(name) = name else {
+        return Err(CliError::Usage("branch reopen requires <name>".to_string()));
+    };
+
+    let layout = crate::open_repository(root)?;
+    layout
+        .require_current_format()
+        .map_err(|err| err.to_string())?;
+    let canonical = validate_local_branch_ref(&name).map_err(|err| err.to_string())?;
+    // Rule 5: one publication, under the ref's own lock (`publish_with_object_store` takes it). **No active lock, no worktree and no queue**: a reopen writes
+    // none of them, and the switch refuses a closed branch, so none is racing for this one.
+    // RFC 165 R3: refuse while another ref's publication is incomplete (this ref excluded, since this publication is what would resolve its own state).
+    prikk_store::ensure_may_publish(&layout, &canonical).map_err(|err| {
+        if matches!(err, prikk_error::PrikkError::IncompletePublication(_)) {
+            prikk_store::incomplete_publication_refusal_naming_any_lead(&layout, Some(&canonical))
+                .map(|refined| refined.to_string())
+                .unwrap_or_else(|_| err.to_string())
+        } else {
+            err.to_string()
+        }
+    })?;
+    let ref_store = RefStore::new(layout.clone());
+    prikk_store::require_existing_ref(
+        &layout,
+        &canonical,
+        prikk_store::ReceivedRefs::LeftToNameValidation,
+    )
+    .map_err(|err| err.to_string())?;
+    let Some(current_ref_state_id) = ref_store
+        .read_current_ref_state_id(&canonical)
+        .map_err(|err| err.to_string())?
+    else {
+        return Err(format!("branch {canonical} does not exist").into());
+    };
+    // The RefState the pointer names is read through a `FileObjectStore`, and **it is the RefState the publication below expects**: a close, a second
+    // reopen or a seal that lands in between loses the compare-and-swap.
+    let object_reader = prikk_store::FileObjectStore::new(layout.clone());
+    let current_envelope = object_reader
+        .read_typed(current_ref_state_id, ObjectType::RefState)
+        .map_err(|err| err.to_string())?
+        .ok_or_else(|| {
+            prikk_store::missing_ref_state_sentence(Some(&canonical), &current_ref_state_id)
+        })?;
+    let current_payload = RefStatePayload::decode_canonical(
+        &current_envelope.canonical_payload,
+        current_envelope.schema_version,
+    )
+    .map_err(|err| err.to_string())?;
+    if !current_payload.closed {
+        // `ensure_may_publish` above excludes `canonical`, so a crashed `branch reopen` for this exact ref reads as already open here (the pointer
+        // already carries the open flag): name the way out instead of the permanent "already open".
+        match prikk_store::plan_ref_completion(&layout, &canonical)
+            .map_err(|err| err.to_string())?
+        {
+            Ok(_) => {
+                return Err(format!(
+                    "branch {canonical} has an interrupted publication; run `prikk ref complete \
+                     {canonical}` to finish it"
+                )
+                .into());
+            }
+            Err(
+                refusal @ (prikk_store::CompletionRefusal::PublicationInFlight(_)
+                | prikk_store::CompletionRefusal::PublicationChanging),
+            ) => {
+                return Err(format!("{canonical} {refusal}").into());
+            }
+            Err(_) => {}
+        }
+        return Err(
+            format!("branch {canonical} is already open; there is nothing to reopen").into(),
+        );
+    }
+
+    let next_seq = current_payload
+        .update_seq
+        .checked_add(1)
+        .ok_or_else(|| "ref-state update sequence overflow".to_string())?;
+
+    let signer = crate::maintainer_signer_from_env()?;
+    // Rule 1: close's gate, before any write.
+    verify_signer_trusted(&layout, &signer, GatedOperation::BranchReopen)
+        .map_err(|err| err.to_string())?;
+    // Rule 3: a reopen returns a branch to service, so it refuses where `verify` would report this branch's own publication. Read only.
+    match prikk_store::ensure_history_trusted(&layout, &object_reader, current_ref_state_id)
+        .map_err(|err| err.to_string())?
+    {
+        Ok(_) => {}
+        Err(finding) => {
+            return Err(format!(
+                "cannot reopen {canonical}: its history holds records this repository does not trust ({} finding(s); the first, {}: {}). Ways out: add the \
+                 key back (`prikk trust maintainer add`); or, with it back, `prikk trust maintainer retire` it instead of removing it, which keeps what it signed; \
+                 or leave {canonical} closed",
+                finding.issue_count, finding.first.code, finding.first.message
+            )
+            .into());
+        }
+    }
+
+    let ref_state_payload = RefStatePayload {
+        ref_name: canonical.clone(),
+        kind: current_payload.kind,
+        // Rule 2: the same target. A reopen moves nothing else.
+        target_object_id: current_payload.target_object_id,
+        update_seq: next_seq,
+        previous_ref_state_id: Some(current_ref_state_id),
+        required_attestation_ids: current_payload.required_attestation_ids.clone(),
+        closed: false,
+    };
+    let ref_state_envelope = signed_envelope(
+        ObjectType::RefState,
+        REF_STATE_SCHEMA_OPEN,
+        ref_state_payload
+            .to_canonical_bytes()
+            .map_err(|err| err.to_string())?,
+        &signer,
+    )?;
+    let ref_state_id = ref_state_envelope.object_id();
+    let ref_update_payload = RefUpdatePayload {
+        ref_name: canonical.clone(),
+        old_ref_state_id: Some(current_ref_state_id),
+        new_ref_state_id: ref_state_id,
+        new_target_object_id: current_payload.target_object_id,
+        update_seq: next_seq,
+        created_at: 0,
+        author_key_id: signer.key_id().to_string(),
+    };
+    let ref_update_envelope = signed_envelope(
+        ObjectType::RefUpdate,
+        1,
+        ref_update_payload
+            .to_canonical_bytes()
+            .map_err(|err| err.to_string())?,
+        &signer,
+    )?;
+    let publication = RefPublication {
+        ref_name: canonical.clone(),
+        expected_previous_ref_state_id: Some(current_ref_state_id),
+        ref_state: ref_state_envelope,
+        ref_update: ref_update_envelope,
+    };
+    let mut object_store = ObjectWriteSession::open(&layout).map_err(|err| err.to_string())?;
+    ref_store
+        .publish_with_object_store(&mut object_store, &publication)
+        .map_err(|err| err.to_string())?;
+
+    println!(
+        "reopened branch {canonical} at block {}; nothing in its history changed",
+        current_payload.target_object_id
     );
     Ok(())
 }

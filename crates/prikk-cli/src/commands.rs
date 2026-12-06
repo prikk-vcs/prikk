@@ -372,12 +372,13 @@ pub(crate) const COMMANDS: &[Command] = &[
     Command {
         name: "branch",
         group: Group::Branches,
-        summary: "List, create, switch and close branches",
+        summary: "List, create, switch, close and reopen branches",
         run: crate::run_branch,
         help_lines: &[
             "  prikk branch [list] [--all] [--format json]  List branches deterministically (name, RefState id); --all also shows closed branches, marked",
             "  prikk branch create heads/<name> [--from REF|BLOCK-ID]  Publish a branch at an existing target (a block id must be reached by a local branch or tag)",
             "  prikk branch close heads/<name>           Close a branch (not delete — pointer, history, and objects stay; reclaims nothing)",
+            "  prikk branch reopen heads/<name>          Open a closed branch again (same target, nothing else changes; refuses a branch whose history holds a record this repository does not trust)",
             "  prikk branch switch heads/<name>          Switch the worktree and the current branch (refuses a missing or closed branch, unsealed work for another ref, or a dirty worktree)",
         ],
     },
