@@ -247,6 +247,25 @@ impl PartialEq for RepositoryLayout {
 
 impl Eq for RepositoryLayout {}
 
+/// **`.prikk` is a symbolic link** (0.65.0 Series 1 F): refused here, in words, once, for every command that opens a repository (`new`,
+/// `open_allowing_lost_marker`, and the unread-marker open `init` and `setup` use). The root is opened with `O_NOFOLLOW | O_DIRECTORY`, so a link
+/// has always been refused, as an `i/o error: Not a directory (os error 20)`: the right answer in words that do not say what. Nothing follows the link,
+/// nothing is written, and a dangling link reads the same.
+fn refuse_a_symlinked_repository_dir(prikk_dir: &Path) -> Result<()> {
+    let Ok(metadata) = std::fs::symlink_metadata(prikk_dir) else {
+        return Ok(());
+    };
+    if !metadata.file_type().is_symlink() {
+        return Ok(());
+    }
+    let target = std::fs::read_link(prikk_dir)
+        .map(|target| format!(" (to {})", target.display()))
+        .unwrap_or_default();
+    Err(PrikkError::Precondition(format!(
+        "{REPO_DIR} is a symbolic link{target}; prikk does not follow one for its repository directory: use the directory itself (run prikk where it is, or move it here)"
+    )))
+}
+
 impl RepositoryLayout {
     /// Create a layout for a working tree root.
     pub fn new(root: impl Into<PathBuf>) -> Result<Self> {
@@ -263,6 +282,7 @@ impl RepositoryLayout {
                 });
             }
         }
+        refuse_a_symlinked_repository_dir(&prikk_dir)?;
         let worktree_mutation = MutationRoot::open(&root)?.observing_modes();
         // 0.58.0 P1, rule 5: this is the one fsync a read-only command (`status`, `verify`, `log`) makes, and it is a DIRECTORY sync: it exists on Linux and
         // macOS only (a Windows directory has no sync), so on Windows a reader makes none. `open_root` walks `.prikk` with
@@ -331,6 +351,7 @@ impl RepositoryLayout {
                 });
             }
         }
+        refuse_a_symlinked_repository_dir(&prikk_dir)?;
         let worktree_mutation = MutationRoot::open(&root)?.observing_modes();
         let repository_mutation = worktree_mutation
             .open_root(Path::new(REPO_DIR))?
@@ -374,6 +395,7 @@ impl RepositoryLayout {
         if std::fs::symlink_metadata(&prikk_dir).is_err() {
             return Ok(None);
         }
+        refuse_a_symlinked_repository_dir(&prikk_dir)?;
         let worktree_mutation = MutationRoot::open(&root)?.observing_modes();
         let repository_mutation = worktree_mutation
             .open_root(Path::new(REPO_DIR))?

@@ -996,6 +996,14 @@ Before 0.45 this was `error: i/o error: No such file or directory (os error 2)`,
 file, or that the repository itself was absent. A real I/O failure inside a repository is still
 `error: i/o error:`.
 
+## error: precondition not met: .prikk is a symbolic link
+
+The `.prikk` in the directory you ran the command in is a symbolic link, to a repository or to nothing. prikk does not follow one for its
+repository directory, on purpose: the directory a repository lives in is the one that holds it. Run the command where the repository is (the
+message names the link's target), or move the directory here in place of the link. Nothing was written and the link was not followed.
+
+Before 0.65.0 this was `error: i/o error: Not a directory (os error 20)`, the same refusal in words that did not say what.
+
 ## `error: precondition not met: ref <ref> does not exist in this repository`
 
 A command that reads or advances a ref was given one that is not there — usually a typo, or a branch not

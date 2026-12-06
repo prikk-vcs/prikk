@@ -347,7 +347,9 @@ visible name are valid stored history. See [Path and Worktree Safety](path-safet
   no previous RefState, no attestations, open). When the new branch is the unborn current branch, a file
   in the way of the block's files refuses before the publish, as it does for a ref.
 - **A path with no repository** refuses as a precondition naming that path ("no prikk repository at
-  <path>"), decided when the repository is opened, in every command that opens one.
+  <path>"), decided when the repository is opened, in every command that opens one. **So does a `.prikk` that is a
+  symbolic link** (0.65.0): *.prikk is a symbolic link (to <target>); prikk does not follow one for its repository
+  directory: use the directory itself*, where 0.64.0 and earlier said *i/o error: Not a directory (os error 20)*.
 
 **The interrupted marker: only the run that finishes it clears it (0.63.0).** A command that writes the worktree marks it first and clears the
 mark when it is done; while a mark is left, `commit` refuses and names the one command that finishes the stopped run, as `status` and `doctor`

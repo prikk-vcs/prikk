@@ -12,6 +12,7 @@ use super::format_marker::marker_number;
 use super::{
     CURRENT_FORMAT_VERSION, FORMAT_6_VERSION, FORMAT_7_VERSION, FORMAT_8_VERSION, FORMAT_9_VERSION,
     REPO_DIR, RepositoryFormat, RepositoryLayout, create_empty_file_once, init_set, lost_marker,
+    refuse_a_symlinked_repository_dir,
 };
 use crate::foundation::fsutil::{
     MutationRoot, ensure_directory_required, read_file_if_exists, read_file_range_if_exists,
@@ -70,6 +71,7 @@ impl RepositoryLayout {
 
     fn init_asking(root: PathBuf, asked: Option<&'static [u8]>) -> Result<Self> {
         let prikk_dir = root.join(REPO_DIR);
+        refuse_a_symlinked_repository_dir(&prikk_dir)?;
         let worktree_mutation = MutationRoot::open(&root)?.observing_modes();
         let repository_mutation = worktree_mutation
             .ensure_root(Path::new(REPO_DIR))?
