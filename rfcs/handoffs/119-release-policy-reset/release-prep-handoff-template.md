@@ -47,7 +47,12 @@ over the runs give both in minutes.
        breaking change's one-line migration;
      - **`### Output changes`**: one line per change to what the CLI prints that a program may read (JSON fields and
        values, exit codes, message text, listing membership), with the command, the before and the after. The
-       consumer letters are drafted from this block.
+       consumer letters are drafted from this block. **For every entry whose command has a `--format json` form, run
+       the published previous release and the candidate in JSON, and write the `refusal-v1` id or field from before
+       as well as after, for every command the entry names** (0.65.0 named the new id only, and claimed it for every
+       command when `cat` and `extract` kept theirs; found after the tag). The architect also runs the external
+       architect's probe33 v2 `--compare` on the candidate against the previous release (0.66.0 scope, §3); a row it
+       lists that no entry names is a missing entry.
    - A breaking change's heading is spelled exactly `### Changed — breaking once: <what>`. No other `###` heading
      kinds are used.
 3. **Docs currency**: every message the release changes is quoted correctly in `troubleshooting.md`,
