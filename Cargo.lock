@@ -987,7 +987,7 @@ dependencies = [
 
 [[package]]
 name = "prikk"
-version = "0.64.0"
+version = "0.65.0"
 dependencies = [
  "prikk-crypto",
  "prikk-error",
@@ -1000,7 +1000,7 @@ dependencies = [
 
 [[package]]
 name = "prikk-benchmarks"
-version = "0.64.0"
+version = "0.65.0"
 dependencies = [
  "criterion",
  "prikk-store",
@@ -1009,7 +1009,7 @@ dependencies = [
 
 [[package]]
 name = "prikk-corpus"
-version = "0.64.0"
+version = "0.65.0"
 dependencies = [
  "prikk-hash",
  "prikk-store",
@@ -1020,7 +1020,7 @@ dependencies = [
 
 [[package]]
 name = "prikk-crypto"
-version = "0.64.0"
+version = "0.65.0"
 dependencies = [
  "ed25519-dalek",
  "getrandom 0.4.3",
@@ -1030,11 +1030,11 @@ dependencies = [
 
 [[package]]
 name = "prikk-error"
-version = "0.64.0"
+version = "0.65.0"
 
 [[package]]
 name = "prikk-ffi"
-version = "0.64.0"
+version = "0.65.0"
 dependencies = [
  "libc",
  "windows-sys",
@@ -1042,14 +1042,14 @@ dependencies = [
 
 [[package]]
 name = "prikk-hash"
-version = "0.64.0"
+version = "0.65.0"
 dependencies = [
  "sha2",
 ]
 
 [[package]]
 name = "prikk-object"
-version = "0.64.0"
+version = "0.65.0"
 dependencies = [
  "prikk-error",
  "prikk-hash",
@@ -1060,7 +1060,7 @@ dependencies = [
 
 [[package]]
 name = "prikk-release-policy"
-version = "0.64.0"
+version = "0.65.0"
 dependencies = [
  "cargo_metadata",
  "jsonschema",
@@ -1074,7 +1074,7 @@ dependencies = [
 
 [[package]]
 name = "prikk-replay"
-version = "0.64.0"
+version = "0.65.0"
 dependencies = [
  "prikk-error",
  "prikk-hash",
@@ -1083,7 +1083,7 @@ dependencies = [
 
 [[package]]
 name = "prikk-store"
-version = "0.64.0"
+version = "0.65.0"
 dependencies = [
  "getrandom 0.4.3",
  "prikk-crypto",
@@ -1098,7 +1098,7 @@ dependencies = [
 
 [[package]]
 name = "prikk-test-support"
-version = "0.64.0"
+version = "0.65.0"
 dependencies = [
  "nix",
  "prikk-store",
