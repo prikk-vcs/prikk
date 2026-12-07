@@ -104,6 +104,21 @@ pub(crate) fn displayed_current_branch(layout: &RepositoryLayout) -> Option<Stri
     current_branch(layout).ok()
 }
 
+/// The prose line naming the current branch (RFC 151 §2.4), **the one place it is worded**: `status`, `worktree-status` and `log` all print it from here, so the three
+/// cannot word it differently (0.66.0 Series 1 fix round 2, W5). `displayed` is [`displayed_current_branch`]'s answer. Where there is none, **a pointer that names a
+/// closed branch says so** (*current branch: heads/main (closed)*): the branch is not unresolved, it is closed, and `prikk doctor` has nothing to add to that. Every other
+/// case it cannot resolve (a pointer naming a ref that does not exist, damage) keeps the line it always had. Words only: the JSON's `current_branch` stays `null`, who
+/// refuses and the refusals' sentences are unchanged.
+pub(crate) fn current_branch_line(layout: &RepositoryLayout, displayed: Option<&str>) -> String {
+    match displayed {
+        Some(branch) => format!("current branch: {branch}"),
+        None => match prikk_store::closed_current_branch(layout) {
+            Ok(Some(closed)) => format!("current branch: {closed} (closed)"),
+            _ => "current branch: <unresolved; run `prikk doctor`>".to_string(),
+        },
+    }
+}
+
 /// The branch `branch switch` is leaving: the current branch, or the one the pointer names where that one is closed (0.64.0 Series 2c F3 --
 /// its files are what the worktree holds, and a switch that did not know it left them for the next `commit`). `None` where neither reads.
 pub(crate) fn branch_being_left(layout: &RepositoryLayout) -> Option<String> {

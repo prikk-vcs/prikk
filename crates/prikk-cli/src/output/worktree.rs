@@ -9,13 +9,13 @@ use std::collections::BTreeMap;
 
 use super::verification::escape_json_string;
 
-/// The prose line naming the current branch (RFC 151 §2.4), shared by `worktree-status` and `log`
-/// so the two cannot word it differently. `None` is a pointer the default could not resolve.
-fn print_current_branch_line(current_branch: Option<&str>) {
-    match current_branch {
-        Some(branch) => println!("current branch: {branch}"),
-        None => println!("current branch: <unresolved; run `prikk doctor`>"),
-    }
+/// The prose line naming the current branch (RFC 151 §2.4), shared by `status`, `worktree-status` and `log` so they cannot word it differently: it is worded in
+/// one place, [`crate::current_branch::current_branch_line`]. `None` is a pointer the default could not resolve; where it names a closed branch the line says so.
+fn print_current_branch_line(layout: &RepositoryLayout, current_branch: Option<&str>) {
+    println!(
+        "{}",
+        crate::current_branch::current_branch_line(layout, current_branch)
+    );
 }
 
 /// Print a worktree status report.
@@ -29,7 +29,7 @@ pub(crate) fn print_worktree_status(
         layout.prikk_dir().display()
     );
     println!("ref: {}", report.ref_name);
-    print_current_branch_line(current_branch);
+    print_current_branch_line(layout, current_branch);
     println!("tracked files: {}", report.tracked_files);
     println!("unchanged files: {}", report.unchanged_files);
     println!(
@@ -329,7 +329,7 @@ pub(crate) fn print_history(
 ) {
     println!("history repository: {}", layout.prikk_dir().display());
     println!("ref: {}", history.ref_name);
-    print_current_branch_line(current_branch);
+    print_current_branch_line(layout, current_branch);
     if history.is_empty() {
         println!("history: <empty>");
         return;

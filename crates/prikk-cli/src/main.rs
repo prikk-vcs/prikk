@@ -901,10 +901,13 @@ fn run_status(format_json: bool) -> std::result::Result<(), CliError> {
     }
     // RFC 151 increment 2: the branch every `--ref` default resolves to, beside the `heads/main`
     // line above (which reports that one branch by name, and stays).
-    match current_branch::displayed_current_branch(&layout) {
-        Some(branch) => println!("current branch: {branch}"),
-        None => println!("current branch: <unresolved; run `prikk doctor`>"),
-    }
+    println!(
+        "{}",
+        current_branch::current_branch_line(
+            &layout,
+            current_branch::displayed_current_branch(&layout).as_deref()
+        )
+    );
     // RFC 136 §10.3b.2: `status` reports the provisional-worktree marker.
     if let Some(provisional) = prikk_store::provisional_worktree(&layout).map_err(CliError::from)? {
         println!(

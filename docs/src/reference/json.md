@@ -577,7 +577,7 @@ Its own (`PRIKK-DOCTOR-*`) and the ones it passes through from `verify`. **Gener
 | `blocks[].sealed_by` | array | P | 0.39.0 |  |
 | `blocks[].sealed_by[]` | string | P | 0.39.0 |  |
 | `blocks[].update_seq` | integer | P | 0.39.0 |  |
-| `current_branch` | string | N | 0.42.0 | `null` when the pointer cannot be resolved |
+| `current_branch` | string | N | 0.42.0 | `null` when the pointer cannot be resolved, **and where it names a closed branch** (the prose line says *current branch: <ref> (closed)* there, 0.66.0; this field does not) |
 | `ref` | string | P | 0.39.0 | the ref that was read |
 | `repository` | string | P | 0.39.0 |  |
 | `schema_version` | string | P | 0.39.0 | closed: log-report-v1 |
@@ -898,7 +898,7 @@ What the text prints, and the ids the document carries. **Generated from the one
 | path | type | presence | since | notes |
 |---|---|---|---|---|
 | `active_wal_records` | integer | P | 0.35.0 |  |
-| `current_branch` | string | N | 0.42.0 | the current branch, `null` when the pointer cannot be resolved |
+| `current_branch` | string | N | 0.42.0 | the current branch, `null` when the pointer cannot be resolved, **and where it names a closed branch** (the prose line says *current branch: <ref> (closed)* there, 0.66.0; this field does not) |
 | `heads_main_ref_state` | string | N | 0.35.0 | the id of `heads/main`'s current ref state, `null` when `heads/main` has none |
 | `interrupted_materialization` | object | N | 0.43.0 | `null` unless a checkout or switch stopped part-way: `{routes: [string]}`, the commands that finish it. Since 0.63.0 it holds the one command the marker names (since 0.64.0, `prikk checkout --patch-materialize-delete --ref <ref>` for a stopped run of that form); two on the current branch only where the marker names no target (the switch alone where that branch has no published history) |
 | `interrupted_materialization.routes` | array | P | 0.43.0 | [code] one command, as text; two only where the marker names no target and the current branch is published |
@@ -1285,7 +1285,7 @@ What the text prints, and the ids the document carries. **Generated from the one
 | `changes[].path` | string | P | 0.38.0 |  |
 | `changes[].refusal` | string | N | 0.39.0 | why `commit` would refuse this path; `null` when `authoring` is `authored` |
 | `clean` | boolean | P | 0.38.0 | true when there is no change |
-| `current_branch` | string | N | 0.42.0 | `null` when the pointer cannot be resolved |
+| `current_branch` | string | N | 0.42.0 | `null` when the pointer cannot be resolved, **and where it names a closed branch** (the prose line says *current branch: <ref> (closed)* there, 0.66.0; this field does not) |
 | `declarations` | array | P | 0.38.0 |  |
 | `declarations[]` | object | P | 0.38.0 |  |
 | `declarations[].content_changed` | boolean | N | 0.43.0 | `null` for every resolution but `rename`, and for a rename whose destination is not a regular file |

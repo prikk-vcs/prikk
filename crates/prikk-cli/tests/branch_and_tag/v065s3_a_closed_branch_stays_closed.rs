@@ -577,3 +577,68 @@ fn mv_on_a_closed_current_branch_still_works_and_its_rename_lands_on_an_open_bra
     );
     let _ = std::fs::remove_dir_all(&repo);
 }
+
+fn stdout_of(output: &Output) -> String {
+    String::from_utf8_lossy(&output.stdout).to_string()
+}
+
+/// 0.66.0 Series 1 fix round 2, W5: **where `.prikk/current-branch` names a closed branch, `status`, `log` and `worktree-status` say so**
+/// (*current branch: heads/main (closed)*), not *<unresolved; run `prikk doctor`>*, which led nowhere (`doctor` repeats the refusal). **Words only:** exit 0 as before,
+/// and the JSON's `current_branch` stays `null`. **The control:** a pointer naming a ref that does not exist is still unresolved.
+///
+/// **Red control:** delete the closed arm of `current_branch_line` (`current_branch.rs`) and the first half goes red.
+#[test]
+fn the_current_branch_line_names_a_closed_branch_and_every_other_unresolved_case_keeps_its_line() {
+    let repo = seeded("w5-line");
+    ok(
+        &one(&repo, &["branch", "close", "heads/main"]),
+        "branch close heads/main",
+    );
+    for args in [
+        vec!["status"],
+        vec!["log", "--ref", "heads/main"],
+        vec!["worktree-status", "--ref", "heads/main"],
+    ] {
+        let out = author(&repo, &args);
+        ok(&out, &args.join(" "));
+        let text = stdout_of(&out);
+        assert!(
+            text.lines()
+                .any(|l| l == "current branch: heads/main (closed)"),
+            "{}: {text}",
+            args.join(" ")
+        );
+        assert!(!text.contains("unresolved"), "{}: {text}", args.join(" "));
+        // The JSON is unchanged: `current_branch` is null, as it is for every pointer that cannot be resolved.
+        let mut json_args = args.clone();
+        json_args.extend(["--format", "json"]);
+        let json = author(&repo, &json_args);
+        ok(&json, &json_args.join(" "));
+        assert!(
+            stdout_of(&json).contains("\"current_branch\": null"),
+            "{}: {}",
+            json_args.join(" "),
+            stdout_of(&json)
+        );
+    }
+
+    // The control: a pointer naming a ref that does not exist is not a closed branch, and keeps today's line.
+    std::fs::write(repo.join(".prikk/current-branch"), "heads/gone\n").unwrap();
+    for args in [
+        vec!["status"],
+        vec!["log", "--ref", "heads/main"],
+        vec!["worktree-status", "--ref", "heads/main"],
+    ] {
+        let out = author(&repo, &args);
+        ok(&out, &args.join(" "));
+        let text = stdout_of(&out);
+        assert!(
+            text.lines()
+                .any(|l| l == "current branch: <unresolved; run `prikk doctor`>"),
+            "{}: {text}",
+            args.join(" ")
+        );
+        assert!(!text.contains("(closed)"), "{}: {text}", args.join(" "));
+    }
+    let _ = std::fs::remove_dir_all(&repo);
+}
