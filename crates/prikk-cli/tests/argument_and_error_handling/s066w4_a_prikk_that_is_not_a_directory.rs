@@ -111,6 +111,16 @@ fn the_json_ids_are_a_links_and_cat_and_extract_keep_theirs() {
         &["tree", "--format", "json"],
         &["verify", "--format", "json"],
         &["init", "--format", "json"],
+        // 0.66.0 fix 1: the one of the three forms the first table missed (`trust maintainer check`, `trust import`, `trust apply`) that takes no file.
+        &[
+            "trust",
+            "maintainer",
+            "check",
+            "--key-id",
+            "k",
+            "--format",
+            "json",
+        ],
     ] {
         let out = run(&dir, args);
         let stdout = String::from_utf8_lossy(&out.stdout);
