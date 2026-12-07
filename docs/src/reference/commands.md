@@ -347,7 +347,7 @@ visible name are valid stored history. See [Path and Worktree Safety](path-safet
   <id>` for a block sealed here. The RefState written is the one a ref route writes (`update_seq: 1`,
   no previous RefState, no attestations, open). When the new branch is the unborn current branch, a file
   in the way of the block's files refuses before the publish, as it does for a ref.
-- **A closed branch** (0.65.0). `prikk branch reopen heads/<name>` opens it again, **with the same target**: it publishes a new open ref state
+- **A closed branch** (0.65.0). `prikk branch reopen heads/<name>` opens it again, **with the same target**, and prints *reopened branch heads/<name> at block <id>; nothing in its history changed*: it publishes a new open ref state
   (the next `update_seq`, the closed one as its previous) under the ref's lock, writes no worktree and queues nothing. It refuses a branch that is
   already open (`branch heads/<name> is already open; there is nothing to reopen`), one that does not exist, and **one whose history carries work of a signer the repository has
   removed** (a block anywhere in it, not only the tip; a signer that was *retired* is accepted), counting the findings and naming the first with its ways out. Until it is
