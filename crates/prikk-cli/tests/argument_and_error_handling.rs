@@ -38,5 +38,7 @@ mod rfc147_authoring_refusal_field;
 #[cfg(unix)]
 #[path = "argument_and_error_handling/s065f_a_symlinked_repository_dir.rs"]
 mod s065f_a_symlinked_repository_dir;
+#[path = "argument_and_error_handling/s066w4_a_prikk_that_is_not_a_directory.rs"]
+mod s066w4_a_prikk_that_is_not_a_directory;
 #[path = "support/mod.rs"]
 mod support;

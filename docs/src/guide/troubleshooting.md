@@ -1004,6 +1004,17 @@ message names the link's target), or move the directory here in place of the lin
 
 Before 0.65.0 this was, on Linux, `error: i/o error: Not a directory (os error 20)`, the same refusal in words that did not say what (Windows refused a reparse point in its own words; macOS is not measured).
 
+## error: precondition not met: .prikk is not a directory (it is a regular file)
+
+The `.prikk` in the directory you ran the command in is a file (the message names the kind: *a regular file*, *a FIFO*, *a socket*, and so on), not
+the directory prikk keeps a repository in. prikk never reads it, writes it or deletes it: it is yours. **Move it out of the way** (rename it, or put
+it somewhere else), then run the command again, or `prikk setup` to make a repository here. Nothing was written. A `.prikk` that is a symbolic link has
+the section above.
+
+Before 0.66.0 this was, on Linux and macOS, `error: i/o error: Not a directory (os error 20)` (measured on Linux; macOS not measured), and on Windows, by reading the code and
+not measured, `i/o error: expected a directory: <path>`. In `--format json` it was `refusal-v1`'s `io-failure`, or `not-a-repository` from `cat` and `extract`; it is now
+`refused` and, from those two, still `not-a-repository`.
+
 ## `error: precondition not met: ref <ref> does not exist in this repository`
 
 A command that reads or advances a ref was given one that is not there — usually a typo, or a branch not

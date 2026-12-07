@@ -247,23 +247,55 @@ impl PartialEq for RepositoryLayout {
 
 impl Eq for RepositoryLayout {}
 
-/// **`.prikk` is a symbolic link** (0.65.0 Series 1 F): refused here, in words, once, for every command that opens a repository (`new`,
-/// `open_allowing_lost_marker`, and the unread-marker open `init` and `setup` use). The root is opened with `O_NOFOLLOW | O_DIRECTORY`, so a link
-/// has always been refused, as an `i/o error: Not a directory (os error 20)`: the right answer in words that do not say what. Nothing follows the link,
-/// nothing is written, and a dangling link reads the same.
-fn refuse_a_symlinked_repository_dir(prikk_dir: &Path) -> Result<()> {
+/// **`.prikk` exists and is not a directory** (0.65.0 Series 1 F for a symbolic link; 0.66.0 Series 1 W4 for the rest): refused here, in words, once, for every
+/// command that opens a repository (`new`, `open_allowing_lost_marker`, and the unread-marker open `init` and `setup` use). The root is opened with
+/// `O_NOFOLLOW | O_DIRECTORY`, so a link, a regular file or anything else that is not a directory has always been refused, as an
+/// `i/o error: Not a directory (os error 20)`: the right answer in words that do not say what. Nothing follows a link, nothing is written, and the file's bytes
+/// are never read: it is the user's, and the advice is to move it, never to delete it.
+fn refuse_a_prikk_that_is_not_a_directory(prikk_dir: &Path) -> Result<()> {
     let Ok(metadata) = std::fs::symlink_metadata(prikk_dir) else {
         return Ok(());
     };
-    if !metadata.file_type().is_symlink() {
+    let file_type = metadata.file_type();
+    if file_type.is_dir() {
         return Ok(());
     }
-    let target = std::fs::read_link(prikk_dir)
-        .map(|target| format!(" (to {})", target.display()))
-        .unwrap_or_default();
+    if file_type.is_symlink() {
+        let target = std::fs::read_link(prikk_dir)
+            .map(|target| format!(" (to {})", target.display()))
+            .unwrap_or_default();
+        return Err(PrikkError::Precondition(format!(
+            "{REPO_DIR} is a symbolic link{target}; prikk does not follow one for its repository directory: use the directory itself (run prikk where it is, or move it here)"
+        )));
+    }
     Err(PrikkError::Precondition(format!(
-        "{REPO_DIR} is a symbolic link{target}; prikk does not follow one for its repository directory: use the directory itself (run prikk where it is, or move it here)"
+        "{REPO_DIR} is not a directory (it is {kind}); prikk keeps a repository in a directory named {REPO_DIR}: move the file out of the way to use prikk here",
+        kind = kind_of_a_non_directory(file_type)
     )))
+}
+
+/// What a `.prikk` that is neither a directory nor a link is, in the words the refusal uses.
+fn kind_of_a_non_directory(file_type: std::fs::FileType) -> &'static str {
+    if file_type.is_file() {
+        return "a regular file";
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::FileTypeExt;
+        if file_type.is_fifo() {
+            return "a FIFO";
+        }
+        if file_type.is_socket() {
+            return "a socket";
+        }
+        if file_type.is_char_device() {
+            return "a character device";
+        }
+        if file_type.is_block_device() {
+            return "a block device";
+        }
+    }
+    "neither a directory nor a regular file"
 }
 
 impl RepositoryLayout {
@@ -282,7 +314,7 @@ impl RepositoryLayout {
                 });
             }
         }
-        refuse_a_symlinked_repository_dir(&prikk_dir)?;
+        refuse_a_prikk_that_is_not_a_directory(&prikk_dir)?;
         let worktree_mutation = MutationRoot::open(&root)?.observing_modes();
         // 0.58.0 P1, rule 5: this is the one fsync a read-only command (`status`, `verify`, `log`) makes, and it is a DIRECTORY sync: it exists on Linux and
         // macOS only (a Windows directory has no sync), so on Windows a reader makes none. `open_root` walks `.prikk` with
@@ -351,7 +383,7 @@ impl RepositoryLayout {
                 });
             }
         }
-        refuse_a_symlinked_repository_dir(&prikk_dir)?;
+        refuse_a_prikk_that_is_not_a_directory(&prikk_dir)?;
         let worktree_mutation = MutationRoot::open(&root)?.observing_modes();
         let repository_mutation = worktree_mutation
             .open_root(Path::new(REPO_DIR))?
@@ -395,7 +427,7 @@ impl RepositoryLayout {
         if std::fs::symlink_metadata(&prikk_dir).is_err() {
             return Ok(None);
         }
-        refuse_a_symlinked_repository_dir(&prikk_dir)?;
+        refuse_a_prikk_that_is_not_a_directory(&prikk_dir)?;
         let worktree_mutation = MutationRoot::open(&root)?.observing_modes();
         let repository_mutation = worktree_mutation
             .open_root(Path::new(REPO_DIR))?

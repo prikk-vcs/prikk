@@ -361,7 +361,7 @@ visible name are valid stored history. See [Path and Worktree Safety](path-safet
 - **A path with no repository** refuses as a precondition naming that path ("no prikk repository at
   <path>"), decided when the repository is opened, in every command that opens one. **So does a `.prikk` that is a
   symbolic link** (0.65.0): *.prikk is a symbolic link (to <target>); prikk does not follow one for its repository
-  directory: use the directory itself*, where 0.64.0 and earlier said, on Linux, *i/o error: Not a directory (os error 20)* (Windows refused a reparse point in its own words; macOS is not measured).
+  directory: use the directory itself*, where 0.64.0 and earlier said, on Linux, *i/o error: Not a directory (os error 20)* (Windows refused a reparse point in its own words; macOS is not measured). **And so does a `.prikk` that is not a directory at all** (0.66.0): *.prikk is not a directory (it is a regular file); prikk keeps a repository in a directory named `.prikk`: move the file out of the way to use prikk here*, naming the kind (*a regular file*, *a FIFO*, …); the file is never read or changed, and the advice is to move it, never to delete it. 0.65.0 and earlier said *i/o error: Not a directory (os error 20)* on Linux.
 
 **The interrupted marker: only the run that finishes it clears it (0.63.0).** A command that writes the worktree marks it first and clears the
 mark when it is done; while a mark is left, `commit` refuses and names the one command that finishes the stopped run, as `status` and `doctor`
