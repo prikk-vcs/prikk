@@ -355,7 +355,7 @@ visible name are valid stored history. See [Path and Worktree Safety](path-safet
   heads/<name>` opens it again` (`refusal-v1` id `branch-closed`): `seal`, `merge --into`, `sync seal`, `commit` (the current branch or
   `--ref`), `rollback-draft --append-inverse` and `branch create` over the closed name. A closed *current* branch refuses a writer that defaults to it with that sentence, then the way to work on another branch; **a reader that defaults to it
   (`log`, `tree`, `worktree-status`) refuses in 0.64.0's words and does not advise a reopen.** Not refused, because they do not extend the branch: `branch create --from` and `tag create --target` of it,
-  `merge --from` it, `uncommit`, `ref complete`, the `--adopt` imports, and every reader. **Closing is not a lock against a key holder** (a
+  `merge --from` it, `uncommit`, `ref complete`, the `--adopt` imports, and every reader. **`mv` still works on a closed current branch** (it moves the file and declares the rename, and extends no branch): the next commit takes the rename and must name an open branch, `prikk commit --ref heads/<open>` then `prikk seal --ref heads/<open>` (a plain `commit` refuses with the sentence above), and `branch switch` refuses, naming the rename declaration, until `prikk mv <new> <old>` takes it back. **Closing is not a lock against a key holder** (a
   holder of a trusted signing key can publish whatever the key may publish, including a reopen), and **a binary up to 0.64.0 still opens a
   closed branch by sealing onto it** (`ref complete` finishes such an interrupted publication as it was written).
 - **A path with no repository** refuses as a precondition naming that path ("no prikk repository at

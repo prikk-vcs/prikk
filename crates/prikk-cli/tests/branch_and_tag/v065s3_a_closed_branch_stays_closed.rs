@@ -511,3 +511,69 @@ fn after_reopen_the_writers_go_through() {
     );
     let _ = std::fs::remove_dir_all(&repo);
 }
+
+/// 0.66.0 Series 1 fix round 2, W1 (**owner-ruled: `mv` stays**): `mv` on a closed current branch still works, because a shell rename would lose the rename (the next
+/// commit would record `deleted` and `added`) and a refusal would prevent nothing. Its declaration is authored into the next commit **that names an open branch**:
+/// a plain `commit` refuses with the closed-branch sentence, `branch switch` refuses while the rename is pending (naming it), and `commit --ref <open>` then
+/// `seal --ref <open>` publish a diff that says `renamed`.
+///
+/// **Red control:** make `mv` refuse on a closed current branch (the precondition `commit` uses, taken at `mv.rs` under its lock) and this goes red at the first `mv`.
+#[test]
+fn mv_on_a_closed_current_branch_still_works_and_its_rename_lands_on_an_open_branch() {
+    let repo = seeded("w1-mv");
+    ok(
+        &one(
+            &repo,
+            &["branch", "create", "heads/other", "--from", "heads/main"],
+        ),
+        "branch create heads/other",
+    );
+    ok(
+        &one(&repo, &["branch", "close", "heads/main"]),
+        "branch close heads/main",
+    );
+    ok(
+        &author(&repo, &["mv", "s.txt", "t.txt"]),
+        "mv on a closed current branch",
+    );
+    assert!(repo.join("t.txt").exists() && !repo.join("s.txt").exists());
+
+    // A plain commit still refuses with the one sentence.
+    let said = "heads/main is closed; `prikk branch reopen heads/main` opens it again; or, to work on another branch, ";
+    expect_closed_refusal(
+        &author(&repo, &["commit", "-m", "plain"]),
+        said,
+        "commit with the default branch closed",
+    );
+    // A switch refuses while the rename is pending, and names it.
+    let switch = author(&repo, &["branch", "switch", "heads/other"]);
+    assert_eq!(switch.status.code(), Some(1), "{}", stderr(&switch));
+    assert!(
+        stderr(&switch).contains("rename declaration s.txt -> t.txt"),
+        "the switch names the pending rename: {}",
+        stderr(&switch)
+    );
+    // The declaration lands, as a rename, on an open branch named with `--ref`.
+    ok(
+        &author(
+            &repo,
+            &["commit", "--ref", "heads/other", "-m", "the rename"],
+        ),
+        "commit --ref heads/other",
+    );
+    ok(
+        &author(&repo, &["seal", "--allow-no-audit", "--ref", "heads/other"]),
+        "seal --ref heads/other",
+    );
+    let diff = author(
+        &repo,
+        &["diff", "--from", "heads/main", "--to", "heads/other"],
+    );
+    ok(&diff, "diff heads/main heads/other");
+    let said_diff = String::from_utf8_lossy(&diff.stdout).to_string();
+    assert!(
+        said_diff.contains("renamed s.txt -> t.txt"),
+        "the diff says renamed, not deleted and added: {said_diff}"
+    );
+    let _ = std::fs::remove_dir_all(&repo);
+}
