@@ -23,6 +23,7 @@ use crate::trust::PublicationTrustIssue;
 
 /// What the first record the repository does not trust came to, and how many there were.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct HistoryTrustFinding {
     /// The first issue, in `verify`'s own words and code (`PRIKK-TRUST-PUBLICATION-UNTRUSTED` for a removed signer).
     pub first: PublicationTrustIssue,
