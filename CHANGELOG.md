@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Output changes
+
+- **The record of 0.65.0's linked `.prikk`, made whole: the `--format json` id each form had before** (0.66.0; no id changes). 0.65.0's entry says that beside a `.prikk` that is a symbolic link the refusal *"in `--format json` is `refusal-v1`'s `refused`"*, and it does not say what it was before, and that is not true of every form. **Measured on the published 0.64.0 and 0.65.0, every form with a `--format json` refusal, beside a link to a sound repository:**
+  - **`io-failure` on 0.64.0, `refused` on 0.65.0 (23 forms):** `status`, `worktree-status`, `log`, `show`, `diff`, `tree`, `branch list`, `tag list`, `trust maintainer list`, `checkout --patch-plan`, `merge-plan`, `bundle import`, `bundle preview`, `archive export`, `archive import`, `sync accept`, `sync pending`, `trust maintainer add`, `verify`, `doctor`, `unlock`, `format show` and `init`.
+  - **`not-a-repository` on both, `cat` and `extract`:** only their words changed (*i/o error: Not a directory (os error 20)* on 0.64.0, *precondition not met: .prikk is a symbolic link …* on 0.65.0). `not-a-repository` is the id these two give for every repository they cannot open, so a consumer that keys on the id sees no change from them, and sees `refused` from the forms above. 0.65.0's sentence does not hold for them.
+  - **`archive verify`, `bundle verify` and `key status` open no repository** and answer exit `0` on both.
+  - Every other command has no `--format json` refusal, so it has no id before or after: its exit is `1` on both, and only its words changed, as 0.65.0 says.
+  - Nothing was written or followed on either binary: the repository the link points at is byte for byte what it was after every form.
+
 ## 0.65.0 — 2026-12-07
 
 ### Upgrading
