@@ -299,15 +299,239 @@ fn reopen_refuses_where_a_middle_blocks_signer_was_removed() {
         said.contains("has no trusted MAINTAINER signature"),
         "{said}"
     );
-    assert!(said.contains("add the key back"), "{said}");
-    assert!(said.contains("trust maintainer retire"), "{said}");
-    assert!(said.contains("leave heads/x closed"), "{said}");
+    // F3: the two cases apart. A key removed by mistake, or whose holder left, is added back and retired; a compromised key is never added back, and the
+    // refusal names the block to start from (the block before the removed key's, here the root).
+    assert!(
+        said.contains("if the key was removed by mistake, or its holder simply left, add it back (`prikk trust maintainer add`) and `prikk trust maintainer retire` it"),
+        "{said}"
+    );
+    assert!(
+        said.contains("which keeps what it signed and refuses what it signs next, then run `prikk branch reopen heads/x` again"),
+        "{said}"
+    );
+    let root = oldest_block_of(&repo, "heads/main");
+    assert!(
+        said.contains(&format!(
+            "if the key was compromised, leave heads/x closed and start a new branch from {root}, the newest block of heads/x whose whole history this repository trusts: `prikk branch create heads/<new> --from {root}`"
+        )),
+        "{said}"
+    );
+    assert!(
+        !said.contains("instead of removing it") && !said.contains("log --ref"),
+        "the old single way out and the log pointer are gone: {said}"
+    );
     assert_eq!(
         pointer(&repo, "heads/x"),
         closed_id,
         "a refusal writes nothing"
     );
     assert!(state_of(&repo, closed_id).closed);
+    let _ = std::fs::remove_dir_all(&repo);
+}
+
+/// The block a refusal names: the id after `start a new branch from `.
+fn printed_block(said: &str) -> Option<String> {
+    let rest = said.split("start a new branch from ").nth(1)?;
+    Some(rest.split(',').next()?.to_string())
+}
+
+/// The oldest block of `reference`'s own RefState chain (`log` lists newest first): for `heads/main` in these fixtures, its root.
+fn oldest_block_of(repo: &Path, reference: &str) -> String {
+    let log = one(repo, &["log", "--ref", reference]);
+    ok(&log, "log");
+    let text = String::from_utf8_lossy(&log.stdout).to_string();
+    text.lines()
+        .filter_map(|line| line.strip_prefix("block "))
+        .next_back()
+        .unwrap()
+        .to_string()
+}
+
+fn commit_on(repo: &Path, reference: &str, file: &str, content: &str) {
+    std::fs::write(repo.join(file), content).unwrap();
+    let out = prikk(repo)
+        .env("PRIKK_AUTHOR_KEY_ID", "e2e-author")
+        .env(
+            "PRIKK_AUTHOR_SEED_FILE",
+            support::seed_file("00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff"),
+        )
+        .args(["commit", "--ref", reference, "-m", content])
+        .output()
+        .unwrap();
+    ok(&out, "commit");
+}
+
+/// F3: the compromised-key route, walked to the end **with the block the refusal prints**. The refusal names the block before the removed key's; the branch is
+/// made from it, switched to, committed and sealed on, and the closed branch is untouched.
+#[test]
+fn the_compromise_route_the_refusal_names_works_to_the_end() {
+    let repo = middle_signed_by_key_two("reopen-compromise-route");
+    ok(
+        &one(
+            &repo,
+            &["trust", "maintainer", "remove", "--key-id", "key-two"],
+        ),
+        "trust maintainer remove",
+    );
+    let refused = one(&repo, &["branch", "reopen", "heads/x"]);
+    assert_eq!(refused.status.code(), Some(1), "{}", stderr(&refused));
+    let closed_id = pointer(&repo, "heads/x");
+    let printed = printed_block(&stderr(&refused)).expect("the refusal names a block");
+    assert_eq!(printed, oldest_block_of(&repo, "heads/main"));
+
+    ok(
+        &one(
+            &repo,
+            &["branch", "create", "heads/new", "--from", &printed],
+        ),
+        "branch create heads/new --from <the printed block>",
+    );
+    ok(
+        &one(&repo, &["branch", "switch", "heads/new"]),
+        "branch switch heads/new",
+    );
+    std::fs::write(repo.join("s.txt"), "again\n").unwrap();
+    let commit = prikk(&repo)
+        .env("PRIKK_AUTHOR_KEY_ID", "e2e-author")
+        .env(
+            "PRIKK_AUTHOR_SEED_FILE",
+            support::seed_file("00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff"),
+        )
+        .args(["commit", "-m", "again"])
+        .output()
+        .unwrap();
+    ok(&commit, "commit on heads/new");
+    ok(
+        &one(&repo, &["seal", "--allow-no-audit"]),
+        "seal on heads/new",
+    );
+
+    assert_eq!(
+        pointer(&repo, "heads/x"),
+        closed_id,
+        "the closed branch is untouched"
+    );
+    assert!(state_of(&repo, closed_id).closed);
+    let _ = std::fs::remove_dir_all(&repo);
+}
+
+/// F3: the untrusted block is on a **merged side branch**: the printed block is the mainline block before the merge (the merge block's own history holds the
+/// side branch's block, so it is not free of that work).
+#[test]
+fn the_printed_block_skips_a_merge_whose_side_branch_holds_the_untrusted_block() {
+    let repo = seeded("reopen-merge-side");
+    adopt(&repo, "key-two", SEED_TWO);
+    let base = pointer(&repo, "heads/main");
+    let base_block = state_of(&repo, base).target_object_id;
+    ok(
+        &one(
+            &repo,
+            &["branch", "create", "heads/side", "--from", "heads/main"],
+        ),
+        "branch create heads/side",
+    );
+    ok(
+        &one(&repo, &["branch", "switch", "heads/side"]),
+        "branch switch heads/side",
+    );
+    commit_on(&repo, "heads/side", "side.txt", "side\n");
+    ok(
+        &as_maintainer(
+            &repo,
+            "key-two",
+            SEED_TWO,
+            &["seal", "--allow-no-audit", "--ref", "heads/side"],
+        ),
+        "seal heads/side by key two",
+    );
+    ok(
+        &one(&repo, &["branch", "switch", "heads/main"]),
+        "branch switch heads/main",
+    );
+    commit_on(&repo, "heads/main", "main.txt", "main\n");
+    seal_main(&repo, "key-one", SEED_ONE);
+    let mainline_before_merge = state_of(&repo, pointer(&repo, "heads/main")).target_object_id;
+    ok(
+        &one(
+            &repo,
+            &[
+                "merge",
+                "--allow-no-audit",
+                "--baseline-block",
+                &base_block.to_string(),
+                "--into",
+                "heads/main",
+                "--from",
+                "heads/side",
+            ],
+        ),
+        "merge heads/side into heads/main",
+    );
+    let merged = state_of(&repo, pointer(&repo, "heads/main")).target_object_id;
+    assert_ne!(merged, mainline_before_merge, "the merge sealed a block");
+    ok(
+        &one(
+            &repo,
+            &["branch", "create", "heads/x", "--from", "heads/main"],
+        ),
+        "branch create heads/x",
+    );
+    ok(
+        &one(&repo, &["branch", "close", "heads/x"]),
+        "branch close heads/x",
+    );
+    ok(
+        &one(
+            &repo,
+            &["trust", "maintainer", "remove", "--key-id", "key-two"],
+        ),
+        "trust maintainer remove",
+    );
+    let out = one(&repo, &["branch", "reopen", "heads/x"]);
+    assert_eq!(out.status.code(), Some(1), "{}", stderr(&out));
+    let said = stderr(&out);
+    assert_eq!(
+        printed_block(&said).as_deref(),
+        Some(mainline_before_merge.to_string().as_str()),
+        "the mainline block before the merge: {said}"
+    );
+    let _ = std::fs::remove_dir_all(&repo);
+}
+
+/// F3: the **root** is the untrusted block: no block is free of that work, so the refusal says so and names no command for the compromise case.
+#[test]
+fn a_root_signed_by_the_removed_key_leaves_no_block_to_name() {
+    let repo = unique_repo("reopen-root-untrusted");
+    ok(&prikk(&repo).arg("init").output().unwrap(), "init");
+    adopt(&repo, "key-one", SEED_ONE);
+    adopt(&repo, "key-two", SEED_TWO);
+    commit_on_main(&repo, "one\n");
+    seal_main(&repo, "key-two", SEED_TWO);
+    commit_on_main(&repo, "two\n");
+    seal_main(&repo, "key-one", SEED_ONE);
+    closed_x(&repo);
+    ok(
+        &one(
+            &repo,
+            &["trust", "maintainer", "remove", "--key-id", "key-two"],
+        ),
+        "trust maintainer remove",
+    );
+    let closed_id = pointer(&repo, "heads/x");
+    let out = one(&repo, &["branch", "reopen", "heads/x"]);
+    assert_eq!(out.status.code(), Some(1), "{}", stderr(&out));
+    let said = stderr(&out);
+    assert!(
+        said.contains(
+            "if the key was compromised, leave heads/x closed: no block of heads/x is free of that work"
+        ),
+        "{said}"
+    );
+    assert!(
+        !said.contains("branch create") && !said.contains("--from"),
+        "no command is named where there is no block: {said}"
+    );
+    assert_eq!(pointer(&repo, "heads/x"), closed_id);
     let _ = std::fs::remove_dir_all(&repo);
 }
 

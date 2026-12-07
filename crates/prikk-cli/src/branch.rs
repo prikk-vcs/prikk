@@ -839,10 +839,20 @@ fn run_reopen(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliEr
     {
         Ok(_) => {}
         Err(finding) => {
+            // The compromised-key way out computes its block (`newest_trusted_block`): the newest block of this branch whose whole history is trusted, or none.
+            let compromised = match finding.newest_trusted_block {
+                Some(block) => format!(
+                    "if the key was compromised, leave {canonical} closed and start a new branch from {block}, the newest block of {canonical} whose whole history this \
+                     repository trusts: `prikk branch create heads/<new> --from {block}`"
+                ),
+                None => format!(
+                    "if the key was compromised, leave {canonical} closed: no block of {canonical} is free of that work"
+                ),
+            };
             return Err(format!(
-                "cannot reopen {canonical}: its history holds records this repository does not trust ({} finding(s); the first, {}: {}). Ways out: add the \
-                 key back (`prikk trust maintainer add`); or, with it back, `prikk trust maintainer retire` it instead of removing it, which keeps what it signed; \
-                 or leave {canonical} closed",
+                "cannot reopen {canonical}: its history holds records this repository does not trust ({} finding(s); the first, {}: {}). Ways out: if the \
+                 key was removed by mistake, or its holder simply left, add it back (`prikk trust maintainer add`) and `prikk trust maintainer retire` it, which keeps \
+                 what it signed and refuses what it signs next, then run `prikk branch reopen {canonical}` again; {compromised}",
                 finding.issue_count, finding.first.code, finding.first.message
             )
             .into());

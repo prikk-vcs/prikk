@@ -24,7 +24,7 @@
 
 ### Added — `prikk branch reopen`
 
-`prikk branch reopen heads/<name>` (0.65.0). Opens a closed branch again **with the same target**: one new open ref state (`update_seq + 1`, the closed state as its previous) under the ref's lock; it writes no worktree and queues nothing. It refuses a branch that is already open or does not exist, and **a branch whose history the repository no longer trusts**: a block anywhere in it (not only the tip) sealed by a signer that has since been *removed* (a *retired* signer passes), in `verify`'s own words with the ways out. A gated operation, judged as the seal is.
+`prikk branch reopen heads/<name>` (0.65.0). Opens a closed branch again **with the same target**: one new open ref state (`update_seq + 1`, the closed state as its previous) under the ref's lock; it writes no worktree and queues nothing. It refuses a branch that is already open or does not exist, and **a branch whose history the repository no longer trusts**: a block anywhere in it (not only the tip) sealed by a signer that has since been *removed* (a *retired* signer passes), in `verify`'s own words, with the ways out told apart by what happened to the key (**a key removed by mistake is added back and retired; a compromised key is never advised back**, and the refusal names the newest block of the branch whose whole history is trusted, to make a new branch from, or says that none is free of that work). A gated operation, judged as the seal is.
 
 ## 0.64.0 — 2026-12-06
 

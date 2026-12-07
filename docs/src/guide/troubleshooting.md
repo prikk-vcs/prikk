@@ -1588,9 +1588,15 @@ repository's decision, not damage, and `prikk verify` reports the same block.
 
 **0.65.0.** `prikk branch reopen` judges the whole history of the branch, not only its tip, with the check `prikk verify` makes. A block anywhere in it
 (a middle one as much as the last) was sealed by a key that has since been **removed** from the trust store. Nothing is damaged and nothing was written.
-The message counts the findings, quotes the first as `prikk verify` words it, and lists the ways out: add the key back (`prikk trust maintainer add`),
-and then, to keep what it signed without trusting what it signs next, `prikk trust maintainer retire` it instead of removing it (a retired key's earlier
-work verifies); or leave the branch closed. After either, run `prikk branch reopen heads/<name>` again, and `prikk verify` reports `0`.
+The message counts the findings, quotes the first as `prikk verify` words it, and gives the ways out **by what happened to the key**:
+
+- **The key was removed by mistake, or its holder simply left:** add it back (`prikk trust maintainer add`) and then `prikk trust maintainer retire` it, which keeps what it
+  signed (a retired key's earlier work verifies) and refuses what it signs next. Then run `prikk branch reopen heads/<name>` again; `prikk verify` reports `0`.
+- **The key was compromised:** **do not add it back**, not even to retire it: that would trust everything it signed, possibly including an attacker's work. Leave
+  `heads/<name>` closed. The message names the block to start from: **the newest block of the branch whose whole history this repository trusts**, computed the way
+  `prikk verify` judges (every block behind it, a merge's second parent included). Make the branch from it, `prikk branch create heads/<new> --from <block>`, and make
+  it current with `prikk branch switch heads/<new>`; the closed branch is untouched. **When no block of the branch is free of that work** (the key signed the first
+  block, or every block builds on its work), the message says so and names no command: leave the branch closed.
 
 ## `error: precondition not met: .prikk/current-branch names heads/<name>, which does not exist; …`
 

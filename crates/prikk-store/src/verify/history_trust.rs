@@ -8,7 +8,7 @@
 //! ref's own log, and every Block reachable from any of those RefStates' targets. It is a function of the RefState alone, so a cache keyed by it can go behind it
 //! later without changing a caller. It costs about 28 microseconds a record (Series 2, part 2) and is meant for rare commands.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use prikk_error::{PrikkError, Result};
 use prikk_object::{
@@ -31,6 +31,62 @@ pub struct HistoryTrustFinding {
     pub issue_count: usize,
     /// How many records the walk judged.
     pub checked_records: usize,
+    /// **The newest block on the branch's mainline whose whole history this repository trusts** (0.65.0): the walk starts at the tip and follows its one parent,
+    /// or a merge block's `mainline_parent_id`, and stops at the first block that is not itself untrusted and has no untrusted block among its ancestors (the
+    /// whole parent graph, not the mainline only). `None` when the walk reaches the root without one, or when the tip's own history cannot be walked. It is the
+    /// block a branch made to leave the untrusted work behind can start from (`branch create --from`). Judged from the verdicts of the walk above, with no new read.
+    pub newest_trusted_block: Option<ObjectId>,
+}
+
+/// What the walk keeps of each Block it judges: whether the repository trusts it, and its parents (all of them, and the mainline one a merge names).
+struct JudgedBlock {
+    trusted: bool,
+    parents: Vec<ObjectId>,
+    mainline: Option<Option<ObjectId>>,
+}
+
+/// The newest block on the mainline from `tip` that is trusted and has no untrusted ancestor (the whole parent graph).
+fn newest_trusted_on_mainline(
+    judged: &BTreeMap<ObjectId, JudgedBlock>,
+    tip: ObjectId,
+) -> Option<ObjectId> {
+    // `tainted[b]`: b is untrusted, or some ancestor of b is. Iterative post-order over the parent graph; each block is settled once.
+    let mut tainted: BTreeMap<ObjectId, bool> = BTreeMap::new();
+    let mut stack: Vec<(ObjectId, bool)> = vec![(tip, false)];
+    while let Some((id, expanded)) = stack.pop() {
+        if tainted.contains_key(&id) {
+            continue;
+        }
+        let block = judged.get(&id)?;
+        if expanded {
+            let mut bad = !block.trusted;
+            for parent in &block.parents {
+                bad = bad || tainted.get(parent).copied().unwrap_or(true);
+            }
+            tainted.insert(id, bad);
+        } else {
+            stack.push((id, true));
+            for parent in &block.parents {
+                if !tainted.contains_key(parent) {
+                    stack.push((*parent, false));
+                }
+            }
+        }
+    }
+    let mut current = tip;
+    let mut seen = BTreeSet::new();
+    loop {
+        if !seen.insert(current) {
+            return None;
+        }
+        if !tainted.get(&current).copied().unwrap_or(true) {
+            return Some(current);
+        }
+        match judged.get(&current)?.mainline {
+            Some(Some(parent)) => current = parent,
+            _ => return None,
+        }
+    }
 }
 
 /// Judge the whole history behind `ref_state_id` (a branch's RefState). `Ok(Ok(count))` is the number of records judged, all trusted; `Ok(Err(finding))` is a
@@ -51,6 +107,8 @@ pub fn ensure_history_trusted(
     let mut chain: Vec<(ObjectId, ObjectEnvelope)> = Vec::new();
     let mut roots: BTreeSet<ObjectId> = BTreeSet::new();
     let mut ref_name: Option<String> = None;
+    // The newest RefState's target: the tip block the mainline walk starts from.
+    let mut tip: Option<ObjectId> = None;
     // The RefState ids seen so far: a repeat is a cycle, and ends the walk at its first recurrence (not after a bound's worth of envelopes in memory).
     let mut in_chain: BTreeSet<ObjectId> = BTreeSet::new();
     let mut next = Some(ref_state_id);
@@ -82,6 +140,9 @@ pub fn ensure_history_trusted(
             }
             Some(_) => {}
         }
+        if tip.is_none() {
+            tip = Some(payload.target_object_id);
+        }
         roots.insert(payload.target_object_id);
         next = payload.previous_ref_state_id;
         chain.push((id, envelope));
@@ -104,17 +165,25 @@ pub fn ensure_history_trusted(
     }
 
     // Every Block any of those RefStates reached, each once.
-    let mut judged: BTreeSet<ObjectId> = BTreeSet::new();
+    let mut judged: BTreeMap<ObjectId, JudgedBlock> = BTreeMap::new();
     for root in roots {
-        for block_id in crate::merge::evidence::ancestors_inclusive(object_store, root)?.into_keys()
+        for (block_id, payload) in crate::merge::evidence::ancestors_inclusive(object_store, root)?
         {
-            if !judged.insert(block_id) {
+            if judged.contains_key(&block_id) {
                 continue;
             }
             let envelope = object_store
                 .read_typed(block_id, ObjectType::Block)?
                 .ok_or_else(|| PrikkError::Integrity(format!("missing Block {block_id}")))?;
-            verifier.verify(&envelope)?;
+            let trusted = verifier.verify(&envelope)?.is_some();
+            judged.insert(
+                block_id,
+                JudgedBlock {
+                    trusted,
+                    parents: payload.parent_block_ids.clone(),
+                    mainline: crate::merge::evidence::mainline_or_sole_parent(&payload),
+                },
+            );
         }
     }
 
@@ -122,10 +191,14 @@ pub fn ensure_history_trusted(
     let issue_count = verifier.issues.len();
     match verifier.issues.into_iter().next() {
         None => Ok(Ok(checked_records)),
-        Some(first) => Ok(Err(HistoryTrustFinding {
-            first,
-            issue_count,
-            checked_records,
-        })),
+        Some(first) => {
+            let newest_trusted_block = tip.and_then(|tip| newest_trusted_on_mainline(&judged, tip));
+            Ok(Err(HistoryTrustFinding {
+                first,
+                issue_count,
+                checked_records,
+                newest_trusted_block,
+            }))
+        }
     }
 }
