@@ -151,6 +151,8 @@ with `--adopt`. A `branch switch` beside one of them runs before or after it. Th
 is required), writes no worktree, and takes the ref's lock, not the active lock. So it neither waits for a `branch switch` nor refuses beside one:
 measured with a switch held inside its lock, `tag create` ended at once with exit 0 where `commit` beside the same switch refused on the active lock.
 
+**`branch reopen` takes none of it either** (0.65.0): it reads no current branch, writes no worktree, queues nothing, and takes only the ref's lock. Measured on 0.65.0 with a `branch switch` held inside its lock (a delay on each of its worktree writes, with the switch still running when the other commands ended): `commit` beside it refused on the active lock, and `branch reopen` and `tag create` each ended at once with exit 0.
+
 `init` and `setup` take it too, where they find no worktree record and the repository holds nothing (no published ref, nothing queued):
 under it they look again, and write one only if it is still missing (0.64.0). Where the record is there, or the repository holds
 something, they take no lock and write no record. A run killed while it held the lock leaves it, and `init` and `setup` then name
