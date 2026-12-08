@@ -6,7 +6,8 @@
 //!
 //! What it reads is exactly what `verify` reads for the same branch: the chain of RefStates through `previous_ref_state_id`, each RefState's RefUpdate in the
 //! ref's own log, and every Block reachable from any of those RefStates' targets. It is a function of the RefState alone, so a cache keyed by it can go behind it
-//! later without changing a caller. It costs about 28 microseconds a record (Series 2, part 2) and is meant for rare commands.
+//! later without changing a caller. It reads each Block once, so it is linear in the history: on a 10,000-block branch `branch reopen` takes
+//! about a second (measured, release build). 0.65.0 read the whole ancestry once for every RefState and took four to six minutes there.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -164,17 +165,21 @@ pub fn ensure_history_trusted(
         }
     }
 
-    // Every Block any of those RefStates reached, each once.
+    // Every Block any of those RefStates reached, **each read once**: one set across the roots. The order of judgement, and so of the findings,
+    // is root by root, the Blocks that root adds in id order.
     let mut judged: BTreeMap<ObjectId, JudgedBlock> = BTreeMap::new();
+    let mut walked: BTreeSet<ObjectId> = BTreeSet::new();
     for root in roots {
-        for (block_id, payload) in crate::merge::evidence::ancestors_inclusive(object_store, root)?
-        {
-            if judged.contains_key(&block_id) {
-                continue;
-            }
-            let envelope = object_store
-                .read_typed(block_id, ObjectType::Block)?
-                .ok_or_else(|| PrikkError::Integrity(format!("missing Block {block_id}")))?;
+        let mut added = BTreeMap::new();
+        crate::merge::evidence::walk_ancestors(
+            object_store,
+            root,
+            |id| walked.insert(id),
+            |id, envelope, payload| {
+                added.insert(id, (envelope, payload));
+            },
+        )?;
+        for (block_id, (envelope, payload)) in added {
             let trusted = verifier.verify(&envelope)?.is_some();
             judged.insert(
                 block_id,

@@ -6,7 +6,7 @@ mod merge_plan;
 use std::collections::BTreeSet;
 
 use prikk_error::{PrikkError, Result};
-use prikk_object::{BlockKind, BlockPayload, ObjectId, ObjectType};
+use prikk_object::{BlockKind, BlockPayload, ObjectEnvelope, ObjectId, ObjectType};
 
 pub use display::{
     MergeEvidenceDisplay, MergeEvidenceDisplayFoldedThrough, MergeEvidenceDisplayItem,
@@ -225,17 +225,55 @@ pub(crate) fn ancestors_inclusive(
     start: ObjectId,
 ) -> Result<std::collections::BTreeMap<ObjectId, BlockPayload>> {
     let mut ancestors = std::collections::BTreeMap::new();
+    let mut seen = BTreeSet::new();
+    walk_ancestors(
+        object_store,
+        start,
+        |id| seen.insert(id),
+        |id, _, block| {
+            ancestors.insert(id, block);
+        },
+    )?;
+    Ok(ancestors)
+}
+
+/// **The one walk back over every parent.** `enter` is asked before a Block is read: `false` skips it and everything only it leads to. `visit`
+/// gets each Block entered, with the envelope it was read from.
+///
+/// **A caller that walks from several roots keeps one set across them, so that a command reads each Block once** (0.66.0 Series 4a): a walk
+/// per root reads the same history once per root, which is quadratic where the roots grow with the history. Skipping is sound when everything
+/// behind a skipped Block was already walked, or is already known to be what the caller asks about.
+pub(crate) fn walk_ancestors(
+    object_store: &impl ObjectReader,
+    start: ObjectId,
+    mut enter: impl FnMut(ObjectId) -> bool,
+    mut visit: impl FnMut(ObjectId, ObjectEnvelope, BlockPayload),
+) -> Result<()> {
     let mut stack = vec![start];
     while let Some(current) = stack.pop() {
-        if ancestors.contains_key(&current) {
+        if !enter(current) {
             continue;
         }
-        let block = read_block(object_store, current)?;
+        #[cfg(test)]
+        WALKED_BLOCK_READS.with(|reads| reads.set(reads.get() + 1));
+        let envelope = read_block_envelope(object_store, current)?;
+        let block = BlockPayload::decode_canonical(&envelope.canonical_payload)?;
         crate::validate_block_v2_shape(&block)?;
         stack.extend(block.parent_block_ids.iter().copied());
-        ancestors.insert(current, block);
+        visit(current, envelope, block);
     }
-    Ok(ancestors)
+    Ok(())
+}
+
+#[cfg(test)]
+std::thread_local! {
+    static WALKED_BLOCK_READS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// Test-only: how many Blocks [`walk_ancestors`] has read on this thread.
+#[cfg(test)]
+pub(crate) fn walked_block_reads_for_test() -> usize {
+    WALKED_BLOCK_READS.with(std::cell::Cell::get)
 }
 
 /// Topologically order `new_ids` (parents before children), restricted to edges within `new_ids`
@@ -447,10 +485,17 @@ pub(crate) fn verify_candidate_blocks_trusted(
 }
 
 fn read_block(object_store: &impl ObjectReader, block_id: ObjectId) -> Result<BlockPayload> {
-    let envelope = object_store
-        .read_typed(block_id, ObjectType::Block)?
-        .ok_or_else(|| PrikkError::Integrity(format!("missing Block {block_id}")))?;
+    let envelope = read_block_envelope(object_store, block_id)?;
     BlockPayload::decode_canonical(&envelope.canonical_payload)
+}
+
+fn read_block_envelope(
+    object_store: &impl ObjectReader,
+    block_id: ObjectId,
+) -> Result<ObjectEnvelope> {
+    object_store
+        .read_typed(block_id, ObjectType::Block)?
+        .ok_or_else(|| PrikkError::Integrity(format!("missing Block {block_id}")))
 }
 
 #[cfg(test)]

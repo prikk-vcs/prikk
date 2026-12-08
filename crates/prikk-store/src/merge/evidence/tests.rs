@@ -1,6 +1,7 @@
 //! Merge-evidence store boundary tests.
 
 mod merge_plan;
+mod one_read;
 
 use prikk_error::Result;
 use prikk_object::{
