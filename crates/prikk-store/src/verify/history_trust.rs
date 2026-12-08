@@ -7,7 +7,7 @@
 //! What it reads is exactly what `verify` reads for the same branch: the chain of RefStates through `previous_ref_state_id`, each RefState's RefUpdate in the
 //! ref's own log, and every Block reachable from any of those RefStates' targets. It is a function of the RefState alone, so a cache keyed by it can go behind it
 //! later without changing a caller. It reads each Block once, so it is linear in the history: on a 10,000-block branch `branch reopen` takes
-//! about a second (measured, release build). 0.65.0 read the whole ancestry once for every RefState and took four to six minutes there.
+//! one to two seconds (measured, release build). 0.65.0 read the whole ancestry once for every RefState and took five to six minutes there.
 
 use std::collections::{BTreeMap, BTreeSet};
 
