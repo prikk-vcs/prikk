@@ -519,7 +519,7 @@ fn run_seal(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliErro
     //
     // 0.59.0 P5a1: the plan applies the batch once up front only when the in-the-way check below will run (the current branch): that pass's
     // only product is the state the check judges. The loop advances the plan's own running fold, one claim at a time.
-    let current_branch = crate::current_branch::displayed_current_branch(&layout);
+    let current_branch = crate::current_branch::defaulted_current_branch(&layout);
     let judges_the_state =
         !ordered.is_empty() && current_branch.as_deref() == Some(canonical_ref.as_str());
     plan.fold(&layout, &ordered, judges_the_state);

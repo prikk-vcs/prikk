@@ -4,7 +4,7 @@
 //! **The measured hazard this closes.** `from_files_against_record_or_live` and `require_clean`
 //! (`crates/prikk-store/src/branch_switch.rs`) used to consult the worktree's recorded baseline
 //! only when `recorded.ref_name == from` -- `from` being the **current-branch pointer**
-//! (`current_branch::displayed_current_branch`), not the ref the record actually names. After
+//! (`current_branch::defaulted_current_branch`), not the ref the record actually names. After
 //! `commit --ref heads/docs` from `main`'s own worktree (the pointer never moves -- only `branch
 //! switch`/`init` ever write it), followed by `seal --ref heads/docs` (which records the ref it
 //! authored onto, per `node_authoring.rs`'s and `seal.rs`'s own write sites), the pointer names

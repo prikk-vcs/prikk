@@ -582,11 +582,44 @@ fn stdout_of(output: &Output) -> String {
     String::from_utf8_lossy(&output.stdout).to_string()
 }
 
+/// The `current_branch` of the command's `--format json` document; `None` is `null`.
+fn current_branch_of(repo: &Path, args: &[&str]) -> Option<String> {
+    let mut json_args = args.to_vec();
+    json_args.extend(["--format", "json"]);
+    let out = author(repo, &json_args);
+    ok(&out, &json_args.join(" "));
+    let document = support::json::parse(&stdout_of(&out));
+    let value = document.get("current_branch");
+    (!value.is_null()).then(|| value.as_str().to_string())
+}
+
+/// `branch list --all`: each row of the JSON as (ref name, `current`, `closed`), and the text's lines.
+fn listing_of(repo: &Path) -> (Vec<(String, bool, bool)>, Vec<String>) {
+    let json = author(repo, &["branch", "list", "--all", "--format", "json"]);
+    ok(&json, "branch list --all --format json");
+    let rows = support::json::parse(&stdout_of(&json))
+        .get("branches")
+        .as_array()
+        .iter()
+        .map(|row| {
+            (
+                row.get("ref_name").as_str().to_string(),
+                row.get("current").as_bool(),
+                row.get("closed").as_bool(),
+            )
+        })
+        .collect();
+    let text = author(repo, &["branch", "list", "--all"]);
+    ok(&text, "branch list --all");
+    (rows, stdout_of(&text).lines().map(str::to_string).collect())
+}
+
 /// 0.66.0 Series 1 fix round 2, W5: **where `.prikk/current-branch` names a closed branch, `status`, `log` and `worktree-status` say so**
-/// (*current branch: heads/main (closed)*), not *<unresolved; run `prikk doctor`>*, which led nowhere (`doctor` repeats the refusal). **Words only:** exit 0 as before,
-/// and the JSON's `current_branch` stays `null`. **The control:** a pointer naming a ref that does not exist is still unresolved.
+/// (*current branch: heads/main (closed)*), not *<unresolved; run `prikk doctor`>*, which led nowhere (`doctor` repeats the refusal). Exit 0 as before. **0.66.0 W5c:** the
+/// JSON's `current_branch` names the same branch (it was `null`). **The control:** a pointer naming a ref that does not exist is still unresolved, and `null`.
 ///
-/// **Red control:** delete the closed arm of `current_branch_line` (`current_branch.rs`) and the first half goes red.
+/// **Red controls:** drop the *(closed)* arm of `current_branch_line` (`current_branch.rs`), or put the value `status`'s text line, `log` or `worktree-status` takes back on
+/// `defaulted_current_branch`: this goes red.
 #[test]
 fn the_current_branch_line_names_a_closed_branch_and_every_other_unresolved_case_keeps_its_line() {
     let repo = seeded("w5-line");
@@ -609,16 +642,12 @@ fn the_current_branch_line_names_a_closed_branch_and_every_other_unresolved_case
             args.join(" ")
         );
         assert!(!text.contains("unresolved"), "{}: {text}", args.join(" "));
-        // The JSON is unchanged: `current_branch` is null, as it is for every pointer that cannot be resolved.
-        let mut json_args = args.clone();
-        json_args.extend(["--format", "json"]);
-        let json = author(&repo, &json_args);
-        ok(&json, &json_args.join(" "));
-        assert!(
-            stdout_of(&json).contains("\"current_branch\": null"),
-            "{}: {}",
-            json_args.join(" "),
-            stdout_of(&json)
+        // 0.66.0 W5c: the JSON names the same branch the line does (it was `null`).
+        assert_eq!(
+            current_branch_of(&repo, &args),
+            Some("heads/main".to_string()),
+            "{}",
+            args.join(" ")
         );
     }
 
@@ -639,6 +668,8 @@ fn the_current_branch_line_names_a_closed_branch_and_every_other_unresolved_case
             args.join(" ")
         );
         assert!(!text.contains("(closed)"), "{}: {text}", args.join(" "));
+        // `null` keeps one meaning: the pointer names a branch that does not exist.
+        assert_eq!(current_branch_of(&repo, &args), None, "{}", args.join(" "));
     }
     let _ = std::fs::remove_dir_all(&repo);
 }
@@ -724,5 +755,96 @@ fn the_closed_current_branch_is_named_where_two_messages_said_it_cannot_be_resol
         "{}",
         stderr(&restore)
     );
+    let _ = std::fs::remove_dir_all(&repo);
+}
+
+/// 0.66.0 Series 3b, W5c: **every report names the branch `.prikk/current-branch` names, open or closed** -- `status`'s JSON with an empty queue and with a queued
+/// commit (two places build it), and `branch list`, where the row says `"current": true` beside `"closed": true` and the text stars it. **The control:** a
+/// pointer naming a ref that does not exist marks no row.
+///
+/// **Red controls:** put either `status --format json` value, or `branch list`'s, back on `defaulted_current_branch`: this goes red at that report.
+#[test]
+fn every_report_names_the_branch_you_are_on_closed_or_not() {
+    let repo = seeded("w5c-reports");
+    ok(
+        &one(
+            &repo,
+            &["branch", "create", "heads/other", "--from", "heads/main"],
+        ),
+        "branch create heads/other",
+    );
+    ok(
+        &one(&repo, &["branch", "close", "heads/main"]),
+        "branch close heads/main",
+    );
+    let main = Some("heads/main".to_string());
+    assert_eq!(current_branch_of(&repo, &["status"]), main, "empty queue");
+    write(&repo, "q.md", "q\n");
+    ok(
+        &author(&repo, &["commit", "--ref", "heads/other", "-m", "q"]),
+        "commit --ref heads/other",
+    );
+    assert_eq!(
+        current_branch_of(&repo, &["status"]),
+        main,
+        "a queued commit"
+    );
+
+    let (rows, lines) = listing_of(&repo);
+    assert_eq!(
+        rows,
+        vec![
+            ("heads/main".to_string(), true, true),
+            ("heads/other".to_string(), false, false),
+        ]
+    );
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.starts_with("* heads/main ") && l.ends_with(" (closed)")),
+        "{lines:?}"
+    );
+
+    std::fs::write(repo.join(".prikk/current-branch"), "heads/gone\n").unwrap();
+    assert_eq!(current_branch_of(&repo, &["status"]), None);
+    let (rows, lines) = listing_of(&repo);
+    assert!(rows.iter().all(|(_, current, _)| !current), "{rows:?}");
+    assert!(lines.iter().all(|l| !l.starts_with("* ")), "{lines:?}");
+    let _ = std::fs::remove_dir_all(&repo);
+}
+
+/// 0.66.0 Series 3b, W5c: **a decision still takes the branch a command defaults to, which is none where the branch is closed.** The one place the two
+/// answers differ in what a command says: a stopped materialization whose marker names no target. `status` names no branch to check out or switch to --
+/// naming `heads/main` would advise a switch that refuses -- while the same `status` says *current branch: heads/main (closed)*. This holds the separation.
+///
+/// **Red control:** give `interrupted_routes` `branch_you_are_on`'s value (either `status` path) and this goes red.
+#[test]
+fn a_closed_current_branch_is_reported_but_is_no_commands_default() {
+    let repo = seeded("w5c-decision");
+    ok(
+        &one(&repo, &["branch", "close", "heads/main"]),
+        "branch close heads/main",
+    );
+    std::fs::write(repo.join(".prikk/worktree.marker"), b"1").unwrap();
+    let text = author(&repo, &["status"]);
+    ok(&text, "status");
+    let text = stdout_of(&text);
+    assert!(
+        text.lines()
+            .any(|l| l == "current branch: heads/main (closed)"),
+        "{text}"
+    );
+    assert!(
+        text.contains("run prikk checkout --patch-materialize --ref <the current branch> or prikk branch switch <the current branch>"),
+        "{text}"
+    );
+    let json = author(&repo, &["status", "--format", "json"]);
+    ok(&json, "status --format json");
+    let json = stdout_of(&json);
+    assert!(
+        json.contains("prikk branch switch <the current branch>"),
+        "{json}"
+    );
+    assert!(!json.contains("prikk branch switch heads/main"), "{json}");
     let _ = std::fs::remove_dir_all(&repo);
 }

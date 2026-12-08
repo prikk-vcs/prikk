@@ -127,7 +127,7 @@ fn run_import(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliEr
     };
     let adoption = adopt_signer.as_ref().map(|signer| BundleAdoption {
         signer,
-        current_branch: crate::current_branch::displayed_current_branch,
+        current_branch: crate::current_branch::defaulted_current_branch,
     });
     let report = import_bundle_adopting(&layout, &mut source, &options, adoption.as_ref())
         .map_err(|err| importer_error(err, &object_bound, "bundle-import"))?;
@@ -315,7 +315,7 @@ fn run_preview(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliE
         Some(prikk_store::AdoptionRequest {
             key_id,
             public_key: None,
-            current_branch: crate::current_branch::displayed_current_branch(&layout),
+            current_branch: crate::current_branch::defaulted_current_branch(&layout),
         })
     } else {
         None

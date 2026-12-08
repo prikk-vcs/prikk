@@ -905,7 +905,7 @@ fn run_status(format_json: bool) -> std::result::Result<(), CliError> {
         "{}",
         current_branch::current_branch_line(
             &layout,
-            current_branch::displayed_current_branch(&layout).as_deref()
+            current_branch::branch_you_are_on(&layout).as_deref()
         )
     );
     // RFC 136 §10.3b.2: `status` reports the provisional-worktree marker.
@@ -917,7 +917,7 @@ fn run_status(format_json: bool) -> std::result::Result<(), CliError> {
         );
     }
     // Checkout-refusal round §2.4: `status` reports a checkout or switch that stopped part-way.
-    let current = current_branch::displayed_current_branch(&layout);
+    let current = current_branch::defaulted_current_branch(&layout);
     if let Some(routes) = output::status::interrupted_routes(&layout, current.as_deref())? {
         println!(
             "interrupted materialization: a checkout or branch switch stopped part-way; move aside \
@@ -1010,7 +1010,7 @@ fn run_status_json() -> std::result::Result<(), CliError> {
         .read_current_ref_state_id("heads/main")
         .map_err(CliError::from)?;
     let provisional = prikk_store::provisional_worktree(&layout).map_err(CliError::from)?;
-    let current = current_branch::displayed_current_branch(&layout);
+    let current = current_branch::defaulted_current_branch(&layout);
     let interrupted = output::status::interrupted_routes(&layout, current.as_deref())?;
 
     if replay.records.is_empty() {
@@ -1019,7 +1019,7 @@ fn run_status_json() -> std::result::Result<(), CliError> {
             replay.records.len(),
             replay.trailing_partial_bytes,
             main_ref,
-            current_branch::displayed_current_branch(&layout).as_deref(),
+            current_branch::branch_you_are_on(&layout).as_deref(),
             provisional.as_ref(),
             interrupted.as_deref(),
             None,
@@ -1055,7 +1055,7 @@ fn run_status_json() -> std::result::Result<(), CliError> {
         replay.records.len(),
         replay.trailing_partial_bytes,
         main_ref,
-        current_branch::displayed_current_branch(&layout).as_deref(),
+        current_branch::branch_you_are_on(&layout).as_deref(),
         provisional.as_ref(),
         interrupted.as_deref(),
         Some(&target),
@@ -1172,7 +1172,7 @@ fn run_log(args: Vec<String>) -> std::result::Result<(), CliError> {
     } else {
         load_ref_history(&layout, &ref_name, args.limit).map_err(CliError::from)?
     };
-    let current = current_branch::displayed_current_branch(&layout);
+    let current = current_branch::branch_you_are_on(&layout);
     let held_blocks: std::collections::BTreeSet<prikk_object::ObjectId> =
         history.entries.iter().map(|entry| entry.block_id).collect();
     let recognized =
@@ -1404,7 +1404,7 @@ fn run_worktree_status(args: Vec<String>) -> std::result::Result<(), CliError> {
     // command -- the exit-code contract below (refuse when the worktree has changes) is unchanged
     // by format, matching `verify --format json`'s own precedent of leaving exit-code semantics
     // format-independent.
-    let current = current_branch::displayed_current_branch(&layout);
+    let current = current_branch::branch_you_are_on(&layout);
     if args.format_json {
         print_worktree_status_json(&layout, &report, current.as_deref());
     } else {

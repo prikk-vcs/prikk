@@ -97,39 +97,49 @@ pub(crate) fn current_branch_or_why_not(
     })
 }
 
-/// The current branch for display beside a report, or `None` when the pointer cannot be resolved.
-/// Display never refuses: a command run with `--ref` must not fail because the default it did not
-/// use is broken (`doctor` reports that).
-pub(crate) fn displayed_current_branch(layout: &RepositoryLayout) -> Option<String> {
+/// **The branch a command defaults to**: the current branch where the pointer resolves to a branch that is **open**, and `None` where it cannot be resolved or names
+/// a **closed** branch (no command defaults to one: a writer onto it refuses, a reader says so). This is the value commands **decide** by -- `merge`'s and
+/// `sync seal`'s default, the `--adopt` imports, `branch create`'s current-branch case, `status`'s interrupted routes -- and it never refuses: a command run with `--ref` must
+/// not fail because the default it did not use is broken (`doctor` reports that). **A report does not use it** (0.66.0 W5c): what a report names is
+/// [`branch_you_are_on`].
+pub(crate) fn defaulted_current_branch(layout: &RepositoryLayout) -> Option<String> {
     current_branch(layout).ok()
 }
 
-/// The prose line naming the current branch (RFC 151 §2.4), **the one place it is worded**: `status`, `worktree-status` and `log` all print it from here, so the three
-/// cannot word it differently (0.66.0 Series 1 fix round 2, W5). `displayed` is [`displayed_current_branch`]'s answer. Where there is none, **a pointer that names a
-/// closed branch says so** (*current branch: heads/main (closed)*): the branch is not unresolved, it is closed, and `prikk doctor` has nothing to add to that. Every other
-/// case it cannot resolve (a pointer naming a ref that does not exist, damage) keeps the line it always had. Words only: the JSON's `current_branch` stays `null`, who
-/// refuses and the refusals' sentences are unchanged.
-pub(crate) fn current_branch_line(layout: &RepositoryLayout, displayed: Option<&str>) -> String {
-    match displayed {
-        Some(branch) => format!("current branch: {branch}"),
-        None => match prikk_store::closed_current_branch(layout) {
-            Ok(Some(closed)) => format!("current branch: {closed} (closed)"),
-            _ => "current branch: <unresolved; run `prikk doctor`>".to_string(),
-        },
-    }
+/// **The branch you are on**: the branch `.prikk/current-branch` names, **open or closed** -- the value every report names (`status`, `log`, `worktree-status`,
+/// `branch list`) and what `branch switch` and `checkout` leave (its files are what the worktree holds, 0.64.0 Series 2c F3). `None` only where the pointer names no
+/// branch that exists, or cannot be read. It is **not** the default a command decides by ([`defaulted_current_branch`]): where the branch is closed the two differ,
+/// and that difference is the whole of W5c.
+pub(crate) fn branch_you_are_on(layout: &RepositoryLayout) -> Option<String> {
+    defaulted_current_branch(layout)
+        .or_else(|| prikk_store::closed_current_branch(layout).ok().flatten())
 }
 
-/// The branch `branch switch` is leaving: the current branch, or the one the pointer names where that one is closed (0.64.0 Series 2c F3 --
-/// its files are what the worktree holds, and a switch that did not know it left them for the next `commit`). `None` where neither reads.
-pub(crate) fn branch_being_left(layout: &RepositoryLayout) -> Option<String> {
-    displayed_current_branch(layout)
-        .or_else(|| prikk_store::closed_current_branch(layout).ok().flatten())
+/// The prose line naming the current branch (RFC 151 §2.4), **the one place it is worded**: `status`, `worktree-status` and `log` all print it from here, so the three
+/// cannot word it differently (0.66.0 Series 1 fix round 2, W5). `on` is [`branch_you_are_on`]'s answer: the branch, with *(closed)* after it where it is closed; where there
+/// is none, the pointer names a ref that does not exist or cannot be read, and the line keeps the words it always had for that. Words only: who refuses and the
+/// refusals' sentences are unchanged.
+pub(crate) fn current_branch_line(layout: &RepositoryLayout, on: Option<&str>) -> String {
+    match on {
+        Some(branch) => {
+            let closed = matches!(
+                prikk_store::closed_current_branch(layout),
+                Ok(Some(closed)) if closed == branch
+            );
+            if closed {
+                format!("current branch: {branch} (closed)")
+            } else {
+                format!("current branch: {branch}")
+            }
+        }
+        None => "current branch: <unresolved; run `prikk doctor`>".to_string(),
+    }
 }
 
 /// Whether `name` is the repository's current branch, and it has never been published (RFC 147 §2i): an
 /// explicit `--ref` naming it must answer exactly as leaving `--ref` off does, instead of the resolver's
 /// ordinary refusal or block-requiring path. `false`, never an error, when the pointer cannot be
-/// resolved -- the same "display never refuses" rule as [`displayed_current_branch`], since `name` came
+/// resolved -- the same never-refuses rule as [`defaulted_current_branch`], since `name` came
 /// from `--ref` either way and must not fail because a default it did not use is broken.
 pub(crate) fn is_unpublished_current_branch(
     layout: &RepositoryLayout,

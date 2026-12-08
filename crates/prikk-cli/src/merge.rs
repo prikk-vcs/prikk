@@ -27,7 +27,7 @@ pub(crate) fn run_merge(
     // 0.56.0 step W3b (R3): resolved here, the one place the CLI reads the current-branch pointer
     // (RFC 151 §2.2), and threaded down as a plain `Option<&str>` -- `branch_switch.rs`'s own idiom
     // for `switch_branch`'s `from` parameter, never read from inside the store crate.
-    let current_branch = crate::current_branch::displayed_current_branch(&layout);
+    let current_branch = crate::current_branch::defaulted_current_branch(&layout);
     execute_merge_under_lock(
         &layout,
         &lock,

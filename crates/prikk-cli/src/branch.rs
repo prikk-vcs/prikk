@@ -104,9 +104,12 @@ fn run_list(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliErro
     let layout = crate::open_repository(root)?;
     let ref_store = RefStore::new(layout.clone());
     let object_store = FileObjectStore::new(layout.clone());
-    // RFC 151 §2.4: which listed branch is current. A pointer the default cannot resolve marks
-    // none rather than refusing the listing -- `branch list` is how a user sees what to switch to.
-    let current_branch = crate::current_branch::displayed_current_branch(&layout);
+    // RFC 151 §2.4: which listed branch is current -- **the branch you are on, open or closed** (0.66.0 W5c: a closed current branch is `"current": true` beside
+    // `"closed": true`, as `status` says). A pointer that names no branch that exists marks none rather than refusing the listing -- `branch list` is how a user
+    // sees what to switch to.
+    let on_branch = crate::current_branch::branch_you_are_on(&layout);
+    // What the unpublished-branch line below decides by: the default (a closed branch is published, so it is never the unpublished one).
+    let current_branch = crate::current_branch::defaulted_current_branch(&layout);
     // RFC 146 §8f: the current branch, named, when it has never been sealed -- at most one can exist,
     // it is always the current branch, and only before the first seal (§1's invariant).
     let unpublished_current_branch = match &current_branch {
@@ -144,7 +147,7 @@ fn run_list(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliErro
         if payload.closed && !show_all {
             continue;
         }
-        let current = current_branch.as_deref() == Some(entry.ref_name.as_str());
+        let current = on_branch.as_deref() == Some(entry.ref_name.as_str());
         branches.push(crate::output::BranchListEntry {
             ref_name: entry.ref_name,
             ref_state_id: entry.ref_state_id,
@@ -324,7 +327,7 @@ fn run_create(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliEr
     // writes a single object of its own. Checked against `canonical` specifically, never the raw
     // `current_branch` string, so a `create` of some other branch while a different one is current
     // never trips this.
-    let current_branch = crate::current_branch::displayed_current_branch(&layout);
+    let current_branch = crate::current_branch::defaulted_current_branch(&layout);
     let pending_materialization = if current_branch.as_deref() == Some(canonical.as_str()) {
         let active_replay = Wal::for_layout(&layout, DEFAULT_ACTIVE_NAME)
             .replay()
@@ -477,7 +480,7 @@ fn run_switch(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliEr
     let layout = crate::open_repository(root)?;
     // 0.64.0 Series 2e K1: the switch calls the reader under its lock, so what it leaves is what is current when it writes.
     let report =
-        prikk_store::switch_branch(&layout, crate::current_branch::branch_being_left, &name)
+        prikk_store::switch_branch(&layout, crate::current_branch::branch_you_are_on, &name)
             .map_err(|err| err.to_string())?;
     // RFC 136 increment 2b: a replay-verified snapshot the switch could not anchor at is named on stderr.
     crate::warn_anchor_fallbacks(report.anchor_fallback.iter());

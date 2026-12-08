@@ -187,7 +187,7 @@ fn run_checkout_write(
     ref_name: &str,
 ) -> std::result::Result<(), CliError> {
     // 0.64.0 Series 2f U1(a): what is read as left where the worktree has no record. Read here, under the lock the caller holds.
-    let current = crate::current_branch::branch_being_left(layout);
+    let current = crate::current_branch::branch_you_are_on(layout);
     let current = current.as_deref();
     match mode {
         CheckoutMode::SnapshotMaterialize => {

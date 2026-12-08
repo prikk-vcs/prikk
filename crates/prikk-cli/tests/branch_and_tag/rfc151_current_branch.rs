@@ -395,7 +395,7 @@ fn only_the_cli_resolution_path_and_doctor_read_the_pointer() {
     );
 }
 
-/// `current_branch(` as a whole identifier, so `displayed_current_branch(` is not counted.
+/// `current_branch(` as a whole identifier, so `defaulted_current_branch(` is not counted.
 fn calls_current_branch(code: &str) -> bool {
     code.match_indices("current_branch(").any(|(index, _)| {
         index == 0
