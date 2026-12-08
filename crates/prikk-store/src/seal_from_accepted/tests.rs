@@ -2402,3 +2402,77 @@ fn p5a4_a_ref_moved_under_the_plan_drops_what_it_proved() -> Result<()> {
     cleanup(&fixture.layout);
     Ok(())
 }
+
+/// 0.66.0 Series 4a: where a claim's parent is a Block the receiver **holds** but the ref's own history does not, the check walks that Block's
+/// ancestry -- and a batch reads each Block of it once, not once for every claim. A patch the history lacks still makes the parent, and
+/// everything on top of it, unreached.
+///
+/// **Red control:** let the walk go past what `proven` holds.
+#[test]
+fn a_batch_reads_each_held_parent_block_once() -> Result<()> {
+    use crate::test_gates::test_support::signed_block;
+    use prikk_object::BlockKind;
+    let root = unique_temp_dir("sync-seal-held-parents-one-read");
+    let layout = crate::RepositoryLayout::init(root.clone())?;
+    let mut store = crate::FileObjectStore::new(layout.clone());
+    let mut chain: Vec<ObjectId> = Vec::new();
+    for _ in 0..8 {
+        let kind = if chain.is_empty() {
+            BlockKind::Root
+        } else {
+            BlockKind::Normal
+        };
+        let parents = chain.last().copied().into_iter().collect();
+        chain.push(crate::ObjectWriter::write_object(
+            &mut store,
+            &signed_block(kind, parents, Vec::new(), None),
+        )?);
+    }
+    let history = super::RefHistory {
+        blocks: std::collections::BTreeSet::new(),
+        patches: std::collections::BTreeSet::new(),
+    };
+    let by_block = super::claims_by_block(&[]);
+    let mut proven = std::collections::BTreeSet::new();
+    let before = crate::merge::evidence::walked_block_reads_for_test();
+    for block in &chain {
+        assert!(super::parent_reached_proving(
+            &store,
+            &by_block,
+            &history,
+            *block,
+            Some(&mut proven),
+        )?);
+    }
+    assert_eq!(
+        crate::merge::evidence::walked_block_reads_for_test() - before,
+        chain.len()
+    );
+
+    let tip = *chain.last().expect("eight blocks");
+    let lacking = crate::ObjectWriter::write_object(
+        &mut store,
+        &signed_block(
+            BlockKind::Normal,
+            vec![tip],
+            vec![ObjectId::from_bytes([0x77; 32])],
+            None,
+        ),
+    )?;
+    let above = crate::ObjectWriter::write_object(
+        &mut store,
+        &signed_block(BlockKind::Normal, vec![lacking], Vec::new(), None),
+    )?;
+    for block in [lacking, above] {
+        assert!(!super::parent_reached_proving(
+            &store,
+            &by_block,
+            &history,
+            block,
+            Some(&mut proven),
+        )?);
+        assert!(!proven.contains(&block));
+    }
+    let _ = std::fs::remove_dir_all(root);
+    Ok(())
+}

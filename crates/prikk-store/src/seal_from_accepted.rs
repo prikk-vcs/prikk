@@ -951,19 +951,7 @@ fn parent_reached_visiting(
         return Ok(true);
     }
     if object_store.has_object(parent, ObjectType::Block)? {
-        let ancestry = ancestors_inclusive(object_store, parent)?;
-        let reached = ancestry.values().all(|block| {
-            block
-                .patch_ids
-                .iter()
-                .all(|id| history.patches.contains(id))
-        });
-        if reached {
-            if let Some(proven) = proven.as_deref_mut() {
-                proven.insert(parent);
-            }
-        }
-        return Ok(reached);
+        return batch::held_parent_reached(object_store, history, parent, proven);
     }
     let Some((_, claim)) = by_block.get(&parent)? else {
         return Ok(false);

@@ -741,3 +741,36 @@ pub fn require_nothing_in_the_way_for_seal_batch(
     // The batch refuses any non-empty active queue itself (`requires an empty active WAL`), so the queue rule is not asked here.
     require_nothing_in_the_way_or_queued(layout, pending, &target_manifest, action, None, false)
 }
+
+/// Whether a parent Block the receiver **holds** has its whole ancestry's patches in `history`. The walk does not go into the ref's own
+/// history, nor past what was proven before, so a batch reads each Block once (0.66.0 Series 4a; before, once for every claim). Only a
+/// walk that answered `true` adds to `proven`.
+pub(super) fn held_parent_reached(
+    object_store: &impl ObjectReader,
+    history: &RefHistory,
+    parent: ObjectId,
+    proven: &mut Option<&mut std::collections::BTreeSet<ObjectId>>,
+) -> Result<bool> {
+    let (mut seen, mut reached) = (std::collections::BTreeSet::new(), true);
+    crate::merge::evidence::walk_ancestors(
+        object_store,
+        parent,
+        |id| {
+            !history.blocks.contains(&id)
+                && !proven.as_ref().is_some_and(|proven| proven.contains(&id))
+                && seen.insert(id)
+        },
+        |_, _, block| {
+            reached &= block
+                .patch_ids
+                .iter()
+                .all(|id| history.patches.contains(id));
+        },
+    )?;
+    if reached {
+        if let Some(proven) = proven.as_deref_mut() {
+            proven.extend(seen);
+        }
+    }
+    Ok(reached)
+}
