@@ -407,7 +407,8 @@ refuses, rather than silently preferring one source over the other. **Without on
 current branch** (`prikk status`'s own `current branch: <ref>` line, which reads a different, unaffected
 file and so stays right even while `ref-name` itself is empty or disagrees) **unless you pass
 `--not-current-branch`** — for example, if you made these commits with `commit --ref <other>` while
-sitting on a different branch. A current branch that cannot be resolved at all needs the same flag,
+sitting on a different branch. A current branch that is closed (`status` shows *current branch: heads/main
+(closed)*; the refusal says *your current branch heads/main is closed*), or cannot be resolved at all, needs the same flag,
 fail closed, since there is then nothing to compare `--ref` against.
 
 **The way out**, run end to end against a real killed repository:
@@ -1252,6 +1253,9 @@ Since 0.63.0 the refusal says something else where `create` would not work:
   branch's `seal`, then the switch to it.
 - **`… and the current branch cannot be resolved: …`**: fix `.prikk/current-branch` first with the
   command the message names (see the `.prikk/current-branch` section further down).
+- **`… and the current branch heads/<current> is closed: …`** (0.66.0; it said *cannot be resolved* before): the branch
+  you are on is closed, so `create` without `--from` has nowhere to start. Switch to an open branch with the form the
+  message prints, or `prikk branch reopen` the closed one.
 - **`… and the current branch heads/<current> has no published history to create it from`**: another
   branch is published but the one you are on is not, and `create` without `--from` starts at the one you
   are on. Use the form the message prints, `prikk branch create heads/<name> --from heads/<published

@@ -667,7 +667,12 @@ fn missing_target_sentence(
         ),
         _ => match from {
             None => format!(
-                "{target} does not exist, and the current branch cannot be resolved: {}",
+                "{target} does not exist, and {}: {}",
+                // 0.66.0 W5b: a closed current branch is named as closed (`status` says so), not as unresolvable; every other reason keeps its words.
+                match crate::refs::closed_current_branch(layout) {
+                    Ok(Some(closed)) => format!("the current branch {closed} is closed"),
+                    _ => "the current branch cannot be resolved".to_string(),
+                },
                 current_branch_way_out(layout, WayOutReader::CommandWithoutRef)
                     .unwrap_or_else(|| WAY_OUT_GENERAL.to_string())
             ),

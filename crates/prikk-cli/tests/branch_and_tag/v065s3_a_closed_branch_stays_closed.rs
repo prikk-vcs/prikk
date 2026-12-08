@@ -642,3 +642,76 @@ fn the_current_branch_line_names_a_closed_branch_and_every_other_unresolved_case
     }
     let _ = std::fs::remove_dir_all(&repo);
 }
+
+/// 0.66.0 Series 3, W5b: **two messages that said the current branch *cannot be resolved* now say it is closed, where that is the reason** (`status` already says
+/// *current branch: heads/main (closed)*). `branch switch heads/<missing>` and `doctor --restore-queue-target` with no witness. **Words only:** what refuses, the
+/// flags and the way-out clause are unchanged (neither form has a `--format json`). **The control:** a pointer naming a ref that does not exist keeps *cannot be resolved*
+/// (and *cannot resolve*) in both.
+///
+/// **Red control:** delete the `closed_current_branch` arm in `branch_switch.rs`'s `missing_target_sentence`, or in `restore_queue_target.rs`'s `(Err(_), false)` arm: this goes red
+/// at that one message, the other still green.
+#[test]
+fn the_closed_current_branch_is_named_where_two_messages_said_it_cannot_be_resolved() {
+    let repo = seeded("w5b-words");
+    ok(
+        &one(
+            &repo,
+            &["branch", "create", "heads/other", "--from", "heads/main"],
+        ),
+        "branch create heads/other",
+    );
+    write(&repo, "q.md", "q\n");
+    ok(
+        &author(&repo, &["commit", "--ref", "heads/other", "-m", "q"]),
+        "commit --ref heads/other",
+    );
+    ok(
+        &one(&repo, &["branch", "close", "heads/main"]),
+        "branch close heads/main",
+    );
+    // What `--restore-queue-target` is for: a queued commit whose owner and witness are gone.
+    let session = repo.join(".prikk/active/default");
+    std::fs::remove_file(session.join("witness")).unwrap();
+    std::fs::remove_file(session.join("ref-name")).unwrap();
+
+    let switch = author(&repo, &["branch", "switch", "heads/nope"]);
+    assert_eq!(switch.status.code(), Some(1), "{}", stderr(&switch));
+    assert!(
+        stderr(&switch)
+            .contains("heads/nope does not exist, and the current branch heads/main is closed: run `prikk branch switch heads/<name>` to a branch that exists and is open"),
+        "{}",
+        stderr(&switch)
+    );
+    assert!(!stderr(&switch).contains("cannot be resolved"), "{}", stderr(&switch));
+
+    let restore = author(
+        &repo,
+        &["doctor", "--restore-queue-target", "--ref", "heads/other"],
+    );
+    assert_eq!(restore.status.code(), Some(1), "{}", stderr(&restore));
+    assert!(
+        stderr(&restore).contains("your current branch heads/main is closed, so it cannot be compared against heads/other; pass --not-current-branch to restore to heads/other anyway"),
+        "{}",
+        stderr(&restore)
+    );
+    assert!(!stderr(&restore).contains("cannot resolve"), "{}", stderr(&restore));
+
+    // The control: a pointer naming a ref that does not exist keeps today's words in both.
+    std::fs::write(repo.join(".prikk/current-branch"), "heads/gone\n").unwrap();
+    let switch = author(&repo, &["branch", "switch", "heads/nope"]);
+    assert!(
+        stderr(&switch).contains("heads/nope does not exist, and the current branch cannot be resolved: "),
+        "{}",
+        stderr(&switch)
+    );
+    let restore = author(
+        &repo,
+        &["doctor", "--restore-queue-target", "--ref", "heads/other"],
+    );
+    assert!(
+        stderr(&restore).contains("prikk cannot resolve your current branch, so it cannot be compared against heads/other"),
+        "{}",
+        stderr(&restore)
+    );
+    let _ = std::fs::remove_dir_all(&repo);
+}

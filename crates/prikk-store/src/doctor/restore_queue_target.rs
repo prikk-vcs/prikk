@@ -175,10 +175,14 @@ fn run(
                 }
                 (Ok(_), _) => {}
                 (Err(_), false) => {
+                    // 0.66.0 W5b: a current branch that is closed is named as closed (`status` says so), not as unresolvable; every other reason keeps its words.
+                    let reason = match crate::refs::closed_current_branch(layout) {
+                        Ok(Some(closed)) => format!("your current branch {closed} is closed"),
+                        _ => "prikk cannot resolve your current branch".to_string(),
+                    };
                     return Err(PrikkError::Precondition(format!(
-                        "prikk cannot resolve your current branch, so it cannot be compared \
-                         against {ref_name}; pass --not-current-branch to restore to {ref_name} \
-                         anyway"
+                        "{reason}, so it cannot be compared against {ref_name}; pass \
+                         --not-current-branch to restore to {ref_name} anyway"
                     )));
                 }
                 (Err(_), true) => {}
