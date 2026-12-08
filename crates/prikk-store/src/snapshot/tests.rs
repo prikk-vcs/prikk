@@ -1,5 +1,6 @@
 //! Snapshot path-safety, v2 manifest, and snapshot-checkout tests.
 
+mod lazy_point;
 mod readers;
 mod writer;
 

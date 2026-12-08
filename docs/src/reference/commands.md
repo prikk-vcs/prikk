@@ -975,7 +975,7 @@ keeps its exact shape** — only the membership changed.
 each one's mode, exact size and whether it is text or binary, by the same classification `checkout
 --patch-plan --format json` reports. It reads received refs. Without `--ref` it lists the current branch,
 and an unpublished current branch lists nothing, exit `0`; an explicit absent ref refuses. `--prefix`
-filters by whole path components; the replay is whole-tree either way. `--format json` is
+filters by whole path components, and (0.66.0) a file is read only when it is listed. `--format json` is
 `tree-listing-v1`. See [Reading a point](../guide/tree-and-cat.md).
 
 **Reading a point: `cat`.** `cat` writes one file's bytes at a point, text or binary, to stdout or to

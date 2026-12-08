@@ -25,10 +25,10 @@ use crate::{
     verify_repository,
 };
 
-const MAIN: &str = "heads/main";
+pub(super) const MAIN: &str = "heads/main";
 
 /// What a sealed block carries in its snapshot field.
-enum Snapshot {
+pub(super) enum Snapshot {
     None,
     /// A v2 manifest of these entries; refused by the fixture unless it recomputes to the block.
     Entries(Vec<StateRootEntry>),
@@ -37,16 +37,16 @@ enum Snapshot {
 }
 
 /// A single-parent history on `heads/main`, sealed block by block with correct state roots.
-struct Chain {
+pub(super) struct Chain {
     layout: RepositoryLayout,
     store: FileObjectStore,
-    tip: Option<ObjectId>,
+    pub(super) tip: Option<ObjectId>,
     ref_state: Option<ObjectId>,
     update_seq: u64,
 }
 
 impl Chain {
-    fn new(layout: &RepositoryLayout) -> Self {
+    pub(super) fn new(layout: &RepositoryLayout) -> Self {
         Self {
             layout: layout.clone(),
             store: FileObjectStore::new(layout.clone()),
@@ -56,11 +56,15 @@ impl Chain {
         }
     }
 
-    fn blob(&mut self, bytes: &[u8]) -> prikk_error::Result<ObjectId> {
+    pub(super) fn blob(&mut self, bytes: &[u8]) -> prikk_error::Result<ObjectId> {
         write_blob(&mut self.store, bytes)
     }
 
-    fn seal(&mut self, operations: Vec<Operation>, snapshot: Snapshot) -> prikk_error::Result<()> {
+    pub(super) fn seal(
+        &mut self,
+        operations: Vec<Operation>,
+        snapshot: Snapshot,
+    ) -> prikk_error::Result<()> {
         let payload = PatchPayload {
             operations,
             intent: None,
@@ -115,7 +119,7 @@ impl Chain {
     }
 }
 
-fn operation(op_seq: u32, kind: OperationKind) -> Operation {
+pub(super) fn operation(op_seq: u32, kind: OperationKind) -> Operation {
     Operation {
         op_seq,
         op_id: None,
@@ -124,7 +128,7 @@ fn operation(op_seq: u32, kind: OperationKind) -> Operation {
     }
 }
 
-fn create(op_seq: u32, path: &str, node_seed: u8, blob_id: ObjectId) -> Operation {
+pub(super) fn create(op_seq: u32, path: &str, node_seed: u8, blob_id: ObjectId) -> Operation {
     operation(
         op_seq,
         OperationKind::CreateFile(CreateFile {

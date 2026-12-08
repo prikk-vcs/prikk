@@ -1,10 +1,12 @@
 //! Reading a point of history (RFC 157): the present leaf paths at a point, and one file's content there.
 //!
-//! **One replay, one entry.** Both readers take a resolved [`Point`], replay it once through the same
-//! anchored read-only replay `checkout --patch-plan` uses, and describe each file through
-//! [`entry_of`], whose text/binary decision is [`crate::patch_replay::classify_manifest_entry`] -- the
-//! classification `checkout`'s content report makes. A listing and a single file's metadata therefore
-//! cannot disagree.
+//! **One replay, one entry.** Both readers take a resolved [`Point`], replay it once -- the same anchor and the same
+//! blocks after it as `checkout --patch-plan`'s read-only replay, **without reading the anchor's files up front** (0.66.0
+//! Series 3, [`crate::patch_replay::replay_point_lazily_for_read`]) -- and describe each file through
+//! [`described`], whose text/binary decision is [`crate::patch_replay::classify_kind`] -- the
+//! classification `checkout`'s content report makes (`entry_of` is the same description of an eagerly replayed file). A
+//! listing and a single file's metadata therefore cannot disagree. `cat` reads the one file it prints; `tree` reads each
+//! file it lists, for its size, and lets it go.
 //!
 //! An upper-layer module (RFC 149): an operation built on replay and the point resolver.
 
@@ -13,8 +15,8 @@ use prikk_object::ObjectId;
 
 use crate::foundation::layout::RepositoryLayout;
 use crate::patch_replay::{
-    ManifestEncoding, ReplayManifestEntry, SnapshotAnchorFallback, classify_manifest_entry,
-    replay_point_for_read_only_report,
+    LazyPointEntry, ManifestEncoding, ReplayManifestEntry, SnapshotAnchorFallback,
+    classify_manifest_entry, replay_point_lazily_for_read,
 };
 use crate::point::Point;
 
@@ -92,22 +94,36 @@ pub struct TreeListing {
 
 /// Describe one replayed file. The one place an entry's metadata is decided (module doc).
 pub(crate) fn entry_of(entry: &ReplayManifestEntry) -> Result<PointEntry> {
-    let (encoding, content_id) = match classify_manifest_entry(entry) {
+    described(
+        entry.path.as_str(),
+        classify_manifest_entry(entry),
+        entry.mode,
+        entry.bytes.len() as u64,
+    )
+}
+
+/// [`entry_of`] for a file the replay did not read (`cat` and `tree`, 0.66.0 Series 3): the same description, from the same function, with the size the
+/// caller measured from the bytes it read.
+fn entry_of_lazy(entry: &LazyPointEntry, size: u64) -> Result<PointEntry> {
+    described(entry.path.as_str(), entry.encoding(), entry.mode, size)
+}
+
+fn described(path: &str, encoding: ManifestEncoding, mode: u32, size: u64) -> Result<PointEntry> {
+    let (encoding, content_id) = match encoding {
         ManifestEncoding::Text => (PointEntryEncoding::Text, None),
         ManifestEncoding::Binary(blob_id) => (PointEntryEncoding::Binary, Some(blob_id)),
         ManifestEncoding::Opaque => {
             return Err(PrikkError::Integrity(format!(
-                "{} has no text or binary kind after replay",
-                entry.path.as_str()
+                "{path} has no text or binary kind after replay"
             )));
         }
     };
     Ok(PointEntry {
-        path: entry.path.as_str().to_string(),
+        path: path.to_string(),
         kind: PointEntryKind::File,
         encoding,
-        mode: entry.mode,
-        size: entry.bytes.len() as u64,
+        mode,
+        size,
         content_id,
     })
 }
@@ -145,21 +161,24 @@ pub fn list_tree_at_point_reporting_anchor(
     prefix: Option<&str>,
 ) -> Result<(TreeListing, Option<SnapshotAnchorFallback>)> {
     let component_prefix = prefix.map(parse_tree_prefix).transpose()?;
-    let (snapshot, fallback) = replay_point_for_read_only_report(layout, point)?;
+    let (state, fallback) = replay_point_lazily_for_read(layout, point)?;
     let mut entries = Vec::new();
-    for entry in &snapshot.manifest.files {
+    for entry in &state.entries {
         if component_prefix
             .as_deref()
             .is_some_and(|prefix| !under_prefix(entry.path.as_str(), prefix))
         {
             continue;
         }
-        entries.push(entry_of(entry)?);
+        // **One file at a time** (0.66.0 Series 3, R): its size is in the record that holds its bytes (a binary Blob's `declared_size`; a text file's is
+        // reconstructed), so the file is read -- validated as every read is -- measured and dropped. A file the replay already read is measured where it is.
+        let size = state.bytes_of(entry)?.len() as u64;
+        entries.push(entry_of_lazy(entry, size)?);
     }
     Ok((
         TreeListing {
             point: point.name.clone(),
-            target_block_id: Some(snapshot.target_block_id),
+            target_block_id: Some(state.target_block_id),
             prefix: prefix.map(str::to_string),
             entries,
         },
@@ -260,10 +279,9 @@ pub fn read_path_at_point_reporting_anchor(
     path: &str,
     max_bytes: Option<u64>,
 ) -> std::result::Result<(PathContent, Option<SnapshotAnchorFallback>), PathReadError> {
-    let (snapshot, fallback) = replay_point_for_read_only_report(layout, point)?;
-    let found = snapshot
-        .manifest
-        .files
+    let (state, fallback) = replay_point_lazily_for_read(layout, point)?;
+    let found = state
+        .entries
         .iter()
         .find(|entry| entry.path.as_str() == path)
         .ok_or_else(|| {
@@ -272,7 +290,9 @@ pub fn read_path_at_point_reporting_anchor(
                 PrikkError::Precondition(format!("path {path} does not exist at {}", point.name)),
             )
         })?;
-    let entry = entry_of(found)?;
+    // **The one file `cat` prints is the one it reads** (0.66.0 Series 3, R).
+    let bytes = state.bytes_of(found)?.into_owned();
+    let entry = entry_of_lazy(found, bytes.len() as u64)?;
     if let Some(bound) = max_bytes {
         if entry.size > bound {
             let mut error = PathReadError::classified(
@@ -289,8 +309,8 @@ pub fn read_path_at_point_reporting_anchor(
     Ok((
         PathContent {
             point: point.name.clone(),
-            target_block_id: snapshot.target_block_id,
-            bytes: found.bytes.clone(),
+            target_block_id: state.target_block_id,
+            bytes,
             entry,
         },
         fallback,

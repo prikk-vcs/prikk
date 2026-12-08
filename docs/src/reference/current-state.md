@@ -445,10 +445,11 @@ planned for.
   after -- about 25% fewer bytes at every depth. The external review's own 6.2 ms at 800 / 4.0 ms at 100 (0.48.0) is
   unaffected: those figures were never doubled by the redundant read removed here, since the external review predates
   RFC 166's own witness fold entirely. Source: external review 014, `014-review.md:175-179`.
-- **One damaged blob makes every file at that point unreadable (M7).** The replay is whole-tree, so `prikk cat
-  --path` fails for the intact files as well, and there is no salvage read that returns the sound files and names
-  the damaged one. Deferred to 0.50.0 or later (ROADMAP.md, the 0.49.0 schedule). Source: external review 014,
-  `014-review.md:208-213`.
+- **One damaged blob makes every file at that point unreadable (M7) -- closed for `cat` in 0.66.0.** `prikk cat
+  --path` of an intact file now succeeds beside a damaged one (it reads the one file it prints), and `tree --prefix`
+  over intact files lists them. What remains: a `tree` whose listing includes the damaged file still fails whole
+  (it reads each listed file for its size), and there is still no salvage read that lists the sound files and
+  names the damaged one. Source: external review 014, `014-review.md:208-213`.
 
 - **Three Windows residuals of the recovery log (RFC 168 §6, accepted).** Each is a new-name or rename case
   that Windows has no primitive for, so none is closed in 0.49.0:

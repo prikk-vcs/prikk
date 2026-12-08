@@ -257,26 +257,9 @@ pub(crate) fn snapshot_files_from_manifest(
     for entry in manifest.entries {
         let path = entry.path.as_str().to_string();
         let StateRootContent::Blob(blob_id) = entry.content else {
-            return Err(PrikkError::UnsupportedObjectType(format!(
-                "snapshot of Block {block_id} holds symlink {path}; snapshot readers support the \
-                 file-level subset only"
-            )));
+            return Err(refuse_symlink_entry(block_id, &path));
         };
-        let content = reader
-            .read_typed(blob_id, ObjectType::Blob)?
-            .ok_or_else(|| {
-                PrikkError::Integrity(format!(
-                    "snapshot of Block {block_id} names Blob {blob_id} for {path}, which is missing"
-                ))
-            })?;
-        let (blob_kind, bytes) = decode_file_content_blob_with_kind(&content.canonical_payload)?;
-        if blob_kind != entry.kind {
-            return Err(PrikkError::Integrity(format!(
-                "snapshot of Block {block_id} records {path} as {:?}, but its Blob {blob_id} is \
-                 {blob_kind:?}",
-                entry.kind
-            )));
-        }
+        let bytes = read_snapshot_file_bytes(reader, block_id, &path, blob_id, entry.kind)?;
         files.push(SnapshotFile {
             path,
             node_id: entry.node_id,
@@ -287,6 +270,86 @@ pub(crate) fn snapshot_files_from_manifest(
         });
     }
     Ok(files)
+}
+
+/// A snapshot entry whose bytes have **not** been read (0.66.0 Series 3, R): everything the entry says without its Blob.
+pub(crate) struct PendingSnapshotFile {
+    pub(crate) path: String,
+    pub(crate) node_id: NodeId,
+    pub(crate) kind: NodeKind,
+    pub(crate) mode: u32,
+    pub(crate) blob_id: ObjectId,
+}
+
+/// [`snapshot_files_from_manifest`] **without reading a Blob**: the manifest's entries as [`PendingSnapshotFile`]s, a symlink entry refused as
+/// that function refuses it. A reader that prints one file (`cat`) or one size at a time (`tree`) reads each Blob itself, with
+/// [`read_snapshot_file_bytes`] -- the same read, the same checks, the same words.
+pub(crate) fn pending_files_from_manifest(
+    block_id: ObjectId,
+    manifest: SnapshotManifest,
+) -> Result<Vec<PendingSnapshotFile>> {
+    let mut files = Vec::with_capacity(manifest.entries.len());
+    for entry in manifest.entries {
+        let path = entry.path.as_str().to_string();
+        let StateRootContent::Blob(blob_id) = entry.content else {
+            return Err(refuse_symlink_entry(block_id, &path));
+        };
+        files.push(PendingSnapshotFile {
+            path,
+            node_id: entry.node_id,
+            kind: entry.kind,
+            mode: entry.mode,
+            blob_id,
+        });
+    }
+    Ok(files)
+}
+
+fn refuse_symlink_entry(block_id: ObjectId, path: &str) -> PrikkError {
+    PrikkError::UnsupportedObjectType(format!(
+        "snapshot of Block {block_id} holds symlink {path}; snapshot readers support the \
+         file-level subset only"
+    ))
+}
+
+/// One snapshot file's bytes, by Blob id: the Blob must be stored (the container's own id recomputation runs in the read), decode (its
+/// `declared_size` matches its content), and be of the kind the entry records (`Integrity` on a mismatch). **The one read** of a
+/// snapshot file, shared by the eager loader and the readers that read one file at a time.
+pub(crate) fn read_snapshot_file_bytes(
+    reader: &impl ObjectReader,
+    block_id: ObjectId,
+    path: &str,
+    blob_id: ObjectId,
+    entry_kind: NodeKind,
+) -> Result<Vec<u8>> {
+    #[cfg(test)]
+    SNAPSHOT_FILE_READS.with(|reads| reads.set(reads.get() + 1));
+    let content = reader
+        .read_typed(blob_id, ObjectType::Blob)?
+        .ok_or_else(|| {
+            PrikkError::Integrity(format!(
+                "snapshot of Block {block_id} names Blob {blob_id} for {path}, which is missing"
+            ))
+        })?;
+    let (blob_kind, bytes) = decode_file_content_blob_with_kind(&content.canonical_payload)?;
+    if blob_kind != entry_kind {
+        return Err(PrikkError::Integrity(format!(
+            "snapshot of Block {block_id} records {path} as {entry_kind:?}, but its Blob {blob_id} is \
+             {blob_kind:?}"
+        )));
+    }
+    Ok(bytes)
+}
+
+#[cfg(test)]
+std::thread_local! {
+    static SNAPSHOT_FILE_READS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// Test-only: how many snapshot files this thread has read ([`read_snapshot_file_bytes`]), the eager loader's and the lazy readers' alike.
+#[cfg(test)]
+pub(crate) fn snapshot_file_reads_for_test() -> usize {
+    SNAPSHOT_FILE_READS.with(std::cell::Cell::get)
 }
 
 #[cfg(test)]

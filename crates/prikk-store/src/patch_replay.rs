@@ -255,7 +255,12 @@ pub(crate) enum ManifestEncoding {
 
 /// Classify one replayed entry (RFC 143 §5; RFC 157 §3's `encoding`).
 pub(crate) fn classify_manifest_entry(entry: &ReplayManifestEntry) -> ManifestEncoding {
-    match (entry.kind, entry.blob_id) {
+    classify_kind(entry.kind, entry.blob_id)
+}
+
+/// [`classify_manifest_entry`] over the two fields it reads, so an entry that holds no bytes ([`LazyPointEntry`]) is classified by the same function.
+pub(crate) fn classify_kind(kind: Option<NodeKind>, blob_id: Option<ObjectId>) -> ManifestEncoding {
+    match (kind, blob_id) {
         (Some(NodeKind::BinaryFile), Some(blob_id)) => ManifestEncoding::Binary(blob_id),
         (Some(NodeKind::TextFile), _) => ManifestEncoding::Text,
         _ => ManifestEncoding::Opaque,
@@ -572,6 +577,116 @@ pub(crate) fn replay_point_for_read_only_report(
         point.block_id,
         anchor::Anchoring::ReadOnlyReport,
     )
+}
+
+/// A point's files **as `cat` and `tree` read them** (0.66.0 Series 3, R): the same anchor and the same replay of the blocks after it as
+/// [`replay_point_for_read_only_report`], but a file's bytes are read **when a reader asks for them**, not all at once. The anchor's manifest is validated
+/// as there (container, state root, every Blob named stored); each file read goes through [`crate::snapshot::read_snapshot_file_bytes`], the read the eager
+/// loader makes. A file an operation after the anchor names is read by the replay (`anchor::load_files_named_by`); every other file is read only by the
+/// reader that prints it.
+pub(crate) struct LazyPointState {
+    reader: ObjectReadSnapshot,
+    /// The Block the point resolved to.
+    pub(crate) target_block_id: ObjectId,
+    pending_block: Option<ObjectId>,
+    /// Every live file, in canonical path order.
+    pub(crate) entries: Vec<LazyPointEntry>,
+}
+
+/// One live file at a point: what the replay knows of it, and its bytes **if the replay already read them**.
+pub(crate) struct LazyPointEntry {
+    pub(crate) path: RepoPath,
+    pub(crate) mode: u32,
+    pub(crate) kind: NodeKind,
+    /// The Blob the replay says holds this file's current content. Read for a binary file only.
+    pub(crate) blob_id: ObjectId,
+    loaded: Option<Vec<u8>>,
+}
+
+impl LazyPointEntry {
+    /// Test-only: whether the replay read this file's bytes.
+    #[cfg(test)]
+    pub(crate) fn is_loaded(&self) -> bool {
+        self.loaded.is_some()
+    }
+
+    /// The entry's classification, by [`classify_kind`], the function every other reader of a replayed file uses.
+    pub(crate) fn encoding(&self) -> ManifestEncoding {
+        classify_kind(
+            Some(self.kind),
+            (self.kind == NodeKind::BinaryFile).then_some(self.blob_id),
+        )
+    }
+}
+
+impl LazyPointState {
+    /// `entry`'s bytes: those the replay already read, or read now (and handed back to be dropped, not kept).
+    pub(crate) fn bytes_of<'a>(
+        &self,
+        entry: &'a LazyPointEntry,
+    ) -> Result<std::borrow::Cow<'a, [u8]>> {
+        if let Some(bytes) = &entry.loaded {
+            return Ok(std::borrow::Cow::Borrowed(bytes.as_slice()));
+        }
+        let block_id = self.pending_block.ok_or_else(|| {
+            PrikkError::Integrity("a pending file has no anchor block".to_string())
+        })?;
+        Ok(std::borrow::Cow::Owned(
+            crate::snapshot::read_snapshot_file_bytes(
+                &self.reader,
+                block_id,
+                entry.path.as_str(),
+                entry.blob_id,
+                entry.kind,
+            )?,
+        ))
+    }
+}
+
+/// [`replay_point_for_read_only_report`] without reading the files that nothing after the anchor names (see [`LazyPointState`]).
+pub(crate) fn replay_point_lazily_for_read(
+    layout: &RepositoryLayout,
+    point: &Point,
+) -> Result<(LazyPointState, Option<SnapshotAnchorFallback>)> {
+    let reader = ObjectReadSnapshot::open(layout)?;
+    let block_ids = single_parent_chain(&reader, point.block_id)?;
+    let mut chain =
+        anchor::replay_chain(&reader, &block_ids, anchor::Anchoring::ReadOnlyReportLazy)?;
+    let live_by_path: BTreeMap<&str, &apply::ReplayLiveNode> = chain
+        .live_nodes
+        .values()
+        .map(|node| (node.path.as_str(), node))
+        .collect();
+    let mut paths: Vec<&String> = chain.files.keys().chain(chain.pending.keys()).collect();
+    paths.sort();
+    let mut entries = Vec::with_capacity(paths.len());
+    for path in paths {
+        let live = live_by_path.get(path.as_str()).copied().ok_or_else(|| {
+            PrikkError::Integrity(format!("replayed path {path} has no live node"))
+        })?;
+        entries.push((path.clone(), live.mode, live.kind, live.blob_id));
+    }
+    drop(live_by_path);
+    let mut listed = Vec::with_capacity(entries.len());
+    for (path, mode, kind, blob_id) in entries {
+        listed.push(LazyPointEntry {
+            path: RepoPath::parse(&path)?,
+            mode,
+            kind,
+            blob_id,
+            loaded: chain.files.remove(&path),
+        });
+    }
+    let fallback = chain.fallback.take();
+    Ok((
+        LazyPointState {
+            reader,
+            target_block_id: point.block_id,
+            pending_block: chain.pending_block,
+            entries: listed,
+        },
+        fallback,
+    ))
 }
 
 /// **Two points, one read snapshot** (RFC 153 §2: "holds the same read snapshot both replays use"):

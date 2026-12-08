@@ -416,11 +416,13 @@ fn control6_absent_path_and_directory_prefix_refuse() {
     let _ = std::fs::remove_dir_all(&repo);
 }
 
-/// Addendum 1 (RFC 157 §5a): post-seal blob damage fails the **whole call** — `tree`, `tree --format json`
-/// and `cat` each exit 1 and print no answer on stdout (under `cat --format json`, the one `refusal-v1`
-/// document of 0.57.0 step 3, S4, and nothing else). There is no entry-level `unavailable`.
+/// Addendum 1 (RFC 157 §5a), **as 0.66.0 Series 3 (R) changed it**: post-seal blob damage fails **every read that needs the damaged file** --
+/// `tree` (which reads each file it lists, for its size), `tree --format json`, and `cat` of the damaged file each exit 1 and print no answer on
+/// stdout (under `cat --format json`, the one `refusal-v1` document of 0.57.0 step 3, S4, and nothing else). There is no entry-level `unavailable`.
+/// **What changed:** `cat` of an *intact* file no longer fails because another file is damaged -- it reads the one file it prints (the owner's
+/// ruling, 2026-12-07). `verify` still finds the damage; the sibling test `r_damage_to_another_file_fails_no_read_of_an_intact_one` holds that.
 #[test]
-fn control7_blob_damage_fails_the_whole_call() {
+fn control7_blob_damage_fails_every_read_that_needs_the_damaged_file() {
     let repo = support::unique_repo("rfc157-cat-control7");
     ok(&repo, &["setup", "."]);
     // Two binary blobs of identical length, so their frames can be swapped, plus a text file whose own
@@ -440,14 +442,14 @@ fn control7_blob_damage_fails_the_whole_call() {
         vec!["tree"],
         vec!["tree", "--format", "json"],
         vec!["cat", "--path", "x.bin"],
-        vec!["cat", "--path", "t.txt"],
+        vec!["cat", "--path", "y.bin"],
         vec!["cat", "--path", "x.bin", "--format", "json"],
     ] {
         let output = run(&repo, &args);
         assert_eq!(
             output.status.code(),
             Some(1),
-            "{} must fail the whole call: {}",
+            "{} must fail: {}",
             args.join(" "),
             text_of(&output)
         );
@@ -478,5 +480,120 @@ fn control7_blob_damage_fails_the_whole_call() {
             text_of(&output)
         );
     }
+    // The 0.66.0 change, in one line: the file nothing damaged is still read.
+    let intact = run(&repo, &["cat", "--path", "t.txt"]);
+    assert_eq!(intact.status.code(), Some(0), "{}", text_of(&intact));
+    assert_eq!(intact.stdout, b"text\n");
+    let _ = std::fs::remove_dir_all(&repo);
+}
+
+/// 0.66.0 Series 3 (R), **the damage case**: one byte of one file's stored bytes flipped (`b.bin`).
+///
+/// - `cat` of an intact file (`a.txt`, `c.txt`): exit 0, the file's own bytes -- it reads the one file it prints, so it never meets the damage.
+/// - `cat` of the damaged file: exit 1 (`damaged-repository` under `--format json`), nothing on stdout.
+/// - `tree`: exit 1, because it reads each file it lists for its size and the damaged one is listed; `tree --prefix` over only intact files:
+///   exit 0 and lists them, and over the damaged one: exit 1. **A listing never prints a size from a record that was not validated.**
+/// - `verify`: exit 1 -- the damage is found where it has always been found.
+///
+/// **Red control (run in the report):** this test goes red against the build before the change on its first assertion.
+#[test]
+fn r_damage_to_another_file_fails_no_read_of_an_intact_one() {
+    let repo = support::unique_repo("s066r-damage");
+    ok(&repo, &["setup", "."]);
+    std::fs::write(repo.join("a.txt"), b"intact\n").unwrap();
+    let mut binary = vec![0xff, 0x00];
+    binary.extend_from_slice(b"UNIQUE-MARKER-0123456789-ABCDEFGHIJKLMNOPQRSTUV");
+    binary.extend(1..200_u8);
+    std::fs::write(repo.join("b.bin"), &binary).unwrap();
+    std::fs::write(repo.join("c.txt"), b"third\n").unwrap();
+    ok(&repo, &["commit", "-m", "three files"]);
+    ok(&repo, &["seal", "--allow-no-audit"]);
+    // Sound before the damage.
+    ok(&repo, &["tree"]);
+    ok(&repo, &["verify"]);
+
+    // One byte inside b.bin's stored bytes.
+    let container = repo.join(".prikk/containers/blob/a.container");
+    let mut bytes = std::fs::read(&container).unwrap();
+    let marker = b"UNIQUE-MARKER-0123456789";
+    let at = bytes
+        .windows(marker.len())
+        .position(|window| window == marker)
+        .expect("b.bin's bytes are stored verbatim in the blob container");
+    bytes[at + 30] ^= 0x01;
+    std::fs::write(&container, &bytes).unwrap();
+
+    for (path, content) in [("a.txt", &b"intact\n"[..]), ("c.txt", &b"third\n"[..])] {
+        let output = run(&repo, &["cat", "--path", path]);
+        assert_eq!(
+            output.status.code(),
+            Some(0),
+            "{path}: {}",
+            text_of(&output)
+        );
+        assert_eq!(output.stdout, content, "{path}");
+        let json = run(&repo, &["cat", "--path", path, "--format", "json"]);
+        assert_eq!(json.status.code(), Some(0), "{path}: {}", text_of(&json));
+    }
+    let damaged = run(&repo, &["cat", "--path", "b.bin"]);
+    assert_eq!(damaged.status.code(), Some(1), "{}", text_of(&damaged));
+    assert!(damaged.stdout.is_empty(), "{:?}", damaged.stdout);
+    assert!(
+        text_of(&damaged).contains("integrity error"),
+        "{}",
+        text_of(&damaged)
+    );
+    let damaged_json = run(&repo, &["cat", "--path", "b.bin", "--format", "json"]);
+    assert_eq!(damaged_json.status.code(), Some(1));
+    let document = support::json::parse(&String::from_utf8_lossy(&damaged_json.stdout));
+    assert_eq!(document.get("refusal").as_str(), "damaged-repository");
+
+    for args in [
+        vec!["tree"],
+        vec!["tree", "--format", "json"],
+        vec!["tree", "--prefix", "b.bin"],
+    ] {
+        let output = run(&repo, &args);
+        assert_eq!(
+            output.status.code(),
+            Some(1),
+            "{}: {}",
+            args.join(" "),
+            text_of(&output)
+        );
+        assert!(
+            lone_refusal_or_nothing(&output.stdout),
+            "{} printed a size from a damaged record: {}",
+            args.join(" "),
+            String::from_utf8_lossy(&output.stdout)
+        );
+        assert!(
+            text_of(&output).contains("integrity error"),
+            "{}",
+            text_of(&output)
+        );
+    }
+    for prefix in ["a.txt", "c.txt"] {
+        let output = run(&repo, &["tree", "--prefix", prefix]);
+        assert_eq!(
+            output.status.code(),
+            Some(0),
+            "tree --prefix {prefix}: {}",
+            text_of(&output)
+        );
+        assert!(
+            String::from_utf8_lossy(&output.stdout).contains(prefix),
+            "{}",
+            text_of(&output)
+        );
+    }
+
+    let verify = run(&repo, &["verify"]);
+    assert_eq!(
+        verify.status.code(),
+        Some(1),
+        "verify finds the damage: {}",
+        text_of(&verify)
+    );
     let _ = std::fs::remove_dir_all(&repo);
 }

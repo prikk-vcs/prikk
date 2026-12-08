@@ -48,14 +48,19 @@ the header reads `block: <id>` instead of `ref: <name>`.
 - **Size** is exact: a text file's content is reconstructed by replay, and its length is counted, not
   estimated.
 - **`--prefix <p>`** keeps the paths at or under `p`, by whole path components: `--prefix src/` (or `src`)
-  lists `src/main.rs` and never `srcx/a.txt` or `src.rs`. The replay is whole-tree either way, so a prefix
-  shortens the output, not the work.
+  lists `src/main.rs` and never `srcx/a.txt` or `src.rs`. The point's state is whole-tree either way, but since
+  0.66.0 a file is read only when it is listed (below), so a prefix shortens the reads as well as the output.
 - **Without `--ref`** it lists the current branch. In a fresh repository whose branch has never been
   sealed, that is an empty listing with exit `0` — and naming that same branch explicitly with `--ref`
   answers exactly the same way, since the current branch is never absent, published or not. An explicit
   `--ref` naming any *other* absent name refuses with `ref <name> does not exist in this repository`.
 - **A received ref** (`remotes/…`) lists like any other.
-- **Cost.** One replay of the point, anchored at its nearest checkpoint, like `checkout --patch-plan`.
+- **Cost.** One replay of the point, anchored at its nearest checkpoint, like `checkout --patch-plan` -- but since
+  0.66.0 it **holds one file at a time**. A file's size is in the record that holds its bytes (a binary file's
+  declared size; a text file's is counted), so `tree` reads each file it lists, validates it as every read
+  does, measures it and lets it go: peak memory is about the largest listed file, not the whole tree (a
+  130-block history with 130 MiB of files: 142 MB before, 11 MB after; `--prefix` over nothing reads no file).
+  It still reads every listed file, so a damaged file that is listed fails the listing (below).
 
 ### `--format json`: `tree-listing-v1`
 
@@ -105,12 +110,11 @@ prikk cat --path src/main.rs --ref <block-id>     # at an older block
   not even a partial file. **Read exactly what it promises:**
   - **It bounds what is written — exactly, and all or nothing.** When it refuses, nothing reaches stdout and
     no file is created or replaced.
-  - **It does not bound memory.** `cat` reads the point through the same replay `checkout --patch-plan`
-    uses, which holds every file's content while it builds the tree, so a large file is already in memory
-    when the bound is compared. Peak memory is that replay's own cost, proportional to the size of the whole
-    tree at the point, and `--max-bytes` does not lower it. A caller bounding hostile input gets a bound on
-    the output, not on the process.
-  A memory bound would need the replay to stream, which is planned separately (RFC 158) and not something
+  - **It does not bound memory.** Since 0.66.0 `cat` reads the one file it prints (and the few files a block
+    after the point's checkpoint changes), not the whole tree -- a 2-byte file in a 130 MiB tree reads 1.5 MB, not
+    130.5 MB -- but that file is already in memory when the bound is compared, so `--max-bytes` does not lower
+    it. A caller bounding hostile input gets a bound on the output, not on the process.
+  A memory bound would need the read to stream, which is planned separately (RFC 158) and not something
   `cat` can add on its own.
 - **`--output <file>`** refuses an existing file unless you pass `--force` (`bundle export`'s own rule), and
   refuses any path inside `.prikk/`. The write goes to a temporary file beside the destination and is
@@ -153,9 +157,14 @@ consumer can decide between rendering inline and downloading — and show a size
   repository-relative path: usage, exit `2`.
 - An operation replay does not support, anywhere in the history: the whole call fails, and nothing is
   listed.
-- Damage the store reports: `integrity error`. A binary file whose blob is missing or no longer recomputes
-  fails the whole call, for `tree` and for `cat` alike: a state with a hole is not a state, so no entry is
-  listed as unavailable and no partial listing is printed (RFC 157 §5a).
+- Damage the store reports: `integrity error`. **A read fails when it needs the damaged file** (changed in
+  0.66.0; before, damage to any one file failed every read at the point). `tree` reads each file it lists, so a
+  listing that includes a file whose stored bytes no longer recompute fails whole -- no entry is listed as
+  unavailable and no partial listing is printed (RFC 157 §5a); `cat` of the damaged file fails the same way.
+  `cat` of an *intact* file, and `tree --prefix` over intact files only, no longer fail because another file
+  is damaged. A manifest that names a blob the store does not hold, or that does not recompute to its block's
+  state root, is still refused for every read at that checkpoint, as before. `prikk verify` finds the damage
+  either way.
 
 `cat` refuses the same things, plus a path that is not a file at the point, a `--max-bytes` bound the content
 exceeds, an existing `--output` without `--force`, an `--output` inside `.prikk/`, and binary content to a

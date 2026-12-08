@@ -24,8 +24,8 @@ use prikk_object::{NodeId, ObjectId};
 
 use super::apply::ReplayLiveNode;
 use super::decode::{
-    DecodedDeletePreimage, DecodedOperationKind, applied_operation_kind_label,
-    decode_patch_operations, ensure_apply_supported,
+    DecodedDeletePreimage, DecodedOperationKind, DecodedPatchOperation,
+    applied_operation_kind_label, decode_patch_operations, ensure_apply_supported,
 };
 use super::read::{read_block, read_patch, replay_state_from_snapshot};
 use super::{PatchReplayDeletedFile, apply_operation_sequence};
@@ -33,7 +33,10 @@ use crate::ObjectReader;
 pub use crate::anchor_fallback::SnapshotAnchorFallback;
 use crate::anchor_trust::{Admission, AnchorSite, AnchorTrust, MAX_ANCHOR_DISTANCE};
 use crate::path::RepoPath;
-use crate::snapshot::{SnapshotFile, load_block_snapshot, snapshot_files_from_manifest};
+use crate::snapshot::{
+    PendingSnapshotFile, SnapshotFile, load_block_snapshot, pending_files_from_manifest,
+    read_snapshot_file_bytes, snapshot_files_from_manifest, validate_snapshot_manifest,
+};
 
 /// Whether a replay may start at a snapshot. There is no default: every caller states it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -42,6 +45,10 @@ pub(crate) enum Anchoring<'a> {
     Never,
     /// A read-only report: may start at the nearest snapshot that passes the loader.
     ReadOnlyReport,
+    /// [`Anchoring::ReadOnlyReport`], **without reading the anchor's files** (0.66.0 Series 3, R): the same anchor, the same manifest validation
+    /// (container, state root, every named Blob stored), the files left pending in [`ChainReplay::pending`] and read one at a time by the reader that
+    /// prints them -- or by the replay itself, for a file an operation after the anchor names (see [`load_files_named_by`]). `cat` and `tree` only.
+    ReadOnlyReportLazy,
     /// A worktree write (RFC 136 §10.3c ruling 2, increment 2b, and RFC 159 §8.2): may start only at a snapshot that
     /// **the anchor-trust function admits** -- in this repository's replay-verified record, signed by an adopted
     /// maintainer key, passing the loader, and at most 63 blocks back. A snapshot on a block it does not admit is
@@ -61,7 +68,12 @@ pub(crate) enum Anchoring<'a> {
 
 /// The replayed chain: state, the whole chain's history fields, and any fallback.
 pub(crate) struct ChainReplay {
+    /// The files read so far, by path. **Every live file** unless the replay was lazy ([`Anchoring::ReadOnlyReportLazy`]).
     pub(crate) files: BTreeMap<String, Vec<u8>>,
+    /// Live files whose bytes have not been read (lazy replays only; empty otherwise), by path: what the anchor's manifest says of them.
+    pub(crate) pending: BTreeMap<String, PendingSnapshotFile>,
+    /// The anchor's block, which a pending file's read names in its refusals.
+    pub(crate) pending_block: Option<ObjectId>,
     pub(crate) live_nodes: BTreeMap<NodeId, ReplayLiveNode>,
     pub(crate) deleted_files: BTreeMap<String, PatchReplayDeletedFile>,
     pub(crate) patch_count: usize,
@@ -100,6 +112,8 @@ pub(crate) fn replay_chain_capturing(
 ) -> Result<ChainReplay> {
     let mut chain = ChainReplay {
         files: BTreeMap::new(),
+        pending: BTreeMap::new(),
+        pending_block: None,
         live_nodes: BTreeMap::new(),
         deleted_files: BTreeMap::new(),
         patch_count: 0,
@@ -109,9 +123,20 @@ pub(crate) fn replay_chain_capturing(
         replayed_block_count: 0,
         capture,
     };
+    let mut lazy_seed = None;
     let (anchor, fallback) = match anchoring {
         Anchoring::Never => (None, None),
         Anchoring::ReadOnlyReport => find_anchor(reader, block_ids, None)?,
+        Anchoring::ReadOnlyReportLazy => {
+            let (found, fallback) = find_anchor_lazily(reader, block_ids)?;
+            match found {
+                Some((index, block_id, pending)) => {
+                    lazy_seed = Some((block_id, pending));
+                    (Some((index, Vec::new())), fallback)
+                }
+                None => (None, fallback),
+            }
+        }
         Anchoring::VerifiedWorktreeWrite(trust) => {
             find_anchor(reader, block_ids, Some((trust, AnchorSite::WorktreeWrite)))?
         }
@@ -128,6 +153,21 @@ pub(crate) fn replay_chain_capturing(
             let (files, live_nodes) = replay_state_from_snapshot(snapshot);
             chain.files = files;
             chain.live_nodes = live_nodes;
+            if let Some((block_id, pending)) = lazy_seed {
+                chain.pending_block = Some(block_id);
+                for file in pending {
+                    chain.live_nodes.insert(
+                        file.node_id,
+                        ReplayLiveNode {
+                            path: file.path.clone(),
+                            kind: file.kind,
+                            mode: file.mode,
+                            blob_id: file.blob_id,
+                        },
+                    );
+                    chain.pending.insert(file.path.clone(), file);
+                }
+            }
             index + 1
         }
         None => 0,
@@ -140,6 +180,7 @@ pub(crate) fn replay_chain_capturing(
             let patch = read_patch(reader, patch_id)?;
             let operations =
                 decode_patch_operations(&patch.canonical_payload, patch.schema_version)?;
+            load_files_named_by(reader, &mut chain, &operations)?;
             let (count, kinds) = apply_operation_sequence(
                 reader,
                 &mut chain.files,
@@ -235,6 +276,111 @@ fn find_anchor(
         }
     }
     Ok((None, None))
+}
+
+/// [`find_anchor`] for a read-only report that reads no file (0.66.0 Series 3, R): the same search, the same candidate (the nearest block carrying a
+/// snapshot), the same validation of its manifest (`validate_snapshot_manifest`: the container, the manifest recomputing to the block's state root, every
+/// Blob it names stored) and the same refusal of a symlink entry -- but the files' bytes are not read. A candidate that fails any of those is a fallback
+/// named for the report, as it is there. **What it does not do is read each file's Blob**: a Blob that is stored but whose bytes do not recompute is found
+/// where the file is read, not here.
+#[allow(clippy::type_complexity)]
+fn find_anchor_lazily(
+    reader: &impl ObjectReader,
+    block_ids: &[ObjectId],
+) -> Result<(
+    Option<(usize, ObjectId, Vec<PendingSnapshotFile>)>,
+    Option<SnapshotAnchorFallback>,
+)> {
+    #[cfg(test)]
+    if ANCHORING_SUPPRESSED.with(std::cell::Cell::get) {
+        return Ok((None, None));
+    }
+    for (index, block_id) in block_ids.iter().enumerate().rev() {
+        let block = read_block(reader, *block_id)?;
+        if block.snapshot_blob_ref.is_none() {
+            continue;
+        }
+        #[cfg(test)]
+        SNAPSHOT_ANCHOR_LOADS.with(|loads| loads.set(loads.get() + 1));
+        let found = validate_snapshot_manifest(reader, *block_id, &block).and_then(|manifest| {
+            manifest
+                .map(|m| pending_files_from_manifest(*block_id, m))
+                .transpose()
+        });
+        match found {
+            Ok(Some(pending)) => return Ok((Some((index, *block_id, pending)), None)),
+            Ok(None) => continue,
+            Err(err) => {
+                return Ok((
+                    None,
+                    Some(SnapshotAnchorFallback::for_report(
+                        *block_id,
+                        err.to_string(),
+                    )),
+                ));
+            }
+        }
+    }
+    Ok((None, None))
+}
+
+/// **The one rule of a lazy replay: an operation sees every file it names read.** Before `operations` (one patch's) are applied, each pending file
+/// they name is read -- by path (`CreateFile`, `DeleteNode`, both paths of a `RenamePath`) or by the node they address (`EditText`, `ReplaceBinary`,
+/// the node's current path) -- so `apply` finds exactly the state it would have found had every file been read, for every file it consults: the
+/// existence tests (`CreateFile` onto an occupied path, a rename onto one), the preimage checks, the text a span edit lands in. A file no operation
+/// names is never read here. `ChangePerm` addresses a node and reads no bytes, so it names no file.
+fn load_files_named_by(
+    reader: &impl ObjectReader,
+    chain: &mut ChainReplay,
+    operations: &[DecodedPatchOperation],
+) -> Result<()> {
+    if chain.pending.is_empty() {
+        return Ok(());
+    }
+    for operation in operations {
+        match &operation.kind {
+            DecodedOperationKind::CreateFile { path, .. }
+            | DecodedOperationKind::DeleteNode { path, .. } => {
+                load_pending_file(reader, chain, path)?
+            }
+            DecodedOperationKind::EditText { node_id, .. }
+            | DecodedOperationKind::ReplaceBinary { node_id, .. } => {
+                if let Some(path) = chain.live_nodes.get(node_id).map(|live| live.path.clone()) {
+                    load_pending_file(reader, chain, &path)?;
+                }
+            }
+            DecodedOperationKind::RenamePath {
+                node_id,
+                old_path,
+                new_path,
+            } => {
+                if let Some(path) = chain.live_nodes.get(node_id).map(|live| live.path.clone()) {
+                    load_pending_file(reader, chain, &path)?;
+                }
+                load_pending_file(reader, chain, old_path)?;
+                load_pending_file(reader, chain, new_path)?;
+            }
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+/// Read `path`'s file if it is pending: [`read_snapshot_file_bytes`], the read the eager loader makes.
+pub(crate) fn load_pending_file(
+    reader: &impl ObjectReader,
+    chain: &mut ChainReplay,
+    path: &str,
+) -> Result<()> {
+    let Some(file) = chain.pending.remove(path) else {
+        return Ok(());
+    };
+    let block_id = chain.pending_block.ok_or_else(|| {
+        prikk_error::PrikkError::Integrity("a pending file has no anchor block".to_string())
+    })?;
+    let bytes = read_snapshot_file_bytes(reader, block_id, &file.path, file.blob_id, file.kind)?;
+    chain.files.insert(file.path, bytes);
+    Ok(())
 }
 
 /// The history fields of `blocks` -- the anchor and everything before it -- by decoding, never by
