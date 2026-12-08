@@ -7,11 +7,11 @@
 
 use std::collections::BTreeSet;
 
-use prikk_error::Result;
+use prikk_error::{PrikkError, Result};
 use prikk_object::{BlockKind, ObjectId};
 
 use super::{write_block, write_create_block, write_merge_block};
-use crate::merge::evidence::walked_block_reads_for_test;
+use crate::merge::evidence::{AncestryMemo, ancestors_inclusive, walked_block_reads_for_test};
 use crate::test_gates::test_support::{
     signed_ref_state_envelope, signed_ref_update_envelope, unique_temp_dir,
 };
@@ -103,5 +103,66 @@ fn bundle_export_reads_each_block_once() -> Result<()> {
     let (reads, (report, _)) = reads_of(|| crate::export_bundle(&history.layout, "heads/main"))?;
     assert_eq!(reads, history.blocks.len(), "{report:?}");
     let _ = std::fs::remove_dir_all(history.root);
+    Ok(())
+}
+
+/// Every merge asks about both its parents; between them they reach every Block but the last merge.
+#[test]
+fn verifys_merge_check_reads_each_block_once_for_all_the_merges() -> Result<()> {
+    let history = history("one-read-verify")?;
+    let (reads, verification) = reads_of(|| crate::verify_repository(&history.layout))?;
+    assert_eq!(reads, history.blocks.len() - 1);
+    assert!(
+        verification.merge_baseline_divergences.is_empty(),
+        "{:?}",
+        verification.merge_baseline_divergences
+    );
+    let _ = std::fs::remove_dir_all(history.root);
+    Ok(())
+}
+
+/// The memo answers as the whole walk does, for every pair of Blocks, whatever was asked before.
+#[test]
+fn the_memo_reaches_exactly_what_the_whole_walk_reaches() -> Result<()> {
+    let history = history("one-read-memo")?;
+    let store = FileObjectStore::new(history.layout.clone());
+    let mut memo = AncestryMemo::default();
+    for start in &history.blocks {
+        memo.read_ancestry_of(&store, *start)?;
+        let whole = ancestors_inclusive(&store, *start)?;
+        for ancestor in &history.blocks {
+            assert_eq!(
+                memo.reaches(*start, *ancestor),
+                whole.contains_key(ancestor),
+                "start {start} ancestor {ancestor}"
+            );
+        }
+    }
+    let _ = std::fs::remove_dir_all(history.root);
+    Ok(())
+}
+
+/// A walk that fails is not remembered: asked again, it fails again, with the whole walk's own words.
+#[test]
+fn a_failed_walk_is_not_remembered() -> Result<()> {
+    let root = unique_temp_dir("one-read-failed-walk");
+    let layout = RepositoryLayout::init(root.clone())?;
+    let store = FileObjectStore::new(layout.clone());
+    let absent = ObjectId::from_bytes([0x5a; 32]);
+    let low = write_block(&layout, BlockKind::Normal, vec![absent], Vec::new())?;
+    let high = write_block(&layout, BlockKind::Normal, vec![low], Vec::new())?;
+    let mut memo = AncestryMemo::default();
+    for _ in 0..2 {
+        let error: PrikkError = match memo.read_ancestry_of(&store, high) {
+            Ok(()) => return Err(PrikkError::Integrity("walked past a hole".to_string())),
+            Err(error) => error,
+        };
+        assert_eq!(
+            error.to_string(),
+            format!("integrity error: missing Block {absent}")
+        );
+    }
+    assert!(!memo.reaches(high, low));
+    let _ = std::fs::remove_dir_all(root);
     Ok(())
 }

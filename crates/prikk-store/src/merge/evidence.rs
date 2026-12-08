@@ -276,6 +276,73 @@ pub(crate) fn walked_block_reads_for_test() -> usize {
     WALKED_BLOCK_READS.with(std::cell::Cell::get)
 }
 
+/// What `verify` has read of the parent graph, so that **each Block is read once however many merge Blocks ask about their parents**
+/// (0.66.0 Series 4a). A Block's *generation* is one more than the greatest of its parents', so the search for an ancestor never goes
+/// below that ancestor's generation: it covers what was added since, not the whole history.
+#[derive(Default)]
+pub(crate) struct AncestryMemo {
+    /// Blocks whose whole ancestry has been read and is sound: generation and parents.
+    nodes: std::collections::BTreeMap<ObjectId, (u64, Vec<ObjectId>)>,
+}
+
+impl AncestryMemo {
+    /// Read what of `start`'s ancestry has not been read. A failure is [`ancestors_inclusive`]'s own (the unread Blocks are met in its
+    /// order), and **nothing is remembered from a walk that failed.**
+    pub(crate) fn read_ancestry_of(
+        &mut self,
+        object_store: &impl ObjectReader,
+        start: ObjectId,
+    ) -> Result<()> {
+        let mut new = std::collections::BTreeMap::new();
+        let mut seen = BTreeSet::new();
+        walk_ancestors(
+            object_store,
+            start,
+            |id| !self.nodes.contains_key(&id) && seen.insert(id),
+            |id, _, block| {
+                new.insert(id, block);
+            },
+        )?;
+        for id in topological_order(&new.keys().copied().collect(), &new)? {
+            let parents = new
+                .get(&id)
+                .map(|block| block.parent_block_ids.clone())
+                .unwrap_or_default();
+            let generation = parents
+                .iter()
+                .filter_map(|parent| self.nodes.get(parent))
+                .map(|(generation, _)| generation + 1)
+                .max()
+                .unwrap_or(0);
+            self.nodes.insert(id, (generation, parents));
+        }
+        Ok(())
+    }
+
+    /// Whether `ancestor` is `start` or behind it. `start`'s ancestry must have been read.
+    pub(crate) fn reaches(&self, start: ObjectId, ancestor: ObjectId) -> bool {
+        let Some(&(floor, _)) = self.nodes.get(&ancestor) else {
+            return false;
+        };
+        let mut stack = vec![start];
+        let mut seen = BTreeSet::new();
+        while let Some(current) = stack.pop() {
+            if current == ancestor {
+                return true;
+            }
+            if !seen.insert(current) {
+                continue;
+            }
+            if let Some((generation, parents)) = self.nodes.get(&current) {
+                if *generation > floor {
+                    stack.extend(parents.iter().copied());
+                }
+            }
+        }
+        false
+    }
+}
+
 /// Topologically order `new_ids` (parents before children), restricted to edges within `new_ids`
 /// itself — a parent outside the set is, by construction, already satisfied (it is an ancestor of
 /// `baseline`). Kahn's algorithm, O(V+E): for the overwhelmingly common case (a simple single-parent

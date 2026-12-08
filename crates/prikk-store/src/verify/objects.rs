@@ -17,6 +17,7 @@ use crate::foundation::container::{self, ContainerRecordOutcome, ContainerRecord
 use crate::foundation::fsutil::{EntryKind, inspect_entry, list_directory, read_file_if_exists};
 use crate::foundation::index::replay_index;
 use crate::foundation::layout::{ContainerSlot, RepositoryLayout, persisted_object_types};
+use crate::merge::evidence::AncestryMemo;
 use crate::object_store::ObjectReader;
 use crate::signature_diagnostics::{
     SignatureEnvelopeIssue, SignatureEnvelopeSource, classify_signature_envelope,
@@ -216,7 +217,7 @@ pub(super) fn verify_objects(
     // single object's own Phase A failure does not prevent scanning every other object. Phase B's
     // own item containment lives in `verify_blocks_topological` itself.
     let mut lineage_memo = LineageStateMemo::new();
-    let mut pending_v3_blocks: Vec<(ObjectId, BlockPayload)> = Vec::new();
+    let mut blocks = BlockWork::default();
     let mut summary = ObjectSummary::empty();
 
     // RFC 162 rule 1: the object index is a pure cache, and a reader never refuses while the
@@ -318,7 +319,7 @@ pub(super) fn verify_objects(
             object_store,
             object_type,
             trust_verifier,
-            &mut pending_v3_blocks,
+            &mut blocks,
             &indexed_ids,
             &reachability,
         )?);
@@ -363,7 +364,7 @@ pub(super) fn verify_objects(
     scan_loose_file_temp_debris(layout)?;
 
     let mut topological =
-        verify_blocks_topological(object_store, &pending_v3_blocks, &mut lineage_memo)?;
+        verify_blocks_topological(object_store, &blocks.pending_v3_blocks, &mut lineage_memo)?;
     // 0.57.0 U4: a block this version's path rule cannot read, that nothing reaches, is a warning like every other
     // unreached object (it is already in `unreached_objects`), not a failure with no way out.
     let unreached_blocks: std::collections::BTreeSet<ObjectId> = summary
@@ -380,7 +381,8 @@ pub(super) fn verify_objects(
     // that no other block derives its state from is a tip: that is the state `extract`, a checkout and `branch switch` would
     // write, and the one a rename-and-reseal changes. An earlier block of a branch that has since renamed one of the two paths is
     // immutable history, its collision is no longer anyone's to fix, and it is not reported.
-    let derived_from: std::collections::BTreeSet<ObjectId> = pending_v3_blocks
+    let derived_from: std::collections::BTreeSet<ObjectId> = blocks
+        .pending_v3_blocks
         .iter()
         .filter_map(|(_, payload)| crate::block_state::state_derivation_parent(payload))
         .collect();
@@ -417,7 +419,7 @@ fn verify_object_type_container(
     object_store: &impl ObjectReader,
     object_type: ObjectType,
     trust_verifier: &mut PublicationTrustVerifier<'_>,
-    pending_v3_blocks: &mut Vec<(ObjectId, BlockPayload)>,
+    blocks: &mut BlockWork,
     indexed_ids: &HashSet<ObjectId>,
     reachability: &super::reachability::Reachability,
 ) -> Result<ObjectSummary> {
@@ -512,7 +514,7 @@ fn verify_object_type_container(
         // still attempted.
         let mut ctx = ObjectRecordContext {
             non_ascii_in_old_format: &mut summary.non_ascii_paths_in_old_format,
-            pending_v3_blocks: &mut *pending_v3_blocks,
+            blocks: &mut *blocks,
             classifier: super::ReachabilityClassifier {
                 reachable: &reachability.all,
                 locally_reached: &reachability.local,
@@ -589,11 +591,19 @@ fn latest_per_block<T>(items: Vec<T>, id_of: impl Fn(&T) -> ObjectId) -> Vec<T> 
     kept
 }
 
-/// `pending_v3_blocks` and the RFC 164 Rule E classifier, bundled purely to keep
+/// What the object scan keeps across every record of every container: the Blocks Phase B verifies, and the parent graph the merge
+/// checks have read so far.
+#[derive(Default)]
+struct BlockWork {
+    pending_v3_blocks: Vec<(ObjectId, BlockPayload)>,
+    ancestry: AncestryMemo,
+}
+
+/// [`BlockWork`] and the RFC 164 Rule E classifier, bundled purely to keep
 /// `verify_object_record`'s own argument count low (`clippy::too_many_arguments`).
 struct ObjectRecordContext<'a> {
     non_ascii_in_old_format: &'a mut Vec<super::NonAsciiPathInOldFormat>,
-    pending_v3_blocks: &'a mut Vec<(ObjectId, BlockPayload)>,
+    blocks: &'a mut BlockWork,
     classifier: super::ReachabilityClassifier<'a>,
 }
 
@@ -724,8 +734,9 @@ fn verify_object_record(
             object_id,
             layout.format(),
             &envelope.canonical_payload,
-            ctx.pending_v3_blocks,
+            &mut ctx.blocks.pending_v3_blocks,
             &mut ctx.classifier,
+            &mut ctx.blocks.ancestry,
         )?
     } else {
         (0, None)

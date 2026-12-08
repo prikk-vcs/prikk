@@ -326,6 +326,7 @@ use crate::foundation::layout::{
 use crate::lifecycle_cache::incremental::{
     LifecycleCacheDivergence, verify_divergence as verify_lifecycle_cache_divergence,
 };
+use crate::merge::evidence::AncestryMemo;
 use crate::object_store::{ObjectReadSnapshot, ObjectReader};
 use crate::received::list_received_pointers;
 use crate::received::received_index::{
@@ -2962,6 +2963,7 @@ fn verify_block_payload(
     canonical_payload: &[u8],
     pending_v3_blocks: &mut Vec<(ObjectId, BlockPayload)>,
     classifier: &mut ReachabilityClassifier<'_>,
+    ancestry: &mut AncestryMemo,
 ) -> Result<(usize, Option<MergeBaselineDivergence>)> {
     let payload = BlockPayload::decode_canonical(canonical_payload)?;
     // RFC 164 Rule E: Phase B (`verify_blocks_topological`, below) replays this block's own claimed
@@ -3043,7 +3045,7 @@ fn verify_block_payload(
             | RepositoryFormat::V10
     ) && !is_remnant
     {
-        verify_merge_baseline(object_store, block_id, &payload)?
+        verify_merge_baseline(object_store, block_id, &payload, ancestry)?
     } else {
         None
     };
@@ -3065,12 +3067,13 @@ fn verify_block_payload(
 /// `merge_baseline_block_id` is a common ancestor of both parents — a claim, not trusted. Shape
 /// (kind, parent count, mainline/baseline presence) is already guaranteed by
 /// `verify_block_v2_state`'s `validate_block_v2_shape` call above, so this only checks the claim's
-/// content. Cost is the same full-parent reachability walk measured linear in
-/// `baseline-recording-answer-v1.md` §1 — unconditional, not a gated "deep verify" mode.
+/// content. Unconditional, not a gated "deep verify" mode. `ancestry` is the run's one: each Block of the history is read once for all the
+/// merges (0.66.0 Series 4a; before, both parents' whole ancestries were read for every merge Block).
 fn verify_merge_baseline(
     object_store: &impl ObjectReader,
     block_id: ObjectId,
     payload: &BlockPayload,
+    ancestry: &mut AncestryMemo,
 ) -> Result<Option<MergeBaselineDivergence>> {
     if payload.kind != prikk_object::BlockKind::Merge {
         return Ok(None);
@@ -3088,12 +3091,10 @@ fn verify_merge_baseline(
     else {
         return Ok(None);
     };
-    let mainline_ancestors =
-        crate::merge::evidence::ancestors_inclusive(object_store, mainline_parent_id)?;
-    let secondary_ancestors =
-        crate::merge::evidence::ancestors_inclusive(object_store, secondary_parent_id)?;
-    let is_common_ancestor = mainline_ancestors.contains_key(&recorded_baseline)
-        && secondary_ancestors.contains_key(&recorded_baseline);
+    ancestry.read_ancestry_of(object_store, mainline_parent_id)?;
+    ancestry.read_ancestry_of(object_store, secondary_parent_id)?;
+    let is_common_ancestor = ancestry.reaches(mainline_parent_id, recorded_baseline)
+        && ancestry.reaches(secondary_parent_id, recorded_baseline);
     if is_common_ancestor {
         Ok(None)
     } else {
