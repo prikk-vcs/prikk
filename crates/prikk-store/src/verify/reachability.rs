@@ -58,11 +58,11 @@
 //! an object's own claims once that very object was itself read and decoded successfully, matching
 //! the rule's own security requirement.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use prikk_error::Result;
 use prikk_object::{
-    BlockPayload, ObjectEnvelope, ObjectId, ObjectType, RefStatePayload, TagPayload,
+    BlockPayload, ObjectEnvelope, ObjectId, ObjectType, RefKind, RefStatePayload, TagPayload,
 };
 
 use crate::foundation::layout::{DEFAULT_ACTIVE_NAME, RepositoryLayout};
@@ -95,10 +95,42 @@ pub(super) fn compute_reachable_object_ids(
 pub(super) struct Reachability {
     pub(super) all: BTreeSet<ObjectId>,
     pub(super) local: BTreeSet<ObjectId>,
+    /// 0.66.0: what **closed local branches reach and nothing else does** (no open branch, tag, received ref or pending patch), each with the
+    /// first such branch's name. A subset of `local`.
+    pub(super) closed_only: BTreeMap<ObjectId, String>,
 }
 
-/// The one walk, with provenance: the local roots are walked first, then the received roots continue the same walk past what is already reached, so
-/// every object is read once and **there is no second walk**.
+/// The local branches whose current RefState closes them, by name, with that RefState's id. **A pointer whose RefState cannot be read, or does not
+/// say so under its own name, is not closed:** what it reaches is judged as an open branch's.
+pub(super) fn closed_branches(
+    object_store: &impl ObjectReader,
+    pointers_read: &Result<PointerIndexReplay>,
+) -> Result<BTreeMap<String, ObjectId>> {
+    let mut closed = BTreeMap::new();
+    for pointer in pointer_summaries_of(pointers_read.as_ref().map_err(Clone::clone))? {
+        if !pointer.ref_name.starts_with("heads/") {
+            continue;
+        }
+        let Ok(Some(envelope)) =
+            object_store.read_typed(pointer.ref_state_id, ObjectType::RefState)
+        else {
+            continue;
+        };
+        let Ok(state) =
+            RefStatePayload::decode_canonical(&envelope.canonical_payload, envelope.schema_version)
+        else {
+            continue;
+        };
+        if state.closed && state.kind == RefKind::Branch && state.ref_name == pointer.ref_name {
+            closed.insert(pointer.ref_name, pointer.ref_state_id);
+        }
+    }
+    Ok(closed)
+}
+
+/// The one walk, with provenance: the open local roots first, then each closed branch, then the received roots, each continuing the same walk past
+/// what is already reached, so every object is read once and **there is no second walk**. A received root that arrives at something only a closed
+/// branch had reached takes it, and everything behind it, out of `closed_only` (from the references already read).
 pub(super) fn compute_reachability(
     layout: &RepositoryLayout,
     object_store: &impl ObjectReader,
@@ -158,8 +190,11 @@ fn compute_reachable_object_ids_with_pending_roots(
     let mut frontier: Vec<ObjectId> = Vec::new();
 
     // 0.59.0 RS2a: the pointers are the caller's one read, made before `object_store` was opened (`verify`'s ref view).
+    let closed = closed_branches(object_store, pointers_read)?;
     for pointer in pointer_summaries_of(pointers_read.as_ref().map_err(Clone::clone))? {
-        frontier.push(pointer.ref_state_id);
+        if !closed.contains_key(&pointer.ref_name) {
+            frontier.push(pointer.ref_state_id);
+        }
     }
     // 0.56.0 step 3h (#9): every pending patch (3g's own predicate, reused unmodified) is a root
     // too -- "reached by no pending patch" is one of the three disjuncts `verify`/`doctor`'s own
@@ -197,31 +232,52 @@ fn compute_reachable_object_ids_with_pending_roots(
         }
     }
 
-    let walk = |frontier: &mut Vec<ObjectId>, reached: &mut BTreeSet<ObjectId>| {
-        while let Some(id) = frontier.pop() {
-            if reached.contains(&id) {
-                continue;
-            }
-            let Ok(Some(envelope)) = object_store.read_object(id) else {
-                // Missing, or unreadable: not reachable, and nothing to expand past it. Its own
-                // absence (if this id was itself a dangling reference) is reported by whichever
-                // existing check named it; this walk only ever builds forward from what it can read.
-                continue;
-            };
-            reached.insert(id);
-            frontier.extend(expand_frontier(&envelope));
+    // `None` for an id already reached, or one that is missing or unreadable: not reachable, and nothing to expand past it. Its own absence (if
+    // this id was itself a dangling reference) is reported by whichever existing check named it; this walk only builds forward from what it reads.
+    let step = |id: ObjectId, reached: &mut BTreeSet<ObjectId>| {
+        if reached.contains(&id) {
+            return None;
         }
+        let Ok(Some(envelope)) = object_store.read_object(id) else {
+            return None;
+        };
+        reached.insert(id);
+        Some(expand_frontier(&envelope))
     };
-    // Local roots first; then the received roots continue the same walk, so an object a local root reaches is read once and stays `local`.
-    walk(&mut frontier, &mut reached);
+    // Open local roots first: an object one of them reaches is read once and is never set aside.
+    while let Some(id) = frontier.pop() {
+        if let Some(next) = step(id, &mut reached) {
+            frontier.extend(next);
+        }
+    }
+    let mut aside: BTreeMap<ObjectId, (&str, Vec<ObjectId>)> = BTreeMap::new();
+    for (name, root) in &closed {
+        frontier.push(*root);
+        while let Some(id) = frontier.pop() {
+            if let Some(next) = step(id, &mut reached) {
+                frontier.extend(next.iter().copied());
+                aside.insert(id, (name.as_str(), next));
+            }
+        }
+    }
     let local = reached.clone();
     for pointer in list_received_pointers(layout)? {
         frontier.push(pointer.ref_state_id);
     }
-    walk(&mut frontier, &mut reached);
+    while let Some(id) = frontier.pop() {
+        if let Some((_, next)) = aside.remove(&id) {
+            frontier.extend(next);
+        } else if let Some(next) = step(id, &mut reached) {
+            frontier.extend(next);
+        }
+    }
     Ok(Reachability {
         all: reached,
         local,
+        closed_only: aside
+            .into_iter()
+            .map(|(id, (name, _))| (id, name.to_string()))
+            .collect(),
     })
 }
 

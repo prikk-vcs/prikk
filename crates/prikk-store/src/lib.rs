@@ -483,8 +483,8 @@ pub use unlock::{
 };
 pub use verify::{
     ActiveWalMetadataStatus, ActiveWalOrderingIssue, AppendedFileTailStatus,
-    AuthorSignatureVerification, BlockSealVerification, BlockSealers, ConnectivityIssue,
-    ContainerInteriorDamage, GenerationLogDeductionNote, InterruptedAppend,
+    AuthorSignatureVerification, BlockSealVerification, BlockSealers, ClosedBranchSetAside,
+    ConnectivityIssue, ContainerInteriorDamage, GenerationLogDeductionNote, InterruptedAppend,
     NonAsciiPathInOldFormat, ObjectItemOutcome, ObjectItemStatus, ObjectVerification,
     ReceivedUnadopted, RefTmpNonFile, RepositoryVerification, SealedPathCollision, StageOutcome,
     StageStatus, UnreachedContent, UnreachedObject, UnreferencedRemnant, VerificationStage,

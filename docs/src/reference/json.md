@@ -48,6 +48,7 @@ fixture yet**: the test requires such a row *not* to be emitted by its corpus, s
 - `unlock-listing-v1`: `locks[].kind`
 - `unlock-listing-v1`: `locks[].liveness`
 - `unlock-listing-v1`: `locks[].liveness_reason`
+- `verify-report-v1`: `closed_branch_set_aside[].object_type`
 - `verify-report-v1`: `received_unadopted[].object_type`
 - `verify-report-v1`: `stages[].status`
 - `verify-report-v1`: `temp_files.unjudgeable[].reason`
@@ -448,6 +449,7 @@ Its own (`PRIKK-DOCTOR-*`) and the ones it passes through from `verify`. **Gener
 - `PRIKK-DOCTOR-WORKTREE-RECORD-BEHIND`
 - `PRIKK-DOCTOR-WORKTREE-RECORD-IGNORED`
 - `PRIKK-TRUST-CHAIN-BROKEN`
+- `PRIKK-TRUST-CLOSED-BRANCH-SET-ASIDE`
 - `PRIKK-TRUST-POLICY-INVALID`
 - `PRIKK-TRUST-PUBLICATION-INVALID-SIGNATURE`
 - `PRIKK-TRUST-PUBLICATION-UNTRUSTED`
@@ -1163,6 +1165,14 @@ What the text prints, and the ids the document carries. **Generated from the one
 | `block_seals[].sealed_by_signatures[].key_id` | string | P | 0.57.0 |  |
 | `block_seals[].sealed_by_signatures[].outcome` | string | P | 0.57.0 | open: sound, unverifiable, invalid |
 | `block_seals[].trusted_by` | string | N | 0.57.0 | the adopted key whose signature verified; `null` when none did |
+| `closed_branch_set_aside` | array | P | 0.66.0 | **records only closed branches reach, signed by a key that does not count here (removed, or retired past its point): a note, never a failure, and never an item of `publication_trust_issues[]`.** One that an open branch, a tag, a received ref or any other ref also reaches is a `publication_trust_issues[]` item and blocks, as before. Set aside, still readable. Empty when there is none. **A report whose only trust findings are here exits `0`** |
+| `closed_branch_set_aside[]` | object | P | 0.66.0 | one item per record and signing key; no `repair` and no `argv` |
+| `closed_branch_set_aside[].code` | string | P | 0.66.0 | open: PRIKK-TRUST-CLOSED-BRANCH-SET-ASIDE |
+| `closed_branch_set_aside[].key_id` | string | P | 0.66.0 | the signing key that does not count |
+| `closed_branch_set_aside[].message` | string | P | 0.66.0 | prose, not promised: *set aside, still readable*, with the `extract` line |
+| `closed_branch_set_aside[].object_id` | string | P | 0.66.0 | the block, ref state or ref update |
+| `closed_branch_set_aside[].object_type` | string | P | 0.66.0 | closed: block, ref-state, ref-update |
+| `closed_branch_set_aside[].ref_name` | string | P | 0.66.0 | a closed branch that reaches it |
 | `failed_objects` | array | P | 0.57.0 |  |
 | `failed_objects[]` | object | P | 0.57.0 | [code] {object_type, object_id, locator, class, message} |
 | `failed_objects[].class` | string | P | 0.57.0 | [code] open: corrupt, outside-version-rule, unclassified |

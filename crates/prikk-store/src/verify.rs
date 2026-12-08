@@ -309,7 +309,9 @@ mod unreached_content;
 pub(crate) use ref_publication::require_retained_evidence;
 
 use prikk_error::{PrikkError, Result};
-use prikk_object::{BlockPayload, ObjectId, ObjectType, RefKind, RefStatePayload};
+use prikk_object::{
+    BlockPayload, ObjectId, ObjectType, RefKind, RefStatePayload, RefUpdatePayload,
+};
 
 use crate::author::author_key_index::{AuthorKeyRecordStatus, replay_author_keys};
 use crate::block_state::{BlockStateOutcome, BlockStateStatus};
@@ -321,7 +323,7 @@ use crate::foundation::generation::{
 use crate::foundation::layout::{
     ContainerSlot, DEFAULT_ACTIVE_NAME, RepositoryFormat, RepositoryLayout,
 };
-pub use crate::history_gate::ReceivedUnadopted;
+pub use crate::history_gate::{ClosedBranchSetAside, ReceivedUnadopted};
 use crate::lifecycle_cache::incremental::{
     LifecycleCacheDivergence, verify_divergence as verify_lifecycle_cache_divergence,
 };
@@ -691,6 +693,8 @@ pub struct RepositoryVerification {
     pub publication_trust_issues: Vec<PublicationTrustIssue>,
     /// 0.60.0 J-2b (RFC 172 §3D): received history signed by an unadopted key, as information. Always present, empty when there is none.
     pub received_unadopted: Vec<ReceivedUnadopted>,
+    /// 0.66.0: records only closed branches reach, signed by a key that does not count: set aside, still readable, a note and never a failure.
+    pub closed_branch_set_aside: Vec<ClosedBranchSetAside>,
     /// 0.61.0 Series 1 part 4: the temporary files an atomic replace left behind (`foundation::temp_files`): **`stale`** are the ones whose writer is judged gone (made on this
     /// machine, its pid not running), which `prikk doctor --remove-stale-temps` removes; **`unjudgeable`** are the ones a name cannot clear (an old-style name, another
     /// machine or pid namespace) and only `--force` removes. **A live writer's temporary is in neither.** This replaces `object_temp_paths`, a class nothing has
@@ -1360,6 +1364,8 @@ pub(crate) struct ReachabilityClassifier<'a> {
     pub(crate) reachable: &'a std::collections::BTreeSet<ObjectId>,
     /// The subset of `reachable` a **local** root reaches (0.60.0 J-2b): an object in `reachable` and not here is reached only from `remotes/` refs.
     pub(crate) locally_reached: &'a std::collections::BTreeSet<ObjectId>,
+    /// What only closed branches reach (0.66.0), with the branch's name.
+    pub(crate) closed_only: &'a std::collections::BTreeMap<ObjectId, String>,
     pub(crate) remnants: &'a mut Vec<UnreferencedRemnant>,
     pub(crate) unreached: &'a mut Vec<UnreachedObject>,
 }
@@ -2213,9 +2219,18 @@ pub fn verify_repository_with_options(
             .run(
                 VerificationStage::RefUpdateSchemaTrust,
                 (|| -> Result<()> {
+                    let closed = reachability::closed_branches(&object_store, &pointers_read)?;
                     for envelope in &rv.ref_update_envelopes {
                         crate::format::validate_read_schema(layout.format(), envelope)?;
-                        trust_verifier.verify(envelope)?;
+                        // 0.66.0: a closed branch's own log record is reached by that branch alone.
+                        let name = RefUpdatePayload::decode_canonical(&envelope.canonical_payload)
+                            .ok()
+                            .map(|update| update.ref_name)
+                            .filter(|name| closed.contains_key(name));
+                        match name {
+                            Some(name) => trust_verifier.verify_set_aside(envelope, &name)?,
+                            None => trust_verifier.verify(envelope)?,
+                        };
                     }
                     Ok(())
                 })(),
@@ -2582,6 +2597,7 @@ pub fn verify_repository_with_options(
         checked_publication_trust_records,
         publication_trust_issues: trust_verifier.issues,
         received_unadopted: trust_verifier.received_unadopted,
+        closed_branch_set_aside: trust_verifier.set_aside,
         temp_files,
         object_interrupted_appends,
         object_container_tails,

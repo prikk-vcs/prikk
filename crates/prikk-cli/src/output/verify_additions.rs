@@ -171,6 +171,51 @@ pub(super) fn print_received_unadopted(report: &prikk_store::RepositoryVerificat
     }
 }
 
+/// 0.66.0, additive within `verify-report-v1`, always written: records only closed branches reach, signed by a key that does not count --
+/// a note, never in `publication_trust_issues`, never a failure. One row per record and signing key.
+pub(super) fn push_set_aside_fields(
+    json: &mut String,
+    report: &prikk_store::RepositoryVerification,
+) {
+    json.push_str(",\n  \"closed_branch_set_aside\": [");
+    for (index, item) in report.closed_branch_set_aside.iter().enumerate() {
+        if index > 0 {
+            json.push(',');
+        }
+        json.push_str("\n    {\"code\": ");
+        json.push_str(&escape_json_string(item.code));
+        json.push_str(", \"object_type\": ");
+        json.push_str(&escape_json_string(&item.object_type.to_string()));
+        json.push_str(", \"object_id\": ");
+        json.push_str(&escape_json_string(&item.object_id.to_string()));
+        json.push_str(", \"key_id\": ");
+        json.push_str(&escape_json_string(&item.key_id));
+        json.push_str(", \"ref_name\": ");
+        json.push_str(&escape_json_string(&item.ref_name));
+        json.push_str(", \"message\": ");
+        json.push_str(&escape_json_string(&item.message));
+        json.push('}');
+    }
+    if !report.closed_branch_set_aside.is_empty() {
+        json.push_str("\n  ");
+    }
+    json.push(']');
+}
+
+/// The text form, printed only when there is some, as [`print_received_unadopted`] is.
+pub(super) fn print_set_aside(report: &prikk_store::RepositoryVerification) {
+    if report.closed_branch_set_aside.is_empty() {
+        return;
+    }
+    println!(
+        "records set aside on closed branches: {}",
+        report.closed_branch_set_aside.len()
+    );
+    for item in &report.closed_branch_set_aside {
+        println!("set-aside [{}]: {}", item.code, item.message);
+    }
+}
+
 /// A typed repair as a JSON object: `{"action", "argv", "plan_first"}` (`ways_out[].repair` and `doctor`'s `issues[].repair` are this one shape).
 pub(super) fn push_repair(json: &mut String, repair: &prikk_store::WayOutRepair) {
     json.push_str("{\"action\": ");

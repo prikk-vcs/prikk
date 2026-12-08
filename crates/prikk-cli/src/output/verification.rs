@@ -302,6 +302,7 @@ pub(crate) fn verify_report_json(
     push_item_level_fields(&mut json, report);
     super::verify_additions::push_j2a_fields(&mut json, report);
     super::verify_additions::push_j2b_fields(&mut json, report);
+    super::verify_additions::push_set_aside_fields(&mut json, report);
     json.push_str("\n}");
     Ok(json)
 }
@@ -684,6 +685,7 @@ pub(crate) fn print_verify_report(
         println!("publication-trust [{}]: {}", issue.code, issue.message);
     }
     super::verify_additions::print_received_unadopted(report);
+    super::verify_additions::print_set_aside(report);
     println!("sealed blocks: {}", report.block_seals.len());
     for seal in &report.block_seals {
         println!("sealed-block {}: {}", seal.block_id, seal.sealed_by_key_id);

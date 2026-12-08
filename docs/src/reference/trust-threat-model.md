@@ -269,7 +269,7 @@ function that every reader goes through** (by command, from the callers of that 
 
 ## Retiring and Rotating a Key (0.61.0, format 9)
 
-`trust maintainer remove` keeps its meaning: **this key's signatures never count**, so everything it signed stops verifying (`verify` lists it). Two verbs say something finer, each
+`trust maintainer remove` keeps its meaning: **this key's signatures never count**, so everything it signed stops verifying (`verify` lists it; since 0.66.0, what only closed branches reach is listed as set aside instead of failing). Two verbs say something finer, each
 **one unsigned record in the trust chain** that never reads a seed (RFC 172 §3C). **In a format-6, 7 or 8 repository both refuse, naming `prikk format upgrade`, and write nothing.**
 
 - **`prikk trust maintainer retire --key-id K [--at REF=BLOCK ...] [--reason TEXT] [--plan-only]`** ends K's authority **from a point**. The point is a snapshot of ref tips: with no `--at`
@@ -293,7 +293,7 @@ function that every reader goes through** (by command, from the callers of that 
   `prikk bundle import --input sound.bundle --adopt`, then `prikk trust maintainer retire --key-id <the retired key>`; (4) the later work written again under an adopted key (`prikk extract --ref <the old tip> <dir>`,
   `prikk branch switch heads/sound`, copy the files in, `prikk commit`, `prikk seal`). `verify`, `doctor` and a refused `merge` of such a block name it.
 - **`--plan-only` first.** `retire --plan-only` and `remove --plan-only` print, **by object kind** (`block`, `ref-state`, `tag`, `ref-update`), what would stop verifying and **every ref that holds it**, and
-  write nothing. At the default point `retire --plan-only` says nothing would stop verifying. The plan is the verdict `verify` gives afterwards, kind by kind (a test holds it).
+  write nothing. At the default point `retire --plan-only` says nothing would stop verifying. The plan is the verdict `verify` gives afterwards, kind by kind (a test holds it), with one exception since 0.66.0: the plan also counts records only closed branches reach, which `verify` notes as set aside rather than fails.
   Since 0.66.0 `remove --plan-only` also names **the branches writers will then refuse to build on** and that `retire` keeps what the key signed, and
   `remove` itself names those branches after it removed the key. Listing them never stops a removal: if the history cannot be read, the command says the
   list is missing. `remove` therefore reads the history first (about 2.5 s at 10,000 blocks; it was instant before).
@@ -441,6 +441,12 @@ own publication trust is still checked regardless of reachability. The
 unreached-object count covers `Patch` and `Blob` as well (neither type has a publication-trust check
 to skip in the first place — this is a presence record only for them), but the publication trust
 this check skips is that of `Block` and `RefState` alone.
+
+**Closed branches (0.66.0).** A `Block`, `RefState` or `RefUpdate` that **only closed branches reach**, signed by keys that do not count here (a
+removed key, or a retired one past its point), is a **note** (`PRIKK-TRUST-CLOSED-BRANCH-SET-ASIDE`), counted and listed, and `verify` exits `0` for
+it: set aside, still readable (`extract --ref` serves it), and no command builds on it. A record that an open branch, a tag, a received ref or any
+other ref also reaches fails as before; so does an unsigned record or a signature that does not verify, on a closed branch too. Whether a branch is
+closed is read from its current `RefState`, **even when the removed key signed that very record**.
 
 `verify` does not prove that a repository is globally trustworthy. **It does check every reachable
 Patch's AUTHOR signatures against recorded key material (DC-53), and fails when one does not verify or

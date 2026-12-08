@@ -759,6 +759,49 @@ fn build_corpus() -> Corpus {
         &[0],
     );
 
+    // ---- 0.66.0: records only a closed branch reaches, signed by a removed key: a note, exit 0
+    let rc = setup_repo(&w, "rclosed");
+    std::fs::write(rc.join("a.txt"), b"a\n").unwrap();
+    commit_seal(&rc, "a");
+    must(
+        &p(&rc)
+            .args(["branch", "close", "heads/main"])
+            .output()
+            .unwrap(),
+        "branch close",
+    );
+    let kc = parse(&stdout_of(
+        &p(&rc)
+            .args(["key", "status", "--format", "json"])
+            .output()
+            .unwrap(),
+    ))
+    .get("roles")
+    .as_array()
+    .iter()
+    .find(|role| role.get("role").as_str() == "maintainer")
+    .map(|role| field(role, "key_id"))
+    .unwrap();
+    for args in [
+        vec![
+            "trust",
+            "maintainer",
+            "add",
+            "--key-id",
+            &k2,
+            "--public-key",
+            &p2,
+        ],
+        vec!["trust", "maintainer", "remove", "--key-id", &kc],
+    ] {
+        must(&p(&rc).args(&args).output().unwrap(), "trust change");
+    }
+    c.keep(
+        "verify-closed-set-aside",
+        Corpus::cmd(&rc, &["verify", "--format", "json"]),
+        &[0],
+    );
+
     // ---- 0.60.0 J-3b: `doctor`, on a clean repository and on one with a torn WAL tail and a torn pointer-index tail
     let dclean = setup_repo(&w, "dclean");
     std::fs::write(dclean.join("a.txt"), b"a\n").unwrap();

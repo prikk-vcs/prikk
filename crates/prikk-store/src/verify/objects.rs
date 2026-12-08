@@ -518,6 +518,7 @@ fn verify_object_type_container(
             classifier: super::ReachabilityClassifier {
                 reachable: &reachability.all,
                 locally_reached: &reachability.local,
+                closed_only: &reachability.closed_only,
                 remnants: &mut summary.unreferenced_remnants,
                 unreached: &mut summary.unreached_objects,
             },
@@ -646,11 +647,15 @@ fn verify_object_record(
             if ctx.classifier.reachable.contains(&object_id) {
                 // 0.60.0 J-2b (RFC 172 §3D): reached from `remotes/` refs only, signed by an unadopted key: information. Reached from any local root
                 // (a ref that is not under `remotes/`, tags included): checked exactly as before.
-                let sealed_by_key_id = if ctx.classifier.locally_reached.contains(&object_id) {
-                    trust_verifier.verify(envelope)?
-                } else {
-                    trust_verifier.verify_received_only(envelope)?
-                };
+                // 0.66.0: reached only by closed branches, signed by a key that does not count: set aside, a note.
+                let sealed_by_key_id =
+                    if let Some(branch) = ctx.classifier.closed_only.get(&object_id) {
+                        trust_verifier.verify_set_aside(envelope, branch)?
+                    } else if ctx.classifier.locally_reached.contains(&object_id) {
+                        trust_verifier.verify(envelope)?
+                    } else {
+                        trust_verifier.verify_received_only(envelope)?
+                    };
                 // 0.57.0 step 3 (S3): a reached Block's recorded sealers, beside the trust verdict.
                 if object_type == ObjectType::Block {
                     block_sealers = Some(super::BlockSealers {

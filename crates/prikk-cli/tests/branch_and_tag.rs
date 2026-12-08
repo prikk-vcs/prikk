@@ -38,3 +38,5 @@ mod v065s3_branch_reopen;
 mod v066b_reopen_ways_out;
 #[path = "branch_and_tag/v066c_distrusted_history.rs"]
 mod v066c_distrusted_history;
+#[path = "branch_and_tag/v066d_set_aside.rs"]
+mod v066d_set_aside;

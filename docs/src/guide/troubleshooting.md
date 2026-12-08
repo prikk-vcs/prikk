@@ -1618,6 +1618,13 @@ first with `prikk uncommit <patch-id>`, newest first (`prikk status --format jso
 A write that has to judge the whole history again (after a change of trusted keys, or an upgrade) says so first:
 `note: judging the whole history this write builds on (…); this takes about 2 seconds for each 10,000 blocks`.
 
+## `set-aside [PRIKK-TRUST-CLOSED-BRANCH-SET-ASIDE]: … is reached only by closed branches (heads/<name>): set aside, still readable`
+
+**0.66.0.** Not a failure: `verify` exits `0` for it, and `doctor` lists it as information. A key you removed (or retired) had signed records that
+only a closed branch holds. `prikk extract --ref heads/<name> <dir>` reads its files. Nothing builds on it: `branch reopen`, `branch create`, `merge`
+and `tag create` refuse. If the key was removed by mistake, add it back and retire it. If `verify` **fails** on such a record instead, something
+else still reaches it: an open branch, a tag, or a received ref (`prikk branch list --all`, `prikk tag list`).
+
 ## `error: cannot reopen heads/<name>: its history holds records this repository does not trust (N finding(s); the first, <code>: …). Ways out: …`
 
 **0.65.0.** `prikk branch reopen` judges the whole history of the branch, not only its tip, with the check `prikk verify` makes. A block anywhere in it

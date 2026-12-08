@@ -9,6 +9,9 @@ use crate::trust::{MaintainerTrustPolicy, PublicationTrustIssue, load_maintainer
 /// The code of a finding about received history signed by a key this repository has not adopted (RFC 172 §3D).
 pub(crate) const RECEIVED_UNADOPTED_CODE: &str = "PRIKK-TRUST-RECEIVED-UNADOPTED";
 
+/// The code of a note about a record that only closed branches reach, signed by a key that does not count.
+pub(crate) const CLOSED_BRANCH_SET_ASIDE_CODE: &str = "PRIKK-TRUST-CLOSED-BRANCH-SET-ASIDE";
+
 pub(crate) struct PublicationTrustVerifier<'a> {
     layout: &'a RepositoryLayout,
     policy: Option<MaintainerTrustPolicy>,
@@ -17,6 +20,8 @@ pub(crate) struct PublicationTrustVerifier<'a> {
     pub(crate) issues: Vec<PublicationTrustIssue>,
     /// Received-only objects signed by an unadopted key (RFC 172 §3D): information, never an issue.
     pub(crate) received_unadopted: Vec<ReceivedUnadopted>,
+    /// Records only closed branches reach, signed by a key that does not count (0.66.0): notes, never issues.
+    pub(crate) set_aside: Vec<ClosedBranchSetAside>,
     /// Every MAINTAINER signature's outcome for the envelope the last [`Self::verify`] checked (0.57.0
     /// step 3, S3), from the same single verification pass as its verdict.
     pub(crate) last_outcomes: Vec<(String, crate::trust::PublicationSignatureOutcome)>,
@@ -31,6 +36,7 @@ impl<'a> PublicationTrustVerifier<'a> {
             checked_records: 0,
             issues: Vec::new(),
             received_unadopted: Vec::new(),
+            set_aside: Vec::new(),
             last_outcomes: Vec::new(),
         }
     }
@@ -54,7 +60,18 @@ impl<'a> PublicationTrustVerifier<'a> {
     /// report which key sealed it. `None` covers both a recorded trust-policy failure and an
     /// unmatched signature — either way, nothing to report.
     pub(crate) fn verify(&mut self, envelope: &ObjectEnvelope) -> Result<Option<String>> {
-        self.verify_with(envelope, false)
+        self.verify_with(envelope, Reached::Locally)
+    }
+
+    /// [`Self::verify`] for a record **only closed branches reach** (0.66.0): the one verdict that changes is the same as for received history,
+    /// "signed, and only by keys that do not count here" (a removed key, or a retired one past its point). That is a note (`set_aside`), not an
+    /// issue. An unsigned record, a signature that does not verify and an invalid policy stay issues.
+    pub(crate) fn verify_set_aside(
+        &mut self,
+        envelope: &ObjectEnvelope,
+        branch: &str,
+    ) -> Result<Option<String>> {
+        self.verify_with(envelope, Reached::ByClosedBranches(branch))
     }
 
     /// [`Self::verify`] for an object **reached only from `remotes/` refs** (RFC 172 §3D): the one verdict that changes is "no adopted key signed it, and every
@@ -65,13 +82,13 @@ impl<'a> PublicationTrustVerifier<'a> {
         &mut self,
         envelope: &ObjectEnvelope,
     ) -> Result<Option<String>> {
-        self.verify_with(envelope, true)
+        self.verify_with(envelope, Reached::FromRemotes)
     }
 
     fn verify_with(
         &mut self,
         envelope: &ObjectEnvelope,
-        received_only: bool,
+        reached: Reached<'_>,
     ) -> Result<Option<String>> {
         self.last_outcomes.clear();
         self.checked_records = self
@@ -100,10 +117,23 @@ impl<'a> PublicationTrustVerifier<'a> {
         match verdict {
             Ok(key_id) => Ok(Some(key_id)),
             Err(issue) => {
-                if received_only {
-                    if let Some(found) = received_unadopted_of(&issue) {
-                        self.received_unadopted.extend(found);
-                        return Ok(None);
+                match reached {
+                    Reached::Locally => {}
+                    Reached::FromRemotes => {
+                        if let Some(found) = received_unadopted_of(&issue) {
+                            self.received_unadopted.extend(found);
+                            return Ok(None);
+                        }
+                    }
+                    Reached::ByClosedBranches(branch) => {
+                        if let Some(found) = received_unadopted_of(&issue) {
+                            self.set_aside.extend(
+                                found.into_iter().map(|item| {
+                                    ClosedBranchSetAside::new(item, branch.to_string())
+                                }),
+                            );
+                            return Ok(None);
+                        }
                     }
                 }
                 // 0.61.0 Series 3: a local object signed by a retired key past its point is a finding of its own (RFC 172 §3C); received-only history stays
@@ -118,6 +148,14 @@ impl<'a> PublicationTrustVerifier<'a> {
             }
         }
     }
+}
+
+/// Where a record is reached from, which decides what a signature by a key that does not count is.
+#[derive(Clone, Copy)]
+enum Reached<'a> {
+    Locally,
+    FromRemotes,
+    ByClosedBranches(&'a str),
 }
 
 /// The `received_unadopted` findings of an `UNTRUSTED` verdict, one per signing key, **only** when every finding names a key (an `unsigned` object has
@@ -175,6 +213,48 @@ impl ReceivedUnadopted {
             object_type,
             object_id,
             key_id,
+            message,
+        }
+    }
+}
+
+/// A record that **only closed branches reach**, signed by a key that does not count here (0.66.0): **a note, not a failure**. It is in
+/// [`crate::RepositoryVerification::closed_branch_set_aside`], never in `publication_trust_issues`. One per signing key of the record.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct ClosedBranchSetAside {
+    /// `PRIKK-TRUST-CLOSED-BRANCH-SET-ASIDE`.
+    pub code: &'static str,
+    /// The record's type (`block`, `ref-state` or `ref-update`).
+    pub object_type: prikk_object::ObjectType,
+    /// The record's id.
+    pub object_id: ObjectId,
+    /// The signing key that does not count.
+    pub key_id: String,
+    /// The first closed branch that reaches it.
+    pub ref_name: String,
+    /// The sentence: set aside, still readable.
+    pub message: String,
+}
+
+impl ClosedBranchSetAside {
+    fn new(signed: ReceivedUnadopted, ref_name: String) -> Self {
+        let ReceivedUnadopted {
+            object_type,
+            object_id,
+            key_id,
+            ..
+        } = signed;
+        let message = format!(
+            "{object_type} {object_id}, signed by {key_id}, which does not count here, is reached only by closed branches ({ref_name}): set \
+             aside, still readable (`prikk extract --ref {ref_name} <dir>`); writers refuse to build on it"
+        );
+        Self {
+            code: CLOSED_BRANCH_SET_ASIDE_CODE,
+            object_type,
+            object_id,
+            key_id,
+            ref_name,
             message,
         }
     }

@@ -1469,6 +1469,14 @@ pub fn doctor_repository(layout: &RepositoryLayout) -> DoctorReport {
                     "nothing to repair: adopting the key (the owner's act) is the only change, and doctor will not auto-trust keys",
                 ));
             }
+            // 0.66.0: `verify`'s note, in its own words.
+            for item in &verification.closed_branch_set_aside {
+                issues.push(DoctorIssue::info_with(
+                    item.code,
+                    item.message.clone(),
+                    "nothing to repair: the record is set aside, still readable",
+                ));
+            }
             for issue in &verification.signature_envelope_issues {
                 issues.push(DoctorIssue::warning_with(
                     issue.code,
