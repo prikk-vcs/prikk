@@ -54,8 +54,9 @@ Prikk is not yet the right tool if you need:
   0.60.0, a `bundle import` or an `archive import` of that history into such a copy exits 0 (an untrusted received pointer),
   and `verify` there exits 0 too, printing `received history signed by unadopted keys: 2` and, for each object, `received
   history signed by <key id>, which this repository has not adopted, is not verified` with the command that adopts the key.
-  It is information, not a failure, because only a `remotes/` ref reaches it; **a seal that a local branch or tag of the copy
-  reaches stays a `verify` failure** (exit 1, "publication trust issues"). Nothing in the copy treats the foreign seal as its own.
+  It is information, not a failure, because only a `remotes/` ref reaches it; **a seal that an open branch or a tag of the copy
+  reaches stays a `verify` failure** (exit 1, "publication trust issues"; since 0.66.0, what only closed branches reach is noted as set aside
+  instead). Nothing in the copy treats the foreign seal as its own.
   What 0.60.0 built of how a repository's trust changes: the sentences that tell an author-only machine its first step, the author
   key each patch names, and received history signed by an unadopted key as information. **What 0.61.0 adds is the record:** a format-9 or
   format-10 repository (a new one is format 10 from 0.63.0; `prikk format upgrade` moves an older one) writes each `trust maintainer add` and `remove` as an unsigned,

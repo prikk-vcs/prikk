@@ -283,7 +283,7 @@ function that every reader goes through** (by command, from the callers of that 
   point lists**. **Nothing after the point counts: a new block, a fork, a new tag, and a rollback record** (a ref-state after the point that moves a ref back to an old block is not counted,
   though the block it names is, being an ancestor of the recorded tip).
 - **What `verify` says.** A signature by a retired key on an object the point does not reach is treated as a signature by a key not adopted *for that object*, and **only when no other signature on
-  it counts**. For an object **a local ref reaches** (a branch or a tag) that is **`PRIKK-TRUST-SIGNED-AFTER-RETIREMENT`**, blocking, naming the key, the transition and point, and the object; its way
+  it counts**. For an object **a local ref reaches** (a branch or a tag; since 0.66.0, one that only closed branches reach is set aside instead, below) that is **`PRIKK-TRUST-SIGNED-AFTER-RETIREMENT`**, blocking, naming the key, the transition and point, and the object; its way
   out is `signed-after-retirement` (`manual`). For history **only `remotes/` reaches** it is the information RFC 172 D already gives an unadopted key (`received_unadopted[]`, exit 0), not widened:
   the object must have no other signature that counts. **`seal` refuses a retired key** (it is not adopted). The walk that decides this is made once per point per run, and only when an object a retired key
   signed is judged.
@@ -367,8 +367,8 @@ sealed by the forge; in a copy of the live repository `--adopt` cannot move `hea
 ## Nothing is Built on Distrusted History (0.66.0)
 
 Before 0.66.0 only `branch reopen` and `verify` looked at the records behind a point. Since 0.66.0 **a command that carries history forward first
-asks whether all of that history is trusted**, with `verify`'s own check, and refuses before it writes anything (`refusal-v1` id
-`history-not-trusted`):
+asks whether all of that history is trusted**, with `verify`'s own check, and refuses before it writes anything. The refusal's `refusal-v1` id is
+`history-not-trusted`, **typed and not yet printed:** none of these commands has a `--format json` form. The commands:
 
 - `seal` and `sync seal` (the target branch);
 - `merge` (both sides);
