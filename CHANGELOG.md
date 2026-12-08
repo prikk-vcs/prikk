@@ -23,6 +23,14 @@
   - Every other command offers no `--format json` form, so it has no id before or after: its exit is `1` on both, and only its words changed, as 0.65.0 says.
   - Nothing was written or followed on either binary: the repository the link points at is byte for byte what it was after every form.
 
+### Fixed
+
+- **`branch reopen` reads each Block once** (0.66.0; **no output change**). 0.65.0 read the branch's whole ancestry once for every state the branch had ever published. **Measured on the release binaries, 10,000-block histories on disk: 308 to 389 s before, 1.2 to 1.6 s after**, for a reopen that succeeds, and 307 s before, 1.5 s after, for one that refuses (the same 3,000 findings, the same first one, byte for byte).
+- **`bundle export` reads each Block once** (0.66.0; **no output change: the bundle is byte for byte the same**). Since 0.20.0 it read the ancestry once for every state of the ref. At 10,000 blocks: **229 s before, 0.4 s after**.
+- **`verify` reads each Block once for all of its merge-baseline checks** (0.66.0; **no output change**). Since 0.19.0 it read both parents' whole ancestries again for every merge Block. On a history of 2,238 blocks with 559 merges: **5.4 s before, 0.47 s after**.
+- **`extract --claim`, and `show` of a pending claim, read the sealed and received history once**, not once for every link of the claim chain (0.66.0; **no output change**; since 0.56.0). A 100-claim chain on 10,000 sealed blocks, `extract --claim`: **12.9 s before, 0.18 s after** (`show` shares the walk and was not timed).
+- **`sync seal` reads each Block once when the claims' parents are Blocks this repository holds outside the target branch** (0.66.0; **no output change**; since 0.57.0). A batch of 100 such claims on 10,000 blocks: **6.2 s before, 1.9 s after**.
+
 ## 0.65.0 — 2026-12-07
 
 ### Upgrading
