@@ -65,6 +65,8 @@ impl ActiveSession {
         self.layout.require_current_format()?;
         let _lock = ActiveLock::acquire_for_write(&self.layout, DEFAULT_ACTIVE_NAME)?;
         ensure_no_incomplete_publication(&self.layout)?;
+        // 0.66.0 (Q3): as `commit`: over a damaged trust chain nothing is queued.
+        crate::trust_chain::derive::ensure_trust_chain_sound(&self.layout)?;
         let wal = Wal::for_layout(&self.layout, DEFAULT_ACTIVE_NAME);
         let replay = wal.replay()?;
         // RFC 166 round 2 §0: the commit-witness classification speaks first, before the older

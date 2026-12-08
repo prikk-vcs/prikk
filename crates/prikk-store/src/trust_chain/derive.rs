@@ -656,6 +656,21 @@ pub(crate) fn derive_trust_set(layout: &RepositoryLayout) -> Result<DerivedTrust
     }
 }
 
+/// 0.66.0 (owner ruling Q3): **a command that queues a patch for a seal refuses on a damaged trust chain**, in the words `seal` refuses in.
+/// The chain only: nothing here judges history, and a repository with no adopted key, or with a damaged policy or key container, still
+/// queues, as before.
+///
+/// # Errors
+/// A chain defect as [`PrikkError::Integrity`]; a trust file that cannot be read at all.
+pub(crate) fn ensure_trust_chain_sound(layout: &RepositoryLayout) -> Result<()> {
+    match derive_detailed(layout) {
+        // The outer integrity errors are the policy and key containers' own, which are not this gate's.
+        Ok(Ok(_)) | Err(PrikkError::Integrity(_)) => Ok(()),
+        Ok(Err(defect)) => Err(PrikkError::Integrity(defect.sentence())),
+        Err(error) => Err(error),
+    }
+}
+
 #[cfg(test)]
 #[path = "derive/tests.rs"]
 mod tests;

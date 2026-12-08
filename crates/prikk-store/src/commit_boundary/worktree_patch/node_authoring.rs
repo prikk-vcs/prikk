@@ -534,6 +534,8 @@ fn author_inner<S: NodeIdEntropySource, A: AuthorSigner>(
     // 0.65.0 Series 3 (A1): a closed branch stays closed -- a commit queues for the branch it names, `--ref` or the current one alike, and queues nothing
     // for a closed one. Under the active lock, before the first write.
     crate::refs::ensure_ref_not_closed(layout, &canonical_ref).map_err(AuthorError::Store)?;
+    // 0.66.0 (Q3): and nothing is queued over a damaged trust chain, which `seal` would refuse.
+    crate::trust_chain::derive::ensure_trust_chain_sound(layout).map_err(AuthorError::Store)?;
     // RFC 136 §10.3b.3: the derivation gate, before any write.
     crate::worktree_marker::ensure_worktree_replay_verified(layout).map_err(AuthorError::Store)?;
 

@@ -421,3 +421,35 @@ fn active_metadata_read_and_write_remain_on_retained_repository_root() {
 
     let _ = std::fs::remove_dir_all(root);
 }
+
+/// 0.66.0 (Q3): the library's appender queues nothing over a damaged trust chain either, as `commit` and `rollback-draft` do not.
+///
+/// **Red control:** remove `ensure_trust_chain_sound` from `append_patch`.
+#[test]
+fn active_session_append_refuses_on_a_damaged_trust_chain() {
+    let root = unique_temp_dir("active-session-chain");
+    let layout = RepositoryLayout::init(root.clone()).unwrap();
+    let key = prikk_crypto::Ed25519KeyPair::from_seed(&[0x22; 32]).public_key_bytes();
+    let key_hex: String = key.iter().map(|byte| format!("{byte:02x}")).collect();
+    crate::add_trusted_maintainer(&layout, "ops", &key_hex).unwrap();
+    let chain = layout
+        .root()
+        .join(".prikk")
+        .join("trust")
+        .join("transitions.container");
+    let bytes = std::fs::read(&chain).unwrap();
+    std::fs::write(&chain, bytes.get(..40).unwrap()).unwrap();
+
+    let err = ActiveSession::new(layout.clone())
+        .append_patch(&signed_patch_envelope(), DEFAULT_ACTIVE_PATCH_LIMIT)
+        .unwrap_err();
+    assert!(
+        err.to_string().contains("the trust chain is damaged"),
+        "unexpected error: {err}"
+    );
+    let replay = Wal::for_layout(&layout, DEFAULT_ACTIVE_NAME)
+        .replay()
+        .unwrap();
+    assert!(replay.records.is_empty());
+    let _ = std::fs::remove_dir_all(root);
+}

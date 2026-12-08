@@ -29,6 +29,8 @@ mod rfc138_trust_read_surface;
 mod rfc148_key_directory;
 #[path = "trust_and_keys/rfc150_key_status.rs"]
 mod rfc150_key_status;
+#[path = "trust_and_keys/s066b_nothing_is_queued_over_a_damaged_chain.rs"]
+mod s066b_nothing_is_queued_over_a_damaged_chain;
 #[path = "trust_and_keys/s1p2_misleading_bindings.rs"]
 mod s1p2_misleading_bindings;
 #[path = "trust_and_keys/s2p4_the_chain_read_surface.rs"]
