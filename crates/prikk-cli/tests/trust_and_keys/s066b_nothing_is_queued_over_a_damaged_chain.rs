@@ -2,7 +2,8 @@
 //! trust chain**, in `seal`'s own sentence, writing nothing, and the file stays in the worktree. Through 0.65.0 both queued a patch that
 //! `seal` then refused. **The chain only:** a damaged policy container does not stop a commit.
 //!
-//! **Red control:** remove `ensure_trust_chain_sound` from either writer.
+//! **Red controls:** remove `ensure_trust_chain_sound` from either writer; let a damaged policy or key container end the gate before the chain
+//! is judged, and `a_damaged_chain_refuses_whatever_else_is_damaged` goes red.
 
 #![allow(clippy::expect_used, clippy::indexing_slicing, clippy::unwrap_used)]
 
@@ -116,4 +117,108 @@ fn a_damaged_policy_container_does_not_stop_a_commit() {
     let output = commit(&repo);
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
     let _ = std::fs::remove_dir_all(&repo);
+}
+
+/// `setup` (a policy snapshot and a key container), one sealed block, and a chain of two records over them.
+fn with_policy_and_chain(tag: &str) -> PathBuf {
+    let repo = support::unique_repo(tag);
+    support::ok(
+        &support::prikk(&repo).arg("setup").output().unwrap(),
+        "setup",
+    );
+    std::fs::write(repo.join("a.txt"), b"a\n").unwrap();
+    for args in [
+        &["commit", "-m", "one"][..],
+        &["seal", "--allow-no-audit"][..],
+    ] {
+        support::ok(
+            &support::prikk(&repo).args(args).output().unwrap(),
+            "commit and seal",
+        );
+    }
+    let ops =
+        support::hex(&prikk_crypto::Ed25519KeyPair::from_seed(&[0x22; 32]).public_key_bytes());
+    for args in [
+        &["add", "--key-id", "ops", "--public-key", ops.as_str()][..],
+        &["retire", "--key-id", "ops"][..],
+    ] {
+        support::ok(
+            &support::prikk(&repo)
+                .args(["trust", "maintainer"])
+                .args(args)
+                .output()
+                .unwrap(),
+            "trust maintainer",
+        );
+    }
+    repo
+}
+
+type Damage = fn(&Path);
+
+fn shorten(path: &Path) {
+    let bytes = std::fs::read(path).unwrap();
+    std::fs::write(path, &bytes[..bytes.len() - 5]).unwrap();
+}
+
+fn empty(path: &Path) {
+    std::fs::write(path, b"").unwrap();
+}
+
+const OTHERS: [(&str, &str, Damage); 5] = [
+    ("policy-flipped", "policy-a.container", flip_a_byte),
+    ("policy-cut", "policy-a.container", shorten),
+    ("policy-emptied", "policy-a.container", empty),
+    ("keys-flipped", "keys.container", flip_a_byte),
+    ("keys-cut", "keys.container", shorten),
+];
+
+/// The ruling is the chain only: damage to the policy or key container, alone, stops no commit, in a repository with a chain too.
+#[test]
+fn a_damaged_policy_or_key_container_alone_does_not_stop_a_commit_over_a_chain() {
+    for (name, file, damage) in OTHERS {
+        let repo = with_policy_and_chain(&format!("s066b-alone-{name}"));
+        damage(&repo.join(".prikk/trust").join(file));
+        assert_ne!(
+            support::verify(&repo).status.code(),
+            Some(0),
+            "{name}: the fixture must be damaged"
+        );
+        std::fs::write(repo.join("b.txt"), b"b\n").unwrap();
+        let output = support::prikk(&repo)
+            .args(["commit", "-m", "two"])
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(0), "{name}: {}", stderr(&output));
+        let _ = std::fs::remove_dir_all(&repo);
+    }
+}
+
+/// **A second defect does not hide the first.**
+#[test]
+fn a_damaged_chain_refuses_whatever_else_is_damaged() {
+    for (chain, damage_chain) in [("cut", cut as Damage), ("flipped", flip_a_byte)] {
+        for (name, file, damage) in OTHERS {
+            let repo = with_policy_and_chain(&format!("s066b-both-{chain}-{name}"));
+            damage_chain(&repo.join(".prikk/trust/transitions.container"));
+            damage(&repo.join(".prikk/trust").join(file));
+            std::fs::write(repo.join("b.txt"), b"b\n").unwrap();
+            let before = support::store_bytes(&repo);
+            for args in [
+                &["commit", "-m", "two"][..],
+                &["rollback-draft", "--append-inverse", "-m", "undo"][..],
+            ] {
+                let output = support::prikk(&repo).args(args).output().unwrap();
+                let said = stderr(&output);
+                assert_eq!(output.status.code(), Some(1), "{chain}+{name}: {said}");
+                assert!(
+                    said.contains("integrity error: the trust chain is damaged (")
+                        && said.contains(SENTENCE),
+                    "{chain}+{name} {args:?}: {said}"
+                );
+            }
+            assert_eq!(support::store_bytes(&repo), before, "{chain}+{name}");
+            let _ = std::fs::remove_dir_all(&repo);
+        }
+    }
 }

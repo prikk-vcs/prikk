@@ -77,6 +77,8 @@ pub(crate) struct ChainDefect {
     /// The record's `seq`, when the defect is about one record.
     pub(crate) seq: Option<u64>,
     pub(crate) detail: String,
+    /// The one check that compares the chain with the policy: the first record does not link to the root epoch.
+    against_epoch: bool,
 }
 
 impl ChainDefect {
@@ -85,6 +87,7 @@ impl ChainDefect {
             kind: ChainDefectKind::Broken,
             seq,
             detail: detail.into(),
+            against_epoch: false,
         }
     }
 
@@ -93,6 +96,7 @@ impl ChainDefect {
             kind: ChainDefectKind::Invalid,
             seq: Some(seq),
             detail: detail.into(),
+            against_epoch: false,
         }
     }
 
@@ -206,14 +210,21 @@ pub(crate) struct AnchorInput {
     pub(crate) level: bool,
 }
 
-impl TrustInput {
-    /// Read the three containers.
-    ///
-    /// # Errors
-    /// The policy or key container's own errors, exactly as the legacy read gave them (a damaged key container when the snapshot names an id).
-    pub(crate) fn read(layout: &RepositoryLayout) -> Result<Self> {
-        let (snapshot, policy_trailing, policy_offset) =
-            read_current_trust_policy_snapshot_with_tail(layout)?;
+/// **The chain's own files**: the chain, its witness and its anchor. Read apart from the policy and key containers, so that their damage
+/// hides nothing here.
+struct ChainFiles {
+    chain: Vec<StoredTransition>,
+    chain_tail: TailStatus,
+    unreadable: Option<ChainDefect>,
+    witness: Vec<WitnessRecord>,
+    witness_tail: TailStatus,
+    witness_unreadable: Option<ChainDefect>,
+    witness_missing: bool,
+    anchor: Option<AnchorInput>,
+}
+
+impl ChainFiles {
+    fn read(layout: &RepositoryLayout) -> Result<Self> {
         // (`replay_transitions` reads nothing in a format-6, 7 or 8 repository: only format 9 has a chain.)
         let replay = replay_transitions(layout)?;
         let (witness, witness_present) = replay_witness_present(layout)?;
@@ -253,12 +264,6 @@ impl TrustInput {
                 level,
             }
         });
-        let keys = replay_trust_keys(layout)?;
-        let keys_damaged = keys.has_item_failure();
-        // A damaged key container fails closed when the snapshot needs a key from it (it always did, one lookup per id); with no id to look up it was never asked.
-        if keys_damaged && snapshot.as_ref().is_some_and(|ids| !ids.is_empty()) {
-            return Err(damaged_key_container_error());
-        }
         let unreadable = replay.first_failure().map(|(offset, message)| {
             ChainDefect::broken(
                 None,
@@ -274,31 +279,153 @@ impl TrustInput {
             )
         });
         Ok(Self {
+            chain_tail: TailStatus {
+                trailing_partial_bytes: replay.trailing_partial_bytes,
+                tail_offset: replay.tail_offset,
+            },
+            chain: replay.items,
+            unreadable,
+            witness_tail: TailStatus {
+                trailing_partial_bytes: witness.trailing_partial_bytes,
+                tail_offset: witness.tail_offset,
+            },
+            witness: witness.items,
+            witness_unreadable,
+            witness_missing: !witness_present,
+            anchor,
+        })
+    }
+
+    /// **What is wrong with the chain, as far as its own files say**: a record that does not read, records that do not follow one another, a
+    /// chain its witness or its anchor does not agree with. Not judged here, because they need the root epoch: the first record's link to it,
+    /// the records' signatures, and whether each action can apply.
+    fn own_defect(self) -> Option<ChainDefect> {
+        if let Some(defect) = self.unreadable {
+            return Some(defect);
+        }
+        let mut previous = None;
+        for (index, stored) in self.chain.iter().enumerate() {
+            if let Some(defect) = link_defect(index, stored, previous) {
+                return Some(defect);
+            }
+            previous = Some(stored.hash);
+        }
+        held_defect(
+            &self.chain,
+            self.witness_unreadable,
+            &self.witness,
+            self.anchor,
+            self.witness_missing,
+        )
+    }
+}
+
+/// The record at `index` is not the next one: its `seq`, or its link to `previous` (the record before it, or the root epoch for the first;
+/// `None` where there is nothing to hold it to).
+fn link_defect(
+    index: usize,
+    stored: &StoredTransition,
+    previous: Option<TrustHash>,
+) -> Option<ChainDefect> {
+    let record = &stored.record;
+    let expected_seq = u64::try_from(index + 1).unwrap_or(u64::MAX);
+    if record.seq != expected_seq {
+        return Some(ChainDefect::broken(
+            Some(record.seq),
+            format!(
+                "it is record {expected_seq} of the chain but says it is {}",
+                record.seq
+            ),
+        ));
+    }
+    if previous.is_some_and(|previous| record.previous_record_hash != previous) {
+        let mut defect = ChainDefect::broken(
+            Some(record.seq),
+            if index == 0 {
+                "its previous hash is not the hash of the root epoch (the policy as it stood when the chain began)"
+            } else {
+                "its previous hash is not the hash of the record before it"
+            },
+        );
+        defect.against_epoch = index == 0;
+        return Some(defect);
+    }
+    None
+}
+
+/// What the witness and the anchor hold against `chain`.
+fn held_defect(
+    chain: &[StoredTransition],
+    witness_unreadable: Option<ChainDefect>,
+    witness: &[WitnessRecord],
+    anchor: Option<AnchorInput>,
+    witness_missing: bool,
+) -> Option<ChainDefect> {
+    // **The witness** (0.61.0 release prep P6): outside the chain file, it is what makes a chain that was lost or cut not silent **while the witness survives** (the pair lost together is silent at format 9, and is held by the anchor check below at format 10). A chain with no record and a witness is a lost
+    // chain; a chain shorter than its witness, or one whose record at the witness's length is another, was cut; one more than a record ahead lost its witness.
+    if let Some(defect) = witness_unreadable {
+        return Some(defect);
+    }
+    if let Err(detail) = check_witness(chain, witness) {
+        return Some(ChainDefect::broken(None, detail));
+    }
+    // **The anchor** (0.63.0 Series 2, RFC 172 §11; format 10): outside `trust/`, so that what takes the chain and its witness together does not take it. The same rule, with the
+    // file named. A chain and a witness that agree with each other and are shorter than the anchor were lost or cut together; an absent anchor was deleted.
+    if let Some(anchor) = anchor {
+        if !anchor.present {
+            return Some(ChainDefect::broken(None, anchor::absent_detail()));
+        }
+        if let Some(defect) = anchor.unreadable {
+            return Some(defect);
+        }
+        let held = if anchor.level {
+            check_against
+        } else {
+            check_prefix
+        };
+        if let Err(detail) = held(chain, &anchor.records, &ANCHOR_WORDS) {
+            return Some(ChainDefect::broken(None, detail));
+        }
+    }
+    // Last, so that a loss the rules above name more exactly is named by them: **a witness that is not there at format 10.**
+    witness_missing.then(|| ChainDefect::broken(None, super::witness::absent_detail()))
+}
+
+impl TrustInput {
+    /// Read the three containers.
+    ///
+    /// # Errors
+    /// The policy or key container's own errors, exactly as the legacy read gave them (a damaged key container when the snapshot names an id).
+    pub(crate) fn read(layout: &RepositoryLayout) -> Result<Self> {
+        let (snapshot, policy_trailing, policy_offset) =
+            read_current_trust_policy_snapshot_with_tail(layout)?;
+        let files = ChainFiles::read(layout)?;
+        let keys = replay_trust_keys(layout)?;
+        let keys_damaged = keys.has_item_failure();
+        // A damaged key container fails closed when the snapshot needs a key from it (it always did, one lookup per id); with no id to look up it was never asked.
+        if keys_damaged && snapshot.as_ref().is_some_and(|ids| !ids.is_empty()) {
+            return Err(damaged_key_container_error());
+        }
+        Ok(Self {
             snapshot,
             entries: keys
                 .entries
                 .into_iter()
                 .map(|entry| (entry.key_id, entry.public_key))
                 .collect(),
-            chain: replay.items,
+            chain: files.chain,
             key_container_damaged: keys_damaged,
             policy_tail: TailStatus {
                 trailing_partial_bytes: policy_trailing,
                 tail_offset: policy_offset,
             },
-            chain_tail: TailStatus {
-                trailing_partial_bytes: replay.trailing_partial_bytes,
-                tail_offset: replay.tail_offset,
-            },
-            witness: witness.items,
-            witness_tail: TailStatus {
-                trailing_partial_bytes: witness.trailing_partial_bytes,
-                tail_offset: witness.tail_offset,
-            },
-            witness_unreadable,
-            witness_missing: !witness_present,
-            anchor,
-            unreadable,
+            chain_tail: files.chain_tail,
+            witness: files.witness,
+            witness_tail: files.witness_tail,
+            witness_unreadable: files.witness_unreadable,
+            witness_missing: files.witness_missing,
+            anchor: files.anchor,
+            unreadable: files.unreadable,
         })
     }
 
@@ -401,38 +528,14 @@ pub(crate) fn derive_input(
             return Ok(Err(defect));
         }
     }
-    // **The witness** (0.61.0 release prep P6): outside the chain file, it is what makes a chain that was lost or cut not silent **while the witness survives** (the pair lost together is silent at format 9, and is held by the anchor check below at format 10). A chain with no record and a witness is a lost
-    // chain; a chain shorter than its witness, or one whose record at the witness's length is another, was cut; one more than a record ahead lost its witness.
-    if let Some(defect) = witness_unreadable {
+    if let Some(defect) = held_defect(
+        &derived.chain,
+        witness_unreadable,
+        &witness,
+        anchor,
+        witness_missing,
+    ) {
         return Ok(Err(defect));
-    }
-    if let Err(detail) = check_witness(&derived.chain, &witness) {
-        return Ok(Err(ChainDefect::broken(None, detail)));
-    }
-    // **The anchor** (0.63.0 Series 2, RFC 172 §11; format 10): outside `trust/`, so that what takes the chain and its witness together does not take it. The same rule, with the
-    // file named. A chain and a witness that agree with each other and are shorter than the anchor were lost or cut together; an absent anchor was deleted.
-    if let Some(anchor) = anchor {
-        if !anchor.present {
-            return Ok(Err(ChainDefect::broken(None, anchor::absent_detail())));
-        }
-        if let Some(defect) = anchor.unreadable {
-            return Ok(Err(defect));
-        }
-        let held = if anchor.level {
-            check_against
-        } else {
-            check_prefix
-        };
-        if let Err(detail) = held(&derived.chain, &anchor.records, &ANCHOR_WORDS) {
-            return Ok(Err(ChainDefect::broken(None, detail)));
-        }
-    }
-    // Last, so that a loss the rules above name more exactly is named by them: **a witness that is not there at format 10.**
-    if witness_missing {
-        return Ok(Err(ChainDefect::broken(
-            None,
-            super::witness::absent_detail(),
-        )));
     }
     Ok(Ok(derived))
 }
@@ -453,27 +556,10 @@ fn fold_chain(
 ) -> std::result::Result<(), ChainDefect> {
     let mut previous = derived.epoch_hash;
     for (index, stored) in chain.iter().enumerate() {
+        if let Some(defect) = link_defect(index, stored, Some(previous)) {
+            return Err(defect);
+        }
         let record = &stored.record;
-        let expected_seq = u64::try_from(index + 1).unwrap_or(u64::MAX);
-        if record.seq != expected_seq {
-            return Err(ChainDefect::broken(
-                Some(record.seq),
-                format!(
-                    "it is record {expected_seq} of the chain but says it is {}",
-                    record.seq
-                ),
-            ));
-        }
-        if record.previous_record_hash != previous {
-            return Err(ChainDefect::broken(
-                Some(record.seq),
-                if index == 0 {
-                    "its previous hash is not the hash of the root epoch (the policy as it stood when the chain began)"
-                } else {
-                    "its previous hash is not the hash of the record before it"
-                },
-            ));
-        }
         if let Some(signing) = &record.signing {
             if signing.statement.trust_tip != record.previous_record_hash {
                 return Err(ChainDefect::invalid(
@@ -657,18 +743,34 @@ pub(crate) fn derive_trust_set(layout: &RepositoryLayout) -> Result<DerivedTrust
 }
 
 /// 0.66.0 (owner ruling Q3): **a command that queues a patch for a seal refuses on a damaged trust chain**, in the words `seal` refuses in.
-/// The chain only: nothing here judges history, and a repository with no adopted key, or with a damaged policy or key container, still
-/// queues, as before.
+/// The chain only: nothing here judges history; a repository with no adopted key, or with a damaged policy or key container, still queues.
+/// **Their damage hides nothing of the chain's:** where the set cannot be derived, the chain's own files are judged
+/// ([`ChainFiles::own_defect`]).
 ///
 /// # Errors
 /// A chain defect as [`PrikkError::Integrity`]; a trust file that cannot be read at all.
 pub(crate) fn ensure_trust_chain_sound(layout: &RepositoryLayout) -> Result<()> {
-    match derive_detailed(layout) {
-        // The outer integrity errors are the policy and key containers' own, which are not this gate's.
-        Ok(Ok(_)) | Err(PrikkError::Integrity(_)) => Ok(()),
-        Ok(Err(defect)) => Err(PrikkError::Integrity(defect.sentence())),
-        Err(error) => Err(error),
+    let refused = |defect: ChainDefect| Err(PrikkError::Integrity(defect.sentence()));
+    // An integrity error of the whole derivation is the policy's or the key container's own, which is not this gate's.
+    match TrustInput::read(layout) {
+        Ok(input) => {
+            let policy_whole =
+                input.snapshot.is_some() && input.policy_tail.trailing_partial_bytes == 0;
+            match derive_input(input) {
+                Ok(Ok(_)) => return Ok(()),
+                // A policy that is cut or gone no longer hashes to the epoch the chain began at: that is the policy's damage, not the chain's.
+                Ok(Err(defect)) if defect.against_epoch && !policy_whole => {}
+                Ok(Err(defect)) => return refused(defect),
+                Err(PrikkError::Integrity(_)) => {}
+                Err(error) => return Err(error),
+            }
+        }
+        Err(PrikkError::Integrity(_)) => {}
+        Err(error) => return Err(error),
     }
+    ChainFiles::read(layout)?
+        .own_defect()
+        .map_or(Ok(()), refused)
 }
 
 #[cfg(test)]
