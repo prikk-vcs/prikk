@@ -122,6 +122,12 @@ written. If you know a key *was* adopted here before, run `prikk doctor`.
 Earlier releases reported this same refusal as `error: integrity error: publication trust policy is
 missing or unreadable`, which sent readers looking for corruption that was not there.
 
+## `error: precondition not met: no adopted maintainer key can be read: the trust policy container holds N byte(s) that are not a whole snapshot …`
+
+**0.66.0.** The policy file was cut, or the very first adoption was interrupted. Through 0.65.0 this said that no key had been adopted. Run `prikk
+trust maintainer add` with the key's id and its **original** public key (`prikk key status --role maintainer` and `prikk key public --role
+maintainer` give both), then `prikk doctor --repair-tails` to drop the partial bytes, and run the command again.
+
 ## `error: precondition not met: <path>: worktree symlink authoring is out of scope`
 
 `commit` found a symlink where it needs a regular file — an untracked symlink in the worktree, or a
@@ -1595,15 +1601,17 @@ anything**, so nothing was queued and nothing moved. Run `prikk branch reopen he
 another branch. Through 0.64.0 a `seal`, `merge --into` or `sync seal` opened the branch silently by publishing onto it, and `commit --ref`
 queued a commit a later `seal` then published.
 
-`branch reopen` itself refuses where the repository no longer trusts the branch's history: a block anywhere in it was sealed by a signer
-that has since been **removed** from the trust store (retired signers are accepted). The message counts the findings, quotes the first in `verify`'s own words and lists the ways out; that is the
+`branch reopen` itself refuses where the repository no longer trusts the branch's history: for one, a block anywhere in it was sealed by a signer
+that has since been **removed** from the trust store (what a retired signer signed before its point is accepted). The message counts the findings, quotes the first in `verify`'s own words and lists the ways out; that is the
 repository's decision, not damage, and `prikk verify` reports the same block.
 
-## `error: cannot reopen heads/<name>: its history holds records this repository does not trust (N finding(s); the first, PRIKK-TRUST-PUBLICATION-UNTRUSTED: …). Ways out: …`
+## `error: cannot reopen heads/<name>: its history holds records this repository does not trust (N finding(s); the first, <code>: …). Ways out: …`
 
 **0.65.0.** `prikk branch reopen` judges the whole history of the branch, not only its tip, with the check `prikk verify` makes. A block anywhere in it
-(a middle one as much as the last) was sealed by a key that has since been **removed** from the trust store. Nothing is damaged and nothing was written.
-The message counts the findings, quotes the first as `prikk verify` words it, and gives the ways out **by what happened to the key**:
+(a middle one as much as the last) is one the repository does not trust. Nothing was written. The message counts the findings, quotes the first as
+`prikk verify` words it, and **since 0.66.0 gives the ways out by that finding's kind** (0.65.0 gave the removed key's words for all of them).
+
+`PRIKK-TRUST-PUBLICATION-UNTRUSTED`, a key that has since been **removed** from the trust store, by what happened to the key:
 
 - **The key was removed by mistake, or its holder simply left:** add it back (`prikk trust maintainer add`) and then `prikk trust maintainer retire` it, which keeps what it
   signed (a retired key's earlier work verifies) and refuses what it signs next. Then run `prikk branch reopen heads/<name>` again; `prikk verify` reports `0`.
@@ -1612,6 +1620,13 @@ The message counts the findings, quotes the first as `prikk verify` words it, an
   `prikk verify` judges (every block behind it, a merge's second parent included). Make the branch from it, `prikk branch create heads/<new> --from <block>`, and make
   it current with `prikk branch switch heads/<new>`; the closed branch is untouched. **When no block of the branch is free of that work** (the key signed the first
   block, or every block builds on its work), the message says so and names no command: leave the branch closed.
+
+The other kinds offer no key change, because none helps. Each also names the block to start a new branch from, as above:
+
+- `PRIKK-TRUST-SIGNED-AFTER-RETIREMENT`: the block was signed by a **retired** key after its point. A retirement is not undone.
+- `PRIKK-TRUST-PUBLICATION-UNTRUSTED` on a record with **no maintainer signature at all**: restore `.prikk/` from a sound copy, or start a new branch.
+- `PRIKK-TRUST-PUBLICATION-INVALID-SIGNATURE`: a signature **does not verify**, so the record was damaged or altered: restore `.prikk/` from a sound
+  copy, or start a new branch.
 
 ## `error: precondition not met: .prikk/current-branch names heads/<name>, which does not exist; …`
 

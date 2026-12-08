@@ -34,3 +34,5 @@ mod support;
 mod v065s3_a_closed_branch_stays_closed;
 #[path = "branch_and_tag/v065s3_branch_reopen.rs"]
 mod v065s3_branch_reopen;
+#[path = "branch_and_tag/v066b_reopen_ways_out.rs"]
+mod v066b_reopen_ways_out;

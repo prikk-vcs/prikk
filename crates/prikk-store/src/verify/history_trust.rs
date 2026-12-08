@@ -20,7 +20,7 @@ use super::trust::PublicationTrustVerifier;
 use crate::foundation::layout::RepositoryLayout;
 use crate::object_store::ObjectReader;
 use crate::refs::RefStore;
-use crate::trust::PublicationTrustIssue;
+use crate::trust::{PublicationTrustIssue, SIGNED_AFTER_RETIREMENT_CODE};
 
 /// What the first record the repository does not trust came to, and how many there were.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -86,6 +86,49 @@ fn newest_trusted_on_mainline(
         match judged.get(&current)?.mainline {
             Some(Some(parent)) => current = parent,
             _ => return None,
+        }
+    }
+}
+
+impl HistoryTrustFinding {
+    /// 0.66.0 (owner ruling Q6): **the ways out, chosen by the first finding's kind**: a removed signer can be added back and retired; a
+    /// retirement is not undone; a record with no signature, or with one that does not verify, is not mended by any change of keys.
+    /// `branch` is the branch to leave behind, `again` is what to run once the repository trusts its history.
+    #[must_use]
+    pub fn ways_out(&self, branch: &str, again: &str) -> String {
+        let start_over = match self.newest_trusted_block {
+            Some(block) => format!(
+                "leave {branch} closed and start a new branch from {block}, the newest block of {branch} whose whole history this repository trusts: \
+                 `prikk branch create heads/<new> --from {block}`"
+            ),
+            None => {
+                format!("leave {branch} closed: no block of {branch} is free of that work")
+            }
+        };
+        let unsigned = self.first.subject.as_ref().is_some_and(|subject| {
+            subject
+                .findings
+                .iter()
+                .all(|finding| finding.outcome == "unsigned")
+        });
+        match self.first.code {
+            "PRIKK-TRUST-PUBLICATION-UNTRUSTED" if unsigned => format!(
+                "the record carries no maintainer signature, so no change of keys makes it count: restore `.prikk/` from a sound copy, or \
+                 {start_over}"
+            ),
+            "PRIKK-TRUST-PUBLICATION-UNTRUSTED" => format!(
+                "if the key was removed by mistake, or its holder simply left, add it back (`prikk trust maintainer add`) and `prikk trust \
+                 maintainer retire` it, which keeps what it signed and refuses what it signs next, then {again}; if the key was \
+                 compromised, {start_over}"
+            ),
+            SIGNED_AFTER_RETIREMENT_CODE => format!(
+                "a retirement is not undone, so no change of keys makes that work count: {start_over}"
+            ),
+            "PRIKK-TRUST-PUBLICATION-INVALID-SIGNATURE" => format!(
+                "a signature that does not verify means the record was damaged or altered, and no change of keys mends it: restore \
+                 `.prikk/` from a sound copy, or {start_over}"
+            ),
+            _ => "run `prikk verify`, which says what it found and the way out".to_string(),
         }
     }
 }

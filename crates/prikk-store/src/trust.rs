@@ -618,6 +618,15 @@ pub fn load_maintainer_trust_policy(layout: &RepositoryLayout) -> Result<Maintai
     // indistinguishable from never-adopted at this read, so the message must not claim otherwise.
     let derived = derive_trust_set(layout)?;
     if !derived.configured {
+        // 0.66.0 (Q6): a policy file that was cut reads as empty too; the bytes left in it say which of the two this is.
+        let partial = derived.policy_tail.trailing_partial_bytes;
+        if partial != 0 {
+            return Err(PrikkError::Precondition(format!(
+                "no adopted maintainer key can be read: the trust policy container holds {partial} byte(s) that are not a whole \
+                 snapshot (the file was cut, or the first adoption was interrupted); run `prikk trust maintainer add` with the \
+                 key's original public key, then `prikk doctor --repair-tails` drops the partial bytes"
+            )));
+        }
         return Err(PrikkError::Precondition(
             "no maintainer key is adopted in this repository yet; run `prikk trust maintainer add` \
              (a trust policy container that replays empty reads the same way -- run `prikk doctor` \
