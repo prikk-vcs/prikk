@@ -78,6 +78,7 @@ mod adopt;
 pub(crate) mod adopt_local_ref;
 mod decision;
 mod preview;
+mod write_order;
 
 pub use adopt::{AdoptionRequest, BundleAdoption, CurrentBranchReader};
 
@@ -2466,7 +2467,7 @@ pub(crate) enum AdmissionOutcomeKind {
 /// cross-kind rank, then same-kind topological order -- as a thin wrapper over `prepared`'s own
 /// cheap `(id, type, dependency ids)` metadata, returning a permutation of indices into `prepared`
 /// rather than cloning or moving any envelope. The ranking and topological-sort logic themselves
-/// are unchanged from [`object_type_dependency_rank`]/[`same_kind_topological_order`]; only the
+/// are unchanged from [`object_type_dependency_rank`]/[`write_order`]; only the
 /// carried payload (an index, not an envelope) differs.
 pub(crate) fn dependency_order_indices(prepared: &[PreparedObject]) -> Result<Vec<usize>> {
     let mut by_rank: Vec<usize> = (0..prepared.len()).collect();
@@ -2503,54 +2504,26 @@ pub(crate) fn dependency_order_indices(prepared: &[PreparedObject]) -> Result<Ve
     Ok(result)
 }
 
-/// [`same_kind_topological_order`]'s own Kahn's-algorithm body, over indices into `prepared`
-/// instead of over owned envelopes -- see [`dependency_order_indices`].
+/// One kind's group, in [`write_order::positions_in_write_order`]'s order -- see [`dependency_order_indices`].
 fn same_kind_topological_order_indices(
     prepared: &[PreparedObject],
     group: Vec<usize>,
 ) -> Result<Vec<usize>> {
-    let present: BTreeSet<ObjectId> = group
-        .iter()
-        .filter_map(|&index| prepared.get(index).map(|object| object.object_id))
-        .collect();
-
-    let mut pending = group;
-    let mut written: BTreeSet<ObjectId> = BTreeSet::new();
-    let mut ordered = Vec::with_capacity(pending.len());
-    while !pending.is_empty() {
-        let before = pending.len();
-        let mut still_pending = Vec::with_capacity(pending.len());
-        for index in pending {
-            let Some(object) = prepared.get(index) else {
-                return Err(PrikkError::Integrity(
-                    "bundle import: dependency ordering produced an index outside the prepared \
-                     set"
-                    .to_string(),
-                ));
-            };
-            let ready = object
-                .same_kind_dependencies
-                .iter()
-                .all(|dependency| !present.contains(dependency) || written.contains(dependency));
-            if ready {
-                written.insert(object.object_id);
-                ordered.push(index);
-            } else {
-                still_pending.push(index);
-            }
-        }
-        pending = still_pending;
-        if pending.len() == before {
-            // Cannot happen for real content -- see `same_kind_topological_order`'s own identical
-            // reasoning; refuse rather than write an arbitrary order if a malformed bundle somehow
-            // produces one.
-            return Err(PrikkError::Integrity(
-                "bundle contents: a same-kind object reference forms a cycle among carried objects"
-                    .to_string(),
-            ));
-        }
+    let outside = || {
+        PrikkError::Integrity(
+            "bundle import: dependency ordering produced an index outside the prepared set"
+                .to_string(),
+        )
+    };
+    let mut objects = Vec::with_capacity(group.len());
+    for &index in &group {
+        let object = prepared.get(index).ok_or_else(outside)?;
+        objects.push((object.object_id, object.same_kind_dependencies.as_slice()));
     }
-    Ok(ordered)
+    write_order::positions_in_write_order(&objects)?
+        .into_iter()
+        .map(|position| group.get(position).copied().ok_or_else(outside))
+        .collect()
 }
 
 #[cfg(test)]
