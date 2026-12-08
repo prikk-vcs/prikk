@@ -759,12 +759,35 @@ fn build_corpus() -> Corpus {
         &[0],
     );
 
-    // ---- 0.66.0: records only a closed branch reaches, signed by a removed key: a note, exit 0
+    // ---- 0.66.0: records only a closed branch reaches, signed by a removed key: a note, exit 0. The close is a second key's: the removed key's
+    // own close would set nothing aside.
     let rc = setup_repo(&w, "rclosed");
     std::fs::write(rc.join("a.txt"), b"a\n").unwrap();
     commit_seal(&rc, "a");
     must(
         &p(&rc)
+            .args([
+                "trust",
+                "maintainer",
+                "add",
+                "--key-id",
+                "closer",
+                "--public-key",
+                "a09aa5f47a6759802ff955f8dc2d2a14a5c99d23be97f864127ff9383455a4f0",
+            ])
+            .output()
+            .unwrap(),
+        "trust add closer",
+    );
+    must(
+        &p(&rc)
+            .env("PRIKK_MAINTAINER_KEY_ID", "closer")
+            .env(
+                "PRIKK_MAINTAINER_SEED_FILE",
+                support::seed_file(
+                    "2222222222222222222222222222222222222222222222222222222222222222",
+                ),
+            )
             .args(["branch", "close", "heads/main"])
             .output()
             .unwrap(),
@@ -782,20 +805,13 @@ fn build_corpus() -> Corpus {
     .find(|role| role.get("role").as_str() == "maintainer")
     .map(|role| field(role, "key_id"))
     .unwrap();
-    for args in [
-        vec![
-            "trust",
-            "maintainer",
-            "add",
-            "--key-id",
-            &k2,
-            "--public-key",
-            &p2,
-        ],
-        vec!["trust", "maintainer", "remove", "--key-id", &kc],
-    ] {
-        must(&p(&rc).args(&args).output().unwrap(), "trust change");
-    }
+    must(
+        &p(&rc)
+            .args(["trust", "maintainer", "remove", "--key-id", &kc])
+            .output()
+            .unwrap(),
+        "trust remove the sealer",
+    );
     c.keep(
         "verify-closed-set-aside",
         Corpus::cmd(&rc, &["verify", "--format", "json"]),

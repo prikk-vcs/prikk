@@ -172,7 +172,8 @@ fn removing_a_declaration_names_its_file() {
         // 0.66.0 Series 4a: the merge check takes the run's one `AncestryMemo` (its import), 3,237 -> 3,238.
         // 0.66.0 Series 4c: the trust verifier and `ReceivedUnadopted` moved to `history_gate`, 3,238 -> 3,200.
         // 0.66.0 Series 4d: `closed_branch_set_aside`, the closed names for the ref log's records and `ReachabilityClassifier::closed_only`, 3,200 -> 3,216.
-        detail.contains("3216"),
+        // 0.66.0 Series 4 fix H1: the closed branches asked once, with the trust of each close, 3,216 -> 3,222.
+        detail.contains("3222"),
         "the line count is in the message: {detail}"
     );
     assert!(

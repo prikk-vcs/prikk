@@ -85,8 +85,14 @@ pub(super) fn compute_reachable_object_ids(
     default_replay: Option<&WalReplay>,
     pointers_read: &Result<PointerIndexReplay>,
 ) -> Result<BTreeSet<ObjectId>> {
-    compute_reachability(layout, object_store, default_replay, pointers_read)
-        .map(|reached| reached.all)
+    compute_reachability(
+        layout,
+        object_store,
+        default_replay,
+        pointers_read,
+        &BTreeMap::new(),
+    )
+    .map(|reached| reached.all)
 }
 
 /// What the one walk reached, and **from where** (0.60.0 J-2b, RFC 172 §3D): `all` is every object any root reaches (the set the walk has always
@@ -100,11 +106,13 @@ pub(super) struct Reachability {
     pub(super) closed_only: BTreeMap<ObjectId, String>,
 }
 
-/// The local branches whose current RefState closes them, by name, with that RefState's id. **A pointer whose RefState cannot be read, or does not
-/// say so under its own name, is not closed:** what it reaches is judged as an open branch's.
+/// The local branches whose current RefState closes them **and is itself trusted** (`counts`), by name, with that RefState's id. **A distrusted
+/// record does not decide how distrusted records are judged:** a pointer whose RefState cannot be read, does not say so under its own name, or is
+/// not signed by a key that counts, is not closed, and what it reaches is judged as an open branch's.
 pub(super) fn closed_branches(
     object_store: &impl ObjectReader,
     pointers_read: &Result<PointerIndexReplay>,
+    mut counts: impl FnMut(&ObjectEnvelope) -> bool,
 ) -> Result<BTreeMap<String, ObjectId>> {
     let mut closed = BTreeMap::new();
     for pointer in pointer_summaries_of(pointers_read.as_ref().map_err(Clone::clone))? {
@@ -121,7 +129,11 @@ pub(super) fn closed_branches(
         else {
             continue;
         };
-        if state.closed && state.kind == RefKind::Branch && state.ref_name == pointer.ref_name {
+        if state.closed
+            && state.kind == RefKind::Branch
+            && state.ref_name == pointer.ref_name
+            && counts(&envelope)
+        {
             closed.insert(pointer.ref_name, pointer.ref_state_id);
         }
     }
@@ -136,12 +148,14 @@ pub(super) fn compute_reachability(
     object_store: &impl ObjectReader,
     default_replay: Option<&WalReplay>,
     pointers_read: &Result<PointerIndexReplay>,
+    closed: &BTreeMap<String, ObjectId>,
 ) -> Result<Reachability> {
     compute_reachable_object_ids_with_pending_roots(
         layout,
         object_store,
         default_replay,
         pointers_read,
+        closed,
         true,
     )
 }
@@ -174,6 +188,7 @@ pub(super) fn compute_reachable_object_ids_excluding_pending_roots_for_test(
         object_store,
         default_replay,
         pointers_read,
+        &BTreeMap::new(),
         false,
     )
     .map(|reached| reached.all)
@@ -184,13 +199,13 @@ fn compute_reachable_object_ids_with_pending_roots(
     object_store: &impl ObjectReader,
     default_replay: Option<&WalReplay>,
     pointers_read: &Result<PointerIndexReplay>,
+    closed: &BTreeMap<String, ObjectId>,
     include_pending_roots: bool,
 ) -> Result<Reachability> {
     let mut reached: BTreeSet<ObjectId> = BTreeSet::new();
     let mut frontier: Vec<ObjectId> = Vec::new();
 
     // 0.59.0 RS2a: the pointers are the caller's one read, made before `object_store` was opened (`verify`'s ref view).
-    let closed = closed_branches(object_store, pointers_read)?;
     for pointer in pointer_summaries_of(pointers_read.as_ref().map_err(Clone::clone))? {
         if !closed.contains_key(&pointer.ref_name) {
             frontier.push(pointer.ref_state_id);
@@ -251,7 +266,7 @@ fn compute_reachable_object_ids_with_pending_roots(
         }
     }
     let mut aside: BTreeMap<ObjectId, (&str, Vec<ObjectId>)> = BTreeMap::new();
-    for (name, root) in &closed {
+    for (name, root) in closed {
         frontier.push(*root);
         while let Some(id) = frontier.pop() {
             if let Some(next) = step(id, &mut reached) {

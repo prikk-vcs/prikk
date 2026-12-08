@@ -2047,6 +2047,12 @@ pub fn verify_repository_with_options(
     // inside `verify_objects` -- reused safely by RefUpdateSchemaTrust and PublicationReclassification
     // below (DC-95 Stage 2 Step 0 §3: `PublicationTrustVerifier` cannot manufacture a false "trusted"
     // result from partial evaluation).
+    // 0.66.0: the branches whose records may be set aside, asked once, before any record is judged. A pointer index that cannot be read
+    // closes nothing, and the stages below say what is wrong with it.
+    let closed = reachability::closed_branches(&fresh_store, &pointers_read, |envelope| {
+        trust_verifier.counts(envelope)
+    })
+    .unwrap_or_default();
     let object_summary = pipeline.run(
         VerificationStage::Objects,
         verify_objects(
@@ -2055,6 +2061,7 @@ pub fn verify_repository_with_options(
             &mut trust_verifier,
             default_wal_replay.as_ref().ok(),
             &pointers_read,
+            &closed,
         ),
     );
     let objects_evaluated = object_summary.is_some();
@@ -2219,7 +2226,6 @@ pub fn verify_repository_with_options(
             .run(
                 VerificationStage::RefUpdateSchemaTrust,
                 (|| -> Result<()> {
-                    let closed = reachability::closed_branches(&object_store, &pointers_read)?;
                     for envelope in &rv.ref_update_envelopes {
                         crate::format::validate_read_schema(layout.format(), envelope)?;
                         // 0.66.0: a closed branch's own log record is reached by that branch alone.

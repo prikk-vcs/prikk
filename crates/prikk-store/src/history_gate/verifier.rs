@@ -56,6 +56,18 @@ impl<'a> PublicationTrustVerifier<'a> {
         }
     }
 
+    /// Whether `envelope`'s publication signature counts, **as a question and not as a finding**: nothing is counted or recorded (0.66.0:
+    /// whether a branch's close is trusted decides how that branch's records are judged). A policy that cannot be read, or a damaged chain,
+    /// trusts nothing; [`Self::verify`] is what reports it.
+    pub(crate) fn counts(&mut self, envelope: &ObjectEnvelope) -> bool {
+        if self.policy.is_none() && !self.policy_issue_added {
+            self.policy = load_maintainer_trust_policy(self.layout).ok();
+        }
+        self.policy.as_ref().is_some_and(|policy| {
+            crate::trust::verify_trusted_publication_envelope(policy, envelope).is_ok()
+        })
+    }
+
     /// Returns the matched adopted key id on success (DC-78 §D3), so a caller checking a Block can
     /// report which key sealed it. `None` covers both a recorded trust-policy failure and an
     /// unmatched signature — either way, nothing to report.

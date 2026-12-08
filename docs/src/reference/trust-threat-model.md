@@ -445,8 +445,12 @@ this check skips is that of `Block` and `RefState` alone.
 **Closed branches (0.66.0).** A `Block`, `RefState` or `RefUpdate` that **only closed branches reach**, signed by keys that do not count here (a
 removed key, or a retired one past its point), is a **note** (`PRIKK-TRUST-CLOSED-BRANCH-SET-ASIDE`), counted and listed, and `verify` exits `0` for
 it: set aside, still readable (`extract --ref` serves it), and no command builds on it. A record that an open branch, a tag, a received ref or any
-other ref also reaches fails as before; so does an unsigned record or a signature that does not verify, on a closed branch too. Whether a branch is
-closed is read from its current `RefState`, **even when the removed key signed that very record**.
+other ref also reaches fails as before; so does an unsigned record or a signature that does not verify, on a closed branch too.
+
+**What counts as closed here:** the branch's current `RefState` closes it **and is itself signed by a key that counts**. A distrusted record does not
+decide how distrusted records are judged: if the removed key closed the branch, nothing is set aside and `verify` fails as before. A closed branch
+cannot be closed again, so such a failure stays until the key counts again (`add` it back, then `retire` it, which keeps what it signed) or the
+trusted history is copied to a new repository.
 
 `verify` does not prove that a repository is globally trustworthy. **It does check every reachable
 Patch's AUTHOR signatures against recorded key material (DC-53), and fails when one does not verify or

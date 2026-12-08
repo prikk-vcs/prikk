@@ -1,14 +1,16 @@
 //! 0.66.0 Series 4d, through the compiled binary: **a distrusted record that only closed branches reach is a note, and `verify` exits `0`**;
 //! one that anything else reaches stays a failure.
 //!
-//! **Red controls:** walk the closed branches before the open roots, and `a_tag_or_a_received_ref_that_reaches_it_keeps_the_failure` goes
+//! **Red controls:** count a branch closed whoever signed the close, and `a_close_by_the_removed_key_sets_nothing_aside` goes red; walk the closed branches before the open roots, and `a_tag_or_a_received_ref_that_reaches_it_keeps_the_failure` goes
 //! red; do not take a received ref's history out of the set, and its second half goes red.
 
 #![allow(clippy::expect_used, clippy::indexing_slicing, clippy::unwrap_used)]
 
 use std::path::{Path, PathBuf};
 
-use super::v065s3_branch_reopen::{adopt, commit_on, ok, one, seal_main, seeded, stderr};
+use super::v065s3_branch_reopen::{
+    adopt, as_maintainer, commit_on, ok, one, seal_main, seeded, stderr,
+};
 
 const SEED_TWO: &str = "2222222222222222222222222222222222222222222222222222222222222222";
 const CODE: &str = "PRIKK-TRUST-CLOSED-BRANCH-SET-ASIDE";
@@ -114,6 +116,37 @@ fn open_it_fails_and_closed_it_is_a_note() {
     );
     assert_eq!(merge.status.code(), Some(1), "{}", stderr(&merge));
     let _ = std::fs::remove_dir_all(&out_dir);
+    let _ = std::fs::remove_dir_all(&repo);
+}
+
+/// A distrusted record does not decide how distrusted records are judged: the removed key's own close sets nothing aside. Red control:
+/// count every closed branch, whoever signed the close.
+#[test]
+fn a_close_by_the_removed_key_sets_nothing_aside() {
+    let repo = two_branches("v066d-own-close");
+    ok(&one(&repo, &["branch", "switch", "heads/keep"]), "switch");
+    ok(
+        &as_maintainer(
+            &repo,
+            "key-two",
+            SEED_TWO,
+            &["branch", "close", "heads/main"],
+        ),
+        "key two closes",
+    );
+    remove_key_two(&repo);
+    let (code, text, json) = verify(&repo);
+    assert_eq!(code, Some(1), "{text}");
+    // The block, both RefStates it signed and their two log records.
+    assert!(text.contains("publication trust issues: 5\n"), "{text}");
+    assert!(json.contains("\"closed_branch_set_aside\": []"), "{json}");
+    // And a closed branch cannot be closed again by a key that counts.
+    let again = one(&repo, &["branch", "close", "heads/main"]);
+    assert!(
+        stderr(&again).contains("already closed"),
+        "{}",
+        stderr(&again)
+    );
     let _ = std::fs::remove_dir_all(&repo);
 }
 
