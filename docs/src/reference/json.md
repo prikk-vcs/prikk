@@ -197,7 +197,7 @@ One section per schema, in alphabetical order. A heading is the schema name; the
 | `branches` | array | P | 0.39.0 |  |
 | `branches[]` | object | P | 0.39.0 |  |
 | `branches[].closed` | boolean | P | 0.39.0 |  |
-| `branches[].current` | boolean | P | 0.42.0 | `true` on the row of the branch `.prikk/current-branch` names, **open or closed** (0.66.0; `false` on a closed one before, beside `"closed": true`). A closed branch is listed only with `--all`, so without it no row is `true` there. It is *the branch you are on*, not a branch a command may extend: a writer given a closed one refuses with `branch-closed`. No row is `true` where the pointer names a branch that does not exist or cannot be read |
+| `branches[].current` | boolean | P | 0.42.0 | `true` on the row of the branch `.prikk/current-branch` names, **open or closed** (0.66.0; `false` on a closed one before, beside `"closed": true`). A closed branch is listed only with `--all`, so without it no row is `true` there. It is *the branch you are on*, not a branch a command may extend: a writer given a closed one as `--ref` refuses (exit `1`) with the closed-branch sentence (`seal` with nothing queued says there is nothing to seal instead); `branch-closed` is that refusal's id, which no writer prints yet (none has a `--format json` form). No row is `true` where the pointer names a branch that does not exist or cannot be read |
 | `branches[].ref_name` | string | P | 0.39.0 |  |
 | `branches[].ref_state_id` | string | P | 0.39.0 |  |
 | `received` | array | P | 0.39.0 |  |
@@ -577,7 +577,7 @@ Its own (`PRIKK-DOCTOR-*`) and the ones it passes through from `verify`. **Gener
 | `blocks[].sealed_by` | array | P | 0.39.0 |  |
 | `blocks[].sealed_by[]` | string | P | 0.39.0 |  |
 | `blocks[].update_seq` | integer | P | 0.39.0 |  |
-| `current_branch` | string | N | 0.42.0 | the branch `.prikk/current-branch` names, **open or closed** (0.66.0; `null` on a closed one before). `null` means one thing: the pointer names a branch that does not exist, or cannot be read. On a closed branch no command defaults to it, and a writer given it as `--ref` refuses with `branch-closed`, as a plain `commit` does |
+| `current_branch` | string | N | 0.42.0 | the branch `.prikk/current-branch` names, **open or closed** (0.66.0; `null` on a closed one before). `null` means one thing: the pointer names a branch that does not exist, or cannot be read. On a closed branch no command defaults to it, and a writer given it as `--ref` refuses (exit `1`) with the closed-branch sentence, as a plain `commit` does (`seal` with nothing queued says there is nothing to seal instead); `branch-closed` is that refusal's id, which no writer prints yet (none has a `--format json` form) |
 | `ref` | string | P | 0.39.0 | the ref that was read |
 | `repository` | string | P | 0.39.0 |  |
 | `schema_version` | string | P | 0.39.0 | closed: log-report-v1 |
@@ -898,7 +898,7 @@ What the text prints, and the ids the document carries. **Generated from the one
 | path | type | presence | since | notes |
 |---|---|---|---|---|
 | `active_wal_records` | integer | P | 0.35.0 |  |
-| `current_branch` | string | N | 0.42.0 | the branch `.prikk/current-branch` names, **open or closed** (0.66.0; `null` on a closed one before). `null` means one thing: the pointer names a branch that does not exist, or cannot be read. On a closed branch no command defaults to it, and a writer given it as `--ref` refuses with `branch-closed`, as a plain `commit` does |
+| `current_branch` | string | N | 0.42.0 | the branch `.prikk/current-branch` names, **open or closed** (0.66.0; `null` on a closed one before). `null` means one thing: the pointer names a branch that does not exist, or cannot be read. On a closed branch no command defaults to it, and a writer given it as `--ref` refuses (exit `1`) with the closed-branch sentence, as a plain `commit` does (`seal` with nothing queued says there is nothing to seal instead); `branch-closed` is that refusal's id, which no writer prints yet (none has a `--format json` form) |
 | `heads_main_ref_state` | string | N | 0.35.0 | the id of `heads/main`'s current ref state, `null` when `heads/main` has none |
 | `interrupted_materialization` | object | N | 0.43.0 | `null` unless a checkout or switch stopped part-way: `{routes: [string]}`, the commands that finish it. Since 0.63.0 it holds the one command the marker names (since 0.64.0, `prikk checkout --patch-materialize-delete --ref <ref>` for a stopped run of that form); two on the current branch only where the marker names no target (the switch alone where that branch has no published history) |
 | `interrupted_materialization.routes` | array | P | 0.43.0 | [code] one command, as text; two only where the marker names no target and the current branch is published |
@@ -1285,7 +1285,7 @@ What the text prints, and the ids the document carries. **Generated from the one
 | `changes[].path` | string | P | 0.38.0 |  |
 | `changes[].refusal` | string | N | 0.39.0 | why `commit` would refuse this path; `null` when `authoring` is `authored` |
 | `clean` | boolean | P | 0.38.0 | true when there is no change |
-| `current_branch` | string | N | 0.42.0 | the branch `.prikk/current-branch` names, **open or closed** (0.66.0; `null` on a closed one before). `null` means one thing: the pointer names a branch that does not exist, or cannot be read. On a closed branch no command defaults to it, and a writer given it as `--ref` refuses with `branch-closed`, as a plain `commit` does |
+| `current_branch` | string | N | 0.42.0 | the branch `.prikk/current-branch` names, **open or closed** (0.66.0; `null` on a closed one before). `null` means one thing: the pointer names a branch that does not exist, or cannot be read. On a closed branch no command defaults to it, and a writer given it as `--ref` refuses (exit `1`) with the closed-branch sentence, as a plain `commit` does (`seal` with nothing queued says there is nothing to seal instead); `branch-closed` is that refusal's id, which no writer prints yet (none has a `--format json` form) |
 | `declarations` | array | P | 0.38.0 |  |
 | `declarations[]` | object | P | 0.38.0 |  |
 | `declarations[].content_changed` | boolean | N | 0.43.0 | `null` for every resolution but `rename`, and for a rename whose destination is not a regular file |
