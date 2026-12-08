@@ -220,3 +220,101 @@ fn another_open_branch_that_reaches_it_keeps_the_failure() {
     assert_eq!(code, Some(1), "{text}");
     let _ = std::fs::remove_dir_all(&repo);
 }
+
+/// The number after `before` in `text`, or zero when `before` is not there.
+fn number_after(text: &str, before: &str) -> usize {
+    text.split(before)
+        .nth(1)
+        .and_then(|rest| rest.split(|c: char| !c.is_ascii_digit()).next())
+        .map_or(0, |digits| digits.parse().unwrap())
+}
+
+/// **`remove --plan-only` says how many of what it stops `verify` will note**: the plan's total is `verify`'s failures and notes together, and
+/// the number it calls closed-only is the number of notes. Red control: report that number as zero.
+#[test]
+fn the_plan_counts_what_verify_will_note() {
+    type Setup = fn(&Path);
+    let cases: [(&str, Setup, (usize, usize)); 5] = [
+        ("open", |_| {}, (3, 0)),
+        ("closed", close_main, (3, 3)),
+        (
+            "closed-by-the-departing-key",
+            |repo| {
+                ok(&one(repo, &["branch", "switch", "heads/keep"]), "switch");
+                ok(
+                    &as_maintainer(
+                        repo,
+                        "key-two",
+                        SEED_TWO,
+                        &["branch", "close", "heads/main"],
+                    ),
+                    "close",
+                );
+            },
+            (5, 0),
+        ),
+        (
+            "closed-and-tagged",
+            |repo| {
+                ok(
+                    &one(repo, &["tag", "create", "tags/t", "--target", "heads/main"]),
+                    "tag",
+                );
+                close_main(repo);
+            },
+            (3, 2),
+        ),
+        (
+            "closed-and-received",
+            |repo| {
+                let bundle = repo.join("main.bundle");
+                let bundle = bundle.to_str().unwrap();
+                ok(
+                    &one(
+                        repo,
+                        &[
+                            "bundle",
+                            "export",
+                            "--ref",
+                            "heads/main",
+                            "--output",
+                            bundle,
+                        ],
+                    ),
+                    "export",
+                );
+                ok(
+                    &one(repo, &["bundle", "import", "--input", bundle]),
+                    "import",
+                );
+                close_main(repo);
+            },
+            (3, 1),
+        ),
+    ];
+    for (name, setup, (stops, noted)) in cases {
+        let repo = two_branches(&format!("v066d-plan-{name}"));
+        setup(&repo);
+        let plan = one(
+            &repo,
+            &[
+                "trust",
+                "maintainer",
+                "remove",
+                "--key-id",
+                "key-two",
+                "--plan-only",
+            ],
+        );
+        ok(&plan, name);
+        let plan = String::from_utf8_lossy(&plan.stdout).to_string();
+        assert_eq!(number_after(&plan, " stops "), stops, "{name}: {plan}");
+        assert_eq!(number_after(&plan, "of these, "), noted, "{name}: {plan}");
+        remove_key_two(&repo);
+        let (_, text, _) = verify(&repo);
+        let failed = number_after(&text, "publication trust issues: ");
+        let aside = number_after(&text, "records set aside on closed branches: ");
+        assert_eq!((failed + aside, aside), (stops, noted), "{name}: {text}");
+        let _ = std::fs::remove_dir_all(&repo);
+    }
+}

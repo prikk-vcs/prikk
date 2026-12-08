@@ -180,6 +180,12 @@ pub(crate) fn print_plan(plan: &DeparturePlan, verb: &str, default_point: bool) 
         for (kind, count) in &plan.stops {
             println!("  {kind}: {count}");
         }
+        if plan.noted > 0 {
+            println!(
+                "of these, {} only closed branches reach: `prikk verify` will list them as set aside and not fail on them",
+                plan.noted
+            );
+        }
         println!("refs that hold them: {}", plan.refs.join(", "));
         if verb == "remove" {
             if let Some(branches) = branches_of(plan) {

@@ -33,6 +33,9 @@ pub struct DeparturePlan {
     pub key_id: String,
     /// How many objects of each kind (`block`, `ref-state`, `tag`, `ref-update`) would stop verifying. Empty: nothing would.
     pub stops: BTreeMap<&'static str, usize>,
+    /// How many of `stops` **only closed branches reach** (0.66.0): `verify` will list those as set aside and not fail on them. Closed as
+    /// `verify` means it, under the policy after the departure.
+    pub noted: usize,
     /// Every local ref whose history holds such an object, sorted.
     pub refs: Vec<String>,
     /// For a retirement: the point, one `<ref>=<block>:<ref-state>` per ref, as `trust statement retire --at` takes it (0.61.0 Series 4: a statement cannot read the refs, so
@@ -129,10 +132,25 @@ pub fn plan_departure(
     let mut stops: BTreeMap<&'static str, BTreeSet<ObjectId>> = BTreeMap::new();
     let mut refs = BTreeSet::new();
     let ref_store = RefStore::new(layout.clone());
-    for pointer in ref_store.list_ref_pointers()? {
-        if pointer.ref_name.starts_with("remotes/") {
-            continue;
+    let mut pointers = ref_store.list_ref_pointers()?;
+    pointers.retain(|pointer| !pointer.ref_name.starts_with("remotes/"));
+    // The branches `verify` will count as closed: closed by a state that still counts afterwards.
+    let mut closed = BTreeSet::new();
+    for pointer in &pointers {
+        if let Some(state) = store.read_object(pointer.ref_state_id)? {
+            if crate::history_gate::closes_its_branch(&pointer.ref_name, &state)
+                && verify_trusted_publication_envelope(&after, &state).is_ok()
+            {
+                closed.insert(pointer.ref_name.clone());
+            }
         }
+    }
+    // Open refs first: what the walk then reads from a closed branch, no open ref reaches. Each such object is kept with what it names.
+    pointers.sort_by_key(|pointer| closed.contains(&pointer.ref_name));
+    let mut aside: HashMap<ObjectId, Vec<ObjectId>> = HashMap::new();
+    let mut noted_updates: BTreeSet<ObjectId> = BTreeSet::new();
+    for pointer in pointers {
+        let set_aside = closed.contains(&pointer.ref_name);
         let mut holds = false;
         // A ref-update lives in the ref's log, not in the object store: it is judged from there.
         for record in ref_store.replay_log(&pointer.ref_name)?.records {
@@ -143,6 +161,9 @@ pub fn plan_departure(
             if let Some(kind) = verdict {
                 stops.entry(kind).or_default().insert(id);
                 holds = true;
+                if set_aside {
+                    noted_updates.insert(id);
+                }
             }
         }
         holds |= walk_meeting(pointer.ref_state_id, &mut meets, |id| {
@@ -153,14 +174,43 @@ pub fn plan_departure(
             if let Some(kind) = verdict {
                 stops.entry(kind).or_default().insert(id);
             }
-            Ok((verdict.is_some(), next_of(&envelope)))
+            let next = next_of(&envelope);
+            if set_aside {
+                aside.insert(id, next.clone());
+            }
+            Ok((verdict.is_some(), next))
         })?;
         if holds {
             refs.insert(pointer.ref_name);
         }
     }
+    // A received ref that reaches one keeps it a failure. Followed only where there is such a record to take back, and only until it meets
+    // what is already walked.
+    if stops.values().flatten().any(|id| aside.contains_key(id)) {
+        let mut stack: Vec<ObjectId> = crate::received::list_received_pointers(layout)?
+            .into_iter()
+            .map(|pointer| pointer.ref_state_id)
+            .collect();
+        let mut seen = BTreeSet::new();
+        while let Some(id) = stack.pop() {
+            if let Some(next) = aside.remove(&id) {
+                stack.extend(next);
+            } else if !meets.contains_key(&id) && seen.insert(id) {
+                if let Some(envelope) = store.read_object(id)? {
+                    stack.extend(next_of(&envelope));
+                }
+            }
+        }
+    }
+    let noted = noted_updates.len()
+        + stops
+            .values()
+            .flatten()
+            .filter(|id| aside.contains_key(id))
+            .count();
     Ok(DeparturePlan {
         key_id: key_id.to_string(),
+        noted,
         stops: stops
             .into_iter()
             .map(|(kind, ids)| (kind, ids.len()))

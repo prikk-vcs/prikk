@@ -2,7 +2,9 @@
 //! judgement of a history ([`super::judge`]) walks it and `merge` asks that judgement before it writes.
 
 use prikk_error::{PrikkError, Result};
-use prikk_object::{BlockKind, BlockPayload, ObjectEnvelope, ObjectId, ObjectType};
+use prikk_object::{
+    BlockKind, BlockPayload, ObjectEnvelope, ObjectId, ObjectType, RefKind, RefStatePayload,
+};
 
 use crate::object_store::ObjectReader;
 
@@ -27,6 +29,16 @@ pub(crate) fn mainline_or_sole_parent(block: &BlockPayload) -> Option<Option<Obj
         [parent] => Some(Some(*parent)),
         _ => None,
     }
+}
+
+/// Whether `state`, the current RefState of the pointer `ref_name`, **says that local branch is closed**. Where `verify` sets records aside,
+/// and where a departure's plan says it will, a branch is closed only when this holds **and** the RefState itself is signed by a key that counts.
+pub(crate) fn closes_its_branch(ref_name: &str, state: &ObjectEnvelope) -> bool {
+    ref_name.starts_with("heads/")
+        && RefStatePayload::decode_canonical(&state.canonical_payload, state.schema_version)
+            .is_ok_and(|payload| {
+                payload.closed && payload.kind == RefKind::Branch && payload.ref_name == ref_name
+            })
 }
 
 /// **The one walk back over every parent.** `enter` is asked before a Block is read: `false` skips it and everything only it leads to. `visit`

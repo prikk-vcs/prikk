@@ -62,7 +62,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use prikk_error::Result;
 use prikk_object::{
-    BlockPayload, ObjectEnvelope, ObjectId, ObjectType, RefKind, RefStatePayload, TagPayload,
+    BlockPayload, ObjectEnvelope, ObjectId, ObjectType, RefStatePayload, TagPayload,
 };
 
 use crate::foundation::layout::{DEFAULT_ACTIVE_NAME, RepositoryLayout};
@@ -116,23 +116,12 @@ pub(super) fn closed_branches(
 ) -> Result<BTreeMap<String, ObjectId>> {
     let mut closed = BTreeMap::new();
     for pointer in pointer_summaries_of(pointers_read.as_ref().map_err(Clone::clone))? {
-        if !pointer.ref_name.starts_with("heads/") {
-            continue;
-        }
         let Ok(Some(envelope)) =
             object_store.read_typed(pointer.ref_state_id, ObjectType::RefState)
         else {
             continue;
         };
-        let Ok(state) =
-            RefStatePayload::decode_canonical(&envelope.canonical_payload, envelope.schema_version)
-        else {
-            continue;
-        };
-        if state.closed
-            && state.kind == RefKind::Branch
-            && state.ref_name == pointer.ref_name
-            && counts(&envelope)
+        if crate::history_gate::closes_its_branch(&pointer.ref_name, &envelope) && counts(&envelope)
         {
             closed.insert(pointer.ref_name, pointer.ref_state_id);
         }

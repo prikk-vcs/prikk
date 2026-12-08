@@ -293,7 +293,7 @@ function that every reader goes through** (by command, from the callers of that 
   `prikk bundle import --input sound.bundle --adopt`, then `prikk trust maintainer retire --key-id <the retired key>`; (4) the later work written again under an adopted key (`prikk extract --ref <the old tip> <dir>`,
   `prikk branch switch heads/sound`, copy the files in, `prikk commit`, `prikk seal`). `verify`, `doctor` and a refused `merge` of such a block name it.
 - **`--plan-only` first.** `retire --plan-only` and `remove --plan-only` print, **by object kind** (`block`, `ref-state`, `tag`, `ref-update`), what would stop verifying and **every ref that holds it**, and
-  write nothing. At the default point `retire --plan-only` says nothing would stop verifying. The plan is the verdict `verify` gives afterwards, kind by kind (a test holds it), with one exception since 0.66.0: the plan also counts records only closed branches reach, which `verify` notes as set aside rather than fails.
+  write nothing. At the default point `retire --plan-only` says nothing would stop verifying. The plan is the verdict `verify` gives afterwards, kind by kind (a test holds it). Since 0.66.0 the plan also says how many of what it counts only closed branches reach (`of these, N only closed branches reach`): `verify` lists those as set aside and does not fail on them.
   Since 0.66.0 `remove --plan-only` also names **the branches writers will then refuse to build on** and that `retire` keeps what the key signed, and
   `remove` itself names those branches after it removed the key. Listing them never stops a removal: if the history cannot be read, the command says the
   list is missing. `remove` therefore reads the history first (about 2.5 s at 10,000 blocks; it was instant before).
