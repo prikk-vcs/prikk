@@ -682,7 +682,11 @@ fn the_closed_current_branch_is_named_where_two_messages_said_it_cannot_be_resol
         "{}",
         stderr(&switch)
     );
-    assert!(!stderr(&switch).contains("cannot be resolved"), "{}", stderr(&switch));
+    assert!(
+        !stderr(&switch).contains("cannot be resolved"),
+        "{}",
+        stderr(&switch)
+    );
 
     let restore = author(
         &repo,
@@ -694,13 +698,18 @@ fn the_closed_current_branch_is_named_where_two_messages_said_it_cannot_be_resol
         "{}",
         stderr(&restore)
     );
-    assert!(!stderr(&restore).contains("cannot resolve"), "{}", stderr(&restore));
+    assert!(
+        !stderr(&restore).contains("cannot resolve"),
+        "{}",
+        stderr(&restore)
+    );
 
     // The control: a pointer naming a ref that does not exist keeps today's words in both.
     std::fs::write(repo.join(".prikk/current-branch"), "heads/gone\n").unwrap();
     let switch = author(&repo, &["branch", "switch", "heads/nope"]);
     assert!(
-        stderr(&switch).contains("heads/nope does not exist, and the current branch cannot be resolved: "),
+        stderr(&switch)
+            .contains("heads/nope does not exist, and the current branch cannot be resolved: "),
         "{}",
         stderr(&switch)
     );
@@ -709,7 +718,9 @@ fn the_closed_current_branch_is_named_where_two_messages_said_it_cannot_be_resol
         &["doctor", "--restore-queue-target", "--ref", "heads/other"],
     );
     assert!(
-        stderr(&restore).contains("prikk cannot resolve your current branch, so it cannot be compared against heads/other"),
+        stderr(&restore).contains(
+            "prikk cannot resolve your current branch, so it cannot be compared against heads/other"
+        ),
         "{}",
         stderr(&restore)
     );
