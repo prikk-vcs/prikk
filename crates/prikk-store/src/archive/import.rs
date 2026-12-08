@@ -1708,6 +1708,21 @@ fn try_adopt_local_ref(
         }
     }
 
+    // 0.66.0: nothing is adopted onto history this repository does not trust: not the RefUpdates alone, every RefState and Block
+    // behind them too. Asked before this ref's first publication.
+    let judged = match crate::history_gate::judge_delivered(
+        layout,
+        &*object_store,
+        &[crate::history_gate::Behind::Branch(landing.ref_state_id)],
+    )? {
+        Ok(judged) => judged,
+        Err((_, finding)) => {
+            return Ok(AdoptOutcome::FellThrough {
+                reason: crate::history_gate::not_adopted_reason(&finding, &landing.destination),
+            });
+        }
+    };
+
     // 0.56.0 step W3c-5 (stage 3, R3): when this landing's own bare name is `current_branch`, the
     // publish loop just below is the one write that moves it. This runs identically whether this
     // call is a fresh import's only pass through stage 3 or a resumed import's only pass through
@@ -1763,6 +1778,7 @@ fn try_adopt_local_ref(
         )?;
         expected_previous = Some(update.new_ref_state_id);
     }
+    judged.published_by_an_import(layout, container_locks);
 
     // Test seam, unreachable from production: a kill right here, after this landing's own publish
     // loop and before `materialize_after_publish` -- the case table's own new row for this round.

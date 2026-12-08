@@ -1032,6 +1032,14 @@ pub fn doctor_repository(layout: &RepositoryLayout) -> DoctorReport {
     push_trust_import_journal_issue(layout, &mut issues);
     push_anchor_not_read_issue(layout, &mut issues);
     push_held_lock_issues(layout, &mut issues);
+    // 0.66.0: the cache a writer keeps of what it judged. A damaged one stops nothing; `verify` does not read it.
+    if let Some(note) = crate::history_gate::damaged_cache_note(layout) {
+        issues.push(DoctorIssue::info(
+            "PRIKK-DOCTOR-TRUSTED-HISTORY-CACHE-DAMAGED",
+            note,
+            "nothing to do: it is a miss, rebuilt on the next write",
+        ));
+    }
     match verify_repository(layout) {
         Ok(verification) => {
             // DC-95 Stage 2 Level 1: a stage that failed or could not evaluate is blocking by

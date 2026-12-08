@@ -295,14 +295,12 @@
 
 use std::path::PathBuf;
 
-mod history_trust;
 mod objects;
 // 0.52.0 step 0, Part C1: `pub(crate)`, not private -- `archive::verify`'s own closure pass shares
 // this module's own `expand_frontier` step (the frontier-expansion rule), rather than re-deriving a
 // second copy of it.
 pub(crate) mod reachability;
 mod ref_publication;
-mod trust;
 mod unreached_content;
 
 // 0.52.0 step 1 Part A round 3 (A-5): `archive::export_archive`'s own narrow blocking-ref-publication
@@ -323,6 +321,7 @@ use crate::foundation::generation::{
 use crate::foundation::layout::{
     ContainerSlot, DEFAULT_ACTIVE_NAME, RepositoryFormat, RepositoryLayout,
 };
+pub use crate::history_gate::ReceivedUnadopted;
 use crate::lifecycle_cache::incremental::{
     LifecycleCacheDivergence, verify_divergence as verify_lifecycle_cache_divergence,
 };
@@ -349,10 +348,11 @@ use crate::trust_index::{
 };
 use crate::wal::{Wal, WalReplay};
 
-pub use history_trust::{HistoryTrustFinding, ensure_history_trusted};
+use crate::history_gate::PublicationTrustVerifier;
+#[cfg(test)]
+use crate::history_gate::verifier as trust;
 use objects::verify_objects;
 pub use objects::{InterruptedAppend, ObjectItemOutcome, ObjectItemStatus};
-use trust::PublicationTrustVerifier;
 pub use unreached_content::UnreachedContent;
 
 /// Verification summary for a single persisted object.
@@ -1362,44 +1362,6 @@ pub(crate) struct ReachabilityClassifier<'a> {
     pub(crate) locally_reached: &'a std::collections::BTreeSet<ObjectId>,
     pub(crate) remnants: &'a mut Vec<UnreferencedRemnant>,
     pub(crate) unreached: &'a mut Vec<UnreachedObject>,
-}
-
-/// Received history signed by a key this repository has not adopted (0.60.0 J-2b; RFC 172 §3D): an object reachable **only** from `remotes/` refs, every
-/// MAINTAINER signature of which is by an unadopted key. **Information, not a failure**: it is in [`RepositoryVerification::received_unadopted`], never in
-/// `publication_trust_issues` (whose every item blocks). One per signing key of the object.
-#[derive(Debug, Clone, PartialEq, Eq)]
-#[non_exhaustive]
-pub struct ReceivedUnadopted {
-    /// `PRIKK-TRUST-RECEIVED-UNADOPTED`.
-    pub code: &'static str,
-    /// The object's type (`block` or `ref-state`).
-    pub object_type: prikk_object::ObjectType,
-    /// The object's id.
-    pub object_id: ObjectId,
-    /// The signing key this repository has not adopted.
-    pub key_id: String,
-    /// The sentence, which says plainly that the history is not verified, and names the line that adopts the key.
-    pub message: String,
-}
-
-impl ReceivedUnadopted {
-    pub(crate) fn new(
-        object_type: prikk_object::ObjectType,
-        object_id: ObjectId,
-        key_id: String,
-    ) -> Self {
-        let message = format!(
-            "received history signed by {key_id}, which this repository has not adopted, is not verified ({object_type} {object_id}); to trust it, adopt the \
-             key with `prikk trust maintainer add --key-id {key_id} --public-key <hex>` and run `prikk verify` again, or forget it with `prikk received remove`"
-        );
-        Self {
-            code: trust::RECEIVED_UNADOPTED_CODE,
-            object_type,
-            object_id,
-            key_id,
-            message,
-        }
-    }
 }
 
 /// A `Merge` block (DC-75) whose recorded `merge_baseline_block_id` is not a common ancestor of its

@@ -178,7 +178,7 @@ fn the_adopted_set_is_derived_in_exactly_these_places() {
     );
     assert_eq!(
         files_containing("derive_detailed(", &[]),
-        ["trust_chain/derive.rs", "verify/trust.rs"]
+        ["history_gate/verifier.rs", "trust_chain/derive.rs"]
     );
     assert_eq!(
         files_containing("replay_transitions(", &["trust_chain/container.rs"]),

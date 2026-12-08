@@ -2367,9 +2367,24 @@ fn p5a4_a_ref_moved_under_the_plan_drops_what_it_proved() -> Result<()> {
         )?
     };
     let seq = state.update_seq + 1;
-    let ref_state = signed_ref_state_envelope(TARGET_REF, previous, tips[0], seq);
-    let ref_update =
-        signed_ref_update_envelope(TARGET_REF, previous, ref_state.object_id(), tips[0], seq);
+    // 0.66.0: another writer's publication is signed by a trusted key; the placeholder signature would refuse the claim first.
+    let really_signed = |mut envelope: prikk_object::ObjectEnvelope| -> Result<_> {
+        let object_type = envelope.object_type;
+        let id = envelope.object_id();
+        envelope.signatures.clear();
+        envelope.add_signature(maintainer_signature(&fixture.signer, object_type, id)?)?;
+        Ok(envelope)
+    };
+    let ref_state = really_signed(signed_ref_state_envelope(
+        TARGET_REF, previous, tips[0], seq,
+    ))?;
+    let ref_update = really_signed(signed_ref_update_envelope(
+        TARGET_REF,
+        previous,
+        ref_state.object_id(),
+        tips[0],
+        seq,
+    ))?;
     store.publish(&crate::RefPublication {
         ref_name: TARGET_REF.to_string(),
         expected_previous_ref_state_id: previous,
@@ -2474,5 +2489,44 @@ fn a_batch_reads_each_held_parent_block_once() -> Result<()> {
         assert!(!proven.contains(&block));
     }
     let _ = std::fs::remove_dir_all(root);
+    Ok(())
+}
+
+/// 0.66.0: **`sync seal` builds on nothing the repository does not trust.** The target ref moves to a RefState whose signature no adopted key
+/// made, and the next claim refuses before it writes anything. Red control: remove the judgement and the claim is sealed.
+#[test]
+fn v066c_a_claim_onto_distrusted_history_refuses_and_writes_nothing() -> Result<()> {
+    use crate::test_gates::test_support::{signed_ref_state_envelope, signed_ref_update_envelope};
+    let (fixture, claims) = chained_batch_fixture("v066c-distrusted", 2)?;
+    let first = seal_from_accepted_claim(&fixture.layout, TARGET_REF, claims[0], &fixture.signer)?;
+    assert!(matches!(first, SealFromAcceptedOutcome::Sealed { .. }));
+    let tip = current_tip(&fixture.layout)?.expect("a tip");
+    let store = RefStore::new(fixture.layout.clone());
+    let previous = store.read_current_ref_state_id(TARGET_REF)?;
+    let ref_state = signed_ref_state_envelope(TARGET_REF, previous, tip, 99);
+    let moved = ref_state.object_id();
+    let ref_update = signed_ref_update_envelope(TARGET_REF, previous, moved, tip, 99);
+    store.publish(&crate::RefPublication {
+        ref_name: TARGET_REF.to_string(),
+        expected_previous_ref_state_id: previous,
+        ref_state,
+        ref_update,
+    })?;
+    let refused = seal_from_accepted_claim(&fixture.layout, TARGET_REF, claims[1], &fixture.signer)
+        .err()
+        .ok_or_else(|| {
+            PrikkError::Integrity("a claim was sealed on distrusted history".to_string())
+        })?;
+    assert!(
+        matches!(
+            &refused,
+            PrikkError::Refusal {
+                kind: prikk_error::RefusalKind::Named { id },
+                ..
+            } if *id == crate::HISTORY_NOT_TRUSTED_REFUSAL
+        ),
+        "{refused}"
+    );
+    assert_eq!(store.read_current_ref_state_id(TARGET_REF)?, Some(moved));
     Ok(())
 }

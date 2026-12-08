@@ -328,6 +328,34 @@ fn merge_under(
         parent_block_id,
         evidence.left_selector.target_block_id,
     )?;
+    // 0.66.0: nothing is built on history the repository no longer trusts, on either side. Asked before the first write. A local
+    // source is judged as a branch (as `branch reopen` judges it); a received one by the blocks it would bring.
+    let from_behind = if from_is_received {
+        (
+            crate::history_gate::Behind::Block(evidence.right_selector.target_block_id),
+            crate::history_gate::Building::Received(&from_ref),
+        )
+    } else {
+        let from_ref_state_id = ref_store
+            .read_current_ref_state_id(&from_ref)?
+            .ok_or_else(|| PrikkError::Integrity(format!("ref {from_ref} is not published")))?;
+        (
+            crate::history_gate::Behind::Branch(from_ref_state_id),
+            crate::history_gate::Building::Branch(&from_ref),
+        )
+    };
+    let judged = crate::history_gate::ensure_may_build_on(
+        layout,
+        &object_store,
+        "merge",
+        &[
+            (
+                crate::history_gate::Behind::Branch(into_ref_state_id),
+                crate::history_gate::Building::Branch(&into_ref),
+            ),
+            from_behind,
+        ],
+    )?;
 
     // 0.56.0 step W3c-1 (correcting W3b): when `into_ref` is the current branch, the clean check
     // and the capture of the old baseline's files run *here* -- after every read-only refusal
@@ -466,6 +494,7 @@ fn merge_under(
 
     let published_ref_state_id =
         ref_store.publish_with_object_store(&mut object_store, &publication)?;
+    judged.published(layout, _active_lock, &[block_id, published_ref_state_id]);
 
     // Step 4: materialize the tip just published, through the ordinary verified path -- a crash
     // between the publish above and this call leaves the marker set and the record stale, both

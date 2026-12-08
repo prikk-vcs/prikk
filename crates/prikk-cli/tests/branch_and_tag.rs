@@ -36,3 +36,5 @@ mod v065s3_a_closed_branch_stays_closed;
 mod v065s3_branch_reopen;
 #[path = "branch_and_tag/v066b_reopen_ways_out.rs"]
 mod v066b_reopen_ways_out;
+#[path = "branch_and_tag/v066c_distrusted_history.rs"]
+mod v066c_distrusted_history;

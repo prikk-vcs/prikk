@@ -12,7 +12,7 @@
 /// These are the twenty families RFC 149's move order would have moved, plus `branch_switch` (RFC 151
 /// increment 2), which is built on `patch_replay`, `worktree_status` and `refs` and reached by nothing
 /// below them.
-pub(super) const UPPER_LAYER: [&str; 36] = [
+pub(super) const UPPER_LAYER: [&str; 37] = [
     // RFC 155 implementation Part E: `prikk archive export`, built on `object_store`, `refs`,
     // `received`, `trust_index`, `lock` and `foundation` (all lower). Reached only by the CLI;
     // nothing lower reaches it, and it reaches nothing that reaches back into it.
@@ -37,6 +37,10 @@ pub(super) const UPPER_LAYER: [&str; 36] = [
     // RFC 156 §5b: runs `verify` and takes `ActiveLock` before changing the format marker.
     "format_upgrade",
     "history",
+    // 0.66.0: the judgement every history-carrying write asks (`verify`'s own verifier, the ancestry walk and the cache of what was judged),
+    // built on `trust`, `trust_chain`, `refs`, `object_store`, `lock` and `foundation` (all lower). Reached by the writers, `verify` and
+    // `doctor`, all upper; it reaches none of them, which is why the walk and the verifier moved here out of `merge` and `verify`.
+    "history_gate",
     "merge",
     "patch_algebra",
     "patch_checkout",

@@ -1,30 +1,29 @@
 //! Repository-local publication-trust verification.
 
 use prikk_error::{PrikkError, Result};
-use prikk_object::ObjectEnvelope;
+use prikk_object::{ObjectEnvelope, ObjectId};
 
 use crate::foundation::layout::RepositoryLayout;
 use crate::trust::{MaintainerTrustPolicy, PublicationTrustIssue, load_maintainer_trust_policy};
-use crate::verify::ReceivedUnadopted;
 
 /// The code of a finding about received history signed by a key this repository has not adopted (RFC 172 §3D).
 pub(crate) const RECEIVED_UNADOPTED_CODE: &str = "PRIKK-TRUST-RECEIVED-UNADOPTED";
 
-pub(super) struct PublicationTrustVerifier<'a> {
+pub(crate) struct PublicationTrustVerifier<'a> {
     layout: &'a RepositoryLayout,
     policy: Option<MaintainerTrustPolicy>,
     policy_issue_added: bool,
-    pub(super) checked_records: usize,
-    pub(super) issues: Vec<PublicationTrustIssue>,
+    pub(crate) checked_records: usize,
+    pub(crate) issues: Vec<PublicationTrustIssue>,
     /// Received-only objects signed by an unadopted key (RFC 172 §3D): information, never an issue.
-    pub(super) received_unadopted: Vec<ReceivedUnadopted>,
+    pub(crate) received_unadopted: Vec<ReceivedUnadopted>,
     /// Every MAINTAINER signature's outcome for the envelope the last [`Self::verify`] checked (0.57.0
     /// step 3, S3), from the same single verification pass as its verdict.
-    pub(super) last_outcomes: Vec<(String, crate::trust::PublicationSignatureOutcome)>,
+    pub(crate) last_outcomes: Vec<(String, crate::trust::PublicationSignatureOutcome)>,
 }
 
 impl<'a> PublicationTrustVerifier<'a> {
-    pub(super) const fn new(layout: &'a RepositoryLayout) -> Self {
+    pub(crate) const fn new(layout: &'a RepositoryLayout) -> Self {
         Self {
             layout,
             policy: None,
@@ -43,7 +42,7 @@ impl<'a> PublicationTrustVerifier<'a> {
     ///
     /// **Only the chain's own defects are reported here.** A failure of the policy or key container (damage, an ambiguous generation log) is the policy's own, reported
     /// where it always was: lazily, as `PRIKK-TRUST-POLICY-INVALID`, when an object is checked, and by the container rows; so it is not an error of this stage.
-    pub(super) fn check_chain(&mut self) {
+    pub(crate) fn check_chain(&mut self) {
         if let Ok(Err(defect)) = crate::trust_chain::derive::derive_detailed(self.layout) {
             self.policy_issue_added = true;
             self.issues
@@ -54,7 +53,7 @@ impl<'a> PublicationTrustVerifier<'a> {
     /// Returns the matched adopted key id on success (DC-78 §D3), so a caller checking a Block can
     /// report which key sealed it. `None` covers both a recorded trust-policy failure and an
     /// unmatched signature — either way, nothing to report.
-    pub(super) fn verify(&mut self, envelope: &ObjectEnvelope) -> Result<Option<String>> {
+    pub(crate) fn verify(&mut self, envelope: &ObjectEnvelope) -> Result<Option<String>> {
         self.verify_with(envelope, false)
     }
 
@@ -62,7 +61,7 @@ impl<'a> PublicationTrustVerifier<'a> {
     /// signature on it is by a key this repository has not adopted" (`PRIKK-TRUST-PUBLICATION-UNTRUSTED` with a key id on every finding): that is
     /// information (`received_unadopted`), not an issue. **Everything else stays an issue, exactly as for a local object:** an unsigned object, a signature
     /// by an adopted key that does not verify, an invalid policy.
-    pub(super) fn verify_received_only(
+    pub(crate) fn verify_received_only(
         &mut self,
         envelope: &ObjectEnvelope,
     ) -> Result<Option<String>> {
@@ -141,4 +140,42 @@ fn received_unadopted_of(issue: &PublicationTrustIssue) -> Option<Vec<ReceivedUn
         ));
     }
     (!found.is_empty()).then_some(found)
+}
+
+/// Received history signed by a key this repository has not adopted (0.60.0 J-2b; RFC 172 §3D): an object reachable **only** from `remotes/` refs, every
+/// MAINTAINER signature of which is by an unadopted key. **Information, not a failure**: it is in [`crate::RepositoryVerification::received_unadopted`], never in
+/// `publication_trust_issues` (whose every item blocks). One per signing key of the object.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct ReceivedUnadopted {
+    /// `PRIKK-TRUST-RECEIVED-UNADOPTED`.
+    pub code: &'static str,
+    /// The object's type (`block` or `ref-state`).
+    pub object_type: prikk_object::ObjectType,
+    /// The object's id.
+    pub object_id: ObjectId,
+    /// The signing key this repository has not adopted.
+    pub key_id: String,
+    /// The sentence, which says plainly that the history is not verified, and names the line that adopts the key.
+    pub message: String,
+}
+
+impl ReceivedUnadopted {
+    pub(crate) fn new(
+        object_type: prikk_object::ObjectType,
+        object_id: ObjectId,
+        key_id: String,
+    ) -> Self {
+        let message = format!(
+            "received history signed by {key_id}, which this repository has not adopted, is not verified ({object_type} {object_id}); to trust it, adopt the \
+             key with `prikk trust maintainer add --key-id {key_id} --public-key <hex>` and run `prikk verify` again, or forget it with `prikk received remove`"
+        );
+        Self {
+            code: RECEIVED_UNADOPTED_CODE,
+            object_type,
+            object_id,
+            key_id,
+            message,
+        }
+    }
 }

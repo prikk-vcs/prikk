@@ -71,6 +71,19 @@ impl DurabilityContract for LinuxDurability {
         Ok(offset)
     }
 
+    fn append_without_sync(
+        &self,
+        root: &MutationRoot,
+        relative: &Path,
+        bytes: &[u8],
+    ) -> Result<()> {
+        let directory = open_existing_directory_required(root, required_parent(relative)?)?;
+        let fd = open_append_regular(&directory.fd, required_file_name(relative)?)?;
+        failpoints::append_write()?;
+        File::from(fd).write_all(bytes)?;
+        Ok(())
+    }
+
     fn durable_append_pair_reporting_offset(
         &self,
         root: &MutationRoot,

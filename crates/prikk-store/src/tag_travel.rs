@@ -364,6 +364,16 @@ pub fn create_local_tag(
     // call just above already reads the pointer index too (and so already refuses on damage via
     // `has_item_failure()`); this call adds the tail half.
     ref_store.ensure_pointer_index_has_no_tail(&canonical)?;
+    // 0.66.0: nothing is built on history the repository no longer trusts. Asked before the first write (the Tag object below).
+    let judged = crate::history_gate::ensure_may_build_on(
+        layout,
+        &crate::FileObjectStore::new(layout.clone()),
+        &format!("create {canonical}"),
+        &[(
+            crate::history_gate::Behind::Block(target_block_id),
+            crate::history_gate::Building::Block(target_block_id),
+        )],
+    )?;
 
     // 0.59.0 RS2d: **the ref's lock is taken before the Tag object is written** and the publication runs under it. The Tag is visible to a reader
     // (`received_tag_ids`: "held, and no ref targets it") from the moment its container record is written; with the lock held from before that
@@ -432,6 +442,8 @@ pub fn create_local_tag(
         &publication,
         ref_lock,
     )?;
+    // The ref's lock is gone with the publication, so the active lock can be taken (a tag holds none).
+    judged.published_unlocked(layout, &[]);
 
     Ok(LocalTagCreation {
         tag_object_id,

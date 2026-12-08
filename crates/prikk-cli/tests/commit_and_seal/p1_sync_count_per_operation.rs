@@ -367,14 +367,16 @@ const DIRECTORY_SYNC_EXISTS: bool = cfg!(any(target_os = "linux", target_os = "m
 /// is measured against. **0.59.0 P5b3a (option C) moved the directory column again and left the file column alone:** a lock's creation and
 /// removal no longer sync a directory (the body's file sync stays), so each acquisition took two directory syncs off. Before it, in the same order:
 /// directories commit 16, seal 51, status/verify/log 1, bundle import 18, archive import 26, sync accept 13, sync seal 39.
+/// **0.66.0:** `seal` and `sync seal` here are each a repository's first write, which creates the trusted-history cache: one file sync and one
+/// directory sync more (seal 52/17, sync seal 30/25 before). A later write appends to it and syncs nothing; an import's cache write is counted in its row.
 const PINNED: &[(&str, usize, usize)] = &[
     ("commit", 31, 12),
-    ("seal", 52, 17),
+    ("seal", 53, 18),
     ("status", 0, 1),
     ("verify", 0, 1),
     ("log", 0, 1),
     ("bundle import", 51, 12),
     ("archive import", 55, 16),
     ("sync accept", 45, 9),
-    ("sync seal", 30, 25),
+    ("sync seal", 31, 26),
 ];

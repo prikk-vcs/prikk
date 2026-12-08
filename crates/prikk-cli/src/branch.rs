@@ -301,15 +301,11 @@ fn run_create(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliEr
             &layout, from,
         )?),
     };
+    // 0.59.0 RS2b: through a `FileObjectStore` (it checks the object index on every read); the write session opens after these reads. One
+    // store for the target and for what the write builds on: each new one reads the object index again.
+    let reader = prikk_store::FileObjectStore::new(layout.clone());
     let target_object_id = match &source {
-        CreateSource::Ref(from_ref) => {
-            // 0.59.0 RS2b: through a `FileObjectStore` (it checks the object index on every read); the write session opens after this read.
-            resolve_published_target(
-                &ref_store,
-                &prikk_store::FileObjectStore::new(layout.clone()),
-                from_ref,
-            )?
-        }
+        CreateSource::Ref(from_ref) => resolve_published_target(&ref_store, &reader, from_ref)?,
         CreateSource::Block(block_id) => *block_id,
     };
 
@@ -318,6 +314,26 @@ fn run_create(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliEr
     // reused verbatim, before any object or ref write.
     verify_signer_trusted(&layout, &signer, GatedOperation::BranchCreate)
         .map_err(|err| err.to_string())?;
+    // 0.66.0: nothing is built on history the repository no longer trusts. Asked before the first write.
+    let judged = {
+        let (behind, building) = match &source {
+            CreateSource::Ref(from_ref) => (
+                branch_or_block_behind(&ref_store, &reader, from_ref, target_object_id)?,
+                prikk_store::Building::Branch(from_ref),
+            ),
+            CreateSource::Block(block_id) => (
+                prikk_store::Behind::Block(*block_id),
+                prikk_store::Building::Block(*block_id),
+            ),
+        };
+        prikk_store::ensure_may_build_on(
+            &layout,
+            &reader,
+            &format!("create {canonical}"),
+            &[(behind, building)],
+        )
+        .map_err(CliError::from)?
+    };
 
     // 0.56.0 step W3c-2 (R3): when `canonical` is the current branch -- the "unborn current
     // branch" shape RFC 151 §2.2 names, since this `create` is the thing that would resolve its
@@ -421,6 +437,7 @@ fn run_create(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliEr
     let published_ref_state_id = ref_store
         .publish_with_object_store(&mut object_store, &publication)
         .map_err(|err| err.to_string())?;
+    judged.published(&layout, &_active_lock, &[published_ref_state_id]);
 
     // Step 4: materialize the tip just published, through the ordinary verified path -- a crash
     // between the publish above and this call leaves the marker set and the record stale, both
@@ -842,17 +859,19 @@ fn run_reopen(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliEr
     {
         Ok(_) => {}
         Err(finding) => {
-            return Err(format!(
-                "cannot reopen {canonical}: its history holds records this repository does not trust ({} finding(s); the first, {}: {}). Ways out: {}",
-                finding.issue_count,
-                finding.first.code,
-                finding.first.message,
-                finding.ways_out(
-                    &canonical,
-                    &format!("run `prikk branch reopen {canonical}` again")
-                )
-            )
-            .into());
+            return Err(CliError::Refused(crate::refusal::Refusal::new(
+                prikk_store::HISTORY_NOT_TRUSTED_REFUSAL,
+                format!(
+                    "cannot reopen {canonical}: its history holds records this repository does not trust ({} finding(s); the first, {}: {}). Ways out: {}",
+                    finding.issue_count,
+                    finding.first.code,
+                    finding.first.message,
+                    finding.ways_out(
+                        prikk_store::Building::ClosedBranch(&canonical),
+                        &format!("run `prikk branch reopen {canonical}` again")
+                    )
+                ),
+            )));
         }
     }
 
@@ -916,6 +935,33 @@ enum CreateSource {
     Ref(String),
     /// A block a local branch or tag reaches, named by its bare id.
     Block(ObjectId),
+}
+
+/// What a write that starts from `ref_name` builds on: a branch's history, or (a tag) its target block's.
+fn branch_or_block_behind(
+    ref_store: &RefStore,
+    object_store: &impl ObjectReader,
+    ref_name: &str,
+    target_block_id: ObjectId,
+) -> std::result::Result<prikk_store::Behind, CliError> {
+    let Some(ref_state_id) = ref_store
+        .read_current_ref_state_id(ref_name)
+        .map_err(|err| err.to_string())?
+    else {
+        return Ok(prikk_store::Behind::Block(target_block_id));
+    };
+    let envelope = object_store
+        .read_typed(ref_state_id, ObjectType::RefState)
+        .map_err(|err| err.to_string())?
+        .ok_or_else(|| format!("missing RefState {ref_state_id}"))?;
+    let payload =
+        RefStatePayload::decode_canonical(&envelope.canonical_payload, envelope.schema_version)
+            .map_err(|err| err.to_string())?;
+    Ok(if payload.kind == RefKind::Branch {
+        prikk_store::Behind::Branch(ref_state_id)
+    } else {
+        prikk_store::Behind::Block(target_block_id)
+    })
 }
 
 /// Resolve `--from`'s target block, requiring it to be a currently published ref.

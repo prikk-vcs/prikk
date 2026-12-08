@@ -347,7 +347,7 @@ fn oldest_block_of(repo: &Path, reference: &str) -> String {
         .to_string()
 }
 
-fn commit_on(repo: &Path, reference: &str, file: &str, content: &str) {
+pub(super) fn commit_on(repo: &Path, reference: &str, file: &str, content: &str) {
     std::fs::write(repo.join(file), content).unwrap();
     let out = prikk(repo)
         .env("PRIKK_AUTHOR_KEY_ID", "e2e-author")

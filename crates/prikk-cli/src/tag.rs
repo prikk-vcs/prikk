@@ -158,7 +158,7 @@ fn run_create(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliEr
         patch_count,
         &signer,
     )
-    .map_err(|err| err.to_string())?;
+    .map_err(CliError::from)?;
     let canonical = validate_local_tag_ref(&parsed.name).map_err(|err| err.to_string())?;
 
     println!("created tag {canonical}");

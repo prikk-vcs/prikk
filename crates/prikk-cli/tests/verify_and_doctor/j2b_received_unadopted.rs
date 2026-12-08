@@ -195,6 +195,15 @@ fn publish_local_tag(repo: &Path, target: ObjectId) {
     let layout = RepositoryLayout::open(repo).unwrap();
     let reader = FileObjectStore::new(layout.clone());
     let (digest, count) = compute_patch_set_digest_and_count_from_block(&reader, target).unwrap();
+    // 0.66.0: no tag is written on history the repository does not trust, so the stranger's key is adopted for the write and removed
+    // again, which leaves the same repository: a local tag over a block no adopted key signed.
+    let stranger = stranger();
+    let public_key: String = stranger
+        .public_key_bytes()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    prikk_store::add_trusted_maintainer(&layout, stranger.key_id(), &public_key).unwrap();
     let mut session = ObjectWriteSession::open(&layout).unwrap();
     create_local_tag(
         &layout,
@@ -207,6 +216,8 @@ fn publish_local_tag(repo: &Path, target: ObjectId) {
         &adopted(),
     )
     .unwrap();
+    drop(session);
+    assert!(prikk_store::remove_trusted_maintainer(&layout, stranger.key_id()).unwrap());
 }
 
 struct Run {

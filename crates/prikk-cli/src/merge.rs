@@ -37,5 +37,5 @@ pub(crate) fn run_merge(
         signer,
         current_branch.as_deref(),
     )
-    .map_err(|err| CliError::from(err.to_string()))
+    .map_err(CliError::from)
 }

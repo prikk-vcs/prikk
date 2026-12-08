@@ -197,7 +197,7 @@ fn codes_in_sources() -> BTreeSet<String> {
         ("refs/pointer_index.rs", &["PRIKK-VERIFY-REF-"]),
         ("signature_diagnostics.rs", &["PRIKK-VERIFY-SIGNATURE-"]),
         ("trust.rs", &["PRIKK-TRUST-"]),
-        ("verify/trust.rs", &["PRIKK-TRUST-"]),
+        ("history_gate/verifier.rs", &["PRIKK-TRUST-"]),
     ] {
         let text = std::fs::read_to_string(root.join(file)).unwrap();
         // The production part of the file: before its `#[cfg(test)]` module.

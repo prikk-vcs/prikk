@@ -90,7 +90,7 @@ fn the_reopen_judge_reads_each_block_once() -> Result<()> {
     let history = history("one-read-judge")?;
     let store = FileObjectStore::new(history.layout.clone());
     let (reads, _) = reads_of(|| {
-        crate::verify::ensure_history_trusted(&history.layout, &store, history.tip_ref_state)
+        crate::history_gate::ensure_history_trusted(&history.layout, &store, history.tip_ref_state)
     })?;
     assert_eq!(reads, history.blocks.len());
     let _ = std::fs::remove_dir_all(history.root);

@@ -556,16 +556,19 @@ fn the_driver_counts_what_the_kit_counted_and_the_chmod_the_kit_missed() {
             // check that `doctor` and `verify` make compares a stat and reads no mode, so it asks nothing).
             66,
         ),
-        ("seal", harness::dry_count(&ctx, &shapes::seal(&ctx)), 89),
+        // 0.66.0: 89 -> 94. This seal is the repository's first with a trusted-history cache, so it creates it (a replace: create, write, sync, rename,
+        // sync). A seal that finds one appends to it, one `write` (the 64th below, 80 -> 81). `sync seal` creates it at its first claim and appends after
+        // (157 -> 164). The total: 637 -> 650.
+        ("seal", harness::dry_count(&ctx, &shapes::seal(&ctx)), 94),
         (
             "seal of the 64th block (the kit's \"checkpoint seal\": it is not one, checkpoints are the 1st and the 65th)",
             harness::dry_count(&ctx, &shapes::seal_the_64th_block_as_the_kit_has_it(&ctx)),
-            80,
+            81,
         ),
         (
             "sync seal (the kit: 187; plus one fchmod; less the lock syncs)",
             harness::dry_count(&ctx, &shapes::sync_seal(&ctx)),
-            157,
+            164,
         ),
         (
             "uncommit",
@@ -594,6 +597,6 @@ fn the_driver_counts_what_the_kit_counted_and_the_chmod_the_kit_missed() {
     for (name, got, want) in &counts {
         assert_eq!(got, want, "{name}");
     }
-    assert_eq!(counts.iter().map(|c| c.1).sum::<u64>(), 637);
+    assert_eq!(counts.iter().map(|c| c.1).sum::<u64>(), 650);
     let _ = std::fs::remove_dir_all(&ctx.root);
 }

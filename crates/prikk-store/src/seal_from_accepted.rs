@@ -374,6 +374,21 @@ fn seal_from_accepted_claim_impl(
     if let Some(tip) = current.as_ref() {
         crate::ref_extension::ensure_ref_may_be_extended(&canonical_ref, &tip.state)?;
     }
+    // 0.66.0: nothing is built on history the repository no longer trusts. Asked before this claim's first write.
+    let behind: Vec<(
+        crate::history_gate::Behind,
+        crate::history_gate::Building<'_>,
+    )> = current
+        .iter()
+        .map(|tip| {
+            (
+                crate::history_gate::Behind::Branch(tip.ref_state_id),
+                crate::history_gate::Building::Branch(&canonical_ref),
+            )
+        })
+        .collect();
+    let judged = crate::history_gate::ensure_may_build_on(layout, &fresh, "seal", &behind)?;
+    drop(behind);
     let parent = current.as_ref().map(|tip| tip.target_block_id);
     // 0.58.0 S3: the batch's history, when it ends at the tip just read; the claims, refreshed if the container changed.
     if !claim.parent_block_ids.is_empty() {
@@ -574,6 +589,9 @@ fn seal_from_accepted_claim_impl(
         },
     )?;
     crash_point("after-publish");
+    if let Some(lock) = held_lock.or(owned_lock.as_ref()) {
+        judged.published(layout, lock, &[block_id, published_ref_state_id]);
+    }
     // 0.58.0 S3: the Block just published is the ref's tip now, and its patches and the Block itself join the batch's history.
     if let Some(plan) = plan {
         plan.note_published(block_id, &selected_patch_ids);

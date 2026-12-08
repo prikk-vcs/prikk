@@ -1,13 +1,13 @@
-//! 0.65.0 Series 3, rule 3: **does the repository trust everything behind this RefState?** (`branch reopen`'s precondition.)
+//! 0.65.0 Series 3, rule 3, and 0.66.0: **does the repository trust everything behind this point?**
 //!
-//! One function of one RefState: it judges every Block, RefState and RefUpdate a branch's RefState reaches with [`PublicationTrustVerifier`], the verifier
-//! `verify` itself uses (not a copy of it), so a branch this refuses is a branch `verify` would report. **A retired signer passes** (a retirement keeps what the
-//! key signed before it), **and a removed signer's work anywhere in the history refuses**, a middle block's as much as the tip's (Series 2, columns 3 and 4).
+//! One function ([`judge`]) judges every record a history reaches with [`PublicationTrustVerifier`], the verifier `verify` itself uses (not a
+//! copy of it), so a history this refuses is a history `verify` would report. **A retired signer passes** (a retirement keeps what the key
+//! signed before it), **and a removed signer's work anywhere in the history refuses**, a middle block's as much as the tip's.
 //!
-//! What it reads is exactly what `verify` reads for the same branch: the chain of RefStates through `previous_ref_state_id`, each RefState's RefUpdate in the
-//! ref's own log, and every Block reachable from any of those RefStates' targets. It is a function of the RefState alone, so a cache keyed by it can go behind it
-//! later without changing a caller. It reads each Block once, so it is linear in the history: on a 10,000-block branch `branch reopen` takes
-//! one to two seconds (measured, release build). 0.65.0 read the whole ancestry once for every RefState and took five to six minutes there.
+//! For a branch it reads what `verify` reads for that branch: the chain of RefStates through `previous_ref_state_id`, each RefState's
+//! RefUpdate in the ref's own log, and every Block reachable from any of those RefStates' targets. For a Block it reads the Block's ancestry.
+//! It reads each Block once, so it is linear in the history: 1.2 to 1.8 seconds for 10,000 blocks (measured, release build). A caller that
+//! has judged part of a history before says so (`known`), and the walk stops there.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -16,7 +16,8 @@ use prikk_object::{
     ObjectEnvelope, ObjectId, ObjectType, RefKind, RefStatePayload, RefUpdatePayload,
 };
 
-use super::trust::PublicationTrustVerifier;
+use super::ancestry::{mainline_or_sole_parent, walk_ancestors};
+use super::verifier::PublicationTrustVerifier;
 use crate::foundation::layout::RepositoryLayout;
 use crate::object_store::ObjectReader;
 use crate::refs::RefStore;
@@ -50,6 +51,7 @@ struct JudgedBlock {
 fn newest_trusted_on_mainline(
     judged: &BTreeMap<ObjectId, JudgedBlock>,
     tip: ObjectId,
+    known: &mut dyn FnMut(ObjectId) -> bool,
 ) -> Option<ObjectId> {
     // `tainted[b]`: b is untrusted, or some ancestor of b is. Iterative post-order over the parent graph; each block is settled once.
     let mut tainted: BTreeMap<ObjectId, bool> = BTreeMap::new();
@@ -58,7 +60,14 @@ fn newest_trusted_on_mainline(
         if tainted.contains_key(&id) {
             continue;
         }
-        let block = judged.get(&id)?;
+        let Some(block) = judged.get(&id) else {
+            // Not read in this walk: it was judged clean before, with everything behind it.
+            if !known(id) {
+                return None;
+            }
+            tainted.insert(id, false);
+            continue;
+        };
         if expanded {
             let mut bad = !block.trusted;
             for parent in &block.parents {
@@ -90,21 +99,38 @@ fn newest_trusted_on_mainline(
     }
 }
 
+/// What a write was about to build on, which decides how the ways out are worded.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Building<'a> {
+    /// A closed branch of this repository (`branch reopen`).
+    ClosedBranch(&'a str),
+    /// A branch of this repository.
+    Branch(&'a str),
+    /// History received from another repository (`remotes/…`, or what an import was about to adopt).
+    Received(&'a str),
+    /// A block named by its id.
+    Block(ObjectId),
+}
+
+impl std::fmt::Display for Building<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::ClosedBranch(name) | Self::Branch(name) | Self::Received(name) => {
+                f.write_str(name)
+            }
+            Self::Block(id) => write!(f, "block {id}"),
+        }
+    }
+}
+
 impl HistoryTrustFinding {
     /// 0.66.0 (owner ruling Q6): **the ways out, chosen by the first finding's kind**: a removed signer can be added back and retired; a
     /// retirement is not undone; a record with no signature, or with one that does not verify, is not mended by any change of keys.
-    /// `branch` is the branch to leave behind, `again` is what to run once the repository trusts its history.
+    /// `again` is what to run once the repository trusts the history.
     #[must_use]
-    pub fn ways_out(&self, branch: &str, again: &str) -> String {
-        let start_over = match self.newest_trusted_block {
-            Some(block) => format!(
-                "leave {branch} closed and start a new branch from {block}, the newest block of {branch} whose whole history this repository trusts: \
-                 `prikk branch create heads/<new> --from {block}`"
-            ),
-            None => {
-                format!("leave {branch} closed: no block of {branch} is free of that work")
-            }
-        };
+    pub fn ways_out(&self, building: Building<'_>, again: &str) -> String {
+        let start_over = self.start_over(building);
         let unsigned = self.first.subject.as_ref().is_some_and(|subject| {
             subject
                 .findings
@@ -116,11 +142,17 @@ impl HistoryTrustFinding {
                 "the record carries no maintainer signature, so no change of keys makes it count: restore `.prikk/` from a sound copy, or \
                  {start_over}"
             ),
-            "PRIKK-TRUST-PUBLICATION-UNTRUSTED" => format!(
-                "if the key was removed by mistake, or its holder simply left, add it back (`prikk trust maintainer add`) and `prikk trust \
-                 maintainer retire` it, which keeps what it signed and refuses what it signs next, then {again}; if the key was \
-                 compromised, {start_over}"
-            ),
+            "PRIKK-TRUST-PUBLICATION-UNTRUSTED" => match building {
+                Building::Received(name) => format!(
+                    "if you trust whoever signed it, adopt that key (`prikk trust maintainer add --key-id <id> --public-key <hex>`, the \
+                     public key from the sender), then {again}; if you do not, do not build on {name}"
+                ),
+                _ => format!(
+                    "if the key was removed by mistake, or its holder simply left, add it back (`prikk trust maintainer add`) and `prikk \
+                     trust maintainer retire` it, which keeps what it signed and refuses what it signs next, then {again}; if the key was \
+                     compromised, {start_over}"
+                ),
+            },
             SIGNED_AFTER_RETIREMENT_CODE => format!(
                 "a retirement is not undone, so no change of keys makes that work count: {start_over}"
             ),
@@ -131,6 +163,48 @@ impl HistoryTrustFinding {
             _ => "run `prikk verify`, which says what it found and the way out".to_string(),
         }
     }
+
+    /// Leaving the untrusted work behind.
+    fn start_over(&self, building: Building<'_>) -> String {
+        let (leave, branch) = match building {
+            Building::ClosedBranch(name) => ("closed", name),
+            Building::Branch(name) => ("as it is", name),
+            Building::Received(name) => return format!("do not build on {name}"),
+            Building::Block(id) => {
+                return match self.newest_trusted_block {
+                    Some(block) => format!(
+                        "start from {block} instead, the newest block behind {id} whose whole history this repository trusts"
+                    ),
+                    None => {
+                        format!("do not build on {id}: no block behind it is free of that work")
+                    }
+                };
+            }
+        };
+        match self.newest_trusted_block {
+            Some(block) => format!(
+                "leave {branch} {leave} and start a new branch from {block}, the newest block of {branch} whose whole history this repository trusts: \
+                 `prikk branch create heads/<new> --from {block}`"
+            ),
+            None => format!("leave {branch} {leave}: no block of {branch} is free of that work"),
+        }
+    }
+}
+
+/// Where a history to judge starts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Behind {
+    /// A local branch's RefState: its chain, their log records, and every Block they reach.
+    Branch(ObjectId),
+    /// A Block and its ancestry (a tag's target, a block named by id, what received history brings).
+    Block(ObjectId),
+}
+
+/// What a clean judgement read.
+pub(super) struct Clean {
+    /// The RefStates and Blocks judged here: each, with everything behind it, is trusted.
+    pub(super) fresh: Vec<ObjectId>,
+    pub(super) checked_records: usize,
 }
 
 /// Judge the whole history behind `ref_state_id` (a branch's RefState). `Ok(Ok(count))` is the number of records judged, all trusted; `Ok(Err(finding))` is a
@@ -143,23 +217,55 @@ pub fn ensure_history_trusted(
     object_store: &impl ObjectReader,
     ref_state_id: ObjectId,
 ) -> Result<std::result::Result<usize, HistoryTrustFinding>> {
+    Ok(judge(
+        layout,
+        object_store,
+        Behind::Branch(ref_state_id),
+        &mut |_| false,
+    )?
+    .map(|clean| clean.checked_records))
+}
+
+/// Judge the history behind `behind`, stopping at what `known` says was judged clean before.
+///
+/// # Errors
+/// As [`ensure_history_trusted`].
+pub(super) fn judge(
+    layout: &RepositoryLayout,
+    object_store: &impl ObjectReader,
+    behind: Behind,
+    known: &mut dyn FnMut(ObjectId) -> bool,
+) -> Result<std::result::Result<Clean, HistoryTrustFinding>> {
+    let (start, block_start) = match behind {
+        Behind::Branch(ref_state) => (ref_state, None),
+        Behind::Block(block) => (block, Some(block)),
+    };
+    if known(start) {
+        return Ok(Ok(Clean {
+            fresh: Vec::new(),
+            checked_records: 0,
+        }));
+    }
     let mut verifier = PublicationTrustVerifier::new(layout);
     // `verify` checks the chain once, whether or not any signed object is ever judged.
     verifier.check_chain();
 
     // The RefState chain, newest first, and every target it names.
     let mut chain: Vec<(ObjectId, ObjectEnvelope)> = Vec::new();
-    let mut roots: BTreeSet<ObjectId> = BTreeSet::new();
+    let mut roots: BTreeSet<ObjectId> = block_start.into_iter().collect();
     let mut ref_name: Option<String> = None;
     // The newest RefState's target: the tip block the mainline walk starts from.
-    let mut tip: Option<ObjectId> = None;
+    let mut tip: Option<ObjectId> = block_start;
     // The RefState ids seen so far: a repeat is a cycle, and ends the walk at its first recurrence (not after a bound's worth of envelopes in memory).
     let mut in_chain: BTreeSet<ObjectId> = BTreeSet::new();
-    let mut next = Some(ref_state_id);
+    let mut next = block_start.is_none().then_some(start);
     while let Some(id) = next {
+        if known(id) {
+            break;
+        }
         if !in_chain.insert(id) {
             return Err(PrikkError::Integrity(format!(
-                "RefState chain behind {ref_state_id} does not end: {id} repeats"
+                "RefState chain behind {start} does not end: {id} repeats"
             )));
         }
         let envelope = object_store
@@ -191,20 +297,18 @@ pub fn ensure_history_trusted(
         next = payload.previous_ref_state_id;
         chain.push((id, envelope));
     }
-    let Some(ref_name) = ref_name else {
-        return Err(PrikkError::Integrity("no RefState to judge".to_string()));
-    };
-
     for (_, envelope) in &chain {
         verifier.verify(envelope)?;
     }
 
     // Each RefUpdate of this ref's own log that publishes a RefState of the chain.
-    let replay = RefStore::new(layout.clone()).replay_log(&ref_name)?;
-    for record in &replay.records {
-        let update = RefUpdatePayload::decode_canonical(&record.envelope.canonical_payload)?;
-        if in_chain.contains(&update.new_ref_state_id) {
-            verifier.verify(&record.envelope)?;
+    if let Some(ref_name) = &ref_name {
+        let replay = RefStore::new(layout.clone()).replay_log(ref_name)?;
+        for record in &replay.records {
+            let update = RefUpdatePayload::decode_canonical(&record.envelope.canonical_payload)?;
+            if in_chain.contains(&update.new_ref_state_id) {
+                verifier.verify(&record.envelope)?;
+            }
         }
     }
 
@@ -214,10 +318,10 @@ pub fn ensure_history_trusted(
     let mut walked: BTreeSet<ObjectId> = BTreeSet::new();
     for root in roots {
         let mut added = BTreeMap::new();
-        crate::merge::evidence::walk_ancestors(
+        walk_ancestors(
             object_store,
             root,
-            |id| walked.insert(id),
+            |id| !known(id) && walked.insert(id),
             |id, envelope, payload| {
                 added.insert(id, (envelope, payload));
             },
@@ -229,7 +333,7 @@ pub fn ensure_history_trusted(
                 JudgedBlock {
                     trusted,
                     parents: payload.parent_block_ids.clone(),
-                    mainline: crate::merge::evidence::mainline_or_sole_parent(&payload),
+                    mainline: mainline_or_sole_parent(&payload),
                 },
             );
         }
@@ -238,9 +342,17 @@ pub fn ensure_history_trusted(
     let checked_records = verifier.checked_records;
     let issue_count = verifier.issues.len();
     match verifier.issues.into_iter().next() {
-        None => Ok(Ok(checked_records)),
+        None => Ok(Ok(Clean {
+            fresh: chain
+                .iter()
+                .map(|(id, _)| *id)
+                .chain(judged.keys().copied())
+                .collect(),
+            checked_records,
+        })),
         Some(first) => {
-            let newest_trusted_block = tip.and_then(|tip| newest_trusted_on_mainline(&judged, tip));
+            let newest_trusted_block =
+                tip.and_then(|tip| newest_trusted_on_mainline(&judged, tip, known));
             Ok(Err(HistoryTrustFinding {
                 first,
                 issue_count,

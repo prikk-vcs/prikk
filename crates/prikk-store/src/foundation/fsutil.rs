@@ -97,7 +97,7 @@ pub fn report_sync_calls_if_requested() {}
 pub(crate) use anchored::append_pieces;
 pub(crate) use anchored::{
     ChangeStamp, DirectoryHold, EntryKind, FileIdentity, KeptRangeReader, MutationRoot,
-    RootDirEntry, RootFileStat, append_file_pair_reporting_offset_required,
+    RootDirEntry, RootFileStat, append_cache_file, append_file_pair_reporting_offset_required,
     append_file_reporting_offset_required, append_file_required, create_lock_file_required,
     create_new_file_required, ensure_directory_required, inspect_entry, list_directory,
     overwrite_in_place_required, read_file_if_exists, read_file_range_if_exists,

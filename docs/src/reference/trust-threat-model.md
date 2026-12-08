@@ -364,6 +364,29 @@ sealed by the forge; in a copy of the live repository `--adopt` cannot move `hea
   and `sync accept` refuse it as not their artifact, `trust apply` refuses it as not a statement, and an archive or a bundle from a repository with a chain, a retirement and a rotation leaves the
   importer's adopted set, trust containers and trust tip as they were (tests hold each).
 
+## Nothing is Built on Distrusted History (0.66.0)
+
+Before 0.66.0 only `branch reopen` and `verify` looked at the records behind a point. Since 0.66.0 **a command that carries history forward first
+asks whether all of that history is trusted**, with `verify`'s own check, and refuses before it writes anything (`refusal-v1` id
+`history-not-trusted`):
+
+- `seal` and `sync seal` (the target branch);
+- `merge` (both sides);
+- `branch create` (what `--from` names);
+- `tag create` and `sync adopt-tag` (the tagged block);
+- `bundle import --adopt` and `archive import --adopt`, which do not fail: the delivered branch is kept under `remotes/` and the report says why.
+
+Everything else stays allowed: `commit` and the other queue writers, `uncommit`, `branch close`, `ref complete`, imports without `--adopt`,
+`sync accept`, the `trust` and `key` commands, and every reader.
+
+**The cache.** What was judged clean is kept in `.prikk/cache/trusted-history.v1`, so a later write judges only what is new. It is keyed by the
+trust tip and the `prikk` version: **after any change of trusted keys, and after an upgrade, the next write judges the whole history again** (about 2
+seconds for 10,000 blocks) and says so in one line on standard error. A damaged, torn or foreign file is a miss, never an error; `doctor` notes a
+damaged one (`a miss, rebuilt on the next write`). **`verify` never reads it.** It can always be deleted.
+
+**What it does not defend against:** an entry is believed as written. Whoever can write `.prikk/cache/` can make an entry that lets a write
+through; `verify` still reports the record.
+
 ## What Seal Checks
 
 Seal requires `--allow-no-audit`, a valid local branch ref, a non-empty active WAL, valid active ref

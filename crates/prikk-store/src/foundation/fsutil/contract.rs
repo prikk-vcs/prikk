@@ -131,6 +131,18 @@ pub(crate) trait DurabilityContract {
         self.durable_append_reporting_offset(root, relative, &bytes)
     }
 
+    /// Append `bytes` to an existing regular file **and sync nothing** (0.66.0), for a derived file whose loss or torn tail reads as a
+    /// miss: a cache. The open and its validation are `durable_append`'s. The default is `durable_append`: a platform without the
+    /// override pays the sync.
+    fn append_without_sync(
+        &self,
+        root: &MutationRoot,
+        relative: &Path,
+        bytes: &[u8],
+    ) -> Result<()> {
+        self.durable_append(root, relative, bytes)
+    }
+
     /// Durably truncate an existing regular file to `len`.
     fn durable_truncate(&self, root: &MutationRoot, relative: &Path, len: u64) -> Result<()>;
 

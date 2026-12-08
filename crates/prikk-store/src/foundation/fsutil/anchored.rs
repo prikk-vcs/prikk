@@ -152,6 +152,11 @@ pub(crate) fn append_file_required(
     ACTIVE_DURABILITY.durable_append(root, relative, bytes)
 }
 
+/// Append to a derived file whose loss reads as a miss, syncing nothing (`DurabilityContract::append_without_sync`).
+pub(crate) fn append_cache_file(root: &MutationRoot, relative: &Path, bytes: &[u8]) -> Result<()> {
+    ACTIVE_DURABILITY.append_without_sync(root, relative, bytes)
+}
+
 /// [`append_file_required`], returning the file's length immediately before the append -- read from the descriptor the bytes are
 /// appended to, never by reading the file (`DurabilityContract::durable_append_reporting_offset`). The caller holds the lock that makes
 /// that length the record's offset.

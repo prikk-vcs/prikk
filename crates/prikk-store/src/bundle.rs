@@ -2266,6 +2266,7 @@ pub fn import_bundle_adopting(
                 &origin_ref_name,
                 current_branch.as_deref(),
             )?;
+            plan.judged.published(layout, &active_lock, &[]);
             adopted = true;
             pointer_updated = false;
             landed_as.clone_from(&origin_ref_name);

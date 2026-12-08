@@ -109,6 +109,7 @@ treats it as an ordinary refusal.
 | `lock-conflict` | another command holds a lock, or is publishing: wait and run the command again. **`archive export` and `archive import` print it since 0.64.0**; 0.60.0 through 0.63.0 printed `refused` for them over a held lock |
 | `interrupted-publication` | a publication stopped before it finished; the message names `prikk ref complete` or `prikk unlock` |
 | `branch-closed` | a writer onto a closed branch (`seal`, `merge --into`, `sync seal`, `commit`, `rollback-draft --append-inverse`, `branch create` over the name): the message names `prikk branch reopen <ref>`. **Typed since 0.65.0, not yet printed:** none of those commands has a `--format json` form, so no document carries this id today; it is the id a JSON form of any of them will print, and the reason a consumer should not read the words |
+| `history-not-trusted` | 0.66.0: a command that would build on history the repository does not trust (`seal`, `sync seal`, `merge`, `branch create`, `tag create`, `sync adopt-tag`, `branch reopen`): the message gives the first finding (`PRIKK-TRUST-…`) and the ways out. As with `branch-closed`, **typed and not yet printed:** none of those commands has a `--format json` form. An adopting import does not refuse with it: it keeps the branch under `remotes/` and its report carries the reason |
 | `damaged-repository` | a missing or damaged object |
 | `io-failure` | a real I/O or resource failure |
 | `input-not-found` | the named bundle or archive file is not there |
@@ -427,6 +428,7 @@ Its own (`PRIKK-DOCTOR-*`) and the ones it passes through from `verify`. **Gener
 - `PRIKK-DOCTOR-STALE-TEMP-FILES`
 - `PRIKK-DOCTOR-TRUST-IMPORT-JOURNAL`
 - `PRIKK-DOCTOR-TRUST-POLICY-INTERIOR-DAMAGE`
+- `PRIKK-DOCTOR-TRUSTED-HISTORY-CACHE-DAMAGED`
 - `PRIKK-DOCTOR-UNJUDGEABLE-TEMP-FILES`
 - `PRIKK-DOCTOR-UNREACHED-CONTENT`
 - `PRIKK-DOCTOR-UNREACHED-OBJECT`

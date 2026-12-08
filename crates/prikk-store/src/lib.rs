@@ -63,6 +63,12 @@ mod signature_admission;
 mod format;
 mod foundation;
 mod history;
+mod history_gate;
+pub use history_gate::{
+    Behind, Building, HISTORY_NOT_TRUSTED_REFUSAL, HistoryTrustFinding, Judged,
+    ensure_history_trusted, ensure_may_build_on, history_refusal, set_history_notice_printer,
+    with_queued_work_way_out,
+};
 mod ignore;
 mod lifecycle_cache;
 mod line_diff;
@@ -478,11 +484,11 @@ pub use unlock::{
 pub use verify::{
     ActiveWalMetadataStatus, ActiveWalOrderingIssue, AppendedFileTailStatus,
     AuthorSignatureVerification, BlockSealVerification, BlockSealers, ConnectivityIssue,
-    ContainerInteriorDamage, GenerationLogDeductionNote, HistoryTrustFinding, InterruptedAppend,
+    ContainerInteriorDamage, GenerationLogDeductionNote, InterruptedAppend,
     NonAsciiPathInOldFormat, ObjectItemOutcome, ObjectItemStatus, ObjectVerification,
     ReceivedUnadopted, RefTmpNonFile, RepositoryVerification, SealedPathCollision, StageOutcome,
     StageStatus, UnreachedContent, UnreachedObject, UnreferencedRemnant, VerificationStage,
-    VerifyOptions, ensure_history_trusted, verify_repository, verify_repository_with_options,
+    VerifyOptions, verify_repository, verify_repository_with_options,
 };
 pub use wal::{Wal, WalRecord, WalRepair, WalReplay};
 pub use worktree::{

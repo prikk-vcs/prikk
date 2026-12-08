@@ -12,6 +12,7 @@ use prikk_error::Result;
 use prikk_object::{BlockKind, ObjectId};
 
 use super::{ReceivedTagResolution, TagSignatureVerification, adopt_tag, received_tag_ids};
+use crate::maintainer_signing::maintainer_signature;
 use crate::maintainer_signing::{Ed25519MaintainerSigner, MaintainerSigner};
 use crate::object_store::ObjectWriteSession;
 use crate::patch_exchange::{AcceptOptions, accept_exchange_artifact, export_exchange_artifact};
@@ -21,6 +22,7 @@ use crate::test_gates::test_support::{
 };
 use crate::trust::{add_trusted_maintainer, load_maintainer_trust_policy};
 use crate::{FileObjectStore, ObjectWriter, RefPublication, RefStore, RepositoryLayout};
+use prikk_object::ObjectEnvelope;
 
 fn signer(discriminant: u8) -> Result<Ed25519MaintainerSigner> {
     Ed25519MaintainerSigner::from_seed(
@@ -37,13 +39,34 @@ fn public_key_hex(signer: &Ed25519MaintainerSigner) -> String {
         .collect()
 }
 
+/// The key the fixtures' own history is really signed with, adopted in every repository that builds on it (0.66.0: no tag is written on
+/// history the repository does not trust).
+fn history_signer() -> Result<Ed25519MaintainerSigner> {
+    signer(0x41)
+}
+
+fn adopt_history_signer(layout: &RepositoryLayout) -> Result<()> {
+    let signer = history_signer()?;
+    add_trusted_maintainer(layout, signer.key_id(), &public_key_hex(&signer))?;
+    Ok(())
+}
+
+/// A fixture envelope with its placeholder signature replaced by a real one.
+fn really_signed(mut envelope: ObjectEnvelope) -> Result<ObjectEnvelope> {
+    let object_type = envelope.object_type;
+    let id = envelope.object_id();
+    envelope.signatures.clear();
+    envelope.add_signature(maintainer_signature(&history_signer()?, object_type, id)?)?;
+    Ok(envelope)
+}
+
 fn write_block(
     store: &mut FileObjectStore,
     kind: BlockKind,
     parent_block_ids: Vec<ObjectId>,
     patch_ids: Vec<ObjectId>,
 ) -> Result<ObjectId> {
-    let block = signed_block(kind, parent_block_ids, patch_ids, None);
+    let block = really_signed(signed_block(kind, parent_block_ids, patch_ids, None))?;
     store.write_object(&block)
 }
 
@@ -53,10 +76,20 @@ fn publish_branch(
     target_block_id: ObjectId,
     update_seq: u64,
 ) -> Result<()> {
-    let ref_state = signed_ref_state_envelope(ref_name, None, target_block_id, update_seq);
+    let ref_state = really_signed(signed_ref_state_envelope(
+        ref_name,
+        None,
+        target_block_id,
+        update_seq,
+    ))?;
     let ref_state_id = ref_state.object_id();
-    let ref_update =
-        signed_ref_update_envelope(ref_name, None, ref_state_id, target_block_id, update_seq);
+    let ref_update = really_signed(signed_ref_update_envelope(
+        ref_name,
+        None,
+        ref_state_id,
+        target_block_id,
+        update_seq,
+    ))?;
     ref_store.publish(&RefPublication {
         ref_name: ref_name.to_string(),
         expected_previous_ref_state_id: None,
@@ -79,6 +112,7 @@ fn sender_with_one_tag(
 ) -> Result<(RepositoryLayout, prikk_object::PatchSetDigest, u64, Vec<u8>)> {
     let root = unique_temp_dir(root_name);
     let layout = RepositoryLayout::init(root)?;
+    adopt_history_signer(&layout)?;
     let mut store = FileObjectStore::new(layout.clone());
     let ref_store = RefStore::new(layout.clone());
 
@@ -118,6 +152,7 @@ fn fresh_receiver(
         receiver_signer.key_id(),
         &public_key_hex(receiver_signer),
     )?;
+    adopt_history_signer(&layout)?;
     Ok(layout)
 }
 
@@ -468,6 +503,7 @@ fn create_local_tag_names_ref_complete_for_another_refs_genuine_lead() -> Result
 
     let root = crate::test_gates::test_support::unique_temp_dir("tag-travel-019-5-2-ref-complete");
     let layout = RepositoryLayout::init(root)?;
+    adopt_history_signer(&layout)?;
     let maintainer = signer(0x70)?;
     add_trusted_maintainer(&layout, maintainer.key_id(), &public_key_hex(&maintainer))?;
     let mut store = FileObjectStore::new(layout.clone());
@@ -614,6 +650,7 @@ fn a_tag_whose_ref_is_being_published_is_not_received() -> Result<()> {
 fn the_tags_lock_is_held_when_its_object_is_written() -> Result<()> {
     let root = unique_temp_dir("rs2d-tag-lock-order");
     let layout = RepositoryLayout::init(root.clone())?;
+    adopt_history_signer(&layout)?;
     let mut store = FileObjectStore::new(layout.clone());
     let block = write_block(&mut store, BlockKind::Root, Vec::new(), Vec::new())?;
     publish_branch(&RefStore::new(layout.clone()), "heads/main", block, 1)?;

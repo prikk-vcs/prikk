@@ -107,6 +107,8 @@ pub(super) struct AdoptionPlan {
     /// The chain, oldest first: (RefState id, its payload).
     pub(super) states: Vec<(ObjectId, RefStatePayload)>,
     pub(super) remote_reason: Option<String>,
+    /// The delivered history, judged clean: kept once the branch is published.
+    pub(super) judged: crate::history_gate::Judged,
 }
 
 /// What an adopted import did, for the report.
@@ -221,8 +223,22 @@ pub(super) fn plan_adoption(
             ));
         }
     }
+    // 0.66.0: nothing is adopted onto history this repository does not trust: not the RefStates alone, every Block behind them too.
+    let judged = match crate::history_gate::judge_delivered(
+        layout,
+        reader,
+        &[crate::history_gate::Behind::Branch(tip_ref_state_id)],
+    )? {
+        Ok(judged) => judged,
+        Err((_, finding)) => {
+            return Ok(AdoptionDecision::FellThrough {
+                reason: crate::history_gate::not_adopted_reason(&finding, received_ref_name),
+            });
+        }
+    };
     newest_first.reverse();
     Ok(AdoptionDecision::Adopt(AdoptionPlan {
+        judged,
         states: newest_first,
         remote_reason,
     }))

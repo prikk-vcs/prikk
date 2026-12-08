@@ -1605,6 +1605,19 @@ queued a commit a later `seal` then published.
 that has since been **removed** from the trust store (what a retired signer signed before its point is accepted). The message counts the findings, quotes the first in `verify`'s own words and lists the ways out; that is the
 repository's decision, not damage, and `prikk verify` reports the same block.
 
+## `error: precondition not met: cannot <command>: the history of <what> holds records this repository does not trust (…). Ways out: …`
+
+**0.66.0.** `seal`, `sync seal`, `merge`, `branch create`, `tag create` and `sync adopt-tag` build on nothing the repository does not trust.
+Nothing was written. The ways out are chosen by the first finding's kind, as for `branch reopen` (below). For a key removed by mistake, or
+whose holder left: `prikk trust maintainer add` it, `prikk trust maintainer retire` it, and run the command again. For a compromised key,
+start a new branch from the block the message names.
+
+**If `seal` refused and you start a new branch:** the work you queued is on the old branch, and `branch switch` will not leave it. Take it back
+first with `prikk uncommit <patch-id>`, newest first (`prikk status --format json` lists them), then switch and commit again. Your files stay.
+
+A write that has to judge the whole history again (after a change of trusted keys, or an upgrade) says so first:
+`note: judging the whole history this write builds on (…); this takes about 2 seconds for each 10,000 blocks`.
+
 ## `error: cannot reopen heads/<name>: its history holds records this repository does not trust (N finding(s); the first, <code>: …). Ways out: …`
 
 **0.65.0.** `prikk branch reopen` judges the whole history of the branch, not only its tip, with the check `prikk verify` makes. A block anywhere in it

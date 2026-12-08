@@ -264,6 +264,20 @@ fn seal_active_no_audit(
         .require_current_format()
         .map_err(|err| err.to_string())?;
     verify_signer_trusted(&layout, signer, GatedOperation::Seal).map_err(|err| err.to_string())?;
+    // 0.66.0: nothing is built on history the repository no longer trusts. Asked before the first write (`persist_wal_patches`).
+    let behind: Vec<(prikk_store::Behind, prikk_store::Building<'_>)> = current
+        .iter()
+        .map(|state| {
+            (
+                prikk_store::Behind::Branch(state.ref_state_id),
+                prikk_store::Building::Branch(&ref_name),
+            )
+        })
+        .collect();
+    let judged = prikk_store::ensure_may_build_on(&layout, &object_store, "seal", &behind)
+        .map_err(prikk_store::with_queued_work_way_out)
+        .map_err(CliError::from)?;
+    drop(behind);
     let patch_ids = persist_wal_patches(&mut object_store, &replay.records)?;
     let parent = current.as_ref().map(|state| state.target_block_id);
     let block_id = seal_block(
@@ -330,6 +344,7 @@ fn seal_active_no_audit(
             &publication,
         )
         .map_err(|err| err.to_string())?;
+    judged.published(&layout, active_lock, &[block_id, published_ref_state_id]);
     finish_active_publication_cleanup(&layout, active_lock).map_err(|err| err.to_string())?;
     // 0.56.0 step W2 (R1), amended step W2e: see the DC-38 retry path's own identical comment
     // above -- the same `record_matches_fold_being_sealed`, computed once before this seal drained

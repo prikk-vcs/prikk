@@ -160,6 +160,8 @@ fn decide_main_outcome(
 
 fn main() -> ExitCode {
     let command_line: Vec<String> = std::env::args().skip(1).collect();
+    // 0.66.0: the one line a write says before it judges a whole history.
+    prikk_store::set_history_notice_printer(|line| eprintln!("{line}"));
     let outcome = run();
     // 0.58.0 P1: an empty function in a shipped build; with `prikk-store`'s `test-support` feature and `PRIKK_TEST_REPORT_SYNC_CALLS` set
     // it prints how many times this process reached the platform's sync, for a test to set beside `strace`.

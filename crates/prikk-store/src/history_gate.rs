@@ -1,0 +1,230 @@
+//! 0.66.0: **nothing is built on history this repository no longer trusts.** One question, asked by every write that carries history
+//! forward, before its first write: `seal`, `sync seal`, both sides of `merge`, `branch create --from`, `tag create`, `sync adopt-tag`,
+//! and the adopting imports. `branch reopen` asks the same function ([`judge`](self::judge)) over the whole history.
+//!
+//! What was judged clean is kept ([`cache`]), so a later write judges only what is new. The cache is keyed by the trust tip and this
+//! binary's version: **after a change of trusted keys, or an upgrade, the next write judges the whole history again** and says so.
+
+mod ancestry;
+mod cache;
+mod judge;
+pub(crate) mod verifier;
+
+use std::sync::OnceLock;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use prikk_error::{PrikkError, RefusalKind, Result};
+use prikk_object::ObjectId;
+
+#[cfg(test)]
+pub(crate) use ancestry::walked_block_reads_for_test;
+pub(crate) use ancestry::{mainline_or_sole_parent, read_block_envelope, walk_ancestors};
+pub use judge::{Behind, Building, HistoryTrustFinding, ensure_history_trusted};
+pub(crate) use verifier::PublicationTrustVerifier;
+pub use verifier::ReceivedUnadopted;
+
+use crate::foundation::layout::{DEFAULT_ACTIVE_NAME, RepositoryLayout};
+use crate::lock::ActiveLock;
+use crate::object_store::ObjectReader;
+
+/// The `refusal-v1` id of every refusal to build on history this repository does not trust.
+pub const HISTORY_NOT_TRUSTED_REFUSAL: &str = "history-not-trusted";
+
+static NOTICE_PRINTER: OnceLock<fn(&str)> = OnceLock::new();
+static NOTICE_SAID: AtomicBool = AtomicBool::new(false);
+
+/// Where the one line about a whole judgement goes (the CLI: standard error). Unset, it goes nowhere.
+pub fn set_history_notice_printer(printer: fn(&str)) {
+    let _ = NOTICE_PRINTER.set(printer);
+}
+
+fn say_once(miss: cache::Miss) {
+    let Some(printer) = NOTICE_PRINTER.get() else {
+        return;
+    };
+    if NOTICE_SAID.swap(true, Ordering::Relaxed) {
+        return;
+    }
+    let cause = match miss {
+        cache::Miss::TrustChanged => "the trusted keys changed since the last judgement",
+        cache::Miss::Upgraded => "prikk was upgraded since the last judgement",
+        cache::Miss::Absent => "no earlier judgement is kept here",
+        cache::Miss::Damaged => "the kept judgement is damaged: a miss, rebuilt on the next write",
+    };
+    printer(&format!(
+        "note: judging the whole history this write builds on ({cause}); this takes about 2 seconds for each 10,000 blocks"
+    ));
+}
+
+/// A history that was judged clean, waiting for the write to be published. **Dropped, it keeps nothing**: only [`Self::published`] and
+/// [`Self::published_unlocked`] write the cache, and a writer calls them only after its own publication succeeded.
+#[must_use = "call `published` after the publication, or the judgement is made again next time"]
+pub struct Judged {
+    trust_tip: Option<[u8; 32]>,
+    fresh: Vec<ObjectId>,
+}
+
+impl Judged {
+    /// The write was published: keep what was judged, and the `new` RefStates and Blocks it published, which the trusted signer made over
+    /// what was judged. The caller holds the active lock.
+    pub fn published(&self, layout: &RepositoryLayout, _held: &ActiveLock, new: &[ObjectId]) {
+        let Some(trust_tip) = self.trust_tip else {
+            return;
+        };
+        let mut ids = self.fresh.clone();
+        ids.extend_from_slice(new);
+        cache::keep(layout, &trust_tip, &ids);
+    }
+
+    /// [`Self::published`] for an importer deep under its own locks: it holds the active lock for the whole import, and shows its
+    /// container locks in witness.
+    pub(crate) fn published_by_an_import(
+        &self,
+        layout: &RepositoryLayout,
+        _held: &crate::lock::ContainerLockGuard,
+    ) {
+        if let Some(trust_tip) = self.trust_tip {
+            cache::keep(layout, &trust_tip, &self.fresh);
+        }
+    }
+
+    /// [`Self::published`] for a writer that holds no active lock (a tag): it takes the lock if it is free, and keeps nothing otherwise.
+    pub fn published_unlocked(&self, layout: &RepositoryLayout, new: &[ObjectId]) {
+        if let Ok(held) = ActiveLock::acquire(layout, DEFAULT_ACTIVE_NAME) {
+            self.published(layout, &held, new);
+        }
+    }
+}
+
+/// Judge delivered history an import is about to adopt. `Ok(Err((index, finding)))` names the first of `histories` that is not trusted.
+///
+/// # Errors
+/// A record behind one of them cannot be read or decoded.
+pub(crate) fn judge_delivered(
+    layout: &RepositoryLayout,
+    object_store: &impl ObjectReader,
+    histories: &[Behind],
+) -> Result<std::result::Result<Judged, (usize, HistoryTrustFinding)>> {
+    // An import judges what was just delivered, which nothing could have kept: no notice.
+    judge_all(layout, object_store, histories, false)
+}
+
+fn judge_all(
+    layout: &RepositoryLayout,
+    object_store: &impl ObjectReader,
+    histories: &[Behind],
+    tell: bool,
+) -> Result<std::result::Result<Judged, (usize, HistoryTrustFinding)>> {
+    // A trust set that cannot be derived keeps nothing, and the judgement itself says what is wrong with it.
+    let trust_tip = crate::trust_chain::derive::derive_trust_set(layout)
+        .ok()
+        .map(|derived| derived.trust_tip);
+    let mut kept = trust_tip.map(|tip| cache::Kept::open(layout, &tip));
+    if let (true, Some(miss)) = (
+        tell && !histories.is_empty(),
+        kept.as_ref().and_then(|kept| kept.miss),
+    ) {
+        say_once(miss);
+    }
+    let mut fresh: std::collections::BTreeSet<ObjectId> = std::collections::BTreeSet::new();
+    for (index, behind) in histories.iter().enumerate() {
+        let judged = judge::judge(layout, object_store, *behind, &mut |id| {
+            fresh.contains(&id) || kept.as_mut().is_some_and(|kept| kept.holds(layout, id))
+        })?;
+        match judged {
+            Ok(clean) => fresh.extend(clean.fresh),
+            Err(finding) => return Ok(Err((index, finding))),
+        }
+    }
+    Ok(Ok(Judged {
+        trust_tip,
+        fresh: fresh.into_iter().collect(),
+    }))
+}
+
+/// The refusal of a write that would build on `building`: `action` is what was asked for.
+#[must_use]
+pub fn history_refusal(
+    action: &str,
+    building: Building<'_>,
+    finding: &HistoryTrustFinding,
+) -> PrikkError {
+    PrikkError::Refusal {
+        kind: RefusalKind::Named {
+            id: HISTORY_NOT_TRUSTED_REFUSAL,
+        },
+        message: format!(
+            "cannot {action}: the history of {building} holds records this repository does not trust ({} finding(s); the first, {}: \
+             {}). Ways out: {}",
+            finding.issue_count,
+            finding.first.code,
+            finding.first.message,
+            finding.ways_out(building, "run the command again")
+        ),
+    }
+}
+
+/// `seal`'s refusal with the one step more its way out needs: a branch cannot be left while work is queued on it, and `seal` was how the
+/// queue was emptied.
+#[must_use]
+pub fn with_queued_work_way_out(error: PrikkError) -> PrikkError {
+    match error {
+        PrikkError::Refusal {
+            kind:
+                kind @ RefusalKind::Named {
+                    id: HISTORY_NOT_TRUSTED_REFUSAL,
+                },
+            message,
+        } => PrikkError::Refusal {
+            kind,
+            message: format!(
+                "{message}. To take the queued work to a new branch, first take it back with `prikk uncommit <patch-id>`, newest first \
+                 (`prikk status --format json` lists them); your files stay, and `prikk branch switch` then works"
+            ),
+        },
+        other => other,
+    }
+}
+
+/// Judge every history a write is about to build on, refusing with [`history_refusal`]. Each comes with what it is, for the words.
+///
+/// # Errors
+/// [`history_refusal`], or a read that failed.
+pub fn ensure_may_build_on(
+    layout: &RepositoryLayout,
+    object_store: &impl ObjectReader,
+    action: &str,
+    histories: &[(Behind, Building<'_>)],
+) -> Result<Judged> {
+    let behind: Vec<Behind> = histories.iter().map(|(behind, _)| *behind).collect();
+    judge_all(layout, object_store, &behind, true)?.map_err(|(index, finding)| {
+        match histories.get(index) {
+            Some((_, building)) => history_refusal(action, *building, &finding),
+            None => PrikkError::Integrity("a judged history is not among those asked".to_string()),
+        }
+    })
+}
+
+/// Why an adopting import kept a history under `received` instead: the reason its report carries.
+#[must_use]
+pub(crate) fn not_adopted_reason(finding: &HistoryTrustFinding, received: &str) -> String {
+    format!(
+        "its history holds records this repository does not trust ({} finding(s); the first, {}: {}), so it is kept as {received}. Ways \
+         out: {}",
+        finding.issue_count,
+        finding.first.code,
+        finding.first.message,
+        finding.ways_out(
+            Building::Received(received),
+            "run the import again with --adopt"
+        )
+    )
+}
+
+/// `doctor`'s note for a damaged cache, or `None`. `verify` does not read the cache.
+#[must_use]
+pub(crate) fn damaged_cache_note(layout: &RepositoryLayout) -> Option<String> {
+    cache::is_damaged(layout).then(|| {
+        "the trusted-history cache (.prikk/cache/trusted-history.v1) is damaged: a miss, rebuilt on the next write".to_string()
+    })
+}
