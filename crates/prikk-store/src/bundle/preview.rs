@@ -223,11 +223,9 @@ fn candidate_operations(
 /// produce more than one; this function returns all of them and lets the caller decide (this
 /// module's own policy: more than one means "undetermined," never a guess).
 ///
-/// **Complexity, stated plainly rather than left implicit**: this is O(|shared| × (V+E)) in the
-/// worst case -- one bounded graph walk per shared candidate. Every input here is already bounded
-/// (`DEFAULT_BUNDLE_MAX_OBJECT_COUNT`), and a real repository's own shared-ancestor set is
-/// overwhelmingly one element in practice; a tighter single-pass topological algorithm exists but
-/// is not warranted at these sizes, and would cost readability this module does not need to spend.
+/// **One walk** from the parents of every shared block together, with one `visited` set: a shared block it reaches is an ancestor of
+/// another shared block. It is linear in the history. Before 0.66.0 it walked once for **each** shared block, which on two branches that
+/// share 10,000 blocks was nearly the whole run of `bundle preview`.
 fn find_lowest_common_ancestors(
     local_ancestors: &BTreeMap<ObjectId, BlockPayload>,
     bundle_ancestors: &BTreeMap<ObjectId, BlockPayload>,
@@ -237,34 +235,30 @@ fn find_lowest_common_ancestors(
         .filter(|id| bundle_ancestors.contains_key(id))
         .copied()
         .collect();
-    let mut dominated: BTreeSet<ObjectId> = BTreeSet::new();
-    for root in &shared {
-        // Every block reachable from `root`'s own parents, using whichever ancestor map already
-        // has `root` (both do, by construction of `shared`) -- no new reads, this is a pure
-        // in-memory walk over already-fetched payloads.
-        let source = if local_ancestors.contains_key(root) {
-            local_ancestors
-        } else {
-            bundle_ancestors
-        };
-        let mut stack: Vec<ObjectId> = source
-            .get(root)
-            .map(|block| block.parent_block_ids.clone())
-            .unwrap_or_default();
-        let mut visited: BTreeSet<ObjectId> = BTreeSet::new();
-        while let Some(current) = stack.pop() {
-            if !visited.insert(current) {
-                continue;
-            }
-            if shared.contains(&current) {
-                dominated.insert(current);
-            }
-            if let Some(block) = source.get(&current) {
-                stack.extend(block.parent_block_ids.iter().copied());
-            }
+    // Every shared block is in `local_ancestors`, so its parents are read from there: a pure in-memory walk.
+    let parents_of = |id: &ObjectId| {
+        local_ancestors
+            .get(id)
+            .map(|block| block.parent_block_ids.iter().copied())
+            .into_iter()
+            .flatten()
+    };
+    let mut stack: Vec<ObjectId> = shared.iter().flat_map(parents_of).collect();
+    let mut visited: BTreeSet<ObjectId> = BTreeSet::new();
+    while let Some(current) = stack.pop() {
+        #[cfg(test)]
+        ANCESTOR_STEPS.with(|steps| steps.set(steps.get() + 1));
+        // A shared block's own parents are already on the stack from the start.
+        if visited.insert(current) && !shared.contains(&current) {
+            stack.extend(parents_of(&current));
         }
     }
-    shared.difference(&dominated).copied().collect()
+    shared.difference(&visited).copied().collect()
+}
+
+#[cfg(test)]
+std::thread_local! {
+    static ANCESTOR_STEPS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 /// The preview computation for §4n.1's fifth state: the local ref named has never been
