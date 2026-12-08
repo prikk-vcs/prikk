@@ -18,11 +18,14 @@ use crate::point::Point;
 /// as there (container, state root, every Blob named stored); each file read goes through [`crate::snapshot::read_snapshot_file_bytes`], the read the eager
 /// loader makes. A file an operation after the anchor names is read by the replay (`anchor::load_files_named_by`); every other file is read only by the
 /// reader that prints it.
+///
+/// **A checkpoint file the call needs and cannot read makes the checkpoint unusable for that call** (fix 1): the replay's own read does that
+/// itself (`anchor::replay_chain`); a reader's read marks it here ([`Self::a_checkpoint_file_failed`]), and the reader does its call again over
+/// [`replay_point_whole_for_read`].
 pub(crate) struct LazyPointState {
     reader: ObjectReadSnapshot,
-    /// The Block the point resolved to.
-    pub(crate) target_block_id: ObjectId,
     pending_block: Option<ObjectId>,
+    checkpoint_file_failed: std::cell::Cell<bool>,
     /// Every live file, in canonical path order.
     pub(crate) entries: Vec<LazyPointEntry>,
 }
@@ -54,6 +57,11 @@ impl LazyPointEntry {
 }
 
 impl LazyPointState {
+    /// Whether a read by [`Self::bytes_of`] failed: the checkpoint is then unusable for the call that made it.
+    pub(crate) fn a_checkpoint_file_failed(&self) -> bool {
+        self.checkpoint_file_failed.get()
+    }
+
     /// `entry`'s bytes: those the replay already read, or read now (and handed back to be dropped, not kept).
     pub(crate) fn bytes_of<'a>(
         &self,
@@ -65,15 +73,15 @@ impl LazyPointState {
         let block_id = self.pending_block.ok_or_else(|| {
             PrikkError::Integrity("a pending file has no anchor block".to_string())
         })?;
-        Ok(std::borrow::Cow::Owned(
-            crate::snapshot::read_snapshot_file_bytes(
-                &self.reader,
-                block_id,
-                entry.path.as_str(),
-                entry.blob_id,
-                entry.kind,
-            )?,
-        ))
+        crate::snapshot::read_snapshot_file_bytes(
+            &self.reader,
+            block_id,
+            entry.path.as_str(),
+            entry.blob_id,
+            entry.kind,
+        )
+        .map(std::borrow::Cow::Owned)
+        .inspect_err(|_| self.checkpoint_file_failed.set(true))
     }
 }
 
@@ -82,10 +90,26 @@ pub(crate) fn replay_point_lazily_for_read(
     layout: &RepositoryLayout,
     point: &Point,
 ) -> Result<(LazyPointState, Option<SnapshotAnchorFallback>)> {
+    replay_point_for_read(layout, point, anchor::Anchoring::ReadOnlyReportLazy)
+}
+
+/// The same state with every file read, as [`super::replay_point_for_read_only_report`] reads it -- what a reader does its call over after a
+/// checkpoint file failed it (see [`LazyPointState`]). That replay finds the same failure, so it returns the finding and replays from genesis.
+pub(crate) fn replay_point_whole_for_read(
+    layout: &RepositoryLayout,
+    point: &Point,
+) -> Result<(LazyPointState, Option<SnapshotAnchorFallback>)> {
+    replay_point_for_read(layout, point, anchor::Anchoring::ReadOnlyReport)
+}
+
+fn replay_point_for_read(
+    layout: &RepositoryLayout,
+    point: &Point,
+    anchoring: anchor::Anchoring<'_>,
+) -> Result<(LazyPointState, Option<SnapshotAnchorFallback>)> {
     let reader = ObjectReadSnapshot::open(layout)?;
     let block_ids = single_parent_chain(&reader, point.block_id)?;
-    let mut chain =
-        anchor::replay_chain(&reader, &block_ids, anchor::Anchoring::ReadOnlyReportLazy)?;
+    let mut chain = anchor::replay_chain(&reader, &block_ids, anchoring)?;
     let live_by_path: BTreeMap<&str, &apply::ReplayLiveNode> = chain
         .live_nodes
         .values()
@@ -115,8 +139,8 @@ pub(crate) fn replay_point_lazily_for_read(
     Ok((
         LazyPointState {
             reader,
-            target_block_id: point.block_id,
             pending_block: chain.pending_block,
+            checkpoint_file_failed: std::cell::Cell::new(false),
             entries: listed,
         },
         fallback,

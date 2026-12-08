@@ -180,7 +180,18 @@ pub(crate) fn replay_chain_capturing(
             let patch = read_patch(reader, patch_id)?;
             let operations =
                 decode_patch_operations(&patch.canonical_payload, patch.schema_version)?;
-            load_files_named_by(reader, &mut chain, &operations)?;
+            // **A checkpoint file this replay needs and cannot read makes the checkpoint unusable for this call** (0.66.0 Series 3
+            // fix 1): the same replay again as [`Anchoring::ReadOnlyReport`], which reads every file, finds the failure, names the
+            // block and replays from genesis -- its result and its words, not a copy of them. Only `load_files_named_by`'s own reads
+            // can fail here; it consults nothing but the checkpoint's files.
+            if load_files_named_by(reader, &mut chain, &operations).is_err() {
+                return replay_chain_capturing(
+                    reader,
+                    block_ids,
+                    Anchoring::ReadOnlyReport,
+                    chain.capture,
+                );
+            }
             let (count, kinds) = apply_operation_sequence(
                 reader,
                 &mut chain.files,
@@ -282,7 +293,7 @@ fn find_anchor(
 /// snapshot), the same validation of its manifest (`validate_snapshot_manifest`: the container, the manifest recomputing to the block's state root, every
 /// Blob it names stored) and the same refusal of a symlink entry -- but the files' bytes are not read. A candidate that fails any of those is a fallback
 /// named for the report, as it is there. **What it does not do is read each file's Blob**: a Blob that is stored but whose bytes do not recompute is found
-/// where the file is read, not here.
+/// where the file is read, not here -- by the replay or by the reader, and either then does the whole call as [`Anchoring::ReadOnlyReport`] does it.
 #[allow(clippy::type_complexity)]
 fn find_anchor_lazily(
     reader: &impl ObjectReader,

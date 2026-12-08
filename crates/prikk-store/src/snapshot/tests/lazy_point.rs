@@ -130,7 +130,6 @@ fn the_lazy_state_describes_every_file_as_the_eager_manifest_does() -> prikk_err
         let (lazy, lazy_fallback) = replay_point_lazily_for_read(&layout, &point)?;
         assert_eq!(eager_fallback, None);
         assert_eq!(lazy_fallback, None);
-        assert_eq!(lazy.target_block_id, eager.target_block_id);
         assert_eq!(lazy.entries.len(), eager.manifest.files.len());
         for (lazy_entry, eager_entry) in lazy.entries.iter().zip(&eager.manifest.files) {
             assert_eq!(lazy_entry.path, eager_entry.path);
@@ -366,13 +365,14 @@ fn a_manifest_naming_an_unstored_blob_is_no_anchor() -> prikk_error::Result<()> 
     Ok(())
 }
 
-/// Control 7: a file whose Blob is not the kind its manifest entry records is refused **when that file is read**, naming the block, the path and both
-/// kinds (`read_snapshot_file_bytes`, the one read the eager loader shares) -- and a sibling file is still readable.
+/// Control 7: a file whose Blob is not the kind its manifest entry records makes the snapshot unusable **for the call that reads that file**
+/// (`read_snapshot_file_bytes`, the one read the eager loader shares; fix 1): that call does what the eager replay does -- names the block, the
+/// path and both kinds in the warning, and replays the whole history -- and a call that reads only a sound sibling keeps the snapshot.
 ///
 /// **Red control:** delete the `blob_kind != entry_kind` comparison in `read_snapshot_file_bytes` and this goes red (the entry's text bytes are
 /// printed from a Blob that is not text).
 #[test]
-fn a_file_whose_blob_is_not_its_recorded_kind_is_refused_where_it_is_read()
+fn a_file_whose_blob_is_not_its_recorded_kind_falls_back_where_it_is_read()
 -> prikk_error::Result<()> {
     use prikk_object::{BlobKind, BlobPayload, CanonicalEncode, ObjectEnvelope, ObjectType};
     let root = unique_temp_dir("lazy-point-kind-mismatch");
@@ -397,17 +397,22 @@ fn a_file_whose_blob_is_not_its_recorded_kind_is_refused_where_it_is_read()
             text_entry("b.txt", 0xA2, binary_blob)?,
         ],
     )?;
-    let (lazy, fallback) = replay_point_lazily_for_read(&layout, &point(block_id))?;
+    let tip = point(block_id);
+    let (content, fallback) = read_path_at_point_reporting_anchor(&layout, &tip, "a.txt", None)
+        .map_err(PrikkError::from)?;
+    assert_eq!(content.bytes, b"sound\n");
     assert_eq!(
         fallback, None,
         "the manifest itself is sound: the lie is found where b.txt is read"
     );
-    let [a, b] = lazy.entries.as_slice() else {
-        return Err(PrikkError::Integrity("two entries expected".to_string()));
-    };
-    assert_eq!(lazy.bytes_of(a)?.as_ref(), b"sound\n");
-    let error = lazy.bytes_of(b).expect_err("b.txt's Blob is not text");
-    let text = error.to_string();
+
+    let (eager, eager_fallback) = replay_point_for_read_only_report(&layout, &tip)?;
+    let eager_fallback =
+        eager_fallback.ok_or_else(|| PrikkError::Integrity("eager anchored".to_string()))?;
+    let (listing, fallback) = list_tree_at_point_reporting_anchor(&layout, &tip, None)?;
+    let fallback = fallback.ok_or_else(|| PrikkError::Integrity("tree anchored".to_string()))?;
+    assert_eq!(fallback.to_string(), eager_fallback.to_string());
+    let text = fallback.to_string();
     assert!(
         text.contains(&block_id.to_string())
             && text.contains("b.txt")
@@ -415,6 +420,12 @@ fn a_file_whose_blob_is_not_its_recorded_kind_is_refused_where_it_is_read()
             && text.contains("BinaryFile"),
         "{text}"
     );
+    // The block has no patches, so the whole history -- the record -- holds neither file.
+    assert!(eager.manifest.files.is_empty());
+    assert!(listing.entries.is_empty(), "{:?}", listing.entries);
+    let refused = read_path_at_point_reporting_anchor(&layout, &tip, "b.txt", None)
+        .expect_err("history holds no b.txt");
+    assert_eq!(refused.kind, Some(crate::PathReadRefusalKind::PathNotFound));
     let _ = std::fs::remove_dir_all(root);
     Ok(())
 }

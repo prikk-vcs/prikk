@@ -35,7 +35,9 @@ pub(crate) mod recorded_baseline;
 
 pub use anchor::SnapshotAnchorFallback;
 pub(crate) use classify::{ManifestEncoding, classify_kind, classify_manifest_entry};
-pub(crate) use lazy_point::{LazyPointEntry, replay_point_lazily_for_read};
+pub(crate) use lazy_point::{
+    LazyPointEntry, LazyPointState, replay_point_lazily_for_read, replay_point_whole_for_read,
+};
 pub(crate) use recorded_baseline::{resolve_state_at_recorded_baseline, states_now_and_at_record};
 
 use prikk_error::{PrikkError, Result};

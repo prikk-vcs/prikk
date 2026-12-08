@@ -6,7 +6,8 @@
 //! [`described`], whose text/binary decision is [`crate::patch_replay::classify_kind`] -- the
 //! classification `checkout`'s content report makes (`entry_of` is the same description of an eagerly replayed file). A
 //! listing and a single file's metadata therefore cannot disagree. `cat` reads the one file it prints; `tree` reads each
-//! file it lists, for its size, and lets it go.
+//! file it lists, for its size, and lets it go. A checkpoint copy a call needs and cannot read costs that call the
+//! shortcut, not the answer ([`over_point_files`]).
 //!
 //! An upper-layer module (RFC 149): an operation built on replay and the point resolver.
 
@@ -15,8 +16,8 @@ use prikk_object::ObjectId;
 
 use crate::foundation::layout::RepositoryLayout;
 use crate::patch_replay::{
-    LazyPointEntry, ManifestEncoding, ReplayManifestEntry, SnapshotAnchorFallback,
-    classify_manifest_entry, replay_point_lazily_for_read,
+    LazyPointEntry, LazyPointState, ManifestEncoding, ReplayManifestEntry, SnapshotAnchorFallback,
+    classify_manifest_entry, replay_point_lazily_for_read, replay_point_whole_for_read,
 };
 use crate::point::Point;
 
@@ -128,6 +129,24 @@ fn described(path: &str, encoding: ManifestEncoding, mode: u32, size: u64) -> Re
     })
 }
 
+/// Do `call` over a point's files, read as `call` asks for them. **Where a checkpoint copy `call` needs cannot be read, the checkpoint is
+/// unusable for this call** (0.66.0 Series 3 fix 1): `call` is done again over every file read as `checkout`'s read-only report reads them,
+/// which names the block it could not use and replays the whole history. A failure that is not a checkpoint file's is returned as it is.
+fn over_point_files<T, E: From<PrikkError>>(
+    layout: &RepositoryLayout,
+    point: &Point,
+    call: impl Fn(&LazyPointState) -> std::result::Result<T, E>,
+) -> std::result::Result<(T, Option<SnapshotAnchorFallback>), E> {
+    let (state, fallback) = replay_point_lazily_for_read(layout, point)?;
+    let answer = call(&state);
+    if !state.a_checkpoint_file_failed() {
+        return Ok((answer?, fallback));
+    }
+    drop((answer, state));
+    let (state, fallback) = replay_point_whole_for_read(layout, point)?;
+    Ok((call(&state)?, fallback))
+}
+
 /// Whether `path` lies at or under `prefix`, by **whole path components**: `src` matches `src` and
 /// `src/main.rs`, never `srcx/a`. `prefix` carries no trailing `/`.
 fn under_prefix(path: &str, prefix: &str) -> bool {
@@ -161,24 +180,28 @@ pub fn list_tree_at_point_reporting_anchor(
     prefix: Option<&str>,
 ) -> Result<(TreeListing, Option<SnapshotAnchorFallback>)> {
     let component_prefix = prefix.map(parse_tree_prefix).transpose()?;
-    let (state, fallback) = replay_point_lazily_for_read(layout, point)?;
-    let mut entries = Vec::new();
-    for entry in &state.entries {
-        if component_prefix
-            .as_deref()
-            .is_some_and(|prefix| !under_prefix(entry.path.as_str(), prefix))
-        {
-            continue;
-        }
-        // **One file at a time** (0.66.0 Series 3, R): its size is in the record that holds its bytes (a binary Blob's `declared_size`; a text file's is
-        // reconstructed), so the file is read -- validated as every read is -- measured and dropped. A file the replay already read is measured where it is.
-        let size = state.bytes_of(entry)?.len() as u64;
-        entries.push(entry_of_lazy(entry, size)?);
-    }
+    let (entries, fallback) =
+        over_point_files(layout, point, |state| -> Result<Vec<PointEntry>> {
+            let mut entries = Vec::new();
+            for entry in &state.entries {
+                if component_prefix
+                    .as_deref()
+                    .is_some_and(|prefix| !under_prefix(entry.path.as_str(), prefix))
+                {
+                    continue;
+                }
+                // **One file at a time** (0.66.0 Series 3, R): its size is in the record that holds its bytes (a binary Blob's `declared_size`;
+                // a text file's is reconstructed), so the file is read -- validated as every read is -- measured and dropped. A file the
+                // replay already read is measured where it is.
+                let size = state.bytes_of(entry)?.len() as u64;
+                entries.push(entry_of_lazy(entry, size)?);
+            }
+            Ok(entries)
+        })?;
     Ok((
         TreeListing {
             point: point.name.clone(),
-            target_block_id: Some(state.target_block_id),
+            target_block_id: Some(point.block_id),
             prefix: prefix.map(str::to_string),
             entries,
         },
@@ -279,20 +302,29 @@ pub fn read_path_at_point_reporting_anchor(
     path: &str,
     max_bytes: Option<u64>,
 ) -> std::result::Result<(PathContent, Option<SnapshotAnchorFallback>), PathReadError> {
-    let (state, fallback) = replay_point_lazily_for_read(layout, point)?;
-    let found = state
-        .entries
-        .iter()
-        .find(|entry| entry.path.as_str() == path)
-        .ok_or_else(|| {
-            PathReadError::classified(
-                PathReadRefusalKind::PathNotFound,
-                PrikkError::Precondition(format!("path {path} does not exist at {}", point.name)),
-            )
-        })?;
-    // **The one file `cat` prints is the one it reads** (0.66.0 Series 3, R).
-    let bytes = state.bytes_of(found)?.into_owned();
-    let entry = entry_of_lazy(found, bytes.len() as u64)?;
+    let ((bytes, entry), fallback) = over_point_files(
+        layout,
+        point,
+        |state| -> std::result::Result<(Vec<u8>, PointEntry), PathReadError> {
+            let found = state
+                .entries
+                .iter()
+                .find(|entry| entry.path.as_str() == path)
+                .ok_or_else(|| {
+                    PathReadError::classified(
+                        PathReadRefusalKind::PathNotFound,
+                        PrikkError::Precondition(format!(
+                            "path {path} does not exist at {}",
+                            point.name
+                        )),
+                    )
+                })?;
+            // **The one file `cat` prints is the one it reads** (0.66.0 Series 3, R).
+            let bytes = state.bytes_of(found)?.into_owned();
+            let entry = entry_of_lazy(found, bytes.len() as u64)?;
+            Ok((bytes, entry))
+        },
+    )?;
     if let Some(bound) = max_bytes {
         if entry.size > bound {
             let mut error = PathReadError::classified(
@@ -309,7 +341,7 @@ pub fn read_path_at_point_reporting_anchor(
     Ok((
         PathContent {
             point: point.name.clone(),
-            target_block_id: state.target_block_id,
+            target_block_id: point.block_id,
             bytes,
             entry,
         },
