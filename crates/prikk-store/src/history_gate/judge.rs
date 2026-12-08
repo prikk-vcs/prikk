@@ -193,6 +193,7 @@ impl HistoryTrustFinding {
 
 /// Where a history to judge starts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Behind {
     /// A local branch's RefState: its chain, their log records, and every Block they reach.
     Branch(ObjectId),
