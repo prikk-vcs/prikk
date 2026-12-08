@@ -96,3 +96,12 @@ fn the_reopen_judge_reads_each_block_once() -> Result<()> {
     let _ = std::fs::remove_dir_all(history.root);
     Ok(())
 }
+
+#[test]
+fn bundle_export_reads_each_block_once() -> Result<()> {
+    let history = history("one-read-export")?;
+    let (reads, (report, _)) = reads_of(|| crate::export_bundle(&history.layout, "heads/main"))?;
+    assert_eq!(reads, history.blocks.len(), "{report:?}");
+    let _ = std::fs::remove_dir_all(history.root);
+    Ok(())
+}

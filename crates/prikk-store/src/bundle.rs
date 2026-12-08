@@ -1042,7 +1042,22 @@ pub fn export_bundle(
         .iter()
         .copied()
         .collect();
-    let mut ancestors = crate::merge::evidence::ancestors_inclusive(&object_store, tip_block_id)?;
+    // The Blocks of every target the ref has had, **each read once**: one set across the targets. The envelopes are the ones that travel.
+    let mut ancestors = BTreeMap::new();
+    let mut block_envelopes = BTreeMap::new();
+    let mut walked: BTreeSet<ObjectId> = BTreeSet::new();
+    let mut walk_target = |target: ObjectId| {
+        crate::merge::evidence::walk_ancestors(
+            &object_store,
+            target,
+            |id| walked.insert(id),
+            |id, envelope, payload| {
+                block_envelopes.insert(id, envelope);
+                ancestors.insert(id, payload);
+            },
+        )
+    };
+    walk_target(tip_block_id)?;
     let mut previous = ref_state_payload.previous_ref_state_id;
     let mut seen_ref_states: BTreeSet<ObjectId> = BTreeSet::from([ref_state_id]);
     while let Some(previous_id) = previous {
@@ -1059,10 +1074,7 @@ pub fn export_bundle(
         required_attestation_ids.extend(payload.required_attestation_ids.iter().copied());
         let target_block_id =
             resolve_ref_target_block(&object_store, &payload, &mut tag_envelopes)?;
-        ancestors.extend(crate::merge::evidence::ancestors_inclusive(
-            &object_store,
-            target_block_id,
-        )?);
+        walk_target(target_block_id)?;
         previous = payload.previous_ref_state_id;
         ref_state_chain.push(envelope);
     }
@@ -1092,9 +1104,7 @@ pub fn export_bundle(
 
     let mut objects: Vec<ObjectEnvelope> = ref_state_chain;
     objects.append(&mut tag_envelopes);
-    for block_id in ancestors.keys() {
-        objects.push(read_required(&object_store, *block_id, ObjectType::Block)?);
-    }
+    objects.extend(block_envelopes.into_values());
     let mut patch_envelopes: Vec<ObjectEnvelope> = Vec::with_capacity(patch_ids.len());
     for patch_id in &patch_ids {
         let envelope = read_required(&object_store, *patch_id, ObjectType::Patch)?;
