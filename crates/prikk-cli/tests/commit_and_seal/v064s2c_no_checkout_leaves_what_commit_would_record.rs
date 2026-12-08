@@ -259,7 +259,8 @@ fn a_switch_away_from_a_closed_current_branch_removes_its_files() {
     );
     let out = run(&repo, &["branch", "switch", "heads/absent"]);
     assert!(
-        stderr(&out).contains("the current branch cannot be resolved"),
+        // 0.66.0 W5b: the current branch here is closed, and the message says so (it said it cannot be resolved).
+        stderr(&out).contains("the current branch heads/side is closed"),
         "{}",
         stderr(&out)
     );

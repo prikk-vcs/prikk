@@ -10,6 +10,8 @@
 //! 3. **The anchor's checks stand.** A manifest that does not recompute to its block's state root is
 //!    not an anchor: the replay falls back to genesis and names the block, as the eager replay does.
 
+#![allow(clippy::expect_used, clippy::indexing_slicing, clippy::unwrap_used)]
+
 use prikk_error::PrikkError;
 use prikk_object::{
     ChangePerm, DeleteNode, DeleteNodePreimage, NodeId, NodeKind, ObjectId, OperationKind,
