@@ -294,6 +294,9 @@ function that every reader goes through** (by command, from the callers of that 
   `prikk branch switch heads/sound`, copy the files in, `prikk commit`, `prikk seal`). `verify`, `doctor` and a refused `merge` of such a block name it.
 - **`--plan-only` first.** `retire --plan-only` and `remove --plan-only` print, **by object kind** (`block`, `ref-state`, `tag`, `ref-update`), what would stop verifying and **every ref that holds it**, and
   write nothing. At the default point `retire --plan-only` says nothing would stop verifying. The plan is the verdict `verify` gives afterwards, kind by kind (a test holds it).
+  Since 0.66.0 `remove --plan-only` also names **the branches writers will then refuse to build on** and that `retire` keeps what the key signed, and
+  `remove` itself names those branches after it removed the key. Listing them never stops a removal: if the history cannot be read, the command says the
+  list is missing. `remove` therefore reads the history first (about 2.5 s at 10,000 blocks; it was instant before).
 - **Without the chain** (a bundle, an archive, `sync`), **a retirement is local to the repository that recorded it**: nothing is adopted from an artifact, and a receiver that has not adopted the key
   still sees its signatures as unadopted ones.
 

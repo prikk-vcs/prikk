@@ -124,7 +124,8 @@ pub fn plan_departure(
     }
     let store = ObjectReadSnapshot::open(layout)?;
     let mut judged: HashMap<ObjectId, Option<&'static str>> = HashMap::new();
-    let mut parents: HashMap<ObjectId, Vec<ObjectId>> = HashMap::new();
+    // Whether the walk from an object meets a departed one, kept across the refs: **each object is read once however many refs reach it**.
+    let mut meets: HashMap<ObjectId, bool> = HashMap::new();
     let mut stops: BTreeMap<&'static str, BTreeSet<ObjectId>> = BTreeMap::new();
     let mut refs = BTreeSet::new();
     let ref_store = RefStore::new(layout.clone());
@@ -132,8 +133,6 @@ pub fn plan_departure(
         if pointer.ref_name.starts_with("remotes/") {
             continue;
         }
-        let mut frontier = vec![pointer.ref_state_id];
-        let mut seen = BTreeSet::new();
         let mut holds = false;
         // A ref-update lives in the ref's log, not in the object store: it is judged from there.
         for record in ref_store.replay_log(&pointer.ref_name)?.records {
@@ -146,22 +145,16 @@ pub fn plan_departure(
                 holds = true;
             }
         }
-        while let Some(id) = frontier.pop() {
-            if !seen.insert(id) {
-                continue;
-            }
+        holds |= walk_meeting(pointer.ref_state_id, &mut meets, |id| {
             let Some(envelope) = store.read_object(id)? else {
-                continue;
+                return Ok((false, Vec::new()));
             };
-            let verdict = *judged
-                .entry(id)
-                .or_insert_with(|| departed(&now, &after, &envelope));
+            let verdict = departed(&now, &after, &envelope);
             if let Some(kind) = verdict {
                 stops.entry(kind).or_default().insert(id);
-                holds = true;
             }
-            frontier.extend(next_of(&envelope, &mut parents));
-        }
+            Ok((verdict.is_some(), next_of(&envelope)))
+        })?;
         if holds {
             refs.insert(pointer.ref_name);
         }
@@ -177,6 +170,32 @@ pub fn plan_departure(
     })
 }
 
+/// Whether the walk from `start` meets an object for which `read` says so. `read` gives an object's own answer and what it names; an object
+/// answered for an earlier ref is not read again, because `meets` holds what was found from it.
+fn walk_meeting(
+    start: ObjectId,
+    meets: &mut HashMap<ObjectId, bool>,
+    mut read: impl FnMut(ObjectId) -> Result<(bool, Vec<ObjectId>)>,
+) -> Result<bool> {
+    // Depth first with an explicit stack: an object is answered once everything it names is.
+    let mut open: HashMap<ObjectId, (bool, Vec<ObjectId>)> = HashMap::new();
+    let mut stack = vec![start];
+    while let Some(&id) = stack.last() {
+        if meets.contains_key(&id) {
+            stack.pop();
+        } else if let Some((own, named)) = open.remove(&id) {
+            let found = own || named.iter().any(|next| meets.get(next) == Some(&true));
+            meets.insert(id, found);
+            stack.pop();
+        } else {
+            let (own, named) = read(id)?;
+            stack.extend(named.iter().filter(|next| !meets.contains_key(next)));
+            open.insert(id, (own, named));
+        }
+    }
+    Ok(meets.get(&start) == Some(&true))
+}
+
 /// The kind of `envelope` when it verifies against `now` and not against `after`.
 fn departed(
     now: &MaintainerTrustPolicy,
@@ -189,10 +208,7 @@ fn departed(
 }
 
 /// What a walk of one object goes on to: a ref-state's target and previous state, a tag's block, a block's parents (every parent).
-fn next_of(
-    envelope: &ObjectEnvelope,
-    parents: &mut HashMap<ObjectId, Vec<ObjectId>>,
-) -> Vec<ObjectId> {
+fn next_of(envelope: &ObjectEnvelope) -> Vec<ObjectId> {
     let mut next = Vec::new();
     match envelope.object_type {
         ObjectType::RefState => {
@@ -210,19 +226,15 @@ fn next_of(
             }
         }
         ObjectType::Block => {
-            let id = envelope.object_id();
-            let listed = parents.entry(id).or_insert_with(|| {
-                BlockPayload::decode_canonical(&envelope.canonical_payload)
-                    .map(|payload| {
-                        let mut all = payload.parent_block_ids;
-                        all.extend(payload.mainline_parent_id);
-                        all
-                    })
-                    .unwrap_or_default()
-            });
-            next.extend(listed.iter().copied());
+            if let Ok(payload) = BlockPayload::decode_canonical(&envelope.canonical_payload) {
+                next.extend(payload.parent_block_ids);
+                next.extend(payload.mainline_parent_id);
+            }
         }
         _ => {}
     }
     next
 }
+
+#[cfg(test)]
+mod tests;

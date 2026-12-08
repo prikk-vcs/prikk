@@ -203,6 +203,64 @@ fn remove_plan_only_lists_everything_the_key_signed() {
     assert_eq!(flagged_by_kind(&repo), planned, "{said}");
 }
 
+/// 0.66.0 (Q4): `remove --plan-only` names the branches writers will then refuse (branches only: a tag is not built on) and that `retire`
+/// keeps what the key signed; `remove` itself says the same of what it did.
+///
+/// **Red control:** remove `print_after_removal`'s call, or the plan's two lines.
+#[test]
+fn remove_names_the_branches_writers_will_refuse() {
+    let repo = repository("s3p3-branches");
+    let planned = text(&trust(&repo, &["remove", "--key-id", K, "--plan-only"]));
+    assert!(
+        planned.contains("\nwriters will then refuse to build on: heads/main\n"),
+        "{planned}"
+    );
+    assert!(
+        planned.contains(&format!(
+            "`prikk trust maintainer retire --key-id {K}` instead keeps what {K} signed and refuses what it signs next"
+        )),
+        "{planned}"
+    );
+    let output = trust(&repo, &["remove", "--key-id", K]);
+    support::ok(&output, "remove");
+    let said = text(&output);
+    assert!(
+        said.contains("\nwriters will now refuse to build on: heads/main\n"),
+        "{said}"
+    );
+    assert!(
+        said.contains("add it back and `prikk trust maintainer retire` it"),
+        "{said}"
+    );
+}
+
+/// A removal is never stopped by the listing: with an unreadable history the key still leaves, and the output says the list is missing.
+#[test]
+fn a_history_that_cannot_be_read_does_not_stop_a_removal() {
+    let repo = repository("s3p3-unreadable");
+    let blocks = repo.join(".prikk/containers/block/a.container");
+    let mut bytes = std::fs::read(&blocks).unwrap();
+    let middle = bytes.len() / 2;
+    bytes[middle] ^= 0xff;
+    std::fs::write(&blocks, bytes).unwrap();
+    let output = trust(&repo, &["remove", "--key-id", K]);
+    support::ok(&output, "remove");
+    let said = text(&output);
+    assert!(
+        said.contains("the branches this affects could not be listed: "),
+        "{said}"
+    );
+    let listed = trust(&repo, &["list", "--format", "json"]);
+    let listed = parse(&String::from_utf8_lossy(&listed.stdout));
+    let adopted: Vec<&str> = listed
+        .get("keys")
+        .as_array()
+        .iter()
+        .map(|key| key.get("key_id").as_str())
+        .collect();
+    assert_eq!(adopted, ["ops"], "K is removed");
+}
+
 /// A key that is not adopted has nothing to plan: `remove` says so, as it always did; `retire` refuses.
 #[test]
 fn a_key_that_is_not_adopted_has_nothing_to_plan() {

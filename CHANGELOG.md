@@ -23,6 +23,7 @@
   - **`archive verify`, `bundle verify` and `key status` open no repository** and answer exit `0` on both (26 + 2 + 3 = 31).
   - Every other command offers no `--format json` form, so it has no id before or after: its exit is `1` on both, and only its words changed, as 0.65.0 says.
   - Nothing was written or followed on either binary: the repository the link points at is byte for byte what it was after every form.
+- **`trust maintainer remove` and `remove --plan-only` name the branches writers will then refuse to build on** (0.66.0), and that `retire` keeps what the key signed. New lines: in the plan, `writers will then refuse to build on: …` and `` `prikk trust maintainer retire --key-id <id>` instead keeps … ``; after a removal, `writers will now refuse to build on: …` and how to keep what the key signed. `remove` reads the history to say this (2.4 s at 10,000 blocks; 0.04 s before); `--plan-only` reads each object once however many branches reach it (with 40 more branches: 5.1 s before, 2.6 s after).
 
 ### Fixed
 

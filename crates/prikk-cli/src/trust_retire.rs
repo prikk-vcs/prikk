@@ -126,6 +126,34 @@ pub(crate) fn run_rotate(args: &mut std::vec::IntoIter<String>) -> Result<(), Cl
     Ok(())
 }
 
+/// The branches among the refs a departure's objects are held by: what a writer builds on.
+fn branches_of(plan: &DeparturePlan) -> Option<String> {
+    let branches: Vec<&str> = plan
+        .refs
+        .iter()
+        .filter(|name| name.starts_with("heads/"))
+        .map(String::as_str)
+        .collect();
+    (!branches.is_empty()).then(|| branches.join(", "))
+}
+
+/// 0.66.0 (owner ruling Q4): what `remove` says after it removed a key, from the plan read before the key left. A plan that could not be
+/// read says so; it never stops a removal.
+pub(crate) fn print_after_removal(plan: Option<Result<DeparturePlan, prikk_error::PrikkError>>) {
+    match plan {
+        Some(Ok(plan)) => {
+            if let Some(branches) = branches_of(&plan) {
+                println!("writers will now refuse to build on: {branches}");
+                println!(
+                    "to keep what it signed and still refuse what it signs next, add it back and `prikk trust maintainer retire` it"
+                );
+            }
+        }
+        Some(Err(error)) => println!("the branches this affects could not be listed: {error}"),
+        None => {}
+    }
+}
+
 /// What a departure would stop, by object kind, with every ref that holds such an object. **Written for `--plan-only`: nothing was written.**
 pub(crate) fn print_plan(plan: &DeparturePlan, verb: &str, default_point: bool) {
     let key = &plan.key_id;
@@ -153,6 +181,14 @@ pub(crate) fn print_plan(plan: &DeparturePlan, verb: &str, default_point: bool) 
             println!("  {kind}: {count}");
         }
         println!("refs that hold them: {}", plan.refs.join(", "));
+        if verb == "remove" {
+            if let Some(branches) = branches_of(plan) {
+                println!("writers will then refuse to build on: {branches}");
+            }
+            println!(
+                "`prikk trust maintainer retire --key-id {key}` instead keeps what {key} signed and refuses what it signs next"
+            );
+        }
         if verb == "retire" {
             println!(
                 "work {key} signed after the point stays in those refs' history and nothing re-signs it: the way out is the sound-copy sequence from the point (`prikk verify` names it)"

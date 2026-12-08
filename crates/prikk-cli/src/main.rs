@@ -751,6 +751,13 @@ fn run_trust(args: Vec<String>) -> std::result::Result<(), CliError> {
                 crate::trust_retire::print_plan(&plan, "remove", true);
                 return Ok(());
             }
+            // 0.66.0 (Q4): read before the key leaves, and only where the removal can go through (the last key is never removed).
+            let plan = load_maintainer_trust_policy_or_empty(&layout)
+                .ok()
+                .filter(|policy| {
+                    policy.keys.len() > 1 && policy.keys.iter().any(|key| key.key_id == key_id)
+                })
+                .map(|_| prikk_store::plan_departure(&layout, &key_id, prikk_store::Departure::Remove));
             let removed = remove_trusted_maintainer(&layout, &key_id)
                 .map_err(|err| prikk_store::refine_incomplete_publication(&layout, err, None).to_string())?;
             if removed {
@@ -760,6 +767,7 @@ fn run_trust(args: Vec<String>) -> std::result::Result<(), CliError> {
                     "everything it signed stops verifying (`prikk verify` lists it); `prikk trust maintainer add --key-id {key_id} \
                      --public-key <hex>` with its original public key restores it"
                 );
+                crate::trust_retire::print_after_removal(plan);
             } else {
                 println!("maintainer key was not trusted: {key_id}");
             }
