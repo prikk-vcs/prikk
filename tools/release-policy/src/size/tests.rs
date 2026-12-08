@@ -447,7 +447,8 @@ fn a_cfg_test_subtree_is_never_walked() {
     // 0.64.0 Series 2h added `file_mode.rs` (the one permission rule): 234 -> 235.
     // 0.64.0 Series 2i added `foundation/fsutil/anchored/keeps_modes.rs` (whether the filesystem under a root keeps an executable bit): 235 -> 236.
     // 0.65.0 Series 3 added `ref_extension.rs` (the one question every writer asks of a ref: may it be extended) and `verify/history_trust.rs` (`branch reopen`'s judgement of a branch's whole history): 236 -> 238.
-    assert_eq!(store.production_files, 238);
+    // 0.66.0 Series 3 (R) added `patch_replay/lazy_point.rs` and `patch_replay/classify.rs`: 238 -> 240.
+    assert_eq!(store.production_files, 240);
 }
 
 /// Control 4: the report serialises, and its verdict is the one the exit code is taken from.

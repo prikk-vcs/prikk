@@ -12,6 +12,8 @@ fn every_read_only_anchor_caller_is_a_read_only_report() {
         "patch_replay.rs",
         "bundle/preview.rs",
         "patch_replay/anchor.rs",
+        // 0.66.0 Series 3 (R): `cat` and `tree` read a point lazily, a read-only report like the others.
+        "patch_replay/lazy_point.rs",
     ];
     let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let mut stack = vec![src.clone()];

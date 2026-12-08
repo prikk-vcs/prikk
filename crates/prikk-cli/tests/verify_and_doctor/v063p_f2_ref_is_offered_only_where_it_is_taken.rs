@@ -113,7 +113,8 @@ fn a_command_that_takes_no_ref_does_not_offer_it() {
     let said = text(&absent);
     assert_eq!(absent.status.code(), Some(1), "{said}");
     assert!(
-        said.contains("the current branch cannot be resolved: run"),
+        // 0.66.0 W5b: the current branch is closed here, and the sentence says so (it said it cannot be resolved).
+        said.contains("the current branch heads/main is closed: run"),
         "{said}"
     );
     assert!(!said.contains("--ref"), "{said}");
