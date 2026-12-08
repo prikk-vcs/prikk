@@ -30,6 +30,7 @@
 - **`verify` reads each Block once for all of its merge-baseline checks** (0.66.0; **no output change**). Since 0.19.0 it read both parents' whole ancestries again for every merge Block. On a history of 2,238 blocks with 559 merges: **5.4 s before, 0.47 s after**.
 - **`extract --claim`, and `show` of a pending claim, read the sealed and received history once**, not once for every link of the claim chain (0.66.0; **no output change**; since 0.56.0). A 100-claim chain on 10,000 sealed blocks, `extract --claim`: **12.9 s before, 0.18 s after** (`show` shares the walk and was not timed).
 - **`sync seal` reads each Block once when the claims' parents are Blocks this repository holds outside the target branch** (0.66.0; **no output change**; since 0.57.0). A batch of 100 such claims on 10,000 blocks: **6.2 s before, 1.9 s after**.
+- **`bundle preview` of a diverged branch no longer takes time that grows with the square of the history** (0.66.0; **no output change**). It searched for the common ancestor once from every shared Block (since 0.37.0), and ordered the bundle's objects by scanning them again and again (since 0.49.0). Two branches sharing 10,000 blocks: **31 s before, 1.3 s after**. `bundle import` shares the ordering and writes the same files in the same order; its own time is spent writing to disk and did not change (about four minutes at 10,000 blocks into an empty repository, before and after).
 
 ## 0.65.0 — 2026-12-07
 
