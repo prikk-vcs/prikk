@@ -18,9 +18,8 @@
 //! candidate decoded before it would call this; re-reading it here would be a second decode of the
 //! same object for no reason.
 //!
-//! **[`block_is_sealed_or_received`] moved here from `show.rs`** (0.56.0 step 1b built it there for
-//! its own one-hop case) -- the identical reachability question this walk's own base case needs,
-//! not duplicated a second time. `show.rs`'s own single call site now calls this module's copy.
+//! **[`SealedOrReceived`] is the reachability question `show.rs` first asked for its own one-hop case** (0.56.0 step 1b) and this walk's
+//! base case needs too, so it lives here, once.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -31,7 +30,7 @@ use crate::extract_refusal::ChainSignatureOutcomeKind;
 use crate::foundation::container::decode_container_records;
 use crate::foundation::fsutil::read_file_if_exists;
 use crate::foundation::layout::{ContainerSlot, RepositoryLayout};
-use crate::merge::evidence::ancestors_inclusive;
+use crate::merge::evidence::walk_ancestors;
 use crate::object_store::ObjectReader;
 use crate::received::list_received_pointers;
 use crate::recognition_claim::{ClaimChainSignatureOutcome, classify_claim_signature};
@@ -102,36 +101,65 @@ pub(crate) enum ClaimChainWalkError {
     Cycle { claim_ids: Vec<ObjectId> },
 }
 
-/// Is `block_id` itself sealed (reachable from a local ref tip) or received (reachable from a
-/// received pointer's tip)? Moved here, verbatim, from `show.rs` (0.56.0 step 1b built it for that
-/// module's own one-hop case; this walk's own base case needs the identical question, so it lives in
-/// one place rather than two).
-pub(crate) fn block_is_sealed_or_received(
-    layout: &RepositoryLayout,
-    object_store: &impl ObjectReader,
-    block_id: ObjectId,
-) -> Result<bool> {
-    // 0.59.0 RS2b: the pointers are read here, after the caller opened `object_store` (`show`, `extract --claim`): the ids they name are looked up
-    // through the fresh-on-miss reader.
-    let object_store = &crate::refs::PointerFreshReader::over(layout, object_store);
-    let ref_store = RefStore::new(layout.clone());
-    for pointer in ref_store.list_ref_pointers()? {
-        let tip = resolve_tip_block_id(object_store, &pointer.ref_name, pointer.ref_state_id)?;
-        if ancestors_inclusive(object_store, tip)?.contains_key(&block_id) {
+/// Is a Block sealed (reachable from a local ref tip) or received (reachable from a received pointer's tip)? The chain walk asks once for each
+/// link, so what has been walked is kept: **each Block is read once however long the chain is** (0.66.0 Series 4a; before, every link walked
+/// every ref's history again). The local refs are walked first, then the received pointers, each only as far as the questions need.
+#[derive(Default)]
+pub(crate) struct SealedOrReceived {
+    local: Option<std::vec::IntoIter<(String, ObjectId)>>,
+    received: Option<std::vec::IntoIter<(String, ObjectId)>>,
+    reached: BTreeSet<ObjectId>,
+}
+
+impl SealedOrReceived {
+    pub(crate) fn holds(
+        &mut self,
+        layout: &RepositoryLayout,
+        object_store: &impl ObjectReader,
+        block_id: ObjectId,
+    ) -> Result<bool> {
+        if self.reached.contains(&block_id) {
             return Ok(true);
         }
-    }
-    for pointer in list_received_pointers(layout)? {
-        let tip = resolve_tip_block_id(object_store, &pointer.ref_name, pointer.ref_state_id)?;
-        if ancestors_inclusive(object_store, tip)?.contains_key(&block_id) {
-            return Ok(true);
+        // 0.59.0 RS2b: the pointers are read here, after the caller opened `object_store` (`show`, `extract --claim`): the ids they name are
+        // looked up through the fresh-on-miss reader.
+        let object_store = &crate::refs::PointerFreshReader::over(layout, object_store);
+        for received in [false, true] {
+            let tips = if received {
+                &mut self.received
+            } else {
+                &mut self.local
+            };
+            if tips.is_none() {
+                let listed: Vec<(String, ObjectId)> = if received {
+                    list_received_pointers(layout)?
+                        .into_iter()
+                        .map(|pointer| (pointer.ref_name, pointer.ref_state_id))
+                        .collect()
+                } else {
+                    RefStore::new(layout.clone())
+                        .list_ref_pointers()?
+                        .into_iter()
+                        .map(|pointer| (pointer.ref_name, pointer.ref_state_id))
+                        .collect()
+                };
+                *tips = Some(listed.into_iter());
+            }
+            while let Some((ref_name, ref_state_id)) = tips.as_mut().and_then(Iterator::next) {
+                let tip = resolve_tip_block_id(object_store, &ref_name, ref_state_id)?;
+                let reached = &mut self.reached;
+                walk_ancestors(object_store, tip, |id| reached.insert(id), |_, _, _| {})?;
+                if self.reached.contains(&block_id) {
+                    return Ok(true);
+                }
+            }
         }
+        Ok(false)
     }
-    Ok(false)
 }
 
 /// Resolve one ref/received pointer's own `RefState` to its tip block id -- moved alongside
-/// [`block_is_sealed_or_received`], its only caller, for the identical reason.
+/// [`SealedOrReceived`], its only caller, for the identical reason.
 fn resolve_tip_block_id(
     object_store: &impl ObjectReader,
     pointer_name: &str,
@@ -324,6 +352,7 @@ pub(crate) fn walk_claim_chain(
     let mut visited: BTreeSet<ObjectId> = BTreeSet::new();
     visited.insert(start_payload.block_id);
     let mut current_parents = start_payload.parent_block_ids;
+    let mut sealed_or_received = SealedOrReceived::default();
 
     loop {
         let parent = match current_parents.as_slice() {
@@ -348,7 +377,7 @@ pub(crate) fn walk_claim_chain(
             }
         };
 
-        if block_is_sealed_or_received(layout, reader, parent)? {
+        if sealed_or_received.holds(layout, reader, parent)? {
             links.reverse();
             return Ok(Ok(ClaimChain {
                 links,

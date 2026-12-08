@@ -1573,3 +1573,67 @@ fn prepare_extract_plan_for_claim_refuses_past_the_bound_combining_anchor_distan
     assert!(allowed.provisional);
     assert_eq!(allowed.chain.len(), 3);
 }
+
+/// 0.66.0 Series 4a: the claim walk asks of each link whether its parent is sealed here, and **reads the sealed history once for all of them**.
+/// A five-claim chain reads as many Blocks as a one-claim chain on the same history; before, each link walked every ref's history again.
+///
+/// **Red control:** build a fresh `SealedOrReceived` for each question in `walk_claim_chain`.
+#[test]
+fn a_longer_claim_chain_reads_no_more_of_the_sealed_history() {
+    let (layout, maintainer, author, _genesis) =
+        admitted_repo_for_claim_fixtures("extract-claim-one-read");
+    for name in ["two", "three"] {
+        std::fs::write(layout.root().join(name), name).unwrap();
+        commit_worktree_changes_signed(
+            &layout,
+            "heads/main",
+            name,
+            WorktreePatchCommitOptions::default(),
+            &author,
+        )
+        .unwrap();
+        simulate_one_seal(&layout, "heads/main", &maintainer).unwrap();
+    }
+    let tip = crate::refs::read_current_ref_tip_block(
+        &layout,
+        &ObjectReadSnapshot::open(&layout).unwrap(),
+        "heads/main",
+    )
+    .unwrap();
+
+    let mut store = FileObjectStore::new(layout.clone());
+    let mut parent = tip;
+    let mut claims = Vec::new();
+    for link in 0..5_u8 {
+        let patch = write_simple_create_file_patch(
+            &mut store,
+            &format!("claimed-{link}.txt"),
+            0xC0 + link,
+            &[link],
+        );
+        let block_id = ObjectId::from_bytes([0xB0 + link; 32]);
+        claims.push(write_claim(
+            &mut store,
+            RecognitionClaimPayload {
+                block_id,
+                patch_ids: vec![patch],
+                parent_block_ids: vec![parent],
+            },
+        ));
+        parent = block_id;
+    }
+
+    let reader = ObjectReadSnapshot::open(&layout).unwrap();
+    let reads_for = |claim_id| {
+        let before = crate::merge::evidence::walked_block_reads_for_test();
+        prepare_extract_plan_for_claim(&layout, &reader, claim_id, false).unwrap();
+        crate::merge::evidence::walked_block_reads_for_test() - before
+    };
+    let one_link = reads_for(claims[0]);
+    let five_links = reads_for(claims[4]);
+    assert!(
+        one_link >= 3,
+        "the sealed history was walked at all: {one_link}"
+    );
+    assert_eq!(five_links, one_link);
+}
