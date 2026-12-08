@@ -60,7 +60,7 @@ the header reads `block: <id>` instead of `ref: <name>`.
   declared size; a text file's is counted), so `tree` reads each file it lists, validates it as every read
   does, measures it and lets it go: peak memory is about the largest listed file, not the whole tree (a
   130-block history with 130 MiB of files: 142 MB before, 11 MB after; `--prefix` over nothing reads no file).
-  It still reads every listed file, so a damaged file that is listed fails the listing (below).
+  It still reads every listed file, so a damaged one among them is found by the listing (below).
 
 ### `--format json`: `tree-listing-v1`
 
@@ -157,14 +157,18 @@ consumer can decide between rendering inline and downloading — and show a size
   repository-relative path: usage, exit `2`.
 - An operation replay does not support, anywhere in the history: the whole call fails, and nothing is
   listed.
-- Damage the store reports: `integrity error`. **A read fails when it needs the damaged file** (changed in
-  0.66.0; before, damage to any one file failed every read at the point). `tree` reads each file it lists, so a
-  listing that includes a file whose stored bytes no longer recompute fails whole -- no entry is listed as
-  unavailable and no partial listing is printed (RFC 157 §5a); `cat` of the damaged file fails the same way.
-  `cat` of an *intact* file, and `tree --prefix` over intact files only, no longer fail because another file
-  is damaged. A manifest that names a blob the store does not hold, or that does not recompute to its block's
-  state root, is still refused for every read at that checkpoint, as before. `prikk verify` finds the damage
-  either way.
+- Damage the store reports where the answer needs it: `integrity error`, and nothing is listed or written -- no
+  entry is listed as unavailable and no partial listing is printed (RFC 157 §5a).
+- **A damaged checkpoint copy of a file is not that, where the history still holds the file.** A checkpoint is a
+  shortcut; the history is the record. **A read that needs a damaged copy replays the whole history instead and
+  warns** (*the snapshot of Block … failed validation (…); this report replayed the whole history instead -- run
+  `prikk verify`*). It fails only where the history cannot supply the file either, as when the damaged blob is
+  one the history's own replay reads. A read needs a copy when it prints the file (`cat`), lists it (`tree`), or
+  when a block after the checkpoint edits, replaces, renames or deletes it. **A read that never needs the
+  damaged file succeeds, without a warning** (changed in 0.66.0; before, every read at the point replayed the
+  whole history, or failed with it). A checkpoint whose manifest does not validate (a damaged manifest, a blob
+  it names that is not stored, a state root that does not recompute) is used by no read: each replays the whole
+  history and warns. `prikk verify` finds the damage in every case.
 
 `cat` refuses the same things, plus a path that is not a file at the point, a `--max-bytes` bound the content
 exceeds, an existing `--output` without `--force`, an `--output` inside `.prikk/`, and binary content to a

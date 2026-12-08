@@ -446,10 +446,11 @@ planned for.
   unaffected: those figures were never doubled by the redundant read removed here, since the external review predates
   RFC 166's own witness fold entirely. Source: external review 014, `014-review.md:175-179`.
 - **One damaged blob makes every file at that point unreadable (M7) -- closed for `cat` in 0.66.0.** `prikk cat
-  --path` of an intact file now succeeds beside a damaged one (it reads the one file it prints), and `tree --prefix`
-  over intact files lists them. What remains: a `tree` whose listing includes the damaged file still fails whole
-  (it reads each listed file for its size), and there is still no salvage read that lists the sound files and
-  names the damaged one. Source: external review 014, `014-review.md:208-213`.
+  --path` of an intact file now succeeds beside a damaged one (it reads the one file it prints), and so does
+  `tree --prefix` over intact files. A read that needs a damaged checkpoint copy replays the whole history and
+  warns. What remains: where the history cannot supply the damaged file either, `cat` of it and a `tree` listing
+  that includes it fail whole, and there is no salvage read that lists the sound files and names the damaged
+  one. Source: external review 014, `014-review.md:208-213`.
 
 - **Three Windows residuals of the recovery log (RFC 168 §6, accepted).** Each is a new-name or rename case
   that Windows has no primitive for, so none is closed in 0.49.0:
