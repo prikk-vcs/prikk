@@ -151,6 +151,8 @@ with `--adopt`. A `branch switch` beside one of them runs before or after it. Th
 is required), writes no worktree, and takes the ref's lock, not the active lock. So it neither waits for a `branch switch` nor refuses beside one:
 measured with a switch held inside its lock, `tag create` ended at once with exit 0 where `commit` beside the same switch refused on the active lock.
 
+**After it has published, `tag create` and `sync adopt-tag` try the active lock once, to keep their history judgement** (0.66.0): they take it **only if it is free, without waiting**, so the next writer need not judge the history again. If it is taken, by anything, they keep nothing, wait for nothing and print nothing: the tag is made and the command ends at once with exit 0, and the cost is one judgement later. They hold it for a few milliseconds, measured on the release build, 15 runs each: about 4 ms in a repository of three blocks, and 6 to 8 ms (at most 20 ms) at 10,000 blocks. A writer that meets the lock in that moment is in the ordinary case of a lock whose holder is running: it waits (5 s by default) and goes on, or, with `PRIKK_LOCK_WAIT_SECONDS=0`, is refused on the active lock.
+
 **`branch reopen` takes none of it either** (0.65.0): it reads no current branch, writes no worktree, queues nothing, and takes only the ref's lock. Measured on 0.65.0 with a `branch switch` held inside its lock (a delay on each of its worktree writes, with the switch still running when the other commands ended): `commit` beside it refused on the active lock, and `branch reopen` and `tag create` each ended at once with exit 0.
 
 `init` and `setup` take it too, where they find no worktree record and the repository holds nothing (no published ref, nothing queued):
