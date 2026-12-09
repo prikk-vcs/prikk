@@ -382,7 +382,8 @@ Everything else stays allowed: `commit` and the other queue writers, `uncommit`,
 **The cache.** What was judged clean is kept in `.prikk/cache/trusted-history.v1`, so a later write judges only what is new. It is keyed by the
 trust tip and the `prikk` version: **after any change of trusted keys, and after an upgrade, the next write judges the whole history again** (about 2
 seconds for 10,000 blocks) and says so in one line on standard error. A damaged, torn or foreign file is a miss, never an error; `doctor` notes a
-damaged one (`a miss, rebuilt on the next write`). **`verify` never reads it.** It can always be deleted.
+damaged one. A damaged header or a torn tail is replaced by the next write; a record damaged inside stays until the file is removed (or the trusted keys
+change). **`verify` never reads it.** It can always be deleted: the next write judges the history once and keeps it again.
 
 **What it does not defend against:** an entry is believed as written. Whoever can write `.prikk/cache/` can make an entry that lets a write
 through; `verify` still reports the record.
