@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Security
+
+- **`bundle import --adopt` and `archive import --adopt` made a local branch over history holding a record no trusted key signed**, where the delivered branch's own states were signed by an adopted key. **Affected:** `archive import` 0.51.0 through 0.65.0 (0.54.0 and later measured on the published binaries, 0.51.0 to 0.53.0 on builds of their tags), `bundle import` 0.57.0 through 0.65.0 (measured on each). The sender needs a key you have adopted. `verify` reports it (exit `1`). **No advisory. Action: upgrade, and run `prikk verify`;** if it names a publication trust issue on a branch you adopted, do not build on that branch. See *Changed — breaking once: nothing is built on history the repository no longer trusts* below.
+- **`bundle preview` of a received bundle could take time that grows with the square of the history.** **Time only:** the command writes nothing. At 10,000 blocks, a bundle that shares nothing with yours: **10.1 s → 0.23 s**; a branch diverged from one you hold: **31 s → 1.3 s**. **Affected:** the bundle that shares nothing, 0.58.0 through 0.65.0 (measured on each published release; 0.54.0 to 0.57.0 are not slow); the diverged branch, measured on 0.54.0 and 0.65.0, and in the code since 0.37.0 (read, not run before 0.54.0). **No advisory. Action: upgrade.** See *Fixed — `bundle preview` took time that grew with the square of the history* below.
+
 ### Upgrading
 
 - **Writers refuse history the repository no longer trusts.** A repository that removed a maintainer key without retiring it, and kept working, will meet this on its next `seal`: add the key back with its original public key, then `trust maintainer retire` it, which keeps what it signed.
@@ -47,7 +52,7 @@ Every `--format json` value below was measured on the published 0.65.0 and on th
 
 ### Fixed — `bundle preview` took time that grew with the square of the history
 
-- It searched for the common ancestor once from every shared `Block` (since 0.37.0), and ordered the bundle's objects by scanning them again and again (since 0.49.0). Two branches sharing 10,000 blocks: **31 s → 1.3 s**. A 10,000-block bundle that shares nothing: **10.1 s → 0.23 s**. `bundle import` shares the ordering and writes the same files in the same order; its own time is spent writing to disk. No output change.
+- It searched for the common ancestor once from every shared `Block` (since 0.37.0), and ordered the bundle's objects by scanning them again and again (`bundle import` since 0.49.0; `bundle preview` runs the same since 0.58.0). Two branches sharing 10,000 blocks: **31 s → 1.3 s**. A 10,000-block bundle that shares nothing: **10.1 s → 0.23 s**. `bundle import` shares the ordering and writes the same files in the same order; its own time is spent writing to disk. No output change.
 
 ### Fixed — `verify`, `extract --claim` and `sync seal` read the same history again and again
 
