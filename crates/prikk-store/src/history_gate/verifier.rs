@@ -12,8 +12,49 @@ pub(crate) const RECEIVED_UNADOPTED_CODE: &str = "PRIKK-TRUST-RECEIVED-UNADOPTED
 /// The code of a note about a record that only closed branches reach, signed by a key that does not count.
 pub(crate) const CLOSED_BRANCH_SET_ASIDE_CODE: &str = "PRIKK-TRUST-CLOSED-BRANCH-SET-ASIDE";
 
+/// **The trust set a history judgement uses, derived once** (0.66.0 candidate fix 3, F1): the cache key the judgement is kept under, the chain's
+/// defect, and the policy, all from one derivation. A judgement made under one set and kept under another set's key would grant, later, what that
+/// other set refuses (on format 8 a set's key comes back after "add K, remove K"), so the verifier the history gate uses is **given** this and
+/// reads no trust file of its own.
+#[derive(Debug, Clone)]
+pub(crate) struct OneDerivation {
+    /// The key a clean judgement is kept under: `None` where the set cannot be derived (keep nothing).
+    pub(crate) trust_tip: Option<crate::trust_chain::TrustHash>,
+    /// The chain's own defect, as [`PublicationTrustVerifier::check_chain`] reports it.
+    chain_defect: Option<(&'static str, String)>,
+    /// The policy built from the same set as [`load_maintainer_trust_policy`] builds it, or its error's words.
+    policy: std::result::Result<MaintainerTrustPolicy, String>,
+}
+
+impl OneDerivation {
+    /// Derive the trust set once. Each outcome gives the verifier what its own reads gave it before: a defective chain is the chain's finding
+    /// and no policy is read (the finding stands for the policy's check); a set that cannot be read is the policy's error, reported lazily.
+    pub(crate) fn derive(layout: &RepositoryLayout) -> Self {
+        match crate::trust_chain::derive::derive_detailed(layout) {
+            Ok(Ok(derived)) => Self {
+                trust_tip: Some(derived.trust_tip),
+                chain_defect: None,
+                policy: crate::trust::maintainer_trust_policy_of(layout, derived)
+                    .map_err(|err| err.to_string()),
+            },
+            Ok(Err(defect)) => Self {
+                trust_tip: None,
+                chain_defect: Some((defect.code(), defect.sentence())),
+                policy: Err(PrikkError::Integrity(defect.sentence()).to_string()),
+            },
+            Err(err) => Self {
+                trust_tip: None,
+                chain_defect: None,
+                policy: Err(err.to_string()),
+            },
+        }
+    }
+}
+
 pub(crate) struct PublicationTrustVerifier<'a> {
     layout: &'a RepositoryLayout,
+    /// The history gate's one derivation (F1); `None` for `verify`'s verifier, which reads the set itself and keeps nothing.
+    given: Option<&'a OneDerivation>,
     policy: Option<MaintainerTrustPolicy>,
     policy_issue_added: bool,
     pub(crate) checked_records: usize,
@@ -31,6 +72,7 @@ impl<'a> PublicationTrustVerifier<'a> {
     pub(crate) const fn new(layout: &'a RepositoryLayout) -> Self {
         Self {
             layout,
+            given: None,
             policy: None,
             policy_issue_added: false,
             checked_records: 0,
@@ -48,7 +90,33 @@ impl<'a> PublicationTrustVerifier<'a> {
     ///
     /// **Only the chain's own defects are reported here.** A failure of the policy or key container (damage, an ambiguous generation log) is the policy's own, reported
     /// where it always was: lazily, as `PRIKK-TRUST-POLICY-INVALID`, when an object is checked, and by the container rows; so it is not an error of this stage.
+    /// A verifier for the history gate that judges under `given` and reads no trust file (F1).
+    pub(crate) const fn judging_under(
+        layout: &'a RepositoryLayout,
+        given: &'a OneDerivation,
+    ) -> Self {
+        let mut verifier = Self::new(layout);
+        verifier.given = Some(given);
+        verifier
+    }
+
+    /// The policy to judge with: the given one, or (for `verify`) the set read now. An error is its words.
+    fn policy_now(&self) -> std::result::Result<MaintainerTrustPolicy, String> {
+        match self.given {
+            Some(given) => given.policy.clone(),
+            None => load_maintainer_trust_policy(self.layout).map_err(|err| err.to_string()),
+        }
+    }
+
     pub(crate) fn check_chain(&mut self) {
+        if let Some(given) = self.given {
+            if let Some((code, sentence)) = &given.chain_defect {
+                self.policy_issue_added = true;
+                self.issues
+                    .push(PublicationTrustIssue::new(code, sentence.clone()));
+            }
+            return;
+        }
         if let Ok(Err(defect)) = crate::trust_chain::derive::derive_detailed(self.layout) {
             self.policy_issue_added = true;
             self.issues
@@ -61,7 +129,7 @@ impl<'a> PublicationTrustVerifier<'a> {
     /// trusts nothing; [`Self::verify`] is what reports it.
     pub(crate) fn counts(&mut self, envelope: &ObjectEnvelope) -> bool {
         if self.policy.is_none() && !self.policy_issue_added {
-            self.policy = load_maintainer_trust_policy(self.layout).ok();
+            self.policy = self.policy_now().ok();
         }
         self.policy.as_ref().is_some_and(|policy| {
             crate::trust::verify_trusted_publication_envelope(policy, envelope).is_ok()
@@ -108,7 +176,7 @@ impl<'a> PublicationTrustVerifier<'a> {
             .checked_add(1)
             .ok_or_else(|| PrikkError::Integrity("publication trust count overflow".to_string()))?;
         if self.policy.is_none() && !self.policy_issue_added {
-            match load_maintainer_trust_policy(self.layout) {
+            match self.policy_now() {
                 Ok(policy) => self.policy = Some(policy),
                 Err(err) => {
                     self.policy_issue_added = true;

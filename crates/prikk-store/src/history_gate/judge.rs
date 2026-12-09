@@ -223,6 +223,8 @@ pub fn ensure_history_trusted(
         object_store,
         Behind::Branch(ref_state_id),
         &mut |_| false,
+        // Nothing is kept here, so no key; the set is still derived once for the whole judgement.
+        &super::verifier::OneDerivation::derive(layout),
     )?
     .map(|clean| clean.checked_records))
 }
@@ -236,6 +238,7 @@ pub(super) fn judge(
     object_store: &impl ObjectReader,
     behind: Behind,
     known: &mut dyn FnMut(ObjectId) -> bool,
+    trust: &super::verifier::OneDerivation,
 ) -> Result<std::result::Result<Clean, HistoryTrustFinding>> {
     let (start, block_start) = match behind {
         Behind::Branch(ref_state) => (ref_state, None),
@@ -247,7 +250,8 @@ pub(super) fn judge(
             checked_records: 0,
         }));
     }
-    let mut verifier = PublicationTrustVerifier::new(layout);
+    // F1: judged under the set the cache key was taken from, and no other.
+    let mut verifier = PublicationTrustVerifier::judging_under(layout, trust);
     // `verify` checks the chain once, whether or not any signed object is ever judged.
     verifier.check_chain();
 

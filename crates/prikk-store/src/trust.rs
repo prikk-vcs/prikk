@@ -616,7 +616,18 @@ pub fn load_maintainer_trust_policy(layout: &RepositoryLayout) -> Result<Maintai
     // chain it is the legacy read, with its errors: the missing-policy arm below fires on "nothing adopted yet" -- a caller precondition, not damage (RFC 147 §2d; a
     // damaged snapshot has its own message in `trust_index.rs`). The parenthetical stays: a container truncated below its own header length replays empty and is
     // indistinguishable from never-adopted at this read, so the message must not claim otherwise.
-    let derived = derive_trust_set(layout)?;
+    maintainer_trust_policy_of(layout, derive_trust_set(layout)?)
+}
+
+/// [`load_maintainer_trust_policy`] over a trust set already derived, with the same errors: a caller that also takes the cache key from
+/// that set judges under the policy the key names (0.66.0 candidate fix 3, F1), and does not derive the set a second time.
+///
+/// # Errors
+/// As [`load_maintainer_trust_policy`] past its derivation: no key adopted, or a policy file that was cut.
+pub(crate) fn maintainer_trust_policy_of(
+    layout: &RepositoryLayout,
+    derived: crate::trust_chain::derive::DerivedTrust,
+) -> Result<MaintainerTrustPolicy> {
     if !derived.configured {
         // 0.66.0 (Q6): a policy file that was cut reads as empty too; the bytes left in it say which of the two this is.
         let partial = derived.policy_tail.trailing_partial_bytes;

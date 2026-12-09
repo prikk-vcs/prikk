@@ -42,3 +42,5 @@ mod v066c_distrusted_history;
 mod v066d_set_aside;
 #[path = "branch_and_tag/v066e_a_tag_does_not_wait_for_the_active_lock.rs"]
 mod v066e_a_tag_does_not_wait_for_the_active_lock;
+#[path = "branch_and_tag/v066f_one_derivation_for_key_and_policy.rs"]
+mod v066f_one_derivation_for_key_and_policy;

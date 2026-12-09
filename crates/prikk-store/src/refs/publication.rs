@@ -585,8 +585,10 @@ pub(crate) fn queue_already_sealed(
 ///   leads its log while the publisher is running.
 /// - **`PRIKK_TEST_PAUSE_BEFORE_POINTER`** (0.60.0 T): after the pointer-index and ref-log container locks are taken and before the pointer is
 ///   written: the window in which a publisher holds those locks and the ref still names the old tip.
+/// - **`PRIKK_TEST_PAUSE_AFTER_TRUST_DERIVED`** (0.66.0 candidate fix 3): in the history gate's judgement, after its one derivation of the trust set
+///   and before any record is judged: the window in which a trust change lands beside a judgement (`history_gate::judge_all`).
 #[cfg(feature = "test-support")]
-fn pause_for_test(var: &str) {
+pub(crate) fn pause_for_test(var: &str) {
     let Some(go) = std::env::var_os(var) else {
         return;
     };

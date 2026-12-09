@@ -120,10 +120,13 @@ fn judge_all(
     histories: &[Behind],
     tell: bool,
 ) -> Result<std::result::Result<Judged, (usize, HistoryTrustFinding)>> {
-    // A trust set that cannot be derived keeps nothing, and the judgement itself says what is wrong with it.
-    let trust_tip = crate::trust_chain::derive::derive_trust_set(layout)
-        .ok()
-        .map(|derived| derived.trust_tip);
+    // **One derivation** (0.66.0 candidate fix 3, F1): the key a clean judgement is kept under and the policy it is judged with come from the
+    // same trust set, so what is kept under a key was judged under that key's policy. A trust set that cannot be derived keeps nothing, and the
+    // judgement itself says what is wrong with it.
+    let trust = verifier::OneDerivation::derive(layout);
+    #[cfg(feature = "test-support")]
+    crate::refs::publication::pause_for_test("PRIKK_TEST_PAUSE_AFTER_TRUST_DERIVED");
+    let trust_tip = trust.trust_tip;
     let mut kept = trust_tip.map(|tip| cache::Kept::open(layout, &tip));
     if let (true, Some(miss)) = (
         tell && !histories.is_empty(),
@@ -133,9 +136,15 @@ fn judge_all(
     }
     let mut fresh: std::collections::BTreeSet<ObjectId> = std::collections::BTreeSet::new();
     for (index, behind) in histories.iter().enumerate() {
-        let judged = judge::judge(layout, object_store, *behind, &mut |id| {
-            fresh.contains(&id) || kept.as_mut().is_some_and(|kept| kept.holds(layout, id))
-        })?;
+        let judged = judge::judge(
+            layout,
+            object_store,
+            *behind,
+            &mut |id| {
+                fresh.contains(&id) || kept.as_mut().is_some_and(|kept| kept.holds(layout, id))
+            },
+            &trust,
+        )?;
         match judged {
             Ok(clean) => fresh.extend(clean.fresh),
             Err(finding) => return Ok(Err((index, finding))),
