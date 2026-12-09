@@ -90,9 +90,12 @@ impl Judged {
         }
     }
 
-    /// [`Self::published`] for a writer that holds no active lock (a tag): it takes the lock if it is free, and keeps nothing otherwise.
+    /// [`Self::published`] for a writer that holds no active lock (a tag): it takes the lock **only if it is free, in one try**, and keeps
+    /// nothing otherwise. It never waits and never says a word: the tag is already published, a judgement that is not kept costs one
+    /// judgement later, and a writer that is running must not cost this command a wait or a "giving up". A journal of an archive import
+    /// that is present keeps nothing too.
     pub fn published_unlocked(&self, layout: &RepositoryLayout, new: &[ObjectId]) {
-        if let Ok(held) = ActiveLock::acquire(layout, DEFAULT_ACTIVE_NAME) {
+        if let Ok(Some(held)) = ActiveLock::acquire_if_free(layout, DEFAULT_ACTIVE_NAME) {
             self.published(layout, &held, new);
         }
     }

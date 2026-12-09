@@ -16,8 +16,9 @@ fn sync_file(tag: &str) -> PathBuf {
     ))
 }
 
-#[test]
-fn end_to_end_tag_travel_and_adoption_via_the_cli() {
+/// A creates `tags/v1`; B receives it through the ordinary sync loop and seals what it received, so `sync adopt-tag tags/v1` in B can
+/// succeed. Returns `(repo_a, repo_b)`; the caller removes them. The loop's own assertions run here, on the way.
+pub(crate) fn tag_received_and_sealed() -> (PathBuf, PathBuf) {
     let repo_a = support::unique_repo("rfc117-stage3-a");
     support::init(&repo_a);
     support::generation(
@@ -205,6 +206,13 @@ fn end_to_end_tag_travel_and_adoption_via_the_cli() {
         tags_after_stdout.contains("Resolved"),
         "after sealing, the received tag must resolve to a local block: {tags_after_stdout}"
     );
+
+    (repo_a, repo_b)
+}
+
+#[test]
+fn end_to_end_tag_travel_and_adoption_via_the_cli() {
+    let (repo_a, repo_b) = tag_received_and_sealed();
 
     // The act this whole handoff exists for: adopt it.
     let adopt = support::prikk(&repo_b)

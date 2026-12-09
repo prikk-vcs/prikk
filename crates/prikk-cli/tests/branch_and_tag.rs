@@ -40,3 +40,5 @@ mod v066b_reopen_ways_out;
 mod v066c_distrusted_history;
 #[path = "branch_and_tag/v066d_set_aside.rs"]
 mod v066d_set_aside;
+#[path = "branch_and_tag/v066e_a_tag_does_not_wait_for_the_active_lock.rs"]
+mod v066e_a_tag_does_not_wait_for_the_active_lock;

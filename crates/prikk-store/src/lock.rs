@@ -70,6 +70,37 @@ impl ActiveLock {
         Self::acquire_checked(layout, name, false)
     }
 
+    /// The active lock **only if it is free**: one try, no wait, no announcement. `Ok(None)` is a lock that is taken, for any reason (a
+    /// holder that appears to be running, one that does not, this process itself): the caller goes on without it. It refuses, as
+    /// [`Self::acquire`] does, while an archive import's journal is present. It goes through the same lock-file creation and held record
+    /// as [`Self::acquire`], so the lock order record stays whole; it never reads `PRIKK_LOCK_WAIT_SECONDS`.
+    ///
+    /// For a step that is a kept optimisation and not part of the command's work (a tag's history judgement kept after the tag is
+    /// published): a lock that is busy costs it one judgement later, and must not cost the command a wait.
+    ///
+    /// # Errors
+    /// An archive import's journal is present, or the lock file cannot be created for a reason other than its name being taken.
+    pub(crate) fn acquire_if_free(
+        layout: &RepositoryLayout,
+        name: impl AsRef<Path>,
+    ) -> Result<Option<Self>> {
+        crate::foundation::import_journal_marker::refuse_while_present(layout)?;
+        let path = layout.active_lock_path(name);
+        let relative = layout.repository_relative(&path)?;
+        let mutation_root = layout.repository_mutation_root().clone();
+        let Some(hold) =
+            acquire_lock_file_if_free(&mutation_root, &relative, &path, "active", Rank::Active)?
+        else {
+            return Ok(None);
+        };
+        Ok(Some(Self {
+            path,
+            relative,
+            mutation_root,
+            _hold: hold,
+        }))
+    }
+
     fn acquire_checked(
         layout: &RepositoryLayout,
         name: impl AsRef<Path>,
@@ -416,6 +447,31 @@ fn acquire_lock_file(
                 });
             }
         }
+    }
+}
+
+/// [`acquire_lock_file`] for a lock that is taken only if it is free: **one create, no wait**. A name that is taken is `Ok(None)`, whoever
+/// holds it. The held record is made here as it is there (`HeldToken::register`), so a lock taken this way ranks and is released like
+/// any other.
+fn acquire_lock_file_if_free(
+    mutation_root: &MutationRoot,
+    relative: &Path,
+    path: &Path,
+    kind: &str,
+    rank: Rank,
+) -> Result<Option<LockHold>> {
+    let hold = mutation_root.hold_directories();
+    let body = lock_body(kind);
+    match create_lock_file(mutation_root, relative, body.as_bytes()) {
+        Ok(()) => Ok(Some(LockHold {
+            _held: HeldToken::register(rank, path),
+            _hold: hold,
+        })),
+        Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => Ok(None),
+        Err(err) => Err(PrikkError::Io {
+            kind: Some(err.kind()),
+            context: format!("{kind} lock: {err}"),
+        }),
     }
 }
 
