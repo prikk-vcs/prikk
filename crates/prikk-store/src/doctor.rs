@@ -1037,7 +1037,7 @@ pub fn doctor_repository(layout: &RepositoryLayout) -> DoctorReport {
         issues.push(DoctorIssue::info(
             "PRIKK-DOCTOR-TRUSTED-HISTORY-CACHE-DAMAGED",
             note,
-            "nothing to do: it is a miss, rebuilt on the next write",
+            "nothing is required; a record damaged inside keeps this note until the file is removed, and removing .prikk/cache/trusted-history.v1 is safe: the next write judges the history once and keeps it again",
         ));
     }
     match verify_repository(layout) {

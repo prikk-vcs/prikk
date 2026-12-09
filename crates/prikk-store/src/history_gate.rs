@@ -239,6 +239,7 @@ pub(crate) fn not_adopted_reason(finding: &HistoryTrustFinding, received: &str) 
 #[must_use]
 pub(crate) fn damaged_cache_note(layout: &RepositoryLayout) -> Option<String> {
     cache::is_damaged(layout).then(|| {
-        "the trusted-history cache (.prikk/cache/trusted-history.v1) is damaged: a miss, rebuilt on the next write".to_string()
+        "the trusted-history cache (.prikk/cache/trusted-history.v1) is damaged: it stops nothing and grants nothing, and verify does not read it"
+            .to_string()
     })
 }

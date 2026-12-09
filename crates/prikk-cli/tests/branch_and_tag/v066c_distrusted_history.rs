@@ -410,7 +410,9 @@ fn a_damaged_cache_stops_nothing_and_doctor_notes_it() {
         let said = doctor(&repo);
         assert!(said.contains(DAMAGED), "{what}: {said}");
         assert!(
-            said.contains("is damaged: a miss, rebuilt on the next write"),
+            said.contains(
+                "is damaged: it stops nothing and grants nothing, and verify does not read it"
+            ),
             "{what}: {said}"
         );
         let verify = one(&repo, &["verify"]);
@@ -426,6 +428,38 @@ fn a_damaged_cache_stops_nothing_and_doctor_notes_it() {
     // A record that does not read stays until the file is replaced; the header and the torn tail were replaced.
     std::fs::write(cache(&repo), &whole[..whole.len() - 7]).unwrap();
     commit_and_seal(&repo, "again\n");
+    assert!(!doctor(&repo).contains(DAMAGED));
+    let _ = std::fs::remove_dir_all(&repo);
+}
+
+/// 0.66.0 candidate fix 3 (D2): what the doctor row says. A record damaged inside keeps the note through later writes and `doctor --rebuild-caches`;
+/// removing the file ends it, and the next write judges once and keeps again. Perturb: the keep replacing a file with a damaged record: the second
+/// assertion goes red (and the row must then be written again).
+#[test]
+fn a_record_damaged_inside_keeps_the_note_until_the_file_is_removed() {
+    let repo = seeded("v066c-damaged-record");
+    let whole = std::fs::read(cache(&repo)).unwrap();
+    std::fs::write(cache(&repo), flipped(&whole, whole.len() - 1)).unwrap();
+    assert!(doctor(&repo).contains(DAMAGED));
+    commit_and_seal(&repo, "one more\n");
+    commit_and_seal(&repo, "and another\n");
+    ok(
+        &one(&repo, &["doctor", "--rebuild-caches"]),
+        "doctor --rebuild-caches",
+    );
+    let said = doctor(&repo);
+    assert!(said.contains(DAMAGED), "the note stays: {said}");
+    assert!(
+        said.contains("removing .prikk/cache/trusted-history.v1 is safe"),
+        "{said}"
+    );
+    std::fs::remove_file(cache(&repo)).unwrap();
+    let judged = commit_and_seal(&repo, "after removing it\n");
+    assert!(
+        judged.contains("no earlier judgement is kept here"),
+        "{judged}"
+    );
+    assert!(cache(&repo).is_file(), "kept again");
     assert!(!doctor(&repo).contains(DAMAGED));
     let _ = std::fs::remove_dir_all(&repo);
 }
