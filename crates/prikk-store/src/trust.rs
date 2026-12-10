@@ -688,14 +688,34 @@ pub(crate) fn trust_is_configured(layout: &RepositoryLayout) -> Result<bool> {
 pub fn load_maintainer_trust_policy_or_empty(
     layout: &RepositoryLayout,
 ) -> Result<MaintainerTrustPolicy> {
+    Ok(policy_or_empty_of(layout, derive_trust_set(layout)?))
+}
+
+/// **The adopted keys and the chain, from one derivation** (0.67.0 N1; the external architect's reply 083 §2): what `trust maintainer list`
+/// prints. Two derivations could show the keys of the state before a trust change above the chain of the state after it, a `keys` and a `chain`
+/// that never held together.
+///
+/// # Errors
+/// As [`load_maintainer_trust_policy_or_empty`] and [`crate::trust_chain_view`]: the one derivation's.
+pub fn maintainer_trust_listing(
+    layout: &RepositoryLayout,
+) -> Result<(MaintainerTrustPolicy, crate::TrustChainView)> {
     let derived = derive_trust_set(layout)?;
+    let view = crate::trust_chain::view::view_of(layout, &derived);
+    Ok((policy_or_empty_of(layout, derived), view))
+}
+
+fn policy_or_empty_of(
+    layout: &RepositoryLayout,
+    derived: crate::trust_chain::derive::DerivedTrust,
+) -> MaintainerTrustPolicy {
     if derived.configured {
-        Ok(retired::policy_of(layout, derived))
+        retired::policy_of(layout, derived)
     } else {
-        Ok(MaintainerTrustPolicy {
+        MaintainerTrustPolicy {
             keys: Vec::new(),
             retired: Vec::new(),
-        })
+        }
     }
 }
 

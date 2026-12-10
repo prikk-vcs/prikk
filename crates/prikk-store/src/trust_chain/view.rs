@@ -73,7 +73,14 @@ fn point_view(point: &TrustPoint) -> Vec<PointRefView> {
 /// # Errors
 /// The derivation's: a container error, or a defective chain (naming the sound-copy sequence).
 pub fn trust_chain_view(layout: &RepositoryLayout) -> Result<TrustChainView> {
-    let derived = derive_trust_set(layout)?;
+    Ok(view_of(layout, &derive_trust_set(layout)?))
+}
+
+/// The view of one derived set (0.67.0 N1: `trust maintainer list` shows its keys and its chain from one derivation).
+pub(crate) fn view_of(
+    layout: &RepositoryLayout,
+    derived: &super::derive::DerivedTrust,
+) -> TrustChainView {
     let records = derived
         .chain
         .iter()
@@ -136,9 +143,9 @@ pub fn trust_chain_view(layout: &RepositoryLayout) -> Result<TrustChainView> {
             }
         })
         .collect();
-    Ok(TrustChainView {
+    TrustChainView {
         format_has_a_chain: layout.format().has_trust_chain(),
         trust_tip: prikk_hash::to_hex(&derived.trust_tip),
         records,
-    })
+    }
 }

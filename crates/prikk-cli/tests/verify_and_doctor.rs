@@ -147,3 +147,5 @@ mod v064_b_the_restore_note_says_what_it_wrote;
 mod v064_c2_verify_and_doctor_judge_the_cache_alike;
 #[path = "verify_and_doctor/v064_d_the_way_out_names_the_repair_first.rs"]
 mod v064_d_the_way_out_names_the_repair_first;
+#[path = "verify_and_doctor/v067a_damage_is_what_two_reads_agree_on.rs"]
+mod v067a_damage_is_what_two_reads_agree_on;

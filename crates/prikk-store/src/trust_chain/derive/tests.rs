@@ -766,3 +766,39 @@ fn the_containers_and_the_parts_derive_the_same_set() {
     );
     assert_eq!(from_parts.chain.len(), 2);
 }
+
+/// 0.67.0 N1: **a defect is reported when two reads in a row agree on it, with at most three reads**; a sound read ends the reading.
+#[test]
+fn a_defect_is_what_two_reads_in_a_row_agree_on() {
+    use super::{ChainDefect, agreed};
+    let defect = |detail: &str| ChainDefect::broken(None, detail);
+    let reads_of = |answers: Vec<std::result::Result<u8, ChainDefect>>| {
+        let mut answers = answers.into_iter();
+        let mut count = 0;
+        let answer = agreed(|| {
+            count += 1;
+            Ok(answers.next().expect("no more reads than three"))
+        })
+        .unwrap();
+        (answer, count)
+    };
+    // Damage that is there: reported, as it was read, at the second read.
+    assert_eq!(
+        reads_of(vec![Err(defect("cut")), Err(defect("cut"))]),
+        (Err(defect("cut")), 2)
+    );
+    // A change in flight: the next read is sound, and is the answer.
+    assert_eq!(reads_of(vec![Err(defect("ahead")), Ok(7)]), (Ok(7), 2));
+    // Sound at once: one read.
+    assert_eq!(reads_of(vec![Ok(1)]), (Ok(1), 1));
+    // Two reads that disagree, then a third that agrees with the second: reported.
+    assert_eq!(
+        reads_of(vec![Err(defect("a")), Err(defect("b")), Err(defect("b"))]),
+        (Err(defect("b")), 3)
+    );
+    // At most three reads: three defects that never agree report the last.
+    assert_eq!(
+        reads_of(vec![Err(defect("a")), Err(defect("b")), Err(defect("c"))]),
+        (Err(defect("c")), 3)
+    );
+}

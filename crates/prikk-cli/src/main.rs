@@ -805,10 +805,10 @@ fn run_trust(args: Vec<String>) -> std::result::Result<(), CliError> {
             }
             let root = current_dir()?;
             let layout = open_repository(root)?;
-            let policy =
-                load_maintainer_trust_policy_or_empty(&layout).map_err(CliError::from)?;
             // 0.61.0 Series 2 part 4: the chain and the trust tip, and the block a statement names (the tip block of the current branch). **No seed is read.**
-            let chain = prikk_store::trust_chain_view(&layout).map_err(CliError::from)?;
+            // 0.67.0 N1: the keys and the chain from one derivation, so the two always held together.
+            let (policy, chain) =
+                prikk_store::maintainer_trust_listing(&layout).map_err(CliError::from)?;
             let block = statement_block(&layout, chain.format_has_a_chain);
             if format_json {
                 print_trust_list_json(&policy, &chain, &block);

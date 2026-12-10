@@ -227,6 +227,8 @@ impl ChainFiles {
     fn read(layout: &RepositoryLayout) -> Result<Self> {
         // (`replay_transitions` reads nothing in a format-6, 7 or 8 repository: only format 9 has a chain.)
         let replay = replay_transitions(layout)?;
+        #[cfg(feature = "test-support")]
+        crate::refs::publication::pause_for_test("PRIKK_TEST_PAUSE_AFTER_CHAIN_READ");
         let (witness, witness_present) = replay_witness_present(layout)?;
         // Format 10 has an anchor, present or lost. A format-9 repository may hold one (a stopped upgrade, a marker written back to 9): where it does, it is held (0.64.0). Its tail is
         // not reported there: nothing at 9 appends to it, and a torn tail holds no whole record.
@@ -547,7 +549,30 @@ pub(crate) fn derive_input(
 pub(crate) fn derive_detailed(
     layout: &RepositoryLayout,
 ) -> Result<std::result::Result<DerivedTrust, ChainDefect>> {
-    derive_input(TrustInput::read(layout)?)
+    agreed(|| derive_input(TrustInput::read(layout)?))
+}
+
+/// **Damage is what two reads agree on** (0.67.0 N1; the external architect's reply 083 §2). A reader takes no lock, and a trust change appends to
+/// the chain, then its witness, then its anchor: a reader that read the chain before the change and the witness or anchor after it finds them a
+/// record ahead, which is the shape of a chain file that was cut. So **a chain defect is reported only when two reads in a row give the same
+/// defect, with at most three reads**; where the reads agree on no defect, the answer is the last read's.
+/// - It applies to every defect: there is no list of transient shapes to keep right.
+/// - It cannot hide damage: a defect that is there is there at every read, and is reported, in the same words, one read later.
+/// - Nothing is locked and nothing is repaired.
+fn agreed<T>(
+    mut read: impl FnMut() -> Result<std::result::Result<T, ChainDefect>>,
+) -> Result<std::result::Result<T, ChainDefect>> {
+    let mut previous: Option<ChainDefect> = None;
+    for attempt in 1..=3 {
+        match read()? {
+            Ok(value) => return Ok(Ok(value)),
+            Err(defect) if attempt == 3 || previous.as_ref() == Some(&defect) => {
+                return Ok(Err(defect));
+            }
+            Err(defect) => previous = Some(defect),
+        }
+    }
+    unreachable!("the third read returns")
 }
 
 fn fold_chain(
@@ -737,7 +762,11 @@ fn take_adopted(
 /// The container errors of [`derive_detailed`]; a chain defect as [`PrikkError::Integrity`].
 pub(crate) fn derive_trust_set(layout: &RepositoryLayout) -> Result<DerivedTrust> {
     match derive_detailed(layout)? {
-        Ok(derived) => Ok(derived),
+        Ok(derived) => {
+            #[cfg(feature = "test-support")]
+            crate::refs::publication::pause_for_test("PRIKK_TEST_PAUSE_AFTER_TRUST_SET_DERIVED");
+            Ok(derived)
+        }
         Err(defect) => Err(PrikkError::Integrity(defect.sentence())),
     }
 }
@@ -751,26 +780,33 @@ pub(crate) fn derive_trust_set(layout: &RepositoryLayout) -> Result<DerivedTrust
 /// A chain defect as [`PrikkError::Integrity`]; a trust file that cannot be read at all.
 pub(crate) fn ensure_trust_chain_sound(layout: &RepositoryLayout) -> Result<()> {
     let refused = |defect: ChainDefect| Err(PrikkError::Integrity(defect.sentence()));
-    // An integrity error of the whole derivation is the policy's or the key container's own, which is not this gate's.
-    match TrustInput::read(layout) {
-        Ok(input) => {
-            let policy_whole =
-                input.snapshot.is_some() && input.policy_tail.trailing_partial_bytes == 0;
-            match derive_input(input) {
-                Ok(Ok(_)) => return Ok(()),
-                // A policy that is cut or gone no longer hashes to the epoch the chain began at: that is the policy's damage, not the chain's.
-                Ok(Err(defect)) if defect.against_epoch && !policy_whole => {}
-                Ok(Err(defect)) => return refused(defect),
-                Err(PrikkError::Integrity(_)) => {}
-                Err(error) => return Err(error),
+    // `Ok(true)`: the set derives. `Ok(false)`: the set cannot be derived for the policy's or the key container's own damage, which is not this
+    // gate's: the chain's own files are judged instead. Each is read under N1's rule ([`agreed`]).
+    let derived = agreed(|| {
+        // An integrity error of the whole derivation is the policy's or the key container's own, which is not this gate's.
+        match TrustInput::read(layout) {
+            Ok(input) => {
+                let policy_whole =
+                    input.snapshot.is_some() && input.policy_tail.trailing_partial_bytes == 0;
+                match derive_input(input) {
+                    Ok(Ok(_)) => Ok(Ok(true)),
+                    // A policy that is cut or gone no longer hashes to the epoch the chain began at: that is the policy's damage, not the chain's.
+                    Ok(Err(defect)) if defect.against_epoch && !policy_whole => Ok(Ok(false)),
+                    Ok(Err(defect)) => Ok(Err(defect)),
+                    Err(PrikkError::Integrity(_)) => Ok(Ok(false)),
+                    Err(error) => Err(error),
+                }
             }
+            Err(PrikkError::Integrity(_)) => Ok(Ok(false)),
+            Err(error) => Err(error),
         }
-        Err(PrikkError::Integrity(_)) => {}
-        Err(error) => return Err(error),
+    })?;
+    match derived {
+        Ok(true) => Ok(()),
+        Err(defect) => refused(defect),
+        Ok(false) => agreed(|| Ok(ChainFiles::read(layout)?.own_defect().map_or(Ok(()), Err)))?
+            .map_or_else(refused, Ok),
     }
-    ChainFiles::read(layout)?
-        .own_defect()
-        .map_or(Ok(()), refused)
 }
 
 #[cfg(test)]

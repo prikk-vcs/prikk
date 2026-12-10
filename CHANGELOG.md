@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Output changes
+
+- **A command that reads the trust set beside a trust change** (`verify`, `doctor`, `log`, `tag create`, `sync adopt-tag`, `trust maintainer list`, `check` and `export`; format 9 and 10): exit `1` with `PRIKK-TRUST-CHAIN-BROKEN`, *the trust chain is damaged (the chain holds N record(s) and its witness … records N+1: the chain file was lost or cut)*, or `damaged-repository` in `--format json` → what the command answers alone. Measured on the published 0.66.0, format 10, 300 `trust maintainer add` and `remove` beside two loops of each command: `trust maintainer list` said it in 50 of 909 runs, `verify` 42 of 478, `doctor` 28 of 435, `log --ref heads/main` 49 of 929; this build, 0 in each, on format 10 and on format 8. A chain that is cut is reported in the same words, byte for byte.
+- **`trust maintainer list` beside a trust change** shows its keys and its chain from one state. On the published 0.66.0 the adopted keys could be those before the change and the chain the one after it, in 21 of its 158 reads (in text and in `--format json`).
+
+### Fixed — a sound trust chain was called damaged when a trust change ran beside a reader
+
+- **A trust change appends to the chain, then its witness, then its anchor, and a reader takes no lock.** A reader that read the chain before the change and the witness after it found the witness a record ahead, and called the chain cut, naming the sound-copy sequence. Now a chain defect is reported only when two reads in a row agree on it, with at most three reads. A damaged chain is still reported, one read later. **Affected:** format 9 and 10 repositories, 0.61.0 through 0.66.0.
+
 ## 0.66.0 — 2026-12-10
 
 ### Security

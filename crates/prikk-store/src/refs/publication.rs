@@ -587,6 +587,10 @@ pub(crate) fn queue_already_sealed(
 ///   written: the window in which a publisher holds those locks and the ref still names the old tip.
 /// - **`PRIKK_TEST_PAUSE_AFTER_TRUST_DERIVED`** (0.66.0 candidate fix 3): in the history gate's judgement, after its one derivation of the trust set
 ///   and before any record is judged: the window in which a trust change lands beside a judgement (`history_gate::judge_all`).
+/// - **`PRIKK_TEST_PAUSE_AFTER_CHAIN_READ`** (0.67.0 N1): in a read of the trust chain's files, after the chain and before its witness and anchor: the
+///   window in which a lock-free reader sees the chain before a trust change and its witness after it (`trust_chain::derive::ChainFiles::read`).
+/// - **`PRIKK_TEST_PAUSE_AFTER_TRUST_SET_DERIVED`** (0.67.0 N1): after a derivation of the trust set that found no defect: the window between two
+///   derivations of one command (`trust_chain::derive::derive_trust_set`).
 #[cfg(feature = "test-support")]
 pub(crate) fn pause_for_test(var: &str) {
     let Some(go) = std::env::var_os(var) else {
