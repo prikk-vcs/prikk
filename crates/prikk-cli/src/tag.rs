@@ -23,7 +23,7 @@ use prikk_error::PrikkError;
 use prikk_object::{ObjectId, ObjectType, RefKind, RefStatePayload, TagPayload};
 use prikk_store::{
     FileObjectStore, GatedOperation, ObjectReader, ObjectWriteSession, RefStore,
-    compute_patch_set_digest_and_count_from_block, create_local_tag, validate_local_tag_ref,
+    compute_patch_set_digest_and_count_from_block, create_local_tag_from, validate_local_tag_ref,
     verify_signer_trusted,
 };
 
@@ -127,7 +127,8 @@ fn run_create(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliEr
     // 0.59.0 RS2b: the target is resolved through a `FileObjectStore` (it checks the object index on every read) **before** the write session
     // opens, so the session's snapshot is taken after the target's pointer was read and holds the RefState, the Block and its ancestors. Opened
     // first, a publication landing in between made the pointer name a RefState the session could not see: `--target ref … RefState … is missing`.
-    let target_block_id = resolve_target_block(
+    // 0.67.0 T1: a target named as a local branch is judged by its states (as `branch create --from` judges it); a block id by the block.
+    let (target_block_id, behind) = resolve_target_block(
         &ref_store,
         &prikk_store::FileObjectStore::new(layout.clone()),
         &parsed.target,
@@ -148,11 +149,18 @@ fn run_create(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliEr
         .map_err(|err| err.to_string())?;
     // RFC 117 stage 3 §4: the ordinary tag-creation path, shared with `sync adopt-tag`
     // (`tag_travel::adopt_tag`) rather than each carrying its own copy of the write+publish shape.
-    let created = create_local_tag(
+    let created = create_local_tag_from(
         &layout,
         &mut object_store,
         &parsed.name,
         target_block_id,
+        (
+            behind,
+            match behind {
+                prikk_store::Behind::Branch(_) => prikk_store::Building::Branch(&parsed.target),
+                _ => prikk_store::Building::Block(target_block_id),
+            },
+        ),
         parsed.message,
         patch_set_digest,
         patch_count,
@@ -169,12 +177,12 @@ fn run_create(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliEr
 }
 
 /// Resolve `--target`'s block, accepting either a raw 64-hex block id or a ref name whose current
-/// target is a block.
+/// target is a block, with what the tag is built on: the block for a block id, the branch's current `RefState` for a branch name.
 fn resolve_target_block(
     ref_store: &RefStore,
     object_store: &impl ObjectReader,
     target: &str,
-) -> std::result::Result<ObjectId, String> {
+) -> std::result::Result<(ObjectId, prikk_store::Behind), String> {
     if let Ok(block_id) = target.parse::<ObjectId>() {
         let block_id = object_store
             .read_typed(block_id, ObjectType::Block)
@@ -192,7 +200,7 @@ fn resolve_target_block(
             &format!("tag create --target {target}"),
         )
         .map_err(|err| err.to_string())?;
-        return Ok(block_id);
+        return Ok((block_id, prikk_store::Behind::Block(block_id)));
     }
     // RFC 132 refusal sweep, rules 1, 2 and 6: absent and received names are refused by the one resolver.
     prikk_store::require_existing_ref(
@@ -245,7 +253,13 @@ fn resolve_target_block(
             target_payload.target_object_id
         ));
     }
-    Ok(target_payload.target_object_id)
+    // As `branch create`'s `branch_or_block_behind`: a branch's states; anything else (a tag was refused above) its block.
+    let behind = if target_payload.kind == RefKind::Branch {
+        prikk_store::Behind::Branch(target_ref_state_id)
+    } else {
+        prikk_store::Behind::Block(target_payload.target_object_id)
+    };
+    Ok((target_payload.target_object_id, behind))
 }
 
 struct CreateArgs {

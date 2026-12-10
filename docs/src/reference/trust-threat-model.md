@@ -373,8 +373,13 @@ asks whether all of that history is trusted**, with `verify`'s own check, and re
 - `seal` and `sync seal` (the target branch);
 - `merge` (both sides);
 - `branch create` (what `--from` names);
-- `tag create` and `sync adopt-tag` (the tagged block);
+- `tag create` (what `--target` names) and `sync adopt-tag` (the tagged block);
 - `bundle import --adopt` and `archive import --adopt`, which do not fail: the delivered branch is kept under `remotes/` and the report says why.
+
+**A name is judged by the states that put it there; a block id by the block** (0.67.0). `branch create --from heads/<name>` and `tag create --target
+heads/<name>` judge the branch's states and their log records as well as every block they reach, so a branch a removed key moved is refused even where
+its block is signed by a key that counts: where it points is that key's statement. `--from <block id>` and `--target <block id>` judge the block and
+its ancestry only, and `sync adopt-tag` judges the received tag's block. Before 0.67.0 `tag create --target heads/<name>` judged the block alone.
 
 Everything else stays allowed: `commit` and the other queue writers, `uncommit`, `branch close`, `ref complete`, imports without `--adopt`,
 `sync accept`, the `trust` and `key` commands, and every reader.

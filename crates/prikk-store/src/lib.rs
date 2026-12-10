@@ -452,7 +452,7 @@ pub use sync_negotiation::{
 };
 pub use tag_travel::{
     LocalTagCreation, ReceivedTagResolution, ReceivedTagSummary, TagSignatureVerification,
-    adopt_tag, create_local_tag, list_received_tags, received_tag_ids,
+    adopt_tag, create_local_tag, create_local_tag_from, list_received_tags, received_tag_ids,
 };
 #[cfg(feature = "test-support")]
 pub use trust::adopt_unchecked_for_test_support;

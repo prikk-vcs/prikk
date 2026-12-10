@@ -301,13 +301,52 @@ pub struct LocalTagCreation {
 /// have already done so -- one caller's `requested_ref_name` is untrusted, attacker-controlled data
 /// (a received tag's own claimed name), so this is the trust boundary, not a redundant re-check.
 /// Refuses if a ref of that name already exists, the same "create-once" rule `prikk tag create`
-/// already enforces.
+/// already enforces. **The target is judged as a block** (a received tag's, or a block named by id); [`create_local_tag_from`] is for a
+/// target named as a local branch.
 #[allow(clippy::too_many_arguments)]
 pub fn create_local_tag(
     layout: &RepositoryLayout,
     object_store: &mut ObjectWriteSession,
     requested_ref_name: &str,
     target_block_id: ObjectId,
+    message: Option<String>,
+    patch_set_digest: PatchSetDigest,
+    patch_count: u64,
+    signer: &impl MaintainerSigner,
+) -> Result<LocalTagCreation> {
+    create_local_tag_from(
+        layout,
+        object_store,
+        requested_ref_name,
+        target_block_id,
+        (
+            crate::history_gate::Behind::Block(target_block_id),
+            crate::history_gate::Building::Block(target_block_id),
+        ),
+        message,
+        patch_set_digest,
+        patch_count,
+        signer,
+    )
+}
+
+/// [`create_local_tag`], with what the tag is built on, and the words for it, said by the caller (0.67.0 T1): **a name is judged by the states that put it there; a
+/// block id by the block.** `prikk tag create --target heads/<name>` passes the branch's `RefState` (`Behind::Branch`), as `branch create
+/// --from heads/<name>` judges it, named `Building::Branch`; a block id, and a received tag (`sync adopt-tag`), pass `Behind::Block(target_block_id)`
+/// and `Building::Block(target_block_id)`.
+///
+/// # Errors
+/// As [`create_local_tag`]'s.
+#[allow(clippy::too_many_arguments)]
+pub fn create_local_tag_from(
+    layout: &RepositoryLayout,
+    object_store: &mut ObjectWriteSession,
+    requested_ref_name: &str,
+    target_block_id: ObjectId,
+    built_on: (
+        crate::history_gate::Behind,
+        crate::history_gate::Building<'_>,
+    ),
     message: Option<String>,
     patch_set_digest: PatchSetDigest,
     patch_count: u64,
@@ -369,10 +408,7 @@ pub fn create_local_tag(
         layout,
         &crate::FileObjectStore::new(layout.clone()),
         &format!("create {canonical}"),
-        &[(
-            crate::history_gate::Behind::Block(target_block_id),
-            crate::history_gate::Building::Block(target_block_id),
-        )],
+        &[built_on],
     )?;
 
     // 0.59.0 RS2d: **the ref's lock is taken before the Tag object is written** and the publication runs under it. The Tag is visible to a reader

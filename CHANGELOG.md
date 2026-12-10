@@ -9,6 +9,7 @@
 - **`doctor`, a damaged trusted-history cache** (`PRIKK-DOCTOR-TRUSTED-HISTORY-CACHE-DAMAGED`): the recommendation *nothing is required; a record damaged inside keeps this note until the file is removed, and removing .prikk/cache/trusted-history.v1 is safe: …* → *nothing is required; `prikk doctor --rebuild-caches` removes the file (`prikk doctor --rebuild-caches --plan-only` lists it first), and the next write judges the history once and keeps it again*. In `--format json`, its `repair` `null` → `{"action": "command", "argv": ["doctor", "--rebuild-caches"], "plan_first": true}`.
 - **`doctor --rebuild-caches` over a damaged trusted-history cache:** a new line, *trusted-history cache: damaged; removed: the next write judges the history once and keeps it again* (`--plan-only`: *would be removed*), and the file is removed; 0.66.0 left it and said nothing of it. Its help line adds *removes a damaged trusted-history cache (the next write judges once)*.
 - **A directory (or a symbolic link) at `.prikk/cache/trusted-history.v1`:** `doctor`'s message *the trusted-history cache (…) is damaged: …* → *the trusted-history cache's path (…) holds a directory, not the file prikk keeps there: …; while it is there, no write keeps what it judged*, with a recommendation that names no command (`repair` `null` on both). `doctor --rebuild-caches` and its `--plan-only`: exit `0` → `1`, *precondition not met: .prikk/cache/trusted-history.v1 is a directory, not the file prikk keeps there, and prikk does not remove what it did not write: move it out of the way, then run this again; nothing was written*.
+- **`tag create --target heads/<name>` where a key that no longer counts moved the branch:** exit `0` (the tag was created) → exit `1`, *cannot create tags/<t>: the history of heads/<name> holds records this repository does not trust (…)*, the words `branch create --from heads/<name>` already gave. Over a distrusted block the refusal now names the branch, *the history of heads/<name>*, where 0.66.0 said *the history of block <id>*; `--target <block id>` is unchanged.
 
 ### Fixed — a sound trust chain was called damaged when a trust change ran beside a reader
 
@@ -17,6 +18,10 @@
 ### Changed — `doctor --rebuild-caches` removes a damaged trusted-history cache
 
 - **A record damaged inside the cache kept `doctor`'s note through every later write**, and the note's way out was to delete the file by hand. Now `prikk doctor --rebuild-caches` removes it, under the lock `commit` takes, and the next write judges the history once and keeps it again. Something at that path that prikk did not write is refused, never removed.
+
+### Changed — `tag create --target heads/<name>` judges the branch's states, as `branch create --from` does
+
+- **A name is judged by the states that put it there; a block id by the block.** Where a key that was then removed moved `heads/x` to a block a key that counts signed, `branch create --from heads/x` refused and `tag create --target heads/x` created the tag: it judged the block alone, and took the removed key's word for where `heads/x` points. Now it judges the branch's states, their log records and every block they reach, and refuses as `branch create` does. `--target <block id>` judges the block, as before, and `sync adopt-tag` judges the received tag's block. The library's `create_local_tag` still judges the block; `create_local_tag_from` takes what is built on.
 
 ### Fixed — `trust maintainer remove` and `retire` took time that grew with the square of the refs
 

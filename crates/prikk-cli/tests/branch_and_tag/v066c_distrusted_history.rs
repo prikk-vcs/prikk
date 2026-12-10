@@ -209,6 +209,7 @@ fn branch_create_refuses_from_the_ref_and_from_the_block_and_takes_the_trusted_o
     let _ = std::fs::remove_dir_all(&repo);
 }
 
+/// 0.67.0 T1: a branch name is judged by its states (`the history of heads/main`), a block id by the block (`the history of block …`).
 #[test]
 fn tag_create_refuses() {
     let (repo, _) = distrusted("v066c-tag");
@@ -218,6 +219,8 @@ fn tag_create_refuses() {
         &repo,
         &["tag", "create", "tags/t", "--target", "heads/main"],
     );
+    assert_refused(&out, "create tags/t", "heads/main");
+    let out = one(&repo, &["tag", "create", "tags/t", "--target", &newest]);
     let said = stderr(&out);
     assert_eq!(out.status.code(), Some(1), "{said}");
     assert!(
