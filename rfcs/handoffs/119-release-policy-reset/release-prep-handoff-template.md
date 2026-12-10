@@ -15,6 +15,7 @@ handoff filled in, and the team delivers the prep commit for review like any oth
 | review the sweep and the commit; gates on the exact commit | architect |
 | push; wait for CI green; **the release-build rehearsal (§3)**; signed tag; push tag; Release workflow | architect |
 | verify the shipped asset (checksum, build-info, `--version`, smoke of every shipped feature) | architect, with the team's smoke script from the sweep |
+| the Docs workflow's run on the tag is green, and the site shows the release's pages (it publishes on the tag since 0.67.0) | architect |
 | crates.io publication — needs the owner's own word, every release | owner → architect |
 
 ## 0. Before the sweep: CI is green (dev team, first thing)
@@ -57,6 +58,30 @@ over the runs give both in minutes.
      kinds are used.
 3. **Docs currency**: every message the release changes is quoted correctly in `troubleshooting.md`,
    `commands.md`, and the guide pages that show it.
+   - **The quote sweep** (added 2026-12-11, 0.67.0 scope ruling 5): run the script below on the candidate's release build, and judge
+     **every** hit in the report by running its command. A hit is a quoted *error:/warning:/note:* sentence with a literal piece the
+     binary does not contain; a placeholder the script cannot read is a hit to judge, not a failure. Not a gate.
+
+     ```python
+     # usage: python3 -I docs-quote-sweep.py <prikk binary> docs/src README.md
+     import re, subprocess, sys, glob
+     bins = subprocess.run(["strings", "-n", "8", sys.argv[1]], capture_output=True, text=True, errors="replace", check=True).stdout
+     files = sorted(glob.glob(sys.argv[2] + "/**/*.md", recursive=True)) + [sys.argv[3]]
+     kinds = r'^(?:(?:error|warning|note|precondition not met|integrity error|invalid name|i/o error|object type mismatch|maintainer signing is required|author signing is required): )+'
+     tot = miss = 0; rows = []
+     for f in files:
+         for n, l in enumerate(open(f, errors="replace"), 1):
+             for m in re.finditer(r'[*`]((?:error|warning|note): [^*`]{25,})[*`]', l):
+                 q = re.sub(kinds, '', m.group(1))
+                 parts = [p.strip(' .,;') for p in re.split(r'<[^>]*>|…|\.\.\.|\b[0-9a-f]{8,}\b|\bheads/\S+|\btags/\S+|\d+', q)]
+                 parts = [p for p in parts if len(p) >= 18]
+                 if not parts: continue
+                 tot += 1
+                 bad = [p for p in parts if p[:30] not in bins]
+                 if bad: miss += 1; rows.append(f"{f}:{n}: {bad[0][:100]}")
+     print(f"quoted sentences checked: {tot}; with a literal piece (>=18 chars) not in the binary: {miss}")
+     for r in rows: print(r)
+     ```
 4. **Root-export name diff** from the last tag (`LC_ALL=C sort` + `comm`), plus `git diff <tag>..HEAD |
    grep '^+ *pub [a-z_]*:'` for struct-shape changes, plus `#[non_exhaustive]` on any new report type.
 5. **`cargo package --list -p prikk`**: file count, and that no unintended file ships.
