@@ -36,6 +36,10 @@
 - **Over a key that signed past its retirement point** the first finding's words, which end in the four-step sequence that moves the sound history to a new repository, came before the way out that works in place. The way out comes first now, in the writers' refusal, in `branch reopen`'s and in an adopting import's reason.
 - **Two releases on one repository** ([release compatibility](docs/src/reference/release-compatibility.md)): after a close over records only closed branches reach, 0.66.0's `verify` exits `0` and sets them aside; 0.65.0's exits `1`. The page says what each prints.
 
+### Changed — the documentation site is published when a release is tagged
+
+- **The site describes the latest release.** It was published on every push to `main` that changed the documentation, so for a time it described a binary nobody had; it is now published when a release is tagged, and `main`'s pages are in the repository under `docs/`.
+
 ### Fixed — a departure plan could read two trust states
 
 - **`trust maintainer remove --plan-only` and `retire --plan-only` take no lock**, and checked the key in one derivation of the trust set, then judged under a policy loaded from a second. A trust change between the two made a plan of two states: the key it was about checked as adopted, the objects judged under a policy without it (*stops nothing verifying*, where alone it said what it stops). Now the plan builds its policy from its one derivation, as `trust maintainer list` does. A plan alone prints what it printed. **Affected:** 0.61.0 through 0.66.0, read from the source (the window is held open only by a test hook no shipped build has).
