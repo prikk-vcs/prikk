@@ -71,20 +71,16 @@ pub(crate) fn resolve_ref_for_write(
     })
 }
 
-/// [`resolve_ref_for_write`]'s resolution for a command that takes **no** `--ref` and writes (`branch create` without `--from`,
-/// `doctor --rebuild-caches`), whose refusal must not offer one (0.63.0 release preparation F2). A closed current branch refuses.
+/// The resolution of a command that takes **no** `--ref` (`branch create` without `--from`, `doctor --rebuild-caches`, `diff` with no point), whose refusal
+/// must not offer one (0.63.0 release preparation F2). None of them writes to the current branch -- `branch create` writes a new branch, `--rebuild-caches`
+/// writes derived caches, `diff` writes nothing -- so a closed current branch is read, as [`resolve_ref`] reads it: each answers by default what it answers
+/// given the branch explicitly (0.67.0 A1, and fix round 1 F1 for the first two). No caller refuses a closed branch here; the writers onto the branch take
+/// `--ref` and resolve through [`resolve_ref_for_write`].
 pub(crate) fn resolve_without_ref_flag(
     layout: &RepositoryLayout,
     explicit: Option<String>,
 ) -> std::result::Result<String, CliError> {
-    resolve(layout, explicit, WayOutReader::CommandWithoutRef)
-}
-
-/// [`resolve_without_ref_flag`] for a **reader** (`diff` with no point): a closed current branch is read, as [`resolve_ref`] reads it (0.67.0 A1).
-pub(crate) fn resolve_without_ref_flag_for_reading(
-    layout: &RepositoryLayout,
-) -> std::result::Result<String, CliError> {
-    reading(layout, None, WayOutReader::CommandWithoutRef)
+    reading(layout, explicit, WayOutReader::CommandWithoutRef)
 }
 
 fn resolve(

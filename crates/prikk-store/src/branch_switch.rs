@@ -777,6 +777,14 @@ pub fn current_branch_way_out(layout: &RepositoryLayout, reader: WayOutReader) -
         PointerWayOut::Marker => Ok(None),
         _ => queue_repair_first(layout),
     };
+    // 0.67.0 fix round 1 F1: `doctor` and `verify` over a **closed** current branch say what is true since A1: every command reads it, the three writers onto it
+    // refuse, and the two ways out. Never the clause offering `--ref` (a reader needs none; a writer given `--ref <this branch>` refuses alike). A queue that needs a
+    // repair first still says so first, as below.
+    if matches!(reader, WayOutReader::Report) && matches!(repair, Ok(None)) {
+        if let Ok(Some(closed)) = crate::refs::closed_current_branch(layout) {
+            return Some(closed_current_branch_sentence(&closed));
+        }
+    }
     let sentence = match (repair, &way) {
         (Ok(Some(sentence)), _) => sentence,
         (Err(_), _) => WAY_OUT_GENERAL.to_string(),
@@ -810,6 +818,14 @@ pub fn current_branch_way_out(layout: &RepositoryLayout, reader: WayOutReader) -
     } else {
         sentence
     })
+}
+
+/// What `doctor` and `verify` say of a closed current branch (0.67.0 fix round 1 F1).
+pub(crate) fn closed_current_branch_sentence(closed: &str) -> String {
+    format!(
+        "every command reads {closed}, and `commit`, `seal` and `rollback-draft --append-inverse` refuse to write to it: to write, run \
+         `prikk branch switch heads/<name>` to an open branch (`prikk branch list` shows them), or `prikk branch reopen {closed}` to open it again"
+    )
 }
 
 /// `refusal` about an unresolvable current-branch pointer with [`current_branch_way_out`], once (0.63.0 Series 3c G3): where there is a way out to say, it **takes the

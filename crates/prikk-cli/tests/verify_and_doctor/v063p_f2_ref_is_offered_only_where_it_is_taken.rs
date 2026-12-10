@@ -109,18 +109,21 @@ fn a_command_that_takes_ref_says_it_still_works() {
 #[test]
 fn a_command_that_takes_no_ref_does_not_offer_it() {
     let repo = closed_current_branch("f2-no-ref");
+    // `diff` (0.67.0 A1), `branch create` without `--from` and `doctor --rebuild-caches` (fix round 1 F1) read a closed current branch; over a pointer
+    // naming a branch that does not exist they refuse, and offer no `--ref`.
+    let kept = std::fs::read(pointer(&repo)).unwrap();
+    std::fs::write(pointer(&repo), b"heads/absent\n").unwrap();
     for args in [
         &["branch", "create", "heads/new"][..],
         &["doctor", "--rebuild-caches", "--plan-only"],
+        &["diff"],
     ] {
         let said = refused(&repo, args);
-        assert!(!said.contains("--ref"), "{args:?}: {said}");
+        assert!(
+            said.contains(ABSENT) && !said.contains("--ref"),
+            "{args:?}: {said}"
+        );
     }
-    // `diff` reads a closed current branch since 0.67.0 (A1); over a pointer naming a branch that does not exist it refuses, and offers no `--ref`.
-    let kept = std::fs::read(pointer(&repo)).unwrap();
-    std::fs::write(pointer(&repo), b"heads/absent\n").unwrap();
-    let said = refused(&repo, &["diff"]);
-    assert!(said.contains(ABSENT) && !said.contains("--ref"), "{said}");
     std::fs::write(pointer(&repo), kept).unwrap();
     // `branch switch` to a branch that is not there words the same way out inside its own sentence.
     let absent = run(&repo, Made::BySetup, &["branch", "switch", "heads/absent"]);
@@ -141,9 +144,21 @@ fn a_command_that_takes_no_ref_does_not_offer_it() {
 #[test]
 fn doctor_and_verify_say_it_where_something_is_published() {
     let repo = closed_current_branch("f2-reports");
+    // 0.67.0 fix round 1 F1: over a **closed** current branch the reports say that every command reads it, and offer no `--ref` (a reader needs none, and a
+    // writer given `--ref <it>` refuses alike).
     for args in [&["doctor"][..], &["verify"]] {
         let said = text(&run(&repo, Made::BySetup, args));
-        assert!(said.contains(CLOSED), "{args:?}: {said}");
+        assert!(
+            said.contains("every command reads heads/main"),
+            "{args:?}: {said}"
+        );
+        assert!(!said.contains(CLAUSE), "{args:?}: {said}");
+    }
+    // Over a pointer naming a branch that does not exist, they say it.
+    std::fs::write(pointer(&repo), b"heads/absent\n").unwrap();
+    for args in [&["doctor"][..], &["verify"]] {
+        let said = text(&run(&repo, Made::BySetup, args));
+        assert!(said.contains(ABSENT), "{args:?}: {said}");
         assert!(said.contains(CLAUSE), "{args:?}: {said}");
     }
     let _ = std::fs::remove_dir_all(repo);

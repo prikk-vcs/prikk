@@ -694,10 +694,12 @@ fn a_refusal_holds_exactly_one_way_out() {
             let said = text(&run(&repo, Made::ByInit, args));
             // 0.65.0 Series 3c, W1: a **writer** onto the closed current branch (`commit`) ends its route before the reader's last clause, which would invite `--ref` onto
             // the branch it just refused; the way out is otherwise the same words, held once.
+            // 0.67.0 fix round 1 F1: the reports' way out of a closed current branch is the switch or the reopen (every command reads it); the writer's
+            // refusal names the reopen in its own sentence and then the general way to another branch.
             let way_here = match (what, args[0]) {
-                ("closed", "commit") => way
-                    .strip_suffix("; `--ref` given explicitly still works meanwhile")
-                    .unwrap_or(&way),
+                ("closed", "commit") => {
+                    "run `prikk branch switch heads/<name>` to a branch that exists and is open; where none is, `prikk branch create heads/<new> --from heads/<name>` makes one to switch to"
+                }
                 _ => &way,
             };
             assert_eq!(said.matches(way_here).count(), 1, "{what} {args:?}: {said}");

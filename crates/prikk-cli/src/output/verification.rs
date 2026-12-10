@@ -1013,6 +1013,12 @@ pub(crate) fn print_verify_report(
                 .is_some()
         {
             println!("warning: current-branch pointer could not be resolved: {issue}");
+        } else if let (Ok(Some(closed)), Some(way)) = (
+            prikk_store::closed_current_branch(layout),
+            prikk_store::current_branch_way_out(layout, prikk_store::WayOutReader::Report),
+        ) {
+            // 0.67.0 fix round 1 F1: a closed current branch resolves -- every command reads it -- so the line does not say it could not be resolved.
+            println!("warning: the current branch {closed} is closed: {way}");
         } else {
             println!(
                 "warning: current-branch pointer could not be resolved: {}",

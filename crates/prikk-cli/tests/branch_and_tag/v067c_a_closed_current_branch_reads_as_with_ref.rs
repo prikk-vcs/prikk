@@ -207,3 +207,111 @@ fn the_writers_still_refuse_a_closed_current_branch() {
     let _ = std::fs::remove_dir_all(&repo);
     let _ = std::fs::remove_file(&bundle);
 }
+
+/// 0.67.0 fix round 1 F1: **the two commands that take no `--ref` and do not write to the branch.** `branch create heads/n` answers what
+/// `branch create heads/n --from heads/main` answers; `doctor --rebuild-caches` (and its plan) answers as it does on an open branch: exit 0.
+/// Through `cc07af74` both refused (*… names heads/main, which is closed; …*). Red control (the report): each site given a resolution that
+/// refuses a closed branch again.
+#[test]
+fn branch_create_and_rebuild_caches_read_a_closed_current_branch() {
+    let (repo, bundle) = closed_and_current("v067c-no-ref");
+    let without = on_a_copy(&repo, "c0", &["branch", "create", "heads/n"]);
+    let with = on_a_copy(
+        &repo,
+        "c1",
+        &["branch", "create", "heads/n", "--from", "heads/main"],
+    );
+    assert_eq!(without, with, "branch create without --from");
+    assert_eq!(without.0, Some(0), "branch create: {}", without.1);
+    for (index, args) in [
+        vec!["doctor", "--rebuild-caches", "--plan-only"],
+        vec!["doctor", "--rebuild-caches"],
+    ]
+    .iter()
+    .enumerate()
+    {
+        let said = on_a_copy(&repo, &format!("r{index}"), args);
+        assert_eq!(said.0, Some(0), "prikk {}: {}", args.join(" "), said.1);
+        assert!(
+            !said.1.contains("which is closed"),
+            "prikk {}: {}",
+            args.join(" "),
+            said.1
+        );
+    }
+    let _ = std::fs::remove_dir_all(&repo);
+    let _ = std::fs::remove_file(bundle);
+}
+
+/// F1: C1's advice works on a closed current branch: a damaged trusted-history cache is removed by `doctor --rebuild-caches`.
+#[test]
+fn rebuild_caches_removes_a_damaged_history_cache_on_a_closed_current_branch() {
+    let (repo, bundle) = closed_and_current("v067c-cache");
+    let cache = repo.join(".prikk/cache/trusted-history.v1");
+    let mut bytes = std::fs::read(&cache).expect("the seal kept a judgement");
+    let last = bytes.len() - 1;
+    bytes[last] ^= 0x01;
+    std::fs::write(&cache, &bytes).unwrap();
+    let doctor = one(&repo, &["doctor"]);
+    let said = String::from_utf8_lossy(&doctor.stdout).to_string();
+    assert!(
+        said.contains("`prikk doctor --rebuild-caches` removes the file"),
+        "{said}"
+    );
+    let rebuilt = one(&repo, &["doctor", "--rebuild-caches"]);
+    ok(&rebuilt, "doctor --rebuild-caches");
+    assert!(
+        String::from_utf8_lossy(&rebuilt.stdout)
+            .contains("trusted-history cache: damaged; removed"),
+        "{}",
+        String::from_utf8_lossy(&rebuilt.stdout)
+    );
+    assert!(!cache.exists(), "the damaged cache is removed");
+    let _ = std::fs::remove_dir_all(&repo);
+    let _ = std::fs::remove_file(bundle);
+}
+
+/// F1: what `doctor` and `verify` say of a closed current branch is what the build does. Every command reads it, the three writers refuse,
+/// and each way out named works: `branch switch` to an open branch, and `branch reopen`. No clause offers `--ref`.
+#[test]
+fn doctor_and_verify_say_what_a_closed_current_branch_does() {
+    let (repo, bundle) = closed_and_current("v067c-says");
+    const SAYS: &str = "every command reads heads/main, and `commit`, `seal` and `rollback-draft --append-inverse` refuse to write to it: to write, run `prikk branch switch heads/<name>` to an open branch (`prikk branch list` shows them), or `prikk branch reopen heads/main` to open it again";
+    let doctor = one(&repo, &["doctor"]);
+    let doctor = format!(
+        "{}{}",
+        String::from_utf8_lossy(&doctor.stdout),
+        String::from_utf8_lossy(&doctor.stderr)
+    );
+    assert!(
+        doctor.contains("PRIKK-DOCTOR-CURRENT-BRANCH") && doctor.contains(SAYS),
+        "{doctor}"
+    );
+    let verify = one(&repo, &["verify"]);
+    ok(&verify, "verify");
+    let verify = String::from_utf8_lossy(&verify.stdout).to_string();
+    assert!(
+        verify.contains(&format!(
+            "warning: the current branch heads/main is closed: {SAYS}"
+        )),
+        "{verify}"
+    );
+    assert!(!verify.contains("could not be resolved"), "{verify}");
+    for said in [&doctor, &verify] {
+        assert!(!said.contains("still works meanwhile"), "{said}");
+    }
+    // The ways out, each on its own copy.
+    let switched = on_a_copy(&repo, "w0", &["branch", "create", "heads/o"]);
+    assert_eq!(switched.0, Some(0), "{}", switched.1);
+    ok(
+        &one(&repo, &["branch", "create", "heads/o"]),
+        "create heads/o",
+    );
+    ok(&one(&repo, &["branch", "switch", "heads/o"]), "switch");
+    // The writers write there (the fixture's own `commit`, with an author).
+    commit_on(&repo, "heads/o", "w.txt", "w\n");
+    let reopened = on_a_copy(&repo, "w1", &["branch", "reopen", "heads/main"]);
+    assert_eq!(reopened.0, Some(0), "{}", reopened.1);
+    let _ = std::fs::remove_dir_all(&repo);
+    let _ = std::fs::remove_file(bundle);
+}

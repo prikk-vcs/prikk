@@ -116,7 +116,7 @@ pub(crate) fn run_diff(args: Vec<String>) -> std::result::Result<(), CliError> {
             // current branch while it is unpublished is the empty state too, but **without** folding the
             // queue -- `--from` means the same thing whether the branch is published or not, and only the
             // implicit (no `--from`) left side folds.
-            let branch = current_branch::resolve_without_ref_flag_for_reading(&layout)?;
+            let branch = current_branch::resolve_without_ref_flag(&layout, None)?;
             let resolved_point;
             let from_kind = match from {
                 None => prikk_store::WorktreeDiffFrom::Implicit,
