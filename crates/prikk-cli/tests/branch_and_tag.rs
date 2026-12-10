@@ -46,3 +46,5 @@ mod v066e_a_tag_does_not_wait_for_the_active_lock;
 mod v066f_one_derivation_for_key_and_policy;
 #[path = "branch_and_tag/v067b_a_tag_from_a_branch_is_judged_by_its_states.rs"]
 mod v067b_a_tag_from_a_branch_is_judged_by_its_states;
+#[path = "branch_and_tag/v067c_a_closed_current_branch_reads_as_with_ref.rs"]
+mod v067c_a_closed_current_branch_reads_as_with_ref;

@@ -63,8 +63,9 @@ pub fn ensure_ref_not_closed(layout: &RepositoryLayout, ref_name: &str) -> Resul
     Ok(())
 }
 
-/// The branch the current-branch pointer names, where that branch is closed. For `branch switch` only, which leaves it; no command
-/// defaults to a closed branch ([`super::current_branch`]).
+/// The branch the current-branch pointer names, where that branch is closed: for `branch switch`, which leaves it, for the reports that name it, and
+/// (0.67.0 A1) for a command that does not write to the branch, which reads it as with `--ref`. No writer defaults to a closed branch
+/// ([`super::current_branch`]).
 ///
 /// # Errors
 ///

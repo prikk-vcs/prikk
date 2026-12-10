@@ -10,13 +10,30 @@ use prikk_store::{RepositoryLayout, WayOutReader, current_branch};
 
 use crate::commands::CliError;
 
-/// The ref a command that takes `--ref` runs against: `explicit` when given, otherwise the current branch. A
-/// pointer that cannot be resolved refuses with the store's own `Precondition` message.
+/// The ref a **reader** that takes `--ref` runs against: `explicit` when given, otherwise the current branch, **open or closed** (0.67.0 A1: a command
+/// that does not write to the branch answers without `--ref` exactly what it answers with `--ref <the current branch>`). A pointer that cannot be resolved
+/// otherwise (a branch that does not exist, a malformed file) refuses with the store's own `Precondition` message. Writers use
+/// [`resolve_ref_for_write`], which refuses a closed default branch.
 pub(crate) fn resolve_ref(
     layout: &RepositoryLayout,
     explicit: Option<String>,
 ) -> std::result::Result<String, CliError> {
-    resolve(layout, explicit, WayOutReader::CommandTakingRef)
+    reading(layout, explicit, WayOutReader::CommandTakingRef)
+}
+
+/// What a reader resolves: [`resolve`]'s answer, except that a closed current branch is the answer, not a refusal. Reading never writes, so a closed
+/// branch reads as it does with `--ref` (0.67.0 A1). Only the pointer's own closed case is changed; every other refusal is [`resolve`]'s.
+fn reading(
+    layout: &RepositoryLayout,
+    explicit: Option<String>,
+    reader: WayOutReader,
+) -> std::result::Result<String, CliError> {
+    if explicit.is_none()
+        && let Ok(Some(closed)) = prikk_store::closed_current_branch(layout)
+    {
+        return Ok(closed);
+    }
+    resolve(layout, explicit, reader)
 }
 
 /// The last clause of the reader's route (`with_current_branch_way_out`): true for a reader, and not for a writer onto the closed branch itself.
@@ -31,7 +48,7 @@ pub(crate) fn resolve_ref_for_write(
     explicit: Option<String>,
 ) -> std::result::Result<String, CliError> {
     let defaulted = explicit.is_none();
-    resolve_ref(layout, explicit).map_err(|error| {
+    resolve(layout, explicit, WayOutReader::CommandTakingRef).map_err(|error| {
         let closed = match prikk_store::closed_current_branch(layout) {
             Ok(Some(closed)) if defaulted => closed,
             _ => return error,
@@ -54,13 +71,20 @@ pub(crate) fn resolve_ref_for_write(
     })
 }
 
-/// [`resolve_ref`] for a command that takes **no** `--ref` (`diff` with no point, `branch create` without `--from`,
-/// `doctor --rebuild-caches`), whose refusal must not offer one (0.63.0 release preparation F2).
+/// [`resolve_ref_for_write`]'s resolution for a command that takes **no** `--ref` and writes (`branch create` without `--from`,
+/// `doctor --rebuild-caches`), whose refusal must not offer one (0.63.0 release preparation F2). A closed current branch refuses.
 pub(crate) fn resolve_without_ref_flag(
     layout: &RepositoryLayout,
     explicit: Option<String>,
 ) -> std::result::Result<String, CliError> {
     resolve(layout, explicit, WayOutReader::CommandWithoutRef)
+}
+
+/// [`resolve_without_ref_flag`] for a **reader** (`diff` with no point): a closed current branch is read, as [`resolve_ref`] reads it (0.67.0 A1).
+pub(crate) fn resolve_without_ref_flag_for_reading(
+    layout: &RepositoryLayout,
+) -> std::result::Result<String, CliError> {
+    reading(layout, None, WayOutReader::CommandWithoutRef)
 }
 
 fn resolve(
@@ -98,7 +122,7 @@ pub(crate) fn current_branch_or_why_not(
 }
 
 /// **The branch a command defaults to**: the current branch where the pointer resolves to a branch that is **open**, and `None` where it cannot be resolved or names
-/// a **closed** branch (no command defaults to one: a writer onto it refuses, a reader says so). This is the value commands **decide** by -- `merge`'s and
+/// a **closed** branch (no writer defaults to one: a writer onto it refuses; a reader reads it through [`resolve_ref`], not through this value, 0.67.0 A1). This is the value commands **decide** by -- `merge`'s and
 /// `sync seal`'s default, the `--adopt` imports, `branch create`'s current-branch case, `status`'s interrupted routes -- and it never refuses: a command run with `--ref` must
 /// not fail because the default it did not use is broken (`doctor` reports that). **A report does not use it** (0.66.0 W5c): what a report names is
 /// [`branch_you_are_on`].

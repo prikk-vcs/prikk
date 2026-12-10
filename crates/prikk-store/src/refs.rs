@@ -1124,8 +1124,9 @@ pub fn current_branch(layout: &RepositoryLayout) -> Result<String> {
     let state =
         RefStatePayload::decode_canonical(&envelope.canonical_payload, envelope.schema_version)?;
     if state.closed {
-        // **Words as they were through 0.64.0** (0.65.0 Series 3b, R1). This reader is every command's: `log`, `status` and `tree` refuse here too, and a
-        // reader is not told to undo the closure. The writers' path (`resolve_ref_for_write`, CLI) adds the one sentence naming `branch reopen`.
+        // **Words as they were through 0.64.0** (0.65.0 Series 3b, R1), and not told to undo the closure. The writers' path (`resolve_ref_for_write`, CLI) adds
+        // the one sentence naming `branch reopen`; since 0.67.0 (A1) a CLI reader does not reach this refusal: it reads a closed current branch
+        // ([`closed_current_branch`]) as with `--ref`.
         return Err(PrikkError::Precondition(format!(
             "{CURRENT_BRANCH_DISPLAY} names {canonical}, which is closed; {routes}"
         )));

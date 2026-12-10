@@ -174,16 +174,26 @@ fn a_pointer_naming_a_closed_or_missing_branch_is_refused_and_doctor_reports_it(
     ] {
         std::fs::write(pointer(&repo), format!("{target}\n")).unwrap();
         let output = support::prikk(&repo).arg("log").output().unwrap();
-        assert_refused(
-            &output,
-            &format!("log with the pointer on {target}"),
-            &[
-                "precondition not met",
-                &format!("{POINTER} names {target}, {reason}"),
-                "prikk branch switch",
-                "prikk branch create",
-            ],
-        );
+        if reason == "which is closed" {
+            // 0.67.0 A1: a reader reads a closed current branch, as with `--ref` (the writers still refuse; `v067c` holds both).
+            support::ok(&output, "log with the pointer on a closed branch");
+            assert!(
+                stdout(&output).contains(&format!("ref: {target}\n")),
+                "{}",
+                stdout(&output)
+            );
+        } else {
+            assert_refused(
+                &output,
+                &format!("log with the pointer on {target}"),
+                &[
+                    "precondition not met",
+                    &format!("{POINTER} names {target}, {reason}"),
+                    "prikk branch switch",
+                    "prikk branch create",
+                ],
+            );
+        }
 
         let doctor = support::prikk(&repo).arg("doctor").output().unwrap();
         let report = stdout(&doctor);

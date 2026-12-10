@@ -1667,7 +1667,9 @@ The other kinds offer no key change, because none helps. Each also names the blo
 ## `error: precondition not met: .prikk/current-branch names heads/<name>, which does not exist; …`
 
 A command whose `--ref` you did not give defaults to the current branch, and `.prikk/current-branch`
-names a branch that is not there. The same message says `which is closed` for a closed branch, and
+names a branch that is not there. The same message says `which is closed` for a closed branch, **only from `branch create` without `--from`
+and `doctor --rebuild-caches`** (since 0.67.0 a command that does not write to the branch reads a closed current branch as with `--ref`, and
+`commit`, `seal` and `rollback-draft --append-inverse` say *heads/<name> is closed; `prikk branch reopen heads/<name>` opens it again*), and
 `.prikk/current-branch is malformed (…)` when the file does not hold exactly one `heads/<name>` line.
 Nothing is damaged, and both `prikk doctor` (the warning `PRIKK-DOCTOR-CURRENT-BRANCH`) and `prikk
 verify` report it, as a warning that never changes either command's exit status. Run `prikk branch

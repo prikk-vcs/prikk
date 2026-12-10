@@ -166,7 +166,7 @@ fn commit_ref_onto_a_closed_branch_refuses_and_queues_nothing() {
 /// readers that refuse a closed current branch still do, in 0.64.0's words, which do not advise a reopen** (0.65.0 Series 3b, R1: a reader only wants to read).
 /// **Perturb:** put `reopen_clause` back into the store's `current_branch()` (the reader's refusal): the reader assertion below goes red.
 #[test]
-fn the_closed_current_branch_refuses_the_writers_in_the_one_clause_and_readers_still_refuse() {
+fn the_closed_current_branch_refuses_the_writers_in_the_one_clause_and_readers_read_it() {
     let repo = seeded("a-current");
     ok(
         &one(&repo, &["branch", "close", "heads/main"]),
@@ -198,29 +198,24 @@ fn the_closed_current_branch_refuses_the_writers_in_the_one_clause_and_readers_s
         );
     }
     assert_eq!(tree(&repo), before, "a refusal writes nothing");
+    // 0.67.0 A1: a reader reads a closed current branch, as with `--ref`, and is not told to reopen (`v067c` holds every reader).
     for reader in [vec!["log"], vec!["tree"], vec!["worktree-status"]] {
         let out = prikk(&repo).args(&reader).output().unwrap();
-        assert_eq!(
-            out.status.code(),
-            Some(1),
-            "{} must still refuse a closed current branch: {}",
+        // (`worktree-status` exits 1 here for `q.md`, with `--ref` too: the worktree has changes.)
+        assert!(
+            !stderr(&out).contains("which is closed"),
+            "{} reads a closed current branch: {}",
             reader.join(" "),
             stderr(&out)
         );
-        assert!(
-            stderr(&out).contains(".prikk/current-branch names heads/main, which is closed; "),
-            "{}",
-            stderr(&out)
-        );
-        assert!(
-            !stderr(&out).contains("reopen"),
-            "a reader is not told to reopen: {}",
-            stderr(&out)
-        );
-        assert!(
-            stderr(&out).contains("`--ref` given explicitly still works meanwhile"),
-            "a reader keeps the clause, which is true for it: {}",
-            stderr(&out)
+        let mut with_ref = reader.clone();
+        with_ref.extend(["--ref", "heads/main"]);
+        let given = prikk(&repo).args(&with_ref).output().unwrap();
+        assert_eq!(
+            (out.status.code(), out.stdout, out.stderr),
+            (given.status.code(), given.stdout, given.stderr),
+            "{} answers as with --ref heads/main",
+            reader.join(" ")
         );
     }
     // `status` reports the pointer and does not refuse, and it does not advise a reopen either (the handoff's `log` and `status`).

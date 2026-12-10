@@ -13,6 +13,8 @@ use super::v063s3b_every_named_way_out_works::{Made, pointer, repository, run, w
 
 const CLAUSE: &str = "`--ref` given explicitly still works meanwhile";
 const CLOSED: &str = ".prikk/current-branch names heads/main, which is closed";
+/// Since 0.67.0 (A1) a reader reads a closed current branch, so a reader's refusal is held over a pointer naming a branch that does not exist.
+const ABSENT: &str = ".prikk/current-branch names heads/absent, which does not exist";
 /// What a **writer** (`commit`, `seal`, `rollback-draft`) says in its place (0.65.0 Series 3b): the one sentence of every refusal onto a closed branch, then the way out.
 const CLOSED_WRITER: &str = "heads/main is closed; `prikk branch reopen heads/main` opens it again";
 
@@ -52,7 +54,7 @@ fn refused(repo: &Path, args: &[&str]) -> String {
     let said = text(&out);
     assert_eq!(out.status.code(), Some(1), "{args:?}: {said}");
     assert!(
-        said.contains(CLOSED) || said.contains(CLOSED_WRITER),
+        said.contains(CLOSED) || said.contains(CLOSED_WRITER) || said.contains(ABSENT),
         "{args:?}: {said}"
     );
     assert!(
@@ -65,10 +67,22 @@ fn refused(repo: &Path, args: &[&str]) -> String {
 #[test]
 fn a_command_that_takes_ref_says_it_still_works() {
     let repo = closed_current_branch("f2-takes-ref");
+    // The writers, over the closed current branch.
     for args in [
         &["commit", "-m", "m"][..],
         &["seal", "--allow-no-audit"],
-        &["log"],
+        &["rollback-draft", "--append-inverse", "-m", "m"],
+    ] {
+        let said = refused(&repo, args);
+        // 0.65.0 Series 3c, W1: a **writer** onto the closed branch does not say `--ref` still works (it invites `--ref <this branch>`, which refuses in the same
+        // sentence).
+        assert!(!said.contains(CLAUSE), "{args:?}: {said}");
+    }
+    // The readers, over a pointer naming a branch that does not exist: they say it.
+    let kept = std::fs::read(pointer(&repo)).unwrap();
+    std::fs::write(pointer(&repo), b"heads/absent\n").unwrap();
+    for args in [
+        &["log"][..],
         &["tree"],
         &["cat", "--path", "a.txt"],
         &["extract", "../f2-extract-never-written"],
@@ -76,19 +90,14 @@ fn a_command_that_takes_ref_says_it_still_works() {
         &["worktree-status"],
         &["inverse-plan"],
         &["rollback-preview"],
-        &["rollback-draft", "--append-inverse", "-m", "m"],
         &["rollback-draft-verify"],
         &["bundle", "preview", "--input", ".prikk/out.bundle"],
     ] {
         let said = refused(&repo, args);
-        // 0.65.0 Series 3c, W1: a **writer** onto the closed branch does not say `--ref` still works (it invites `--ref <this branch>`, which refuses in the same
-        // sentence); a reader does.
-        if matches!(args[0], "commit" | "seal" | "rollback-draft") {
-            assert!(!said.contains(CLAUSE), "{args:?}: {said}");
-        } else {
-            assert!(said.contains(CLAUSE), "{args:?}: {said}");
-        }
+        assert!(said.contains(ABSENT), "{args:?}: {said}");
+        assert!(said.contains(CLAUSE), "{args:?}: {said}");
     }
+    std::fs::write(pointer(&repo), kept).unwrap();
     // To the end: the flag works meanwhile, and the switch ends it.
     ok(&repo, &["log", "--ref", "heads/x"]);
     ok(&repo, &["log", "--ref", "heads/main"]);
@@ -101,13 +110,18 @@ fn a_command_that_takes_ref_says_it_still_works() {
 fn a_command_that_takes_no_ref_does_not_offer_it() {
     let repo = closed_current_branch("f2-no-ref");
     for args in [
-        &["diff"][..],
-        &["branch", "create", "heads/new"],
+        &["branch", "create", "heads/new"][..],
         &["doctor", "--rebuild-caches", "--plan-only"],
     ] {
         let said = refused(&repo, args);
         assert!(!said.contains("--ref"), "{args:?}: {said}");
     }
+    // `diff` reads a closed current branch since 0.67.0 (A1); over a pointer naming a branch that does not exist it refuses, and offers no `--ref`.
+    let kept = std::fs::read(pointer(&repo)).unwrap();
+    std::fs::write(pointer(&repo), b"heads/absent\n").unwrap();
+    let said = refused(&repo, &["diff"]);
+    assert!(said.contains(ABSENT) && !said.contains("--ref"), "{said}");
+    std::fs::write(pointer(&repo), kept).unwrap();
     // `branch switch` to a branch that is not there words the same way out inside its own sentence.
     let absent = run(&repo, Made::BySetup, &["branch", "switch", "heads/absent"]);
     let said = text(&absent);
