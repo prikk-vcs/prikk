@@ -38,6 +38,9 @@ pub struct HistoryTrustFinding {
     /// whole parent graph, not the mainline only). `None` when the walk reaches the root without one, or when the tip's own history cannot be walked. It is the
     /// block a branch made to leave the untrusted work behind can start from (`branch create --from`). Judged from the verdicts of the walk above, with no new read.
     pub newest_trusted_block: Option<ObjectId>,
+    /// **Whether the repository has a trust chain** (format 9 and up): where it has none, `retire` refuses (it records a transition in the chain), and the
+    /// ways out say so and put `prikk format upgrade` before it (0.67.0 F8).
+    pub has_a_trust_chain: bool,
 }
 
 /// What the walk keeps of each Block it judges: whether the repository trusts it, and its parents (all of them, and the mainline one a merge names).
@@ -146,6 +149,13 @@ impl HistoryTrustFinding {
                 Building::Received(name) => format!(
                     "if you trust whoever signed it, adopt that key (`prikk trust maintainer add --key-id <id> --public-key <hex>`, the \
                      public key from the sender), then {again}; if you do not, do not build on {name}"
+                ),
+                _ if !self.has_a_trust_chain => format!(
+                    "this repository has no trust chain (its format is older than 9), and `prikk trust maintainer retire` records a transition in \
+                     one, so it needs `prikk format upgrade` first: if the key was removed by mistake, or its holder simply left, add it back \
+                     (`prikk trust maintainer add`), run `prikk format upgrade` (it refuses while `prikk verify` does not pass, so the key comes \
+                     back first), then `prikk trust maintainer retire` it, which keeps what it signed and refuses what it signs next, then {again}; \
+                     if the key was compromised, {start_over}"
                 ),
                 _ => format!(
                     "if the key was removed by mistake, or its holder simply left, add it back (`prikk trust maintainer add`) and `prikk \
@@ -363,6 +373,7 @@ pub(super) fn judge(
                 issue_count,
                 checked_records,
                 newest_trusted_block,
+                has_a_trust_chain: layout.format().has_trust_chain(),
             }))
         }
     }

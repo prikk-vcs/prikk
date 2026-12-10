@@ -65,3 +65,5 @@ mod step_t_trust_add_known_key_id;
 mod support;
 #[path = "trust_and_keys/v067a_remove_reads_the_log_once.rs"]
 mod v067a_remove_reads_the_log_once;
+#[path = "trust_and_keys/v067b_the_way_out_that_works_here_comes_first.rs"]
+mod v067b_the_way_out_that_works_here_comes_first;

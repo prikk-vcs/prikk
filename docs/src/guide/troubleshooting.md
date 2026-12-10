@@ -1612,6 +1612,10 @@ Nothing was written. The ways out are chosen by the first finding's kind, as for
 whose holder left: `prikk trust maintainer add` it, `prikk trust maintainer retire` it, and run the command again. For a compromised key,
 start a new branch from the block the message names.
 
+**A repository with no trust chain (format 8 and older; `prikk format show`)** cannot record a retirement, so `retire` refuses there and needs
+`prikk format upgrade` first; and `format upgrade` refuses while `prikk verify` does not pass. Since 0.67.0 the message says so, in the order that
+works: add the key back, `prikk format upgrade`, retire the key, and run the command again.
+
 **If `seal` refused and you start a new branch:** the work you queued is on the old branch, and `branch switch` will not leave it. Take it back
 first with `prikk uncommit <patch-id>`, newest first (`prikk status --format json` lists them), then switch and commit again. Your files stay.
 
