@@ -39,6 +39,16 @@ The two sides must be **proven confluent** from the given baseline — the same 
 record, or ref update of any kind is created until confluence is confirmed, so a refused merge leaves
 `--into` exactly where it was.
 
+**A branch that already holds a merge merges again** (0.67.0). A merge block carries the merged-in patches
+under their own ids, so a side whose history holds a merge reaches each of those patches twice: in the
+block that sealed it and in the merge block. The proof counts each patch once, at the block that sealed
+it. Through 0.66.0 it counted both, and a second merge into the same branch from the same baseline
+(`b1` into `b0`, then `b2` into `b0`) was refused as `malformed_required_evidence` (or
+`sequence_internal_dependency_deferred`) though nothing was malformed and `verify` passed. Merging a
+branch in **again** wants the tip already merged in as the baseline (`--baseline-block` the block of `--from`
+that `--into` already holds): from the older baseline both sides carry the same patches, and that is
+refused as `pair_conflict`.
+
 **What cannot be merged yet.** The confluence proof judges each side's changes against the baseline.
 Several changes to one file on one side are judged together by their net effect: any mix of edits,
 permission changes and binary replacements, optionally ending in a delete, and a new text file followed

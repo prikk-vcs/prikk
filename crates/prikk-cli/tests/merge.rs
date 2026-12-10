@@ -33,3 +33,5 @@ mod rfc144_increment1_rename_replay;
 mod rfc156_collaboration_merges;
 #[path = "support/mod.rs"]
 mod support;
+#[path = "merge/v067d_a_second_merge_counts_each_patch_once.rs"]
+mod v067d_a_second_merge_counts_each_patch_once;

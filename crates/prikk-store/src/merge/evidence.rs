@@ -411,51 +411,49 @@ fn candidate_sequence(
     baseline: ObjectId,
     target: ObjectId,
 ) -> Result<(Vec<DecodedPatchOperation>, Vec<Option<String>>)> {
-    let excluded = baseline_reachable_patch_ids(object_store, baseline)?;
     let mut operations = Vec::new();
     let mut author_key_ids = Vec::new();
-    for (_, block) in candidate_blocks(object_store, baseline, target)? {
-        for patch_id in block.patch_ids {
-            if excluded.contains(&patch_id) {
-                continue;
-            }
-            let envelope = object_store
-                .read_typed(patch_id, ObjectType::Patch)?
-                .ok_or_else(|| PrikkError::Integrity(format!("missing Patch {patch_id}")))?;
-            for operation in
-                decode_patch_operations(&envelope.canonical_payload, envelope.schema_version)?
-            {
-                let author_key_id = match &operation.kind {
-                    DecodedOperationKind::RenamePath { .. } => {
-                        Some(require_author_key_id(&envelope)?)
-                    }
-                    _ => None,
-                };
-                // Merge-with-renames ruling (a): the patch boundary is declared here, so the replay
-                // oracle batches this patch's consecutive renames as the lifecycle fold does.
-                let mut operation = operation;
-                operation.patch_id = Some(patch_id);
-                operations.push(operation);
-                author_key_ids.push(author_key_id);
-            }
+    for patch_id in candidate_patch_ids(object_store, baseline, target)? {
+        let envelope = object_store
+            .read_typed(patch_id, ObjectType::Patch)?
+            .ok_or_else(|| PrikkError::Integrity(format!("missing Patch {patch_id}")))?;
+        for operation in
+            decode_patch_operations(&envelope.canonical_payload, envelope.schema_version)?
+        {
+            let author_key_id = match &operation.kind {
+                DecodedOperationKind::RenamePath { .. } => Some(require_author_key_id(&envelope)?),
+                _ => None,
+            };
+            // Merge-with-renames ruling (a): the patch boundary is declared here, so the replay
+            // oracle batches this patch's consecutive renames as the lifecycle fold does.
+            let mut operation = operation;
+            operation.patch_id = Some(patch_id);
+            operations.push(operation);
+            author_key_ids.push(author_key_id);
         }
     }
     Ok((operations, author_key_ids))
 }
 
 /// Patch identities strictly between `baseline` (exclusive) and `target` (inclusive), in the order
-/// they were sealed — the set merge execution adopts verbatim onto the other side (DC-74). Excludes
-/// any patch already reachable from `baseline` (DC-75 addendum-5) — see `baseline_reachable_patch_ids`.
+/// they were sealed — the set merge execution adopts verbatim onto the other side (DC-74), and the
+/// sequence merge evidence judges (`candidate_sequence`). Excludes any patch already reachable from
+/// `baseline` (DC-75 addendum-5) — see `baseline_reachable_patch_ids`.
+///
+/// **Each patch once, at the first block that carries it** (0.67.0 M2). A merge block adopts the other side's patches verbatim, so a side that
+/// already holds a merge reaches each adopted patch twice: in the block that first sealed it and in the merge block, both new since `baseline`.
+/// Counted twice, the second creation of the same file read as malformed evidence and refused a sound second merge
+/// (*EvidenceFailure, reason: malformed_required_evidence*) while `verify` passed. The blocks are oldest first, so the first is the one that sealed it.
 pub(crate) fn candidate_patch_ids(
     object_store: &impl ObjectReader,
     baseline: ObjectId,
     target: ObjectId,
 ) -> Result<Vec<ObjectId>> {
-    let excluded = baseline_reachable_patch_ids(object_store, baseline)?;
+    let mut taken = baseline_reachable_patch_ids(object_store, baseline)?;
     Ok(candidate_blocks(object_store, baseline, target)?
         .into_iter()
         .flat_map(|(_, block)| block.patch_ids)
-        .filter(|patch_id| !excluded.contains(patch_id))
+        .filter(|patch_id| taken.insert(*patch_id))
         .collect())
 }
 
