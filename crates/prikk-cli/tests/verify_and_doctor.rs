@@ -149,3 +149,5 @@ mod v064_c2_verify_and_doctor_judge_the_cache_alike;
 mod v064_d_the_way_out_names_the_repair_first;
 #[path = "verify_and_doctor/v067a_damage_is_what_two_reads_agree_on.rs"]
 mod v067a_damage_is_what_two_reads_agree_on;
+#[path = "verify_and_doctor/v067f_a_departure_plan_derives_once.rs"]
+mod v067f_a_departure_plan_derives_once;

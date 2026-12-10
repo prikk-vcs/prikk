@@ -14,6 +14,8 @@
 ///   window in which a lock-free reader sees the chain before a trust change and its witness after it (`trust_chain::derive::ChainFiles::read`).
 /// - **`PRIKK_TEST_PAUSE_AFTER_TRUST_SET_DERIVED`** (0.67.0 N1): after a derivation of the trust set that found no defect: the window between two
 ///   derivations of one command (`trust_chain::derive::derive_trust_set`).
+/// - **`PRIKK_TEST_PAUSE_AFTER_DEPARTURE_DERIVED`** (0.67.0 fix round 1 F3): in a departure plan, after its one derivation of the trust set: the
+///   window in which a trust change lands beside a lock-free plan (`trust_retirement::plan::plan_departure`).
 #[cfg(feature = "test-support")]
 pub(crate) fn pause_for_test(var: &str) {
     let Some(go) = std::env::var_os(var) else {

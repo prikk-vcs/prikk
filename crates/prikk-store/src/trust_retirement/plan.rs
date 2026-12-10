@@ -19,10 +19,7 @@ use super::the_point;
 use crate::foundation::layout::RepositoryLayout;
 use crate::object_store::{ObjectReadSnapshot, ObjectReader};
 use crate::refs::RefStore;
-use crate::trust::{
-    MaintainerTrustPolicy, RetiredAdoption, load_maintainer_trust_policy,
-    verify_trusted_publication_envelope,
-};
+use crate::trust::{MaintainerTrustPolicy, RetiredAdoption, verify_trusted_publication_envelope};
 use crate::trust_chain::derive::derive_trust_set;
 
 /// What a departure of a key would do to what verifies.
@@ -76,6 +73,8 @@ pub fn plan_departure(
 ) -> Result<DeparturePlan> {
     layout.require_current_format()?;
     let derived = derive_trust_set(layout)?;
+    #[cfg(feature = "test-support")]
+    crate::foundation::test_hooks::pause_for_test("PRIKK_TEST_PAUSE_AFTER_DEPARTURE_DERIVED");
     // The rule is the verbs' own ([`crate::trust::check_adopted`]): a plan is of an action the verb would take.
     crate::trust::check_adopted(
         &derived,
@@ -86,12 +85,19 @@ pub fn plan_departure(
         },
     )
     .map_err(crate::trust::ActionRefusal::into_verb_error)?;
-    let Some(key) = derived.adopted.iter().find(|key| key.key_id == key_id) else {
+    let Some(public_key) = derived
+        .adopted
+        .iter()
+        .find(|key| key.key_id == key_id)
+        .map(|key| key.public_key)
+    else {
         return Err(prikk_error::PrikkError::Integrity(
             "an adopted key is not in the adopted set".to_string(),
         ));
     };
-    let now = load_maintainer_trust_policy(layout)?;
+    // 0.67.0 fix round 1 F3: the policy is built from the one derivation the check above read, as `trust maintainer list` does (N1). A second
+    // derivation could read the state after a trust change that landed between them: this plan takes no lock.
+    let now = crate::trust::maintainer_trust_policy_of(layout, derived)?;
     let mut statement_point = Vec::new();
     let mut after = MaintainerTrustPolicy {
         keys: now
@@ -118,12 +124,9 @@ pub fn plan_departure(
                 )
             })
             .collect();
-        after.retired.push(RetiredAdoption::proposed(
-            layout,
-            key_id,
-            key.public_key,
-            point,
-        ));
+        after
+            .retired
+            .push(RetiredAdoption::proposed(layout, key_id, public_key, point));
     }
     let store = ObjectReadSnapshot::open(layout)?;
     let mut judged: HashMap<ObjectId, Option<&'static str>> = HashMap::new();
