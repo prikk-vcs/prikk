@@ -103,10 +103,15 @@ fn resolve(
 }
 
 /// The current branch for a read-only report that must answer whatever the pointer holds: its name, or why there is
-/// none, worded as [`resolve_without_ref_flag`]'s refusal words it (0.63.0 release preparation F3).
+/// none, worded as [`resolve_without_ref_flag`]'s refusal words it (0.63.0 release preparation F3). **A closed current branch is its name**
+/// (0.67.0 fix round 2 G3, A1's rule): a report reads it, as every reader does. Its one caller is `trust maintainer list`'s *for a statement:*
+/// line, and a statement naming a closed branch's tip applies (a closed branch is a local branch that holds the block).
 pub(crate) fn current_branch_or_why_not(
     layout: &RepositoryLayout,
 ) -> std::result::Result<String, String> {
+    if let Ok(Some(closed)) = prikk_store::closed_current_branch(layout) {
+        return Ok(closed);
+    }
     current_branch(layout).map_err(|err| match err {
         PrikkError::Precondition(message) => prikk_store::with_current_branch_way_out(
             layout,

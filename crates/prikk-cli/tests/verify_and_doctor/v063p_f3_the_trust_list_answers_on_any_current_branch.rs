@@ -1,6 +1,7 @@
 //! 0.63.0 release preparation F3, through the compiled binary: **`trust maintainer list` answers whatever the current branch is.** In a key compromise the key
 //! that closed the branch can be the one being retired, and the operator must still see what is trusted. The keys, the chain and the trust tip are those of the
 //! same repository with an open current branch; only the `for a statement:` line (JSON `for_a_statement.in_history`) says that the current branch gives no block.
+//! **A closed current branch gives its tip** (0.67.0 fix round 2 G3): it is read, as every reader reads it, and a statement made from it applies.
 
 #![allow(clippy::expect_used, clippy::indexing_slicing, clippy::unwrap_used)]
 
@@ -100,6 +101,14 @@ fn every_pointer_state_at_formats_9_and_10() {
             let ((line, rest), (json_line, json_rest)) = list(&repo);
             assert_eq!(rest, open_rest, "{what}: keys, chain and trust tip");
             assert_eq!(json_rest, open_json_rest, "{what}");
+            if matches!(state, State::Closed) {
+                // 0.67.0 fix round 2 G3: a closed current branch is read, as every reader reads it (A1): the line names its tip, as it did open.
+                let _ = why;
+                assert_eq!(line, open_line, "{what}");
+                assert_eq!(json_line, open_json_line, "{what}");
+                let _ = std::fs::remove_dir_all(repo);
+                continue;
+            }
             assert!(
                 line.contains("(a statement cannot be made here: .prikk/current-branch"),
                 "{what}: {line}"
@@ -116,12 +125,10 @@ fn every_pointer_state_at_formats_9_and_10() {
             assert!(json_line.contains("\"in_history\": null"), "{what}");
 
             // The way out, to the end.
-            if !matches!(state, State::Closed) {
-                ok(
-                    &repo,
-                    &["branch", "create", "heads/x", "--from", "heads/main"],
-                );
-            }
+            ok(
+                &repo,
+                &["branch", "create", "heads/x", "--from", "heads/main"],
+            );
             ok(&repo, &["branch", "switch", "heads/x"]);
             let ((after, _), _) = list(&repo);
             assert!(after.contains("--in-history"), "{what}: {after}");
@@ -189,4 +196,64 @@ fn a_damaged_pointer_index_does_not_hide_the_adopted_set() {
         Some(1)
     );
     let _ = std::fs::remove_dir_all(repo);
+}
+
+/// 0.67.0 fix round 2 G3, **walked to the end:** on a closed current branch the line names the branch's tip, and a statement made from it
+/// applies, and `verify` passes. Through `c3623556` the line said *a statement cannot be made here: … which is closed; …*, which was not so.
+/// Red control (the report): `current_branch_or_why_not` refusing a closed branch again.
+#[test]
+fn a_statement_made_from_a_closed_current_branch_applies() {
+    for format in [9, 10] {
+        let repo = sealed_on("f3-closed-walk", format, "heads/main");
+        put(&repo, State::Closed);
+        let ((line, _), _) = list(&repo);
+        let words: Vec<&str> = line.split_whitespace().collect();
+        let after = |flag: &str| {
+            words
+                .iter()
+                .position(|word| *word == flag)
+                .and_then(|at| words.get(at + 1))
+                .unwrap_or_else(|| panic!("format {format}: no {flag} on {line}"))
+                .to_string()
+        };
+        let (trust_tip, in_history) = (after("--trust-tip"), after("--in-history"));
+        let tip = ok(&repo, &["log", "--ref", "heads/main", "--format", "json"]);
+        assert!(
+            tip.contains(&in_history),
+            "format {format}: the closed branch's tip: {line}"
+        );
+        let statement = repo.with_extension("stmt");
+        let public =
+            support::hex(&prikk_crypto::Ed25519KeyPair::from_seed(&[0x5a; 32]).public_key_bytes());
+        ok(
+            &repo,
+            &[
+                "trust",
+                "statement",
+                "add",
+                "--key-id",
+                "walked",
+                "--public-key",
+                &public,
+                "--trust-tip",
+                &trust_tip,
+                "--in-history",
+                &in_history,
+                "--out",
+                statement.to_str().unwrap(),
+            ],
+        );
+        ok(&repo, &["trust", "apply", statement.to_str().unwrap()]);
+        ok(&repo, &["verify"]);
+        assert!(
+            ok(
+                &repo,
+                &["trust", "maintainer", "check", "--key-id", "walked"]
+            )
+            .contains("trusted: walked"),
+            "format {format}"
+        );
+        let _ = std::fs::remove_file(statement);
+        let _ = std::fs::remove_dir_all(repo);
+    }
 }
