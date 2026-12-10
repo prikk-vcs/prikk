@@ -66,8 +66,8 @@ mod history;
 mod history_gate;
 pub use history_gate::{
     Behind, Building, HISTORY_NOT_TRUSTED_REFUSAL, HistoryTrustFinding, Judged,
-    ensure_history_trusted, ensure_may_build_on, history_refusal, set_history_notice_printer,
-    with_queued_work_way_out,
+    ensure_history_trusted, ensure_may_build_on, history_refusal, plan_caches_rebuild,
+    rebuild_caches, set_history_notice_printer, with_queued_work_way_out,
 };
 mod ignore;
 mod lifecycle_cache;
@@ -218,7 +218,7 @@ pub use commit_boundary::worktree_patch::{
     DeclarationDisclosureReason, LifecycleCacheRebuildReport, MOVE_HINT_SUMMARY_THRESHOLD,
     MoveHintCandidate, MoveHints, WorktreePatchCommitOptions, WorktreePatchCommitReport,
     WorktreePatchOperationKind, WorktreePatchOperationSummary, commit_worktree_changes_signed,
-    commit_worktree_changes_signed_under_lock, plan_caches_rebuild, rebuild_caches,
+    commit_worktree_changes_signed_under_lock,
 };
 pub use commit_index::{
     COMMIT_INDEX_DIVERGENCE_ADVICE, CommitIndexDivergence, CommitIndexRebuildReport,

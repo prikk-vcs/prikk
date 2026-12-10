@@ -74,10 +74,16 @@ pub struct CachesRebuildReport {
 
 /// Rebuild (or, with `plan_only`, count) every derived cache that has a divergence check, under **one**
 /// lock: the one `commit` takes, acquired before the first read (a plan takes none and writes nothing).
+///
+/// The trusted-history cache belongs to `history_gate`, an operation above this layer (RFC 149), so its two steps are the caller's:
+/// `history_cache_damaged` runs first (it refuses, before anything is written, what prikk did not write at its path) and
+/// `remove_history_cache` runs last, under the lock, and only in a run where the first said the file is damaged (0.67.0 C1).
 pub(crate) fn rebuild_caches_for(
     layout: &RepositoryLayout,
     ref_name: &str,
     plan_only: bool,
+    history_cache_damaged: impl FnOnce() -> Result<bool>,
+    remove_history_cache: impl FnOnce() -> Result<()>,
 ) -> Result<CachesRebuildReport> {
     let lock = if plan_only {
         None
@@ -85,12 +91,12 @@ pub(crate) fn rebuild_caches_for(
         Some(ActiveLock::acquire_for_write(layout, DEFAULT_ACTIVE_NAME)?)
     };
     // 0.67.0 C1: judged first, so that something at its path prikk did not write refuses the run before anything is written; removed last.
-    let trusted_history_damaged = crate::history_gate::rebuild_history_cache(layout, true)?;
+    let trusted_history_damaged = history_cache_damaged()?;
     let commit_index = rebuild_commit_index_inner(layout, ref_name, lock.as_ref())?;
     let lifecycle = rebuild_lifecycle_cache_inner(layout, ref_name, lock.is_some())?;
     let trusted_history_removed = trusted_history_damaged && lock.is_some();
     if trusted_history_removed {
-        crate::history_gate::rebuild_history_cache(layout, false)?;
+        remove_history_cache()?;
     }
     drop(lock);
     Ok(CachesRebuildReport {

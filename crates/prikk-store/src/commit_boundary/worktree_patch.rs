@@ -28,7 +28,7 @@ pub(crate) use node_authoring::{
 
 /// What `commit` compares each worktree file with, for `verify`'s judgement of a commit-index entry (0.64.0, C2).
 pub(crate) use node_authoring::commit_baseline_blobs;
-use node_authoring::rebuild_caches_for;
+pub(crate) use node_authoring::rebuild_caches_for;
 pub use node_authoring::{CachesRebuildReport, LifecycleCacheRebuildReport};
 /// The read-only view of what `commit` would author, for `prikk diff` (RFC 153 §6.2). Built from `commit`'s own
 /// parts inside `node_authoring`, so the private module stays private and what crosses is the result.
@@ -370,28 +370,3 @@ mod ref_name_once_per_session_tests;
 
 #[cfg(test)]
 mod step1_merged_decode_tests;
-
-/// Count what `prikk doctor --rebuild-caches` would read, against `ref_name`'s baseline: the commit-index's
-/// worktree files and the lifecycle-state cache's lineage blocks. Takes no lock and writes nothing.
-///
-/// # Errors
-/// An unreadable baseline, worktree or active WAL.
-pub fn plan_caches_rebuild(
-    layout: &RepositoryLayout,
-    ref_name: &str,
-) -> Result<CachesRebuildReport> {
-    rebuild_caches_for(layout, ref_name, true)
-}
-
-/// Rebuild every derived cache that has a divergence check: `.prikk/cache/commit-index.v2` from the
-/// worktree (every file `commit` would scan, read once) and `.prikk/cache/lifecycle-state.v1` from a full
-/// replay of `ref_name`'s lineage from scratch; and (0.67.0 C1) remove `.prikk/cache/trusted-history.v1` when it is damaged, so that
-/// the next write judges the history once and keeps it again. One lock, the one `commit` takes, so a `commit` running
-/// meanwhile fails with `lock conflict` instead of racing it. Caches: no recovery-log entry.
-///
-/// # Errors
-/// A lock conflict, an unreadable baseline, worktree, lineage or active WAL, a failed write, or something at the trusted-history cache's
-/// path that is not a file (refused, and never removed: prikk does not remove what it did not write).
-pub fn rebuild_caches(layout: &RepositoryLayout, ref_name: &str) -> Result<CachesRebuildReport> {
-    rebuild_caches_for(layout, ref_name, false)
-}

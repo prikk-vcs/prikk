@@ -76,7 +76,7 @@ pub(in crate::refs) fn load_ref_log_whole(
     #[cfg(test)]
     let _whole_read_scope = crate::foundation::fsutil::whole_read_guard::declare("ref-log-replay");
     #[cfg(feature = "test-support")]
-    crate::refs::publication::count_for_test("PRIKK_TEST_COUNT_REF_LOG_READS");
+    crate::foundation::test_hooks::count_for_test("PRIKK_TEST_COUNT_REF_LOG_READS");
     let relative =
         layout.repository_relative(&layout.ref_log_container_slot_path(ContainerSlot::A))?;
     let root = layout.repository_mutation_root();
@@ -227,3 +227,28 @@ fn refresh(
 // 0.58.0 S5: Linux and macOS only, like the mechanism (its identity is `(device, inode)`).
 #[cfg(all(test, any(target_os = "linux", target_os = "macos")))]
 mod tests;
+
+/// **Every ref's log records, from one read of the log container** (0.67.0 N2): what `RefStore::replay_log`'s `records` give for each ref, in
+/// their order, keyed by the ref's name key (`ref_name_key_bytes`). A frame that does not read is left out, as `records` leaves it out. For a
+/// caller that wants the records of many refs: `replay_log` reads and decodes the whole container each time.
+///
+/// # Errors
+/// The container's read and decode errors, as `RefStore::replay_log`'s.
+pub(crate) fn log_records_by_ref(
+    layout: &RepositoryLayout,
+) -> Result<std::collections::HashMap<[u8; 32], Vec<super::RefLogRecord>>> {
+    let mut by_ref: std::collections::HashMap<[u8; 32], Vec<super::RefLogRecord>> =
+        std::collections::HashMap::new();
+    if let Some(loaded) = load_ref_log_whole(layout)? {
+        // `records` holds exactly the frames that read, in their order (`ref_subsequence_of_parts` pairs them with the outcomes so).
+        for record in &loaded.replay.records {
+            by_ref
+                .entry(record.ref_name_key)
+                .or_default()
+                .push(super::RefLogRecord {
+                    envelope: record.envelope.clone(),
+                });
+        }
+    }
+    Ok(by_ref)
+}

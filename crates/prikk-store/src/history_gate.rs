@@ -125,7 +125,7 @@ fn judge_all(
     // judgement itself says what is wrong with it.
     let trust = verifier::OneDerivation::derive(layout);
     #[cfg(feature = "test-support")]
-    crate::refs::publication::pause_for_test("PRIKK_TEST_PAUSE_AFTER_TRUST_DERIVED");
+    crate::foundation::test_hooks::pause_for_test("PRIKK_TEST_PAUSE_AFTER_TRUST_DERIVED");
     let trust_tip = trust.trust_tip;
     let mut kept = trust_tip.map(|tip| cache::Kept::open(layout, &tip));
     if let (true, Some(miss)) = (
@@ -271,4 +271,45 @@ pub(crate) fn rebuild_history_cache(layout: &RepositoryLayout, plan_only: bool) 
              the way, then run this again; nothing was written"
         ))),
     }
+}
+
+/// Count what `prikk doctor --rebuild-caches` would read (here, not in `commit_boundary`, because the trusted-history cache is this module's:
+/// 0.67.0 C1, RFC 149), against `ref_name`'s baseline: the commit-index's
+/// worktree files and the lifecycle-state cache's lineage blocks. Takes no lock and writes nothing.
+///
+/// # Errors
+/// An unreadable baseline, worktree or active WAL.
+pub fn plan_caches_rebuild(
+    layout: &RepositoryLayout,
+    ref_name: &str,
+) -> Result<crate::CachesRebuildReport> {
+    crate::commit_boundary::worktree_patch::rebuild_caches_for(
+        layout,
+        ref_name,
+        true,
+        || rebuild_history_cache(layout, true),
+        || Ok(()),
+    )
+}
+
+/// Rebuild every derived cache that has a divergence check: `.prikk/cache/commit-index.v2` from the
+/// worktree (every file `commit` would scan, read once) and `.prikk/cache/lifecycle-state.v1` from a full
+/// replay of `ref_name`'s lineage from scratch; and (0.67.0 C1) remove `.prikk/cache/trusted-history.v1` when it is damaged, so that
+/// the next write judges the history once and keeps it again. One lock, the one `commit` takes, so a `commit` running
+/// meanwhile fails with `lock conflict` instead of racing it. Caches: no recovery-log entry.
+///
+/// # Errors
+/// A lock conflict, an unreadable baseline, worktree, lineage or active WAL, a failed write, or something at the trusted-history cache's
+/// path that is not a file (refused, and never removed: prikk does not remove what it did not write).
+pub fn rebuild_caches(
+    layout: &RepositoryLayout,
+    ref_name: &str,
+) -> Result<crate::CachesRebuildReport> {
+    crate::commit_boundary::worktree_patch::rebuild_caches_for(
+        layout,
+        ref_name,
+        false,
+        || rebuild_history_cache(layout, true),
+        || rebuild_history_cache(layout, false).map(|_| ()),
+    )
 }

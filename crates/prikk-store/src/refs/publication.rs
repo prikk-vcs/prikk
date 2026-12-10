@@ -228,7 +228,7 @@ fn publish_body(
             // DC-38's design treats as unrecoverable, not merely diagnosed. The pointer-first order
             // below is what prevents a crash from ever producing it through normal publish.
             #[cfg(feature = "test-support")]
-            pause_for_test("PRIKK_TEST_PAUSE_BEFORE_POINTER");
+            crate::foundation::test_hooks::pause_for_test("PRIKK_TEST_PAUSE_BEFORE_POINTER");
             // 0.65.0 Series 3 (A2): a closed ref stays closed whatever wrote the successor -- the backstop for a writer that forgot to ask.
             crate::ref_extension::ensure_closed_stays_closed(
                 &store.layout,
@@ -249,7 +249,7 @@ fn publish_body(
                 },
             )?;
             #[cfg(feature = "test-support")]
-            pause_for_test("PRIKK_TEST_PAUSE_AFTER_POINTER");
+            crate::foundation::test_hooks::pause_for_test("PRIKK_TEST_PAUSE_AFTER_POINTER");
             container::append_ref_container_record_with_replay(
                 &store.layout,
                 ref_name_key,
@@ -577,51 +577,4 @@ pub(crate) fn queue_already_sealed(
         block: target,
         parent: payload.parent_block_ids.first().copied(),
     }))
-}
-
-/// The test hooks of a command run as a binary (`prikk-store`'s `test-support` feature, which no shipped build enables): with `<var>=<go file>` set, a
-/// publication writes `<go file>.waiting` at the hook's point and waits until `<go file>` exists (at most 60 seconds), holding whatever it holds.
-/// - **`PRIKK_TEST_PAUSE_AFTER_POINTER`** (0.58.0 F2): after the pointer is written and before the log record: the window in which the ref's pointer
-///   leads its log while the publisher is running.
-/// - **`PRIKK_TEST_PAUSE_BEFORE_POINTER`** (0.60.0 T): after the pointer-index and ref-log container locks are taken and before the pointer is
-///   written: the window in which a publisher holds those locks and the ref still names the old tip.
-/// - **`PRIKK_TEST_PAUSE_AFTER_TRUST_DERIVED`** (0.66.0 candidate fix 3): in the history gate's judgement, after its one derivation of the trust set
-///   and before any record is judged: the window in which a trust change lands beside a judgement (`history_gate::judge_all`).
-/// - **`PRIKK_TEST_PAUSE_AFTER_CHAIN_READ`** (0.67.0 N1): in a read of the trust chain's files, after the chain and before its witness and anchor: the
-///   window in which a lock-free reader sees the chain before a trust change and its witness after it (`trust_chain::derive::ChainFiles::read`).
-/// - **`PRIKK_TEST_PAUSE_AFTER_TRUST_SET_DERIVED`** (0.67.0 N1): after a derivation of the trust set that found no defect: the window between two
-///   derivations of one command (`trust_chain::derive::derive_trust_set`).
-#[cfg(feature = "test-support")]
-pub(crate) fn pause_for_test(var: &str) {
-    let Some(go) = std::env::var_os(var) else {
-        return;
-    };
-    let go = std::path::PathBuf::from(go);
-    let mut waiting = go.clone().into_os_string();
-    waiting.push(".waiting");
-    let _ = std::fs::write(&waiting, b"waiting");
-    for _ in 0..1200 {
-        if go.exists() {
-            return;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(50));
-    }
-}
-
-/// The counting hooks of a command run as a binary (`test-support` only): with `<var>=<file>` set, each pass appends one line to `<file>`.
-/// - **`PRIKK_TEST_COUNT_REF_LOG_READS`** (0.67.0 N2): each whole read and decode of the ref log container (`kept_ref_log::load_ref_log_whole`).
-/// - **`PRIKK_TEST_COUNT_OBJECT_SNAPSHOTS`** (0.67.0 N2): each object snapshot opened (`ObjectReadSnapshot::open`).
-#[cfg(feature = "test-support")]
-pub(crate) fn count_for_test(var: &str) {
-    use std::io::Write as _;
-    let Some(file) = std::env::var_os(var) else {
-        return;
-    };
-    if let Ok(mut file) = std::fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(file)
-    {
-        let _ = file.write_all(b"read\n");
-    }
 }

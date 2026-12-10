@@ -525,7 +525,7 @@ impl ObjectReadSnapshot {
     /// Open a read-only snapshot of `layout`'s object index, decoding it exactly once.
     pub fn open(layout: &RepositoryLayout) -> Result<Self> {
         #[cfg(feature = "test-support")]
-        crate::refs::publication::count_for_test("PRIKK_TEST_COUNT_OBJECT_SNAPSHOTS");
+        crate::foundation::test_hooks::count_for_test("PRIKK_TEST_COUNT_OBJECT_SNAPSHOTS");
         Ok(Self {
             layout: layout.clone(),
             snapshot: IndexSnapshot::open(layout)?,

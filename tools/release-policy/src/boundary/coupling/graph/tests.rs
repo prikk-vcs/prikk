@@ -206,7 +206,8 @@ fn walk_finds_the_confirmed_production_module_count() {
     // 0.66.0 Series 3 (R) added `patch_replay::lazy_point` (a point's files as `cat` and `tree` read them: the anchor's files read one at a time) and `patch_replay::classify` (the one text/binary classification, split out of `patch_replay` at the line limit): 237 -> 239.
     // 0.66.0 Series 4a added `bundle::write_order` (the write order of carried objects, computed once each): 239 -> 240.
     // 0.66.0 Series 4c added `history_gate` with `ancestry`, `cache`, `judge` and `verifier`, the last two moved out of `verify`: 240 -> 243.
-    assert_eq!(modules.len(), 243, "modules: {modules:?}");
+    // 0.67.0 Series 1 added `foundation::test_hooks` (the `test-support` hooks, moved out of `refs::publication` so that a call from below `refs` closes no cycle): 243 -> 244.
+    assert_eq!(modules.len(), 244, "modules: {modules:?}");
     assert!(
         !modules
             .iter()

@@ -228,7 +228,7 @@ impl ChainFiles {
         // (`replay_transitions` reads nothing in a format-6, 7 or 8 repository: only format 9 has a chain.)
         let replay = replay_transitions(layout)?;
         #[cfg(feature = "test-support")]
-        crate::refs::publication::pause_for_test("PRIKK_TEST_PAUSE_AFTER_CHAIN_READ");
+        crate::foundation::test_hooks::pause_for_test("PRIKK_TEST_PAUSE_AFTER_CHAIN_READ");
         let (witness, witness_present) = replay_witness_present(layout)?;
         // Format 10 has an anchor, present or lost. A format-9 repository may hold one (a stopped upgrade, a marker written back to 9): where it does, it is held (0.64.0). Its tail is
         // not reported there: nothing at 9 appends to it, and a torn tail holds no whole record.
@@ -764,7 +764,9 @@ pub(crate) fn derive_trust_set(layout: &RepositoryLayout) -> Result<DerivedTrust
     match derive_detailed(layout)? {
         Ok(derived) => {
             #[cfg(feature = "test-support")]
-            crate::refs::publication::pause_for_test("PRIKK_TEST_PAUSE_AFTER_TRUST_SET_DERIVED");
+            crate::foundation::test_hooks::pause_for_test(
+                "PRIKK_TEST_PAUSE_AFTER_TRUST_SET_DERIVED",
+            );
             Ok(derived)
         }
         Err(defect) => Err(PrikkError::Integrity(defect.sentence())),

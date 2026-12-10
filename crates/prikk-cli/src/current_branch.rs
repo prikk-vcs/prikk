@@ -28,10 +28,10 @@ fn reading(
     explicit: Option<String>,
     reader: WayOutReader,
 ) -> std::result::Result<String, CliError> {
-    if explicit.is_none()
-        && let Ok(Some(closed)) = prikk_store::closed_current_branch(layout)
-    {
-        return Ok(closed);
+    if explicit.is_none() {
+        if let Ok(Some(closed)) = prikk_store::closed_current_branch(layout) {
+            return Ok(closed);
+        }
     }
     resolve(layout, explicit, reader)
 }

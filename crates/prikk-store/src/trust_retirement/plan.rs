@@ -150,7 +150,7 @@ pub fn plan_departure(
     let mut aside: HashMap<ObjectId, Vec<ObjectId>> = HashMap::new();
     let mut noted_updates: BTreeSet<ObjectId> = BTreeSet::new();
     // 0.67.0 N2: the log is read once for every ref (it was read and decoded once per ref: 1.98 s at 2,000 tags on 0.66.0).
-    let mut logs = ref_store.log_records_by_ref()?;
+    let mut logs = crate::refs::log_records_by_ref(layout)?;
     for pointer in pointers {
         let set_aside = closed.contains(&pointer.ref_name);
         let mut holds = false;
