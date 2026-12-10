@@ -29,7 +29,7 @@ this project.
 **What it claims, and what it does not.** A passing checksum proves the file you received matches
 what the release page published; it does not prove *who* published it.
 In v0 one maintainer key signs every release tag; `release-signers.toml` is empty because no
-multi-signer policy exists yet — see
+multi-signer policy exists — see
 [how prikk releases](../reference/release-compatibility.md#how-prikk-releases). The script prints this
 same statement when it finishes, rather than only stating it here.
 
@@ -203,7 +203,8 @@ gates), so a dependency cannot land without them. `prikk` and `prikk-bin` from t
   can undo the install exactly: it never creates a directory outside the one you named unless `share` was already there, so
   `--prefix ~/bin` makes no `~/share`. `--prefix` and `PRIKK_INSTALL_DIR` move them with the binary.
 - `install.ps1` puts them in the install folder beside `prikk.exe`.
-- An archive from a release before 0.57.0 has neither file; the installer says so and still installs the binary.
+- An archive from an older release may carry neither file; see [what older releases
+  left](../reference/release-compatibility.md#what-older-releases-left).
 
 ## Verify the checksum
 
@@ -255,7 +256,7 @@ you need one (an installed binary has none):
 ```sh
 curl -fsSL https://github.com/nabbisen.gpg | gpg --import
 git clone https://github.com/prikk-vcs/prikk && cd prikk
-git verify-tag --raw 0.48.0 2>&1 | grep VALIDSIG
+git verify-tag --raw X.Y.Z 2>&1 | grep VALIDSIG   # X.Y.Z: the version `prikk --version` prints
 ```
 
 `git verify-tag --raw` prints the `VALIDSIG` line on stderr, hence `2>&1`. Its **last field** must equal the fingerprint
@@ -305,8 +306,8 @@ So `init`, `commit`, and `seal` will not work. Reading an existing repository do
 **This is a review boundary rather than a technical one.** FreeBSD has the filesystem primitives
 Prikk's POSIX path uses; what it does not have is a durability implementation anyone has reviewed, or
 CI that exercises one. Prikk refuses rather than writing history through a path nobody has audited.
-Support is [recorded as a future
-theme](https://github.com/prikk-vcs/prikk/blob/main/ROADMAP.md#future-themes) and is not scheduled. [Platform Support](../reference/platform-support.md) states what each supported platform
+Support for them is [not
+scheduled](https://github.com/prikk-vcs/prikk/blob/main/ROADMAP.md#future-themes). [Platform Support](../reference/platform-support.md) states what each supported platform
 guarantees, including two narrower guarantees on Windows.
 
 ## Put the binary on `PATH`
@@ -338,7 +339,7 @@ If the shell reports "command not found" instead, the binary is not on `PATH` ye
 ## Next: Tutorial
 
 Installing the binary configures no signing keys. Continue with the [Tutorial](tutorial.md) — it
-walks through your first commit and seal, key setup included, using disposable public example keys.
+walks through your first commit and seal, key setup included.
 [Security and Signing Setup](security-setup.md) covers real key handling once you are past that.
 
 ## Uninstalling

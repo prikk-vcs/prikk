@@ -20,7 +20,7 @@ prikk init
 initialized Prikk repository at /path/to/sample-repo/.prikk
 ```
 
-`.prikk` is the only thing Prikk ever creates. There is no separate config step.
+`init` creates `.prikk` and nothing else. There is no separate config step.
 
 ## Your first commit — and why it needs a key
 
@@ -44,6 +44,9 @@ prikk key generate --out ~/.config/prikk/author.seed
 prikk commit -m "genesis"
 ```
 
+(On Windows, `key generate --out` refuses to write a seed file; run `prikk setup` in a new directory
+instead, which makes and adopts both keys — see [First Run](first-run.md).)
+
 ```
 recorded worktree patch in active WAL
 baseline ref: heads/main
@@ -51,14 +54,15 @@ patch id: ...
 WAL sequence: 1
 operations: 1
 referenced blobs: 1
+text edits: 0
   create-file readme.txt
+...
 ```
 
-**The seed above is a public example, shown in this documentation and in the project's README —
-never use it, or any seed you have shown anyone else, for real signing.** See
-[First Run](first-run.md) for how to generate your own, and
-[Security and Signing Setup](security-setup.md) for how real key material is meant to be handled;
-this tutorial only needs you to get past the refusal, not to understand key management yet.
+**`key generate --out` made a new key, yours alone**: a seed drawn from your system's random source,
+written with its key id beside it in your key directory, where every later `prikk` run finds it. See
+[First Run](first-run.md) for where keys live, and [Security and Signing Setup](security-setup.md) for
+how to keep them.
 
 The commit is recorded, but nothing has been published — `readme.txt`'s patch sits in the active
 write-ahead log until you seal it. You can commit again before sealing; Prikk queues patches and
@@ -82,6 +86,21 @@ again:
 
 ```sh
 prikk key generate --out ~/.config/prikk/maintainer.seed
+```
+
+```
+wrote seed to /home/you/.config/prikk/maintainer.seed (mode 0600)
+key id: ed25519-4f6f306d46b9b225 (in /home/you/.config/prikk/maintainer.key-id)
+public key: 4f6f306d46b9b2250cb46d85558f30de3a458dbceb4ac7525fd865bf33ec687b
+
+next steps:
+  prikk trust maintainer add --key-id ed25519-4f6f306d46b9b225 --public-key 4f6f306d46b9b2250cb46d85558f30de3a458dbceb4ac7525fd865bf33ec687b
+...
+```
+
+Your key id and public key are your own, not the ones shown here. Seal again:
+
+```sh
 prikk seal --allow-no-audit
 ```
 
@@ -89,24 +108,22 @@ prikk seal --allow-no-audit
 error: precondition not met: no maintainer key is adopted in this repository yet; run `prikk trust maintainer add` (a trust policy container that replays empty reads the same way -- run `prikk doctor` if a key was adopted here before)
 ```
 
-**One more refusal, and it is also expected.** Having a maintainer key configured is not the same as
-Prikk *trusting* it — a repository only publishes under keys it has been told to trust, explicitly,
-once:
+**One more refusal, and it is also expected.** Having a maintainer key is not the same as Prikk
+*trusting* it — a repository only publishes under keys it has been told to trust, explicitly, once.
+Run the `prikk trust maintainer add` line `key generate` printed under `next steps:`; it names your
+key's id and public key:
 
 ```sh
-prikk trust maintainer add \
-  --key-id "dev-maintainer" \
-  --public-key "a00899dfd3357aee69729405913f9324dfc033cec04a2215239eda64ae6d9d91"
+prikk trust maintainer add --key-id ed25519-4f6f306d46b9b225 --public-key 4f6f306d46b9b2250cb46d85558f30de3a458dbceb4ac7525fd865bf33ec687b
 ```
 
 ```
-trusted maintainer key: dev-maintainer
+trusted maintainer key: ed25519-4f6f306d46b9b225
 adopted maintainer keys: 1
 ```
 
-The public key above is the matching half of the example seed — trust-on-first-use means whichever
-public key you adopt for a key id here is the one Prikk holds that id to from now on. Now seal
-succeeds:
+Trust-on-first-use means whichever public key you adopt for a key id here is the one Prikk holds that
+id to from now on. Now seal succeeds:
 
 ```sh
 prikk seal --allow-no-audit
@@ -117,6 +134,7 @@ sealed active WAL into block
 patches: 1
 block id: ...
 heads/main RefState: ...
+...
 ```
 
 Your commit is now published: a sealed `Block` on `heads/main`, with a `RefState` recording exactly
@@ -129,12 +147,17 @@ prikk log
 ```
 
 ```
+history repository: /path/to/sample-repo/.prikk
 ref: heads/main
+current branch: heads/main
 block ...
+  ref-state: ...
   update-seq: 1
   kind: Root
+  ...
   parents: 0
   patches: 1
+  ...
 ```
 
 `Root` means this is the first block on this ref — nothing came before it.
@@ -150,12 +173,10 @@ verified repository: /path/to/sample-repo/.prikk
 ...
 checked blocks: 1
 ...
-issue summary: errors=0, warnings=0, info=1
 ```
 
 `verify` re-derives every check from the objects on disk — signatures, structural links, WAL
-replay — rather than trusting any cached summary. A clean repository still prints one `info` line;
-that is not a problem, only a note.
+replay — rather than trusting any cached summary, and exits `0` when every check passes.
 
 ## Doctor
 
@@ -170,16 +191,15 @@ issue summary: errors=0, warnings=0, info=1
 ```
 
 `doctor` runs the same structural checks as `verify` and adds repair-oriented diagnostics — this is
-the command to reach for when something looks wrong, not `verify` again. On a healthy repository the
-two report the same thing.
+the command to reach for when something looks wrong, not `verify` again. On a healthy repository its
+one finding is the `info` line saying the scan completed; that is not a problem, only a note.
 
 ## Where to go next
 
 - Hit a refusal this tutorial didn't cover? See [Troubleshooting](troubleshooting.md).
 - Wondering *why* Prikk works this way rather than *how* to make it work? See the
   [FAQ](faq.md).
-- Ready for the real key-handling story — not the public example seeds above? See
-  [Security and Signing Setup](security-setup.md).
+- Ready for the rest of the key-handling story? See [Security and Signing Setup](security-setup.md).
 - Want the full command reference? The rest of this guide is organized one page per command.
 
 ---

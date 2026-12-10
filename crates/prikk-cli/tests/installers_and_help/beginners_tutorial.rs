@@ -1,26 +1,25 @@
 //! Anchors `docs/src/guide/tutorial.md` to the real compiled binary (beginner's on-ramp handoff v1
 //! §3): a tutorial is prose that can drift from the CLI, and a broken first command is worse than no
 //! tutorial at all. This test runs the tutorial's own command sequence, in order, with the same
-//! commands, environment variable names and values, file names, and messages the page shows, and
-//! asserts on the same output substrings the page quotes -- both the two refusals it confronts
-//! (author signing, then maintainer signing) and the eventual successes. A CLI change that alters any
-//! quoted string here is a change the tutorial page would also need, and this test is what turns that
-//! into a build failure instead of a silent mismatch.
+//! commands, paths and messages the page shows, and asserts on the same output substrings the page
+//! quotes -- the three refusals it confronts (author signing, maintainer signing, a key not adopted)
+//! and the eventual successes.
 //!
-//! Uses the exact fixed example values the README Quick Start and
-//! `docs/src/guide/security-setup.md` already use (`dev-author`/`dev-maintainer`), not new ones --
-//! one set of public example values across every surface that shows one.
+//! **The keys are the ones the page makes** (0.67.0 Series 2, part 2a): `prikk key generate --out` into
+//! the key directory of a home of this test's own, and the `prikk trust maintainer add` line that
+//! `key generate` prints, run as printed. Through `4a5aba7e` this test signed with fixed seeds passed in
+//! environment variables, while the page told a reader to generate keys and then adopt a fixed public key
+//! under `dev-maintainer`: followed as written, the page's `seal` refused, and this test still passed.
+//!
+//! Unix only: on Windows `key generate --out` refuses (first-run.md says so), and the page sends a
+//! Windows reader to `prikk setup`.
 
+#![cfg(unix)]
 #![allow(clippy::expect_used, clippy::indexing_slicing, clippy::unwrap_used)]
 
 use crate::support;
-use std::process::Output;
-
-const MAINTAINER_PUBLIC_KEY_HEX: &str =
-    "a00899dfd3357aee69729405913f9324dfc033cec04a2215239eda64ae6d9d91";
-const MAINTAINER_SEED_HEX: &str =
-    "111122223333444455556666777788889999aaaabbbbccccddddeeeeffff0000";
-const AUTHOR_SEED_HEX: &str = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff";
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
 
 fn fail(output: &Output, what: &str) {
     assert!(
@@ -31,155 +30,228 @@ fn fail(output: &Output, what: &str) {
     );
 }
 
+/// `prikk` in `repo`, with `home` as `$HOME` and no `XDG_CONFIG_HOME`, so the key directory is
+/// `~/.config/prikk`, the path the page names.
+fn prikk(repo: &Path, home: &Path) -> Command {
+    let mut cmd = support::prikk(repo);
+    cmd.env("HOME", home).env_remove("XDG_CONFIG_HOME");
+    cmd
+}
+
+fn stdout(out: &Output) -> String {
+    String::from_utf8_lossy(&out.stdout).to_string()
+}
+
+fn stderr(out: &Output) -> String {
+    String::from_utf8_lossy(&out.stderr).to_string()
+}
+
 #[test]
 fn tutorial_sequence_runs_exactly_as_the_page_shows_it() {
-    let repo = support::unique_repo("beginners-tutorial");
+    let base = support::unique_repo("beginners-tutorial");
+    let home: PathBuf = base.join("home");
+    let repo: PathBuf = base.join("sample-repo");
+    std::fs::create_dir_all(&home).unwrap();
+    std::fs::create_dir_all(&repo).unwrap();
+    let key_dir = home.join(".config/prikk");
+    let author_seed = key_dir.join("author.seed");
+    let maintainer_seed = key_dir.join("maintainer.seed");
 
-    // 1. `prikk init`
-    support::init(&repo);
+    // `prikk init`
+    let out = prikk(&repo, &home).arg("init").output().unwrap();
+    support::ok(&out, "init");
+    assert!(
+        stdout(&out).contains("initialized Prikk repository at "),
+        "{}",
+        stdout(&out)
+    );
 
-    // 2. write the first file the tutorial commits.
+    // `echo "hello prikk" > readme.txt`, then the first refusal: no author key.
     std::fs::write(repo.join("readme.txt"), b"hello prikk\n").unwrap();
-
-    // 3. the tutorial's first confrontation: commit with no author key configured.
-    let out = support::prikk(&repo)
+    let out = prikk(&repo, &home)
         .args(["commit", "-m", "genesis"])
         .output()
         .unwrap();
     fail(&out, "commit with no author key");
-    // RFC 148: the refusal now names the *path* it looked for, which is machine-specific, so the
-    // page quotes it with a placeholder path and this test pins the parts that do not vary — the
-    // prefix a reader searches for, and each of the three routes out. Asserting the whole string
-    // would mean the page had to quote one developer's home directory.
+    // The refusal names the path it looked for, which is machine-specific: the page quotes it with a
+    // placeholder path, and this pins the parts that do not vary.
     assert!(
-        String::from_utf8_lossy(&out.stderr)
-            .contains("error: author signing is required: no seed at ")
-            && String::from_utf8_lossy(&out.stderr).contains("prikk key generate --out ")
-            && String::from_utf8_lossy(&out.stderr).contains("PRIKK_AUTHOR_SEED_FILE"),
+        stderr(&out).contains("error: author signing is required: no seed at ")
+            && stderr(&out).contains(&format!(
+                "prikk key generate --out {}",
+                author_seed.display()
+            ))
+            && stderr(&out).contains("PRIKK_AUTHOR_SEED_FILE"),
         "tutorial quotes this refusal: {}",
-        String::from_utf8_lossy(&out.stderr)
+        stderr(&out)
     );
 
-    // 4-5. set the author key, then the same commit succeeds.
-    let out = support::prikk(&repo)
-        .env("PRIKK_AUTHOR_KEY_ID", "dev-author")
-        .env(
-            "PRIKK_AUTHOR_SEED_FILE",
-            support::seed_file(AUTHOR_SEED_HEX),
-        )
+    // `prikk key generate --out ~/.config/prikk/author.seed`, then the same commit succeeds.
+    let out = prikk(&repo, &home)
+        .args(["key", "generate", "--out", author_seed.to_str().unwrap()])
+        .output()
+        .unwrap();
+    support::ok(&out, "key generate --out author.seed");
+    let out = prikk(&repo, &home)
         .args(["commit", "-m", "genesis"])
         .output()
         .unwrap();
-    support::ok(&out, "commit with author key configured");
-    assert!(
-        String::from_utf8_lossy(&out.stdout).contains("create-file readme.txt"),
-        "tutorial quotes this line of commit's own output: {}",
-        String::from_utf8_lossy(&out.stdout)
-    );
+    support::ok(&out, "commit with the generated author key");
+    for line in [
+        "recorded worktree patch in active WAL",
+        "baseline ref: heads/main",
+        "text edits: 0",
+        "  create-file readme.txt",
+    ] {
+        assert!(
+            stdout(&out).contains(line),
+            "tutorial quotes {line:?}: {}",
+            stdout(&out)
+        );
+    }
 
-    // 6. the tutorial's second confrontation: seal with no maintainer key configured.
-    let out = support::prikk(&repo)
+    // The second refusal: no maintainer key.
+    let out = prikk(&repo, &home)
         .args(["seal", "--allow-no-audit"])
         .output()
         .unwrap();
     fail(&out, "seal with no maintainer key");
-    // Same shape as the AUTHOR refusal above: the path varies by machine, the prefix and the routes
-    // do not.
     assert!(
-        String::from_utf8_lossy(&out.stderr)
-            .contains("error: maintainer signing is required: no seed at ")
-            && String::from_utf8_lossy(&out.stderr).contains("PRIKK_MAINTAINER_SEED_FILE"),
+        stderr(&out).contains("error: maintainer signing is required: no seed at ")
+            && stderr(&out).contains("PRIKK_MAINTAINER_SEED_FILE"),
         "tutorial quotes this refusal: {}",
-        String::from_utf8_lossy(&out.stderr)
+        stderr(&out)
     );
 
-    // 7-8. the key is configured but not yet trusted -- a different, still-real refusal.
-    let out = support::prikk(&repo)
-        .env("PRIKK_MAINTAINER_KEY_ID", "dev-maintainer")
-        .env(
-            "PRIKK_MAINTAINER_SEED_FILE",
-            support::seed_file(MAINTAINER_SEED_HEX),
-        )
-        .args(["seal", "--allow-no-audit"])
-        .output()
-        .unwrap();
-    fail(&out, "seal with an untrusted maintainer key");
-    assert!(
-        String::from_utf8_lossy(&out.stderr).contains(
-            "error: precondition not met: no maintainer key is adopted in this repository yet"
-        ),
-        "tutorial quotes this exact refusal: {}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-
-    // 9. trust the maintainer key.
-    let out = support::prikk(&repo)
+    // `prikk key generate --out ~/.config/prikk/maintainer.seed`: its `next steps:` line is the
+    // command the page tells the reader to run.
+    let out = prikk(&repo, &home)
         .args([
-            "trust",
-            "maintainer",
-            "add",
-            "--key-id",
-            "dev-maintainer",
-            "--public-key",
-            MAINTAINER_PUBLIC_KEY_HEX,
+            "key",
+            "generate",
+            "--out",
+            maintainer_seed.to_str().unwrap(),
         ])
         .output()
         .unwrap();
-    support::ok(&out, "trust maintainer add");
+    support::ok(&out, "key generate --out maintainer.seed");
+    let generated = stdout(&out);
+    assert!(generated.contains("next steps:"), "{generated}");
+    let adopt: Vec<String> = generated
+        .lines()
+        .find_map(|line| line.trim().strip_prefix("prikk trust maintainer add "))
+        .unwrap_or_else(|| {
+            panic!("key generate prints the adopt line the page tells you to run: {generated}")
+        })
+        .split_whitespace()
+        .map(str::to_string)
+        .collect();
+    assert_eq!(
+        adopt.len(),
+        4,
+        "--key-id <id> --public-key <hex>: {adopt:?}"
+    );
+    assert_eq!(
+        (adopt[0].as_str(), adopt[2].as_str()),
+        ("--key-id", "--public-key")
+    );
+    let key_id = adopt[1].clone();
     assert!(
-        String::from_utf8_lossy(&out.stdout).contains("trusted maintainer key: dev-maintainer"),
-        "tutorial quotes this line: {}",
-        String::from_utf8_lossy(&out.stdout)
+        generated.contains(&format!("key id: {key_id} (in ")),
+        "{generated}"
     );
 
-    // 10. seal now succeeds.
-    let out = support::prikk(&repo)
-        .env("PRIKK_MAINTAINER_KEY_ID", "dev-maintainer")
-        .env(
-            "PRIKK_MAINTAINER_SEED_FILE",
-            support::seed_file(MAINTAINER_SEED_HEX),
-        )
+    // The third refusal: the key is not adopted here.
+    let out = prikk(&repo, &home)
+        .args(["seal", "--allow-no-audit"])
+        .output()
+        .unwrap();
+    fail(&out, "seal with a key not adopted");
+    assert!(
+        stderr(&out).contains(
+            "error: precondition not met: no maintainer key is adopted in this repository yet; run `prikk trust maintainer add` (a trust policy container that replays empty reads the same way -- run `prikk doctor` if a key was adopted here before)"
+        ),
+        "tutorial quotes this exact refusal: {}",
+        stderr(&out)
+    );
+
+    // The adopt line, as printed.
+    let out = prikk(&repo, &home)
+        .args(["trust", "maintainer", "add"])
+        .args(&adopt)
+        .output()
+        .unwrap();
+    support::ok(&out, "trust maintainer add, as key generate printed it");
+    assert_eq!(
+        stdout(&out),
+        format!("trusted maintainer key: {key_id}\nadopted maintainer keys: 1\n")
+    );
+
+    // `prikk seal --allow-no-audit` now succeeds.
+    let out = prikk(&repo, &home)
         .args(["seal", "--allow-no-audit"])
         .output()
         .unwrap();
     support::ok(&out, "seal");
-    assert!(
-        String::from_utf8_lossy(&out.stdout).contains("sealed active WAL into block"),
-        "tutorial quotes this line: {}",
-        String::from_utf8_lossy(&out.stdout)
-    );
+    for line in [
+        "sealed active WAL into block\n",
+        "patches: 1\n",
+        "block id: ",
+        "heads/main RefState: ",
+    ] {
+        assert!(
+            stdout(&out).contains(line),
+            "tutorial quotes {line:?}: {}",
+            stdout(&out)
+        );
+    }
 
-    // 11. `prikk log`
-    let out = support::prikk(&repo).arg("log").output().unwrap();
+    // `prikk log`
+    let out = prikk(&repo, &home).arg("log").output().unwrap();
     support::ok(&out, "log");
-    let log_stdout = String::from_utf8_lossy(&out.stdout);
-    assert!(
-        log_stdout.contains("Root"),
-        "tutorial quotes a Root block: {log_stdout}"
-    );
-    assert!(
-        log_stdout.contains("update-seq: 1"),
-        "tutorial quotes update-seq 1: {log_stdout}"
-    );
+    for line in [
+        "history repository: ",
+        "ref: heads/main\n",
+        "current branch: heads/main\n",
+        "  update-seq: 1\n",
+        "  kind: Root\n",
+        "  parents: 0\n",
+        "  patches: 1\n",
+    ] {
+        assert!(
+            stdout(&out).contains(line),
+            "tutorial quotes {line:?}: {}",
+            stdout(&out)
+        );
+    }
 
-    // 12. `prikk verify`
-    let out = support::prikk(&repo).arg("verify").output().unwrap();
+    // `prikk verify`: exit 0, and the lines the page quotes.
+    let out = prikk(&repo, &home).arg("verify").output().unwrap();
     support::ok(&out, "verify");
     assert!(
-        String::from_utf8_lossy(&out.stdout).contains("checked blocks: 1"),
-        "tutorial quotes this verify line: {}",
-        String::from_utf8_lossy(&out.stdout)
+        stdout(&out).starts_with("verified repository: "),
+        "{}",
+        stdout(&out)
+    );
+    assert!(
+        stdout(&out).contains("\nchecked blocks: 1\n"),
+        "{}",
+        stdout(&out)
     );
 
-    // 13. `prikk doctor`
-    let out = support::prikk(&repo).arg("doctor").output().unwrap();
+    // `prikk doctor`
+    let out = prikk(&repo, &home).arg("doctor").output().unwrap();
     support::ok(&out, "doctor");
     assert!(
-        String::from_utf8_lossy(&out.stdout)
-            .contains("issue summary: errors=0, warnings=0, info=1"),
+        stdout(&out).starts_with("doctor repository: "),
+        "{}",
+        stdout(&out)
+    );
+    assert!(
+        stdout(&out).contains("issue summary: errors=0, warnings=0, info=1"),
         "tutorial quotes this doctor summary line: {}",
-        String::from_utf8_lossy(&out.stdout)
+        stdout(&out)
     );
 
-    let _ = std::fs::remove_dir_all(&repo);
+    let _ = std::fs::remove_dir_all(&base);
 }

@@ -166,6 +166,15 @@ closed branches reach those records ([Closed branches](trust-threat-model.md)): 
 `doctor`. Neither is wrong about its own rule. A fleet that runs both on one repository sees both answers until every binary is 0.66.0 or
 later.
 
+### What older releases left
+
+Some things an older release made outlive it, and the current binary meets them:
+- **A seed with no key-id file.** `prikk setup` and `prikk key generate --out` before 0.45.0 wrote the seed alone, so it signs under the
+  shared legacy id `author` or `maintainer`; [First Run](../guide/first-run.md#a-seed-with-no-key-id-file) says what that means and how to
+  move to a distinct id.
+- **A release archive with no licence files.** Archives before 0.57.0 carry neither `LICENSE` nor `THIRD-PARTY-NOTICES`; the installer
+  says so when it installs one, and installs the binary.
+
 ## Bundle Format Transitions
 
 The bundle exchange artifact (`prikk bundle export`/`import`) carries its own magic and version,

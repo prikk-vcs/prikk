@@ -29,7 +29,7 @@ Two environment variables bound the queue, both fail-closed on a malformed value
 - `PRIKK_ACTIVE_PATCH_LIMIT` — refuse further commits at this many (default 1000)
 
 The limit is checked before any write, so a refused commit leaves no partial state. Committing and
-sealing one-for-one still works exactly as before; nothing forces accumulation.
+sealing one-for-one works too; nothing forces accumulation.
 
 ## Why does this need keys at all?
 
@@ -44,8 +44,7 @@ Prikk keeps these separate even for a single-person repository, because the two 
 different questions later: *who wrote this content* and *who decided it should become history*. See
 [Trust and Threat Model](../reference/trust-threat-model.md) for what each signature is actually
 checked against, and [Security and Signing Setup](security-setup.md) for how key material is
-currently supplied — environment variables, not a keychain or config file, and intentionally minimal
-at this stage.
+supplied — a seed file per role, not a keychain.
 
 ## Why is it `heads/topic` and not `topic`?
 
@@ -57,7 +56,7 @@ error: invalid name: ref topic is not a local branch ref; expected heads/<name>
 ```
 
 The qualification exists so a ref's *kind* is legible from its own name, without needing to look
-anywhere else to know whether `v1` names a branch or a tag. There is currently no default or implicit
+anywhere else to know whether `v1` names a branch or a tag. There is no default or implicit
 prefix — every command that names a ref (`branch create`, `tag create`, `--ref`) takes the qualified
 form.
 
@@ -82,8 +81,8 @@ If `.prikk/current-branch` cannot be read (it is empty, or names a branch that d
 An explicit `--ref` still works on every command without switching. `prikk branch list` shows what
 exists and marks the current branch with `*`. **A fresh repository's current branch, before its first
 `seal`, is not one of those rows** — it has no published history to list — but is still named: prose
-prints one line below `no branches` (`current branch heads/main has no published history yet; the
-first prikk seal publishes it`), and `--format json` carries it as a top-level
+prints one line below `no branches` (``current branch heads/main has no published history yet; the
+first `prikk seal` publishes it``), and `--format json` carries it as a top-level
 `"unpublished_current_branch"` field, `null` once it has been sealed.
 
 ## Is my data safe in a Prikk repository right now?

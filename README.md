@@ -41,7 +41,8 @@ Prikk is designed to be:
   [concurrency and locking reference](./docs/src/reference/concurrency-locking.md).
 - **Path safety**: repository paths use a conservative validated subset; see the
   [path and worktree safety reference](./docs/src/reference/path-safety.md).
-- **Attestation**: future audit/policy evidence targeting blocks without defining block identity.
+- **Attestation**: audit or policy evidence about a block, kept apart from the block's identity; `verify` checks
+  the attestations a ref state requires, and no command creates one.
 
 ## Good Fit
 
@@ -88,8 +89,9 @@ prikk setup ./sample-repo
 cd ./sample-repo
 ```
 
-`setup` initialises the repository, generates **your own** author and maintainer keys, adopts the
-maintainer key, and prints the four `export` lines you need. Run those, then:
+`setup` initialises the repository, generates **your own** author and maintainer keys in your key
+directory, and adopts the maintainer key. There is nothing to export: every later `prikk` run finds the
+keys there. Then:
 
 ```sh
 echo "hello prikk" > readme.txt
@@ -105,12 +107,9 @@ prikk doctor
 one of them lands in your terminal scrollback, so treat it as a secret. See
 [Security and Signing Setup](./docs/src/guide/security-setup.md) for the current setup boundary.
 
-The commands above, with explanation and the two refusals you will actually hit along the way, are
-the [Tutorial](./docs/src/guide/tutorial.md) — this block is a copy-pasteable summary of it, not a
-second, independent walkthrough; its authority for what each step means and why is the tutorial page.
-**The tutorial uses a fixed public example seed instead of `setup`**, so its transcript is exactly
-reproducible and you can compare your output to it line by line — that is the one place a shared,
-publicly known key belongs, and it must never be used for real signing.
+The [Tutorial](./docs/src/guide/tutorial.md) walks the same path one command at a time, without
+`setup`: it makes each key with `prikk key generate`, adopts the maintainer key itself, and shows the
+three refusals you meet on the way and what each means.
 [First Run](./docs/src/guide/first-run.md) covers `setup` itself, including what it does not do.
 
 Ran into a refusal, or wondering why a step works the way it does? The

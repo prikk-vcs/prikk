@@ -16,8 +16,7 @@ paths, see [repository layout and authority](../reference/repository-layout.md).
   back or manages it afterward (see [First Run](first-run.md)).
 - `prikk key generate` draws a fresh seed from the OS CSPRNG; `prikk key public` derives a
   public key from a seed you already hold; `prikk setup` composes both roles plus
-  `trust maintainer add` into one command. External tooling is no longer required, though nothing
-  stops you from bringing your own matched seed/public-key pair instead.
+  `trust maintainer add` into one command. You may also bring your own matched seed/public-key pair.
 - Maintainer trust is repository-local, held as a set of adopted MAINTAINER keys with `required = 1`
   (any one adopted key's signature suffices), and enforces trust-on-first-use per key id.
 - AUTHOR signatures are real Ed25519 signatures, and there is **no AUTHOR trust policy**: no list of
@@ -32,8 +31,8 @@ paths, see [repository layout and authority](../reference/repository-layout.md).
   is indistinguishable from impersonation
   ```
 
-  When the id is the legacy default `author`, which every installation made before 0.45.0 shares, the
-  refusal says that instead. It explains that history signed under `author` by another key cannot enter
+  When the id is the shared legacy id `author` (a seed with no key-id file; see
+  [First Run](first-run.md#a-seed-with-no-key-id-file)), the refusal says that instead. It explains that history signed under `author` by another key cannot enter
   this repository, and names the route: sign new history under a distinct id, from a key made by
   `prikk key generate --out` or with `PRIKK_AUTHOR_KEY_ID`.
 
@@ -43,12 +42,12 @@ paths, see [repository layout and authority](../reference/repository-layout.md).
   recorded for its key id.
 - MAINTAINER key revocation exists (`prikk trust maintainer remove`); **it is judged against all history**: everything the removed key signed
   stops verifying (`prikk verify` fails, naming it; what only closed branches reach is noted as set aside) until the key is added back with its original public key (`prikk trust maintainer add`),
-  which restores it. Since 0.66.0 the commands that build on history (`seal`, `merge`, `branch create`, `tag create`, an adopting import) refuse
+  which restores it. The commands that build on history (`seal`, `merge`, `branch create`, `tag create`, an adopting import) refuse
   to build on what the removed key signed. **A MAINTAINER key can also be retired from a recorded point, or rotated to a new key** (a format-9 or format-10 repository: `prikk trust maintainer retire` and `rotate`,
   each one record, `--plan-only` first): what the key signed up to the point keeps verifying and what it signs after does not
   (see [the trust threat model](../reference/trust-threat-model.md)). There is no AUTHOR key rotation, hardware
   signing, remote trust, sync trust, hosted identity, multi-maintainer threshold policy, or stable
-  migration policy yet.
+  migration policy.
 
 ## Current Signing Roles
 
@@ -78,20 +77,15 @@ order:
 2. the key-id file beside the seed: `author.key-id` / `maintainer.key-id` in the key directory, or
    `<seed path>.key-id`, which `prikk setup` and `prikk key generate --out` write when they create a
    seed (the id is `ed25519-` and the first 16 hex characters of the public key);
-3. otherwise the legacy role word, `author` / `maintainer`, for a seed made before 0.45.0.
+3. otherwise the legacy role word, `author` / `maintainer`, for a seed with no key-id file.
 
 A key-id file must hold the id derived from its seed; otherwise signing is refused.
 
-**A seed never travels through the environment.** `PRIKK_AUTHOR_SEED` and `PRIKK_MAINTAINER_SEED`
-carried one until prikk 0.40. An environment variable is readable by every child process, survives in
-shell profiles long after the key changed, and lands in process listings — none of which is true of a
-file the operator places.
-
-0.40 *refused* while either variable was set, for exactly one release, so that no automation could
-quietly start signing with a different key than it thought it was using; 0.41 removed that refusal
-and the variables are now simply unread. `prikk key status` answers the question the refusal was
-standing in for — which key will actually sign here — without needing a signing attempt to provoke
-it.
+**A seed never travels through the environment.** An environment variable is readable by every child
+process, survives in shell profiles long after the key changed, and lands in process listings — none
+of which is true of a file the operator places. `PRIKK_AUTHOR_SEED` and `PRIKK_MAINTAINER_SEED` are not
+read, and one left in a profile is ignored. `prikk key status` says which key will actually sign here,
+without a signing attempt.
 
 Each seed file holds a 32-byte Ed25519 secret seed as 64 hex characters. A missing file, a file
 readable by group or others (Unix), an empty key id, wrong-length seed hex, and non-hex bytes all fail
@@ -152,7 +146,7 @@ continuing to mean any one adopted key's signature suffices. Adopting a key id a
 the same public key succeeds idempotently; adopting it again with a different public key is refused.
 This refusal is Prikk's trust-on-first-use enforcement: the first public key seen for a key id is the
 one trusted for that id, permanently, even after removal — `remove` takes a key id out of the adopted
-set, but re-adding the same id later with a *different* public key is still refused. There is still no
+set, but re-adding the same id later with a *different* public key is still refused. There is no
 remote trust distribution.
 
 ## Minimal Local Workflow
@@ -163,13 +157,13 @@ The shortest path is one command — see [First Run](first-run.md) for the full 
 prikk setup ./sample-repo
 ```
 
-`setup` prints the exports to run next, having already run `init`, generated both an AUTHOR and a
-MAINTAINER seed, and registered the MAINTAINER key. If you would rather bring your own matched
+`setup` runs `init`, generates an AUTHOR and a MAINTAINER seed in your key directory, and adopts the
+MAINTAINER key; there is nothing to export. If you would rather bring your own matched
 seed/public-key pair instead of a generated one, or understand each step separately, the same result
 composed by hand:
 
 ```sh
-prikk init ./sample-repo
+mkdir sample-repo && prikk init ./sample-repo   # init does not create the directory
 
 export PRIKK_AUTHOR_KEY_ID="author-key-id"
 export PRIKK_AUTHOR_SEED_FILE="$AUTHOR_SEED_FILE"
@@ -202,7 +196,7 @@ comments are public examples. They are compromised by publication and must never
 signing.
 
 Do not commit real seeds, paste them into issues, store them in shell history, print them in CI logs,
-or put them in release artifacts. Prikk does not currently provide a secret-storage boundary; the
+or put them in release artifacts. Prikk does not provide a secret-storage boundary; the
 operator owns secret generation, storage, backup, rotation, and destruction outside Prikk.
 
 ## Failure and Diagnostic Hints
@@ -220,22 +214,17 @@ signature validation.
 
 An untrusted MAINTAINER signer prevents seal from publishing. A repository with publication objects
 that do not verify against the local trust policy reports publication-trust issues through `verify` and
-`doctor`. **One case is information, not a failure (0.60.0):** history that only a `remotes/` ref reaches and whose every MAINTAINER signature is by a key you have not adopted is reported as `received history signed by <key>, which this repository has not adopted, is not verified` (exit `0` when it is the only finding); anything a local branch or tag reaches stays a failure.
+`doctor`. **One case is information, not a failure:** history that only a `remotes/` ref reaches and whose every MAINTAINER signature is by a key you have not adopted is reported as `received history signed by <key>, which this repository has not adopted, is not verified` (exit `0` when it is the only finding); anything a local branch or tag reaches stays a failure.
 
 The current CLI wording is human diagnostic output, not a stable machine-readable key-management
 contract.
 
-## Deferred Work
+## What Prikk Does Not Do With Keys
 
-Key generation and public-key derivation shipped — see [First Run](first-run.md). Still deferred: a
-general configuration command and every durable, non-secret policy setting (no beneficiary yet — a
-first real adopter is the named trigger); a credential-helper boundary (refused deliberately, git/ssh-style, in
-favor of the write-once-where-you-name-it model `key generate --out` already uses); local secret
-storage beyond that single named write, keychain integration, passphrase handling, AUTHOR key rotation, key
-expiration, compromise recovery beyond the sound-copy sequence, hardware signing, multi-maintainer thresholds, repository-wide
-AUTHOR trust policy (including AUTHOR-identity revocation — only MAINTAINER keys can be removed, retired or rotated), remote trust, hosted identity, JSON key-management output, stable trust-policy migration,
-stable repository-format migration, and
-production readiness.
+There is no credential helper, by design: `key generate --out` writes a seed once, where you name it,
+and Prikk manages nothing after that. Everything else Prikk does not do with keys — a keychain,
+passphrases, AUTHOR key rotation or revocation, expiration, hardware signing, thresholds, remote trust —
+is listed once, in [Current State](../reference/current-state.md).
 
 ## Claim-to-Source Anchors
 
@@ -244,8 +233,8 @@ production readiness.
 | AUTHOR and MAINTAINER production signing use real Ed25519 signatures. | [`author_signing.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/author/author_signing.rs), [`maintainer_signing.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/maintainer_signing.rs), [DC-10](https://github.com/prikk-vcs/prikk/blob/main/rfcs/done/DC-10-ROLLBACK-DRAFT-SIGNING.md), [DC-11](https://github.com/prikk-vcs/prikk/blob/main/rfcs/done/DC-11-MAINTAINER-TRUST-STORE.md) |
 | Signature preimages bind algorithm, object type, object id, signer role, and key id. | [`signature.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-object/src/signature.rs), [`author_signing.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/author/author_signing.rs), [`maintainer_signing.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/maintainer_signing.rs) |
 | The CLI reads AUTHOR and MAINTAINER key material from a seed file, the one an environment variable names or else the one in the key directory (which `prikk setup` writes), and expects 64-hex secret seeds. | [`main.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-cli/src/main.rs), [`author_signing.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/author/author_signing.rs), [`maintainer_signing.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/maintainer_signing.rs) |
-| Prikk exposes `trust maintainer add`, key generation (`key generate`), and public-key derivation (`key public`) — since RFC 135. | [`key.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-cli/src/key.rs), [`commands.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-cli/src/commands.rs), [DC-30](https://github.com/prikk-vcs/prikk/blob/main/rfcs/done/DC-30-KEY-MANAGEMENT-SIGNING-SETUP-GUIDE.md) |
-| The maintainer trust store is repository-local and fixed to one MAINTAINER key with `required = 1`. | [`trust.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/trust.rs), [DC-11](https://github.com/prikk-vcs/prikk/blob/main/rfcs/done/DC-11-MAINTAINER-TRUST-STORE.md), [trust and threat model](../reference/trust-threat-model.md) |
+| Prikk exposes `trust maintainer add`, key generation (`key generate`), and public-key derivation (`key public`) (RFC 135). | [`key.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-cli/src/key.rs), [`commands.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-cli/src/commands.rs), [DC-30](https://github.com/prikk-vcs/prikk/blob/main/rfcs/done/DC-30-KEY-MANAGEMENT-SIGNING-SETUP-GUIDE.md) |
+| The maintainer trust store is repository-local: a set of adopted MAINTAINER keys with `required = 1`. | [`trust.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/trust.rs), [DC-11](https://github.com/prikk-vcs/prikk/blob/main/rfcs/done/DC-11-MAINTAINER-TRUST-STORE.md), [trust and threat model](../reference/trust-threat-model.md) |
 | Seal verifies the configured MAINTAINER signer against local trust before publication. | [`seal.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-cli/src/seal.rs), [`trust.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/trust.rs) |
 | Verify checks publication trust for Block, RefState, and RefUpdate objects against local MAINTAINER trust. | [`verify.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/verify.rs), [`trust.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/trust.rs), [integrity and recovery diagnostics](../reference/integrity-recovery.md) |
 | Current AUTHOR signatures are not checked against a repository-wide AUTHOR trust policy. | [`verify.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/verify.rs), [`rollback_verify.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/rollback/verify.rs), [trust and threat model](../reference/trust-threat-model.md) |

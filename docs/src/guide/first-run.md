@@ -4,11 +4,8 @@ Read this before [Install](install.md)'s next step, [Tutorial](tutorial.md) — 
 getting your *own* signing keys, not the shared example seed the tutorial deliberately reuses so its
 own walkthrough is reproducible.
 
-Every `prikk commit` and every `prikk seal` needs a real Ed25519 key. Before `prikk key` and `prikk
-setup` existed, obtaining one meant inventing 32 bytes by hand and then having no way at all to derive
-the matching public key — reproduced first-hand while preparing this project's own release testing,
-by copying a public key out of a CI configuration file rather than deriving it. That gap is what this
-page closes.
+Every `prikk commit` and every `prikk seal` needs a real Ed25519 key of your own. This page is how you
+get one, where it lives, and what each command that makes or reads it does.
 
 ## The fast path: `prikk setup`
 
@@ -82,10 +79,9 @@ beside the seed, and is found from there. It is printed, not exported: an export
 
 **The directory you name must already exist.** `setup` and `key generate --out` do not create it (where a
 secret lives is your choice), and they check it **before anything is written**: with the directory missing,
-or a file where a directory should be, the command refuses (`cannot write the seed to <path>: the directory
-<dir> does not exist; create it first (`mkdir -p <dir>`)`) and leaves no repository and no file behind
-(0.59.0; before, `setup` printed `initialized Prikk repository` and then failed, leaving a repository with
-no key adopted). On unix it must also be writable by you (`access`, by your real user id): a directory at mode `500` or `600` is refused with the operating system's words and a `chmod u+wx <dir>`, before anything is written. A path inside prikk's own key directory is the one place prikk creates for you.
+or a file where a directory should be, the command refuses (``cannot write the seed to <path>: the directory
+<dir> does not exist; create it first (`mkdir -p <dir>`), because prikk does not choose where a secret lives``)
+and leaves no repository and no file behind. On unix it must also be writable by you (`access`, by your real user id): a directory at mode `500` or `600` is refused with the operating system's words and a `chmod u+wx <dir>`, before anything is written. A path inside prikk's own key directory is the one place prikk creates for you.
 
 **The seeds are not recoverable.** There is no copy in the repository, no keyring, no escrow. Lose
 the AUTHOR seed and you can no longer sign patches with that identity; lose the MAINTAINER seed and
@@ -99,8 +95,7 @@ act, and composing the steps removes the *typing*, never the *seeing*.
 ## After a reboot
 
 Nothing to do. Your keys are files in the key directory, so a new shell, a new terminal, a reboot —
-`prikk commit` and `prikk seal` keep working with no setup at all. This section used to explain how
-to re-export two variables after every reboot; the variables are gone.
+`prikk commit` and `prikk seal` keep working with no setup at all.
 
 **If you moved a seed with `--*-seed-out`**, that one is the exception: prikk does not look there on
 its own, so export its `PRIKK_*_SEED_FILE` in your shell profile —
@@ -111,18 +106,14 @@ export PRIKK_AUTHOR_SEED_FILE="$HOME/keys/author.seed"
 
 — or move the file into the key directory and drop the variable.
 
-### `PRIKK_AUTHOR_SEED` and `PRIKK_MAINTAINER_SEED` are no longer read
+### A seed in the environment is not read
 
-Before prikk 0.40 a seed was passed as an environment variable. That channel is removed: a seed in
-the environment leaks into process listings, shell history, and any child process, and it silently
-survived in profiles long after the key had changed.
+prikk reads a seed only from a file. A seed in the environment leaks into process listings, shell
+history, and any child process, and survives in profiles long after the key has changed. **`PRIKK_AUTHOR_SEED`
+and `PRIKK_MAINTAINER_SEED` are ignored**: either may sit in your shell profile, and prikk neither reads
+it nor objects to it.
 
-**A stale export is now simply ignored.** prikk 0.40 *refused* while either variable was set — one
-release wide, so that no automation could quietly start signing with a different key than it thought
-it was using — and 0.41 stopped doing even that. Either variable may sit in your shell profile
-indefinitely; prikk does not read it, and does not object to it.
-
-You can still remove it, and should, because it is a secret sitting in a file for no reason. To see
+Remove it anyway, because it is a secret sitting in a file for no reason. To see
 which key is actually in effect before you commit anything:
 
 ```sh
@@ -160,7 +151,7 @@ note: the same seed works as an AUTHOR key instead -- name the files author.seed
 ```
 
 **Saving by hand needs both files.** The key id travels with the seed only through its key-id file; a
-seed saved alone signs under the legacy id every installation made before 0.45.0 shares.
+seed saved alone signs under the shared legacy id ([a seed with no key-id file](#a-seed-with-no-key-id-file)).
 
 **`--out <path>` writes the seed instead of printing it — and then it is never printed at all**, only
 the public key and the next steps are:
@@ -177,9 +168,9 @@ public key: ...
 ```
 
 `--out` also writes the key's id to `<path>.key-id`, and the id is found there whichever role uses the
-seed. `--out` writes each file to a temporary and publishes it whole by a no-replace rename (a kill leaves it absent or complete, never part-written; 0.59.0), refuses to overwrite an existing file (the seed or its key-id file), and refuses any path with a `.prikk` component — prikk
+seed. `--out` writes each file to a temporary and publishes it whole by a no-replace rename (a kill leaves it absent or complete, never part-written), refuses to overwrite an existing file (the seed or its key-id file), and refuses any path with a `.prikk` component — prikk
 never invents a secret's location and never manages its lifecycle (writing it once, where you asked,
-is the entire commitment). **On Windows, `--out` currently refuses outright**: Unix file permissions
+is the entire commitment). **On Windows, `--out` refuses outright**: Unix file permissions
 (mode `0600`) have no portable equivalent here without unsafe code or a new dependency, and writing a
 secret at whatever permissions the filesystem happens to inherit, silently, is not acceptable. Print
 and place the seed yourself instead.
@@ -202,9 +193,7 @@ from elsewhere entirely.
 
 **The seed is read from a file, never from an argument.** A `--seed <hex>` flag would put key
 material into `/proc/<pid>/cmdline` (world-readable on Linux) and into shell history; a path is not a
-secret, and the seed itself never appears on the command line. This replaces the older
-`--seed-env <NAME>`, which took the name of an environment variable holding the seed — there is no
-longer an environment variable to name.
+secret, and the seed itself never appears on the command line.
 
 ### `prikk trust maintainer add` — the trust act itself
 
@@ -241,14 +230,16 @@ prikk setup ./second-project
 
 ```
 initialized Prikk repository at ./second-project/.prikk
+reusing the maintainer key ed25519-cd1bc694acba34fe from /home/you/.config/prikk
 trusted maintainer key: ed25519-cd1bc694acba34fe
 adopted maintainer keys: 1
 
 using your keys in /home/you/.config/prikk
 every new shell finds them -- nothing to export
+...
 ```
 
-**`using` rather than `your keys are in` is the whole difference.** `setup` found the seeds already
+**`reusing`, and `using` rather than `your keys are in`, are the whole difference.** `setup` found the seeds already
 in your key directory, so it minted nothing and wrote nothing — it initialized the repository and
 adopted the maintainer key you already have, which is the one step a new repository genuinely needs.
 Both projects sign with the same identity, which is usually what you want when it is the same person.
@@ -266,7 +257,7 @@ different directory for a new project
 A directory that holds *nothing yet* — what a killed `prikk init`, or a `prikk setup` killed before it
 adopted a key, leaves — is **finished**, not refused (`this repository holds nothing yet (no key adopted,
 nothing committed or sealed): setup finishes it`): `init` completes, whole keys are reused, missing
-ones are made, and the maintainer key is adopted (0.59.0).
+ones are made, and the maintainer key is adopted.
 
 **If you want the second project to have its own identity**, give the new seeds their own paths:
 
@@ -316,17 +307,18 @@ prikk seal --allow-no-audit
 trusted maintainer key: ed25519-27b081593fa86489
 adopted maintainer keys: 1
 sealed active WAL into block
+...
 ```
 
 The `--key-id` must be the id `seal` signs under, which `prikk key status --role maintainer` reports;
 `seal` checks the signer against what this repository trusts under that id.
 
-## Keys made before 0.45.0
+## A seed with no key-id file
 
 A seed with no key-id file beside it signs under the **legacy** id: `author` or `maintainer`, the role
-word. Keys made by `setup` before 0.45.0 look like that, and keep that id. Nothing about an existing
-installation changes, and its repositories keep committing, sealing and verifying. `setup` reusing such
-a key says so:
+word. Keys an older `setup` made look like that ([what older
+releases left](../reference/release-compatibility.md#what-older-releases-left)), and keep that id: their
+repositories commit, seal and verify. `setup` reusing such a key says so:
 
 ```
 note: your author key uses the shared legacy key id `author`, which other installations may also use; for a distinct one, set PRIKK_AUTHOR_KEY_ID and adopt the key under that id in each repository
@@ -348,7 +340,7 @@ id keeps it; there is no command that re-signs it.
 | Claim | Source anchors |
 |---|---|
 | `prikk key generate`/`prikk key public`/`prikk setup` exist and compose `init`, key generation, and `trust maintainer add`. | [`key.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-cli/src/key.rs), [`setup.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-cli/src/setup.rs), [`commands.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-cli/src/commands.rs) |
-| A generated seed draws from the OS CSPRNG and is never accepted on argv; `key public` reads it from a named environment variable. | [`prikk-crypto/src/lib.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-crypto/src/lib.rs) (`generate_seed`), [`key.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-cli/src/key.rs) |
+| A generated seed draws from the OS CSPRNG and is never accepted on argv; `key public` reads it from a file. | [`prikk-crypto/src/lib.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-crypto/src/lib.rs) (`generate_seed`), [`key.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-cli/src/key.rs) |
 | `--out` writes the seed at mode `0600`, refuses to overwrite, and refuses a path inside `.prikk/`; it refuses outright on Windows. | [`key.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-cli/src/key.rs) (`write_seed_to_path`) |
 | `setup` shows the trust decision it makes, and prints nothing that reproduces without your own OS entropy. | [`setup.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-cli/src/setup.rs) |
 | Maintainer trust is per-repository: `seal` checks the exported signer against the trust policy of the repository being sealed, so the same key must be adopted again in each one. | [`trust.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/trust.rs) (`verify_signer_trusted`, which resolves the policy from the `RepositoryLayout` it is given) |
@@ -356,7 +348,6 @@ id keeps it; there is no command that re-signs it.
 ## Provenance
 
 Written for [RFC 135](https://github.com/prikk-vcs/prikk/blob/main/rfcs/done/135-first-run-entrance-and-configuration.md)
-§9, which measured the unfamiliar-step count to a first sealed commit at eleven, with the third step
-(deriving a maintainer public key) impossible before this page's own commands existed. See
+§9. See
 [Git → prikk](../reference/git-mapping.md) for how prikk's commands relate to Git's, including
 `git config`'s row, which is where this page is cross-linked from.
