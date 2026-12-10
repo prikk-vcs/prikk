@@ -167,13 +167,11 @@ pub fn history_refusal(
         kind: RefusalKind::Named {
             id: HISTORY_NOT_TRUSTED_REFUSAL,
         },
-        message: format!(
-            "cannot {action}: the history of {building} holds records this repository does not trust ({} finding(s); the first, {}: \
-             {}). Ways out: {}",
-            finding.issue_count,
-            finding.first.code,
-            finding.first.message,
-            finding.ways_out(building, "run the command again")
+        message: finding.sentence(
+            &format!("cannot {action}: the history of {building} holds records this repository does not trust"),
+            "",
+            building,
+            "run the command again",
         ),
     }
 }
@@ -222,16 +220,11 @@ pub fn ensure_may_build_on(
 /// Why an adopting import kept a history under `received` instead: the reason its report carries.
 #[must_use]
 pub(crate) fn not_adopted_reason(finding: &HistoryTrustFinding, received: &str) -> String {
-    format!(
-        "its history holds records this repository does not trust ({} finding(s); the first, {}: {}), so it is kept as {received}. Ways \
-         out: {}",
-        finding.issue_count,
-        finding.first.code,
-        finding.first.message,
-        finding.ways_out(
-            Building::Received(received),
-            "run the import again with --adopt"
-        )
+    finding.sentence(
+        "its history holds records this repository does not trust",
+        &format!(", so it is kept as {received}"),
+        Building::Received(received),
+        "run the import again with --adopt",
     )
 }
 

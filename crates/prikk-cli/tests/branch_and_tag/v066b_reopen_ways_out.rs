@@ -95,7 +95,8 @@ fn a_retired_key_past_its_point_is_not_offered_back() {
 
     let said = refused(&repo, "heads/x");
     assert!(
-        said.contains("the first, PRIKK-TRUST-SIGNED-AFTER-RETIREMENT: "),
+        // 0.67.0 W: the way out that works in place first, then the finding.
+        said.contains("`. The first finding, PRIKK-TRUST-SIGNED-AFTER-RETIREMENT: "),
         "{said}"
     );
     assert!(

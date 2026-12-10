@@ -128,6 +128,26 @@ impl std::fmt::Display for Building<'_> {
 }
 
 impl HistoryTrustFinding {
+    /// **The refusal's sentence, one shape for every refusal that judges history** (the writers', `branch reopen`'s, and the reason an adopting import keeps
+    /// a branch under `remotes/`): `head` ends in *holds records this repository does not trust*; the count follows, then `then` (what was done instead, or
+    /// nothing), then the first finding and the ways out. **0.67.0 W:** over a key that signed past its retirement point the finding's words end in the
+    /// sequence that moves the sound history to a new repository, so the way out that works in place comes first and the finding after it.
+    #[must_use]
+    pub fn sentence(&self, head: &str, then: &str, building: Building<'_>, again: &str) -> String {
+        let ways_out = self.ways_out(building, again);
+        if self.first.code == SIGNED_AFTER_RETIREMENT_CODE {
+            format!(
+                "{head} ({} finding(s)){then}. Ways out: {ways_out}. The first finding, {}: {}",
+                self.issue_count, self.first.code, self.first.message
+            )
+        } else {
+            format!(
+                "{head} ({} finding(s); the first, {}: {}){then}. Ways out: {ways_out}",
+                self.issue_count, self.first.code, self.first.message
+            )
+        }
+    }
+
     /// 0.66.0 (owner ruling Q6): **the ways out, chosen by the first finding's kind**: a removed signer can be added back and retired; a
     /// retirement is not undone; a record with no signature, or with one that does not verify, is not mended by any change of keys.
     /// `again` is what to run once the repository trusts the history.

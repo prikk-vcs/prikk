@@ -157,6 +157,15 @@ opens the old repository and `prikk bundle import` into a new one. **Never edit 
 editing the marker does not change the on-disk shape it describes, and skips the verification
 `prikk format upgrade` requires.
 
+### Two releases reading one repository
+
+Releases that open the same format can still judge it differently. **After a close over records a removed or retired key signed**, where only
+closed branches reach those records ([Closed branches](trust-threat-model.md)): `prikk verify` from 0.66.0 on exits `0`, counts them
+(`records set aside on closed branches: 3`) and lists each as `set-aside [PRIKK-TRUST-CLOSED-BRANCH-SET-ASIDE]`, and `doctor` exits `0`; 0.65.0's
+`verify` exits `1` on the same repository (`publication trust issues: 3`, `error: repository has publication-trust issues`), and so does its
+`doctor`. Neither is wrong about its own rule. A fleet that runs both on one repository sees both answers until every binary is 0.66.0 or
+later.
+
 ## Bundle Format Transitions
 
 The bundle exchange artifact (`prikk bundle export`/`import`) carries its own magic and version,

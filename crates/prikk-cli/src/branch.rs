@@ -861,15 +861,13 @@ fn run_reopen(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliEr
         Err(finding) => {
             return Err(CliError::Refused(crate::refusal::Refusal::new(
                 prikk_store::HISTORY_NOT_TRUSTED_REFUSAL,
-                format!(
-                    "cannot reopen {canonical}: its history holds records this repository does not trust ({} finding(s); the first, {}: {}). Ways out: {}",
-                    finding.issue_count,
-                    finding.first.code,
-                    finding.first.message,
-                    finding.ways_out(
-                        prikk_store::Building::ClosedBranch(&canonical),
-                        &format!("run `prikk branch reopen {canonical}` again")
-                    )
+                finding.sentence(
+                    &format!(
+                        "cannot reopen {canonical}: its history holds records this repository does not trust"
+                    ),
+                    "",
+                    prikk_store::Building::ClosedBranch(&canonical),
+                    &format!("run `prikk branch reopen {canonical}` again"),
                 ),
             )));
         }

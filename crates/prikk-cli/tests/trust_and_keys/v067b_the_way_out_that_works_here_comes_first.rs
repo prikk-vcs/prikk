@@ -1,10 +1,13 @@
-//! 0.67.0 Series 1 F8 (the external architect's reply 082 §9.4): **the history refusal's first way out is one that works here.**
+//! 0.67.0 Series 1 F8 and W (the external architect's reply 082 §9.4 and §10): **the history refusal's first way out is one that works here.**
 //!
 //! - **F8.** On a repository with no trust chain (format 8), `prikk trust maintainer retire` refuses (it needs `prikk format upgrade`). The refusal over a
 //!   removed key says so and gives the order that works: add the key back, `prikk format upgrade` (which refuses while `verify` does not pass), then
 //!   `retire`. That sequence is then run, in that order, to the write it refused.
+//! - **W.** Over a key that signed past its retirement point, the way out that works in place (a new branch from the newest trusted block) comes before the
+//!   finding, whose words end in the sound-copy sequence; the block it names is then built on. `branch reopen` and an adopting import's reason share the
+//!   shape (`HistoryTrustFinding::sentence`).
 //!
-//! **Red control** (the report): F8's words removed (the format-9 words on format 8).
+//! **Red controls** (the report): F8's words removed (the format-9 words on format 8); W's order reverted (the finding first).
 
 #![allow(clippy::expect_used, clippy::indexing_slicing, clippy::unwrap_used)]
 
@@ -12,6 +15,7 @@ use std::path::Path;
 use std::process::Output;
 
 use crate::support;
+use crate::support::json::parse;
 
 const K: &str = support::MAINTAINER_KEY_ID;
 
@@ -42,6 +46,16 @@ fn as_ops(repo: &Path, args: &[&str]) -> Output {
 
 fn run(repo: &Path, args: &[&str]) -> Output {
     support::prikk(repo).args(args).output().unwrap()
+}
+
+fn blocks(repo: &Path) -> Vec<String> {
+    let log = run(repo, &["log", "--ref", "heads/main", "--format", "json"]);
+    parse(&String::from_utf8_lossy(&log.stdout))
+        .get("blocks")
+        .as_array()
+        .iter()
+        .map(|block| block.get("block_id").as_str().to_string())
+        .collect()
 }
 
 fn adopt_ops(repo: &Path) {
@@ -136,5 +150,72 @@ fn on_format_8_the_refusal_says_retire_needs_format_upgrade_and_its_sequence_rea
     );
     support::ok(&as_ops(&repo, &create), "the write it refused");
     support::ok(&run(&repo, &["verify"]), "verify");
+    let _ = std::fs::remove_dir_all(&repo);
+}
+
+#[test]
+fn past_a_retirement_point_the_way_out_in_place_comes_before_the_sound_copy_sequence() {
+    let repo = support::unique_repo("v067b-w");
+    support::init(&repo);
+    support::generation(&repo, "heads/main", "a.txt", b"a\n", "one");
+    support::generation(&repo, "heads/main", "b.txt", b"b\n", "two");
+    adopt_ops(&repo);
+    let log = blocks(&repo);
+    support::ok(
+        &run(
+            &repo,
+            &[
+                "trust",
+                "maintainer",
+                "retire",
+                "--key-id",
+                K,
+                "--at",
+                &format!("heads/main={}", log[1]),
+            ],
+        ),
+        "retire K at the first block",
+    );
+    let out = as_ops(
+        &repo,
+        &["branch", "create", "heads/n", "--from", "heads/main"],
+    );
+    let said = text(&out);
+    assert_eq!(out.status.code(), Some(1), "{said}");
+    let way_in_place = format!(
+        "). Ways out: a retirement is not undone, so no change of keys makes that work count: leave heads/main as it is and start a new branch \
+         from {first}, the newest block of heads/main whose whole history this repository trusts: `prikk branch create heads/<new> --from {first}`. \
+         The first finding, PRIKK-TRUST-SIGNED-AFTER-RETIREMENT: ",
+        first = log[1]
+    );
+    assert!(said.contains(&way_in_place), "{said}");
+    let at = |needle: &str| {
+        said.find(needle)
+            .unwrap_or_else(|| panic!("{needle}: {said}"))
+    };
+    assert!(
+        at(&way_in_place) < at("the way out is the sound-copy sequence from the point"),
+        "{said}"
+    );
+    // The block it names is built on, here.
+    support::ok(
+        &as_ops(&repo, &["branch", "create", "heads/n", "--from", &log[1]]),
+        "the way out in place",
+    );
+    // `branch reopen` says it in the same shape.
+    support::ok(
+        &as_ops(&repo, &["branch", "close", "heads/main"]),
+        "close heads/main",
+    );
+    let out = as_ops(&repo, &["branch", "reopen", "heads/main"]);
+    let said = text(&out);
+    assert_eq!(out.status.code(), Some(1), "{said}");
+    assert!(
+        said.contains(
+            "cannot reopen heads/main: its history holds records this repository does not trust (3 finding(s)). Ways out: a retirement is \
+             not undone, so no change of keys makes that work count: leave heads/main closed and start a new branch"
+        ) && said.contains("`. The first finding, PRIKK-TRUST-SIGNED-AFTER-RETIREMENT: "),
+        "{said}"
+    );
     let _ = std::fs::remove_dir_all(&repo);
 }

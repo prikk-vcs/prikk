@@ -1616,6 +1616,10 @@ start a new branch from the block the message names.
 `prikk format upgrade` first; and `format upgrade` refuses while `prikk verify` does not pass. Since 0.67.0 the message says so, in the order that
 works: add the key back, `prikk format upgrade`, retire the key, and run the command again.
 
+**A key that signed past its retirement point** (`PRIKK-TRUST-SIGNED-AFTER-RETIREMENT`): a retirement is not undone. Since 0.67.0 the message (and `branch reopen`'s) puts
+the way out that works in place first (start a new branch from the newest block the repository trusts, as for a compromised key), then the
+finding, which ends in the sequence that moves the sound history to a new repository.
+
 **If `seal` refused and you start a new branch:** the work you queued is on the old branch, and `branch switch` will not leave it. Take it back
 first with `prikk uncommit <patch-id>`, newest first (`prikk status --format json` lists them), then switch and commit again. Your files stay.
 
