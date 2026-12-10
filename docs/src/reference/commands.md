@@ -213,7 +213,9 @@ recovery-log entry. It names each cache and the count it read:
   note it damaged, and the verb says so (`trusted-history cache: damaged; removed: …`; `--plan-only` says
   `would be removed`). The next write judges the history once and keeps it again. It is not rebuilt here: the
   judgement belongs to a write. **Something at that path prikk did not write** (a directory, a symbolic link)
-  refuses the verb, plan and run alike, before anything is written, and is never removed.
+  refuses the verb, plan and run alike, before anything is written, and is never removed. **Nor is an entry prikk could not inspect**
+  (its kind, or the file, could not be read: permissions): the verb refuses it in words, *… could not be inspected (…), and prikk does not
+  remove what it cannot tell is its own: …; nothing was removed or written* (0.67.0).
 
 Both run under one lock, the active lock `commit` takes: a `commit` running meanwhile fails with `lock
 conflict` instead of racing it. `--plan-only` takes no lock, counts what it would read (files; blocks) and

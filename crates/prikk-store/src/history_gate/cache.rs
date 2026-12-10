@@ -243,26 +243,29 @@ fn is_whole(header: &[u8], kept: &Record) -> bool {
 
 /// Whether the file is there and damaged: a header that does not read, a length that is not whole records, or a record whose check does
 /// not hold. A file of another key is not damaged. For `doctor`'s note.
-pub(super) fn is_damaged(layout: &RepositoryLayout) -> bool {
+///
+/// # Errors
+/// **A file that cannot be read** (0.67.0 fix round 1 F2), in words: prikk cannot tell whether it is damaged, so nothing calls it damaged and
+/// nothing removes it.
+pub(super) fn damage(layout: &RepositoryLayout) -> Result<bool, String> {
     let Ok(relative) = layout.repository_relative(&cache_path(layout)) else {
-        return false;
+        return Ok(false);
     };
-    let Ok(read) = read_file_if_exists(layout.repository_mutation_root(), &relative) else {
-        return true;
-    };
+    let read = read_file_if_exists(layout.repository_mutation_root(), &relative)
+        .map_err(|err| format!("it could not be read: {err}"))?;
     let Some(bytes) = read else {
-        return false;
+        return Ok(false);
     };
     let Some((_, _, start)) = read_header(&bytes) else {
-        return true;
+        return Ok(true);
     };
     let header = bytes.get(..start).unwrap_or(&[]);
     let body = bytes.get(start..).unwrap_or(&[]);
-    body.len() % RECORD_LEN != 0 || records(body).any(|kept| !is_whole(header, &kept))
+    Ok(body.len() % RECORD_LEN != 0 || records(body).any(|kept| !is_whole(header, &kept)))
 }
 
 /// **What is at the cache's path** (0.67.0 C1): for `doctor`'s note and `doctor --rebuild-caches`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum OnDisk {
     /// No file.
     Absent,
@@ -272,6 +275,9 @@ pub(crate) enum OnDisk {
     Damaged,
     /// Something prikk did not write there: a directory, a symbolic link, or another kind, in words.
     NotAFile(&'static str),
+    /// **An entry prikk could not inspect** (0.67.0 fix round 1 F2): its kind, or the file, could not be read; why, in words. prikk does not know
+    /// what it is, so nothing removes it.
+    NotInspected(String),
 }
 
 /// What is at the cache's path. Reads nothing but the entry's kind, and the file when it is one.
@@ -282,13 +288,14 @@ pub(super) fn on_disk(layout: &RepositoryLayout) -> OnDisk {
     };
     match crate::foundation::fsutil::inspect_entry(layout.repository_mutation_root(), &relative) {
         Ok(None) => OnDisk::Absent,
-        Ok(Some(EntryKind::Regular)) | Err(_) => {
-            if is_damaged(layout) {
-                OnDisk::Damaged
-            } else {
-                OnDisk::Whole
-            }
-        }
+        // 0.67.0 fix round 1 F2: an entry whose kind cannot be read was taken for a file, and a file that cannot be read for a damaged one, which
+        // `--rebuild-caches` then removed. A command that removes something must know what it is.
+        Err(err) => OnDisk::NotInspected(format!("its kind could not be read: {err}")),
+        Ok(Some(EntryKind::Regular)) => match damage(layout) {
+            Ok(true) => OnDisk::Damaged,
+            Ok(false) => OnDisk::Whole,
+            Err(why) => OnDisk::NotInspected(why),
+        },
         Ok(Some(EntryKind::Directory)) => OnDisk::NotAFile("a directory"),
         Ok(Some(EntryKind::Symlink)) => OnDisk::NotAFile("a symbolic link"),
         Ok(Some(EntryKind::Other)) => OnDisk::NotAFile("neither a file nor a directory"),

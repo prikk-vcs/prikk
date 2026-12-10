@@ -1631,7 +1631,9 @@ A write that has to judge the whole history again (after a change of trusted key
 **0.66.0.** Not a failure: the cache only saves writes from judging the same history again, it grants nothing, and `verify` does not read it.
 **Since 0.67.0, `prikk doctor --rebuild-caches` removes the file** (`--plan-only` lists it first); the next write judges the history once and keeps
 it again. If the note says the path *holds a directory* (or a symbolic link), prikk did not write it and will not remove it: move it out of the
-way. Until you do, every write judges the whole history it builds on.
+way. Until you do, every write judges the whole history it builds on. If the note says the path *could not be inspected*, prikk could not read
+what is there (the permissions of `.prikk/cache` or of the file): it does not call it damaged, and `--rebuild-caches` refuses it and removes
+nothing. Make it readable to prikk, then run `prikk doctor --rebuild-caches` again.
 
 ## `set-aside [PRIKK-TRUST-CLOSED-BRANCH-SET-ASIDE]: … is reached only by closed branches (heads/<name>): set aside, still readable`
 

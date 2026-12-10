@@ -4,7 +4,7 @@
 
 use prikk_object::ObjectId;
 
-use super::{Kept, Miss, RECORD_LEN, cache_path, header, is_damaged, keep, record};
+use super::{Kept, Miss, RECORD_LEN, cache_path, damage, header, keep, record};
 use crate::foundation::layout::RepositoryLayout;
 use crate::test_gates::test_support::unique_temp_dir;
 
@@ -45,7 +45,7 @@ fn kept_ids_are_found_among_the_newest_and_further_back() {
     assert!(kept.all.is_none(), "found without reading the whole file");
     assert!(kept.holds(&layout, id(0)), "the oldest record");
     assert!(!kept.holds(&layout, id(999)));
-    assert!(!is_damaged(&layout));
+    assert!(!damage(&layout).unwrap());
 }
 
 #[test]
@@ -62,7 +62,7 @@ fn another_trust_tip_or_version_is_a_miss_that_says_which() {
     replace(&layout, &older);
     assert_eq!(Kept::open(&layout, &TIP).miss, Some(Miss::Upgraded));
     assert!(!holds(&layout, &TIP, 1));
-    assert!(!is_damaged(&layout), "another key is not damage");
+    assert!(!damage(&layout).unwrap(), "another key is not damage");
     keep(&layout, &TIP, &[id(2)]);
     assert!(holds(&layout, &TIP, 2));
     assert!(
@@ -82,7 +82,7 @@ fn a_record_made_under_another_key_grants_nothing() {
     replace(&layout, &bytes);
     assert!(holds(&layout, &TIP, 6));
     assert!(!holds(&layout, &TIP, 5));
-    assert!(is_damaged(&layout));
+    assert!(damage(&layout).unwrap());
 }
 
 #[test]
@@ -96,13 +96,13 @@ fn a_torn_append_loses_only_the_torn_record_and_the_next_keep_makes_the_file_who
         replace(&layout, &whole[..whole.len() - cut]);
         assert!(holds(&layout, &TIP, 1), "cut {cut}");
         assert!(!holds(&layout, &TIP, 2), "cut {cut}");
-        assert!(is_damaged(&layout), "cut {cut}");
+        assert!(damage(&layout).unwrap(), "cut {cut}");
         keep(&layout, &TIP, &[id(3)]);
         assert!(
             holds(&layout, &TIP, 1) && holds(&layout, &TIP, 3),
             "cut {cut}"
         );
-        assert!(!is_damaged(&layout), "cut {cut}");
+        assert!(!damage(&layout).unwrap(), "cut {cut}");
     }
 }
 

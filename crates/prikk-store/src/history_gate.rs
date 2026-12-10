@@ -234,6 +234,8 @@ pub(crate) enum CacheNote {
     Damaged(String),
     /// Something prikk did not write: `doctor --rebuild-caches` refuses it, and a person moves it.
     NotAFile(String),
+    /// Something prikk could not inspect (0.67.0 fix round 1 F2): `doctor --rebuild-caches` refuses it, and removes nothing.
+    NotInspected(String),
 }
 
 /// `doctor`'s note for the cache, or `None`.
@@ -247,6 +249,9 @@ pub(crate) fn damaged_cache_note(layout: &RepositoryLayout) -> Option<CacheNote>
         )),
         cache::OnDisk::NotAFile(kind) => Some(CacheNote::NotAFile(format!(
             "the trusted-history cache's path (.prikk/cache/trusted-history.v1) holds {kind}, not the file prikk keeps there: it stops nothing and grants nothing, and verify does not read it; while it is there, no write keeps what it judged"
+        ))),
+        cache::OnDisk::NotInspected(why) => Some(CacheNote::NotInspected(format!(
+            "the trusted-history cache's path (.prikk/cache/trusted-history.v1) could not be inspected ({why}): prikk does not know what is there, so `prikk doctor --rebuild-caches` refuses it and removes nothing; it stops nothing and grants nothing, and verify does not read it"
         ))),
     }
 }
@@ -269,6 +274,11 @@ pub(crate) fn rebuild_history_cache(layout: &RepositoryLayout, plan_only: bool) 
         cache::OnDisk::NotAFile(kind) => Err(prikk_error::PrikkError::Precondition(format!(
             ".prikk/cache/trusted-history.v1 is {kind}, not the file prikk keeps there, and prikk does not remove what it did not write: move it out of \
              the way, then run this again; nothing was written"
+        ))),
+        // 0.67.0 fix round 1 F2.
+        cache::OnDisk::NotInspected(why) => Err(prikk_error::PrikkError::Precondition(format!(
+            ".prikk/cache/trusted-history.v1 could not be inspected ({why}), and prikk does not remove what it cannot tell is its own: make \
+             .prikk/cache and the file in it readable to prikk, then run this again; nothing was removed or written"
         ))),
     }
 }

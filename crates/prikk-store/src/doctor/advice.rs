@@ -153,6 +153,14 @@ pub(super) fn move_what_is_at_the_history_cache_path() -> Advice {
     )
 }
 
+/// 0.67.0 fix round 1 F2: what is at the cache's path could not be inspected, and nothing removes it.
+pub(super) fn make_the_history_cache_readable() -> Advice {
+    Advice::manual(
+        "make .prikk/cache and the file in it readable to prikk, then run `prikk doctor --rebuild-caches`, which judges it; until then nothing removes it",
+        "a person sets a file's permissions",
+    )
+}
+
 // ---- the four planeter reads ------------------------------------------------------------------------------------------------------------
 
 /// A non-default active session's WAL ends in an incomplete record.

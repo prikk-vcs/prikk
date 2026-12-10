@@ -1047,6 +1047,13 @@ pub fn doctor_repository(layout: &RepositoryLayout) -> DoctorReport {
                 advice::move_what_is_at_the_history_cache_path(),
             ))
         }
+        Some(crate::history_gate::CacheNote::NotInspected(note)) => {
+            issues.push(DoctorIssue::info_with(
+                "PRIKK-DOCTOR-TRUSTED-HISTORY-CACHE-DAMAGED",
+                note,
+                advice::make_the_history_cache_readable(),
+            ))
+        }
         None => {}
     }
     match verify_repository(layout) {

@@ -48,3 +48,5 @@ mod v066f_one_derivation_for_key_and_policy;
 mod v067b_a_tag_from_a_branch_is_judged_by_its_states;
 #[path = "branch_and_tag/v067c_a_closed_current_branch_reads_as_with_ref.rs"]
 mod v067c_a_closed_current_branch_reads_as_with_ref;
+#[path = "branch_and_tag/v067e_a_cache_entry_that_cannot_be_inspected_is_kept.rs"]
+mod v067e_a_cache_entry_that_cannot_be_inspected_is_kept;
