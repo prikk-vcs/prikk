@@ -466,6 +466,11 @@ Its own (`PRIKK-DOCTOR-*`) and the ones it passes through from `verify`. **Gener
 - `PRIKK-VERIFY-SIGNATURE-NONCANONICAL-ORDER`
 <!-- /doctor-codes -->
 
+**One code, several cases.** A code names what a finding is about, and its `message` says which case it is. `PRIKK-DOCTOR-TRUSTED-HISTORY-CACHE-DAMAGED`
+(the cache of history already judged clean) covers three since 0.67.0, each in its own words: the file is **damaged** (*… is damaged: …*, the repair
+`doctor --rebuild-caches`); what is at its path is **not a file** (*… holds a directory, not the file prikk keeps there: …*, no repair); and what is at
+its path **could not be inspected** (*… could not be inspected (<why>): …*, the repair a person's). Read the `message` and `repair`, not the code alone.
+
 ## `extract-report-v1`
 
 **Command:** `prikk extract <dir> --format json` (also `--plan-only`). **Exit codes:** 0. **Since:** 0.54.0. What an extract wrote, or with `--plan-only` would write.
