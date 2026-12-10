@@ -287,6 +287,25 @@ fn doctor_and_verify_say_what_a_closed_current_branch_does() {
         doctor.contains("PRIKK-DOCTOR-CURRENT-BRANCH") && doctor.contains(SAYS),
         "{doctor}"
     );
+    // Fix round 2 G2: the headline says what is true, in the text and in the JSON `message`; the code is kept.
+    assert!(
+        doctor.contains(
+            "warning [PRIKK-DOCTOR-CURRENT-BRANCH]: the current branch heads/main is closed\n"
+        ) && !doctor.contains("precondition not met"),
+        "{doctor}"
+    );
+    let json = one(&repo, &["doctor", "--format", "json"]);
+    let json = prikk_test_support::json::parse(&String::from_utf8_lossy(&json.stdout));
+    let issue = json
+        .get("issues")
+        .as_array()
+        .iter()
+        .find(|issue| issue.get("code").as_str() == "PRIKK-DOCTOR-CURRENT-BRANCH")
+        .expect("the issue");
+    assert_eq!(
+        issue.get("message").as_str(),
+        "the current branch heads/main is closed"
+    );
     let verify = one(&repo, &["verify"]);
     ok(&verify, "verify");
     let verify = String::from_utf8_lossy(&verify.stdout).to_string();

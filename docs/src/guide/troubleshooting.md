@@ -1672,7 +1672,8 @@ A command whose `--ref` you did not give defaults to the current branch, and `.p
 names a branch that is not there. **No command refuses a closed current branch with this message** since 0.67.0: a command that does not
 write to the branch reads it as with `--ref` (`branch create` without `--from` and `doctor --rebuild-caches` included), and `commit`, `seal` and
 `rollback-draft --append-inverse` say *heads/<name> is closed; `prikk branch reopen heads/<name>` opens it again*. For a closed current branch,
-`doctor` and `verify` (*warning: the current branch heads/<name> is closed: …*) say *every command reads heads/<name>, and `commit`, `seal` and
+`doctor` (*warning [PRIKK-DOCTOR-CURRENT-BRANCH]: the current branch heads/<name> is closed*) and `verify` (*warning: the current branch
+heads/<name> is closed: …*) say *every command reads heads/<name>, and `commit`, `seal` and
 `rollback-draft --append-inverse` refuse to write to it*, then the two ways out: `prikk branch switch heads/<open>` or `prikk branch reopen heads/<name>`. The message says
 `.prikk/current-branch is malformed (…)` when the file does not hold exactly one `heads/<name>` line.
 Nothing is damaged, and both `prikk doctor` (the warning `PRIKK-DOCTOR-CURRENT-BRANCH`) and `prikk

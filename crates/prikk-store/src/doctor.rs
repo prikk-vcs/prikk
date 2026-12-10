@@ -822,9 +822,14 @@ fn push_current_branch_issue(layout: &RepositoryLayout, issues: &mut Vec<DoctorI
                 WayOutFirstStep::NewRepository => advice::start_again_in_a_new_repository(sentence),
             }
         };
+        // 0.67.0 fix round 2 G2: a closed current branch is no refusal any reader meets (A1), so the headline says what is true, as `verify`'s line does.
+        let message = match crate::refs::closed_current_branch(layout) {
+            Ok(Some(closed)) => format!("the current branch {closed} is closed"),
+            _ => crate::branch_switch::without_ask_doctor(&err.to_string()),
+        };
         issues.push(DoctorIssue::warning_with(
             "PRIKK-DOCTOR-CURRENT-BRANCH",
-            crate::branch_switch::without_ask_doctor(&err.to_string()),
+            message,
             recommendation,
         ));
     }

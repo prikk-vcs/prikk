@@ -197,10 +197,22 @@ fn a_pointer_naming_a_closed_or_missing_branch_is_refused_and_doctor_reports_it(
 
         let doctor = support::prikk(&repo).arg("doctor").output().unwrap();
         let report = stdout(&doctor);
+        // 0.67.0 fix round 2 G2: a closed current branch is reported as what it is, not in a refusal's words no reader meets.
+        let says = if reason == "which is closed" {
+            format!("the current branch {target} is closed")
+        } else {
+            reason.to_string()
+        };
         assert!(
-            report.contains("PRIKK-DOCTOR-CURRENT-BRANCH") && report.contains(reason),
+            report.contains("PRIKK-DOCTOR-CURRENT-BRANCH") && report.contains(&says),
             "doctor must report the pointer on {target}\n{report}"
         );
+        if reason == "which is closed" {
+            assert!(
+                !report.contains("precondition not met: .prikk/current-branch"),
+                "{report}"
+            );
+        }
     }
 }
 
