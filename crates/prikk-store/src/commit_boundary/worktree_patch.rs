@@ -385,11 +385,13 @@ pub fn plan_caches_rebuild(
 
 /// Rebuild every derived cache that has a divergence check: `.prikk/cache/commit-index.v2` from the
 /// worktree (every file `commit` would scan, read once) and `.prikk/cache/lifecycle-state.v1` from a full
-/// replay of `ref_name`'s lineage from scratch. One lock, the one `commit` takes, so a `commit` running
+/// replay of `ref_name`'s lineage from scratch; and (0.67.0 C1) remove `.prikk/cache/trusted-history.v1` when it is damaged, so that
+/// the next write judges the history once and keeps it again. One lock, the one `commit` takes, so a `commit` running
 /// meanwhile fails with `lock conflict` instead of racing it. Caches: no recovery-log entry.
 ///
 /// # Errors
-/// A lock conflict, an unreadable baseline, worktree, lineage or active WAL, or a failed write.
+/// A lock conflict, an unreadable baseline, worktree, lineage or active WAL, a failed write, or something at the trusted-history cache's
+/// path that is not a file (refused, and never removed: prikk does not remove what it did not write).
 pub fn rebuild_caches(layout: &RepositoryLayout, ref_name: &str) -> Result<CachesRebuildReport> {
     rebuild_caches_for(layout, ref_name, false)
 }

@@ -1032,13 +1032,22 @@ pub fn doctor_repository(layout: &RepositoryLayout) -> DoctorReport {
     push_trust_import_journal_issue(layout, &mut issues);
     push_anchor_not_read_issue(layout, &mut issues);
     push_held_lock_issues(layout, &mut issues);
-    // 0.66.0: the cache a writer keeps of what it judged. A damaged one stops nothing; `verify` does not read it.
-    if let Some(note) = crate::history_gate::damaged_cache_note(layout) {
-        issues.push(DoctorIssue::info(
+    // 0.66.0: the cache a writer keeps of what it judged. A damaged one stops nothing; `verify` does not read it. 0.67.0 C1: `doctor --rebuild-caches`
+    // removes a damaged file; something prikk did not write at the path is a person's to move.
+    match crate::history_gate::damaged_cache_note(layout) {
+        Some(crate::history_gate::CacheNote::Damaged(note)) => issues.push(DoctorIssue::info_with(
             "PRIKK-DOCTOR-TRUSTED-HISTORY-CACHE-DAMAGED",
             note,
-            "nothing is required; a record damaged inside keeps this note until the file is removed, and removing .prikk/cache/trusted-history.v1 is safe: the next write judges the history once and keeps it again",
-        ));
+            advice::remove_the_damaged_history_cache(),
+        )),
+        Some(crate::history_gate::CacheNote::NotAFile(note)) => {
+            issues.push(DoctorIssue::info_with(
+                "PRIKK-DOCTOR-TRUSTED-HISTORY-CACHE-DAMAGED",
+                note,
+                advice::move_what_is_at_the_history_cache_path(),
+            ))
+        }
+        None => {}
     }
     match verify_repository(layout) {
         Ok(verification) => {

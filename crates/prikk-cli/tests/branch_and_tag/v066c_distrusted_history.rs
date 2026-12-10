@@ -432,35 +432,118 @@ fn a_damaged_cache_stops_nothing_and_doctor_notes_it() {
     let _ = std::fs::remove_dir_all(&repo);
 }
 
-/// 0.66.0 candidate fix 3 (D2): what the doctor row says. A record damaged inside keeps the note through later writes and `doctor --rebuild-caches`;
-/// removing the file ends it, and the next write judges once and keeps again. Perturb: the keep replacing a file with a damaged record: the second
-/// assertion goes red (and the row must then be written again).
+/// 0.66.0 candidate fix 3 (D2), and 0.67.0 C1: what the doctor row says. A record damaged inside keeps the note through later writes (a keep
+/// appends to a file whose header reads); **`doctor --rebuild-caches` removes the file and says so**, `--plan-only` lists it and leaves it, and
+/// the next write judges once and keeps again; the write after that judges nothing. The note's action names the command, typed as its repair.
+/// Red control (the report): `--rebuild-caches` leaving the file.
 #[test]
-fn a_record_damaged_inside_keeps_the_note_until_the_file_is_removed() {
+fn a_record_damaged_inside_keeps_the_note_until_rebuild_caches_removes_the_file() {
     let repo = seeded("v066c-damaged-record");
     let whole = std::fs::read(cache(&repo)).unwrap();
     std::fs::write(cache(&repo), flipped(&whole, whole.len() - 1)).unwrap();
-    assert!(doctor(&repo).contains(DAMAGED));
     commit_and_seal(&repo, "one more\n");
     commit_and_seal(&repo, "and another\n");
-    ok(
-        &one(&repo, &["doctor", "--rebuild-caches"]),
-        "doctor --rebuild-caches",
-    );
     let said = doctor(&repo);
-    assert!(said.contains(DAMAGED), "the note stays: {said}");
     assert!(
-        said.contains("removing .prikk/cache/trusted-history.v1 is safe"),
-        "{said}"
+        said.contains(DAMAGED),
+        "the note stays through writes: {said}"
     );
-    std::fs::remove_file(cache(&repo)).unwrap();
-    let judged = commit_and_seal(&repo, "after removing it\n");
     assert!(
-        judged.contains("no earlier judgement is kept here"),
-        "{judged}"
+        said.contains("`prikk doctor --rebuild-caches` removes the file"),
+        "the action names the command: {said}"
+    );
+    let json = one(&repo, &["doctor", "--format", "json"]);
+    let json = prikk_test_support::json::parse(&String::from_utf8_lossy(&json.stdout));
+    let issue = json
+        .get("issues")
+        .as_array()
+        .iter()
+        .find(|issue| issue.get("code").as_str() == DAMAGED)
+        .expect("the issue");
+    let argv: Vec<&str> = issue
+        .get("repair")
+        .get("argv")
+        .as_array()
+        .iter()
+        .map(prikk_test_support::json::Value::as_str)
+        .collect();
+    assert_eq!(argv, ["doctor", "--rebuild-caches"], "the repair is typed");
+    assert!(issue.get("repair").get("plan_first").as_bool());
+    let planned = one(&repo, &["doctor", "--rebuild-caches", "--plan-only"]);
+    ok(&planned, "doctor --rebuild-caches --plan-only");
+    let planned = String::from_utf8_lossy(&planned.stdout).to_string();
+    assert!(
+        planned.contains("trusted-history cache: damaged; would be removed"),
+        "{planned}"
+    );
+    assert!(cache(&repo).is_file(), "a plan writes nothing");
+    let rebuilt = one(&repo, &["doctor", "--rebuild-caches"]);
+    ok(&rebuilt, "doctor --rebuild-caches");
+    let rebuilt = String::from_utf8_lossy(&rebuilt.stdout).to_string();
+    assert!(
+        rebuilt.contains("trusted-history cache: damaged; removed: the next write judges the history once and keeps it again"),
+        "{rebuilt}"
+    );
+    assert!(!cache(&repo).exists(), "removed");
+    assert!(!doctor(&repo).contains(DAMAGED), "the note is gone");
+    let judged = commit_and_seal(&repo, "after the rebuild\n");
+    assert!(
+        judged.contains(NOTICE) && judged.contains("no earlier judgement is kept here"),
+        "the next write judges once: {judged}"
     );
     assert!(cache(&repo).is_file(), "kept again");
+    let next = commit_and_seal(&repo, "and the next\n");
+    assert!(
+        !next.contains(NOTICE),
+        "and the one after judges nothing: {next}"
+    );
     assert!(!doctor(&repo).contains(DAMAGED));
+    let _ = std::fs::remove_dir_all(&repo);
+}
+
+/// 0.67.0 C1: **a directory at the cache's path is refused in words and never removed**: prikk does not remove what it did not write. `doctor`
+/// says what is there and names no command; `--rebuild-caches` and its plan refuse, writing nothing; the directory and what is in it stay.
+#[test]
+fn a_directory_at_the_cache_path_is_refused_and_never_removed() {
+    let repo = seeded("v066c-cache-directory");
+    std::fs::remove_file(cache(&repo)).unwrap();
+    std::fs::create_dir(cache(&repo)).unwrap();
+    std::fs::write(cache(&repo).join("mine.txt"), "mine\n").unwrap();
+    let said = doctor(&repo);
+    assert!(
+        said.contains("holds a directory, not the file prikk keeps there")
+            && said.contains("prikk does not remove what it did not write")
+            && !said.contains("--rebuild-caches"),
+        "{said}"
+    );
+    for args in [
+        &["doctor", "--rebuild-caches", "--plan-only"][..],
+        &["doctor", "--rebuild-caches"][..],
+    ] {
+        let out = one(&repo, args);
+        let err = stderr(&out);
+        assert_eq!(out.status.code(), Some(1), "`{}`: {err}", args.join(" "));
+        assert!(
+            err.contains(".prikk/cache/trusted-history.v1 is a directory, not the file prikk keeps there, and prikk does not remove what it did not write")
+                && err.contains("nothing was written"),
+            "`{}`: {err}",
+            args.join(" ")
+        );
+        assert_eq!(
+            std::fs::read_to_string(cache(&repo).join("mine.txt")).unwrap(),
+            "mine\n",
+            "the directory stays"
+        );
+    }
+    // While it is there no write keeps what it judged, so each write judges the whole history it builds on (the troubleshooting page says so).
+    for content in [
+        "with a directory there, one\n",
+        "with a directory there, two\n",
+    ] {
+        let judged = commit_and_seal(&repo, content);
+        assert!(judged.contains(NOTICE), "{judged}");
+    }
+    assert!(cache(&repo).join("mine.txt").is_file(), "still there");
     let _ = std::fs::remove_dir_all(&repo);
 }
 

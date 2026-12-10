@@ -1821,7 +1821,18 @@ fn run_doctor(args: Vec<String>) -> std::result::Result<(), CliError> {
                 );
             }
         }
-        if index.written || lifecycle.written {
+        // 0.67.0 C1: the trusted-history cache, only when it was damaged (a file prikk did not write there refuses the run, above).
+        if report.trusted_history_damaged {
+            println!(
+                "trusted-history cache: damaged; {}: the next write judges the history once and keeps it again",
+                if report.trusted_history_removed {
+                    "removed"
+                } else {
+                    "would be removed"
+                },
+            );
+        }
+        if index.written || lifecycle.written || report.trusted_history_removed {
             println!("These caches hold no history: nothing was recorded in the recovery log.");
         } else {
             println!("plan only -- nothing written");

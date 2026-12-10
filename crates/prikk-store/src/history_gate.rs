@@ -235,11 +235,47 @@ pub(crate) fn not_adopted_reason(finding: &HistoryTrustFinding, received: &str) 
     )
 }
 
-/// `doctor`'s note for a damaged cache, or `None`. `verify` does not read the cache.
+/// `doctor`'s note for the cache: a damaged file, something that is not a file at its path, or `None`. `verify` does not read the cache.
+pub(crate) enum CacheNote {
+    /// A damaged file: `doctor --rebuild-caches` removes it.
+    Damaged(String),
+    /// Something prikk did not write: `doctor --rebuild-caches` refuses it, and a person moves it.
+    NotAFile(String),
+}
+
+/// `doctor`'s note for the cache, or `None`.
 #[must_use]
-pub(crate) fn damaged_cache_note(layout: &RepositoryLayout) -> Option<String> {
-    cache::is_damaged(layout).then(|| {
-        "the trusted-history cache (.prikk/cache/trusted-history.v1) is damaged: it stops nothing and grants nothing, and verify does not read it"
-            .to_string()
-    })
+pub(crate) fn damaged_cache_note(layout: &RepositoryLayout) -> Option<CacheNote> {
+    match cache::on_disk(layout) {
+        cache::OnDisk::Absent | cache::OnDisk::Whole => None,
+        cache::OnDisk::Damaged => Some(CacheNote::Damaged(
+            "the trusted-history cache (.prikk/cache/trusted-history.v1) is damaged: it stops nothing and grants nothing, and verify does not read it"
+                .to_string(),
+        )),
+        cache::OnDisk::NotAFile(kind) => Some(CacheNote::NotAFile(format!(
+            "the trusted-history cache's path (.prikk/cache/trusted-history.v1) holds {kind}, not the file prikk keeps there: it stops nothing and grants nothing, and verify does not read it; while it is there, no write keeps what it judged"
+        ))),
+    }
+}
+
+/// **`doctor --rebuild-caches`' part for the trusted-history cache** (0.67.0 C1): whether the file is damaged, and, unless `plan_only`, the
+/// damaged file removed. The next write judges the history once and keeps it again. The caller of a run holds the active lock.
+///
+/// # Errors
+/// [`prikk_error::PrikkError::Precondition`] for something at the path that is not a file (prikk does not remove what it did not write), in a plan
+/// and a run alike; the removal's own error.
+pub(crate) fn rebuild_history_cache(layout: &RepositoryLayout, plan_only: bool) -> Result<bool> {
+    match cache::on_disk(layout) {
+        cache::OnDisk::Absent | cache::OnDisk::Whole => Ok(false),
+        cache::OnDisk::Damaged => {
+            if !plan_only {
+                cache::remove(layout)?;
+            }
+            Ok(true)
+        }
+        cache::OnDisk::NotAFile(kind) => Err(prikk_error::PrikkError::Precondition(format!(
+            ".prikk/cache/trusted-history.v1 is {kind}, not the file prikk keeps there, and prikk does not remove what it did not write: move it out of \
+             the way, then run this again; nothing was written"
+        ))),
+    }
 }

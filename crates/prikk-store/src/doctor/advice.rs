@@ -135,6 +135,24 @@ pub(crate) fn mentions(text: &str) -> Vec<String> {
     found
 }
 
+// ---- the trusted-history cache (0.67.0 C1) -----------------------------------------------------------------------------------------------
+
+/// A damaged trusted-history cache file: `doctor --rebuild-caches` removes it.
+pub(super) fn remove_the_damaged_history_cache() -> Advice {
+    Advice::command(
+        "nothing is required; `prikk doctor --rebuild-caches` removes the file (`prikk doctor --rebuild-caches --plan-only` lists it first), and the next write judges the history once and keeps it again",
+        &["doctor", "--rebuild-caches"],
+        true,
+    )
+}
+
+/// Something prikk did not write at the trusted-history cache's path: a person moves it.
+pub(super) fn move_what_is_at_the_history_cache_path() -> Advice {
+    Advice::prose(
+        "nothing is required; prikk does not remove what it did not write: move it out of the way, and the next write judges the history once and keeps it again",
+    )
+}
+
 // ---- the four planeter reads ------------------------------------------------------------------------------------------------------------
 
 /// A non-default active session's WAL ends in an incomplete record.

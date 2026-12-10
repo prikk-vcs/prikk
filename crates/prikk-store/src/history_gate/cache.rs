@@ -261,5 +261,52 @@ pub(super) fn is_damaged(layout: &RepositoryLayout) -> bool {
     body.len() % RECORD_LEN != 0 || records(body).any(|kept| !is_whole(header, &kept))
 }
 
+/// **What is at the cache's path** (0.67.0 C1): for `doctor`'s note and `doctor --rebuild-caches`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum OnDisk {
+    /// No file.
+    Absent,
+    /// A file that is not damaged (of any key).
+    Whole,
+    /// A file [`is_damaged`] says is damaged.
+    Damaged,
+    /// Something prikk did not write there: a directory, a symbolic link, or another kind, in words.
+    NotAFile(&'static str),
+}
+
+/// What is at the cache's path. Reads nothing but the entry's kind, and the file when it is one.
+pub(super) fn on_disk(layout: &RepositoryLayout) -> OnDisk {
+    use crate::foundation::fsutil::EntryKind;
+    let Ok(relative) = layout.repository_relative(&cache_path(layout)) else {
+        return OnDisk::Absent;
+    };
+    match crate::foundation::fsutil::inspect_entry(layout.repository_mutation_root(), &relative) {
+        Ok(None) => OnDisk::Absent,
+        Ok(Some(EntryKind::Regular)) | Err(_) => {
+            if is_damaged(layout) {
+                OnDisk::Damaged
+            } else {
+                OnDisk::Whole
+            }
+        }
+        Ok(Some(EntryKind::Directory)) => OnDisk::NotAFile("a directory"),
+        Ok(Some(EntryKind::Symlink)) => OnDisk::NotAFile("a symbolic link"),
+        Ok(Some(EntryKind::Other)) => OnDisk::NotAFile("neither a file nor a directory"),
+    }
+}
+
+/// Remove the cache file. The caller holds the active lock (every keep is made under it) and has seen a file there.
+///
+/// # Errors
+/// The removal's own error.
+pub(super) fn remove(layout: &RepositoryLayout) -> prikk_error::Result<()> {
+    let relative = layout.repository_relative(&cache_path(layout))?;
+    crate::foundation::fsutil::remove_file_if_present_required(
+        layout.repository_mutation_root(),
+        &relative,
+    )
+    .map(|_| ())
+}
+
 #[cfg(test)]
 mod tests;

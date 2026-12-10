@@ -66,6 +66,10 @@ pub struct CachesRebuildReport {
     pub commit_index: CommitIndexRebuildReport,
     /// The lifecycle-state cache (`.prikk/cache/lifecycle-state.v1`).
     pub lifecycle: LifecycleCacheRebuildReport,
+    /// 0.67.0 C1: the trusted-history cache (`.prikk/cache/trusted-history.v1`): whether it was damaged (and so, in a run, removed).
+    pub trusted_history_damaged: bool,
+    /// Whether the damaged trusted-history cache file was removed (never in a plan).
+    pub trusted_history_removed: bool,
 }
 
 /// Rebuild (or, with `plan_only`, count) every derived cache that has a divergence check, under **one**
@@ -80,12 +84,20 @@ pub(crate) fn rebuild_caches_for(
     } else {
         Some(ActiveLock::acquire_for_write(layout, DEFAULT_ACTIVE_NAME)?)
     };
+    // 0.67.0 C1: judged first, so that something at its path prikk did not write refuses the run before anything is written; removed last.
+    let trusted_history_damaged = crate::history_gate::rebuild_history_cache(layout, true)?;
     let commit_index = rebuild_commit_index_inner(layout, ref_name, lock.as_ref())?;
     let lifecycle = rebuild_lifecycle_cache_inner(layout, ref_name, lock.is_some())?;
+    let trusted_history_removed = trusted_history_damaged && lock.is_some();
+    if trusted_history_removed {
+        crate::history_gate::rebuild_history_cache(layout, false)?;
+    }
     drop(lock);
     Ok(CachesRebuildReport {
         commit_index,
         lifecycle,
+        trusted_history_damaged,
+        trusted_history_removed,
     })
 }
 

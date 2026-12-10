@@ -1618,6 +1618,13 @@ first with `prikk uncommit <patch-id>`, newest first (`prikk status --format jso
 A write that has to judge the whole history again (after a change of trusted keys, or an upgrade) says so first:
 `note: judging the whole history this write builds on (…); this takes about 2 seconds for each 10,000 blocks`.
 
+## `info [PRIKK-DOCTOR-TRUSTED-HISTORY-CACHE-DAMAGED]: the trusted-history cache (.prikk/cache/trusted-history.v1) is damaged: …`
+
+**0.66.0.** Not a failure: the cache only saves writes from judging the same history again, it grants nothing, and `verify` does not read it.
+**Since 0.67.0, `prikk doctor --rebuild-caches` removes the file** (`--plan-only` lists it first); the next write judges the history once and keeps
+it again. If the note says the path *holds a directory* (or a symbolic link), prikk did not write it and will not remove it: move it out of the
+way. Until you do, every write judges the whole history it builds on.
+
 ## `set-aside [PRIKK-TRUST-CLOSED-BRANCH-SET-ASIDE]: … is reached only by closed branches (heads/<name>): set aside, still readable`
 
 **0.66.0.** Not a failure: `verify` exits `0` for it, and `doctor` lists it as information. A key you removed (or retired) had signed records that
