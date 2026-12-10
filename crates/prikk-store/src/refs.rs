@@ -791,6 +791,31 @@ impl RefStore {
         container::replay_ref_subsequence(&self.layout, key)
     }
 
+    /// **Every ref's log records, from one read of the log container** (0.67.0 N2): what [`Self::replay_log`]'s `records` give for each ref, in
+    /// their order, keyed by the ref's name key (`ref_name_key_bytes`). A frame that does not read is left out, as `records` leaves it out. For
+    /// a caller that wants the records of many refs: `replay_log` reads and decodes the whole container each time.
+    ///
+    /// # Errors
+    /// The container's read and decode errors, as [`Self::replay_log`]'s.
+    pub(crate) fn log_records_by_ref(
+        &self,
+    ) -> Result<std::collections::HashMap<[u8; 32], Vec<RefLogRecord>>> {
+        let mut by_ref: std::collections::HashMap<[u8; 32], Vec<RefLogRecord>> =
+            std::collections::HashMap::new();
+        if let Some(loaded) = kept_ref_log::load_ref_log_whole(&self.layout)? {
+            // `records` holds exactly the frames that read, in their order (`ref_subsequence_of_parts` pairs them with the outcomes so).
+            for record in &loaded.replay.records {
+                by_ref
+                    .entry(record.ref_name_key)
+                    .or_default()
+                    .push(RefLogRecord {
+                        envelope: record.envelope.clone(),
+                    });
+            }
+        }
+        Ok(by_ref)
+    }
+
     /// Enumerate every published ref pointer, sorted by name. Reads the ref-pointer index's own
     /// last-entry-per-`ref_name_key` view (RFC 102 Stage 4) -- the container-era equivalent of the
     /// old `by-id/` directory listing, which named the complete set of ref pointers directly; the

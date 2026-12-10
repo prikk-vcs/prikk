@@ -63,3 +63,5 @@ mod s5p4_nothing_else_adopts;
 mod step_t_trust_add_known_key_id;
 #[path = "support/mod.rs"]
 mod support;
+#[path = "trust_and_keys/v067a_remove_reads_the_log_once.rs"]
+mod v067a_remove_reads_the_log_once;

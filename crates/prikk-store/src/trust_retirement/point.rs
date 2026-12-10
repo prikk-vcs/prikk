@@ -28,21 +28,20 @@ fn is_local(ref_name: &str) -> bool {
 /// # Errors
 /// A ref whose history cannot be read.
 pub fn current_point(layout: &RepositoryLayout) -> Result<TrustPoint> {
-    let mut refs = Vec::new();
-    for summary in RefStore::new(layout.clone()).list_ref_pointers()? {
-        if !is_local(&summary.ref_name) {
-            continue;
-        }
-        let history = load_ref_history(layout, &summary.ref_name, 1)?;
-        let Some(tip) = history.entries.first() else {
-            continue;
-        };
-        refs.push(PointRef {
+    let mut pointers = RefStore::new(layout.clone()).list_ref_pointers()?;
+    pointers.retain(|summary| is_local(&summary.ref_name));
+    // 0.67.0 N2: one read of the pointers and one object snapshot for every ref (each ref read its pointer again and opened the object index).
+    let object_store = crate::object_store::ObjectReadSnapshot::open(layout)?;
+    let tips = crate::history::tip_entries(&object_store, &pointers)?;
+    let refs: Vec<PointRef> = pointers
+        .into_iter()
+        .zip(tips)
+        .map(|(summary, tip)| PointRef {
             ref_name: summary.ref_name,
             tip_block: tip.block_id,
             tip_ref_state: Some(tip.ref_state_id),
-        });
-    }
+        })
+        .collect();
     if refs.len() > MAX_POINT_REFS {
         return Err(PrikkError::Precondition(format!(
             "this repository has {} refs, more than the {MAX_POINT_REFS} a trust point may list; name the refs that matter with `--at <ref>=<block>`",

@@ -75,6 +75,8 @@ pub(in crate::refs) fn load_ref_log_whole(
     // classification, not one per ref.
     #[cfg(test)]
     let _whole_read_scope = crate::foundation::fsutil::whole_read_guard::declare("ref-log-replay");
+    #[cfg(feature = "test-support")]
+    crate::refs::publication::count_for_test("PRIKK_TEST_COUNT_REF_LOG_READS");
     let relative =
         layout.repository_relative(&layout.ref_log_container_slot_path(ContainerSlot::A))?;
     let root = layout.repository_mutation_root();

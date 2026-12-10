@@ -607,3 +607,21 @@ pub(crate) fn pause_for_test(var: &str) {
         std::thread::sleep(std::time::Duration::from_millis(50));
     }
 }
+
+/// The counting hooks of a command run as a binary (`test-support` only): with `<var>=<file>` set, each pass appends one line to `<file>`.
+/// - **`PRIKK_TEST_COUNT_REF_LOG_READS`** (0.67.0 N2): each whole read and decode of the ref log container (`kept_ref_log::load_ref_log_whole`).
+/// - **`PRIKK_TEST_COUNT_OBJECT_SNAPSHOTS`** (0.67.0 N2): each object snapshot opened (`ObjectReadSnapshot::open`).
+#[cfg(feature = "test-support")]
+pub(crate) fn count_for_test(var: &str) {
+    use std::io::Write as _;
+    let Some(file) = std::env::var_os(var) else {
+        return;
+    };
+    if let Ok(mut file) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(file)
+    {
+        let _ = file.write_all(b"read\n");
+    }
+}

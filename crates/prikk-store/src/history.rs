@@ -138,6 +138,26 @@ pub fn load_ref_history(
     })
 }
 
+/// **The tip entry of each ref, from one object snapshot** (0.67.0 N2): for each `(ref name, ref-state id)` that one read of the pointer index
+/// gave, what [`load_ref_history`] with a limit of 1 gives, by the same reads, so with the same errors; without reading the pointer again and
+/// opening the object index once per ref (2,002 opens at 2,000 tags, the square of the refs in all). Open the snapshot after the pointer read
+/// (0.59.0 RS2b), so it holds every object the pointers name.
+///
+/// # Errors
+/// As [`load_ref_history`]'s, for the first ref that has one.
+pub(crate) fn tip_entries(
+    object_store: &ObjectReadSnapshot,
+    refs: &[crate::refs::RefPointerSummary],
+) -> Result<Vec<HistoryEntry>> {
+    refs.iter()
+        .map(|pointer| {
+            let ref_state = read_ref_state(object_store, pointer.ref_state_id, &pointer.ref_name)?;
+            let (block_id, _tag_envelope) = resolve_ref_tip_block(object_store, &ref_state)?;
+            history_entry(object_store, pointer.ref_state_id, &ref_state, block_id)
+        })
+        .collect()
+}
+
 /// What [`load_ref_history_after`] found.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]

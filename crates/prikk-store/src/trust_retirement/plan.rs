@@ -149,11 +149,18 @@ pub fn plan_departure(
     pointers.sort_by_key(|pointer| closed.contains(&pointer.ref_name));
     let mut aside: HashMap<ObjectId, Vec<ObjectId>> = HashMap::new();
     let mut noted_updates: BTreeSet<ObjectId> = BTreeSet::new();
+    // 0.67.0 N2: the log is read once for every ref (it was read and decoded once per ref: 1.98 s at 2,000 tags on 0.66.0).
+    let mut logs = ref_store.log_records_by_ref()?;
     for pointer in pointers {
         let set_aside = closed.contains(&pointer.ref_name);
         let mut holds = false;
         // A ref-update lives in the ref's log, not in the object store: it is judged from there.
-        for record in ref_store.replay_log(&pointer.ref_name)?.records {
+        let records = logs
+            .remove(&crate::foundation::layout::ref_name_key_bytes(
+                &pointer.ref_name,
+            ))
+            .unwrap_or_default();
+        for record in records {
             let id = record.envelope.object_id();
             let verdict = *judged
                 .entry(id)

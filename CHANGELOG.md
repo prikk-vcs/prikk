@@ -11,6 +11,10 @@
 
 - **A trust change appends to the chain, then its witness, then its anchor, and a reader takes no lock.** A reader that read the chain before the change and the witness after it found the witness a record ahead, and called the chain cut, naming the sound-copy sequence. Now a chain defect is reported only when two reads in a row agree on it, with at most three reads. A damaged chain is still reported, one read later. **Affected:** format 9 and 10 repositories, 0.61.0 through 0.66.0.
 
+### Fixed — `trust maintainer remove` and `retire` took time that grew with the square of the refs
+
+- `remove`, `remove --plan-only` and `retire --plan-only` read the ref log once for each ref, and `retire` read each ref's tip from a new view of the object index. At 4,000 tags: `remove` **7.18 s → 0.72 s**, `retire --plan-only` **15.52 s → 0.77 s**. Their output is unchanged.
+
 ## 0.66.0 — 2026-12-10
 
 ### Security
