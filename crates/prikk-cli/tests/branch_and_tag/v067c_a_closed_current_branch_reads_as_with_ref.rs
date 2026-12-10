@@ -79,12 +79,37 @@ fn on_a_copy(repo: &Path, name: &str, args: &[&str]) -> (Option<i32>, String) {
         "{}{}",
         String::from_utf8_lossy(&out.stdout),
         String::from_utf8_lossy(&out.stderr)
-    )
-    .replace(&out_text, "<out>")
-    .replace(copy.to_str().unwrap(), "<repo>");
+    );
+    let said = written_as(
+        &written_as(&said, &out_text, "<out>"),
+        copy.to_str().unwrap(),
+        "<repo>",
+    );
     let _ = std::fs::remove_dir_all(&copy);
     let _ = std::fs::remove_dir_all(&out_dir);
     (out.status.code(), said)
+}
+
+/// `said` with `path` written as `name`, **however the output spells it** (0.67.0 fix round 2 G1): as printed, and as a JSON string escapes it. A
+/// Windows path's separator is a backslash, which a JSON string doubles, so a match of the printed text alone left both copies' paths in
+/// `--format json` (run `48527539247`, `log --format json`).
+fn written_as(said: &str, path: &str, name: &str) -> String {
+    said.replace(&path.replace('\\', "\\\\"), name)
+        .replace(path, name)
+}
+
+/// G1's control, on every platform: a Windows path, printed and JSON-escaped, is written as its name both ways.
+#[test]
+fn a_path_is_written_as_its_name_in_text_and_in_json() {
+    let path = r"D:\a\_temp\prikk-cli-v067c-a1";
+    let said = format!(
+        "repository: {path}\\.prikk\n\"repository\": \"{}\\\\.prikk\"",
+        path.replace('\\', "\\\\")
+    );
+    assert_eq!(
+        written_as(&said, path, "<repo>"),
+        "repository: <repo>\\.prikk\n\"repository\": \"<repo>\\\\.prikk\""
+    );
 }
 
 #[test]
