@@ -1,15 +1,14 @@
 # Sealed Rollback History
 
-Prikk provides read-only classification for rollback Patch objects after they are sealed into a normal
-Block by the existing seal path.
+Prikk classifies rollback Patch objects, read-only, after `seal` puts them into a normal Block.
 
 Rollback identity lives in the Patch payload as `PatchPurpose::RollbackDraft`; it is not encoded in an
 AUTHOR key id. When a sealed Block references such a Patch, Prikk verifies that the Patch payload decodes
 under the supported replay subset and then classifies the Block as a rollback Block for history and
 verification output.
 
-Pre-DC-10 rollback drafts that used the old development key-id marker are pre-stability artifacts. Current
-classification does not recognize that marker in production logic.
+A rollback marker in an AUTHOR key id is not recognized: only `PatchPurpose::RollbackDraft` classifies a
+Patch as a rollback.
 
 ## CLI
 
@@ -37,13 +36,6 @@ The sealed counts cover persisted Blocks and Patch objects. The active draft cou
 
 ## Scope
 
-PR-030 is intentionally classification-only. It does not introduce rollback-specific refs, rollback authorization, rollback worktree writes, or rollback-specific seal semantics.
-
-Deferred work remains:
-
-- rollback-specific ref policy
-- rollback authorization and audit policy
-- worktree rollback writes
-- arbitrary-span text rollback
-- commutation / confluence / conflict witnesses
-- audit plugins and sync
+This is classification only. There are no rollback-specific refs, rollback authorization or audit
+policy, or rollback-specific seal semantics; a sealed rollback reaches the worktree through
+`prikk branch switch`, like any other change to the branch ([Rollback Draft](rollback-draft.md)).

@@ -1,6 +1,6 @@
 # Supported Patch Inverse Planning
 
-PR-026 adds read-only inverse planning for the supported patch-operation subset.
+`prikk inverse-plan` is read-only inverse planning for the supported patch-operation subset.
 
 ```sh
 prikk inverse-plan [path] [--ref REF]
@@ -17,17 +17,21 @@ The command walks the same single-parent sealed block chain used by supported pa
 validating and replaying the chain, Prikk derives an unsigned inverse Patch payload in reverse
 application order.
 
-Supported inverse shapes in PR-026:
+It inverts every operation of the chain, newest first:
 
 - `CreateFile` → inverse `DeleteFile`
 - `DeleteFile` → inverse `CreateFile`
+- `EditText` → inverse `EditText`
+- `ChangePerm` → inverse `ChangePerm`
+
+A `RenamePath` anywhere in the chain refuses the whole plan (exit `1`), with the sentence *"inverse
+planning for RenamePath awaits a rename authoring path"* — although `prikk mv` does author renames.
+`rollback-preview` reads the same plan.
 
 Safety boundaries:
 
 - The command is read-only.
 - The inverse Patch is not written to the object store.
 - The reported inverse Patch ID is only an unsigned deterministic planning hint.
-- `EditText` direct inverse for arbitrary spans remains deferred until the required round-trip vectors
-  land.
-- Rollback refs, authorization policy, conflict witnesses, commutation, and confluence remain later
-  increments.
+- It has no rollback refs, authorization policy, conflict witnesses, commutation or confluence; the
+  command's own last line says they *"remain later PRs"*, and nothing on the ROADMAP schedules them.

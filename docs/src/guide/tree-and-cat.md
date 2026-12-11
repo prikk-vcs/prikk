@@ -48,18 +48,18 @@ the header reads `block: <id>` instead of `ref: <name>`.
 - **Size** is exact: a text file's content is reconstructed by replay, and its length is counted, not
   estimated.
 - **`--prefix <p>`** keeps the paths at or under `p`, by whole path components: `--prefix src/` (or `src`)
-  lists `src/main.rs` and never `srcx/a.txt` or `src.rs`. The point's state is whole-tree either way, but since
-  0.66.0 a file is read only when it is listed (below), so a prefix shortens the reads as well as the output.
+  lists `src/main.rs` and never `srcx/a.txt` or `src.rs`. The point's state is whole-tree either way, but a file
+  is read only when it is listed (below), so a prefix shortens the reads as well as the output.
 - **Without `--ref`** it lists the current branch. In a fresh repository whose branch has never been
   sealed, that is an empty listing with exit `0` — and naming that same branch explicitly with `--ref`
   answers exactly the same way, since the current branch is never absent, published or not. An explicit
   `--ref` naming any *other* absent name refuses with `ref <name> does not exist in this repository`.
 - **A received ref** (`remotes/…`) lists like any other.
-- **Cost.** One replay of the point, anchored at its nearest checkpoint, like `checkout --patch-plan` -- but since
-  0.66.0 it **holds one file at a time**. A file's size is in the record that holds its bytes (a binary file's
+- **Cost.** One replay of the point, anchored at its nearest checkpoint, like `checkout --patch-plan`, and it
+  **holds one file at a time**. A file's size is in the record that holds its bytes (a binary file's
   declared size; a text file's is counted), so `tree` reads each file it lists, validates it as every read
   does, measures it and lets it go: peak memory is about the largest listed file, not the whole tree (a
-  130-block history with 130 MiB of files: 142 MB before, 11 MB after; `--prefix` over nothing reads no file).
+  130-block history with 130 MiB of files: 11 MB; `--prefix` over nothing reads no file).
   It still reads every listed file, so a damaged one among them is found by the listing (below).
 
 ### `--format json`: `tree-listing-v1`
@@ -80,8 +80,8 @@ the header reads `block: <id>` instead of `ref: <name>`.
 - `point` is the point exactly as given; `target_block_id` is the block it resolved to, so a consumer can
   cache by block. For an unpublished current branch it is `null`, with no entries.
 - `prefix` is `--prefix` exactly as given, or `null`.
-- `kind` is `file`. (`symlink` is reserved for when replay supports symlinks; until then a history holding
-  a symlink operation fails the whole call rather than listing part of the tree.)
+- `kind` is `file`. (`symlink` is in the schema and never produced: replay applies no symlink operation, so a
+  history holding one fails the whole call rather than listing part of the tree.)
 - `mode` is the full file mode, the same number `checkout` reports (`33188` is `100644`, `33261` is
   `100755`).
 - **`content_id` is present only for a binary file**: its stored blob id. A text file never has one, even
@@ -110,17 +110,17 @@ prikk cat --path src/main.rs --ref <block-id>     # at an older block
   not even a partial file. **Read exactly what it promises:**
   - **It bounds what is written — exactly, and all or nothing.** When it refuses, nothing reaches stdout and
     no file is created or replaced.
-  - **It does not bound memory.** Since 0.66.0 `cat` reads the one file it prints (and the few files a block
-    after the point's checkpoint changes), not the whole tree -- a 2-byte file in a 130 MiB tree reads 1.5 MB, not
+  - **It does not bound memory.** `cat` reads the one file it prints (and the few files a block after the
+    point's checkpoint changes), not the whole tree -- a 2-byte file in a 130 MiB tree reads 1.5 MB, not
     130.5 MB -- but that file is already in memory when the bound is compared, so `--max-bytes` does not lower
     it. A caller bounding hostile input gets a bound on the output, not on the process.
-  A memory bound would need the read to stream, which is planned separately (RFC 158) and not something
-  `cat` can add on its own.
+  A memory bound would need the read to stream, and `cat` does not stream (the ROADMAP's "`cat`/`tree`
+  streaming" row is not scheduled).
 - **`--output <file>`** refuses an existing file unless you pass `--force` (`bundle export`'s own rule), and
   refuses any path inside `.prikk/`. The write goes to a temporary file beside the destination and is
   renamed into place, so a failed or interrupted write leaves the destination untouched rather than half
   written.
-- **`--output` applies the recorded mode** (0.57.0), as `extract` does and through the same function: a file
+- **`--output` applies the recorded mode**, as `extract` does and through the same function: a file
   prikk recorded as executable (0755) is written executable, any other file as 0644, whether the destination
   is new or replaced with `--force` (the replaced file's old mode is not kept). Only those two modes exist in
   history prikk accepts, and only they are ever applied: a setuid, setgid or sticky bit is never taken from
@@ -165,8 +165,7 @@ consumer can decide between rendering inline and downloading — and show a size
   `prikk verify`*). It fails only where the history cannot supply the file either, as when the damaged blob is
   one the history's own replay reads. A read needs a copy when it prints the file (`cat`), lists it (`tree`), or
   when a block after the checkpoint edits, replaces, renames or deletes it. **A read that never needs the
-  damaged file succeeds, without a warning** (changed in 0.66.0; before, every read at the point replayed the
-  whole history, or failed with it). A checkpoint whose manifest does not validate (a damaged manifest, a blob
+  damaged file succeeds, without a warning. A checkpoint whose manifest does not validate (a damaged manifest, a blob
   it names that is not stored, a state root that does not recompute) is used by no read: each replays the whole
   history and warns. `prikk verify` finds the damage in every case.
 
@@ -178,18 +177,18 @@ terminal.
 
 Under `--format json`, every refusal `cat` exits `1` for (never a usage error, exit `2`) writes one
 `refusal-v1` document to **stdout**, the document `extract` prints with `"command": "cat"`; stderr's text and
-the exit code are unchanged. `refusal` is one of these nine stable ids, eight of which `extract` uses with the same
-meaning and one of which is new:
+the exit code are unchanged. `refusal` is one of these nine stable ids; `extract` uses all but `path-not-found`,
+with the same meaning:
 
 | `refusal` | when |
 |---|---|
 | `not-a-repository` | no repository at the path |
 | `point-not-found` | an absent ref, a block id the repository does not hold, an object that is not a block, or an unpublished current branch (it has no Block to read; `extract` gives the same id for the same condition) |
-| `path-not-found` (new) | the point resolves, and the path is not a file there: never existed, deleted by then, or a directory prefix |
+| `path-not-found` | the point resolves, and the path is not a file there: never existed, deleted by then, or a directory prefix |
 | `over-max-bytes` | the content is above `--max-bytes` |
 | `destination-exists` | `--output` names an existing file and `--force` was not given |
 | `destination-inside-repository` | `--output` is inside `.prikk/` |
-| `outside-version-rule` | a path this version of `prikk` refuses (today: non-ASCII) that a newer one may have written |
+| `outside-version-rule` | a path holding a character this version of `prikk` refuses (a control, bidirectional-control, invisible-format, line- or paragraph-separator, or noncharacter code point) that a newer one may have written |
 | `damaged-repository` | a missing or damaged object, or an unresolvable current branch |
 | `io-failure` | a real I/O or resource failure |
 

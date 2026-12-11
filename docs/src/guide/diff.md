@@ -63,7 +63,7 @@ listed.
 | `renamed` | A **declared** rename: the same file at a different path (below). |
 | `mode` | Same content, different mode (the executable bit). |
 | `binary` | A binary file whose content differs — ids and sizes, never bytes. |
-| `symlink` | In the schema, **not produced today**: replay applies no symlink operation, so a history holding one fails the call, and a worktree symlink is an unsupported path (below). |
+| `symlink` | In the schema, **never produced**: replay applies no symlink operation, so a history holding one fails the call, and a worktree symlink is an unsupported path (below). |
 
 ```text
 diff repository: /path/to/repo/.prikk

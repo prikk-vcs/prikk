@@ -16,8 +16,7 @@ prikk commit --text-edits -m "record text changes"
 prikk commit --ref heads/topic -m "start topic"
 ```
 
-`--from-worktree` is still accepted for backward compatibility but is now the only behavior, so it can
-be omitted.
+`--from-worktree` is accepted and changes nothing: authoring from the worktree is the only behavior.
 
 ## Taking back your newest commit
 
@@ -50,20 +49,26 @@ Authoring compares the worktree against a baseline node lifecycle state:
   authors against an empty baseline, so every worktree file becomes a `CreateFile`. The following
   `seal --ref heads/<branch>` publishes the first block as a Root block.
 
-`commit --ref heads/topic` on an unborn ref creates an independent Root history from the current
-worktree. It does not copy/fork `heads/main`, switch the checkout branch, or create a merge base.
-A later `prikk branch switch heads/topic` brings the current-branch pointer in line with what the
-worktree already holds.
+`commit --ref heads/topic` on an unborn ref, in a worktree no branch with history has written (a fresh
+repository), creates an independent Root history from the current worktree. It does not copy/fork
+`heads/main`, switch the checkout branch, or create a merge base. A later `prikk branch switch heads/topic`
+brings the current-branch pointer in line with what the worktree already holds.
+
+In a worktree last written from a branch with history, `commit --ref` onto an unborn ref refuses
+(``refusing to commit: heads/topic is now at an unpublished (unborn) state, and this worktree was last
+written from Block …``) and names `prikk branch switch heads/topic`. That refuses in turn (`heads/topic does
+not exist; run prikk branch create heads/topic first`), and `branch create` without `--from` forks the new
+branch from the current one, so it starts from the current branch's history, not a Root of its own.
 
 ## Commands that move the current branch
 
-Four commands can move the branch your worktree is on, and each writes the result into the worktree
+Five commands can move the branch your worktree is on, and each writes the result into the worktree
 itself, so the worktree and the branch end in step and the next `prikk commit` finds nothing stale:
 
 - `merge --into <the current branch>`;
 - `branch create --from <ref>`, when the new branch is the unborn current branch;
 - `sync seal <ref> --claim <id>` (or `--claims <file>`) onto the current branch;
-- `archive import --adopt`, for a ref that becomes the current branch.
+- `archive import --adopt` and `bundle import --adopt`, for a ref that becomes the current branch.
 
 Each one checks two things before it writes anything, and refuses if either fails:
 
@@ -75,8 +80,8 @@ Each one checks two things before it writes anything, and refuses if either fail
   aside before <action> (nothing was written)`. Move the file aside and run the command again.
 
 A command that refuses leaves `.prikk` and the worktree as it found them (apart from `.prikk`'s own
-cache), so nothing needs undoing. `archive import --adopt` makes both checks before it admits
-anything from the archive.
+cache), so nothing needs undoing. `archive import --adopt` and `bundle import --adopt` make both checks
+before they admit anything.
 
 For `sync seal` with several claims, claims seal in order and sealing stops at the first claim that
 fails, keeping the seals before it; the worktree is then written to match what actually sealed, and
@@ -97,7 +102,7 @@ for the exact messages.
 The active WAL queues commits until `seal`, up to the queue limit described in the [FAQ](../faq.md). The
 active WAL records the one ref it belongs to, and a commit for a different ref is refused while the queue is
 non-empty, so `seal --ref heads/main` cannot publish a patch authored for `heads/topic`
-(`crates/prikk-store/src/commit_boundary/active.rs:301-314`).
+(`active_ref_ownership` in `crates/prikk-store/src/commit_boundary/active.rs`).
 
 ## Operation mapping
 
@@ -115,13 +120,14 @@ rules apply as elsewhere. For the exact repository path and worktree scanner bou
 at the repository root is skipped by this scan entirely — never authored, never reported — see
 [Ignoring Worktree Paths](../ignore.md).
 
-## Out of scope (this stage)
+## What `commit` does not do
 
 - symlink authoring (fails closed on all symlinks)
 - text↔binary kind transitions (fail closed)
-- rename detection (a move is a `DeleteNode` + `CreateFile`)
-- multi-commit queued active sessions or per-ref active WALs
-- multi-operation text diff minimization, commutation, conflict witnesses
+- rename detection: a move not declared with [`prikk mv`](declared-move.md) is a `DeleteNode` + `CreateFile`
+  (with a `hint:` line when the content is identical)
+- per-ref active WALs: the queue belongs to one ref at a time
+- splitting one text change into several edits, commutation, conflict witnesses
 
 Signature scope: worktree commits are role-bound Ed25519 `AUTHOR`-signed. This does not imply
 trust-store enforcement, key management, `MAINTAINER`/publication signing, rollback authorization, or

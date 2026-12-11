@@ -1,8 +1,7 @@
 # Merge
 
-DC-74 adds `prikk merge`, the first command that executes a merge rather than only reporting on one.
-It builds on the same read-only evidence [merge evidence](merge-evidence.md) and
-[merge plan](merge-plan.md) already report — see those pages, and
+`prikk merge` executes a merge. It decides on the same read-only evidence [merge evidence](merge-evidence.md)
+and [merge plan](merge-plan.md) report — see those pages, and
 [Patch Algebra and Merge Evidence](../reference/patch-algebra.md), for the underlying confluence
 concepts.
 
@@ -33,23 +32,21 @@ were originally sealed. `prikk merge` never decodes, re-derives, or re-signs a p
 `seal` signs them.
 
 The two sides must be **proven confluent** from the given baseline — the same evidence
-`merge-evidence`/`merge-plan` already compute, reused rather than duplicated. Any outcome other than
+`merge-evidence`/`merge-plan` compute, reused rather than duplicated. Any outcome other than
 `Confluent` (`Conflict`, `Deferred`, `NotConfluent`, `Unsupported`, `OrderedDependency`,
 `EvidenceFailure`, `InvalidCandidate`) refuses the merge. **Refusal writes nothing**: no object, WAL
 record, or ref update of any kind is created until confluence is confirmed, so a refused merge leaves
 `--into` exactly where it was.
 
-**A branch that already holds a merge merges again** (0.67.0). A merge block carries the merged-in patches
+**A branch that already holds a merge merges again.** A merge block carries the merged-in patches
 under their own ids, so a side whose history holds a merge reaches each of those patches twice: in the
 block that sealed it and in the merge block. The proof counts each patch once, at the block that sealed
-it. Through 0.66.0 it counted both, and a second merge into the same branch from the same baseline
-(`b1` into `b0`, then `b2` into `b0`) was refused as `malformed_required_evidence` (or
-`sequence_internal_dependency_deferred`) though nothing was malformed and `verify` passed. Merging a
-branch in **again** wants the tip already merged in as the baseline (`--baseline-block` the block of `--from`
+it, so a second merge into the same branch from the same baseline (`b1` into `b0`, then `b2` into `b0`)
+is proven like the first. Merging a branch in **again** wants the tip already merged in as the baseline (`--baseline-block` the block of `--from`
 that `--into` already holds): from the older baseline both sides carry the same patches, and that is
 refused as `pair_conflict`.
 
-**What cannot be merged yet.** The confluence proof judges each side's changes against the baseline.
+**What cannot be merged.** The confluence proof judges each side's changes against the baseline.
 Several changes to one file on one side are judged together by their net effect: any mix of edits,
 permission changes and binary replacements, optionally ending in a delete, and a new text file followed
 by edits. A no-op run (a change and its undo) is set aside only when the other side does not touch that
@@ -70,7 +67,7 @@ claims what that replay could not do. Some ordinary histories still refuse:
   change on the other side it is refused as `unsupported_operation`: the proof compares the two sides one
   operation at a time, and half of a swap cannot be replayed alone. The same two renames in separate
   commits never merge, because between them both files would hold one path.
-- **A side containing a symlink** (created or deleted) is not merged yet. The proof cannot replay a
+- **A side containing a symlink** (created or deleted) is not merged. The proof cannot replay a
   symlink, so it refuses as `unsupported_operation` rather than guess.
 - **A side that creates a file and then deletes it, or changes its mode**, and **a side that deletes a
   file and creates another at the same path**, refuse as `sequence_internal_dependency_deferred`. A file
@@ -88,7 +85,7 @@ None of these is damage: the repository verifies clean, and the refusal is a pre
 separate `mainline_parent_id` field names which one is `--into`'s side, since sorted order carries no
 positional meaning. State derivation and replay follow the mainline parent only — the same shape as
 an ordinary single-parent block — while the secondary parent's own chain is verified independently by
-the ordinary full-object-store scan every other block already gets.
+the ordinary full-object-store scan every other block gets.
 
 **The baseline is recorded, and independently re-derived.** `merge_baseline_block_id` states what
 `--baseline-block` was at seal time — a claim, not a trust boundary: ordinary `verify` computes the
@@ -96,8 +93,7 @@ true merge base itself (a full-parent reachability walk) and reports disagreemen
 baseline is not it. Authorship is unaffected (the adopted patches still carry their original author's
 signature).
 
-This discharges the release condition DC-74 attached to this command: sealed history now structurally
-records a merge, re-checkable by a later verifier from sealed history alone.
+Sealed history records a merge structurally, so a later verifier can re-check it from sealed history alone.
 
 ## Merging from a received ref
 
@@ -113,7 +109,7 @@ every block reachable from a local ref was itself created through this repositor
 path, each already gated by trust at creation. A received ref's blocks were never gated on the way in,
 so `prikk merge` checks them itself, before `--into` advances: every block it would adopt must carry a
 signature from a currently-adopted maintainer key, or the merge is refused with `no trusted MAINTAINER
-signature` and writes nothing.
+signature (…)` naming the block, and writes nothing.
 
 **If you meet that refusal, do not treat it as an error to clear.** Running `prikk trust maintainer add`
 for whatever key the bundle happened to carry is exactly the decision this check exists to make you
@@ -130,22 +126,17 @@ something this command works around.
 
 ## Compatibility
 
-`verify`, `doctor`, `rollback-preview`, and DC-64's incremental lifecycle cache all continue to work
-against a repository containing a merged block — tested, not argued
+`verify`, `doctor`, `rollback-preview`, and the incremental lifecycle cache all work against a repository
+containing a merged block — tested, not argued
 (`crates/prikk-cli/tests/merge/dc74_merge_execution.rs`).
 
-## Deferred
+## What `merge` Does Not Do
 
-- Automatic merge-base discovery — `--baseline-block` stays explicit.
-- Widening `patch_algebra`'s conservative subset.
-- Merging more than two sides in one command.
+- **Find the merge base.** `--baseline-block` is always given explicitly.
+- **Merge more than two sides** in one command.
+- **Resolve a conflict.** Automatic conflict resolution is refused by the architecture, not left for
+  later — see [Conflict Resolution Is Refused By
+  Design](../reference/patch-algebra.md#conflict-resolution-is-refused-by-design).
 
-**Conflict arbitration / resolution is not on this list.** "Deferred" means eventually built;
-automatic conflict resolution is refused by the architecture and will not be built at all — see
-[Conflict Resolution Is Refused By
-Design](../reference/patch-algebra.md#conflict-resolution-is-refused-by-design).
-
-**`PatchPayload.parent_patch_ids` is not on this list either.** It was removed at Patch schema 2
-(`0.24.0`), not left unpopulated — there is no patch DAG because the field no longer exists, not
-because it is inert. `BlockPayload.parent_block_ids`, which DC-75 records, answers a related but
-different question: block-level parentage, not a patch DAG.
+None of these is scheduled. **There is no patch DAG**: a patch has no parent-patch field.
+`BlockPayload.parent_block_ids` records block-level parentage, which is a different question.

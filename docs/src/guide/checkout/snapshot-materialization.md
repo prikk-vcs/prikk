@@ -1,6 +1,6 @@
 # Snapshot Materialization
 
-PR-017 adds an explicit, opt-in snapshot materialization path:
+`prikk checkout --snapshot-materialize` writes the worktree from a block's snapshot:
 
 ```sh
 prikk checkout --snapshot-materialize [path] [--ref REF]

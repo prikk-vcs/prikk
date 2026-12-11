@@ -1,8 +1,7 @@
 # Sync
 
-RFC 116 adds `prikk sync`: negotiation-as-artifacts between two repositories, with no network code
-in prikk itself. RFC 117 stage 3 extends the same artifact to carry tags, adopted separately from
-sealing. See [Security and Signing Setup](security-setup.md) for the maintainer key both sides need
+`prikk sync` negotiates between two repositories through files, with no network code in prikk itself
+(RFC 116). The same artifact carries tags, adopted separately from sealing (RFC 117). See [Security and Signing Setup](security-setup.md) for the maintainer key both sides need
 before sealing or adopting anything sync brings in.
 
 ```sh
@@ -81,8 +80,7 @@ command meets `lock conflict`: `prikk unlock --lock <the path it names> --yes` c
 `sync seal` again. It seals what is left, skips what is sealed (`already fully sealed -- no-op`) and writes the worktree. **If every
 claim was already sealed and only the worktree was left behind, it still writes the worktree**, prints
 `finishing the interrupted materialization of <ref>: …`, and clears the marker only after the files are written; a file of yours in the
-way of one of them refuses with the path and `prikk branch switch <ref>`, and leaves everything as it was. (Through 0.57.0 that re-run
-cleared the marker without writing the worktree, which then stayed behind the ref.)
+way of one of them refuses with the path and `prikk branch switch <ref>`, and leaves everything as it was.
 
 ## What it does — and does not do
 
@@ -92,18 +90,16 @@ content-addressed and every claim, tag, and sealed publication is signed — nev
 that moves the file is the operator's choice and the operator's responsibility. What travels is
 narrower than "everything," though: the artifact carries only the objects the delta and the ancestry
 walk actually name, plus **public** key material for the patches' own authors — never a secret key or
-seed, which live only in each operator's own environment variables and never appear in any artifact.
+seed, which live only in each operator's own key directory and never appear in any artifact.
 
 **A deletion's own content travels too.** An artifact carries the content each deleted node held, so the
 receiver can replay and roll back that deletion. When nothing stored it — a text file whose edits only
 ever travelled as spans — `sync build` derives it by replaying the history and carries the result,
-checked against the id the deletion names. Before 0.43.0, building an artifact for such a history
-refused.
+checked against the id the deletion names.
 
 **prikk stays off the network by design, not by omission.** Every check in the accept path already
 treats the artifact as untrusted input from an unknown origin; adding a transport would add attack
-surface without adding verification strength, so RFC 116 ruled negotiation-as-artifacts first and
-network code out of scope for now.
+surface without adding verification strength, so RFC 116 ruled network code out of scope.
 
 **The receiver seals and adopts under its own key, always.** Accepting an artifact never adopts a
 maintainer key, never advances a ref, and never creates a local tag by itself — those are separate,
@@ -134,7 +130,7 @@ before the changed object is written). So its memory follows the **largest objec
 not the artifact, **plus about 650 bytes of memory for every object it carries** (measured: 13 MB of heap for
 the 20,052 objects of a 10,000-patch artifact). An artifact of many small objects therefore needs a few
 megabytes however large it is, and one file of N bytes costs about three times N while it is stored (measured, one 100 MiB
-object: 3.06 times, four before 0.59.0), the store's own write path, as with `bundle import`.
+object: 3.06 times), the store's own write path, as with `bundle import`.
 A named pipe cannot be read twice, so it is read once into memory (up to `PRIKK_EXCHANGE_MAX_BYTES`).
 
 **One id, several signers, in format 7 and later.** After the receiver has sealed the sender's patches as above,
@@ -153,9 +149,9 @@ nothing — counting stops there, so the number is not the object's total. It ap
 to new objects and merges alike. Local commands never check it and are never refused. `seal` signs with
 an adopted maintainer key, which does not count; your own AUTHOR signatures do, so on an object whose set
 they helped fill, another signer's copy is refused. See
-[Trust and Threat Model](../reference/trust-threat-model.md). A format-6 repository — one
-created by 0.44.0 or earlier and not yet upgraded — still holds one signed copy per id and refuses with
-`existing container record for <id> differs from candidate`, naming `prikk format upgrade`.
+[Trust and Threat Model](../reference/trust-threat-model.md). A format-6 repository (one an older
+release made and nobody upgraded) holds one signed copy per id and refuses with `existing container
+record for <id> differs from candidate`, naming `prikk format upgrade`.
 
 **Divergence is reported, not treated as damage.** If an accepted patch does not apply to the
 receiver's current tip, that means the two histories have moved differently since they last agreed —
@@ -199,10 +195,10 @@ forthcoming.
 | The exchange artifact (`PEXCH002`) carries patches, blobs, public AUTHOR key material, recognition claims, and Tag objects; author key material is `{key_id, public_key}` only, never a secret key or seed. | [`artifact.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/patch_exchange/artifact.rs), [`author_key_index.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/author/author_key_index.rs) |
 | `accept` verifies and stores everything the artifact carries and reports signature outcomes; it adopts no key, advances no ref, and creates no local tag by itself. | [`accept.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/patch_exchange/accept.rs) |
 | `pending` lists accepted patches not yet reachable from any local block. | [`patch_exchange.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/patch_exchange.rs) |
-| `seal` turns accepted patches named by claim ids into sealed blocks under the receiver's own maintainer key, ordered by each claim's own signed parent relationships; it refuses a target ref whose history this repository does not trust (0.66.0); it judges "already sealed" against the target ref's own history and refuses, before writing, a claim whose parent block that ref's tip does not reach. | [`seal_from_accepted.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/seal_from_accepted.rs), [`recognition_claim.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/recognition_claim.rs) |
+| `seal` turns accepted patches named by claim ids into sealed blocks under the receiver's own maintainer key, ordered by each claim's own signed parent relationships; it refuses a target ref whose history this repository does not trust; it judges "already sealed" against the target ref's own history and refuses, before writing, a claim whose parent block that ref's tip does not reach. | [`seal_from_accepted.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/seal_from_accepted.rs), [`recognition_claim.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/recognition_claim.rs) |
 | `tags` lists every received-but-unadopted tag with a live signature outcome and current resolution state (`Resolved`, `NotHeld`, or ambiguous); `adopt-tag` resolves one by patch set and creates a **local** tag under the receiver's own key, refusing when the patch set is not yet held or resolves ambiguously. | [`tag_travel.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/tag_travel.rs) |
 | Tag resolution by patch set is a full local-block scan, measured superlinear (~12.6 ms at 500 blocks, ~86 ms at 2000, one long branch). | [`patch_set_digest.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/patch_set_digest.rs), [RFC 117](https://github.com/prikk-vcs/prikk/blob/main/rfcs/accepted/117-tag-sync.md) |
-| Negotiation-as-artifacts is the ruled next increment; prikk stays off the network and `prikk-store` stays bytes-in/bytes-out by design. | [RFC 116](https://github.com/prikk-vcs/prikk/blob/main/rfcs/accepted/116-sync-negotiation-and-transport.md) |
+| Negotiation is by artifacts; prikk stays off the network and `prikk-store` stays bytes-in/bytes-out by design. | [RFC 116](https://github.com/prikk-vcs/prikk/blob/main/rfcs/accepted/116-sync-negotiation-and-transport.md) |
 | A received Tag object is stored and reportable; sync never mints a local tag — adoption is a separate, explicit, receiver-signed act. | [RFC 117](https://github.com/prikk-vcs/prikk/blob/main/rfcs/accepted/117-tag-sync.md), [`tag_travel.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/tag_travel.rs) |
 | Transport, remote-tracking, and tag deletion are not implemented. | [`sync.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-cli/src/sync.rs), [RFC 116](https://github.com/prikk-vcs/prikk/blob/main/rfcs/accepted/116-sync-negotiation-and-transport.md) |
 

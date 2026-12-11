@@ -1,7 +1,6 @@
 # Supported Patch Replay Planning
 
-Read-only patch replay handles the current conservative operation subset, including DC-12
-arbitrary-span text edits.
+Read-only patch replay handles a conservative operation subset, including arbitrary-span text edits.
 
 The command is:
 
@@ -28,7 +27,7 @@ Unsupported operations still fail the plan clearly:
 - merge/conflict algebra
 
 This command does not write the worktree. It only proves that the current sealed history can be
-replayed into an in-memory snapshot manifest using the operation subset implemented so far.
+replayed into an in-memory snapshot manifest using the operations above.
 
 ## Content at a point (RFC 143)
 
@@ -47,18 +46,17 @@ reports metadata only — an empty `content` and `not_found`, a populated `cover
 nothing to scope content to and nothing to guess at.
 
 `patch-plan-content-v1`'s `coverage` field is not a completeness promise: it names which
-operation kinds this specific replay actually applied (`create-file`, `delete-file`, `edit-text`,
-`replace-binary`, `change-perm`) and that the walk was `single-parent` — the same conservative
-subset [`--patch-plan` supports above](#supported-patch-replay-planning), not a claim that every
-operation kind in history is covered. `RenamePath` and `CreateSymlink` still fail the call outright,
-exactly as they fail the read-only replay itself.
+operation kinds this specific replay actually applied (`create-file`, `delete-node`, `edit-text`,
+`replace-binary`, `change-perm`, `rename-path`) and that the walk was `single-parent` — the same
+conservative subset [`--patch-plan` supports above](#supported-patch-replay-planning), not a claim that
+every operation kind in history is covered. `CreateSymlink` fails the call outright, exactly as it
+fails the read-only replay itself.
 
 Binary content is never emitted as bytes: a `BinaryFile` node reports its current blob id and
 declared size only. A path that a snapshot seeded but the replayed chain never subsequently touched
 has no way to know its own text-vs-binary kind — snapshots carry no kind field — so it reports as
 `opaque` (size only) rather than guessing.
 
-This surface exists to let another tool compare two replayed points without prikk owning comparison
-semantics itself — prikk still has no `diff`, and this does not add one. See
-[`show`](../show.md) for the sibling case: one block or patch's own recorded content, no replay
+This surface lets another tool compare two replayed points with its own comparison semantics;
+[`prikk diff`](../diff.md) is prikk's own comparison. See [`show`](../show.md) for the sibling case: one block or patch's own recorded content, no replay
 needed for path-addressed operations.

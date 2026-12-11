@@ -37,31 +37,30 @@ still renders.
 
 A block's output is the union of its patches, in the block's own canonical order.
 
-**Cost (0.60.0).** A block's starting state is derived from the nearest checkpoint this repository has verified
+**Cost.** A block's starting state is derived from the nearest checkpoint this repository has verified
 and an adopted maintainer signed, at most 63 blocks back — the same rule `seal` uses (see the [trust
-model](../reference/trust-threat-model.md)) — instead of replaying the lineage from the first block, and each
-container file of the object store is opened once per `show`, not once per object read. What `show` prints is
-byte-identical either way.
+model](../reference/trust-threat-model.md)) — and each container file of the object store is opened once per `show`,
+not once per object read.
 
-**`recognized by` (0.60.0).** For a block, `show` prints one `recognized by <key id> (<outcome>)` line for each held recognition claim that recognizes it, after `patches: N`
+**`recognized by`.** For a block, `show` prints one `recognized by <key id> (<outcome>)` line for each held recognition claim that recognizes it, after `patches: N`
 (none when no claim does), and `--format json` has a top-level `recognized_by[]`, `{claim_id, signature: {outcome, key_id}}`, always written and `[]` when none does. [`prikk log`](history.md)
 describes the claims, the outcomes and the cost; a patch id has none.
 
 **What it still costs, to plan by.** `show <block>` still grows with the block's height, because the checks a
 checkpoint cannot vouch for remain: every block and patch below the checkpoint is read once (the history fields — which
-ids were ever deleted — are not in a checkpoint). Measured on a history of 2,000 one-line edits, release build:
+ids were ever deleted — are not in a checkpoint). Measured on a history of 2,000 one-line edits, release build (0.60.0):
 
-| `show` of the block at height | 0.59.0 | 0.60.0 |
-|---|---|---|
-| 1 | 2 ms | 2 ms |
-| 1,001 | 18 ms | 6 ms |
-| 2,000 | 36 ms | 9 ms |
+| `show` of the block at height | Time |
+|---|---|
+| 1 | 2 ms |
+| 1,001 | 6 ms |
+| 2,000 | 9 ms |
 
 Plan by **about 4 µs per block of height, plus about 2 ms**, for one `show`. With no verified checkpoint — a repository whose record is empty,
 a checkpoint signed by a key not adopted here, a received ref nothing has verified yet — `show` replays from the first
-block, as before, and costs what it did in 0.59.0. **A tool that calls `show` once per block
-to index a whole history pays the sum, which grows with the square of its length:** 2,000 blocks took 12 s in 0.60.0
-(41 s in 0.59.0); ten times as many blocks is a hundred times the work. **A tool that indexes a history by path does not call `show` per block:
+block, and its cost grows with the height of the history. **A tool that calls `show` once per block
+to index a whole history pays the sum, which grows with the square of its length:** 2,000 blocks took 12 s; ten times as
+many blocks is a hundred times the work. **A tool that indexes a history by path does not call `show` per block:
 `prikk log --paths` gives every block's operations (kind and paths, no content) from one replay, and `prikk log --after <block-id> --paths` gives only the
 blocks after the one the tool already holds.** Measured on the same 2,000-block history, release build, on tmpfs: `log --limit 2000 --paths` takes 52 to 74 ms
 (against 12.5 s for 2,000 `show` runs, one per block, measured the same way), and `log --after <block> --paths` takes **15 to 19 ms for an increment of 1, 10 or
@@ -137,8 +136,8 @@ carries a `"reason"`. See [Command Surface](../reference/commands.md).
 **A rename names every signer.** A patch may carry several AUTHOR signatures (format 7 and later: another
 signer's copy of the same patch merges in). A rename reports every one: prose lists them all on its
 `asserted by` line, and JSON carries `author_key_ids`, every signer in canonical order (key id bytes).
-`author_key_id` keeps its meaning — the first signer in that order — so a patch with one signer reports
-exactly as before.
+`author_key_id` is the first signer in that order, so for a patch with one signer the two fields name the
+same key.
 
 `--format json` carries the same content as the prose form, as `show-report-v1`. It settles the
 format for `show` and nothing else.

@@ -1,6 +1,6 @@
 # Ignoring Worktree Paths
 
-`.prikkignore` (since 0.29.0) is a plain file at the repository root. Each non-blank line is one
+`.prikkignore` is a plain file at the repository root. Each non-blank line is one
 rule: a literal repository-relative path prefix.
 
 ```
@@ -46,14 +46,13 @@ ignoring it would not actually let such a worktree commit at all.
 
 A `.prikkignore` that is not valid UTF-8, or contains a line that is not a valid repository-relative
 path once a trailing `/` is stripped, is refused outright — `commit` and `worktree-status` both fail
-closed rather than silently treating it as empty. No `.prikkignore` at all is not malformed: it means
-no rules, and every repository created before 0.29.0 behaves exactly as it always has.
+closed rather than silently treating it as empty (`invalid name: .prikkignore line 1: …`, or `invalid name:
+.prikkignore is not valid UTF-8`). No `.prikkignore` at all is not malformed: it means no rules.
 
 ## It is an ordinary tracked file, not configuration
 
-There is no separate configuration mechanism for it. `prikk config` (since 0.47.0) exists, but its
-one key bounds the size of incoming objects and has nothing to do with exclusion; a general
-configuration file remains a deliberately deferred, future increment. `.prikkignore` is committed and signed like any other
+There is no separate configuration mechanism for it. `prikk config` exists, but its one key bounds the
+size of incoming objects and has nothing to do with exclusion. `.prikkignore` is committed and signed like any other
 worktree file, and it travels through `bundle export`/`import` and `sync` the same way. A repository
 you receive carries the sender's own rules, and those rules shape *your* future commits from that
 point on — they say nothing about, and change nothing in, the patches you already received.
@@ -70,7 +69,7 @@ point on — they say nothing about, and change nothing in, the patches you alre
 | Claim | Source anchors |
 |---|---|
 | `.prikkignore` rules are literal repository-relative path prefixes, matched by whole path component, with no globbing or negation. | [`ignore.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/ignore.rs) |
-| The rule set binds only at `commit`'s worktree walk and `worktree-status`'s untracked scan — nowhere else. | [`ignore.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/ignore.rs), [`worktree_files.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/commit_boundary/worktree_patch/node_authoring/worktree_files.rs), [`worktree_status.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/worktree_status.rs) |
+| The rule set binds only at `commit`'s worktree walk, `worktree-status`'s untracked scan, and the worktree side of `diff` — nowhere else. | [`ignore.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/ignore.rs), [`worktree_files.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/commit_boundary/worktree_patch/node_authoring/worktree_files.rs), [`worktree_status.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/worktree_status.rs) |
 | An already-tracked path, or one lying under an already-tracked path, is never hidden by a rule. | [`ignore.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/ignore.rs) |
 | A malformed `.prikkignore` is refused; an absent one means no rules and no behavior change for an existing repository. | [`ignore.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/ignore.rs) |
 | `.prikkignore` is an ordinary tracked, signed worktree file and travels through bundle export/import and sync like any other. | [`ignore.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/ignore.rs) |
@@ -78,6 +77,6 @@ point on — they say nothing about, and change nothing in, the patches you alre
 ## Provenance
 
 This guide documents RFC 124's worktree ignore mechanism
-(`rfcs/done/124-worktree-ignore-mechanism.md`), shipped in 0.29.0. It is documentation-only and adds
+(`rfcs/done/124-worktree-ignore-mechanism.md`). It is documentation-only and adds
 no behavior: `.prikkignore`'s syntax, binding sites, and limits are exactly as `ignore.rs`'s own
 module doc records them.

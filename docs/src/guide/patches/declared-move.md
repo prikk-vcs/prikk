@@ -1,6 +1,6 @@
 # Declared Move and Rename Authoring
 
-`prikk mv <old> <new>` is the first prikk command that authors a `RenamePath` operation. Renames are
+`prikk mv <old> <new>` is how prikk authors a `RenamePath` operation. Renames are
 never inferred from content — comparing bytes to guess "this looks like that file, renamed" is not
 something prikk does. A rename only ever comes from an explicit declaration.
 
@@ -32,8 +32,8 @@ prikk mv old-name.txt new-name.txt   # records the declaration; touches no bytes
 
 ## Beside another command
 
-`mv` takes the active lock before it looks at either path and holds it until the move is declared
-(0.64.0), so a `commit` running at the same moment sees the move and its declaration together or
+`mv` takes the active lock before it looks at either path and holds it until the move is declared,
+so a `commit` running at the same moment sees the move and its declaration together or
 neither. If the lock stays held past the wait (5 seconds, `PRIKK_LOCK_WAIT_SECONDS`), the refusal ends
 ``nothing was moved or declared``. A `mv` killed after the rename and before the declaration leaves
 `active.lock`; clear it with `prikk unlock`, then run the same `mv` again, which declares the move
@@ -171,7 +171,7 @@ prikk mv tmp.txt b.txt
 prikk commit --from-worktree -m "swap a.txt and b.txt"
 ```
 
-## What this does not do (yet)
+## What this does not do
 
 - No similarity scoring in the commit-time hint above — exact content equality only, and nothing
   cleverer.

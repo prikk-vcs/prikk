@@ -58,7 +58,7 @@ public key: 7acc9f06da8228d91e66413644d6c9e1c62d25b2ba05f9bceb5a0e5bfa271a23
 binding: matches
 ```
 
-**`binding: matches`** is the witness: the key in effect is the one this repository adopted. Without the exports it reads `binding: not-adopted` (see the last section), and a `seal` refuses.
+**`binding: matches`** is the witness: the key in effect is the one this repository adopted. Without the exports, `key status` reads the default key directory instead: on the author's own machine, which holds no maintainer key there, `usable: false`, `reason: missing` and `binding: <not computed>`; on a shared account, `binding: not-adopted` (see the last section). Either way a `seal` refuses.
 
 The author works and seals as usual:
 
@@ -143,10 +143,15 @@ maintainer$ prikk extract --claim 666b27f8… ../exchange/first-claim-files
 extract repository: receiver-repo/.prikk
 claim: 666b27f8…
 target block: 0cb9841a347ec690c485fe1757d1ed2edd154dc0075255db0f0459a8a46922c2
+claim parent block: <none>
 chain: 1 link(s), root to foot
   link 1: claim 666b27f8… (unverifiable)
 unverified: at least one link's MAINTAINER signature names a key this repository has not adopted
+output directory: ../exchange/first-claim-files
+provisional: yes -- no trusted checkpoint was in reach: every file was replayed from the start of history. The files match that history. `prikk verify` checks the history and records checkpoints, so a later read near this point replays less
 files written: 2
+total content bytes: 2
+largest file: 2 bytes
 ```
 
 And `prikk verify` on the maintainer's repository, which at this point still holds only what `sync accept` stored: `object items: 6 scanned, 0 failed`, **`unverifiable author signatures: 0`** (no patch signature was left unchecked), exit 0.
@@ -233,6 +238,6 @@ Same-account separation is the weakest the guidance allows: a process of the acc
 
   **Do not follow the sentence's first suggestion** (`trust maintainer add` for that key): it adopts the maintainer's key in the author repository, which is exactly what the rules above forbid. Export the two lines `setup` printed instead, and `key status` reads `binding: matches`.
 
-## What is proposed, and not yet part of prikk
+## Changing a repository's trust
 
-How a repository's trust changes (who may adopt a key, retiring a key from a recorded point, keeping history verifying across a rotation) is **proposed in RFC 172**. What 0.60.0 built of it is on this page (the authoring sentences, the author key each patch names, and received history signed by an unadopted key reported as information); who may adopt a key, retiring a key from a recorded point and rotating one are **not built**, and nothing on this page depends on them.
+How a repository's adopted keys change — adding, removing, retiring a key from a recorded point, rotating one, and a change signed beforehand on another machine — is in [Trust and Threat Model](../reference/trust-threat-model.md#the-trust-chain-formats-9-and-10). Nothing on this page depends on it.

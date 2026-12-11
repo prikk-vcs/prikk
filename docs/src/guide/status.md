@@ -1,10 +1,11 @@
 # Repository Status
 
 ```sh
-prikk status
+prikk status [--format json]
 ```
 
-Unlike most other commands, `status` takes no path or `--ref` argument: it always reports on the
+Unlike most other commands, `status` takes no path or `--ref` argument (either is refused as an unknown
+argument, exit `2`): it always reports on the
 repository rooted at the current working directory, using its default active-session WAL.
 
 For each invocation, the CLI reports:
@@ -32,9 +33,7 @@ For each invocation, the CLI reports:
   exactly this: **the queue is the patches of `block_id`, which the ref already points at** (the state `verify` calls
   `PRIKK-VERIFY-REF-ACTIVE-CLEANUP-PENDING`, decided by the same predicate), so `queue.patches` lists what that Block
   sealed, not new work, and `route` is the command that finishes the cleanup (see
-  [troubleshooting](troubleshooting.md#prikk-verify-ref-active-cleanup-pending)). It is an
-  addition within `status-report-v1`: no existing field moved. Through 0.57.0, `status --format json` exited 1 in this
-  state (`integrity error: lifecycle replay: … node_id is already live`);
+  [troubleshooting](troubleshooting.md#prikk-verify-ref-active-cleanup-pending));
 - a warning once the queued-patch count reaches the recommended threshold or the configured hard
   limit (`PRIKK_ACTIVE_PATCH_WARN`/`PRIKK_ACTIVE_PATCH_LIMIT`; see NFR-PERF-02), the same thresholds
   [`prikk commit`](patches/worktree-patch.md) enforces on the write path.
@@ -42,9 +41,9 @@ For each invocation, the CLI reports:
   where the reason is the one that write would give;
 - otherwise, when a queued commit was written durably but never confirmed (a previous command was
   interrupted after its own write, or an older prikk wrote it), `note: a queued commit was already written
-  but not confirmed`; the two cases cannot be told apart (`crates/prikk-cli/src/main.rs:624-641`).
+  but not confirmed`; the two cases cannot be told apart (`run_status` in `crates/prikk-cli/src/main.rs`).
 
 `status` does not run [`verify`](../reference/integrity-recovery.md)'s integrity checks, and does not
 report the worktree's own divergence from the replay baseline — that is
-[`worktree-status`](worktree-status.md). Multi-operation text diff minimization and audit plugins are
-not yet implemented; the command's own trailing line notes this.
+[`worktree-status`](worktree-status.md). Its last line is always `status: multi-operation text diff
+minimization and plugins not yet implemented`; nothing on the ROADMAP schedules either.

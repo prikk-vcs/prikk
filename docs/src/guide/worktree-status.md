@@ -1,7 +1,7 @@
 # Worktree Status
 
 `prikk worktree-status` reports read-only worktree status against the same replay-derived baseline
-`prikk commit` would author against (RFC 122, `replay-baseline-handoff-v1.md`): the sealed
+`prikk commit` would author against (RFC 122): the sealed
 node-addressed lineage for the selected ref, with any already-queued (unsealed) patches folded on
 top. It answers "what would the next commit author?", not merely "what differs from the last seal."
 
@@ -9,7 +9,8 @@ top. It answers "what would the next commit author?", not merely "what differs f
 prikk worktree-status [path] [--ref REF] [--format json]
 ```
 
-It reports missing, modified, untracked, and unsupported paths. It does not write the worktree.
+It reports missing, modified, untracked, and unsupported paths, and exits 1 when the worktree differs from the
+baseline (`error: worktree has changes against the baseline`). It does not write the worktree.
 Patch generation is handled separately by `prikk commit --from-worktree`. To see the **content** of what
 `commit` would author, use [`prikk diff`](diff.md): a file this command calls *untracked* is an `added`
 entry there.
@@ -17,7 +18,7 @@ entry there.
 ## A mode change is a change
 
 `commit` records one thing about a file's permissions: whether it is executable. A tracked file whose executable bit differs from the
-baseline is `modified` (0.64.0; earlier releases compared bytes only and called it clean):
+baseline is `modified`:
 
 ```
   modified build.sh — tracked file mode differs from the baseline (now executable)
@@ -26,7 +27,7 @@ baseline is `modified` (0.64.0; earlier releases compared bytes only and called 
 The detail reads *(no longer executable)* the other way, and *tracked file bytes and mode differ from the baseline* where both changed.
 Other permission bits are not recorded, so `chmod 600` or a `umask` of `002` leaves a file clean. `branch switch`, the checkouts and the
 commands that move the current branch judge by the same rule and name `(mode)` when they refuse. Where the platform has no executable bit
-(Windows), or the filesystem cannot keep one (FAT and exFAT, 0.64.0: a `chmod` there is forgotten and every file reads as the mount
+(Windows), or the filesystem cannot keep one (FAT and exFAT: a `chmod` there is forgotten and every file reads as the mount
 was given), there is no mode to differ, and `commit` records none.
 
 ## What the next commit would refuse
@@ -46,8 +47,7 @@ worktree: changed against baseline
 Three things about that line are deliberate:
 
 - **`refused` is not a change kind.** The entry is `modified` *and* refused. The refusal is a
-  bracketed suffix, so the first word of an entry line is still the change kind — a reader that
-  splits on it sees exactly what it saw before this field existed.
+  bracketed suffix, so the first word of an entry line is always the change kind.
 - **`refused paths` is not `unsupported paths`.** An unsupported path is an unrepresentable *name*;
   a refused path is a representable name whose worktree *entry* cannot be authored. The example
   above is one without being the other, which is why the two counters sit side by side.
@@ -55,13 +55,11 @@ Three things about that line are deliberate:
   the string `prikk commit` prints, not a paraphrase of it.
 
 In `--format json` the same facts are a top-level `refused_count` and, on each change,
-`"authoring": "authored" | "refused"` with `"refusal": null` or the reason string. The fields are
-additive within `worktree-status-report-v1`: a consumer written against the older field set reads
-these documents unchanged.
+`"authoring": "authored" | "refused"` with `"refusal": null` or the reason string.
 
 A **dangling** symlink — one whose target does not exist — is refused here too. Presence is checked
 without following the link, so the path reports as `modified` and refused rather than as `missing`,
-which is what `prikk commit` has always seen. A path that is genuinely absent is still `missing`,
+which is what `prikk commit` sees. A path that is genuinely absent is still `missing`,
 with no refusal.
 
 **An unrepresentable name is refused too.** A file whose name no repository path can hold — a
@@ -92,9 +90,7 @@ rename.
 
 In `--format json` each declaration carries `resolution`, `refusal`, `content_changed` and
 `mode_changed`, and the top level
-carries `refused_declaration_count`. These are additions within `worktree-status-report-v1`: against
-0.42.0's output for the same repository, the only differences are the new keys — no field was
-removed, renamed, or given a different value.
+carries `refused_declaration_count`.
 
 **`content_changed` and `mode_changed` are booleans only when the destination is a regular file.** They
 are `null` when the resolution is not a rename, **and when the destination is a symlink, a FIFO or a
@@ -115,7 +111,7 @@ The scanner is intentionally conservative:
 
 - `.prikk/` metadata is ignored;
 - existing path-safety validation is reused;
-- non-ASCII names are supported at repository format 8 if they are in NFC; a name that is not NFC, or that contains a character the path rules refuse (ZWJ, a bidirectional control, a noncharacter), is listed with `authoring: refused` and the reason (see [path and worktree safety](../reference/path-safety.md));
+- non-ASCII names are supported at repository format 8 and later if they are in NFC; a name that is not NFC, or that contains a character the path rules refuse (ZWJ, a bidirectional control, a noncharacter), is listed with `authoring: refused` and the reason (see [path and worktree safety](../reference/path-safety.md));
 - no writes are performed **in the worktree**. Under `.prikk/`, the baseline derivation this command shares
   with `prikk commit` refreshes the rebuildable cache (`cache/lifecycle-state.v1`), which is best-effort and never
   authoritative. [`prikk diff`](diff.md) uses the same derivation with that refresh switched off, and writes

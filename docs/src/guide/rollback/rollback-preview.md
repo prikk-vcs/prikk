@@ -1,6 +1,6 @@
 # Rollback Preview
 
-PR-027 adds a non-mutating rollback preview for the supported patch-operation subset.
+`prikk rollback-preview` is a non-mutating rollback preview for the supported patch-operation subset.
 
 The command is:
 
@@ -32,10 +32,7 @@ Supported operation subset:
 - `ReplaceBinary` (DC-73)
 - `ChangePerm` (DC-73)
 
-Deferred:
-
-- mutating rollback commands
-- rollback ref publication policy
-- authorization and audit policy for rollback
-- commutation, confluence, and conflict witnesses
-- plugin execution and remote sync
+A `RenamePath` anywhere in the chain refuses the preview, as it refuses
+[inverse planning](../patches/patch-inverse.md). To act on the preview, [`rollback-draft`](rollback-draft.md)
+appends the inverse to the active WAL. There is no rollback ref publication policy, authorization or
+audit policy for a rollback, and no commutation, confluence or conflict witnesses.

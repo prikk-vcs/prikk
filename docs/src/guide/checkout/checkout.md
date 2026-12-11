@@ -1,6 +1,6 @@
 # Checkout Planning
 
-PR-017 includes a read-only checkout plan:
+`prikk checkout --plan-only` is a read-only checkout plan:
 
 ```sh
 prikk checkout --plan-only [path] [--ref heads/main]
@@ -42,7 +42,7 @@ prikk checkout --snapshot-materialize [path] [--ref heads/main]
 
 ## A checkout leaves no file of another tree behind
 
-**0.64.0.** Prikk records the tree the worktree was last written with. A writing checkout that would leave on disk a file of that tree which its
+Prikk records the tree the worktree was last written with. A writing checkout that would leave on disk a file of that tree which its
 ref does not have **refuses before its first write**, naming the files: the next `commit` would otherwise record them as yours.
 
 ```text
@@ -57,15 +57,16 @@ Where only the **commits queued for that ref** hold the files (the checkout writ
 checkout again. A checkout into an empty worktree, over a worktree already at its ref, or one restoring files you deleted is unchanged. Where
 the worktree has no record (`prikk doctor` reports that), the current branch is what is being left, as `branch switch` reads it: the files
 asked about are its tip's, with its queued commits, and the refusal says so. Where the current-branch pointer does not resolve either,
-there is nothing to compare and the checkout is not held to this. An unborn record of the current branch, over its history (as `init` of
-0.56.0 through 0.63.0 left it), reads the same way for a checkout of another ref.
+there is nothing to compare and the checkout is not held to this. A record that says nothing was written here, over a branch with history
+(as an older `init` could leave it: see [what older releases left](../../reference/release-compatibility.md#what-older-releases-left)),
+reads the same way for a checkout of another ref.
 
 ## A refused checkout writes nothing
 
 `--patch-materialize`, `--patch-materialize-delete` and `--snapshot-materialize` check every file they
 would write before writing any. An existing file with different content, a directory or other non-file
 at a path, or a symlinked parent directory is a conflict, and a conflict refuses the whole checkout. So is a file with the right content
-whose executable bit neither the worktree's record nor the current branch holds (0.64.0, *an existing file with a different mode*):
+whose executable bit neither the worktree's record nor the current branch holds (*an existing file with a different mode*):
 
 ```text
 error: precondition not met: refusing to materialize: 2 path(s) in the way: dev-only.txt (an existing file with different content), shared.txt (an existing file with different content); move them aside, or commit them on their own branch, and run the checkout again (nothing was written)
@@ -76,7 +77,7 @@ keeps working. `--patch-materialize-delete` likewise refuses, naming each file, 
 delete has changed, in content or in its executable bit. See [troubleshooting](../troubleshooting.md) for the one case that still leaves a
 worktree part-written.
 
-Snapshot materialization writes only validated regular files. Supported patch replay and
-materialization are available through `--patch-plan`, `--patch-materialize`, and
-`--patch-materialize-delete`, but full patch algebra remains deferred. For the shared path and
+Snapshot materialization writes only validated regular files. Patch replay and materialization are
+`--patch-plan`, `--patch-materialize`, and `--patch-materialize-delete`; a history holding an operation
+replay does not apply (a symlink) fails them. For the shared path and
 worktree safety boundary, see the [path and worktree safety](../../reference/path-safety.md) reference.

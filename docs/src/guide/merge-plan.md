@@ -1,8 +1,8 @@
 # Merge Plan
 
-DC-25 (0.17.0) adds `prikk merge-plan`, a read-only planning classification over the
-existing [merge evidence](merge-evidence.md) report. It answers what Prikk can say about the selected
-explicit inputs today; it does not execute or prepare a merge commit.
+`prikk merge-plan` is a read-only planning classification over the [merge evidence](merge-evidence.md)
+report. It says what Prikk can prove about the selected explicit inputs; it does not execute or prepare a
+merge commit — [`prikk merge`](merge.md) does that.
 
 For the current concepts behind evidence outcomes, reason codes, proof phases, and the
 `ConfluentSubset` mapping, see
@@ -31,7 +31,7 @@ objects, refs or WAL records, materialize worktree conflicts, or persist proof/w
 
 ## Output
 
-The text is intended for human planning diagnostics; **`--format json` (0.60.0) is the machine-readable form, `merge-plan-v1`** (see the [JSON reference](../reference/json.md#merge-plan-v1), which has its field table and the text-to-JSON mapping). `merge-evidence` has no JSON form and stays text.
+The text is intended for human planning diagnostics; **`--format json` is the machine-readable form, `merge-plan-v1`** (see the [JSON reference](../reference/json.md#merge-plan-v1), which has its field table and the text-to-JSON mapping). `merge-evidence` has no JSON form and stays text.
 
 ```text
 merge plan
@@ -49,12 +49,11 @@ action: inspect evidence; conflict resolution is not implemented
 items: 1 displayed of 1
 
 cross:
-  left[0] op_seq=1 ChangePerm src/lib.rs
-  right[0] op_seq=1 ChangePerm src/lib.rs
+  left[0] op_seq=1 ChangePerm
+  right[0] op_seq=1 ChangePerm
   outcome: Conflict
   reason: pair_conflict
   phase: classification
-
 note: read-only plan; no merge commit, ref update, WAL write, object write, or worktree change was performed
 ```
 
@@ -100,20 +99,14 @@ operation subset. It is not a whole-merge guarantee and does not mean Prikk can 
 | Condition | Exit |
 |---|---:|
 | Valid request and a merge plan was produced, for any plan status | 0 |
-| Invalid CLI arguments, missing selectors, or ambiguous selectors | 1 |
+| Invalid CLI arguments, missing selectors, or ambiguous selectors | 2 |
 | Selector, ancestry, object, or ref failure prevents identifying the requested inputs | 1 |
 | Unexpected internal error | 1 |
 
 Process success is independent of plan status: a produced `BlockedConflict` plan exits `0`.
 
-## Deferred
+## What `merge-plan` Does Not Do
 
-- Conflict resolution — [`prikk merge`](merge.md) (DC-74) executes confluent merges, but detection
-  only, same as this command;
-- automatic merge-base discovery;
-- multi-parent blocks and the structural merge record they would provide (DC-75, proposed);
-- active-WAL merge drafts and worktree conflict materialization;
-- display-path filtering and scoped/path-limited merge analysis;
-- persisted proof/witness/merge-plan objects;
-- JSON output for `merge-evidence` (`merge-plan` has it);
-- public `prikk-replay` API stabilization.
+It does not resolve conflicts (neither does [`prikk merge`](merge.md), which executes confluent merges
+only), find the merge base, draft a merge in the active WAL, write conflicts into the worktree, filter by
+path, or store its proof, witnesses or plan. None of these is scheduled.

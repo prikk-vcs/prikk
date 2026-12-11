@@ -1,39 +1,31 @@
 # Backup and Restore
 
-`prikk bundle export`/`verify`/`import` (DC-78) are what back up and restore a repository today.
-This page is the recovery procedure: make a backup, check it later without touching anything, and
-restore it — plus, just as important, what that restore does and does not establish about the
-history you get back. See [Security and Signing Setup](security-setup.md) for the maintainer key
-setup this page's `trust maintainer add` step assumes.
+`prikk bundle export`/`verify`/`import` back up and restore one ref; `prikk archive export` copies the whole
+repository ([below](#a-bundle-is-one-ref)). This page is the recovery procedure: make a backup, check it later
+without touching anything, and restore it — plus, just as important, what that restore does and does not
+establish about the history you get back. See [Security and Signing Setup](security-setup.md) for the keys
+`prikk setup` makes and the `trust maintainer add` step uses.
 
-Prikk is early implementation software. Work through this page with throwaway content, the same
-example key material [the tutorial](tutorial.md) uses — never real seeds.
+Work through this page with throwaway content first.
 
 ## Set up a repository to back up
 
-If you have already worked through [the tutorial](tutorial.md), skip to
-[Make a backup](#make-a-backup) — this is the identical setup, condensed. Each refusal below is
-explained there, not repeated here.
+If you have already worked through [the tutorial](tutorial.md), any sealed repository will do: skip to
+[Make a backup](#make-a-backup). Otherwise:
 
 ```sh
-mkdir source-repo && cd source-repo
-prikk init
-export PRIKK_AUTHOR_KEY_ID="dev-author"
-export PRIKK_AUTHOR_SEED_FILE="$PWD/author.seed"
-export PRIKK_MAINTAINER_KEY_ID="dev-maintainer"
-export PRIKK_MAINTAINER_SEED_FILE="$PWD/maintainer.seed"
-prikk trust maintainer add \
-  --key-id "dev-maintainer" \
-  --public-key "a00899dfd3357aee69729405913f9324dfc033cec04a2215239eda64ae6d9d91"
+prikk setup source-repo
+cd source-repo
 echo "hello prikk" > readme.txt
 prikk commit -m "genesis"
 prikk seal --allow-no-audit
 ```
 
 ```
-initialized Prikk repository at /path/to/source-repo/.prikk
-trusted maintainer key: dev-maintainer
+initialized Prikk repository at source-repo/.prikk
+trusted maintainer key: ed25519-…
 adopted maintainer keys: 1
+...
 recorded worktree patch in active WAL
 baseline ref: heads/main
 patch id: ...
@@ -49,6 +41,8 @@ block id: ...
 heads/main RefState: ...
 ...
 ```
+
+`setup` makes your keys in the key directory the first time, and reuses them after that (it says which).
 
 ## Make a backup
 
@@ -67,7 +61,7 @@ exported heads/main
 tip block: ...
 objects: 5
 author key material: 1 included (continuity only, not a trust decision)
-repository format: 6
+repository format: 8
 tool version: ...
 note: this bundle contains one ref's closure only -- other refs in the source repository, if any, are not included, and this bundle makes no claim about them
 wrote ../backup.bundle
@@ -141,14 +135,15 @@ exported heads/main
 tip block: ...
 objects: 9
 author key material: 1 included (continuity only, not a trust decision)
-repository format: 6
+repository format: 8
 tool version: ...
 note: this bundle contains one ref's closure only -- other refs in the source repository, if any, are not included, and this bundle makes no claim about them
 wrote ../backup.bundle
 ```
 
 `objects: 9` now (two RefStates, two blocks, two patches, two blobs, and the snapshot the first block carries as a checkpoint) — `--force` was necessary
-because `../backup.bundle` already existed from the first export.
+because `../backup.bundle` already existed from the first export. (`repository format: 8` is what a bundle
+declares for a repository of format 8, 9 or 10: the trust chain formats 9 and 10 add does not travel in a bundle.)
 
 ## A bundle is one ref
 
@@ -167,8 +162,9 @@ real local branch under `--adopt`, when it is absent locally, signed by a key th
 adopted (`trust maintainer add`), and verified — every other ref still lands under `remotes/`, with
 the reason named.
 
-**With prikk 0.51.0, run `archive verify` on every export before relying on it** (fixed in 0.52.0;
-see [what older releases left](../reference/release-compatibility.md#what-older-releases-left) for the two shapes).
+**An archive an older release wrote** may hold a shape this one refuses: see
+[what older releases left](../reference/release-compatibility.md#what-older-releases-left), and run `archive verify`
+on it before relying on it.
 
 **A repository holding any file over 256 MiB cannot be archived.** `archive export` (and
 `bundle export`, for a ref that reaches such a file) refuses up front, naming the over-bound
@@ -213,13 +209,13 @@ RefState: ...
 tip block: ...
 objects: 9
 author key material: 1 present (continuity only, not a trust decision)
-repository format: 6
+repository format: 8
 tool version: ...
 note: this bundle contains one ref's closure only -- other refs in the source repository, if any, are not included, and this bundle makes no claim about them
 note: this checks structural and internal consistency only -- no signature is cryptographically verified (a standalone bundle carries no trust material to check one against), and this bundle's own author-key section is recorded here, never independently verified, the same as at import. A verified bundle is not yet a trusted one -- import it and run `prikk verify` for that.
 ```
 
-A script reads the same answer with `--format json` (0.60.0, `bundle-verify-v1`): `ref_name`, `ref_state_id`, `tip_block_id`, `object_count`, `author_key_count`, `manifest` (`null` for a bundle that predates the manifest section) and `note`. **It verifies structure only, as the text says: no signature is checked, so a `bundle-verify-v1` document means the file is intact, never that its history is trusted.** A file that is not a valid bundle is a `refusal-v1` with the id `input-undecodable`, and exit 1. Fields: the [JSON reference](../reference/json.md#bundle-verify-v1).
+A script reads the same answer with `--format json` (`bundle-verify-v1`): `ref_name`, `ref_state_id`, `tip_block_id`, `object_count`, `author_key_count`, `manifest` (`null` for a bundle that predates the manifest section) and `note`. **It verifies structure only, as the text says: no signature is checked, so a `bundle-verify-v1` document means the file is intact, never that its history is trusted.** A file that is not a valid bundle is a `refusal-v1` with the id `input-undecodable`, and exit 1. Fields: the [JSON reference](../reference/json.md#bundle-verify-v1).
 
 ## Restore
 
@@ -261,17 +257,15 @@ needs `--allow-non-fast-forward`, given on purpose. `--format json` prints the s
 
 **Import records material; it does not create trust.** The imported history lands as
 `remotes/heads/main`, not `heads/main` — no local ref moved, and the maintainer key that sealed it
-is not yet trusted here. Trust it explicitly, the same key id and public key
-[Security and Signing Setup](security-setup.md) describes adopting:
+is not trusted here. Trust it explicitly. `prikk key status --role maintainer`, run where the key is (in
+`source-repo`, for this page), prints its `key id:` and `public key:`; adopt that key here:
 
 ```sh
-prikk trust maintainer add \
-  --key-id "dev-maintainer" \
-  --public-key "a00899dfd3357aee69729405913f9324dfc033cec04a2215239eda64ae6d9d91"
+prikk trust maintainer add --key-id <key id> --public-key <public key>
 ```
 
 ```
-trusted maintainer key: dev-maintainer
+trusted maintainer key: ed25519-…
 adopted maintainer keys: 1
 ```
 
@@ -288,8 +282,8 @@ object items: 9 scanned, 0 failed
 ...
 publication trust issues: 0
 sealed blocks: 2
-sealed-block ...: dev-maintainer
-sealed-block ...: dev-maintainer
+sealed-block ...: ed25519-…
+sealed-block ...: ed25519-…
 ...
 received refs: 1
 received-ref remotes/heads/main: ...
@@ -304,20 +298,23 @@ it is; import's own report is not a substitute for running it.
 
 - **It gives verifiable history at `remotes/heads/main`.** `prikk log --ref remotes/heads/main` lists the
   received blocks, `prikk show <block>` reads their patches and content, and `prikk verify` checks
-  every object and names the key that sealed each block. With no maintainer key trusted, `verify` reports
-  publication-trust issues and exits non-zero; after `trust maintainer add` for the sealing key, it passes.
-- **It does not give a working branch.** None of these turn the received ref into your own `heads/main`
-  today: `prikk branch create heads/main --from remotes/heads/main` and `prikk checkout --patch-plan` or
-  `--patch-materialize --ref remotes/heads/main` refuse (`remotes/heads/main is a received ref, and this
-  command does not accept received refs`), so no worktree is written; and `prikk merge --into heads/main
-  --from remotes/heads/main` refuses in a fresh repository (`ref heads/main does not exist in this
-  repository`), even with the sealing key trusted. The refusal names what does read a received ref: `log`,
-  `merge-evidence`, `merge-plan` and `bundle preview`.
+  every object and names the key that sealed each block. In a repository made by `prikk init`, which has
+  no maintainer key adopted at all, `verify` exits 1 (`PRIKK-TRUST-POLICY-INVALID`: no maintainer key is
+  adopted); in one made by `prikk setup`, which adopted your own key, history signed by a key not adopted
+  here is reported (`PRIKK-TRUST-RECEIVED-UNADOPTED`) and `verify` exits 0. After `trust maintainer add` for
+  the sealing key, it passes either way.
+- **It does not give a working branch.** `prikk branch create heads/main --from remotes/heads/main` and
+  `prikk checkout --patch-plan` or `--patch-materialize --ref remotes/heads/main` refuse (`remotes/heads/main
+  is a received ref, and this command does not accept received refs`), so no worktree is written. The
+  refusal names what does read a received ref (`log`, `merge-evidence`, `merge-plan` and `bundle preview`),
+  and `prikk merge --from` as the way to take one into a local branch; but `merge` needs its `--into` branch
+  to exist, so in a fresh repository `prikk merge --into heads/main --from remotes/heads/main` refuses too
+  (`ref heads/main does not exist in this repository`), even with the sealing key trusted.
 - **It cannot be passed on.** `prikk bundle export --ref remotes/heads/main` refuses, so a restored copy
   is not itself a backup source.
 
 A `bundle import` restore is therefore an intact, checkable copy of the history, not a repository you
-continue working in that way, **unless you ask for `prikk bundle import --input <file> --adopt`** (0.57.0): with
+continue working in that way, **unless you ask for `prikk bundle import --input <file> --adopt`**: with
 the sealing key adopted here, and your own maintainer key adopted too, a delivered `heads/*` branch becomes a real
 local branch (you sign a `RefUpdate` over each RefState the bundle carried; no `remotes/` pointer is written; the
 current branch is materialized), under the conditions `archive import --adopt` holds. When it cannot be adopted the
@@ -344,7 +341,7 @@ received pointer, with the reason named.
   held, so a receiver can **read** that deletion in full — `prikk show` renders the content rather than
   `<unavailable blob …>`. Where nothing stored that content — a text file whose edits only ever travelled
   as spans — the exporter derives it by replaying the history and carries the result, checked against the
-  id the deletion names. Before 0.43.0, exporting such a history refused outright.
+  id the deletion names.
   **Rolling that deletion back is a separate matter:** `rollback-preview` and `inverse-plan` work on a
   published local ref, and an imported history lands at `remotes/…`, so both refuse there
   (`remotes/heads/main is a received ref, and this command does not accept received refs`). The content is
@@ -366,11 +363,9 @@ received pointer, with the reason named.
 - **A restored repository has no maintainer trust policy until you give it one.** `bundle import`
   adopts no key; `prikk verify` reports publication-trust issues until `trust maintainer add` is
   run for the key that sealed the history you received.
-- **This is not release authority.** Releases of `prikk` itself are signed by the project's one
-  maintainer key, and `release-signers.toml` is empty because no multi-signer policy exists yet
+- **This is not release authority.** Releases of `prikk` itself are signed separately
   ([Release, Versioning, and Compatibility § How prikk releases](../reference/release-compatibility.md#how-prikk-releases)).
-  That is separate from repository-local maintainer trust — trusting a maintainer key here says
-  nothing about who built the `prikk` binary you are running.
+  Trusting a maintainer key here says nothing about who built the `prikk` binary you are running.
 
 ## Limits
 
@@ -393,7 +388,7 @@ received pointer, with the reason named.
 | `bundle export` refuses an existing destination unless `--force` is passed, and writes atomically. | [`bundle.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-cli/src/bundle.rs), [`durable_output.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-cli/src/durable_output.rs) |
 | The `PBNDL003` manifest states repository format, tool version, and that the bundle's scope is a single ref. | [`bundle.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/bundle.rs), [Release, Versioning, and Compatibility](../reference/release-compatibility.md) |
 | `bundle verify` checks structure, framing, and closure resolution with no repository and no write; it performs no cryptographic signature check. | [`bundle.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/bundle.rs) |
-| `bundle import` records objects and author-key material and creates a `remotes/<ref>` received pointer; by default it advances no local ref and adopts no maintainer key; with `--adopt` (0.57.0) a branch signed throughout by an already-adopted key becomes a local branch published under your own maintainer key, and still no key is adopted. | [`bundle.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/bundle.rs) |
+| `bundle import` records objects and author-key material and creates a `remotes/<ref>` received pointer; by default it advances no local ref and adopts no maintainer key; with `--adopt` a branch signed throughout by an already-adopted key becomes a local branch published under your own maintainer key, and still no key is adopted. | [`bundle.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/bundle.rs) |
 | `verify_repository`, unmodified, is what checks a restored repository — the bundle format adds no separate verification path. | [`bundle.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/bundle.rs), [`verify.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/verify.rs) |
 | AUTHOR key material transported in a bundle is trust-on-first-use; it proves continuity of authorship, not identity. | [Trust and Threat Model](../reference/trust-threat-model.md) |
 | Multi-ref export does not exist, and no rehearsed restore across a repository-format change has been performed. | [`bundle.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/bundle.rs), [rfcs/done/DC-44-MIGRATION-BACKUP-RESTORE-EVIDENCE.md](https://github.com/prikk-vcs/prikk/blob/main/rfcs/done/DC-44-MIGRATION-BACKUP-RESTORE-EVIDENCE.md) |
@@ -406,8 +401,8 @@ bundle format, signing, trust, or repository state.
 
 ---
 
-**This page's own command sequence is exercised by an automated test**
-(`crates/prikk-cli/tests/installers_and_help/dc44_backup_restore_page.rs`), which runs every command above, in order,
-against the compiled binary, and asserts on the same output lines quoted here, including the
-`--force` refusal and the unsealed-commit demonstration. A change to the CLI that alters any of
-them fails that test, not just this page.
+**This page's backup and restore sequence is exercised by an automated test**
+(`crates/prikk-cli/tests/installers_and_help/dc44_backup_restore_page.rs`), which runs it, in order, against the
+compiled binary — with fixed test keys in place of `prikk setup` and the `key status` step — and asserts on the
+output lines quoted here, including the `--force` refusal and the unsealed-commit demonstration. A change to the
+CLI that alters any of them fails that test, not just this page.

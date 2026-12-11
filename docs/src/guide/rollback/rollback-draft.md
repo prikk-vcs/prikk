@@ -34,20 +34,23 @@ What it does not mutate:
 - it does not modify the worktree.
 - it does not authorize rollback by policy.
 
-PR-029 adds a pre-seal verification command:
+A pre-seal verification command checks the draft against the inverse derived now:
 
 ```sh
 prikk rollback-draft-verify [path] [--ref REF]
 ```
 
-After reviewing and verifying the draft, the existing local seal scaffold can publish it:
+After reviewing and verifying the draft, `seal` publishes it like any queued patch:
 
 ```sh
 prikk seal --allow-no-audit
 ```
 
-The seal path is unchanged, but `prikk log` and `prikk verify` classify the sealed Block as a rollback
-Block when it contains Patch objects with `PatchPurpose::RollbackDraft`.
+`prikk log` and `prikk verify` classify the sealed Block as a rollback Block when it contains Patch
+objects with `PatchPurpose::RollbackDraft`. The inverse covers the whole chain, back to its first block
+(what [`rollback-preview`](rollback-preview.md) shows), so the sealed draft takes the ref to the empty state.
+The worktree is not changed by the draft or the seal; the draft says so and names `prikk branch switch <ref>`,
+which applies it.
 
 Supported inverse operation subset:
 
@@ -57,17 +60,15 @@ Supported inverse operation subset:
 - `ReplaceBinary` -> `ReplaceBinary` (old/new blob swapped; DC-73)
 - `ChangePerm` -> `ChangePerm` (old/new mode swapped; DC-73)
 
-Deferred:
+Not supported:
 
 - `RenamePath` inverse — `commit` authors `RenamePath` from a `prikk mv` declaration, but inverse
-  planning for it is not implemented: `rollback-preview` and `rollback-draft` on a ref whose tip patch
-  is a rename refuse with `error: unsupported object type: inverse planning for RenamePath awaits a
-  rename authoring path` (DC-73)
+  planning for it is not implemented: `inverse-plan`, `rollback-preview` and `rollback-draft` on a ref
+  with a rename **anywhere in its chain** refuse with `error: unsupported object type: inverse planning
+  for RenamePath awaits a rename authoring path` (DC-73)
 - `CreateSymlink` inverse — not a node-model gap, an authoring one: symlink authoring is refused
   outright, so there is nothing in ordinary history for it to act on (DC-73)
-- rollback-specific ref publication policy
-- authorization and audit policy for rollback
-- rollback branch/reflog semantics
-- worktree rollback materialization policy
-- commutation, confluence, and conflict witnesses
-- plugin execution and remote sync
+
+There is no rollback-specific ref publication or reflog, no authorization or audit policy for a
+rollback, and no commutation, confluence or conflict witnesses. The command's own notes say these
+*"remain later PRs"*; nothing on the ROADMAP schedules them.

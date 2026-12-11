@@ -1,7 +1,7 @@
 # Merge Evidence
 
-DC-22 (0.15.0) adds `prikk merge-evidence`, the first public read-only UX over the DC-21
-merge/conflict evidence vocabulary. DC-23 (0.16.0) stabilizes its text output.
+`prikk merge-evidence` prints the read-only merge/conflict evidence for two explicit sides from an
+explicit baseline.
 
 For the current concepts behind operation ordering, commutation, confluence, evidence outcomes,
 reason codes, and proof phases, see
@@ -9,7 +9,7 @@ reason codes, and proof phases, see
 
 For the planning classification layer over the same explicit-input evidence, see
 [Merge Plan](merge-plan.md). Neither command executes a merge — for that, see
-[Merge](merge.md) (DC-74), which reuses this same evidence to decide whether to seal.
+[Merge](merge.md), which reuses this same evidence to decide whether to seal.
 
 ```sh
 prikk merge-evidence \
@@ -40,8 +40,8 @@ refs or WAL records, materialize worktree conflicts, or persist proof/witness ob
 
 ## Output
 
-Output is text-only and intended for human diagnostics. It is not a durable machine-readable schema.
-DC-23 makes the shape easier to scan:
+Output is text-only (`--format` is refused as an unknown argument) and intended for human diagnostics.
+It is not a durable machine-readable schema; [`merge-plan --format json`](merge-plan.md) is.
 
 ```text
 merge evidence
@@ -57,12 +57,11 @@ reason: pair_conflict
 items: 1 displayed of 1
 
 cross:
-  left[0] op_seq=1 ChangePerm src/lib.rs
-  right[0] op_seq=1 ChangePerm src/lib.rs
+  left[0] op_seq=1 ChangePerm
+  right[0] op_seq=1 ChangePerm
   outcome: Conflict
   reason: pair_conflict
   phase: classification
-
 note: read-only evidence; no merge commit, ref update, WAL write, or worktree change was performed
 ```
 
@@ -72,8 +71,10 @@ Reading the output:
 - left and right operation counts are shown separately;
 - the full-report `outcome` and `reason` are shown before item details, and are computed over the
   full candidate sequences;
-- `items: N displayed of N` reports the displayed and total item counts (equal in this release; DC-23
-  adds no display filtering);
+- `items: N displayed of N` reports the displayed and total item counts (always equal: nothing is
+  filtered);
+- an operation line names the path of a path-addressed operation (a create, a delete, a rename); a
+  node-addressed one (`EditText`, `ChangePerm`, `ReplaceBinary`) prints its kind only;
 - cross-side items render as a `cross:` block with separate `left[...]` and `right[...]` operation
   lines, rather than an ambiguous one-line form;
 - when a side changes one file more than once (any mix of edits, permission changes and binary
@@ -84,7 +85,7 @@ Reading the output:
   shows both operations with the same range. Indices and counts are always those of the original
   sequence;
 - report-level items render as `report:` without a fake operation label;
-- DC-21 outcome and reason-code names are preserved exactly;
+- outcome and reason-code names are those of the [evidence vocabulary](../reference/patch-algebra.md), exactly;
 - a `RenamePath` operand's line also carries `asserted-by=<key-id>` — the patch's AUTHOR signature
   key id. This is structural, not a rendering choice: the underlying read type cannot represent a
   rename without its asserting signer, so a patch whose AUTHOR signature is missing fails the
@@ -98,23 +99,16 @@ are repository-relative.
 
 | Condition | Exit |
 |---|---:|
-| Valid request and a DC-21 evidence report was produced, for any outcome | 0 |
-| Invalid CLI arguments, missing selectors, or ambiguous selectors | 1 |
+| Valid request and an evidence report was produced, for any outcome | 0 |
+| Invalid CLI arguments, missing selectors, or ambiguous selectors | 2 |
 | Selector, ancestry, object, or ref failure prevents building the report | 1 |
 | Unexpected internal error | 1 |
 
 Process success is independent of the evidence outcome: a produced report exits `0` even when the
 outcome is `Conflict`.
 
-## Deferred
+## What `merge-evidence` Does Not Do
 
-**`prikk merge` (DC-74) executes confluent merges** — see the [merge guide](merge.md); this command
-stays read-only regardless. Still deferred:
-
-- conflict resolution;
-- automatic merge-base discovery;
-- branch merge semantics beyond a two-sided confluent merge;
-- display-path filtering and scoped/path-limited merge analysis;
-- persisted proof/witness/merge-evidence objects;
-- JSON or other machine-readable output;
-- public `prikk-replay` API stabilization.
+**[`prikk merge`](merge.md) executes confluent merges**; this command stays read-only. It does not resolve
+conflicts, find the merge base, judge more than two sides, filter by path, store its proof or witnesses,
+or print JSON. None of these is scheduled.
