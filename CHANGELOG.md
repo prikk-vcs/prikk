@@ -45,8 +45,8 @@
 - **Release history lives in this file.** A page says what the binary it ships with does; when a release changed or added something is
   here, in each JSON field's *since* ([JSON output](docs/src/reference/json.md)), and in
   [Release Compatibility](docs/src/reference/release-compatibility.md), which also holds what an older release left that the current
-  binary meets. Every message, flag, exit code and JSON value a page quotes was run on the binary, and a page promises nothing the
-  ROADMAP does not schedule.
+  binary meets. Every message a page quotes was checked against the binary's text, the guide pages' examples were run, and every
+  fact corrected was run first; a page promises nothing the ROADMAP does not schedule.
 - **Pages that were wrong say what the binary does.** Among them: [Backup and Restore](docs/src/guide/backup-restore.md)'s first step
   failed (it named seed files it never wrote) and now starts from `prikk setup`; several pages said new repositories are format 8 or 9
   (they are 10); pages said text edits and mode changes could not be inverted or rolled back, and that a history with renames could not be
