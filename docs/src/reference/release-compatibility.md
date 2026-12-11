@@ -174,6 +174,19 @@ Some things an older release made outlive it, and the current binary meets them:
   move to a distinct id.
 - **A release archive with no licence files.** Archives before 0.57.0 carry neither `LICENSE` nor `THIRD-PARTY-NOTICES`; the installer
   says so when it installs one, and installs the binary.
+- **A worktree record that says nothing was written.** `prikk init` of 0.56.0 through 0.63.0, run in a directory whose repository had
+  history, wrote a worktree record saying no branch had been written there. `commit`, `branch switch` and `checkout` read it as such and
+  say ``its record says nothing was written here``; [Troubleshooting](../guide/troubleshooting.md#the-worktree) has the way out under
+  each message.
+- **A worktree record behind its branch.** A `branch switch` of 0.63.0 or earlier stopped after it wrote the files and before it wrote the
+  record leaves no marker; `doctor` warns
+  [`PRIKK-DOCTOR-WORKTREE-RECORD-BEHIND`](../guide/troubleshooting.md#prikk-doctor-worktree-record-behind).
+- **A temporary committed as a file.** Through 0.62.0 `commit` recorded a `<name>.tmp.<number>.<32 hex digits>` file a killed write left as
+  a new file of yours. It is tracked history now: delete it and commit, or, while that commit is still queued, `prikk uncommit <patch-id>`.
+- **Modes recorded on FAT or exFAT.** Through 0.63.0 a `commit` on FAT or exFAT recorded the mode the mount shows: `100755` for every file
+  on exFAT, `100644` on FAT (a script's bit lost). That history is not rewritten. To put it right, copy the repository to a Linux
+  filesystem, `chmod +x` the files that are programs, then `prikk commit` (it records a `change-perm` for each) and
+  `prikk seal`.
 
 ## Bundle Format Transitions
 
