@@ -235,7 +235,8 @@ pub(crate) fn dummy_signature() -> Signature {
         algorithm: SignatureAlgorithm::Ed25519,
         key_id: "author-key".to_string(),
         signature_bytes: vec![1; 64],
-        created_at: 7,
+        // 0.67.0 Series 3 B: 0, as every prikk writes it; an import refuses any other value (`signature_admission`).
+        created_at: 0,
         signer_role: SignerRole::Author,
     }
 }
@@ -246,7 +247,8 @@ pub(crate) fn rollback_author_signature() -> Signature {
         algorithm: SignatureAlgorithm::Ed25519,
         key_id: "rollback-author-key".to_string(),
         signature_bytes: vec![7; 64],
-        created_at: 7,
+        // 0.67.0 Series 3 B: 0, as every prikk writes it; an import refuses any other value (`signature_admission`).
+        created_at: 0,
         signer_role: SignerRole::Author,
     }
 }
@@ -257,7 +259,8 @@ pub(crate) fn legacy_rollback_marker_signature() -> Signature {
         algorithm: SignatureAlgorithm::Ed25519,
         key_id: "dev-placeholder-rollback-author".to_string(),
         signature_bytes: vec![9; 64],
-        created_at: 9,
+        // 0.67.0 Series 3 B: 0, as every prikk writes it; an import refuses any other value (`signature_admission`).
+        created_at: 0,
         signer_role: SignerRole::Author,
     }
 }
@@ -269,7 +272,8 @@ pub(crate) fn maintainer_signature() -> Signature {
         algorithm: SignatureAlgorithm::Ed25519,
         key_id: "maintainer-key".to_string(),
         signature_bytes: vec![5; 64],
-        created_at: 8,
+        // 0.67.0 Series 3 B: 0, as every prikk writes it; an import refuses any other value (`signature_admission`).
+        created_at: 0,
         signer_role: SignerRole::Maintainer,
     }
 }

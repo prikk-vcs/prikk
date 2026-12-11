@@ -219,6 +219,9 @@ Some things an older release made outlive it, and the current binary meets them:
 - **A lock an older prikk wrote.** A lock written by 0.56.0 or earlier records no start time, so `prikk unlock` and `prikk doctor` list
   its holder as *unknown*: `--yes` refuses it, and `--force` clears it once you have confirmed no prikk process is using the repository
   ([the three liveness words](concurrency-locking.md#what-the-three-liveness-words-mean)).
+- **A received signature with a time in it.** Through 0.66.0 an import kept a received signature whatever its `created_at` held, a
+  field the signature does not sign. The current binary refuses such a delivery, and does not judge what is already stored, so a store
+  that received one from an older prikk still holds it. No command reads or prints the field ([data model](data-model.md)).
 - **A closed branch opened by sealing onto it.** A prikk of 0.64.0 or older never asks whether a branch is closed, so its `seal` opens a
   closed branch, and `ref complete` finishes such an interrupted publication as it was written.
 

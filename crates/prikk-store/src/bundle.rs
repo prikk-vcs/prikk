@@ -1934,6 +1934,8 @@ fn decode_bundle_closure_metadata(
         let real_frame_digest = prikk_hash::sha256_parts(&[&declared_bytes.to_be_bytes(), &body]);
         let envelope = decode_envelope_file(&body)?;
         drop(body);
+        // 0.67.0 Series 3 B: `bundle verify` and `preview` refuse what `bundle import` refuses.
+        crate::signature_admission::require_received_signature_time_zero(&envelope)?;
         let object_id = envelope.object_id();
 
         // Same ordering as `import_bundle`'s own pass 1 (0.55.0 step 3 Part 3b-i): a harmless,

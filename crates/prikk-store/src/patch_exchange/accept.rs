@@ -276,6 +276,8 @@ pub fn accept_exchange_artifact_streaming(
                 })?;
             let frame_digest = prikk_hash::sha256_parts(&[&declared_bytes.to_be_bytes(), &body]);
             let envelope = decode_envelope_file(&body)?;
+            // 0.67.0 Series 3 B: a received signature's unsigned `created_at` is 0, or the exchange is refused, before any write.
+            crate::signature_admission::require_received_signature_time_zero(&envelope)?;
             // The body is the largest buffer this turn holds; `envelope` owns its own copy of the payload, so it is not kept.
             drop(body);
             let object_id = envelope.object_id();

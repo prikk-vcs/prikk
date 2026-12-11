@@ -306,6 +306,8 @@ pub(super) fn decide(
             })?;
         let real_frame_digest = prikk_hash::sha256_parts(&[&declared_bytes.to_be_bytes(), &body]);
         let envelope = decode_envelope_file(&body)?;
+        // 0.67.0 Series 3 B: a received signature's unsigned `created_at` is 0, or the delivery is refused here, before any write.
+        crate::signature_admission::require_received_signature_time_zero(&envelope)?;
         // 0.55.0 step 3 Part 3b-ii2 (N1): `body` (the largest buffer this turn holds) is never
         // read again past this point -- `envelope.canonical_payload` already owns its own copy.
         // Dropped here rather than left to the end of this loop's own scope, so it is not still

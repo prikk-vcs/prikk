@@ -856,8 +856,14 @@ pub(super) fn for_each_object_record<R: Read + Seek>(
     // The outer checksum is a separate, independent signal from record-level classification (it
     // covers every raw byte in the section, verbatim) -- classification always runs, checksum_ok
     // or not, the same as before this part.
+    // 0.67.0 Series 3 B: every record an archive carries is a received object; its signatures' unsigned `created_at` is 0, or the archive
+    // is refused (`archive import` runs `verify_archive` before its first write).
+    let mut on_record = on_record;
     let (record_damage, interrupted_appends, tail_len) =
-        classify_section_records(source, entry, object_type, on_record)?;
+        classify_section_records(source, entry, object_type, |envelope| {
+            crate::signature_admission::require_received_signature_time_zero(envelope)?;
+            on_record(envelope)
+        })?;
     Ok(SectionReadOutcome {
         checksum_ok,
         record_damage,

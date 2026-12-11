@@ -70,7 +70,7 @@ parents are supported** (DC-75) and record both parents, a mainline pointer, and
 which `verify` re-derives rather than trusts. **Repair and Import Blocks remain unauthorized** until a
 later design defines their state derivation.
 
-**No block, patch or ref record carries a time.** Signatures and RefUpdates have a `created_at` field, and every current writer sets it to 0 (and the current ref log refuses any other value at write time), so a record says what happened and in what order, never when. That is what prikk writes, not all a store can hold: a received signature's `created_at` is outside what the signature signs and is not checked, so a bundle can carry any value there and the store keeps it; no command reads or prints it.
+**No block, patch or ref record carries a time.** Signatures and RefUpdates have a `created_at` field, and every current writer sets it to 0 (and the current ref log refuses any other value at write time), so a record says what happened and in what order, never when. A signature's `created_at` is outside what the signature signs, so a received signature with a non-zero `created_at` is refused: `bundle import`, `bundle preview`, `bundle verify`, `archive import`, `archive verify` and `sync accept` refuse the delivery, with nothing written. Objects already stored are not judged again ([what older releases left](release-compatibility.md#what-older-releases-left)). No command reads or prints the field.
 
 **Paths are UTF-8, and at format 8 may be non-ASCII.** A path's bytes are what the state root commits to; prikk records a non-ASCII name only in Unicode
 normalization form C (checked where a name is authored, never rewritten, never asked at decode) and refuses the characters in the frozen decode table. Whether two

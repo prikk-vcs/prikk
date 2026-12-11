@@ -73,7 +73,11 @@ fn normal_patch_envelope(label: &str) -> Result<ObjectEnvelope> {
     };
     let mut envelope =
         ObjectEnvelope::unsigned(ObjectType::Patch, 1, payload.to_canonical_bytes()?);
-    envelope.add_signature(crate::test_gates::test_support::rollback_author_signature())?;
+    // 0.67.0 Series 3 B set the shared fixture's `created_at` to 0, as prikk writes it. The fixed run's digests below were written by 0.47.0
+    // with 7 here, and a local append stores what it is given, so this patch keeps 7 and the pinned bytes stay those 0.47.0 wrote.
+    let mut signature = crate::test_gates::test_support::rollback_author_signature();
+    signature.created_at = 7;
+    envelope.add_signature(signature)?;
     Ok(envelope)
 }
 

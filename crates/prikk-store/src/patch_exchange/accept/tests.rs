@@ -1055,3 +1055,82 @@ fn a_held_directory_moved_before_the_claims_refuses_and_records_no_claim() -> Re
     let _ = std::fs::remove_dir_all(receiver.root());
     Ok(())
 }
+
+/// Every file under `root`, by path, with its bytes (lock files excluded: a refused accept may leave its own lock behind as a later run's
+/// does).
+fn tree_bytes(root: &std::path::Path) -> std::collections::BTreeMap<std::path::PathBuf, Vec<u8>> {
+    let mut files = std::collections::BTreeMap::new();
+    let mut stack = vec![root.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        for entry in std::fs::read_dir(&dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path
+                .file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| name.contains("lock"))
+            {
+                continue;
+            }
+            if path.is_dir() {
+                stack.push(path);
+            } else {
+                files.insert(path.clone(), std::fs::read(&path).unwrap());
+            }
+        }
+    }
+    files
+}
+
+/// 0.67.0 Series 3 B (F-2e-1): `sync accept` refuses an exchange whose patch carries a signature with a `created_at` other than 0 (the
+/// field is not signed, so the signature still verifies), with the one `refusal-v1` id, before anything is written. The same exchange with
+/// 0 there is the healthy artifact above.
+#[test]
+fn a_received_signature_with_a_created_at_is_refused_before_anything_is_written() -> Result<()> {
+    let signer = author_signer(0x6a)?;
+    let sender = fresh_repo("pexch-accept-created-at-sender")?;
+    let mut objects = FileObjectStore::new(sender.clone());
+    let blob = signed_blob_envelope(b"created_at fixture\n")?;
+    let blob_id = objects.write_object(&blob)?;
+    let mut patch = signed_author_patch_envelope(&signer, "created-at.txt", 0x6b, blob_id)?;
+    patch.signatures[0].created_at = 7;
+    let patch_id = objects.write_object(&patch)?;
+    let active_lock = ActiveLock::acquire(&sender, DEFAULT_ACTIVE_NAME)?;
+    record_author_key_material(
+        &sender,
+        signer.key_id(),
+        signer.public_key_bytes(),
+        &active_lock,
+    )?;
+    drop(active_lock);
+    let (_, bytes) = export_exchange_artifact(&sender, &[patch_id], &[], &[], None)?;
+    let _ = std::fs::remove_dir_all(sender.root());
+
+    let receiver = fresh_repo("pexch-accept-created-at-receiver")?;
+    let before = tree_bytes(receiver.root());
+    let error =
+        accept_exchange_artifact(&receiver, &bytes, &AcceptOptions::default_limits()).unwrap_err();
+    assert!(
+        matches!(
+            &error,
+            prikk_error::PrikkError::Refusal {
+                kind: prikk_error::RefusalKind::Named { id },
+                ..
+            } if *id == crate::signature_admission::SIGNATURE_CREATED_AT_NOT_ZERO
+        ),
+        "{error}"
+    );
+    assert!(
+        error.to_string().contains(&format!(
+            "patch {patch_id} carries a signature by {} with created_at 7: that field is not signed",
+            signer.key_id()
+        )),
+        "{error}"
+    );
+    assert_eq!(
+        tree_bytes(receiver.root()),
+        before,
+        "the refused accept wrote something"
+    );
+    let _ = std::fs::remove_dir_all(receiver.root());
+    Ok(())
+}

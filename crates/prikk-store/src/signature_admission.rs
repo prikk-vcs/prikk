@@ -26,11 +26,48 @@
 //! import is not stored state, so a local writer's own signatures count too; local writers never check,
 //! and are never refused.
 
-use prikk_error::{PrikkError, Result};
+use prikk_error::{PrikkError, RefusalKind, Result};
 use prikk_object::{ObjectEnvelope, ObjectId, ObjectType, SignerRole};
 
 use crate::author::author_key_index::{AuthorKeyEntry, verify_one_author_signature};
 use crate::trust::{MaintainerTrustPolicy, verify_trusted_signature};
+
+/// The `refusal-v1` id of [`require_received_signature_time_zero`]'s refusal (0.67.0 Series 3 B, F-2e-1).
+pub const SIGNATURE_CREATED_AT_NOT_ZERO: &str = "signature-created-at-not-zero";
+
+/// **A received signature carries 0 in `created_at`** (0.67.0 Series 3 B, F-2e-1). The field is outside what a signature signs (DC-39),
+/// and every prikk released so far writes 0 there (read at every release tag, `.git-exclude/logs/0.67.0-series-2/s3-b-*`), so any other
+/// value is one no prikk wrote and no signature vouches for. **Every path that admits received signed objects calls this on each envelope
+/// it decodes, before its first write** -- the callers of `decode_envelope_file` that read an incoming artifact:
+///
+/// - `bundle import` and `bundle preview`: `bundle::decision::decide`, the import's first pass;
+/// - `bundle verify` and `bundle preview`: `bundle::decode_bundle_closure_metadata`;
+/// - `archive verify` and `archive import` (whose stage 0 is `verify_archive`): `archive::verify::for_each_object_record`;
+/// - `sync accept`: `patch_exchange::accept`'s first pass.
+///
+/// Objects already stored are not judged again: a store that received one from an older prikk keeps it.
+pub(crate) fn require_received_signature_time_zero(envelope: &ObjectEnvelope) -> Result<()> {
+    if let Some(signature) = envelope
+        .signatures
+        .iter()
+        .find(|signature| signature.created_at != 0)
+    {
+        return Err(PrikkError::Refusal {
+            kind: RefusalKind::Named {
+                id: SIGNATURE_CREATED_AT_NOT_ZERO,
+            },
+            message: format!(
+                "{} {} carries a signature by {} with created_at {}: that field is not signed, so a received signature must \
+                 carry 0 there (nothing was written)",
+                envelope.object_type,
+                envelope.object_id(),
+                signature.key_id,
+                signature.created_at
+            ),
+        });
+    }
+    Ok(())
+}
 
 /// The most counted signatures one object may carry when `bundle import` or `sync accept` would store it
 /// (RFC 156 §7.4): every signature except a MAINTAINER signature by an adopted key that verifies.
