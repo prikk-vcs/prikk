@@ -357,7 +357,7 @@ fn windows_seed_path_refusal() -> std::result::Result<(), CliError> {
 #[cfg(windows)]
 fn windows_seed_file_refusal() -> CliError {
     CliError::Failure(
-        "writing a seed to a file is not yet supported on Windows -- Unix file permissions \
+        "`--out` does not write a seed to a file on Windows -- Unix file permissions \
          (mode 0600) have no portable equivalent here without unsafe code or a new dependency, \
          and this project refuses to write a secret at inherited permissions silently. Run \
          `prikk key generate` without --out, then save the printed seed yourself."

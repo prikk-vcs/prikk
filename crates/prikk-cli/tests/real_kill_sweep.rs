@@ -554,16 +554,18 @@ fn the_driver_counts_what_the_kit_counted_and_the_chmod_the_kit_missed() {
             // (`O_TMPFILE`) made and set `0700` and `0600`, three mutating syscalls that leave nothing behind (a kill at one is a kill before the command began).
             // The same three in `sync seal` (154 -> 157) and `uncommit` (35 -> 38); the commands that read no worktree file's mode keep their count (the commit-index
             // check that `doctor` and `verify` make compares a stat and reads no mode, so it asks nothing).
-            66,
+            // 0.67.0 Series 3 D: 66 -> 65, the `note:` line that only promised is no longer written to the standard output (one `write`).
+            65,
         ),
         // 0.66.0: 89 -> 94. This seal is the repository's first with a trusted-history cache, so it creates it (a replace: create, write, sync, rename,
         // sync). A seal that finds one appends to it, one `write` (the 64th below, 80 -> 81). `sync seal` creates it at its first claim and appends after
         // (157 -> 164). The total: 637 -> 650.
-        ("seal", harness::dry_count(&ctx, &shapes::seal(&ctx)), 94),
+        // 0.67.0 Series 3 D: each seal 1 fewer (94 -> 93, 81 -> 80): `note: audit plugins remain later PRs` is no longer written. 650 -> 647.
+        ("seal", harness::dry_count(&ctx, &shapes::seal(&ctx)), 93),
         (
             "seal of the 64th block (the kit's \"checkpoint seal\": it is not one, checkpoints are the 1st and the 65th)",
             harness::dry_count(&ctx, &shapes::seal_the_64th_block_as_the_kit_has_it(&ctx)),
-            81,
+            80,
         ),
         (
             "sync seal (the kit: 187; plus one fchmod; less the lock syncs)",
@@ -597,6 +599,6 @@ fn the_driver_counts_what_the_kit_counted_and_the_chmod_the_kit_missed() {
     for (name, got, want) in &counts {
         assert_eq!(got, want, "{name}");
     }
-    assert_eq!(counts.iter().map(|c| c.1).sum::<u64>(), 650);
+    assert_eq!(counts.iter().map(|c| c.1).sum::<u64>(), 647);
     let _ = std::fs::remove_dir_all(&ctx.root);
 }

@@ -157,8 +157,7 @@ pub(crate) fn print_patch_replay_plan(
         println!("  file: {path}");
     }
     println!(
-        "note: this replays CreateFile/DeleteNode/EditText/ReplaceBinary/ChangePerm/RenamePath; \
-         symlinks, conflicts, and full patch algebra remain later increments"
+        "note: this replays CreateFile/DeleteNode/EditText/ReplaceBinary/ChangePerm/RenamePath"
     );
 }
 
@@ -272,8 +271,7 @@ pub(crate) fn print_patch_inverse_plan(layout: &RepositoryLayout, plan: &PatchIn
         );
     }
     println!(
-        "note: this is a non-mutating unsigned inverse plan for the supported operation subset; \
-         rollback refs, authorization, conflicts, and full patch algebra remain later PRs"
+        "note: this is a non-mutating unsigned inverse plan for the supported operation subset"
     );
 }
 
@@ -328,10 +326,7 @@ pub(crate) fn print_rollback_preview_plan(layout: &RepositoryLayout, plan: &Roll
             ),
         }
     }
-    println!(
-        "note: this is a non-mutating rollback preview to the empty state before the chain; \
-         rollback refs, authorization, worktree writes, and full patch algebra remain later PRs"
-    );
+    println!("note: this is a non-mutating rollback preview to the empty state before the chain");
 }
 
 /// Print a rollback draft append report.
@@ -360,10 +355,7 @@ pub(crate) fn print_rollback_draft_report(layout: &RepositoryLayout, report: &Ro
             operation.path
         );
     }
-    println!(
-        "note: this appended a signed inverse Patch draft to the active WAL only; run seal later \
-         to publish it, and rollback refs, audit policy, and worktree writes remain later PRs"
-    );
+    println!("note: this appended a signed inverse Patch draft to the active WAL only");
     // 0.56.0 step W3b (R3's own ruling for `rollback-draft --append-inverse`): no materialization
     // happens here, ever -- this moves only the active WAL's queued fold, never a sealed block, and
     // the worktree was never told about the inverse in the first place. `seal`, then `branch switch

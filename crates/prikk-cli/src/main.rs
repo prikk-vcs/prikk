@@ -378,10 +378,6 @@ fn run_commit(args: Vec<String>) -> std::result::Result<(), CliError> {
             );
         }
     }
-    println!(
-        "note: multi-operation text diff minimization, patch algebra, rename detection, and audit \
-         plugins remain later increments"
-    );
     Ok(())
 }
 
@@ -396,7 +392,6 @@ fn run_seal(args: Vec<String>) -> std::result::Result<(), CliError> {
     println!("patches: {}", result.patch_count);
     println!("block id: {}", result.block_id);
     println!("{} RefState: {}", result.ref_name, result.ref_state_id);
-    println!("note: audit plugins remain later PRs");
     Ok(())
 }
 
@@ -1002,7 +997,6 @@ fn run_status(format_json: bool) -> std::result::Result<(), CliError> {
             );
         }
     }
-    println!("status: multi-operation text diff minimization and plugins not yet implemented");
     Ok(())
 }
 

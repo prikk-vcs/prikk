@@ -64,11 +64,10 @@ Not supported:
 
 - `RenamePath` inverse — `commit` authors `RenamePath` from a `prikk mv` declaration, but inverse
   planning for it is not implemented: `inverse-plan`, `rollback-preview` and `rollback-draft` on a ref
-  with a rename **anywhere in its chain** refuse with `error: unsupported object type: inverse planning
-  for RenamePath awaits a rename authoring path` (DC-73)
+  with a rename **anywhere in its chain** refuse with `error: unsupported object type: the inverse of a
+  RenamePath is not built` (DC-73)
 - `CreateSymlink` inverse — not a node-model gap, an authoring one: symlink authoring is refused
   outright, so there is nothing in ordinary history for it to act on (DC-73)
 
 There is no rollback-specific ref publication or reflog, no authorization or audit policy for a
-rollback, and no commutation, confluence or conflict witnesses. The command's own notes say these
-*"remain later PRs"*; nothing on the ROADMAP schedules them.
+rollback, and no commutation, confluence or conflict witnesses; nothing on the ROADMAP schedules them.

@@ -8,13 +8,12 @@ use crate::stdout::println;
 
 use super::verification::escape_json_string;
 
-/// §4m.4's own honesty limit, stated in the output itself, not only in the docs: until rename
-/// authoring lands (RFC 144 increment 3), a bundle containing delete+create for what was really a
-/// move previews as delete+create, and this says so rather than let a reader infer intent the
-/// repository does not yet record.
-const RENAME_HONESTY_NOTE: &str = "a moved path is not yet distinguishable from a delete plus a \
-     create in this preview -- until rename authoring lands, do not infer that any delete+create \
-     pair shown here was a move";
+/// §4m.4's own honesty limit, stated in the output itself, not only in the docs: the effects compare
+/// files, so a move the delivery records (`prikk mv` authors one) previews as a delete plus a create,
+/// and this says so rather than let a reader take the pair for two unrelated changes, or the absence
+/// of a move for proof there was none. (0.67.0 Series 3 D: it said "until rename authoring lands".)
+const RENAME_HONESTY_NOTE: &str = "the effects compare files, so a moved path shows here as a delete \
+     plus a create; a delete+create pair may be a move the delivery records";
 
 pub(crate) fn print_bundle_preview_json(report: &BundlePreviewReport) {
     let mut json = String::new();

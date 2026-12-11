@@ -183,7 +183,7 @@ fn with_home_env(
     command.output().unwrap()
 }
 
-/// `#[cfg(unix)]`: the fixture writes a second seed with `key generate --out`, which refuses on Windows (*writing a seed to a file is not yet supported on Windows*;
+/// `#[cfg(unix)]`: the fixture writes a second seed with `key generate --out`, which refuses on Windows (*`--out` does not write a seed to a file on Windows*;
 /// the Windows job of the 0.60.0 J-3 push found it). The refusal's sentence and `key status`'s line are platform-independent text.
 #[cfg(unix)]
 #[test]
@@ -230,7 +230,7 @@ fn the_not_trusted_refusal_lists_the_adopted_ids_and_key_status_says_the_same() 
     assert_eq!(lines[at + 1], format!("adopted here: {adopted}"));
 }
 
-/// `#[cfg(unix)]`: every case writes a seed with `key generate --out`, which refuses on Windows (*writing a seed to a file is not yet supported on Windows*). **So
+/// `#[cfg(unix)]`: every case writes a seed with `key generate --out`, which refuses on Windows (*`--out` does not write a seed to a file on Windows*). **So
 /// `key generate --role`, which needs `--out`, cannot be used on Windows yet** (the next test holds that, there).
 #[cfg(unix)]
 #[test]
@@ -499,7 +499,7 @@ fn key_generate_role_on_windows_is_the_out_refusal_and_without_out_is_a_usage_er
         );
         assert_eq!(with_out.status.code(), Some(1));
         assert!(
-            text(&with_out).contains("not yet supported on Windows"),
+            text(&with_out).contains("`--out` does not write a seed to a file on Windows"),
             "{}",
             text(&with_out)
         );

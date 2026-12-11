@@ -503,7 +503,5 @@ fn decode_operation(
 }
 
 fn unsupported_operation(name: &str) -> PrikkError {
-    PrikkError::UnsupportedObjectType(format!(
-        "patch replay plan does not yet support {name}; patch algebra remains a later increment"
-    ))
+    PrikkError::UnsupportedObjectType(format!("patch replay plan does not support {name}"))
 }

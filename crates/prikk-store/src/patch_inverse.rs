@@ -399,14 +399,14 @@ fn derive_inverse_operation(
                 }),
             })
         }
-        // DC-73: unreachable in practice — nothing authors either kind (renames become
-        // delete+create; symlink authoring is refused), so inverse stays deferred pending an
-        // authoring path, not the node model.
+        // DC-73; 0.67.0 Series 3 D: `prikk mv` authors a RenamePath, so a chain holding one reaches this, and the plan refuses: the inverse
+        // of a rename is not built. Nothing authors a CreateSymlink (symlink authoring is refused). Each sentence says what is so, not
+        // what it waits for.
         DecodedOperationKind::RenamePath { .. } => Err(PrikkError::UnsupportedObjectType(
-            "inverse planning for RenamePath awaits a rename authoring path".to_string(),
+            "the inverse of a RenamePath is not built".to_string(),
         )),
         DecodedOperationKind::CreateSymlink { .. } => Err(PrikkError::UnsupportedObjectType(
-            "inverse planning for CreateSymlink awaits a symlink authoring path".to_string(),
+            "the inverse of a CreateSymlink is not built".to_string(),
         )),
     }
 }

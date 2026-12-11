@@ -492,9 +492,8 @@ impl BundlePreviewConflict {
 
 /// One node-granularity effect the bundle's own new operations would have on the local ref's
 /// current state (RFC 144 §4m.3). **Never a rename** -- see [`BundlePreviewReport`]'s own doc for
-/// the honesty limit this reflects (§4g.3/§4m.4): until rename authoring lands, a moved path
-/// previews as a delete plus a create, and the report says so rather than let a reader infer
-/// intent the repository does not record.
+/// the honesty limit this reflects (§4g.3/§4m.4): the effects compare files, so a move the delivery
+/// records previews as a delete plus a create, and the report says so.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BundlePreviewEffect {
     /// Repository-relative path.

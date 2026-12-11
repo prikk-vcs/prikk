@@ -45,5 +45,4 @@ For each invocation, the CLI reports:
 
 `status` does not run [`verify`](../reference/integrity-recovery.md)'s integrity checks, and does not
 report the worktree's own divergence from the replay baseline — that is
-[`worktree-status`](worktree-status.md). Its last line is always `status: multi-operation text diff
-minimization and plugins not yet implemented`; nothing on the ROADMAP schedules either.
+[`worktree-status`](worktree-status.md).

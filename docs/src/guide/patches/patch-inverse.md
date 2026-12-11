@@ -24,8 +24,8 @@ It inverts every operation of the chain, newest first:
 - `EditText` → inverse `EditText`
 - `ChangePerm` → inverse `ChangePerm`
 
-A `RenamePath` anywhere in the chain refuses the whole plan (exit `1`), with the sentence *"inverse
-planning for RenamePath awaits a rename authoring path"* — although `prikk mv` does author renames.
+A `RenamePath` anywhere in the chain refuses the whole plan (exit `1`), with the sentence *"the inverse
+of a RenamePath is not built"*: `prikk mv` authors renames, and their inverse is not built.
 `rollback-preview` reads the same plan.
 
 Safety boundaries:
@@ -33,5 +33,5 @@ Safety boundaries:
 - The command is read-only.
 - The inverse Patch is not written to the object store.
 - The reported inverse Patch ID is only an unsigned deterministic planning hint.
-- It has no rollback refs, authorization policy, conflict witnesses, commutation or confluence; the
-  command's own last line says they *"remain later PRs"*, and nothing on the ROADMAP schedules them.
+- It has no rollback refs, authorization policy, conflict witnesses, commutation or confluence, and
+  nothing on the ROADMAP schedules them.

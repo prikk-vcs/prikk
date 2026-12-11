@@ -72,7 +72,7 @@ fn rollback_draft_verify_prefix_changes_to_precondition() {
     // 0.56.0 step W2b: the draft's own inverse is `delete-file genesis.txt` (the only operation
     // `genesis`'s one commit has to invert) -- queued on the active WAL, not yet sealed, and never
     // written to the worktree (`rollback-draft` only appends a patch; the note in its own report
-    // says so: "rollback refs, audit policy, and worktree writes remain later PRs"). The worktree
+    // said so: "rollback refs, audit policy, and worktree writes remain later PRs"). The worktree
     // still physically holds `genesis.txt` at this point, which `worktree-status` already reported
     // as "changed against baseline" (untracked) even before this round. Removing it here brings
     // the worktree's own physical state in line with what the draft already queues, exactly as a
