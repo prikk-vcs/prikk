@@ -467,6 +467,25 @@ pub(super) fn verify_archive_for_receiver<R: Read + Seek>(
                 replay,
             })
         });
+    // 0.67.0 Series 3 fix 1 (S3-1, S3-2): the ref log is the second place an archive carries signed envelopes (section kind 7; the other sections
+    // hold keys, entries and ids, no signature). Each `RefUpdate` it decodes is judged as the object sections' are: a signature that carries a
+    // `created_at` is refused (before any write: `archive import` runs this function first), and a signature by a key this archive carries
+    // must verify. `archive verify` used to drop them (`not checked: 0` over a forged one).
+    if let Ok(Some(decoded)) = &ref_log_decoded {
+        for envelope in decoded.replay.envelopes() {
+            crate::signature_admission::require_received_signature_time_zero(envelope)?;
+        }
+        for envelope in decoded.replay.envelopes() {
+            check_signatures(
+                envelope,
+                &maintainer_policy,
+                &author_material,
+                &mut signatures_checked,
+                &mut unresolvable_signatures,
+                &mut not_checked_signatures,
+            );
+        }
+    }
     let (logs, _log_record_count, _ref_log_envelopes, log_failures_by_key, _log_outcomes) =
         read_logs(
             &|offset| PathBuf::from(format!("archive:RefLog#{offset}")),

@@ -21,12 +21,12 @@ use prikk_store::{
 };
 
 const ID: &str = "signature-created-at-not-zero";
-const KEY_ID: &str = "s3b-maintainer";
-const SEED: [u8; 32] = [0x5b; 32];
+pub(super) const KEY_ID: &str = "s3b-maintainer";
+pub(super) const SEED: [u8; 32] = [0x5b; 32];
 
 /// A standalone repository publishing `heads/main` at one Root block, every object signed for real; the block's MAINTAINER signature
 /// carries `created_at` (unsigned, so the signature still verifies whatever it is).
-fn source(tag: &str, created_at: u64) -> RepositoryLayout {
+pub(super) fn source(tag: &str, created_at: u64) -> RepositoryLayout {
     let layout =
         RepositoryLayout::init(support::unique_repo(&format!("s3b-{tag}-src"))).expect("init");
     let signer = Ed25519MaintainerSigner::from_seed(KEY_ID.to_string(), &SEED).expect("signer");

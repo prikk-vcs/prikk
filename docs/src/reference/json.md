@@ -796,7 +796,7 @@ What the text prints, and the ids the document carries. **Generated from the one
 | `repository_format` | integer | P | 0.51.0 |  |
 | `schema_version` | string | P | 0.51.0 | closed: prepo-verify-report-v1 |
 | `signatures` | object | P | 0.51.0 |  |
-| `signatures.checked` | integer | P | 0.51.0 |  |
+| `signatures.checked` | integer | P | 0.51.0 | since 0.67.0 the ref log's signatures are counted too |
 | `signatures.not_checked` | array | P | 0.51.0 |  |
 | `signatures.not_checked[]` | string | P | 0.51.0 | [code] a line of prose; not promised |
 | `signatures.not_checked_count` | integer | P | 0.51.0 |  |

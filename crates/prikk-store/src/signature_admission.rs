@@ -42,7 +42,10 @@ pub const SIGNATURE_CREATED_AT_NOT_ZERO: &str = "signature-created-at-not-zero";
 ///
 /// - `bundle import` and `bundle preview`: `bundle::decision::decide`, the import's first pass;
 /// - `bundle verify` and `bundle preview`: `bundle::decode_bundle_closure_metadata`;
-/// - `archive verify` and `archive import` (whose stage 0 is `verify_archive`): `archive::verify::for_each_object_record`;
+/// - `archive verify` and `archive import` (whose stage 0 is `verify_archive`): `archive::verify::for_each_object_record` for the seven
+///   object sections, and `archive::verify::verify_archive_for_receiver` for the ref log (section kind 7), whose `RefUpdate` envelopes
+///   `decode_ref_container_records` decodes, not `decode_envelope_file` (0.67.0 Series 3 fix 1, S3-1). The archive's other sections (the
+///   pointer and received indexes, the trust policy, the maintainer and author keys) hold entries, ids and key material, no signature;
 /// - `sync accept`: `patch_exchange::accept`'s first pass.
 ///
 /// Objects already stored are not judged again: a store that received one from an older prikk keeps it.

@@ -126,7 +126,8 @@ Reads the end trailer and the manifest first (seek, never scan), then checks:
   it refuses the archive; **reached by nothing, it is listed (`unreached_outside_version_rule`) and the archive stays internally
   consistent**, because the source's own `verify` holds the same patch as an unreached object and an archive carries every stored
   object. Any other decode failure refuses at once;
-- **every signature**, against the archive's own carried author-key and maintainer material — small
+- **every signature** — on the objects, and on the `RefUpdate` records the ref log carries — against the
+  archive's own carried author-key and maintainer material — small
   key material, decoded once into memory, never the local repository's. A signature by a key this
   archive carries, that fails to verify, is damage, named, and refuses the whole archive — the one
   case this check actually catches: a tamperer who left the signature's own key in place but
@@ -140,6 +141,8 @@ Reads the end trailer and the manifest first (seek, never scan), then checks:
   report always shows both counts together (*"signatures checked: N, not checked: M"*, in text and
   `--format json`), and names what a nonzero `not_checked` count means, so a reader never has to
   guess whether 0 of 16 or 16 of 16 signatures were actually checked against carried material.
+  A signature whose `created_at` is not 0 (a field no signature covers, and every prikk writes as 0) refuses the archive, in the objects and in
+  the ref log alike, before anything is written (`refusal-v1` id `signature-created-at-not-zero`).
 
 It reports *internally consistent*, **never** *trusted*: trust comes only from a receiver's own
 adopted set, checked after import. That note is printed — in text and in `--format json` — only

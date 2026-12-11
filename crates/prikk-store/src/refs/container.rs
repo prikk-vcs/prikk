@@ -215,6 +215,12 @@ pub(crate) struct RefContainerReplay {
 }
 
 impl RefContainerReplay {
+    /// Every `RefUpdate` envelope this container decoded, in file order -- the signed objects a ref log carries (0.67.0 Series 3 fix 1: an archive's
+    /// receiver judges each one's signature and its `created_at`, as it does the envelopes in the object sections).
+    pub(crate) fn envelopes(&self) -> impl Iterator<Item = &ObjectEnvelope> {
+        self.records.iter().map(|record| &record.envelope)
+    }
+
     /// `(records decoded, frames reported failed, trailing partial bytes)`, the same shape and for the same reason as
     /// `PointerIndexReplay::counts` -- without leaking `RefContainerRecordStatus` (`pub(in crate::refs)`) past this module.
     #[cfg(test)]
