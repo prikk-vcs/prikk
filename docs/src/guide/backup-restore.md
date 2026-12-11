@@ -168,7 +168,7 @@ adopted (`trust maintainer add`), and verified — every other ref still lands u
 the reason named.
 
 **With prikk 0.51.0, run `archive verify` on every export before relying on it** (fixed in 0.52.0;
-see [the limitation](../reference/current-state.md) for the two shapes and why).
+see [what older releases left](../reference/release-compatibility.md#what-older-releases-left) for the two shapes).
 
 **A repository holding any file over 256 MiB cannot be archived.** `archive export` (and
 `bundle export`, for a ref that reaches such a file) refuses up front, naming the over-bound

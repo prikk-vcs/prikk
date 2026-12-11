@@ -64,9 +64,3 @@ DC-57's merge-scope bounding (the same self-scoping pattern); the Windows durabi
 Lifecycle](data-model-lifecycle.md), but the one place that discusses its future,
 `ROADMAP.md`'s editor-integration theme, calls it deferred, not refused). None of these carry a
 decision stating the answer is permanently no.
-
-**One existing page names something it should not.** [Trust and Threat
-Model](trust-threat-model.md#threat-boundaries)'s own "Current non-goals" list includes items its
-own earlier text calls "capabilities not yet built" — deferrals, not refusals, by that page's own
-words two sections above the list. That page is not this page's to rewrite; noted here so the
-inconsistency is visible rather than quietly carried forward.

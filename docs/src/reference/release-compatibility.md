@@ -187,6 +187,18 @@ Some things an older release made outlive it, and the current binary meets them:
   on exFAT, `100644` on FAT (a script's bit lost). That history is not rewritten. To put it right, copy the repository to a Linux
   filesystem, `chmod +x` the files that are programs, then `prikk commit` (it records a `change-perm` for each) and
   `prikk seal`.
+- **An archive written by 0.51.0.** `archive export` of 0.51.0, in a repository that had accepted a sync artifact or where a text file was
+  edited, sealed and later deleted, wrote an archive that 0.51.0's own `archive verify` and `archive import` refused. The current binary
+  checks exactly what the store checks, and imports such an archive when its source repository verified clean. 0.51.0's `archive export`
+  also wrote an object over the 256 MiB bound, which only `archive verify` or `archive import` then refused.
+- **Files another branch left in the worktree.** Through 0.63.0 a checkout of one branch over another left the first branch's files that
+  the second does not have, and so did a `branch switch` away from a closed current branch, or over a current-branch pointer that was
+  unreadable or named no branch: the next `commit` recorded them as new files of yours. The current binary's checkout refuses and its switch
+  removes them, but neither finds files already left: the worktree's record names what was written, and the left files are files you added,
+  as far as prikk can tell. Read `prikk worktree-status` before the next `commit`. The check rests on the worktree's record: where there is
+  none, or it is behind (above), it does not hold.
+- **A closed branch opened by sealing onto it.** A prikk of 0.64.0 or older never asks whether a branch is closed, so its `seal` opens a
+  closed branch, and `ref complete` finishes such an interrupted publication as it was written.
 
 ## Bundle Format Transitions
 
