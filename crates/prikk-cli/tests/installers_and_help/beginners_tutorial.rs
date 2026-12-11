@@ -118,7 +118,11 @@ fn tutorial_sequence_runs_exactly_as_the_page_shows_it() {
     fail(&out, "seal with no maintainer key");
     assert!(
         stderr(&out).contains("error: maintainer signing is required: no seed at ")
-            && stderr(&out).contains("PRIKK_MAINTAINER_SEED_FILE"),
+            && stderr(&out).contains(
+                "or set PRIKK_MAINTAINER_SEED_FILE to an existing seed file; this machine holds an author key and no maintainer \
+                 key: to make one for this repository, run `prikk key generate --role maintainer --out <path>`, then the \
+                 `prikk trust maintainer add` line it prints, then set PRIKK_MAINTAINER_SEED_FILE to <path>"
+            ),
         "tutorial quotes this refusal: {}",
         stderr(&out)
     );

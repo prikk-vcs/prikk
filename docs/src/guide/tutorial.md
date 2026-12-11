@@ -75,14 +75,15 @@ prikk seal --allow-no-audit
 ```
 
 ```
-error: maintainer signing is required: no seed at /home/you/.config/prikk/maintainer.seed. Create one with `prikk key generate --out /home/you/.config/prikk/maintainer.seed`, run `prikk setup` in a new project directory, or set PRIKK_MAINTAINER_SEED_FILE to an existing seed file
+error: maintainer signing is required: no seed at /home/you/.config/prikk/maintainer.seed. Create one with `prikk key generate --out /home/you/.config/prikk/maintainer.seed`, run `prikk setup` in a new project directory, or set PRIKK_MAINTAINER_SEED_FILE to an existing seed file; this machine holds an author key and no maintainer key: to make one for this repository, run `prikk key generate --role maintainer --out <path>`, then the `prikk trust maintainer add` line it prints, then set PRIKK_MAINTAINER_SEED_FILE to <path>
 ```
 
 **A different role, a different key.** `commit` signs as the *author* of a change; `seal` signs as
 the *maintainer* who publishes it — Prikk keeps the two separate even when one person holds both
 roles, because the trust boundary they express is different (see
-[Trust and Threat Model](../reference/trust-threat-model.md) for why). Set the maintainer key and try
-again:
+[Trust and Threat Model](../reference/trust-threat-model.md) for why). Make the maintainer key and try
+again. The step below writes it to the default path, `maintainer.seed` in the key directory, where `seal` looks for it, so you do not need
+to set `PRIKK_MAINTAINER_SEED_FILE`:
 
 ```sh
 prikk key generate --out ~/.config/prikk/maintainer.seed
