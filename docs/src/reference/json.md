@@ -71,7 +71,7 @@ fixture yet**: the test requires such a row *not* to be emitted by its corpus, s
 - **`since`** is the release a field came in:
   - **for a released field,** the first release whose code that writes the schema holds the field's name, **never earlier than the row that
     holds it**; a field that shows its schema's own release was part of the schema when it shipped;
-  - **for a field not yet released,** the release it ships in (`0.61.0` for `trust-list-v1`'s `defect` rows);
+  - **for a field not yet released,** the release it ships in;
   - **it can read early** where the same name was written earlier for something else.
   The test checks that every `since` is a release no later than the next one, and that no row is earlier than its parent row.
 - **Where a path is not listed, it is not emitted.** An object whose keys depend on data is listed key by key (`objects.<type>` below).
@@ -181,7 +181,7 @@ the size bound** is known to print `refused` and no case builds it.
   two fields never existed on it.
 - **`show`'s path** is `{path}` or, for a node that does not resolve, `{unresolved_node_id, reason}`: an A rule on its rows below.
 
-## Not yet in JSON
+## Commands with no JSON form
 
 `merge-evidence` has no JSON form and stays text: `--format json` on it is exit 2. `doctor`'s `code` is an **open** set with no exception: every code is named
 in the `### Output changes` of the release that adds it.

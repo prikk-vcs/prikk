@@ -34,7 +34,7 @@ prikk trust export FILE
 prikk trust import FILE [--format json]
 prikk trust maintainer list [--format json]
 prikk trust maintainer check --key-id ID [--format json]
-prikk commit [--from-worktree] [--text-edits] [--ref heads/<branch>] -m <message>
+prikk commit [--from-worktree] [--text-edits] [--ref heads/<branch>] -m|--message <message>
 prikk uncommit <patch-id> [--plan-only]
 prikk mv <old> <new>
 prikk seal --allow-no-audit [--ref heads/<branch>]
@@ -57,7 +57,7 @@ prikk merge-plan --baseline-block ID (--left-block ID|--left-ref REF) (--right-b
 prikk merge --allow-no-audit --baseline-block ID --into REF --from REF [path]
 prikk inverse-plan [path] [--ref REF]
 prikk rollback-preview [path] [--ref REF]
-prikk rollback-draft --append-inverse [path] [--ref REF] -m <message>
+prikk rollback-draft --append-inverse [path] [--ref REF] -m|--message <message>
 prikk rollback-draft-verify [path] [--ref REF]
 
 prikk branch [list] [--all] [--format json]
@@ -66,7 +66,7 @@ prikk branch close heads/<name>
 prikk branch reopen heads/<name>
 prikk branch switch heads/<name>
 prikk tag [list] [--format json]
-prikk tag create tags/<name> --target <ref|block> [-m <message>]
+prikk tag create tags/<name> --target <ref|block> [-m|--message <message>]
 prikk config get <key>
 prikk config set <key> <value>
 prikk config unset <key>
@@ -117,9 +117,9 @@ prikk received remove <remotes/…> [--plan-only]
 prikk --version
 ```
 
-**A command that writes waits a few seconds for a lock whose holder is running** (0.59.0). When it finds a lock held by a process that
+**A command that writes waits a few seconds for a lock whose holder is running.** When it finds a lock held by a process that
 appears to be running, or a ref publication in flight, it waits for it, up to 5 seconds, and says on stderr after the first second what it
-waits for; a holder that does not appear to be running, or cannot be judged, is refused at once, as it always was. `PRIKK_LOCK_WAIT_SECONDS`
+waits for; a holder that does not appear to be running, or cannot be judged, is refused at once. `PRIKK_LOCK_WAIT_SECONDS`
 sets the bound in whole seconds (`0` refuses at once; 300 is the longest; **a value that is not a whole number from 0 to 300 never makes prikk
 wait**: the refusal comes at once and ends `(not waited: PRIKK_LOCK_WAIT_SECONDS must be a whole number of seconds from 0 to 300, got "<value>")`). `verify`, `status`, `doctor`, `unlock` and `compact` never wait. A refusal after a wait ends `(waited 5 s: pid N still appears to be
 running)`; exit codes, finding ids and stdout are unchanged. See [concurrency and locking](./concurrency-locking.md#waiting-for-a-holder-that-is-running).
@@ -159,27 +159,27 @@ sealed, and nothing is wrong when you run it: it is not a repair, and it shares 
   needs a clean worktree: remove them (or keep them elsewhere) before sealing the claim.
 - **A binary file's blob stays.** The blob a commit wrote stays in the object store; committing the same file again reuses it,
   and one that nothing else reaches is counted in `verify` and `doctor` (one `unreached content:` line, not a warning, `verify`
-  exit 0) until reclamation exists. Since 0.57.0 it is never a warning of its own and never says a trust was not checked: nothing
+  exit 0) until reclamation exists. It is never a warning of its own and never says a trust was not checked: nothing
   was published under a blob.
 - **Output.** Text only, with the other repairs' exit codes: 0 done, 1 refused, 2 usage. No `--format json`: the JSON tier of
   the whole CLI is decided once, not command by command.
 
-**Authoring and delivery (0.60.0, RFC 172 §2).**
+**Authoring and delivery (RFC 172 §2).**
 - **`setup` reusing a maintainer key says so** (`reusing the maintainer key <id> from <dir>`) and does not refuse.
 - **A machine that holds an author key and no maintainer key**, when it meets a command that signs a publication, is told the first step: `prikk key generate --role maintainer --out <path>`, then the `prikk trust maintainer add` line it prints, then `PRIKK_MAINTAINER_SEED_FILE`. The sentence is the same for an author-only machine and for a maintainer who deleted both maintainer files, and it is not shown when no author key is usable or when a named `PRIKK_MAINTAINER_SEED_FILE` is the one missing.
 - **The "not trusted by policy" refusal lists the adopted ids** (`adopted here: …`), and `key status` prints `adopted here: …` after `binding: not-adopted`.
-- **`key generate --out <path> --role author|maintainer`** prints the next steps of that role (`--role` needs `--out`, and `--out` is not yet supported on Windows, so neither is `--role` there); with no `--role` the output is what it always was.
+- **`key generate --out <path> --role author|maintainer`** prints the next steps of that role (`--role` needs `--out`, and `--out` refuses on Windows, *writing a seed to a file is not yet supported on Windows*, so `--role` does too; the ROADMAP row "`key generate --role` on Windows" is a candidate, unscheduled); with no `--role` it prints the maintainer's steps and a `note:` that the same seed works as an author key.
 - **The author key per patch:** `show` prints `author <key id> (<outcome>)` under each patch (**the text of `sync pending` is unchanged**: its header, then one patch id per line), and `show --format json`, `status --format json` (each queued patch) and `sync pending --format json` carry `author` (`{outcome, key_id}`, `null` for a patch with no AUTHOR signature). **It is the id the signature names, not a verified author**: `sound` means the signature verifies against the key material recorded for the id, and for a patch that arrived in a delivery that material came with it.
 - **`ref complete <ref> --plan-only` needs no seed:** it prints the configured key id (from the `.key-id` file beside the seed, or `PRIKK_MAINTAINER_KEY_ID`) and what the real run needs, never opens the seed, and **exits `0` where it exited `1` for a missing seed**; the real run still proves the seed.
 
-**`unlock --format json`: `unlock-listing-v1` (0.60.0), the listing only.** `{schema_version, locks[]}`; each lock is `{path, kind, pid, start, liveness, liveness_reason}`. **`path` is relative to the
+**`unlock --format json`: `unlock-listing-v1`, the listing only.** `{schema_version, locks[]}`; each lock is `{path, kind, pid, start, liveness, liveness_reason}`. **`path` is relative to the
 repository's root and starts with `.prikk/`** (spelled with `/`): **`unlock --lock` is unchanged and takes a path as the operating system reads it, so join the listed `path` with the repository's
 path** (the directory that holds `.prikk/`). `kind` is closed (`active`, `ref`, the five `container:…` kinds, and `other` for a body whose kind this version does not name), `pid` and `start` are
 `null` for a body that records none, `liveness` is closed (`appears-running`, `does-not-appear-running`, `unknown`) and `liveness_reason` is closed (twelve values, each the text's reason sentence:
 the page lists them). **Liveness is advisory, as the text says:** `does-not-appear-running` and `unknown` are not proof it is safe to clear a lock. `--lock`, `--yes` and `--force` with `--format json`
 are a usage error (exit `2`).
 
-**`doctor --format json`: `doctor-report-v1` (0.60.0), plain `doctor` only.** The document is `{schema_version, healthy, verify, issues[], summary}`: **`verify`** is a whole
+**`doctor --format json`: `doctor-report-v1`, plain `doctor` only.** The document is `{schema_version, healthy, verify, issues[], summary}`: **`verify`** is a whole
 `verify-report-v1` (or `null` when verification did not run); each of **`issues[]`** is `{code, severity, message, recommendation, repair}`, `severity` closed (`info`, `warning`, `error`), `code` open
 with no exception (the page lists every `PRIKK-*` code `doctor` can print, and a test holds the list against the sources); **`summary`** is `{errors, warnings, info, total}` and adds up. **`repair` is
 typed where the recommendation is written, never read from its words:** the object `verify`'s `ways_out[].repair` is (`{action, argv, plan_first}`). **`argv` is `prikk`'s arguments only and names no
@@ -195,7 +195,7 @@ nothing; a repeat prints `no ref pointer candidate remains`. It also removes an 
 that holds something, a symbolic link or anything else makes it refuse, naming the entry: prikk never wrote it, so no prikk command removes it. It runs alone. `prikk doctor --recovery-restore <run>` recreates a removed file where
 nothing is.
 
-**`doctor --remove-stale-temps` removes the temporary files an atomic replace left behind (0.61.0).** `commit`, `seal`, **`verify`** (it writes the replay-verified record with no writer lock), `init`, `format upgrade` and `doctor --rebuild-caches` write a file whole beside its destination (`<file>.tmp.<pid>.<writer token>.<random>`, in `.prikk/`, `.prikk/cache/` and `.prikk/containers/`) and rename it over the destination; a command killed in between leaves the copy. **The destination holds the real bytes, so removing a temporary loses nothing and the verb saves nothing** (it writes no recovery-log entry). **The rule:** a temporary is removed only when its **name proves it was made on this machine** (the token is a hash of the machine identity and pid namespace the lock judge reads, never the identity itself) **and the pid in it is not running**; the judgement is made again, under the lock, just before each removal, and **a pid that is running, a reused one included, keeps the file.** `verify` prints one `warning:` line per such file (nothing at zero) and `temp_files.stale` in JSON; `--plan-only` lists what would be removed. **A temporary whose writer cannot be judged** (a name from a prikk before 0.61.0, another machine's, another pid namespace's) is listed as such (`temp_files.unjudgeable`, with its reason) and removed only with **`--force`**, which is a person's decision, as for `unlock`. `--remove-stale-temps` without `--force` is on the machine-repair list (`is_machine_repair`); with `--force` it is not. It refuses at a running holder of the active lock (it never waits) and runs alone (only `--plan-only` and `--force` go with it). **No prikk command deletes key material:** a `setup` or `key generate` that stopped may leave `<seed>.tmp.<pid>.<nanos>` beside a key, which `key status` lists as the user's to remove (`temporary file: <path> (…)`; `roles[].temporary_files` in JSON). The retired `object temp warnings: N` line of `verify` (a class nothing has written since format 3) and `PRIKK-DOCTOR-OBJECT-TEMP-DEBRIS` are gone; `warning_counts.object_temp_files` stays in `verify-report-v1` at `0`.
+**`doctor --remove-stale-temps` removes the temporary files an atomic replace left behind.** `commit`, `seal`, **`verify`** (it writes the replay-verified record with no writer lock), `init`, `format upgrade` and `doctor --rebuild-caches` write a file whole beside its destination (`<file>.tmp.<pid>.<writer token>.<random>`, in `.prikk/`, `.prikk/cache/` and `.prikk/containers/`) and rename it over the destination; a command killed in between leaves the copy. **The destination holds the real bytes, so removing a temporary loses nothing and the verb saves nothing** (it writes no recovery-log entry). **The rule:** a temporary is removed only when its **name proves it was made on this machine** (the token is a hash of the machine identity and pid namespace the lock judge reads, never the identity itself) **and the pid in it is not running**; the judgement is made again, under the lock, just before each removal, and **a pid that is running, a reused one included, keeps the file.** `verify` prints one `warning:` line per such file (nothing at zero) and `temp_files.stale` in JSON; `--plan-only` lists what would be removed. **A temporary whose writer cannot be judged** (a name with no writer token, as an older prikk wrote it ([what older releases left](release-compatibility.md#what-older-releases-left)), another machine's, another pid namespace's) is listed as such (`temp_files.unjudgeable`, with its reason) and removed only with **`--force`**, which is a person's decision, as for `unlock`. `--remove-stale-temps` without `--force` is on the machine-repair list (`is_machine_repair`); with `--force` it is not. It refuses at a running holder of the active lock (it never waits) and runs alone (only `--plan-only` and `--force` go with it). **No prikk command deletes key material:** a `setup` or `key generate` that stopped may leave `<seed>.tmp.<pid>.<nanos>` beside a key, which `key status` lists as the user's to remove (`temporary file: <path> (…)`; `roles[].temporary_files` in JSON). The retired `object temp warnings: N` line of `verify` (a class nothing has written since format 3) and `PRIKK-DOCTOR-OBJECT-TEMP-DEBRIS` are gone; `warning_counts.object_temp_files` stays in `verify-report-v1` at `0`.
 
 **`doctor --rebuild-caches` rebuilds every derived cache that has a divergence check, and removes a damaged
 trusted-history cache.** The two it rebuilds are `.prikk/cache/commit-index.v2` and
@@ -209,29 +209,28 @@ recovery-log entry. It names each cache and the count it read:
   — never an incremental step, never the old cache — and written with its step count reset. It prints how
   many blocks it replayed and how many nodes it wrote. A branch with no published history has nothing to
   cache; the verb says so and leaves the file alone;
-- **the trusted-history cache** (`.prikk/cache/trusted-history.v1`, 0.67.0) is removed when `doctor` would
+- **the trusted-history cache** (`.prikk/cache/trusted-history.v1`) is removed when `doctor` would
   note it damaged, and the verb says so (`trusted-history cache: damaged; removed: …`; `--plan-only` says
   `would be removed`). The next write judges the history once and keeps it again. It is not rebuilt here: the
   judgement belongs to a write. **Something at that path prikk did not write** (a directory, a symbolic link)
   refuses the verb, plan and run alike, before anything is written, and is never removed. **Nor is an entry prikk could not inspect**
   (its kind, or the file, could not be read: permissions): the verb refuses it in words, *… could not be inspected (…), and prikk does not
-  remove what it cannot tell is its own: …; nothing was removed or written* (0.67.0).
+  remove what it cannot tell is its own: …; nothing was removed or written*.
 
 Both run under one lock, the active lock `commit` takes: a `commit` running meanwhile fails with `lock
 conflict` instead of racing it. `--plan-only` takes no lock, counts what it would read (files; blocks) and
 writes nothing. It runs alone (only `--plan-only` goes with it). `verify` and `doctor` name it when they
-find either divergence (a commit-index entry `commit` would trust fails both; one it reads again is a warning in both, 0.64.0); for the lifecycle cache they say **before your next commit**, because `commit`
+find either divergence (a commit-index entry `commit` would trust fails both; one it reads again is a warning in both); for the lifecycle cache they say **before your next commit**, because `commit`
 trusts that cache for an incremental step (a full replay replaces it only every 64 steps), so a divergent one
 can make the next commits wrong. `doctor`'s severity stays a warning, so no repair is blocked.
 
-**`commit` skips reading a file only where its size, modification time, change time and identity are those it recorded (0.64.0).** The change
+**`commit` skips reading a file only where its size, modification time, change time and identity are those it recorded.** The change
 time (`ctime`; on Windows `ChangeTime`) is set by the file system at every write and metadata change, and the calls that restore a file's
 timestamps do not set it; the identity is the volume and the file (device and inode). So a file rewritten with the same length and the same
-modification time, as extracting an archive with fixed timestamps again, `cp -p` and `rsync -t` do, is read and its edit committed; through
-0.63.0 it was left out. A `chmod`, a `touch` or a copy of the whole repository costs one more read of the files concerned and records nothing
+modification time, as extracting an archive with fixed timestamps again, `cp -p` and `rsync -t` do, is read and its edit committed. A `chmod`, a `touch` or a copy of the whole repository costs one more read of the files concerned and records nothing
 they did not change. **Where this still cannot tell:** a file system that keeps no change time of its own (FAT and exFAT may not), and, on
 Windows, a program that sets `ChangeTime` itself. The cache is `.prikk/cache/commit-index.v2`; the first `commit` after upgrading reads every
-tracked file once and removes the old `commit-index.v1`. 0.63.0 and earlier do not read `v2`: they rebuild their own.
+tracked file once and removes the old `commit-index.v1` ([an older prikk on the same repository](release-compatibility.md#two-releases-reading-one-repository) rebuilds its own).
 
 **`commit` does not record an entry for a file written inside the file system's current timestamp tick.**
 An entry is left out when the file's mtime or change time is not older than the file system's own clock at the moment
@@ -246,12 +245,12 @@ branch ref names its Block directly, and a tag ref is dereferenced through its t
 block id or a **branch** ref, and **refuses a tag ref** — a tag of a tag is outside the model (ref →
 tag object → block, one hop), and resolving it silently would make `--target tags/v1` and `--target`
 that tag's own block indistinguishable in history. The refusal names both accepted forms. **A bare block id
-is held to the same standing `branch create --from <block id>` demands (0.57.0):** the block must be reached by
+is held to the same standing `branch create --from <block id>` demands:** the block must be reached by
 a local branch or tag. A block held only through a received ref, or reached by nothing, refuses by name before
 anything is written, with the same way forward (`bundle import --adopt` or `archive import --adopt`, then the
 same command). A block a local branch or tag reaches is unaffected, and so is `--target <branch ref>`.
 
-**Which tip `tag create --target <ref>` names (0.60.0).** The ref's tip **as the command reads it, before it writes**; the `target block:` line it
+**Which tip `tag create --target <ref>` names.** The ref's tip **as the command reads it, before it writes**; the `target block:` line it
 prints is that block, and it is what the tag is written at. A publication that completes while the command waits for a container lock to write its
 tag (the object store's, or the pointer index's) is **not reflected**: the tag then names a tip the ref really had when the command read it, older than what was published while it waited. This is
 the same with the wait off (`PRIKK_LOCK_WAIT_SECONDS=0`). `tag create` takes no active lock for its work, on purpose: beside a long `sync seal` it
@@ -269,46 +268,47 @@ the locks still held and changes nothing.
 - `key status` reports `key_id_source` as `environment`, `key-file` or `default`, and a key-id file that
   does not hold its seed's id as `reason: key-id-file-mismatch`, which refuses signing.
 
-**`format upgrade` is explicit, verified and one-way.** A repository created by 0.44.0 or earlier is
-format 6, one created by 0.45.0 to 0.56.0 is format 7 ("an object id may hold several records, the last
-authoritative"), 0.57.0 to 0.60.0 created format 8 (format 7 plus "a repository path may be non-ASCII"), 0.61.0 and 0.62.0 created format 9 (format 8 plus
-"a trust change is a record in the trust chain"; see `trust maintainer add` and Release Compatibility), and **new repositories are format 10** (0.63.0: format 9 plus "the chain has an anchor, a second witness outside `trust/`"), **unless `prikk init --repository-format 8` or `9` asks for an earlier format** (0.62.0; 9 from 0.63.0).
+**`format upgrade` is explicit, verified and one-way.** Format 7 is format 6 plus "an object id may hold several records, the last
+authoritative", format 8 adds "a repository path may be non-ASCII", format 9 "a trust change is a record in the trust chain" (see
+`trust maintainer add`), and format 10 "the chain has an anchor, a second witness outside `trust/`". A repository an older prikk made may
+be any of 6 to 9 ([which release made which](release-compatibility.md#repository-format-transitions)). **New repositories are format 10,
+unless `prikk init --repository-format 8` or `9` asks for an earlier format.**
 `prikk format upgrade` moves a format-6, 7, 8 or 9 repository to 10 in one step. It takes the writer lock, runs the same verification as
-`prikk verify` and refuses — changing nothing — unless it would exit 0. **It then derives the trust set first, so a broken chain or witness is refused and no anchor is ever made from one; completes the witness if a killed trust writer left the chain one record ahead (and makes it, empty, where there is none: formats 6, 7 and 8 have none); writes the anchor, `.prikk/anchor/trust.container`, whole from the witness's records through a temporary file and a rename, replacing any anchor file already there; and only then overwrites the `.prikk/FORMAT` marker in place and flushes it** (no rename; RFC 168 §3.3; from 6, 7, 8 and 9 the marker's number is two digits, so it is one three-byte write at offset 0). A kill before the anchor's rename leaves the repository as it was; after it and before the marker, a format-9 repository that holds an anchor file (which 0.62.0 does not read), and the run again completes it. Nothing else stored is rewritten. **It writes the anchor, the witness where there is none, the marker, and the `verify` it runs first writes the replay-verified record, `.prikk/cache/replay-verified-blocks.v1` (a cache, which `verify` rebuilds and which carries the version); nothing else: no chain record and not even the chain's container** (the first trust change after it creates it). It is idempotent on a format-10
-repository, never runs by itself, and has no inverse: prikk 0.62.0 and earlier refuse a format-10
-repository at open (`unsupported format version: 10`). For non-ASCII paths, `commit` and `worktree-status` suggest it in one situation only: a non-ASCII path in a
+`prikk verify` and refuses — changing nothing — unless it would exit 0. **It then derives the trust set first, so a broken chain or witness is refused and no anchor is ever made from one; completes the witness if a killed trust writer left the chain one record ahead (and makes it, empty, where there is none: formats 6, 7 and 8 have none); writes the anchor, `.prikk/anchor/trust.container`, whole from the witness's records through a temporary file and a rename, replacing any anchor file already there; and only then overwrites the `.prikk/FORMAT` marker in place and flushes it** (no rename; RFC 168 §3.3; from 6, 7, 8 and 9 the marker's number is two digits, so it is one three-byte write at offset 0). A kill before the anchor's rename leaves the repository as it was; after it and before the marker, a format-9 repository that holds an anchor file, and the run again completes it. Nothing else stored is rewritten. **It writes the anchor, the witness where there is none, the marker, and the `verify` it runs first writes the replay-verified record, `.prikk/cache/replay-verified-blocks.v1` (a cache, which `verify` rebuilds and which carries the version); nothing else: no chain record and not even the chain's container** (the first trust change after it creates it). It is idempotent on a format-10
+repository, never runs by itself, and has no inverse: an older prikk that does not know format 10 refuses the
+repository at open (`unsupported format version: 10`; [which](release-compatibility.md#repository-format-transitions)). For non-ASCII paths, `commit` and `worktree-status` suggest it in one situation only: a non-ASCII path in a
 format-6 or format-7 repository is refused, naming the path, the format needed and `prikk format upgrade`.
-**`prikk init [path] [--repository-format 8|9|10] [--format json]` (0.62.0; 10 from 0.63.0).** Without the flag `init` makes format 10; **`--repository-format 8` makes a format-8 repository, byte for byte what 0.60.0's `init` made** (measured against the published binary), which 0.60.0 opens, **and `--repository-format 9` one byte for byte what 0.62.0's `init` made** (measured against the published 0.62.0), which 0.61.0 and 0.62.0 open. **Only 8, 9 and 10** (every prikk that reads 6 or 7 reads 8): any other value is a usage error (exit 2) naming the three. **Format 10's `init` also writes the witness and the anchor, both empty.** **The flag is `--repository-format`, not `--format`**, which on every command with a JSON form means `--format json` (`init --format json` prints `init-v1`, `{"format": N}`, and makes a refusal a `refusal-v1`). **An existing repository keeps its format**: the same flag is the no-op `init` over a repository always was; **a different one is refused (exit 1, `refusal-v1` `repository-format-mismatch`) before anything is written** (a missing empty container is not even recreated), naming the repository's format and, for a higher number over a lower one, `prikk format upgrade`; for a lower one over a higher, that no command moves a repository to an older format. `setup` makes the current format, 10. A killed `init`'s marker temporary is recognised for either format, and the rerun's flag decides the marker.
+**`prikk init [path] [--repository-format 8|9|10] [--format json]`.** Without the flag `init` makes format 10; **`--repository-format 8` and `9` make the repository an older prikk made and opens** ([which](release-compatibility.md#repository-format-transitions)). **Only 8, 9 and 10** (every prikk that reads 6 or 7 reads 8): any other value is a usage error (exit 2) naming the three. **Format 10's `init` also writes the witness and the anchor, both empty.** **The flag is `--repository-format`, not `--format`**, which on every command with a JSON form means `--format json` (`init --format json` prints `init-v1`, `{"format": N}`, and makes a refusal a `refusal-v1`). **An existing repository keeps its format**: the same flag is a no-op over an existing repository; **a different one is refused (exit 1, `refusal-v1` `repository-format-mismatch`) before anything is written** (a missing empty container is not even recreated), naming the repository's format and, for a higher number over a lower one, `prikk format upgrade`; for a lower one over a higher, that no command moves a repository to an older format. `setup` makes the current format, 10. A killed `init`'s marker temporary is recognised for either format, and the rerun's flag decides the marker.
 
-**`prikk format show [path] [--format json]` (0.62.0)** prints the repository's format and **writes nothing**: it opens the repository as every reader does and reads the marker, with no `verify` and no lock, so it is cheap enough to run before every delivery. Text: `repository format: 8`. JSON: `format-show-v1`, `{"format": <the repository's>, "current": <this prikk's, 10>}`, so a script can decide without knowing which prikk it runs. It refuses what every reader refuses, with the same ids: a lost or damaged marker (naming `prikk format upgrade`), a number this prikk does not read, no repository.
+**`prikk format show [path] [--format json]`** prints the repository's format and **writes nothing**: it opens the repository as every reader does and reads the marker, with no `verify` and no lock, so it is cheap enough to run before every delivery. Text: `repository format: 8`. JSON: `format-show-v1`, `{"format": <the repository's>, "current": <this prikk's, 10>}`, so a script can decide without knowing which prikk it runs. It refuses what every reader refuses, with the same ids: a lost or damaged marker (naming `prikk format upgrade`), a number this prikk does not read, no repository.
 
 See [Release Compatibility](release-compatibility.md).
 
-**A lost format marker (0.59.0).** `.prikk/FORMAT` absent or empty is one of two states, and every command says which. An **`init` that did not
+**A lost format marker.** `.prikk/FORMAT` absent or empty is one of two states, and every command says which. An **`init` that did not
 finish** (`.prikk` holds only what `init` creates, each file empty or with the bytes `init` writes there, and nothing else): the sentence names
 `prikk init`, which finishes it and writes the marker last. A **repository that lost its marker** (anything else, an unknown file included):
 `init` refuses and writes nothing, and the sentence names `prikk format upgrade`, which takes the writer lock, runs the same verification, and
 writes the marker through a temporary file and a rename: **format 10 where the chain's anchor (`.prikk/anchor/trust.container`) is there,
-whatever it holds, and format 9 where it is not** (0.63.0). **Two `init`s started at once** in one directory can leave a loser: when it met a
+whatever it holds, and format 9 where it is not**. **Two `init`s started at once** in one directory can leave a loser: when it met a
 name the other had just made, or an entry the other had just renamed, it exits `1` and says so (`another `prikk init` was creating <path> at the same moment; run `prikk init`
 again, which finishes the repository (if it fails the same way with no other `prikk init` running, something else is changing <path>)`; the id `concurrent-init` is on the error, and `init` has no `--format json`, so no document carries
 it); a rerun of `init` finishes the repository. A loser that finds no marker over a state that is not a killed `init`'s says both branches:
 *if another `prikk init` is creating this repository now, run `prikk init` again when it has finished; if none is, the format marker is
 lost* (and the way out above). No other command's lost-marker sentence says this. It claims no earlier number, because none can be read back; formats 6 and 7 are subsets of 8,
 so history and keys are not changed. Before it writes 10 the anchor is held to the chain and the witness must be there (else
-`PRIKK-TRUST-CHAIN-BROKEN`'s sentence, nothing written), and an anchor more than one record behind the chain is brought level, which the `note:` says with the record counts (0.64.0; *it brought from 1 record to 3*), naming the anchor only where it wrote it. At 9 it
+`PRIKK-TRUST-CHAIN-BROKEN`'s sentence, nothing written), and an anchor more than one record behind the chain is brought level, which the `note:` says with the record counts (*it brought from 1 record to 3*), naming the anchor only where it wrote it. At 9 it
 prints a `limit:` line: a format-10 repository that lost its anchor as well reads the same, and the anchor no longer protects it until
 the run again moves it to 10. A failed verification refuses, naming a sound copy to restore
 (`prikk verify` cannot run without a marker). `prikk unlock` opens such a repository too, because a killed `format upgrade` leaves its lock.
 
 Where `init` or `setup` finds no worktree record **and the repository holds nothing** (no published ref, nothing queued), it takes the
-active lock, looks again and writes one only if it is still missing (0.64.0): beside a `branch switch` it waits and leaves the record that
+active lock, looks again and writes one only if it is still missing: beside a `branch switch` it waits and leaves the record that
 switch wrote. Over published history or a queued commit it writes none, since the record says what the worktree holds and neither command
-looks (0.64.0; 0.56.0 through 0.63.0 wrote an unborn `heads/main` there, and the next switch could leave `main`'s files to be committed).
+looks (an older `init` wrote one there: [what older releases left](release-compatibility.md#what-older-releases-left)).
 Over a lock a killed run left, both refuse naming `prikk unlock`, and the same command finishes after it.
 Two `init`s at once meet at that lock too: the second waits for the first, or, with the wait off, refuses over it.
 
-**Non-ASCII repository paths (0.57.0).** `commit` records a non-ASCII name in a format-8 repository **if the name is in Unicode
+**Non-ASCII repository paths.** `commit` records a non-ASCII name in a format-8 repository **if the name is in Unicode
 normalization form C (NFC)**, and never rewrites a name for you. A name in another form is refused, naming the name and its NFC
 spelling, both with the non-ASCII characters written `\u{..}` because the two look identical (rename the file to the NFC
 spelling, then commit again); an NFC and an NFD spelling of one name side by side are refused naming both. A name containing a
@@ -340,7 +340,7 @@ visible name are valid stored history. See [Path and Worktree Safety](path-safet
   `precondition not met: <name> is a received ref`, naming the commands that read received refs (`log`,
   `merge-evidence`, `merge-plan`, `bundle preview`) and the one that takes it into a local branch
   (`merge --from`).
-- **`branch create --from <block id>`** (0.57.0) makes a branch at a block **a local branch or tag reaches**
+- **`branch create --from <block id>`** makes a branch at a block **a local branch or tag reaches**
   (the block is in the ancestry of a `heads/*` tip or of a tag's block; a received ref's history does not
   count). The block id is resolved by the same point resolver `cat`, `tree` and `extract` use: an id the
   store does not hold refuses with `block <id> is not in this repository`, and an id of another kind with
@@ -355,32 +355,30 @@ visible name are valid stored history. See [Path and Worktree Safety](path-safet
   <id>` for a block sealed here. The RefState written is the one a ref route writes (`update_seq: 1`,
   no previous RefState, no attestations, open). When the new branch is the unborn current branch, a file
   in the way of the block's files refuses before the publish, as it does for a ref.
-- **A closed branch** (0.65.0). `prikk branch reopen heads/<name>` opens it again, **with the same target**, and prints *reopened branch heads/<name> at block <id>; nothing in its history changed*: it publishes a new open ref state
+- **A closed branch.** `prikk branch reopen heads/<name>` opens it again, **with the same target**, and prints *reopened branch heads/<name> at block <id>; nothing in its history changed*: it publishes a new open ref state
   (the next `update_seq`, the closed one as its previous) under the ref's lock, writes no worktree and queues nothing. It refuses a branch that is
   already open (`branch heads/<name> is already open; there is nothing to reopen`), one that does not exist, and **one whose history carries work of a signer the repository has
   removed** (a block anywhere in it, not only the tip; a signer that was *retired* is accepted), counting the findings and naming the first with its ways out, **told apart by what happened to the key**: a key removed by mistake or whose holder left is added back and `retire`d, then the reopen is run again; **a compromised key is never added back**: `heads/<name>` stays closed and the message **names the newest block of the branch whose whole history the repository trusts** to make a new branch from (`prikk branch create heads/<new> --from <block>`), or says that no block is free of that work and names no command. Until it is
   run, every command that would extend the branch refuses **before its first write** with `heads/<name> is closed; `prikk branch reopen
   heads/<name>` opens it again` (exit `1`; `branch-closed` is that refusal's `refusal-v1` id, which no writer prints yet: none has a `--format json` form): `seal`, `merge --into`, `sync seal`, `commit` (the current branch or
   `--ref`), `rollback-draft --append-inverse` and `branch create` over the closed name. A closed *current* branch refuses a writer that defaults to it with that sentence, then the way to work on another branch; **a command that does not
-  write to the branch reads it** (0.67.0): `log`, `worktree-status`, `tree`, `cat`, `diff`, `extract`, every `checkout` mode, `inverse-plan`, `rollback-preview`,
-  `rollback-draft-verify` and `bundle preview` answer without `--ref` exactly what they answer with `--ref heads/<name>` (through 0.66.0 they refused, in
-  0.64.0's words), and so do `branch create` without `--from` (as `--from heads/<name>`) and `doctor --rebuild-caches` (0.67.0 fix round 1: they write
-  a new branch and derived caches, not to this one). Only `commit`, `seal` and `rollback-draft --append-inverse` refuse a closed current branch they default to. **Every report names the branch `.prikk/current-branch` names, open or closed** (0.66.0): `status`, `log` and `worktree-status` print *current branch: heads/main (closed)* (they printed *<unresolved; run `prikk doctor`>*, which `doctor` could not resolve) and give `"current_branch": "heads/main"` in `--format json` (it was `null`); `branch list --all` stars the row and gives it `"current": true` beside `"closed": true` (it was `false`). Exit `0` as before. A pointer naming a ref that does not exist keeps the *unresolved* line, `null` and no star. **Reporting it is not defaulting to it:** what the commands do is unchanged. Not refused, because they do not extend the branch: `branch create --from` and `tag create --target` of it,
+  write to the branch reads it**: `log`, `worktree-status`, `tree`, `cat`, `diff`, `extract`, every `checkout` mode, `inverse-plan`, `rollback-preview`,
+  `rollback-draft-verify` and `bundle preview` answer without `--ref` exactly what they answer with `--ref heads/<name>`, and so do `branch create` without `--from` (as `--from heads/<name>`) and `doctor --rebuild-caches` (they write
+  a new branch and derived caches, not to this one). Only `commit`, `seal` and `rollback-draft --append-inverse` refuse a closed current branch they default to. **Every report names the branch `.prikk/current-branch` names, open or closed**: `status`, `log` and `worktree-status` print *current branch: heads/main (closed)* and give `"current_branch": "heads/main"` in `--format json`; `branch list --all` stars the row and gives it `"current": true` beside `"closed": true`. Exit `0`. A pointer naming a ref that does not exist keeps the *unresolved* line, `null` and no star. **Reporting it is not defaulting to it:** what the commands do is unchanged. Not refused, because they do not extend the branch: `branch create --from` and `tag create --target` of it,
   `merge --from` it, `uncommit`, `ref complete`, the `--adopt` imports, and every reader. **`mv` still works on a closed current branch** (it moves the file and declares the rename, and extends no branch): the next commit takes the rename and must name an open branch, `prikk commit --ref heads/<open>` then `prikk seal --ref heads/<open>` (a plain `commit` refuses with the sentence above), and `branch switch` refuses, naming the rename declaration, until `prikk mv <new> <old>` takes it back. **Closing is not a lock against a key holder** (a
-  holder of a trusted signing key can publish whatever the key may publish, including a reopen), and **a binary up to 0.64.0 still opens a
-  closed branch by sealing onto it** (`ref complete` finishes such an interrupted publication as it was written).
+  holder of a trusted signing key can publish whatever the key may publish, including a reopen), and an older prikk opens a closed branch by sealing onto it ([what older releases left](release-compatibility.md#what-older-releases-left)).
 - **A path with no repository** refuses as a precondition naming that path ("no prikk repository at
   <path>"), decided when the repository is opened, in every command that opens one. **So does a `.prikk` that is a
-  symbolic link** (0.65.0): *.prikk is a symbolic link (to <target>); prikk does not follow one for its repository
-  directory: use the directory itself*, where 0.64.0 and earlier said, on Linux, *i/o error: Not a directory (os error 20)* (Windows refused a reparse point in its own words; macOS is not measured). **And so does a `.prikk` that is not a directory at all** (0.66.0): *.prikk is not a directory (it is a regular file); prikk keeps a repository in a directory named `.prikk`: move the file out of the way to use prikk here*, naming the kind (*a regular file*, *a FIFO*, …); the file is never read or changed, and the advice is to move it, never to delete it. 0.65.0 and earlier said *i/o error: Not a directory (os error 20)* on Linux.
+  symbolic link**: *.prikk is a symbolic link (to <target>); prikk does not follow one for its repository
+  directory: use the directory itself*. **And so does a `.prikk` that is not a directory at all**: *.prikk is not a directory (it is a regular file); prikk keeps a repository in a directory named `.prikk`: move the file out of the way to use prikk here*, naming the kind (*a regular file*, *a FIFO*, …); the file is never read or changed, and the advice is to move it, never to delete it.
 
-**The interrupted marker: only the run that finishes it clears it (0.63.0).** A command that writes the worktree marks it first and clears the
+**The interrupted marker: only the run that finishes it clears it.** A command that writes the worktree marks it first and clears the
 mark when it is done; while a mark is left, `commit` refuses and names the one command that finishes the stopped run, as `status` and `doctor`
 do. Until that run is finished, `branch switch` and both forms of `checkout --patch-materialize`, `checkout --snapshot-materialize`, and
 `merge`, `branch create --from`, `sync seal` and `archive`/`bundle import --adopt` into the current branch **refuse before writing anything**
 when they would write another ref: ``precondition not met: a switch of <ref> stopped part-way; run `prikk branch switch <ref>` to finish it
 first, then run this command again`` (or *a checkout of …*, naming `prikk checkout --patch-materialize --ref <ref>`, or `--patch-materialize-delete`
-where that was the stopped run, 0.64.0). Over a stopped **switch** or **`--patch-materialize-delete`**,
+where that was the stopped run). Over a stopped **switch** or **`--patch-materialize-delete`**,
 `checkout --patch-materialize` and `--snapshot-materialize` refuse even for the same ref: they remove no file. **The ref of a stopped run is
 also neither closed nor moved by a command that would not finish it:** `branch close` of it, `rollback-draft --append-inverse` onto it, and
 `merge` or `sync seal` onto it from a worktree on another branch refuse in the same sentence. **Into the current branch,** where the stopped
@@ -388,7 +386,7 @@ run is that branch's own, `merge`, `branch create --from`, `sync seal` and the `
 full, remove what it lacks and clear the marker, and refuse, naming the stopped run's command, where you changed the worktree. `seal` and
 `ref complete` are not refused.
 
-**One lock for every command that writes the worktree (0.64.0).** `checkout --patch-materialize`,
+**One lock for every command that writes the worktree.** `checkout --patch-materialize`,
 `checkout --patch-materialize-delete`, `checkout --snapshot-materialize`, `mv` and `branch close` take
 the active lock, as `commit`, `seal`, `merge` and `branch switch` do, before the first thing they read to
 act on. Beside another writer they wait up to 5 seconds (`PRIKK_LOCK_WAIT_SECONDS`), then refuse with
@@ -401,7 +399,7 @@ stopped `mv` is finished by running the same `mv` again, which declares a move a
 `branch close` is run again, or, where `doctor` names it, finished by `prikk ref complete heads/<name>`
 (after the ref's and the containers' locks, which `prikk unlock` lists, are cleared too).
 
-**What a writing checkout checks under that lock (0.64.0).** Without `--ref`, it reads the current branch after it has the lock, so it writes
+**What a writing checkout checks under that lock.** Without `--ref`, it reads the current branch after it has the lock, so it writes
 the branch that is current when it writes. And it refuses before its first write where it would leave a file of the worktree's recorded tree
 (with no record, the current branch's) that its ref does not have: ``refusing to materialize: <ref> does not have <n> file(s) this worktree was last written with, …``, naming the
 files, `prikk branch switch <ref>` or `--patch-materialize-delete` where either removes them, and moving them aside
@@ -433,7 +431,7 @@ and is not reported.
   ref the record itself names.** The refusal comes before anything is authored and names every such
   path: ``precondition not met: refusing to commit: <ref> is now at <state>, and this worktree was
   last written from <state>; …; run `prikk branch switch <ref>` to bring the worktree up to date,
-  then commit again``. (0.59.0: when only the branch's queue differs from the record, the live side
+  then commit again``. (When only the branch's queue differs from the record, the live side
   counts its queue — `<ref> is now at <state> with <n> queued patch(es) folded on top` — the sentence
   begins `<ref>'s queue holds <n> commit(s) this worktree was not written with`, and the first way out is
   `prikk seal --allow-no-audit --ref <ref>`, then the switch.) Every command the refusal names, run as written, is followed by the same
@@ -526,10 +524,10 @@ and is not reported.
   - **`rollback-draft --append-inverse`** moves only the active WAL's queued fold, never a sealed
     block or the worktree, and says so: ``note: the worktree is unchanged by this draft; run `prikk
     seal`, then `prikk branch switch <ref>`, to apply the inverse``.
-- **A switch away from a closed current branch** (0.64.0) removes that branch's files, as a switch away from an open one does. Where the
+- **A switch away from a closed current branch** removes that branch's files, as a switch away from an open one does. Where the
   worktree changed against it, the refusal says so, and names `prikk cat --path <path> --ref <the closed branch or the recorded block> --output
   <path> --force` to restore a file (nothing commits onto a closed branch without `--ref`): keep a copy, restore, switch, put the change back.
-- **A change of a file's executable bit is a change (0.64.0).** The worktree is not clean over one (`<path> (mode)`), an untracked file with
+- **A change of a file's executable bit is a change.** The worktree is not clean over one (`<path> (mode)`), an untracked file with
   the bytes to be written and the other bit is in the way, and nothing is removed whose bit differs: the rule is `commit`'s, and other
   permission bits are not looked at.
 - **`branch switch <the current branch>` is a no-op only when the record is current.** When the
@@ -544,12 +542,12 @@ and is not reported.
   resync, both succeed after a `commit --ref <other>` left the record naming a different ref than
   the current-branch pointer. Switching to a *different* branch materializes only that branch's
   sealed tip, never its queued fold.
-  - **Over a current-branch pointer that does not resolve (0.64.0)**, the files being left are the worktree record's: the switch removes or
+  - **Over a current-branch pointer that does not resolve**, the files being left are the worktree record's: the switch removes or
     replaces the unchanged ones, refuses a changed one as *in the way*, and says whose they were. With no record it removes nothing.
-  - **One record a switch that leaves its branch does not use (0.64.0):** an **unborn** record (no Block, nothing queued) naming the current
-    branch, where that branch has history, as `init` of 0.56.0 through 0.63.0 wrote it. The branch itself is then what is being left, as with
+  - **One record a switch that leaves its branch does not use:** an **unborn** record (no Block, nothing queued) naming the current
+    branch, where that branch has history, as an older `init` wrote it ([what older releases left](release-compatibility.md#what-older-releases-left)). The branch itself is then what is being left, as with
     no record; a checkout of another ref reads it the same way, and the switch to the current branch reads the record.
-  - **A switch never changes, on disk, a path the target's own queue holds (0.59.0).** When the
+  - **A switch never changes, on disk, a path the target's own queue holds.** When the
     active queue is the target's and holds a path the switch would overwrite, create, delete or give
     a new mode — a queued new file, edit, deletion or rename, which the sealed files the switch writes
     do not contain — the switch refuses before any write, ``precondition not met: refusing to switch
@@ -559,7 +557,7 @@ and is not reported.
     (five paths, then `and <n> more`). A queue that holds no path the switch changes, or that belongs
     to another branch (refusal 2, unchanged), is not this refusal. While a switch or checkout is marked
     interrupted `uncommit` refuses too, so the sentence names `seal` alone.
-  - **The same rule holds for every command that writes the worktree (0.59.0).** `merge --into <the current branch>`, `archive
+  - **The same rule holds for every command that writes the worktree.** `merge --into <the current branch>`, `archive
     import --adopt`, `bundle import --adopt` and `branch create <the current branch> --from …` refuse, before the first write and
     before publishing, when an active queue **of any branch** — theirs is not the one being moved, which they already refuse —
     holds a path they would change on disk, ``precondition not met: refusing: <owner>'s queue holds <n> commit(s) that change
@@ -587,7 +585,7 @@ and is not reported.
   <the current branch>` … to catch up`` — and, when only the ref's queue differs (the sealed block is
   the one the record names) and it adds at least one file the worktree lacks, ``worktree: behind <ref> (its queue holds <n> commit(s) this worktree
   was not written with, adding <m> file(s) not here yet; not a deletion); run `prikk seal
-  --allow-no-audit --ref <ref>`, then `prikk branch switch <ref>`, to catch up`` (0.59.0). `--format json` carries this as an additive `"behind_ref"`
+  --allow-no-audit --ref <ref>`, then `prikk branch switch <ref>`, to catch up``. `--format json` carries this as a `"behind_ref"`
   field beside `"queued_elsewhere"`, `null` when the worktree is current or no record exists; its
   `changes` list is unchanged.
 - **`merge --into`, `archive import --adopt` and `branch create --from` refuse to move a ref the
@@ -632,17 +630,16 @@ original five values unchanged (`already-at-tip` and `rollback` both still read
 `"ref_state_chain"`: `"extends"`, `"older"`, or `"unrelated"` — how the delivery's own publication
 history relates to the pointer it would replace, which can disagree with the class above (a
 `fast-forward` by content can still be `"older"` in its own publication history).
-- **A bundle or archive declares its sending repository's format, and the receiver checks it (0.57.0).** `bundle import`,
+- **A bundle or archive declares its sending repository's format, and the receiver checks it.** `bundle import`,
   `bundle preview` and `archive import` refuse an artifact from a **format-8** repository when the receiving repository is format 6 or
   7, before any object, journal or pointer is written: the message names both formats, `prikk format upgrade`, and that a prikk
   older than this one cannot open a format-10 repository (the upgrade moves a repository to the current format, 10). It is a precondition (exit `1`), not damage, and an upgrade followed by the
   same import succeeds. An artifact from a format-6 or format-7 repository is received by every format. A declared format this build
-  does not know is refused by `bundle verify`, `bundle preview` and `bundle import` as `archive verify` always refused it (the
-  bundle's declared format was informational before 0.57.0). That refusal is **not damage**: the file's checksum was sound and a
+  does not know is refused by `bundle verify`, `bundle preview` and `bundle import` as `archive verify` does. That refusal is **not damage**: the file's checksum was sound and a
   different version of `prikk` may have written it, so the sentence says so (`… which this build does not know how to read; that is
-  outside what this version … so this is not damage`; an archive's used to begin `malformed persisted data:`).
+  outside what this version … so this is not damage`).
   `verify` has no receiving repository, so it checks only the number.
-  Every artifact from a format-8 repository declares 8, even one with only ASCII paths, **and so does one from a format-9 or format-10 repository** (0.61.0: the trust chain never travels, so
+  Every artifact from a format-8 repository declares 8, even one with only ASCII paths, **and so does one from a format-9 or format-10 repository** (the trust chain never travels, so
   nothing an artifact carries needs 9) (the declaration is the repository's, which
   costs nothing to read; the archive writer does not decode history). Under `--format json`, `bundle import`, `bundle preview` and
   `archive import` print a `refusal-v1` document for both refusals, with `"refusal": "repository-format-too-old"` for the first and
@@ -667,14 +664,12 @@ described, which writes every object but leaves the pointer itself untouched). T
 itself is unchanged by this.
 - **On a refusal, `bundle import --format json` prints a `refusal-v1` document** (the same shape
   `extract`'s own `refusal-v1` uses, see below) with `"command": "bundle-import"`, to stdout, on
-  stderr and the exit code otherwise unchanged — for exactly the three refusals above
-  (`"refusal"`: `"rollback"`, `"diverged"`, or `"does-not-connect"`), and for the two refusals
-  described further below (`"forged-publication-signature"`, `"outside-version-rule"`), for `"repository-format-too-old"` (0.57.0),
-  never for
-  `bundle import`'s other refusals (a damaged bundle, a digest mismatch, an author-key conflict, and
-  so on), which print no document. `"reason"` is always `null`.
+  stderr and the exit code otherwise unchanged. The three refusals above are `"refusal"`: `"rollback"`, `"diverged"` and
+  `"does-not-connect"`; the two described further below are `"forged-publication-signature"` and `"outside-version-rule"`; a format the
+  receiver is too old for is `"repository-format-too-old"`; a damaged or cut bundle is `"input-undecodable"`, and the other ids are those
+  every command shares (*Every command with a JSON form prints `refusal-v1`*, below). `"reason"` is always `null`.
 
-**`bundle import --adopt` (0.57.0) lands a delivered branch as a real local branch, under the same conditions
+**`bundle import --adopt` lands a delivered branch as a real local branch, under the same conditions
 `archive import --adopt` holds.** A bundle carries RefStates but no RefUpdates, so adoption is by the receiver's
 own signature, never by trusting the sender's:
 - **What is checked, before the first write.** Every RefState in the delivered chain (the tip and each
@@ -738,8 +733,8 @@ own signature, never by trusting the sender's:
 |---|---|---|---|---|
 | `rollback`, `diverged`, `does-not-connect` | yes | no | yes | the delivery's relation to the existing received pointer, without `--allow-non-fast-forward` |
 | `forged-publication-signature` | yes | no | yes | a delivered tip's MAINTAINER signature names an adopted key and does not verify |
-| `outside-version-rule` | yes | yes | yes | a path this version's rule refuses, **or a repository format number this build does not know** (0.57.0): a different version of `prikk` wrote it, and it is not damage |
-| `repository-format-too-old` (0.57.0) | yes | yes | yes | the artifact comes from a format-8 repository and this one is format 6 or 7; `prikk format upgrade` moves it, and nothing was written |
+| `outside-version-rule` | yes | yes | yes | a path this version's rule refuses, **or a repository format number this build does not know**: a different version of `prikk` wrote it, and it is not damage |
+| `repository-format-too-old` | yes | yes | yes | the artifact comes from a format-8 repository and this one is format 6 or 7; `prikk format upgrade` moves it, and nothing was written |
 
 `bundle preview` has `"command": "bundle-preview"`. `repository-format-too-old` is true of the receiving repository's state, so the
 sentence beside it names the command that changes the state. Every other refusal of these commands (a damaged artifact, a digest
@@ -750,14 +745,14 @@ before anything is written** — the identical check `bundle import`'s own admis
 commands apply the same check, so a change `bundle import` would refuse is refused by
 `archive import`/`archive verify` too, never landed or reported as internally consistent.
 
-**One case is held, not refused (0.57.0): a carried `Patch` outside this version's path rule that no ref the archive carries
+**One case is held, not refused: a carried `Patch` outside this version's path rule that no ref the archive carries
 reaches.** An archive carries every stored object, so the backup of a repository whose `received remove` left such a patch
 unreached carries it too, and that repository's own `verify` passes. `archive verify` and `archive import` judge the patch by
 the same rule `verify` does: reached by a carried ref, it refuses the archive as above; reached by nothing, it is admitted and held
 as an unreached object, with a `warning: patch <id>: a path in it is outside what this version …` line saying that nothing the archive
 carries reaches it, so it is held as an unreached object and this is not a failure (and `"unreached_outside_version_rule":
 ["<id>"]` in `--format json`), and the receiving repository's `verify` then passes with the warning for the block, as the
-source's did. Damage (an empty path, say) is never held. Before 0.57.0 such an archive was refused by both commands.
+source's did. Damage (an empty path, say) is never held.
 
 **`archive verify` reports each carried maintainer key's real status in the receiving repository.**
 Both the text form and `--format json`'s `"status"` field carry one of four fixed strings, computed against the repository `archive verify` runs from, never against the
@@ -781,8 +776,8 @@ only its tip, each once — with the same check `verify` and `seal` apply to pub
 for the honest one: the sending maintainer signs under a distinct key id (`prikk key generate --out
 <path>` makes one, pointed at by `PRIKK_MAINTAINER_SEED_FILE`; or `PRIKK_MAINTAINER_KEY_ID`), and the
 receiving repository adopts that id with `prikk trust maintainer add --key-id <that id> --public-key
-<its public key>`. Two installations made before 0.45.0 share the default id `maintainer`, so a
-delivery between them refuses here instead of importing and failing a later `verify`. A signature
+<its public key>`. Two installations that share the legacy default id `maintainer` ([a seed with no key-id file](release-compatibility.md#what-older-releases-left)) refuse a
+delivery between them here instead of importing and failing a later `verify`. A signature
 by a key this repository has never adopted is a different condition
 (`PRIKK-TRUST-PUBLICATION-UNTRUSTED`) and is not refused: that history still imports, untrusted, and
 the way to gain trust in it is `trust maintainer add` followed by an ordinary `verify`. Under
@@ -799,7 +794,7 @@ only, exactly like `"sealed_by"` itself — `bundle import` is still the only th
 The outcomes are for the signatures on the delivered tip, so a `sound` here does not by itself mean
 the import will admit the delivery; the next paragraph is what answers that.
 
-**`bundle preview` lists every refusal `bundle import` of the same delivery would raise, in the import's own order (0.58.0).** The import and the preview run **one decision**: the import takes its locks, runs it, raises the first refusal it lists and
+**`bundle preview` lists every refusal `bundle import` of the same delivery would raise, in the import's own order.** The import and the preview run **one decision**: the import takes its locks, runs it, raises the first refusal it lists and
 applies the rest; the preview runs it with no lock and prints them all. So a preview takes the import's decision-changing flags (`--adopt`, `--allow-non-fast-forward`, `--max-object-bytes`; `--ref`
 only chooses which local ref the impact report compares against, and `--format` only the presentation), and answers for exactly the import that
 follows with the same arguments. An additive `"import_refusals"` array (the schema stays `bundle-preview-v1`) is `[]` when the import
@@ -874,16 +869,15 @@ bare block id, 64 lowercase hex characters, resolved by one resolver.
 **`log --ref` and a bare block id.** `log --ref` is resolved by the same one resolver described
 above. A block id naming nothing in this repository refuses as a precondition (`precondition not
 met: block <id> is not in this repository`, exit `1`); a value that is neither a ref name nor 64
-lowercase hex is a usage error (0.60.0: exit `2`, nothing on stdout, `log --ref "<value>" is neither a ref name (heads/…, tags/…
-or remotes/…) nor a block id (64 lowercase hex characters)`, the sentence every reader gives; it was exit `1` before, and so was
-`worktree-status --ref`); and a
+lowercase hex is a usage error (exit `2`, nothing on stdout, `log --ref "<value>" is neither a ref name (heads/…, tags/…
+or remotes/…) nor a block id (64 lowercase hex characters)`, the sentence every reader gives, and `worktree-status --ref` the same); and a
 block id that does resolve refuses, because `log` shows the publication chain of a ref, not a
 block's own ancestry: ``<id> is a block id; `log` does not show history ending at a block -- a block
 can have more than one parent, so there is no single next entry to walk; expected a ref name
 (heads/…, tags/… or remotes/…)`` (exit `1`; under `--format json`, `refusal-v1` `point-not-found`). `log --ref` never answers a block id with an empty
 history.
 
-**The exit rule for a point (0.60.0).** In every command that reads at a point (`log`, `worktree-status`, `diff --from/--to`, `tree`, `cat`,
+**The exit rule for a point.** In every command that reads at a point (`log`, `worktree-status`, `diff --from/--to`, `tree`, `cat`,
 `extract`, `checkout`): a `--ref` or `--from`/`--to` value that is neither a ref name nor a block id is a usage error, exit `2` with
 nothing on stdout; **a well-formed point that names nothing this command can read at is exit `1`, `refusal-v1` `point-not-found`:** an
 absent ref, a block id the repository does not hold, a block id of another kind (`object <id> is a patch, not a block`), and a block id
@@ -937,7 +931,7 @@ log` or `prikk tree` finds it. **An `"unclaimed"` patch is classified before any
 attempted**: since no held claim names it, there is nothing to resolve a path
 through at all, and its own operations are reported unresolved with that reason directly.
 
-**`sync accept --format json`: `sync-accept-v1` (0.60.0).** The one document says what the delivery did: the counts the text prints (`patch_count`, `blob_count`,
+**`sync accept --format json`: `sync-accept-v1`.** The one document says what the delivery did: the counts the text prints (`patch_count`, `blob_count`,
 `claim_count`, `tag_count`), **`written_object_count`** (objects this run wrote that the repository did not hold before; `0` for a delivery accepted before) and
 **`merged_object_count`** (objects the repository already held, to which the artifact added a signature: no new object was written for them; the text's *objects gaining
 signatures*), `recorded_author_key_count`, `dropped_signatures[]`, and each carried signature against this repository's keys as `sync-pending-v1`'s `{outcome, key_id}`
@@ -986,7 +980,7 @@ keeps its exact shape** — only the membership changed.
 each one's mode, exact size and whether it is text or binary, by the same classification `checkout
 --patch-plan --format json` reports. It reads received refs. Without `--ref` it lists the current branch,
 and an unpublished current branch lists nothing, exit `0`; an explicit absent ref refuses. `--prefix`
-filters by whole path components, and (0.66.0) a file is read only when it is listed. `--format json` is
+filters by whole path components, and a file is read only when it is listed. `--format json` is
 `tree-listing-v1`. See [Reading a point](../guide/tree-and-cat.md).
 
 **Reading a point: `cat`.** `cat` writes one file's bytes at a point, text or binary, to stdout or to
@@ -1088,14 +1082,14 @@ whole chain traces back to an adopted key. The text form prints the identical in
 exits `1` for — never a usage error, exit `2`, which prints no document — writes exactly one JSON document
 to **stdout** (never stderr; stderr's own text and the exit code are entirely unchanged by this). This is a
 structural guarantee at `extract`'s own command boundary, not merely a property each refusal happens to
-have today: a refusal reached by a path this document's own list does not yet name still gets a document,
+have today: a refusal reached by a path this document's own list does not name still gets a document,
 classified by a fallback, rather than exiting `1` under `--format json` with nothing on stdout.
 
 ```json
 {"schema_version": "refusal-v1", "command": "extract", "refusal": "<id>", "reason": "<id>|null", "message": "<the stderr text>", "details": null}
 ```
 
-**The contract for every JSON document, field by field, is [JSON output](json.md).** `details` (0.60.0) is the last field, always written: an object for an id that defines one (always an object, never `null`), `null` for every other id, so a reader that ignores it reads
+**The contract for every JSON document, field by field, is [JSON output](json.md).** `details` is the last field, always written: an object for an id that defines one (always an object, never `null`), `null` for every other id, so a reader that ignores it reads
 the same document it read before. It is built from values the command held when it refused, never from the sentence. The objects
 are listed after the ids of every command, below.
 
@@ -1139,13 +1133,10 @@ all — `--allow-full-replay`). Every other id carries `reason: null`. `message`
 without its leading `error: ` prefix — the generic framing applied to every command's own error,
 never part of the refusal's own text itself; the JSON document never paraphrases it.
 
-**This is this project's own, reusable form for a JSON refusal** — `refusal-v1`'s shape
-(`schema_version`, `command`, `refusal`, `reason`, `message`) was designed as a precedent other
-commands adopt when next touched, not a one-off specific to `extract`. `bundle import` is its
-second adopter (see above), for exactly three of its own refusals; `extract`'s own twenty ids
-above are unaffected. `trust maintainer add` is a later adopter (next paragraph).
+**This is this project's own form for a JSON refusal**, the same for every command: `refusal-v1`'s shape is
+`schema_version`, `command`, `refusal`, `reason`, `message` and `details` (next paragraph).
 
-**Every command with a JSON form prints `refusal-v1` for a refusal (0.60.0).** Under `--format json`, a refusal (exit `1`; never a
+**Every command with a JSON form prints `refusal-v1` for a refusal.** Under `--format json`, a refusal (exit `1`; never a
 usage error, exit `2`, which prints nothing on stdout) of `status`, `worktree-status`, `log`, `show`, `diff`, `tree`, `cat`, `checkout
 --patch-plan`, `extract`, `branch`, `tag`, `key status`, `sync pending`, `sync accept`, `verify`, `trust maintainer list|add|check`, `archive
 export|import|verify` and `bundle import|preview` writes exactly one `refusal-v1` document to stdout, with the command's name in
@@ -1160,7 +1151,7 @@ there) and `input-undecodable` (it is there, and is not a valid artifact), plus 
 **`refused` is the fallback for any refusal no raise site classified**; a release that classifies one names the new id in its
 `### Output changes`. An id is decided from the error's kind, never from its message.
 
-**`details`, per id (0.60.0).** `null` for every id not named here. An id's object has the same keys whichever command prints it.
+**`details`, per id.** `null` for every id not named here. An id's object has the same keys whichever command prints it.
 
 | id | `details` | when |
 |---|---|---|
@@ -1187,23 +1178,23 @@ adopted, but bound to the key it was first adopted with* (it was removed). Re-ad
 signs under one (`prikk key generate --out <path>`, or `PRIKK_MAINTAINER_KEY_ID`) and you adopt it with
 `trust maintainer add --key-id <that id> --public-key <its public key>`.
 
-**Two cases are refused before anything is written (0.61.0), because they mislead; every other key id is accepted.** A key id is a name: `legacy-maintainer`, `author`, `maintainer` and any label that is not of the next shape claim nothing, and stay accepted.
-- **A key id of the shape prikk derives** (`ed25519-` and 16 lowercase hex digits) **that is not this key's own** (`error: precondition not met: key id … has the shape of a fingerprint … but is not this key's own id; adopt it as --key-id <the derived id> (prikk key public prints it)`, `refusal-v1` id **`maintainer-key-id-not-the-keys`**). A reader takes that shape for a fingerprint; signing already refuses a key-id file that holds such an id. **`setup` applies the same check** to `PRIKK_MAINTAINER_KEY_ID`, before it creates anything.
+**Two cases are refused before anything is written, because they mislead; every other key id is accepted.** A key id is a name: `legacy-maintainer`, `author`, `maintainer` and any label that is not of the next shape claim nothing, and stay accepted.
+- **A key id of the shape prikk derives** (`ed25519-` and 16 lowercase hex digits) **that is not this key's own** (``error: precondition not met: key id <id> has the shape of a fingerprint (`ed25519-` and 16 hex digits) but is not this key's own id; adopt it as `--key-id <its own id>` (`prikk key public` prints it), or use a label that does not start with `ed25519-` (`legacy-maintainer`, `author` and `maintainer` are accepted)``, exit 1, `refusal-v1` id **`maintainer-key-id-not-the-keys`**). A reader takes that shape for a fingerprint; signing already refuses a key-id file that holds such an id. **`setup` applies the same check** to `PRIKK_MAINTAINER_KEY_ID`, before it creates anything.
 - **A public key that can verify nothing** (not a valid Ed25519 point, or a small-order key such as the all-zero one: strict verification rejects every signature under it): `refusal-v1` id **`maintainer-public-key-unusable`**, the message naming that `prikk key public` prints the key to adopt. The library decides it (`prikk-crypto`), not a list of bad keys here.
 
-**Reading is unchanged.** A repository that already binds such an id or key (adopted by an earlier prikk) keeps verifying exactly as before. `trust maintainer list` marks the binding: a `note:` line under it, in words that say what is wrong and do not call the repository damaged, and `keys[].defect` (`id-looks-derived-but-is-not-the-keys` or `public-key-cannot-verify`, else `null`) with `defect_message` in `trust-list-v1`.
+**Reading still accepts them.** A repository that already binds such an id or key (an earlier prikk adopted it) keeps verifying. `trust maintainer list` marks the binding: a `note:` line under it, in words that say what is wrong and do not call the repository damaged, and `keys[].defect` (`id-looks-derived-but-is-not-the-keys` or `public-key-cannot-verify`, else `null`) with `defect_message` in `trust-list-v1`.
 
-**In a format-9 or format-10 repository the change is a chain record (0.61.0; at format 10 the chain's anchor follows, 0.63.0).** `trust maintainer add` and `remove` append **one unsigned transition** to `.prikk/trust/transitions.container` (RFC 172 §3A) with the arguments, exit codes and output they always had, **and never read a seed**; the policy and key containers keep the root epoch and are not rewritten once a chain exists, and a repeat after a kill finds the change made and writes nothing. In a format-6, 7 or 8 repository they append the snapshot they always did, and no chain exists. `prikk setup` writes the root epoch while there is no chain. Over a chain with a torn tail they refuse naming `prikk doctor --repair-tails`; over a damaged chain, naming the sound-copy sequence; either way, writing nothing.
+**In a format-9 or format-10 repository the change is a chain record (at format 10 the chain's anchor follows).** `trust maintainer add` and `remove` append **one unsigned transition** to `.prikk/trust/transitions.container` (RFC 172 §3A) with the same arguments, exit codes and output, **and never read a seed**; the policy and key containers keep the root epoch and are not rewritten once a chain exists, and a repeat after a kill finds the change made and writes nothing. In a format-6, 7 or 8 repository they append a policy snapshot, and no chain exists. `prikk setup` writes the root epoch while there is no chain. Over a chain with a torn tail they refuse naming `prikk doctor --repair-tails`; over a damaged chain, naming the sound-copy sequence; either way, writing nothing.
 
-**`trust maintainer retire` and `rotate`, in a format-9 or format-10 repository (0.61.0).** `retire --key-id K` ends K's authority **from a point**: with no `--at` the point is every local ref's current tip (heads and tags), **so nothing already in the repository stops verifying**; `--at <ref>=<block>` (repeatable) counts from an earlier block of that ref instead, and then **work K signed after it stays in that ref's history and stops verifying for good** (nothing re-signs history; `verify` and the refusals name the sound-copy sequence). A block that was never the tip of its ref is refused, naming `prikk log --ref`. `--reason TEXT` (1 to 1,024 bytes, no control character) is recorded and shown. `rotate --from K1 --to K2 --public-key HEX` is one record: K1 retired, K2 adopted, K2 checked as `add` checks a key. **Both write one unsigned record, never read a seed, and refuse in a format-6, 7 or 8 repository naming `prikk format upgrade`.** A key that is not adopted, a retired key adopted again, and the last adopted key are refused; a repeat after a kill finds the record at the trust tip and writes nothing. **`--plan-only`** (on `retire` and on `remove`) prints by object kind what would stop verifying and every ref that holds it, and writes nothing; at the default point it says nothing would stop. The rules (what counts, the rollback rule, received history) are in [Trust Threat Model](trust-threat-model.md#retiring-and-rotating-a-key-formats-9-and-10).
+**`trust maintainer retire` and `rotate`, in a format-9 or format-10 repository.** `retire --key-id K` ends K's authority **from a point**: with no `--at` the point is every local ref's current tip (heads and tags), **so nothing already in the repository stops verifying**; `--at <ref>=<block>` (repeatable) counts from an earlier block of that ref instead, and then **work K signed after it stays in that ref's history and stops verifying for good** (nothing re-signs history; `verify` and the refusals name the sound-copy sequence). A block that was never the tip of its ref is refused, naming `prikk log --ref`. `--reason TEXT` (1 to 1,024 bytes, no control character) is recorded and shown. `rotate --from K1 --to K2 --public-key HEX` is one record: K1 retired, K2 adopted, K2 checked as `add` checks a key. **Both write one unsigned record, never read a seed, and refuse in a format-6, 7 or 8 repository naming `prikk format upgrade`.** A key that is not adopted, a retired key adopted again, and the last adopted key are refused; a repeat after a kill finds the record at the trust tip and writes nothing. **`--plan-only`** (on `retire` and on `remove`) prints by object kind what would stop verifying and every ref that holds it, and writes nothing; at the default point it says nothing would stop. The rules (what counts, the rollback rule, received history) are in [Trust Threat Model](trust-threat-model.md#retiring-and-rotating-a-key-formats-9-and-10).
 
-**`trust statement` and `trust apply` (0.61.0, format 9 or 10).** `trust statement add|remove|retire|rotate … --trust-tip HASH --in-history BLOCK --out FILE` signs one trust change with the local maintainer seed (as `seal` finds it) and **opens no repository**: the trust tip and the block are copied from `trust maintainer list`'s `for a statement:` line, and a retire or rotate takes its point as `--at <ref>=<block>:<ref-state>` (repeatable; copied from `trust maintainer retire --plan-only`'s `for a statement:` line). **`--in-history` is required** (exit 2 without it, as are `--trust-tip`, `--out` and a retire's or rotate's `--at`); the file is never written over another. It prints the action, the signer, the trust tip and **the coverage sentence**: *applies where the trust record is this one and a local branch or tag holds block B: this repository and its copies*. `trust apply FILE [--format json]` **reads no seed** and checks, before any write: format 9, that the file decodes, that its signer is adopted now (not removed, not retired) and its signature verifies, that its trust tip is this repository's, that a local branch or tag holds its block, and that the action is valid now; then it appends one signed record and prints the transitions under the tip, the adopted keys at it and now, and the trust tip before and after. **A repeat after a kill writes nothing and exits 0.** `--format json` prints `trust-apply-v1`; a refusal is `refusal-v1` with the ids `chain-needs-upgrade`, `input-undecodable`, `statement-signer-not-adopted`, `statement-signature-invalid`, `statement-trust-tip-mismatch`, `block-not-in-history` and `statement-action-invalid` (see [JSON](json.md)). What a statement covers and what it does not stop: [Trust Threat Model](trust-threat-model.md#statements-a-trust-change-signed-beforehand).
+**`trust statement` and `trust apply` (format 9 or 10).** `trust statement add|remove|retire|rotate … --trust-tip HASH --in-history BLOCK --out FILE` signs one trust change with the local maintainer seed (as `seal` finds it) and **opens no repository**: the trust tip and the block are copied from `trust maintainer list`'s `for a statement:` line, and a retire or rotate takes its point as `--at <ref>=<block>:<ref-state>` (repeatable; copied from `trust maintainer retire --plan-only`'s `for a statement:` line). **`--in-history` is required** (exit 2 without it, as are `--trust-tip`, `--out` and a retire's or rotate's `--at`); the file is never written over another. It prints the action, the signer, the trust tip and **the coverage sentence**: *applies where the trust record is this one and a local branch or tag holds block B: this repository and its copies*. `trust apply FILE [--format json]` **reads no seed** and checks, before any write: format 9, that the file decodes, that its signer is adopted now (not removed, not retired) and its signature verifies, that its trust tip is this repository's, that a local branch or tag holds its block, and that the action is valid now; then it appends one signed record and prints the transitions under the tip, the adopted keys at it and now, and the trust tip before and after. **A repeat after a kill writes nothing and exits 0.** `--format json` prints `trust-apply-v1`; a refusal is `refusal-v1` with the ids `chain-needs-upgrade`, `input-undecodable`, `statement-signer-not-adopted`, `statement-signature-invalid`, `statement-trust-tip-mismatch`, `block-not-in-history` and `statement-action-invalid` (see [JSON](json.md)). What a statement covers and what it does not stop: [Trust Threat Model](trust-threat-model.md#statements-a-trust-change-signed-beforehand).
 
-**`trust export` and `trust import` (0.61.0).** `trust export FILE` writes the repository's whole trust record (the root epoch's policy, every key it binds, the chain's records, byte for byte) to a **new** file, never over one; it reads no seed and opens the repository for reading. It refuses a repository that never adopted a key (`no-trust-record`) and one whose trust containers have a torn tail (naming `prikk doctor --repair-tails`). `trust import FILE [--format json]` gives it to a repository **with no trust record** (made by `init`, before any `trust maintainer add`), so the stage answers every trust question as the source does, **trust tip included**; it checks everything before the first write (the stage has no record, or holds a prefix of this file's; the file decodes; the chain derives), refuses a chain in a format-6, 7 or 8 stage (`chain-needs-upgrade`), and **a repeat after a kill completes an import this file started** (the import writes a journal, `.prikk/trust/import.journal`, naming the file, before its first write and removes it after its last: a repository that holds a record and has no journal of this file's is `trust-record-exists`, a prefix of the file's record included); a different file over a partial import is `trust-record-exists` too, and that refusal names the two ways on (0.63.0): `prikk trust import` of the file the journal names, or a new stage by `prikk init`; `prikk doctor` reports a left-over journal the same way (`PRIKK-DOCTOR-TRUST-IMPORT-JOURNAL`). It prints each key (`adopted`, `removed` or `retired`), the transitions and the trust tip; `--format json` prints `trust-import-v1`. **A deliberate adoption: nothing else adopts from the file**, and the file carries no history and no seed (see [Trust Threat Model](trust-threat-model.md#giving-a-fresh-stage-the-live-repositorys-trust)).
+**`trust export` and `trust import`.** `trust export FILE` writes the repository's whole trust record (the root epoch's policy, every key it binds, the chain's records, byte for byte) to a **new** file, never over one; it reads no seed and opens the repository for reading. It refuses a repository that never adopted a key (`no-trust-record`) and one whose trust containers have a torn tail (naming `prikk doctor --repair-tails`). `trust import FILE [--format json]` gives it to a repository **with no trust record** (made by `init`, before any `trust maintainer add`), so the stage answers every trust question as the source does, **trust tip included**; it checks everything before the first write (the stage has no record, or holds a prefix of this file's; the file decodes; the chain derives), refuses a chain in a format-6, 7 or 8 stage (`chain-needs-upgrade`), and **a repeat after a kill completes an import this file started** (the import writes a journal, `.prikk/trust/import.journal`, naming the file, before its first write and removes it after its last: a repository that holds a record and has no journal of this file's is `trust-record-exists`, a prefix of the file's record included); a different file over a partial import is `trust-record-exists` too, and that refusal names the two ways on: `prikk trust import` of the file the journal names, or a new stage by `prikk init`; `prikk doctor` reports a left-over journal the same way (`PRIKK-DOCTOR-TRUST-IMPORT-JOURNAL`). It prints each key (`adopted`, `removed` or `retired`), the transitions and the trust tip; `--format json` prints `trust-import-v1`. **A deliberate adoption: nothing else adopts from the file**, and the file carries no history and no seed (see [Trust Threat Model](trust-threat-model.md#giving-a-fresh-stage-the-live-repositorys-trust)).
 
-**`trust maintainer list`, in a format-9 or format-10 repository, shows the chain** (0.61.0): after the adopted keys, `trust chain, N transition(s), oldest first:` and one line per record, `<seq>. <action> <key id>  unsigned` or `signed by <id>`; then **`trust tip: <hash>`** (the hash of the last record, or of the root epoch while there is no chain, so every repository has one), and **`for a statement: --trust-tip <hash> --in-history <tip block>`**, the block being the tip of the current branch. A repository with no block prints `--trust-tip` and says a statement cannot be made there yet (a statement names a block a local branch holds). **The list answers whatever the current branch is (0.63.0):** a **closed** current branch is read as every reader reads it, and the line names its tip (0.67.0; a statement made from it applies, since a closed branch is a local branch that holds the block). Where that branch has no block yet or cannot be read (damaged refs: `verify` and `doctor` report them), or `.prikk/current-branch` is empty, unusable or names a branch that does not exist, the keys, the chain and the trust tip print as always, `for a statement:` says no statement can be made there and why (with the way out the other commands name), and `in_history` is `null`; no other branch's block is offered in its place. **It reads no seed.** A format-6, 7 or 8 repository's list is unchanged. `--format json` gains, always present, **`trust_tip`**, **`chain[]`** (empty with no chain; each `{seq, action, key_id, to, public_key, point, reason, signed_by, statement}`, with `null` where an action has no such field) and **`for_a_statement`** (`{trust_tip, in_history}`, `in_history` `null` when there is no block, when the current branch gives none (0.63.0), and in format 6, 7 and 8); see the `trust-list-v1` rows of [JSON](json.md). **A damaged chain refuses the list** (it fails closed like every reader of the adopted set).
+**`trust maintainer list`, in a format-9 or format-10 repository, shows the chain**: after the adopted keys, `trust chain, N transition(s), oldest first:` and one line per record, `<seq>. <action> <key id>  unsigned` or `signed by <id>`; then **`trust tip: <hash>`** (the hash of the last record, or of the root epoch while there is no chain, so every repository has one), and **`for a statement: --trust-tip <hash> --in-history <tip block>`**, the block being the tip of the current branch. A repository with no block prints `--trust-tip` and says a statement cannot be made there yet (a statement names a block a local branch holds). **The list answers whatever the current branch is:** a **closed** current branch is read as every reader reads it, and the line names its tip (a statement made from it applies, since a closed branch is a local branch that holds the block). Where that branch has no block yet or cannot be read (damaged refs: `verify` and `doctor` report them), or `.prikk/current-branch` is empty, unusable or names a branch that does not exist, the keys, the chain and the trust tip print as always, `for a statement:` says no statement can be made there and why (with the way out the other commands name), and `in_history` is `null`; no other branch's block is offered in its place. **It reads no seed.** A format-6, 7 or 8 repository's list has no chain lines. `--format json` carries, always present, **`trust_tip`**, **`chain[]`** (empty with no chain; each `{seq, action, key_id, to, public_key, point, reason, signed_by, statement}`, with `null` where an action has no such field) and **`for_a_statement`** (`{trust_tip, in_history}`, `in_history` `null` when there is no block, when the current branch gives none, and in format 6, 7 and 8); see the `trust-list-v1` rows of [JSON](json.md). **A damaged chain refuses the list** (it fails closed like every reader of the adopted set).
 
-**`verify` reports the chain only when it is not whole** (0.61.0): `PRIKK-TRUST-CHAIN-BROKEN` (a record that does not decode, does not link or cannot apply; **and, since the chain's witness, a chain file that is missing, cut, or more than one record ahead of the witness `trust/witness.container` records after each append**) and `PRIKK-TRUST-TRANSITION-INVALID` (a signature that does not verify against the key adopted at that point, or a statement for another trust tip) are blocking, carry the `trust-chain` way out (`manual`: the sound-copy sequence; nothing repairs a chain automatically), and are one `doctor` error each. A whole chain prints nothing, and **an unsigned transition is never a warning**. A torn tail is `trailing partial trust chain bytes: N` and a warning, and `prikk doctor --repair-tails` truncates it (it is the eleventh file that repair covers, and the chain's witness the twelfth: `trailing partial trust witness bytes: N`). **`commit` and `rollback-draft --append-inverse` refuse over a chain that is not whole too** (0.66.0), in the sentence `seal` uses, queueing nothing; your files stay as they are. A torn tail stops neither.
+**`verify` reports the chain only when it is not whole**: `PRIKK-TRUST-CHAIN-BROKEN` (a record that does not decode, does not link or cannot apply; **and a chain file that is missing, cut, or more than one record ahead of the witness `trust/witness.container` records after each append**) and `PRIKK-TRUST-TRANSITION-INVALID` (a signature that does not verify against the key adopted at that point, or a statement for another trust tip) are blocking, carry the `trust-chain` way out (`manual`: the sound-copy sequence; nothing repairs a chain automatically), and are one `doctor` error each. A whole chain prints nothing, and **an unsigned transition is never a warning**. A torn tail is `trailing partial trust chain bytes: N` and a warning, and `prikk doctor --repair-tails` truncates it (it is the eleventh file that repair covers, and the chain's witness the twelfth: `trailing partial trust witness bytes: N`). **`commit` and `rollback-draft --append-inverse` refuse over a chain that is not whole too**, in the sentence `seal` uses, queueing nothing; your files stay as they are. A torn tail stops neither.
 
 `--format json` prints one document and nothing else. On success it is `trust-add-v1`:
 `{"schema_version": "trust-add-v1", "key_id": "…", "public_key": "<lowercase hex>", "newly_added": true,
@@ -1223,7 +1214,7 @@ removes one received ref's own pointer from the received-index container — the
 `remotes/…` point. **The objects it reached are not removed, only the pointer**: a stored `Block`,
 `RefState`, `Patch` or `Blob` nothing else reaches any more is reported by `prikk verify` as an
 **unreached object** (`unreached_objects`, with `object_type` one of `"block"`, `"ref-state"`,
-`"patch"` or `"blob"`) and by `prikk doctor` — never a failure (see `verify`'s own entry above). **Since 0.57.0 a
+`"patch"` or `"blob"`) and by `prikk doctor` — never a failure (see `verify`'s own entry above). **A
 `Patch` or a `Blob` that nothing reaches is one count line, not a warning each** (content left behind, for example, by a commit taken back with
 `prikk uncommit`, a received ref removed, a rolled-back block, discarded commits, or an import that was refused or interrupted
 after its objects were written: nothing was published under it, so there is no trust question): `verify` prints `unreached content: N object(s) (P patch(es), B blob(s)) that nothing reaches -- …` (no line at all when
@@ -1238,8 +1229,7 @@ reaches it. A `Block`/`RefState`'s own publication trust is skipped while it sta
 unreached (reclassified, and checked again, the moment something reaches it); a `Patch`/`Blob` has
 no publication-trust concept to skip in the first place — for them this is purely a presence
 record. The bytes stay either way; no command removes them yet. **A Block this version cannot read** (a path in its history is
-outside what this version of `prikk` accepts, as 0.55.0 let an archive land) **and that nothing reaches is a warning too**
-(0.57.0): `verify` prints `warning: block <id>: state root not verified: …` and exits `0`, and `doctor` gives
+outside what this version of `prikk` accepts, as an older prikk let an archive land) **and that nothing reaches is a warning too**: `verify` prints `warning: block <id>: state root not verified: …` and exits `0`, and `doctor` gives
 `PRIKK-DOCTOR-VERIFY-BLOCK-STATE-UNREACHED-OUTSIDE-VERSION-RULE`, so `received remove` of the ref that reached it is the way out.
 While something reaches such a block it still fails `verify`; genuine damage (a state root that does not verify) in an unreached
 block still fails. `archive export` of such a repository carries the block's patch, and `archive verify` and `archive import` accept
@@ -1275,7 +1265,9 @@ that are the same give `no differences` and exit `0`; `diff` writes nothing. An 
 blob that is missing or does not recompute, in either history fails the whole call. `--format json` is
 `diff-report-v1`; see [Comparing](../guide/diff.md).
 
-**Size bounds on incoming artifacts.** RFC 158 Stage A: `bundle import`, `bundle preview`, `bundle
+## Size bounds on incoming artifacts
+
+RFC 158 Stage A: `bundle import`, `bundle preview`, `bundle
 verify`, `sync compare`, `sync build` and `sync accept` all read a file arriving from outside the
 repository, and every one of them refuses **before reading it** when its size is over the bound —
 on the open file's own metadata, so nothing large is allocated to discover it is large, then
@@ -1321,7 +1313,7 @@ in memory while it works:
 - **`bundle import`** stays an open file the store reads and re-reads in place, deciding and
   writing one object at a time; its own memory follows roughly the size of the largest single
   object the bundle carries, not the whole bundle (measured, one 100 MiB object: about three times
-  the object's own size, 3.06; about four before 0.59.0).
+  the object's own size, 3.06).
 - **`bundle verify`** decodes one object at a time and keeps nothing past its own turn, the same
   shape as `bundle import` — its own memory also follows roughly the largest single object, a
   little lower than `import`'s own figure since it never writes (measured, one 16 MiB object:
@@ -1334,7 +1326,7 @@ in memory while it works:
   for a bundle that creates many files at once, the comparison genuinely holds each file's own
   content once while it decides what changed, so its own peak still grows with how much a bundle
   changes, not with the bundle's own size on disk (a mixed 158 MiB bundle peaks around 162 MiB,
-  down from about 640 MiB before 0.55.0's streaming reads, where `import`/`verify` on the
+  where `import`/`verify` on the
   identical bundle peak under 15 MiB).
 
 A pipe or FIFO input to any of the three is unchanged: a non-seekable input cannot be read twice,
@@ -1350,7 +1342,7 @@ default. **`set` rewrites the whole file and `unset` removes it, so a comment yo
 the format allows — is dropped without a word:** keep notes somewhere else. An older `prikk` build simply does not read this file — it has no effect on that build's
 own behavior, and no error results from a repository holding one.
 
-**`verify --format json` (`verify-report-v1`) carries the item-level facts the text prints (0.57.0).** The
+**`verify --format json` (`verify-report-v1`) carries the item-level facts the text prints.** The
 document already had `verdict`, `active_sessions`, `stages` and `unreached_objects`; these keys are added,
 **additive within the version** (a consumer written against the older field set reads the document
 unchanged), each from the very structure the text line is printed from:
@@ -1371,7 +1363,7 @@ unchanged), each from the very structure the text line is printed from:
   outcome (`sound`, `unverifiable`, `invalid`, as `bundle preview` reports them), beside `sealed_by` and
   never inside it. So "how many of these blocks did key K seal" is a count over `sealed_by`, answerable
   before a removal and after it.
-  **When the list is whole (0.58.0):** when `stages` reports `objects` as `evaluated` **and** `failed_objects` is empty,
+  **When the list is whole:** when `stages` reports `objects` as `evaluated` **and** `failed_objects` is empty,
   `block_seals` holds every sealed Block reached from committed state. A damaged Block is named in `failed_objects` and is
   not in the list, so a shorter list beside a non-empty `failed_objects` is that damage, not a missing seal. Both conditions are fields the document already carries. Held by `crates/prikk-cli/tests/verify_and_doctor/
   step0c_block_seals_whole.rs`: a sound repository (the list is `log`'s blocks), a damaged Block (3 listed become 2, a `block`
@@ -1400,7 +1392,7 @@ another signer's copy of a stored Block arrives it is merged as one superseding 
 both signature sets, and the local RefState gains nothing. A Block stored twice that way is one entry in
 `block_seals`, the current (latest) record's, and the text's `sealed blocks:` lists it once as well.
 
-**What 0.60.0 adds to `verify-report-v1`, all additive and always written** (the field-by-field contract is [JSON output](json.md)):
+**More of `verify-report-v1`, always written** (the field-by-field contract is [JSON output](json.md)):
 - **`ref_publication_issues[]`**: `{"code", "ref_name", "message", "blocking"}`, every ref-publication finding the text prints. **A publication
   still in flight is `blocking: false`**: `verdict.ok` stays true and the exit code is `0` (the text prints `ref publication issues: 0` and the
   finding on its own line); a lead the publisher left behind is `blocking: true`.
@@ -1416,13 +1408,13 @@ both signature sets, and the local RefState gains nothing. A Block stored twice 
   pair: with it true, `unreached_objects[]` can hold that writer's work in progress, not leftovers.
 There is no severity in `verify`: `blocking` and `verdict.ok` are its decisions.
 
-**Received history signed by a key this repository has not adopted is information, not a failure (0.60.0).** `verify` prints, **only when there is some**,
+**Received history signed by a key this repository has not adopted is information, not a failure.** `verify` prints, **only when there is some**,
 `received history signed by unadopted keys: N` and one `received-unadopted [PRIKK-TRUST-RECEIVED-UNADOPTED]: received history signed by <key>, which
 this repository has not adopted, is not verified (…)` line per object and signing key, with the `prikk trust maintainer add` line that adopts the key;
 `--format json` carries the same items in **`received_unadopted[]`** (`{"code", "key_id", "message", "object_id", "object_type"}`, always present, empty
 when there are none; **never an item of `publication_trust_issues[]`, and no `repair` or `argv`**: adopting a key is a person's decision). The rule is
-one: an object that **only `remotes/` refs reach**, signed only by unadopted keys. **Anything an open local ref reaches stays a failure, as before** (what only closed
-branches reach is noted as set aside since 0.66.0, in `closed_branch_set_aside[]`): a
+one: an object that **only `remotes/` refs reach**, signed only by unadopted keys. **Anything an open local ref reaches stays a failure** (what only closed
+branches reach is noted as set aside, in `closed_branch_set_aside[]`): a
 branch or a tag at that block (any ref that is not under `remotes/`) makes its `publication-trust` finding a failure again, and deleting that local
 ref makes it information again. An object with no MAINTAINER signature, or signed by an adopted key whose signature does not verify, is a failure
 wherever it is reached. A report whose only trust findings are `received_unadopted[]` items exits **`0`**; `doctor` prints each as an `info`, never an

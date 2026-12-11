@@ -103,7 +103,7 @@ retired format specifically.
 
 ## Repository Format Transitions
 
-New repositories use format **9** and schema-2 Blocks with replay-derived clean-state Merkle roots.
+New repositories use format **10** and schema-2 Blocks with replay-derived clean-state Merkle roots.
 Format 7 is format 6 plus one rule: an object id may hold several container records, and the last one
 is authoritative — which is how one object carries several signers. Format 8 is format 7 plus one rule:
 **a repository path may be non-ASCII** (0.57.0). Nothing stored differs between 7 and 8, so the format's job
@@ -148,9 +148,9 @@ older binaries off for nothing, so nothing prompts it.
 
 The format has moved repeatedly and deliberately: 1→2 (state Merkle roots), 2→3 (object containers),
 3→4 (ref containers), 4→5 (trust containers, received-ref index, active ref metadata), 5→6 (compaction
-slots and generation logs), 6→7 (several records per object id), 7→8 (non-ASCII repository paths), 8→9 (the trust chain). Prikk is early implementation software
+slots and generation logs), 6→7 (several records per object id), 7→8 (non-ASCII repository paths), 8→9 (the trust chain), 9→10 (the chain's anchor). Prikk is early implementation software
 and has not committed to format stability. Bumps up to 6 each made every older repository unopenable,
-with no in-place migration; 6→7, 7→8 and 8→9 are crossed in place.
+with no in-place migration; 6→7, 7→8, 8→9 and 9→10 are crossed in place.
 
 To carry work across one of the earlier transitions, use `prikk bundle export` on a version that still
 opens the old repository and `prikk bundle import` into a new one. **Never edit `FORMAT` by hand** —
@@ -165,6 +165,9 @@ closed branches reach those records ([Closed branches](trust-threat-model.md)): 
 `verify` exits `1` on the same repository (`publication trust issues: 3`, `error: repository has publication-trust issues`), and so does its
 `doctor`. Neither is wrong about its own rule. A fleet that runs both on one repository sees both answers until every binary is 0.66.0 or
 later.
+
+**The commit index.** `commit` keeps `.prikk/cache/commit-index.v2`; 0.63.0 and earlier do not read it: they rebuild their own
+`commit-index.v1`.
 
 ### What older releases left
 
@@ -204,6 +207,8 @@ Some things an older release made outlive it, and the current binary meets them:
   between the two could leave it empty or part-written in the key directory. The current binary publishes each key file whole, and every reader of a seed refuses a part-written one by name:
   ``<path> holds 0 bytes, not a whole seed (64 hex characters and a newline), as an interrupted setup or key generate leaves it; if this
   key never signed anything (a new install), remove …``, naming both files to remove.
+- **A temporary file whose writer cannot be judged.** A file an atomic replace of a prikk before 0.61.0 left has no writer token in
+  its name, so `doctor --remove-stale-temps` lists it as unjudgeable and removes it only with `--force` ([commands](commands.md)).
 - **A lock an older prikk wrote.** A lock written by 0.56.0 or earlier records no start time, so `prikk unlock` and `prikk doctor` list
   its holder as *unknown*: `--yes` refuses it, and `--force` clears it once you have confirmed no prikk process is using the repository
   ([the three liveness words](concurrency-locking.md#what-the-three-liveness-words-mean)).

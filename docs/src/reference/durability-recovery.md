@@ -106,7 +106,8 @@ byte, then its length set, never truncated first), the rename declarations, and 
 current-branch pointer, `ref-name` and the worktree record (truncated, then written, `rewrite_in_place_or_create_required`). A torn write of
 any of them is refused or rebuilt, never read as cleared. A file written whole for the first time, or one prikk can rebuild, is replaced
 through a temporary file and a rename (`write_file_atomically`): the caches (the commit index, the replay-verified blocks, the lifecycle
-cache, the trusted-history cache, the object index), `init`'s `FORMAT` and current-branch pointer, a lost `FORMAT` marker `format
+cache, the trusted-history cache, the object index), `init`'s `FORMAT` and current-branch pointer, `branch switch`'s current-branch pointer when the current branch is unborn
+(`write_current_branch_whole`), a lost `FORMAT` marker `format
 upgrade` restores, the trust anchor's first write, and the trust-import journal; worktree files have their own (`write_worktree_file_atomically`). The callers of these functions are
 the complete list. One consequence to know: a crash-torn append of a blob **whose content is itself a prikk container file** leaves a
 partial frame with a sound frame in its payload; by the rule that is damage, and `doctor --repair-index` indexes the embedded frame as an

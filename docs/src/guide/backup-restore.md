@@ -258,7 +258,7 @@ needs `--allow-non-fast-forward`, given on purpose. `--format json` prints the s
 **Import records material; it does not create trust.** The imported history lands as
 `remotes/heads/main`, not `heads/main` — no local ref moved, and the maintainer key that sealed it
 is not trusted here. Trust it explicitly. `prikk key status --role maintainer`, run where the key is (in
-`source-repo`, for this page), prints its `key id:` and `public key:`; adopt that key here:
+`source-repo`, for this page), prints its `key id:` (the key id is the first word after it; the rest names the key file) and `public key:`; adopt that key here:
 
 ```sh
 prikk trust maintainer add --key-id <key id> --public-key <public key>
