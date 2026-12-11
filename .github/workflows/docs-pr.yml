@@ -1,14 +1,14 @@
 name: Docs (PR build check)
 
-# RFC 126 §4: `docs.yml`'s own build+deploy job triggers only on push to `main`, filtered to
-# `docs/**` -- so a code change that falsifies a documented claim triggers nothing, and the book is
-# never built before a merge. This adds a build-only check on pull requests touching `docs/**` or
+# RFC 126 §4: `docs.yml`'s own build+deploy job triggers only on a release tag (or a manual run), so
+# the book is never built before a merge, and a code change that falsifies a documented claim
+# triggers nothing until the release is tagged. This adds a build-only check on pull requests touching `docs/**` or
 # the CLI (RFC 118 binds documentation to `COMMANDS`; a CLI change is exactly the kind of change
 # that can silently falsify a documented command surface even though it touches no file under
 # `docs/`). Deliberately a separate workflow file, not an added trigger on `docs.yml` itself: that
 # file's `deploy` job runs unconditionally after `build` succeeds, so adding `pull_request` to its
 # own triggers would also fire `deploy` from a PR -- the one thing this increment must not do.
-# `docs.yml`'s own push-to-`main` trigger and its `deploy` job are both untouched by this file.
+# `docs.yml`'s own release-tag trigger and its `deploy` job are both untouched by this file.
 
 on:
   pull_request:

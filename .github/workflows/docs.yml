@@ -42,8 +42,8 @@ jobs:
         run: mdbook build
 
       # RFC 137 §7 increment 3: the landing page (docs/landing/) is the site root, the built book
-      # goes under /docs/. docs.yml's own `paths:` filter is already `docs/**`, so docs/landing/
-      # needs no filter change. Staged outside the repository tree (under $RUNNER_TEMP) so nothing
+      # goes under /docs/. docs.yml runs on a release tag with no `paths:` filter, so docs/landing/
+      # is published with the book. Staged outside the repository tree (under $RUNNER_TEMP) so nothing
       # new appears under docs/ -- no .gitignore entry needed, and a local run cannot leave a third
       # directory beside src/ and book/. $RUNNER_TEMP is a plain environment variable present in
       # every runner shell; the `runner` expression context it would otherwise come from is not
