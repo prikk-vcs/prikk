@@ -197,6 +197,16 @@ Some things an older release made outlive it, and the current binary meets them:
   removes them, but neither finds files already left: the worktree's record names what was written, and the left files are files you added,
   as far as prikk can tell. Read `prikk worktree-status` before the next `commit`. The check rests on the worktree's record: where there is
   none, or it is behind (above), it does not hold.
+- **A repository with no recovery log.** `init` before 0.49.0 made no `.prikk/recovery/log`; the current binary creates it at the
+  repository's first write, exclusively. That is a new name, so on Windows a power loss in the same boot can lose it, and with it the
+  entry of a repair made in that boot, while keeping the truncation ([durability](durability-recovery.md#wal-replay-and-tail-handling)).
+- **A part-written key file.** Before 0.59.0, `setup` and `key generate --out` created a seed or key-id file and then wrote it, so a kill
+  between the two could leave it empty or part-written in the key directory. The current binary publishes each key file whole, and every reader of a seed refuses a part-written one by name:
+  ``<path> holds 0 bytes, not a whole seed (64 hex characters and a newline), as an interrupted setup or key generate leaves it; if this
+  key never signed anything (a new install), remove …``, naming both files to remove.
+- **A lock an older prikk wrote.** A lock written by 0.56.0 or earlier records no start time, so `prikk unlock` and `prikk doctor` list
+  its holder as *unknown*: `--yes` refuses it, and `--force` clears it once you have confirmed no prikk process is using the repository
+  ([the three liveness words](concurrency-locking.md#what-the-three-liveness-words-mean)).
 - **A closed branch opened by sealing onto it.** A prikk of 0.64.0 or older never asks whether a branch is closed, so its `seal` opens a
   closed branch, and `ref complete` finishes such an interrupted publication as it was written.
 
