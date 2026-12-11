@@ -32,7 +32,7 @@ For each invocation, the CLI reports:
   exactly this: **the queue is the patches of `block_id`, which the ref already points at** (the state `verify` calls
   `PRIKK-VERIFY-REF-ACTIVE-CLEANUP-PENDING`, decided by the same predicate), so `queue.patches` lists what that Block
   sealed, not new work, and `route` is the command that finishes the cleanup (see
-  [troubleshooting](troubleshooting.md#seal-stopped-after-it-published-before-it-cleaned-the-queue)). It is an
+  [troubleshooting](troubleshooting.md#prikk-verify-ref-active-cleanup-pending)). It is an
   addition within `status-report-v1`: no existing field moved. Through 0.57.0, `status --format json` exited 1 in this
   state (`integrity error: lifecycle replay: … node_id is already live`);
 - a warning once the queued-patch count reaches the recommended threshold or the configured hard
