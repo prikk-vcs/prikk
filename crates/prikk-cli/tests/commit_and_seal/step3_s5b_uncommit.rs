@@ -299,8 +299,11 @@ fn a_middle_commit_a_sealed_patch_a_block_and_an_unknown_id_are_each_refused_by_
     assert!(sealed_text.contains("rollback-draft"), "{sealed_text}");
 
     let block_text = text(&uncommit(&repo, &[&block_id]));
-    assert!(block_text.contains("not a queued commit"), "{block_text}");
-    assert!(block_text.to_lowercase().contains("block"), "{block_text}");
+    // 0.67.0 Series 3 E: the type takes its article (it read "is block").
+    assert!(
+        block_text.contains(&format!("{block_id} is a block, not a queued commit")),
+        "{block_text}"
+    );
 
     let unknown = "cd".repeat(32);
     let unknown_out = uncommit(&repo, &[&unknown]);

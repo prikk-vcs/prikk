@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Security
+
+- **A received object could carry a value in a field no one signed, and the store kept it.** A signature's `created_at` is outside what the signature covers, and every prikk writes `0` there (checked at every release tag). A bundle or archive could carry any other value, change nothing a signature or an object id checks, and be imported and kept as received. Now every path that admits received objects refuses a signature whose `created_at` is not `0`, before it writes anything: `bundle verify`, `bundle preview`, `bundle import`, `archive verify`, `archive import` and `sync accept`; exit `0` → `1`, *<type> <id> carries a signature by <key id> with created_at <n>: that field is not signed, so a received signature must carry 0 there (nothing was written)*, `refusal-v1` id `signature-created-at-not-zero`. **Affected:** every release that imports, read from the source (no admitting path judged the field); measured on the build before this change. Objects already stored are not judged again. **No advisory. Action: upgrade.** A repository that received such an object from an older prikk still holds it ([release compatibility](docs/src/reference/release-compatibility.md)).
+
 ### Output changes
 
 - **A command that reads the trust set beside a trust change** (`verify`, `doctor`, `log`, `tag create`, `sync adopt-tag`, `trust maintainer list`, `check` and `export`; format 9 and 10): exit `1` with `PRIKK-TRUST-CHAIN-BROKEN`, *the trust chain is damaged (the chain holds N record(s) and its witness … records N+1: the chain file was lost or cut)*, or `damaged-repository` in `--format json` → what the command answers alone. Measured on the published 0.66.0, format 10, 300 `trust maintainer add` and `remove` beside two loops of each command: `trust maintainer list` said it in 50 of 909 runs, `verify` 42 of 478, `doctor` 28 of 435, `log --ref heads/main` 49 of 929; this build, 0 in each, on format 10 and on format 8. A chain that is cut is reported in the same words, byte for byte.
@@ -68,6 +72,20 @@
 ### Fixed — `trust maintainer remove` and `retire` took time that grew with the square of the refs
 
 - `remove`, `remove --plan-only` and `retire --plan-only` read the ref log once for each ref, and `retire` read each ref's tip from a new view of the object index. At 4,000 tags: `remove` **7.18 s → 0.72 s**, `retire --plan-only` **15.52 s → 0.77 s**. Their output is unchanged.
+
+### Changed — refusals and notes say what the binary does, and their ways out work when followed
+
+- **The ways out were followed to the end.** Each incomplete-tail refusal (trust keys, trust policy, author keys, the received index, the pointer index) names *run `prikk doctor --repair-tails`, then retry* where it named a manual truncate or a second repair; the cut trust policy names the repair, then `trust maintainer add` with the key's original public key. The received-ref refusal lists the commands that read a received ref and names the way into a local branch that exists there (`merge --into`, or an adopting import). `commit --ref heads/<absent>` names `branch create`, the switch and the commit, in the order that works, and where a first commit with no history belongs (`prikk setup <new-dir>`). Each was walked to a passing `verify`.
+- **Statements that were wrong:** `init` of a path that does not exist names it and both ways in (`mkdir`, or `prikk setup <path>`); *no command removes them yet* and *until reclamation exists* → *no command removes them*; `doctor`'s *a active lock* → *a lock of kind active*; the seal-cleanup way out says *with the maintainer key that seals here* for *signer-backed*; `doctor --help`'s `--repair-tails` line no longer lists ten of its thirteen files (`--plan-only` names each one); `verify`'s *the classification of a session written before 0.49.0 applies* → *this session has no commit witness*; a malformed key id or public key names the argument or variable it came from (`--key-id`, `--to`, `--public-key`, `PRIKK_<ROLE>_KEY_ID`) where it said *invalid signature* or *malformed persisted data*; `worktree-status` behind a branch that deleted files counts and names them as deletions.
+- **Lines that only promised are gone:** `commit`'s *… remain later increments*, every `seal`'s *note: audit plugins remain later PRs* and `status`'s *… plugins not yet implemented*. The plan and rollback notes say what they do, without *remain later PRs*; *inverse planning for RenamePath awaits a rename authoring path* → *the inverse of a RenamePath is not built* (and the same for CreateSymlink); `checkout --patch-plan`'s refusal *does not yet support* → *does not support*; on Windows, `key generate --out` says it *does not write a seed to a file on Windows*; `bundle preview`'s rename note says a moved path shows as a delete plus a create, without *until rename authoring lands* (also its JSON `rename_note`).
+- **Smaller corrections:** `uncommit <block id>` and `show <ref-state id>` say *is a block*, *is a ref-state*; `archive import`'s note says what `verify` does, as `bundle import`'s does (exit `1` while no maintainer key is adopted, else exit `0` with the history reported as not verified); `doctor --remove-stale-temps --force` says *by --force; its writer could not be judged: …* for a temporary it removed on `--force` alone, where it said *its writer is gone*.
+
+### Changed — four refusals have their own `refusal-v1` id
+
+- `signature-created-at-not-zero`: a received signature with a non-zero `created_at` (see *Security*).
+- `maintainer-key-id-malformed` and `maintainer-public-key-malformed`: `trust maintainer add --format json` with a malformed key id or public key printed `refused` (`rotate` has no JSON form; its refusal carries the same id, typed).
+- `worktree-files-in-the-way`: a file in the way of the current branch's files (`bundle import --adopt`, `archive import --adopt`, `branch create`, `merge --into`, `sync seal`) printed `refused`. The words are unchanged.
+- Each is recorded in [JSON output](docs/src/reference/json.md) with its *since*. No existing id is renamed.
 
 ## 0.66.0 — 2026-12-10
 

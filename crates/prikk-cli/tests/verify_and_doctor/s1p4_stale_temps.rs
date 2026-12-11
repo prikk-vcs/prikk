@@ -275,6 +275,13 @@ fn doctor_removes_a_gone_writers_temporaries_saves_nothing_and_keeps_the_rest() 
     assert_eq!(forced.status.code(), Some(0), "{}", out(&forced));
     assert!(!old.exists());
     assert!(alive.exists());
+    // 0.67.0 Series 3 E: the line says what `--force` did; it said "its writer is gone", which nothing had established.
+    let forced_text = out(&forced);
+    assert!(
+        forced_text.contains("by --force; its writer could not be judged: its name does not say which machine wrote it"),
+        "{forced_text}"
+    );
+    assert!(!forced_text.contains("its writer is gone"), "{forced_text}");
     // Afterwards `verify` has nothing to say about them.
     let doc = verify_json(&repo);
     assert!(doc.get("temp_files").get("stale").as_array().is_empty());

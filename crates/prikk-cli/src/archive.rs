@@ -563,17 +563,20 @@ fn run_import(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliEr
         crate::bundle::classified_importer_error(&err, "archive-import", plain)
     })?;
 
+    // 0.67.0 Series 3 E: whether this repository has adopted a maintainer key decides what `verify` does with untrusted history, so the note
+    // says which (measured: with none adopted, `verify` exits 1).
+    let key_adopted = prikk_store::load_maintainer_trust_policy(&layout).is_ok();
     if parsed.format_json {
-        print_import_report_json(&report);
+        print_import_report_json(&report, key_adopted);
     } else {
-        print_import_report(&report);
+        print_import_report(&report, key_adopted);
     }
     // 0.58.0 R2: stderr, after the report, in both formats: JSON on stdout is unchanged.
     crate::warn_adopted_history(report.adopted_history_notes.iter());
     Ok(())
 }
 
-fn print_import_report(report: &prikk_store::ArchiveImportReport) {
+fn print_import_report(report: &prikk_store::ArchiveImportReport, key_adopted: bool) {
     println!("resumed: {}", report.resumed);
     for (object_type, count) in &report.written_object_counts {
         println!("  written {object_type}: {count}");
@@ -639,7 +642,7 @@ fn print_import_report(report: &prikk_store::ArchiveImportReport) {
             println!("  ref state chain: {}", chain.as_str());
         }
     }
-    if let Some(note) = publication_trust_note(&report.landing_outcomes) {
+    if let Some(note) = publication_trust_note(&report.landing_outcomes, key_adopted) {
         println!("note: {note}");
     }
     println!("already imported: {}", report.already_imported);
@@ -671,7 +674,10 @@ fn print_import_report(report: &prikk_store::ArchiveImportReport) {
 /// only when at least one named entry is the exporter's own ([`prikk_store::LandingOrigin::
 /// Local`]) -- a received pointer can never be adopted, so the hint must never be offered for one
 /// alone.
-fn publication_trust_note(landing_outcomes: &[prikk_store::LandingOutcome]) -> Option<String> {
+fn publication_trust_note(
+    landing_outcomes: &[prikk_store::LandingOutcome],
+    key_adopted: bool,
+) -> Option<String> {
     let untrusted: Vec<&prikk_store::LandingOutcome> = landing_outcomes
         .iter()
         .filter(|landing| !landing.publication_trusted)
@@ -704,7 +710,8 @@ fn publication_trust_note(landing_outcomes: &[prikk_store::LandingOutcome]) -> O
             }
         })
         .collect();
-    let pronoun = if untrusted.len() == 1 { "its" } else { "their" };
+    // 0.67.0 Series 3 E: the object of `reports` ("reports it", "reports them"), not a possessive.
+    let pronoun = if untrusted.len() == 1 { "it" } else { "them" };
     let distinct_key_count = untrusted
         .iter()
         .flat_map(|landing| landing.signing_key_ids.iter())
@@ -715,21 +722,27 @@ fn publication_trust_note(landing_outcomes: &[prikk_store::LandingOutcome]) -> O
     } else {
         ("keys", "once they are")
     };
-    parts.push(if adopt_hint_applies {
+    // 0.67.0 Series 3 E: "(it does not fail)" held only where a maintainer key is adopted; with none, `verify` exits 1 on the policy.
+    let verify_says = if key_adopted {
         format!(
-            "`prikk verify` reports {pronoun} as received history that is not verified (it does not fail) until `trust maintainer add` \
-             adopts the signing {key_noun} (or re-run with --adopt {once_clause})"
+            "`prikk verify` reports {pronoun} as received history that is not verified, and still exits 0, until `trust maintainer add` \
+             adopts the signing {key_noun}"
         )
     } else {
         format!(
-            "`prikk verify` reports {pronoun} as received history that is not verified (it does not fail) until `trust maintainer add` \
-             adopts the signing {key_noun}"
+            "`prikk verify` exits 1 while no maintainer key is adopted here, and once one is, reports {pronoun} as received history that is \
+             not verified until `trust maintainer add` adopts the signing {key_noun}"
         )
+    };
+    parts.push(if adopt_hint_applies {
+        format!("{verify_says} (or re-run with --adopt {once_clause})")
+    } else {
+        verify_says
     });
     Some(parts.join("; "))
 }
 
-fn print_import_report_json(report: &prikk_store::ArchiveImportReport) {
+fn print_import_report_json(report: &prikk_store::ArchiveImportReport, key_adopted: bool) {
     let mut json = String::new();
     json.push_str("{\n");
     json.push_str("  \"schema_version\": \"prepo-import-report-v1\",\n");
@@ -822,7 +835,7 @@ fn print_import_report_json(report: &prikk_store::ArchiveImportReport) {
     ));
     json.push_str(&format!(
         "  \"note\": {},\n",
-        if let Some(note) = publication_trust_note(&report.landing_outcomes) {
+        if let Some(note) = publication_trust_note(&report.landing_outcomes, key_adopted) {
             escape_json_string(&note)
         } else {
             "null".to_string()

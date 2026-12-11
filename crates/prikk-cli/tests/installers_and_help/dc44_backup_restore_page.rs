@@ -1,9 +1,9 @@
 //! Anchors `docs/src/guide/backup-restore.md` to the real compiled binary (DC-44 increment 4,
 //! `backup-restore-page-handoff-v1.md` §4/§7): a recovery procedure that has drifted from the CLI
 //! is worse than no procedure at all. This test runs the page's own command sequence, in order,
-//! with the same commands, example key material (`dev-author`/`dev-maintainer`, the same fixed
-//! public example values `beginners_tutorial.rs` and `tutorial.md` already use — not new ones),
-//! file names, and messages the page shows, and asserts on the same output substrings the page
+//! with the same commands, file names, and messages the page shows, using fixed test keys
+//! (`dev-author`/`dev-maintainer` and the seeds below) in place of `prikk setup` and the page's
+//! `key status` step, as the page's footer says, and asserts on the same output substrings the page
 //! quotes — including the `--force` refusal (control 1) and the unsealed-commit demonstration,
 //! the page's own most important and most easily-misread claim (control 2).
 

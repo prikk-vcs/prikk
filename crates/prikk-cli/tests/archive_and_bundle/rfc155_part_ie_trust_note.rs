@@ -63,6 +63,49 @@ fn row_untrusted_signer_prints_the_note() {
         stdout.contains("--adopt"),
         "the exporter's own ref is untrusted, so the --adopt hint must appear: {stdout}"
     );
+    // 0.67.0 Series 3 E: the note said `verify` "does not fail", true only where a maintainer key is adopted. With none (here), it
+    // says `verify` exits 1, and it does.
+    assert!(
+        stdout.contains("`prikk verify` exits 1 while no maintainer key is adopted here, and once one is, reports it as received history"),
+        "{stdout}"
+    );
+    let verify = support::prikk(&dest).arg("verify").output().unwrap();
+    assert_eq!(verify.status.code(), Some(1), "the note's own claim");
+
+    // With another key adopted, the note's other form: `verify` reports it, and exits 0.
+    let dest_other = support::unique_repo("rfc155-ie-trust-note-row1-dest-other");
+    support::init(&dest_other);
+    use prikk_store::MaintainerSigner;
+    let other = prikk_store::Ed25519MaintainerSigner::from_seed("s3e-other", &[0x5a; 32]).unwrap();
+    ok(
+        &support::prikk(&dest_other)
+            .args([
+                "trust",
+                "maintainer",
+                "add",
+                "--key-id",
+                "s3e-other",
+                "--public-key",
+            ])
+            .arg(support::hex(&other.public_key_bytes()))
+            .output()
+            .unwrap(),
+        "adopt another key",
+    );
+    let other_import = support::prikk(&dest_other)
+        .args(["archive", "import"])
+        .arg(&archive_path)
+        .output()
+        .unwrap();
+    let other_stdout = String::from_utf8_lossy(&other_import.stdout);
+    assert!(
+        other_stdout.contains("`prikk verify` reports it as received history that is not verified, and still exits 0, until"),
+        "{other_stdout}"
+    );
+    ok(
+        &support::prikk(&dest_other).arg("verify").output().unwrap(),
+        "verify exits 0, as the note says",
+    );
 
     let dest_json = support::unique_repo("rfc155-ie-trust-note-row1-dest-json");
     support::init(&dest_json);

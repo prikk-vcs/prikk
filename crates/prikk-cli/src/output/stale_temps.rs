@@ -32,10 +32,17 @@ pub(crate) fn print_remove_stale_temps_report(report: &RemoveStaleTempsReport, f
     let mut kept_unjudgeable = 0_usize;
     for file in &report.files {
         let (verb, why) = match &file.action {
+            // 0.67.0 Series 3 E: a temporary `--force` removed had a writer that could not be judged; the line says so, and why.
             StaleTempAction::Removed => (
                 "removed",
-                "its writer is gone; the destination holds the real bytes, so nothing was saved"
-                    .to_string(),
+                match &file.unjudgeable {
+                    None => "its writer is gone; the destination holds the real bytes, so nothing was saved"
+                        .to_string(),
+                    Some(reason) => format!(
+                        "by --force; its writer could not be judged: {}; the destination holds the real bytes, so nothing was saved",
+                        reason.sentence()
+                    ),
+                },
             ),
             StaleTempAction::WouldRemove => (
                 "would be removed",

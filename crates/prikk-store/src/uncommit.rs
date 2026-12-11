@@ -352,9 +352,18 @@ fn not_queued_sentence(layout: &RepositoryLayout, patch_id: ObjectId) -> Result<
                 )
             }
         }
-        other => format!(
-            "{patch_id} is {other}, not a queued commit; `prikk status --format json` lists the queued commits and their ids"
-        ),
+        // 0.67.0 Series 3 E: the type's name takes its article ("a block", "an attestation").
+        other => {
+            let name = other.to_string();
+            let article = if name.starts_with(['a', 'e', 'i', 'o', 'u']) {
+                "an"
+            } else {
+                "a"
+            };
+            format!(
+                "{patch_id} is {article} {name}, not a queued commit; `prikk status --format json` lists the queued commits and their ids"
+            )
+        }
     })
 }
 

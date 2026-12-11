@@ -398,9 +398,18 @@ fn show_patches(layout: &RepositoryLayout, id: ObjectId) -> Result<Vec<ShowPatch
                 }
             }
         }
-        other => Err(PrikkError::UnsupportedObjectType(format!(
-            "show requires a Block or Patch id; {id} is {other}"
-        ))),
+        // 0.67.0 Series 3 E: the type's name takes its article ("a ref-state", "an attestation"), as `uncommit`'s sentence does.
+        other => {
+            let name = other.to_string();
+            let article = if name.starts_with(['a', 'e', 'i', 'o', 'u']) {
+                "an"
+            } else {
+                "a"
+            };
+            Err(PrikkError::UnsupportedObjectType(format!(
+                "show requires a Block or Patch id; {id} is {article} {name}"
+            )))
+        }
     }
 }
 

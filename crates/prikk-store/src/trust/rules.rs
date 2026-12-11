@@ -37,7 +37,7 @@ pub const MAINTAINER_PUBLIC_KEY_MALFORMED: &str = "maintainer-public-key-malform
 
 /// The sentence for a key id the user gave as `argument` that is not one, or `None` for a well-formed id safe to store (0.67.0 Series 3
 /// C8): it names the argument and the id, never a signature. `trust maintainer check` refuses with it as a usage error; `add` and `rotate`
-/// through [`check_key_id_argument`].
+/// through `check_key_id_argument`.
 #[must_use]
 pub fn key_id_argument_problem(argument: &str, key_id: &str) -> Option<String> {
     let why = Signature::key_id_problem(key_id)
