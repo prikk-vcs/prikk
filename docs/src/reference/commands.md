@@ -14,7 +14,7 @@ prikk help <command>
 
 `prikk`, `prikk --help`, `prikk -h` and `prikk help` print the top-level help: the commands in groups (start; record your work;
 read history and files; branches and tags; share with others; trust; merge; undo sealed work; check and repair), one line each,
-in under 80 columns. Each command's full synopses are in its own help. `prikk help <unknown>` is the unknown-command error (exit
+in 80 columns. Each command's full synopses are in its own help. `prikk help <unknown>` is the unknown-command error (exit
 2). The groups and each one-line summary are fields of the same command table dispatch uses, so the help cannot list a command
 that does not exist or miss one that does; this page's list below stays a flat inventory of invocations.
 
@@ -291,8 +291,8 @@ finish** (`.prikk` holds only what `init` creates, each file empty or with the b
 writes the marker through a temporary file and a rename: **format 10 where the chain's anchor (`.prikk/anchor/trust.container`) is there,
 whatever it holds, and format 9 where it is not**. **Two `init`s started at once** in one directory can leave a loser: when it met a
 name the other had just made, or an entry the other had just renamed, it exits `1` and says so (`another `prikk init` was creating <path> at the same moment; run `prikk init`
-again, which finishes the repository (if it fails the same way with no other `prikk init` running, something else is changing <path>)`; the id `concurrent-init` is on the error, and `init` has no `--format json`, so no document carries
-it); a rerun of `init` finishes the repository. A loser that finds no marker over a state that is not a killed `init`'s says both branches:
+again, which finishes the repository (if it fails the same way with no other `prikk init` running, something else is changing <path>)`; under `init --format json` it is a `refusal-v1` document with `"command": "init"` and `"refusal": "concurrent-init"`,
+as every `init` refusal is); a rerun of `init` finishes the repository. A loser that finds no marker over a state that is not a killed `init`'s says both branches:
 *if another `prikk init` is creating this repository now, run `prikk init` again when it has finished; if none is, the format marker is
 lost* (and the way out above). No other command's lost-marker sentence says this. It claims no earlier number, because none can be read back; formats 6 and 7 are subsets of 8,
 so history and keys are not changed. Before it writes 10 the anchor is held to the chain and the witness must be there (else
@@ -1206,12 +1206,12 @@ document to stdout, with `"command": "trust-maintainer-add"`, `"reason": null`, 
 stable ids: `maintainer-key-id-adopted-with-different-key` (the id is adopted now) or
 `maintainer-key-id-bound-to-removed-key` (the id was removed and only its first key remains on record).
 Every other failure — a malformed id or key, a case-insensitive collision with another adopted id, a held
-lock, a torn container tail — prints no document under the flag: stderr and exit `1` only, as without it.
+lock, a torn container tail — prints `refusal-v1` with the shared ids (a malformed id is `"refusal": "refused"`), exit `1`.
 
 **Removing a received pointer: `received remove`.** `received remove <remotes/…> [--plan-only]`
 removes one received ref's own pointer from the received-index container — the same container
-`bundle import`/`archive import` write and `cat`/`tree`/`checkout`/`extract` read at a bare
-`remotes/…` point. **The objects it reached are not removed, only the pointer**: a stored `Block`,
+`bundle import`/`archive import` write and `cat`/`tree`/`extract` read at a bare
+`remotes/…` point (`checkout` refuses one, in every mode). **The objects it reached are not removed, only the pointer**: a stored `Block`,
 `RefState`, `Patch` or `Blob` nothing else reaches any more is reported by `prikk verify` as an
 **unreached object** (`unreached_objects`, with `object_type` one of `"block"`, `"ref-state"`,
 `"patch"` or `"blob"`) and by `prikk doctor` — never a failure (see `verify`'s own entry above). **A
@@ -1401,7 +1401,8 @@ both signature sets, and the local RefState gains nothing. A Block stored twice 
   from `message`: `{"action", "argv", "plan_first"}` with `action` one of `command`, `sound-copy`, `wait`, `manual`. **`argv` is `prikk`'s arguments
   only** (never a program name or a shell string), names no repository (run it in the one whose report it is) and is empty unless `action` is `command`; **`plan_first: true` means run it with
   `--plan-only` first**; `prikk` never runs a repair. **Neither adopting a key nor `seal` is ever an `argv`:** a trust decision and an authoring decision are a person's.
-- **`warning_counts`**: one integer per kind of warning line the text prints (18 kinds, always all present); their sum is the number of `warning:`
+- **`warning_counts`**: one integer per kind of warning line the text prints, always all present (the keys are listed in
+  [`verify-report-v1`](json.md#verify-report-v1)); their sum is the number of `warning:`
   lines plus `signature-envelope` lines of the text.
 - **`trailing_partial_bytes[]`**: `{"container", "bytes"}` for each container that ends in an incomplete record, the non-zero lines of the text.
 - **`unreached_withheld`**: true exactly when the text withholds its list of unreached objects because a writer holds the active lock. Read the

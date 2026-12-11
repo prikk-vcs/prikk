@@ -131,8 +131,8 @@ The three commands:
 Repairs an older prikk saved are in `recovery/` as `*.bytes` files. They are listed as older files, read or deleted by hand, and never restored.
 
 `init` also creates `refs/tmp/`, which is **allocated but never written to**. It is a remnant of a
-retired candidate-publication mechanism, not authority for anything, but its **absence is an error**:
-`verify` scans it on every run, so repository open validates it is present.
+retired candidate-publication mechanism and not authority for anything; what each command does when it is
+missing is [below](#refstmp-is-still-required).
 
 Ten further directories that were previously allocated at `init` for the same reason — `objects/` and
 its six object-type subdirectories, `quarantine/`, `refs/by-id/`, `refs/logs/` — are no longer created.
@@ -259,10 +259,13 @@ either since ref publication moved into containers, so `init` no longer creates 
 missing them behaves identically to one that still has them from before this change (their presence or
 absence is not validated at open).
 
-**`refs/tmp/` is different and is genuinely required.** `init` still allocates it, and `verify` lists it
-on every run, so a repository missing it fails verification with `directory is absent: refs/tmp`.
-Nothing has written into it since ref publication moved into containers, so the scan can only ever find
-nothing — but the directory must exist for the scan to succeed.
+### `refs/tmp/` is still required
+
+`init` allocates `refs/tmp/`, and nothing writes into it: ref publication is in containers. **A missing
+`refs/tmp/` is reported by `doctor` alone**, as an error (`PRIKK-DOCTOR-MISSING-REQUIRED-DIRECTORY`, *required directory is
+missing: …/refs/tmp*, exit `1`), with the way out: recreate it as a fresh `init` lays it out, or restore from a backup; `doctor`
+does not create it. Every other command works without it: repository open does not check it, `verify`'s scan of it for leftover
+pointer candidates finds nothing and exits `0`, and `commit` and `seal` neither need nor recreate it.
 
 ## Active Session
 
@@ -423,7 +426,7 @@ persist across key removal, so it stays a single append-only file, never compact
 | `*-generation.log` (`pointer-index-`, `received-index-`, `policy-`) | Compaction state | Records which slot (`a`/`b`) is currently live for its own container; empty means `a`. Not history or trust evidence — see [Compaction](#compaction). |
 | `active/default/active.lock`, `refs/locks/*.lock`, and the four container locks (`pointer-index.lock`, `log.lock`, `received-index.lock`, `policy.lock`, all under `refs/containers/` or `trust/`) | Local synchronization | Prevent concurrent writers, and (for the container locks) a concurrent `prikk compact` run; not history or trust evidence. Recoverable after a crash via `prikk unlock` — see [concurrency and locking](./concurrency-locking.md). |
 | `cache/` | Initialized, rebuildable, non-root | Never authority; a corrupt or absent cache file is not an error and does not change any result. |
-| `refs/tmp/` | Initialized, unwritten, required | `init` still allocates it; nothing writes into it since ref publication moved into containers, but `verify` lists it on every run, so its absence fails verification. Not authority for anything. |
+| `refs/tmp/` | Initialized, unwritten, required | `init` allocates it and nothing writes into it; `doctor` reports its absence as an error, and no other command needs it ([above](#refstmp-is-still-required)). Not authority for anything. |
 | `objects/` (and its six type subdirectories), `quarantine/`, `refs/by-id/`, `refs/logs/` | Retired, no longer initialized | `init` no longer creates these; nothing has written into any of them since object and ref publication state moved into containers. Not validated at open, so a repository initialized before this change keeps them harmlessly. Not authority for anything. `objects/` alone still has one dormant reader — see [Object Store](#object-store). |
 | `recovery/log` | Created by `init` (and at the first write to an older repository), never authority | The bytes every repair removed, one run per repair, appended durably before the truncation. Listed, restored and cleared by `prikk doctor --recovery-list`, `--recovery-restore` and `--recovery-clear`. Older `recovery/*.bytes` files an older prikk saved are listed separately. |
 | `gc/` | Not present | prikk has no garbage collection, and nothing creates this directory. |

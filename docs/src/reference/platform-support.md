@@ -195,32 +195,40 @@ but never lock-file-legitimate PID, and is rejected before the OS call so a malf
 body produces `Unknown` on Windows the same way `rustix::process::Pid::from_raw(0)` makes it
 produce `Unknown` on Linux/macOS.
 
-**Read-only commands build and run everywhere.** They never reach a mutation primitive — verified by
-tracing every command's call graph to `crates/prikk-store/src/fsutil`'s mutation set (`ensure_root`,
+**Read-only commands build and run everywhere.** Three of them write a derived cache, best effort: `verify` and plain
+`doctor` write `.prikk/cache/replay-verified-blocks.v1`, and `worktree-status` writes `.prikk/cache/lifecycle-state.v1`, each
+through `write_file_atomically`, and none fails when that write fails (`verified_blocks::write_record` keeps only whether it
+worked; the lifecycle cache's `persist` discards the result). Where mutation is not supported, every write returns
+*repository mutation requires Linux, macOS, or Windows root-scoped filesystem capabilities*, so there these three run and keep
+no cache. Measured on Linux with `.prikk/cache` emptied before each run: those three wrote their cache, and `key status`, `log`,
+`status`, `diff`, `cat`, `tree`, `show`, `doctor --recovery-list`, `checkout --plan-only`, `--patch-plan` and
+`--patch-delete-plan`, `merge-evidence`, `merge-plan`, `inverse-plan`, `rollback-preview`, `branch list`, `tag list`, `format
+show`, `trust maintainer list`, `sync pending`, `unlock` and `config get` wrote nothing under `.prikk/`. The mutation set in
+`crates/prikk-store/src/fsutil` is (`ensure_root`,
 `write_file_atomically`, `write_worktree_file_atomically`, `append_file_required`,
 `truncate_existing_file_required`, `truncate_file_empty_required`, `create_new_file_required`,
 `remove_file_required`/`remove_file_if_present_required`/`remove_worktree_file_required`,
 `promote_file_required`, `publish_immutable_file`, `ensure_directory_required`,
-`sync_directory_required`), not merely by a command's name suggesting it.
+`sync_directory_required`); a command's name suggesting it reads is not evidence.
 
 ## The command set
 
-This table is derived from each command's help text and module documentation. It is not traced through the call
-graph, and it is not an authoritative list until a test checks it.
+This table is derived from each command's help text and module documentation; which rows were traced is said under it. No
+test checks it.
 
 | Command | Boundary |
 |---|---|
 | `key generate` | Writes a new seed file only with `--out`; needs no repository |
 | `key public` / `key status` | Read-only (`key status` signs nothing) |
 | `setup` | **Mutation** (`init`, key files, trust) |
-| `verify` | Read-only |
+| `verify` | Read-only, except the replay-verified cache, written best effort (above) |
 | `log` | Read-only |
 | `status` | Read-only |
 | `diff` | Read-only (writes nothing) |
 | `cat` | Read-only; writes only the file named by `--output` |
 | `tree` | Read-only |
 | `show` | Read-only |
-| `doctor` (no repair flags) | Read-only |
+| `doctor` (no repair flags) | Read-only, except the replay-verified cache, written best effort (above) |
 | `doctor --recovery-list` | Read-only |
 | `doctor --repair-wal-tail`, `--repair-index`, `--repair-pointer-index-tail`, `--repair-tails`, `--rebuild-pointer-index`, `--discard-damaged-commits`, `--restore-queue-target`, `--recovery-restore`, `--recovery-clear` | **Mutation**, except with `--plan-only`, which writes nothing |
 | `doctor --repair-main-ref` | Recognized and always refused; writes nothing |
@@ -238,7 +246,7 @@ graph, and it is not an authoritative list until a test checks it.
 | `rollback-preview` | Read-only |
 | `rollback-draft` | **Mutation** (appends to the active WAL) |
 | `rollback-draft-verify` | Read-only |
-| `worktree-status` | Read-only |
+| `worktree-status` | Read-only, except the lifecycle-state cache, written best effort (above) |
 | `branch` / `branch list` | Read-only |
 | `branch create` / `branch close` / `branch switch` | **Mutation** (`switch` writes the worktree) |
 | `tag` / `tag list` | Read-only |
@@ -263,10 +271,10 @@ graph, and it is not an authoritative list until a test checks it.
 | `commit` | **Mutation** |
 | `seal` | **Mutation** |
 
-The rows that were already here were traced 2026-08-04 (DC-71) by following each command's implementation to
+The rows the next sentence does not name were traced 2026-08-04 (DC-71) by following each command's implementation to
 whichever of the mutation functions above it does or does not reach, including transitively —
 `rollback-draft`, for instance, calls no mutation primitive directly in its own file, but reaches one
-through `Wal::append_patch`. The rows added 2026-10-07 (the `doctor` repair rows, `key`, `setup`, `diff`,
+through `Wal::append_patch`; that trace did not count the best-effort cache writes above. The rows classified 2026-10-07 (the `doctor` repair rows, `key`, `setup`, `diff`,
 `cat`, `tree`, `show`, `merge`, `mv`, `config`, `bundle`, `branch switch`, `trust maintainer`, `sync`,
 `unlock`, `ref complete`, `format upgrade`, `compact`) are classified from each command's help text in
 `crates/prikk-cli/src/commands.rs` and its module doc, and were not traced through call graphs.
