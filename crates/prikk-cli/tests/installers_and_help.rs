@@ -5,6 +5,8 @@
 
 #[path = "installers_and_help/beginners_tutorial.rs"]
 mod beginners_tutorial;
+#[path = "installers_and_help/beginners_tutorial_refusals.rs"]
+mod beginners_tutorial_refusals;
 #[path = "installers_and_help/dc44_backup_restore_page.rs"]
 mod dc44_backup_restore_page;
 #[path = "installers_and_help/item6_grouped_help_and_prikk_help.rs"]
