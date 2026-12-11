@@ -13,8 +13,8 @@ filesystem primitives use no-follow, nonblocking and atomic-rename capabilities 
 object file was retired in DC-98: objects are appended to containers) ([durability and crash recovery](./durability-recovery.md)) with a reviewed implementation on each of
 those three platforms — `LinuxDurability`, `MacosDurability` (DC-81/DC-82; G3 uses
 `fcntl_fullfsync` in place of `fsync`, measured ~180x slower on the GitHub macOS runner), and `WindowsDurability` (DC-87 Stage 2) — and no reviewed equivalent on any other
-platform yet
-([DC-37](https://github.com/prikk-vcs/prikk/blob/main/rfcs/accepted/DC-37-REQUIRED-FILESYSTEM-DURABILITY.md),
+platform (the ROADMAP's "BSD mutation (FreeBSD, OpenBSD)" is unscheduled;
+[DC-37](https://github.com/prikk-vcs/prikk/blob/main/rfcs/accepted/DC-37-REQUIRED-FILESYSTEM-DURABILITY.md),
 superseded for Linux/macOS/Windows by DC-87).
 Every mutation function's *signature* compiles on every platform; only its *body* has a real
 implementor on Linux, macOS, and Windows, and a caller on any other platform receives a clean runtime
@@ -63,8 +63,8 @@ DC-90. Three residual properties, stated precisely rather than left to be inferr
 
 - **Anchor replacement *between* operations: prevented while a repository is open, in two different
   ways.** For `.prikk` (`repository_mutation`), the retained handle follows a rename that does
-  succeed — the gap the CI job demonstrated, now closed by continuing correctly against the retained
-  directory rather than merely refusing. For the worktree root (`worktree_mutation`), the outcome is
+  succeed, and the command continues correctly against the retained directory rather than merely refusing (the CI job
+  demonstrated the rename). For the worktree root (`worktree_mutation`), the outcome is
   stronger still: **NTFS refuses the rename outright**, because `RepositoryLayout` retains a nested
   handle on `.prikk` inside it — see the next paragraph for what this means operationally.
 - **Anchor replacement racing a *single* operation** — swapped between the post-open identity check
@@ -80,7 +80,7 @@ DC-90. Three residual properties, stated precisely rather than left to be inferr
   and confirms the operation is refused with the specific "Windows anchor replaced" diagnostic —
   passing on real Windows CI (run `32002318009`). Repeating DC-99's negative control against this new
   test reproduced the same failure shape deliberately: with the comparison neutralized, that one test
-  failed and was the only failure in the suite (run `32002319494`). **The comparison now has a
+  failed and was the only failure in the suite (run `32002319494`). **The comparison has a
   control that depends on it.**
 - **Intermediate path components are unchanged** — this is exactly the G1 mid-walk window above, and
   DC-96 does not touch it.
@@ -147,7 +147,7 @@ depends on ordering, not on a durability primitive, so it holds on Windows uncha
 **DC-76's negative controls, per guarantee, on Windows (DC-97; G5 retired in DC-98).** Stage 2
 shipped with none of DC-76's original nine demonstrated there; DC-97 classified each individually
 rather than leaving one blanket statement, since the honest answer differs guarantee by guarantee.
-G5 (race-safe no-clobber publication) is no longer one of the guarantees to classify at all —
+G5 (race-safe no-clobber publication) is not one of them: it was
 retired in DC-98 along with `publish_immutable`, its only method, once both had zero production
 callers left. Eight guarantees remain:
 
@@ -317,9 +317,7 @@ count is smaller than `stable`'s. The gates that remain, by name:
   inject one are gated `not(windows)` (or, for the `caller_tests` module as a whole, the equivalent
   `any(target_os = "linux", target_os = "macos")`) and run on macOS: among them the lock, active-metadata and
   patch-checkout retry tests. An append never creates a name, so it syncs only the file (RFC 102 §3) — the WAL,
-  trust and refs tests that used to inject this point on an append no longer have one there; each was retargeted
-  to its own surviving `RequiredFileSync` injection point on the same call path instead, or confirmed one already
-  existed.
+  trust and refs tests inject their `RequiredFileSync` point elsewhere on the same call path, not on an append.
 - **Unix (macOS and Linux), by necessity: symlink creation.** `a_symlinked_witness_path_refuses_the_same_way_every_other_session_file_does`
   creates a symlink, which macOS allows and Windows allows only with a privilege.
 - **The snapshot test that removes a file between stat and read**
@@ -327,8 +325,7 @@ count is smaller than `stable`'s. The gates that remain, by name:
   before_stat_for_test`). Named from source: both the seam and the test are a plain thread-local closure and
   `std::fs::remove_file` — nothing unix-only, unlike the seam above it in the same file
   (`between_plan_and_write_for_test`, genuinely gated to match `patch_checkout`'s own Linux-only tests, DC-71),
-  which this one had apparently been gated to match by copying rather than its own reason. Widened to run on all
-  three platforms; no longer a gap.
+  and it runs on all three platforms.
 - **Linux only, as written: individual tests gated `cfg(target_os = "linux")` inside suites that run elsewhere.**
   `crates/prikk-cli/tests/verify_and_doctor/rfc158_incoming_bound.rs` gates six `control1_*` tests (lines 96-227: bundle import,
   preview and verify; sync compare, build and accept; each on a sparse 1 GiB file). In

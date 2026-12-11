@@ -209,6 +209,10 @@ Some things an older release made outlive it, and the current binary meets them:
   key never signed anything (a new install), remove …``, naming both files to remove.
 - **A temporary file whose writer cannot be judged.** A file an atomic replace of a prikk before 0.61.0 left has no writer token in
   its name, so `doctor --remove-stale-temps` lists it as unjudgeable and removes it only with `--force` ([commands](commands.md)).
+- **Directories an older `init` made.** `objects/` and its six type subdirectories, `quarantine/`, `refs/by-id/` and `refs/logs/`
+  were allocated by `init` before ref and object storage moved into containers. Nothing writes into them and nothing checks them at
+  open, so they stay harmlessly; one dormant diagnostic still reads `objects/` if it is there
+  ([repository layout](repository-layout.md#object-store)).
 - **A tag written before 0.23.0.** `Tag` gained `patch_set_digest` and `patch_count` at schema 1 without a new schema version, so a
   tag an older release wrote does not decode under the current reader, and a current tag does not decode under that release. It
   reaches `prikk verify`, not only `prikk tag list` (the 0.23.0 CHANGELOG entry).

@@ -19,8 +19,8 @@ For format stability, migration limits, and release identity, see
 - `.prikk/` is Prikk's native repository format and is not Git-compatible storage.
 - `.prikk/FORMAT` is a current format-version gate, not a stable-format or migration guarantee.
 - Ref files are mutable pointers for convenience and recovery, not roots of trust.
-- Cache-like directories are initialized, but are not roots of trust; the quarantine
-  directory is retired and no longer initialized.
+- Cache-like directories are initialized, but are not roots of trust; `init` makes no
+  quarantine directory.
 - Durability and recovery claims are supported by current unit and integration tests, not by a
   completed crash-matrix or fuzzing campaign.
 - Repository *mutation* is exercised by project gates on Linux, macOS, and Windows (DC-87 Stage 2).
@@ -134,11 +134,9 @@ Repairs an older prikk saved are in `recovery/` as `*.bytes` files. They are lis
 retired candidate-publication mechanism and not authority for anything; what each command does when it is
 missing is [below](#refstmp-is-still-required).
 
-Ten further directories that were previously allocated at `init` for the same reason — `objects/` and
-its six object-type subdirectories, `quarantine/`, `refs/by-id/`, `refs/logs/` — are no longer created.
-Nothing has ever written into any of them (object and ref storage moved into containers years earlier),
-and nothing validates their presence at open, so a repository initialized before this change keeps them
-harmlessly and a newly initialized one simply lacks them. One dormant diagnostic still reads the
+`init` makes none of ten further directories: `objects/` and its six object-type subdirectories, `quarantine/`,
+`refs/by-id/` and `refs/logs/`. Object and ref storage is in containers, nothing writes into any of them, and nothing
+validates their presence at open; a repository an older prikk made may still have them ([what older releases left](release-compatibility.md#what-older-releases-left)). One dormant diagnostic still reads the
 `objects/` tree if present — see [Object Store](#object-store) below.
 
 New repositories contain `10` in `FORMAT`; a repository an older prikk made contains `6`, `7`, `8` or `9`, still opens, and moves
@@ -191,7 +189,7 @@ requested id.
 a valid index entry pointing at bytes that are not there, so the ordering is load-bearing.
 
 **Nothing deletes an object, and nothing is rewritten.** Writing an id that already exists with
-identical bytes is a no-op. In formats 7 and 8 an id may hold several records, and **the last one is
+identical bytes is a no-op. In formats 7 to 10 an id may hold several records, and **the last one is
 authoritative**: another signer's copy of a stored object — the same type, schema and payload under other
 signatures — is written as one superseding record carrying the union of both signature sets, and the
 index's last entry for the id points at it. Every reader resolves an id to that last record, in every
@@ -201,10 +199,10 @@ is corruption and is refused in every format; in format 6, any different copy is
 therefore only ever grow.
 
 **`objects/` and its six type subdirectories are a retired one-file-per-object layout**, replaced by the
-containers above; nothing in a format-3 repository writes into it, and `init` no longer creates it. A
-repository initialized before this change may still have it on disk — its presence or absence is not
+containers above; nothing in a format-3 repository writes into it, and `init` does not create it. A
+repository an older prikk made may still have it on disk — its presence or absence is not
 validated at open — and if so, one dormant diagnostic (`scan_loose_file_temp_debris`, kept for
-`.pobj.tmp.` debris a format-3 repository can no longer produce) still reads it during `verify`.
+`.pobj.tmp.` debris a format-3 repository cannot produce) still reads it during `verify`.
 
 ## Refs and Ref Logs
 
@@ -230,7 +228,7 @@ derived from that name. A ref's current pointer is its *last* matching entry in 
 republishing a ref appends a new entry rather than rewriting the old one, and which slot is live is
 named by this container's own generation log, not always `a` (see [Compaction](#compaction) below).
 It is useful for lookup and recovery, but is not trusted alone: verification checks pointer content
-against RefState objects and ref-log evidence, the same as before.
+against RefState objects and ref-log evidence.
 
 `received-index-{a,b}.container` holds the same shape of entry for **received** refs — pointers
 imported by `prikk bundle import` under the separate `remotes/<name>` namespace (DC-78 §D4), never
@@ -250,14 +248,12 @@ alongside slot `a` at `init` and permanently unused: the ref log is DC-38/DC-69'
 never be compacted, so writes always target slot `a` (see [Compaction](#compaction) below).
 
 `refs/locks/*.lock` files are local synchronization files for ref-specific publication and repair, not
-a root of trust. There is no longer a temporary-candidate mechanism: an append-only pointer entry has
-no candidate value to stage before becoming durable, so a publish that used to write, sync, and
-promote a candidate now durably appends the pointer entry directly, in one step.
+a root of trust. There is no temporary-candidate mechanism: an append-only pointer entry has
+no candidate value to stage before becoming durable, so a publish durably appends the pointer entry directly, in one step.
 
-`refs/by-id/` and `refs/logs/` are no longer initialized directories — nothing has read or written
-either since ref publication moved into containers, so `init` no longer creates them, and a repository
-missing them behaves identically to one that still has them from before this change (their presence or
-absence is not validated at open).
+`refs/by-id/` and `refs/logs/` are not initialized directories — nothing reads or writes either, since ref
+publication is in containers — and a repository behaves the same with or without them (their presence or absence is not
+validated at open; [what older releases left](release-compatibility.md#what-older-releases-left)).
 
 ### `refs/tmp/` is still required
 
@@ -316,9 +312,10 @@ configurable). Seal checks the configured MAINTAINER signer against this reposit
 before publication, and verify checks publication envelopes against the same local trust boundary.
 
 This trust store is authority for current publication-trust checks. It is not remote trust, global
-identity, key rotation, hosted forge policy, or a multi-maintainer threshold system. Key revocation is
+identity, hosted forge policy, or a multi-maintainer threshold system; in a format-9 or format-10 repository keys are
+retired and rotated through the trust chain (`trust maintainer retire`/`rotate`, [commands](commands.md)). Key revocation is
 supported (`prikk trust maintainer remove`): a removed key's material is retained internally (so a
-different key presented later under the same id is still refused), but it no longer counts toward the
+different key presented later under the same id is still refused), but it does not count toward the
 adopted set or reserves its case-folded id.
 
 ## Compaction
@@ -371,7 +368,7 @@ resolving to the wrong slot; comparing only against the current content of one s
 wrong once a crash lets that slot keep taking writes afterward. `prikk verify` and `prikk doctor`
 warn whenever the state is merely deduced (not ambiguous), naming the container, the deduced slot,
 and the exact command to end it. For the received index and the trust policy container, that
-command is `prikk compact --received-index`/`--trust-policy`, and that compaction now also saves
+command is `prikk compact --received-index`/`--trust-policy`, and that compaction also saves
 the slot it is about to overwrite, and the generation log, as one recovery run first — both saves
 land *before* either file is written, since a slot's own meaning file (for these two containers) is
 its generation log, read while it still holds its own before bytes — restorable byte-identically
@@ -414,7 +411,7 @@ persist across key removal, so it stays a single append-only file, never compact
 |---|---|---|
 | `.prikk/FORMAT` | Format gate | Required by repository open; `10` is the current format, which `init` makes (**`init --repository-format 8` or `9` makes an earlier one**, as an older release made it; `prikk format show` prints a repository's). `init` writes it last, through a temporary file and a rename, so a killed `init` leaves no marker (or a `FORMAT.tmp.*` it ignores), never an empty one; absent or empty, every command names `prikk init` (nothing else is in `.prikk`) or `prikk format upgrade` (a populated repository). Formats `6`, `7`, `8` and `9` still open and are written as they are until `prikk format upgrade` moves them to `10` in place (the chain's anchor and, where there is none, its witness, the marker, and the replay-verified cache its `verify` writes; no downgrade). Formats 1-5 are rejected at open, with no bridge and no in-place migration. |
 | `.prikk/config` | Local settings, optional | Written only by `prikk config set` (`unset` removes the file); absent means every key takes its default. One key today, `incoming.max-object-bytes`. Never authority for history and never read from the worktree or from anything imported, so nothing received can set a value in it; `bundle verify`, which opens no repository, does not read it, and an older `prikk` build ignores it. |
-| `containers/<type>/a.container` | Content-addressed object authority | One checksum-framed record per object in format 6; in formats 7 and 8 an id may hold several, and the last is authoritative. Authority when the frame checksum verifies, the envelope validates, and its computed id/type match the requested object. `objects/` is a retired remnant no longer created by `init`; authority for nothing. |
+| `containers/<type>/a.container` | Content-addressed object authority | One checksum-framed record per object in format 6; in formats 7 to 10 an id may hold several, and the last is authoritative. Authority when the frame checksum verifies, the envelope validates, and its computed id/type match the requested object. `objects/` is a retired remnant `init` does not create; authority for nothing. |
 | `refs/containers/log-a.container` (`log-b.container` reserved) | Publication evidence | Shared, append-only signed RefUpdate records for every ref, interleaved; authoritative only with valid chain, object, signature, and trust checks. |
 | `trust/policy-{a,b}.container` and `trust/keys.container` | Repository-local trust authority | Current local MAINTAINER trust input for seal and verify publication-trust checks. `policy-{a,b}` is compacted by `prikk compact --trust-policy` (the live slot is named by its own generation log); `keys.container` has no slot pair and is never compacted — TOFU history must persist across key removal. |
 | `trust/transitions.container`, `trust/witness.container` | The trust chain and its witness | One record per change to the adopted set (format 9 and 10), and one record per chain record beside it. See [the threat model](trust-threat-model.md). |
@@ -427,7 +424,7 @@ persist across key removal, so it stays a single append-only file, never compact
 | `active/default/active.lock`, `refs/locks/*.lock`, and the four container locks (`pointer-index.lock`, `log.lock`, `received-index.lock`, `policy.lock`, all under `refs/containers/` or `trust/`) | Local synchronization | Prevent concurrent writers, and (for the container locks) a concurrent `prikk compact` run; not history or trust evidence. Recoverable after a crash via `prikk unlock` — see [concurrency and locking](./concurrency-locking.md). |
 | `cache/` | Initialized, rebuildable, non-root | Never authority; a corrupt or absent cache file is not an error and does not change any result. |
 | `refs/tmp/` | Initialized, unwritten, required | `init` allocates it and nothing writes into it; `doctor` reports its absence as an error, and no other command needs it ([above](#refstmp-is-still-required)). Not authority for anything. |
-| `objects/` (and its six type subdirectories), `quarantine/`, `refs/by-id/`, `refs/logs/` | Retired, no longer initialized | `init` no longer creates these; nothing has written into any of them since object and ref publication state moved into containers. Not validated at open, so a repository initialized before this change keeps them harmlessly. Not authority for anything. `objects/` alone still has one dormant reader — see [Object Store](#object-store). |
+| `objects/` (and its six type subdirectories), `quarantine/`, `refs/by-id/`, `refs/logs/` | Retired, not initialized | `init` does not create these; nothing writes into any of them (object and ref state is in containers). Not validated at open, so a repository an older prikk made keeps them harmlessly ([what older releases left](release-compatibility.md#what-older-releases-left)). Not authority for anything. `objects/` alone still has one dormant reader — see [Object Store](#object-store). |
 | `recovery/log` | Created by `init` (and at the first write to an older repository), never authority | The bytes every repair removed, one run per repair, appended durably before the truncation. Listed, restored and cleared by `prikk doctor --recovery-list`, `--recovery-restore` and `--recovery-clear`. Older `recovery/*.bytes` files an older prikk saved are listed separately. |
 | `gc/` | Not present | prikk has no garbage collection, and nothing creates this directory. |
 
@@ -457,7 +454,7 @@ tracking, and full cross-platform filesystem validation ([platform support](plat
 | `init` creates the default active WAL (`queue.wal`) and active ref metadata (`ref-name`) empty; their contents are runtime active-session state. | [`active.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/commit_boundary/active.rs), [`wal.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/wal.rs), [durability and crash recovery](./durability-recovery.md) |
 | Trust policy and maintainer public-key files are written by the trust command and define current repository-local MAINTAINER trust. | [`trust.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/trust.rs), [`layout.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/foundation/layout.rs), [security and signing setup](../guide/security-setup.md) |
 | Verification checks object placement, ref pointer/log consistency, active WAL state, and publication trust within current limits. | [`verify.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/verify.rs), [integrity and recovery diagnostics](./integrity-recovery.md), [trust and threat model](./trust-threat-model.md) |
-| `cache/` is initialized but not a root of trust; `quarantine/` is retired and no longer initialized, and `gc/` is not an initialized directory. | [`layout.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/foundation/layout.rs), [DC-31](https://github.com/prikk-vcs/prikk/blob/main/rfcs/done/DC-31-REPOSITORY-LAYOUT-AUTHORITY-REFERENCE.md) |
+| `cache/` is initialized but not a root of trust; `quarantine/` is retired and not initialized, and `gc/` is not an initialized directory. | [`layout.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/foundation/layout.rs), [DC-31](https://github.com/prikk-vcs/prikk/blob/main/rfcs/done/DC-31-REPOSITORY-LAYOUT-AUTHORITY-REFERENCE.md) |
 | The received-ref index is a shared, append-only, last-entry-wins container for imported `remotes/<name>` pointers, kept separate from `refs/by-id/` because an imported RefState's own embedded ref name can never agree with a locally renamed pointer. | [`received.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/received.rs), [`received_index.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/received/received_index.rs) |
 | Three containers (ref-pointer index, received-ref index, trust policy) each have a generation log naming which slot is live, defaulting to `a` when empty *and slot `b` itself holds no data* -- an empty log over a non-empty slot `b` deduces the live slot by testing both directions (is either slot a compaction of some earlier point in the other's own history, or did the other take real writes after a full compaction of it; handoff 165), warning (`verify`/`doctor`) rather than refusing when one direction decides it; when neither or both directions hold with disagreeing folds, the state is genuinely ambiguous (proven by command-built cases with byte-identical slots and opposite answers) and refuses with its own typed error, naming `prikk compact --received-index|--trust-policy --keep-slot a|b --plan-only` first, to see both slots and choose, then a whole-`.prikk/` backup; for the pointer index (no `--keep-slot`), the rebuild; a restore refuses outright in either state, being a deliberate writer; `prikk compact` reads the live slot, writes the reduced set to the other slot durably, then appends a generation record naming it live -- for the received index and the trust policy container, when the live slot it read was itself deduced, it first saves the slot it is about to overwrite, and the generation log, as one recovery run, both saves landing before either file is written; for the ref pointer index, `compact --pointer-index` instead refuses outright in the deduced state and names the rebuild, which needs no such save at all; `--plan-only` performs the same read with no write. Object containers and the ref log allocate an unused `b` slot and never compact; the trust key container has no slot pair at all. | [`generation.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/foundation/generation.rs), [`compact.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/compact.rs), [`lock.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/lock.rs) |
 

@@ -153,13 +153,13 @@ sealed, and nothing is wrong when you run it: it is not a repair, and it shares 
 - **The undo.** `prikk doctor --recovery-restore <run>` puts the WAL, the witness, `ref-name`, the worktree's record and the
   rename declarations back byte for byte. It refuses once anything has changed since (a commit that landed, say) and says
   which file moved. The restore's closing sentence follows the kind of run its entries recorded: after undoing an `uncommit` it
-  says the commit is queued again, and only after undoing a damage repair does it say the damage is back. The recovery-log restore now includes the worktree's record and the rename declarations.
+  says the commit is queued again, and only after undoing a damage repair does it say the damage is back. The recovery-log restore includes the worktree's record and the rename declarations.
 - **Unblocking `sync seal --claim`.** A queued commit blocks it (`sealing from an accepted claim requires an empty active WAL`), so
   taking the commit back clears that refusal. The files stay in the worktree, though, and `sync seal` onto the current branch
   needs a clean worktree: remove them (or keep them elsewhere) before sealing the claim.
 - **A binary file's blob stays.** The blob a commit wrote stays in the object store; committing the same file again reuses it,
   and one that nothing else reaches is counted in `verify` and `doctor` (one `unreached content:` line, not a warning, `verify`
-  exit 0) until reclamation exists. It is never a warning of its own and never says a trust was not checked: nothing
+  exit 0), and nothing reclaims it (the ROADMAP's "Large objects" row lists no reclamation, unscheduled). It is never a warning of its own and never says a trust was not checked: nothing
   was published under a blob.
 - **Output.** Text only, with the other repairs' exit codes: 0 done, 1 refused, 2 usage. No `--format json`: the JSON tier of
   the whole CLI is decided once, not command by command.
@@ -360,7 +360,7 @@ visible name are valid stored history. See [Path and Worktree Safety](path-safet
   already open (`branch heads/<name> is already open; there is nothing to reopen`), one that does not exist, and **one whose history carries work of a signer the repository has
   removed** (a block anywhere in it, not only the tip; a signer that was *retired* is accepted), counting the findings and naming the first with its ways out, **told apart by what happened to the key**: a key removed by mistake or whose holder left is added back and `retire`d, then the reopen is run again; **a compromised key is never added back**: `heads/<name>` stays closed and the message **names the newest block of the branch whose whole history the repository trusts** to make a new branch from (`prikk branch create heads/<new> --from <block>`), or says that no block is free of that work and names no command. Until it is
   run, every command that would extend the branch refuses **before its first write** with `heads/<name> is closed; `prikk branch reopen
-  heads/<name>` opens it again` (exit `1`; `branch-closed` is that refusal's `refusal-v1` id, which no writer prints yet: none has a `--format json` form): `seal`, `merge --into`, `sync seal`, `commit` (the current branch or
+  heads/<name>` opens it again` (exit `1`; `branch-closed` is that refusal's `refusal-v1` id, which no writer prints, since none has a `--format json` form): `seal`, `merge --into`, `sync seal`, `commit` (the current branch or
   `--ref`), `rollback-draft --append-inverse` and `branch create` over the closed name. A closed *current* branch refuses a writer that defaults to it with that sentence, then the way to work on another branch; **a command that does not
   write to the branch reads it**: `log`, `worktree-status`, `tree`, `cat`, `diff`, `extract`, every `checkout` mode, `inverse-plan`, `rollback-preview`,
   `rollback-draft-verify` and `bundle preview` answer without `--ref` exactly what they answer with `--ref heads/<name>`, and so do `branch create` without `--from` (as `--from heads/<name>`) and `doctor --rebuild-caches` (they write
@@ -391,7 +391,7 @@ full, remove what it lacks and clear the marker, and refuse, naming the stopped 
 the active lock, as `commit`, `seal`, `merge` and `branch switch` do, before the first thing they read to
 act on. Beside another writer they wait up to 5 seconds (`PRIKK_LOCK_WAIT_SECONDS`), then refuse with
 ``lock conflict: active lock already exists``; `mv` adds ``nothing was moved or declared``. A patch
-checkout now also refuses while an `archive import` is unfinished, as every other writer does.
+checkout refuses while an `archive import` is unfinished, as every other writer does.
 **A killed run of any of them leaves `active.lock`**, and every writer says so until
 `prikk unlock --lock <path> --yes` (`prikk unlock` lists the lock and says whether its process still
 appears to be running). After that: a stopped checkout is finished by the command `status` names; a
@@ -419,7 +419,7 @@ Block this repository does not hold) leaves `commit`'s guard off until something
 branch switch <the current branch>` rewrites it when the worktree is clean against the branch — no
 tracked file modified, missing or unsupported, and no live rename declaration; untracked files do not
 count — and prints `recorded the worktree's baseline for <ref>` beside its usual `already on <ref>`; it
-changes no file. When the worktree is not clean it writes nothing, as before. `doctor` warns
+changes no file. When the worktree is not clean it writes nothing. `doctor` warns
 (`PRIKK-DOCTOR-WORKTREE-RECORD-IGNORED`, exit 0) naming that command **only when it would restore the
 record**, by the same predicate the command uses; a worktree that is not clean gets no notice, because
 `commit`'s own refusals already cover that state and a warning with nothing to type is noise. A record
@@ -624,9 +624,8 @@ in six classes:** `no-local-history` (nothing to compare against), `already-at-t
 what is already there), `rollback` (the delivery is older than what is already there),
 `fast-forward` (the delivery extends what is already there), `diverged` (both sides moved since a
 shared point), and `does-not-connect` (no shared history at all). `bundle preview --format json`
-reports this as an additive `"class"` field — its existing `"connectivity"` field keeps its
-original five values unchanged (`already-at-tip` and `rollback` both still read
-`"already-included"` there), so nothing a script already reads changes. Both commands also report
+reports this as `"class"`, beside `"connectivity"`, which has five values (`already-at-tip` and `rollback` both read
+`"already-included"` there). Both commands also report
 `"ref_state_chain"`: `"extends"`, `"older"`, or `"unrelated"` — how the delivery's own publication
 history relates to the pointer it would replace, which can disagree with the class above (a
 `fast-forward` by content can still be `"older"` in its own publication history).
@@ -660,8 +659,7 @@ fields the text form already prints — `ref_name`, `ref_state_id`, `object_coun
 own `prepo-import-report-v1` already uses for this type), `recorded_author_key_count` — plus
 `class` and `ref_state_chain` (the same names and values as `bundle-preview-v1`'s own fields,
 above) and `pointer_updated` (`false` only for the `already-at-tip`-with-`"older"` case just
-described, which writes every object but leaves the pointer itself untouched). The text form
-itself is unchanged by this.
+described, which writes every object but leaves the pointer itself untouched).
 - **On a refusal, `bundle import --format json` prints a `refusal-v1` document** (the same shape
   `extract`'s own `refusal-v1` uses, see below) with `"command": "bundle-import"`, to stdout, on
   stderr and the exit code otherwise unchanged. The three refusals above are `"refusal"`: `"rollback"`, `"diverged"` and
@@ -807,8 +805,8 @@ would admit the delivery. Otherwise each entry is `{"id", "message", "object_typ
 4. **`forged-publication-signature`, on a new object** (listed once: not again if the same refusal is already at 1);
 5. **`adoption-refused`**, with `--adopt`: the queue owns the branch name, a file is in the way of the tip, the receiver's maintainer key is not adopted here, and the rest of `bundle import --adopt`'s hard refusals.
 
-The ids `rollback`, `diverged`, `does-not-connect` and `forged-publication-signature` are the ones `bundle import --format json` already prints in its `refusal-v1` document; the other
-four are new, and `bundle import --format json` does not print them (its stderr, exit code and sentences are unchanged). The text form prints one
+The ids `rollback`, `diverged`, `does-not-connect` and `forged-publication-signature` are the ones `bundle import --format json` prints in its `refusal-v1` document; for the other
+four the import prints the same sentence in `refusal-v1` with the fallback id `refused` (measured with a file in the way of `--adopt`). The text form prints one
 `bundle import of this delivery would refuse: <id>` line per entry, the sentence indented under it, and nothing when the list is empty. It is a list because one refusal can hide another:
 a class refusal is lifted by `--allow-non-fast-forward` and a signature refusal by nothing, so a user who passes the flag meets the next entry.
 With `--adopt` the report also carries `"import_adoption"` (`null` without the flag, and when a refusal above stops the adoption): `{"adopted", "landed_as", "reason"}`, where `bundle import --adopt` would land the delivery
@@ -863,8 +861,8 @@ bare block id, 64 lowercase hex characters, resolved by one resolver.
   `--patch-materialize-delete`) refuse a block id: writing the worktree needs a branch, because the
   next `commit` authors against one.
 - The prose header reads `block: <id>` for a block id and `ref: <name>` otherwise; `--plan-only` prints
-  `ref-state: <none>` for a block id. `patch-plan-content-v1`'s `ref` holds the value as given, now
-  possibly a block id; its schema version is unchanged.
+  `ref-state: <none>` for a block id. `patch-plan-content-v1`'s `ref` holds the value as given, which
+  may be a block id.
 
 **`log --ref` and a bare block id.** `log --ref` is resolved by the same one resolver described
 above. A block id naming nothing in this repository refuses as a precondition (`precondition not
@@ -969,8 +967,7 @@ mainline to pick from and refuses such a claim outright — a listing has no suc
 reports has at least one. A patch no held claim
 names is `"unclaimed"` (`show`'s own `state`), not pending, and does not appear in this listing at
 all. `patches[]` is ordered by patch id, the same order the text form already uses; each entry's
-own `claims[]` is ordered by claim id. **The text form itself (the count line and one id per line)
-keeps its exact shape** — only the membership changed.
+own `claims[]` is ordered by claim id. **The text form is the count line and one id per line.**
 
 ```json
 {"schema_version": "sync-pending-v1", "patches": [{"patch_id": "<id>", "claims": [{"claim_id": "<id>", "target_block_id": "<id>", "parent_block_ids": ["<id>"], "signature": {"outcome": "sound", "key_id": "<key-id>"}}, {"claim_id": "<id>", "target_block_id": "<id>", "parent_block_ids": [], "signature": {"outcome": "invalid", "key_id": "<key-id>", "reason": "<the refusal's own text>"}}]}]}
@@ -1118,8 +1115,7 @@ rule refuses (today: a decode-table character), never corruption — decided fro
 message text, and given both by `extract --ref`
 (a point whose own history replays a patch naming such a path) and by `extract --claim` (a chain
 link whose own patch names one) for the identical underlying cause. An empty, absolute, too-long,
-or otherwise ill-formed path is a different, permanently invalid cause — no future version of
-`prikk` will ever accept it — and still reads `damaged-repository`, never this id.
+or otherwise ill-formed path is a different cause, invalid by prikk's path rule itself rather than by this version's, and reads `damaged-repository`, never this id.
 `claim-chain-shared-block` means two or more held claims recognize the same block the walk needed to
 resolve, with none, or more than one, signed by a key this repository has adopted — picking one
 without that would be a guess. `claim-chain-cycle` means the walk would have revisited a block it
@@ -1228,7 +1224,7 @@ object counts when no tip, no WAL record and no pending patch (with the blobs it
 reaches it. A `Block`/`RefState`'s own publication trust is skipped while it stays
 unreached (reclassified, and checked again, the moment something reaches it); a `Patch`/`Blob` has
 no publication-trust concept to skip in the first place — for them this is purely a presence
-record. The bytes stay either way; no command removes them yet. **A Block this version cannot read** (a path in its history is
+record. The bytes stay either way; no command removes them (no reclamation exists, and none is scheduled). **A Block this version cannot read** (a path in its history is
 outside what this version of `prikk` accepts, as an older prikk let an archive land) **and that nothing reaches is a warning too**: `verify` prints `warning: block <id>: state root not verified: …` and exits `0`, and `doctor` gives
 `PRIKK-DOCTOR-VERIFY-BLOCK-STATE-UNREACHED-OUTSIDE-VERSION-RULE`, so `received remove` of the ref that reached it is the way out.
 While something reaches such a block it still fails `verify`; genuine damage (a state root that does not verify) in an unreached
@@ -1277,7 +1273,7 @@ bound came from, and how to change it; none of them says "malformed" or a bundle
 data, since neither is true of an oversized but otherwise well-formed input.
 
 Four size bounds (three overridable, the have-list fixed) and three count bounds exist — six
-variables in all (DC-86), none previously documented. The size bounds:
+variables in all (DC-86). The size bounds:
 
 | bound | default | applies to | override |
 |---|---|---|---|
@@ -1306,7 +1302,7 @@ repository), else the default. The bound is never taken from the input it bounds
 bundle or exchange artifact can raise it, and nothing an import or accept writes can reach
 `.prikk/config`.
 
-**All three bundle-reading commands now stream a regular file** rather than buffering it whole
+**All three bundle-reading commands stream a regular file** rather than buffering it whole
 before the store sees a byte, but by different amounts, because each needs a different amount held
 in memory while it works:
 
@@ -1317,7 +1313,7 @@ in memory while it works:
 - **`bundle verify`** decodes one object at a time and keeps nothing past its own turn, the same
   shape as `bundle import` — its own memory also follows roughly the largest single object, a
   little lower than `import`'s own figure since it never writes (measured, one 16 MiB object:
-  about 2.3 times the object's own size, down from about 3.3 times before).
+  about 2.3 times the object's own size).
 - **`bundle preview`** reads an object by seeking to its own range too, and never keeps a decoded
   `Blob` past the one call that read it (a `Blob` is file content, not closure metadata, so
   holding every one read would rebuild the whole bundle in memory one blob at a time). What is
@@ -1342,10 +1338,9 @@ default. **`set` rewrites the whole file and `unset` removes it, so a comment yo
 the format allows — is dropped without a word:** keep notes somewhere else. An older `prikk` build simply does not read this file — it has no effect on that build's
 own behavior, and no error results from a repository holding one.
 
-**`verify --format json` (`verify-report-v1`) carries the item-level facts the text prints.** The
-document already had `verdict`, `active_sessions`, `stages` and `unreached_objects`; these keys are added,
-**additive within the version** (a consumer written against the older field set reads the document
-unchanged), each from the very structure the text line is printed from:
+**`verify --format json` (`verify-report-v1`) carries the item-level facts the text prints.** Beside
+`verdict`, `active_sessions`, `stages` and `unreached_objects` it carries these keys, each from the very structure the text line is
+printed from:
 - **`object_items`**: `{"scanned": N, "failed": M}` (the text's `object items: N scanned, M failed`).
 - **`failed_objects`**: one entry per failed object, typed: `object_type`, `object_id` (the object's id when
   the record decoded far enough to have one, **`null`** when the container frame itself is unreadable),

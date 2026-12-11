@@ -230,8 +230,8 @@ restore them first (`prikk worktree-status` lists them).
 
 ### `PRIKK-DOCTOR-WORKTREE-RECORD-BEHIND`
 
-The worktree holds the current branch's files, and its record still names the branch it was switched from. A switch by prikk 0.63.0 or
-earlier that stopped part-way leaves this ([what older releases left](../reference/release-compatibility.md#what-older-releases-left)).
+The worktree holds the current branch's files, and its record still names the branch it was switched from. An older prikk's switch that stopped part-way leaves
+this ([what older releases left](../reference/release-compatibility.md#what-older-releases-left)).
 Run `prikk branch switch heads/<name>`, the command `doctor` and the refusals name. Do not commit onto the branch you left: the commit
 would record `heads/<name>`'s files as your changes. If such a commit is already queued, do not seal it: `prikk uncommit <patch-id>` takes
 it out and changes no file (it takes the newest queued commit, so take later ones back first). Then run the switch.
