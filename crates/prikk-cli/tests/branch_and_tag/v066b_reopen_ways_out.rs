@@ -257,6 +257,26 @@ fn a_cut_policy_file_says_so_and_its_way_out_works() {
         !said.contains("is adopted in this repository yet"),
         "{said}"
     );
+    // 0.67.0 Series 3 A1 (F-2b-1): the repair first, then the key; `trust maintainer add` refuses over the partial bytes in format 8.
+    assert!(
+        said.contains("run `prikk doctor --repair-tails`, which drops the partial bytes, then `prikk trust maintainer add` with the key's original public key"),
+        "{said}"
+    );
+    let repaired = prikk(&repo)
+        .args(["doctor", "--repair-tails"])
+        .output()
+        .unwrap();
+    let repair_said = String::from_utf8_lossy(&repaired.stdout).to_string() + &stderr(&repaired);
+    assert!(
+        repair_said.contains("trust policy: truncated 20 trailing byte(s)"),
+        "{repair_said}"
+    );
+    // Its closing scan finds no key adopted (a sealed block needs one), exits 1, and names the next step.
+    assert!(
+        repair_said.contains("PRIKK-TRUST-POLICY-INVALID")
+            && repair_said.contains("prikk trust maintainer add"),
+        "{repair_said}"
+    );
     ok(
         &prikk(&repo)
             .args([
@@ -271,13 +291,6 @@ fn a_cut_policy_file_says_so_and_its_way_out_works() {
             .output()
             .unwrap(),
         "add the key again",
-    );
-    ok(
-        &prikk(&repo)
-            .args(["doctor", "--repair-tails"])
-            .output()
-            .unwrap(),
-        "repair",
     );
     ok(&run(&["branch", "reopen", "heads/x"]), "reopen");
     ok(&run(&["verify"]), "verify");

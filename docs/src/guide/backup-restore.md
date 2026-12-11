@@ -236,7 +236,7 @@ objects: 9
 new objects: 9
 author key material: 1 recorded (continuity only, not a trust decision)
 class: no-local-history
-note: no local ref was created or advanced, and no MAINTAINER key was trusted; this repository now holds the received history at remotes/heads/main, which `prikk log --ref remotes/heads/main` and `prikk show` read, and `prikk verify` reports it as not verified (without failing) until `trust maintainer add` trusts the sealing key
+note: no local ref was created or advanced, and no MAINTAINER key was trusted; this repository now holds the received history at remotes/heads/main, which `prikk log --ref remotes/heads/main` and `prikk show` read; `prikk verify` exits 1 while no maintainer key is adopted here, and once one is, reports this history as not verified until `prikk trust maintainer add` trusts the sealing key
 ```
 
 **Restoring into a repository that already holds some of the history** stores nothing twice. An object
@@ -306,10 +306,9 @@ it is; import's own report is not a substitute for running it.
 - **It does not give a working branch.** `prikk branch create heads/main --from remotes/heads/main` and
   `prikk checkout --patch-plan` or `--patch-materialize --ref remotes/heads/main` refuse (`remotes/heads/main
   is a received ref, and this command does not accept received refs`), so no worktree is written. The
-  refusal names what does read a received ref (`log`, `merge-evidence`, `merge-plan` and `bundle preview`),
-  and `prikk merge --from` as the way to take one into a local branch; but `merge` needs its `--into` branch
-  to exist, so in a fresh repository `prikk merge --into heads/main --from remotes/heads/main` refuses too
-  (`ref heads/main does not exist in this repository`), even with the sealing key trusted.
+  refusal names what does read a received ref (`log`, `tree`, `cat`, `diff`, `extract`, `merge-evidence`,
+  `merge-plan` and `bundle preview`), and, since `heads/main` does not exist here, the `--adopt` import below
+  as the way to make it a local branch.
 - **It cannot be passed on.** `prikk bundle export --ref remotes/heads/main` refuses, so a restored copy
   is not itself a backup source.
 

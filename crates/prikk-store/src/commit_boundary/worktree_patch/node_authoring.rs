@@ -1300,7 +1300,26 @@ fn author_inner<S: NodeIdEntropySource, A: AuthorSigner>(
             over.as_ref()
                 .map_or(true, crate::worktree_baseline::BranchOverRecord::any)
         });
-        let ways_out = match current {
+        let ways_out = match current.as_deref() {
+            // 0.67.0 Series 3 A5 (F-2d-2): a switch to a ref that does not exist refuses, so for an unborn ref the way is what that
+            // switch's own refusal names (`commit_boundary::active::missing_branch_way`, the one place that decides it: a `create`, with `--from`
+            // where the current branch is unpublished, or a queue to seal), then the switch when the way was a `create`.
+            Some(current)
+                if current != canonical_ref.as_str() && lineage_baseline_block_id.is_none() =>
+            {
+                let (way, then_switch) = crate::commit_boundary::active::missing_branch_way(
+                    layout,
+                    &canonical_ref,
+                    Some(current),
+                    String::new,
+                )
+                .map_err(AuthorError::Store)?;
+                if then_switch {
+                    format!("{way}, then `prikk branch switch {canonical_ref}`")
+                } else {
+                    way
+                }
+            }
             Some(current) if current != canonical_ref.as_str() => {
                 format!("run `prikk branch switch {canonical_ref}`")
             }
@@ -1331,6 +1350,15 @@ fn author_inner<S: NodeIdEntropySource, A: AuthorSigner>(
                 recorded.wal_sequence
             ),
             _ => format!("{canonical_ref} is now at {live_desc}, and {recorded_desc}"),
+        };
+        let own_repository = match current.as_deref() {
+            Some(current)
+                if current != canonical_ref.as_str() && lineage_baseline_block_id.is_none() =>
+            {
+                "; a first commit with no history behind it needs a repository of its own (`prikk setup <new-dir>`)"
+                    .to_string()
+            }
+            _ => String::new(),
         };
         let ways_out = if active_replay.records.is_empty() {
             ways_out
@@ -1372,7 +1400,7 @@ fn author_inner<S: NodeIdEntropySource, A: AuthorSigner>(
             .map(|text| format!("; {text}"))
             .unwrap_or_default();
         return Err(AuthorError::Store(PrikkError::Precondition(format!(
-            "refusing to commit: {lead}; {}; {ways_out} to bring the worktree up to date, then commit again{way_past}",
+            "refusing to commit: {lead}; {}; {ways_out} to bring the worktree up to date, then commit again{way_past}{own_repository}",
             clauses.join("; ")
         ))));
     }

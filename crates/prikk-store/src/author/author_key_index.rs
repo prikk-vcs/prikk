@@ -544,7 +544,7 @@ pub(crate) fn check_author_key_conflict(
                 "the author key container",
                 trailing_partial_bytes,
                 tail_offset,
-                "back it up, truncate it to the named offset, then run `prikk verify`",
+                "run `prikk doctor --repair-tails`, then retry",
             )?;
             return Ok(AuthorKeyCheck::New);
         }

@@ -582,12 +582,15 @@ fn under_an_unpublished_current_branch_the_create_form_with_from_works() {
             "x.txt",
             &["--ref", "heads/x"],
         ));
+        // 0.67.0 Series 3 A5: the commit names what the switch's own refusal names (the `--from` form here), then the switch.
         assert_eq!(
             named_commands(&first).first(),
             Some(&vec![
                 "branch".to_string(),
-                "switch".to_string(),
-                "heads/x".to_string()
+                "create".to_string(),
+                "heads/x".to_string(),
+                "--from".to_string(),
+                "heads/<name>".to_string()
             ]),
             "{made:?}: {first}"
         );

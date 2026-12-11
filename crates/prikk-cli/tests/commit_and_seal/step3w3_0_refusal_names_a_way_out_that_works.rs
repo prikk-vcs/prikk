@@ -280,3 +280,62 @@ fn stuck_commit_names_both_switches_when_the_current_branch_is_published() {
     );
     let _ = std::fs::remove_dir_all(&repo_b);
 }
+
+/// 0.67.0 Series 3 A5 (F-2d-2): `commit --ref <a ref that does not exist>` from a worktree holding another branch. The switch to
+/// that ref refuses (`run prikk branch create <ref> first`), so the refusal names that creation, as the switch's refusal decides it,
+/// then the switch, and says where an independent first commit is made. Followed to the end: the commit lands
+/// on heads/topic, seals, and `verify` passes.
+#[test]
+fn commit_onto_a_ref_that_does_not_exist_names_its_creation_and_that_way_works() {
+    let repo = support::unique_repo("s3-a5-unborn-ref");
+    support::init(&repo);
+    support::generation(&repo, "heads/main", "readme.txt", b"l1\n", "genesis l1");
+    std::fs::write(repo.join("topic.txt"), b"topic\n").unwrap();
+
+    let refused = commit_onto(&repo, "heads/topic", "independent root");
+    let message = stderr(&refused);
+    assert!(
+        !refused.status.success(),
+        "the commit must refuse: {message}"
+    );
+    assert!(
+        message.contains(
+            "heads/topic does not exist; run `prikk branch create heads/topic` first, then `prikk branch switch heads/topic` to \
+             bring the worktree up to date, then commit again; a first commit with no history behind it needs a repository of \
+             its own (`prikk setup <new-dir>`)"
+        ),
+        "{message}"
+    );
+    assert!(
+        !message.contains("run `prikk branch switch heads/topic` to bring"),
+        "the switch alone refuses while heads/topic does not exist: {message}"
+    );
+
+    support::trust_maintainer(&repo);
+    let maintainer = |args: &[&str]| {
+        support::prikk(&repo)
+            .env("PRIKK_MAINTAINER_KEY_ID", support::MAINTAINER_KEY_ID)
+            .env(
+                "PRIKK_MAINTAINER_SEED_FILE",
+                support::seed_file(&support::hex(&support::MAINTAINER_SEED)),
+            )
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    ok(
+        &maintainer(&["branch", "create", "heads/topic"]),
+        "branch create heads/topic",
+    );
+    ok(&switch(&repo, "heads/topic"), "branch switch heads/topic");
+    ok(
+        &commit_onto(&repo, "heads/topic", "topic"),
+        "commit --ref heads/topic",
+    );
+    ok(&support::seal(&repo, "heads/topic"), "seal heads/topic");
+    ok(
+        &support::prikk(&repo).arg("verify").output().unwrap(),
+        "verify",
+    );
+    let _ = std::fs::remove_dir_all(&repo);
+}

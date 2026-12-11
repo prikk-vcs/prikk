@@ -321,9 +321,9 @@ fn a_commit_onto_another_ref_names_only_the_switch_to_that_ref() {
 }
 
 /// Shape 6 (the commit is onto a ref that has never been published, from another branch's
-/// worktree): the refusal names `prikk branch switch heads/new`, and that switch refuses with its
-/// own, different reason (`heads/new does not exist; run prikk branch create heads/new first`),
-/// which is the second thing the rule allows. Following that reason, `branch create` and then the
+/// worktree): since 0.67.0 (Series 3 A5) the refusal names what the switch's own refusal names
+/// (`heads/new does not exist; run prikk branch create heads/new first`), then the switch; the
+/// switch alone still refuses for that reason. Following it, `branch create` and then the
 /// same commit goes through. Before this round the refusal named the record's ref, a no-op, and
 /// the same commit refused again with the identical message.
 #[test]
@@ -341,7 +341,9 @@ fn shape_6_the_commit_is_onto_an_unborn_ref_and_the_named_switch_says_why_it_ref
         "the commit must refuse as stale: {message}"
     );
     assert!(
-        message.contains("run `prikk branch switch heads/new` to bring"),
+        message.contains(
+            "heads/new does not exist; run `prikk branch create heads/new` first, then `prikk branch switch heads/new` to bring"
+        ),
         "{message}"
     );
     assert!(!message.contains("<the current branch>"), "{message}");

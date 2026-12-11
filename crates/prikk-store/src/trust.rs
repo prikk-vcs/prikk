@@ -346,7 +346,7 @@ fn adopt_maintainer(
             "the trust key container",
             key_trailing_partial_bytes,
             key_tail_offset,
-            "back it up, truncate it to the named offset, then run `prikk verify`",
+            "run `prikk doctor --repair-tails`, then retry",
         )?;
     }
     if policy_will_append {
@@ -354,7 +354,7 @@ fn adopt_maintainer(
             "the trust policy container",
             policy_trailing_partial_bytes,
             policy_tail_offset,
-            "back it up, truncate it to the named offset, then run `prikk verify`",
+            "run `prikk doctor --repair-tails`, then retry",
         )?;
     }
 
@@ -553,7 +553,7 @@ pub fn remove_trusted_maintainer(layout: &RepositoryLayout, key_id: &str) -> Res
         "the trust policy container",
         trailing_partial_bytes,
         tail_offset,
-        "back it up, truncate it to the named offset, then run `prikk verify`",
+        "run `prikk doctor --repair-tails`, then retry",
     )?;
     append_trust_policy_snapshot(layout, &key_ids)?;
     Ok(true)
@@ -634,8 +634,8 @@ pub(crate) fn maintainer_trust_policy_of(
         if partial != 0 {
             return Err(PrikkError::Precondition(format!(
                 "no adopted maintainer key can be read: the trust policy container holds {partial} byte(s) that are not a whole \
-                 snapshot (the file was cut, or the first adoption was interrupted); run `prikk trust maintainer add` with the \
-                 key's original public key, then `prikk doctor --repair-tails` drops the partial bytes"
+                 snapshot (the file was cut, or the first adoption was interrupted); run `prikk doctor --repair-tails`, which drops \
+                 the partial bytes, then `prikk trust maintainer add` with the key's original public key"
             )));
         }
         return Err(PrikkError::Precondition(

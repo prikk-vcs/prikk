@@ -91,8 +91,8 @@ steps, in this order:**
 2. `prikk trust maintainer add` with the key's id and its **original** public key;
 3. the command again.
 
-The message names steps 1 and 2 the other way round. `trust maintainer add` refuses while the partial bytes are there (`the trust policy
-container has an incomplete tail at byte offset 0 …`), so remove them first.
+The message names the first two. `trust maintainer add` refuses while the partial bytes are there (`the trust policy container has an
+incomplete tail at byte offset 0 …`, naming `--repair-tails`), so the repair comes first.
 
 ### ``error: precondition not met: <path> already holds a repository; to use your existing maintainer key here run `prikk trust maintainer add --key-id <id> --public-key <hex>`, or pick a different directory for a new project``
 
@@ -408,13 +408,23 @@ The ref is not there: usually a typo, or a branch not created yet (`prikk branch
 branch never gets this message, published or not; `prikk status` names it.
 
 If the message goes on `; remotes/<ref> exists: received refs are read by …`, the name belongs to a received ref. Pass it as
-`remotes/<ref>` to a command the message names, or take it into a local branch with `prikk merge --from remotes/<ref>`.
+`remotes/<ref>` to a command the message names. Since `<ref>` does not exist here, the message ends by naming the import that makes it a
+local branch: `prikk bundle import --input <the bundle that carried it> --adopt` (or `prikk archive import … --adopt`). That import needs
+the sealing key and your own maintainer key adopted here; when one is missing it refuses, or lands under `remotes/` again, and says
+which `prikk trust maintainer add` to run.
 
 ### `error: precondition not met: remotes/<ref> is a received ref, and this command does not accept received refs; …`
 
 Received refs (`remotes/…`, from `prikk bundle import` or `prikk sync accept`) are pointers this repository has not adopted. `log`,
-`merge-evidence`, `merge-plan` and `bundle preview` read them; `checkout`, `inverse-plan`, `rollback-preview`, `bundle export`, `branch
-create --from` and `tag create --target` do not. To work on that history, merge it into a local branch with `prikk merge --from remotes/<ref>`.
+`tree`, `cat`, `diff`, `extract`, `merge-evidence`, `merge-plan` and `bundle preview` read them; `checkout`, `inverse-plan`,
+`rollback-preview`, `bundle export`, `branch create --from` and `tag create --target` do not. For a received branch the message ends with
+the way to work on it, chosen by whether the local branch of the same name exists:
+- it exists: ``and taken into heads/<name> by `prikk merge --into heads/<name> --from remotes/heads/<name>` `` (add `--allow-no-audit`
+  and the `--baseline-block` both share);
+- it does not: ``heads/<name> does not exist here, so `prikk bundle import --input <the bundle that carried it> --adopt` (or …) makes it
+  a local branch``.
+
+A received tag gets neither.
 
 ### `error: invalid name: ref <name> is not a local branch ref; expected heads/<name>`
 
@@ -599,17 +609,16 @@ Metadata](../reference/durability-recovery.md#active-ref-metadata).
 The file's last append was interrupted. The command refused before writing anything, its own objects included. Each file is refused by the
 commands that would append to it:
 
-| `<file>` | Refused by | The message names |
-|---|---|---|
-| `ref pointer index` | `seal`, `branch create`, `tag create`, `merge`, `sync seal`, `compact --pointer-index` | `prikk doctor --repair-pointer-index-tail` (`compact`: `--repair-tails`) |
-| `ref pointer index's generation log`, and those of the received index and trust policy container | `compact` of that container | `prikk doctor --repair-tails` |
-| `trust key container`, `trust policy container` | `trust maintainer add` and `remove`, where they would append (format 8 and below) | a manual truncate |
-| `author key container` | a commit, rollback draft, `bundle import` or `sync accept` by an author key not yet recorded here | a manual truncate |
-| `received index` | `bundle import` | a manual truncate |
+| `<file>` | Refused by |
+|---|---|
+| `ref pointer index` | `seal`, `branch create`, `tag create`, `merge`, `sync seal`, `compact --pointer-index` |
+| `ref pointer index's generation log`, and those of the received index and trust policy container | `compact` of that container |
+| `trust key container`, `trust policy container` | `trust maintainer add` and `remove`, where they would append (format 8 and below) |
+| `author key container` | a commit, rollback draft, `bundle import` or `sync accept` by an author key not yet recorded here |
+| `received index` | `bundle import` |
 
-**For every one, run `prikk doctor --repair-tails`.** It removes the incomplete bytes under the file's own lock, saving them to the recovery
-log first. Then run the command again; `verify` exits `0`. Where the message asks you to back the file up and truncate it by hand,
-`--repair-tails` does exactly that. A command that would append nothing (adopting a key already adopted, a commit by an author key already
+**Every one names `prikk doctor --repair-tails`, then the command again.** It removes the incomplete bytes under the file's own lock,
+saving them to the recovery log first; then the command runs, and `verify` exits `0`. A command that would append nothing (adopting a key already adopted, a commit by an author key already
 recorded) is not refused. See [A Write Never Buries a Crash
 State](../reference/durability-recovery.md#a-write-never-buries-a-crash-state-rfc-163).
 

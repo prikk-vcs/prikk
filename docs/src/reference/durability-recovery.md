@@ -329,7 +329,7 @@ reads; only the refusal is conditioned on an append.
 **The guarded files, and the way out:**
 
 - **The pointer index.** `seal`, `tag create` (and `sync adopt-tag`), `merge`, `sync seal` and `branch create` refuse over its tail,
-  naming `prikk doctor --repair-pointer-index-tail` (`compact --pointer-index` names `prikk doctor --repair-tails`; both truncate it). A
+  naming `prikk doctor --repair-tails` (`--repair-pointer-index-tail` truncates the same tail alone). A
   refusal over the tail precedes every content-object write these commands make, so the retry starts clean.
 - **Trust keys and trust policy, together.** `trust maintainer add` and `remove` (and the other trust writers) decide both containers'
   tails before either is appended to, so the whole operation writes nothing when it refuses, whichever container's tail caused it. The way

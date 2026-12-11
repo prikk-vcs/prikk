@@ -9,8 +9,8 @@
 //! per file to share one generic driver the way RFC 162's four-file matrix could -- `seal`/`branch
 //! create`/`tag create` for the pointer index, `trust maintainer add` for the two trust containers, a
 //! commit by a new author for author keys, `bundle import` for the received index), but every row
-//! checks the same three things: the write refuses and changes nothing; the way out (a repair verb for
-//! the pointer index, a manual truncate for the other four, per RFC 163 §4) reaches a repository where
+//! checks the same three things: the write refuses and changes nothing; the way out the refusal names
+//! (`prikk doctor --repair-tails`, for every one of them since 0.67.0) reaches a repository where
 //! the same write succeeds; and `verify` and a further `commit` both then succeed.
 
 #![allow(clippy::expect_used, clippy::unwrap_used, clippy::indexing_slicing)]
@@ -31,6 +31,18 @@ fn run(repo: &Path, args: &[&str]) -> (Option<i32>, String, Output) {
         String::from_utf8_lossy(&output.stderr)
     );
     (output.status.code(), text, output)
+}
+
+/// 0.67.0 Series 3 A2: every tail refusal names `prikk doctor --repair-tails`, then the command again; this follows it.
+fn follow_the_named_repair(repo: &Path, label: &str, refusal: &str, failures: &mut Vec<String>) {
+    assert!(
+        refusal.contains("run `prikk doctor --repair-tails`, then retry"),
+        "{label}: the refusal must name `prikk doctor --repair-tails`\n{refusal}"
+    );
+    let (code, text, _) = run(repo, &["doctor", "--repair-tails"]);
+    if code != Some(0) {
+        failures.push(format!("{label}: the named repair itself\n{text}"));
+    }
 }
 
 fn read_bytes(path: &Path) -> Vec<u8> {
@@ -221,7 +233,7 @@ fn pointer_index_a_write_refuses_on_an_unclean_tail_then_the_repair_lets_it_thro
                 which.replace(' ', "-")
             ));
             let path = pointer_index_path(&repo);
-            let before = read_bytes(&path);
+            let original = read_bytes(&path);
             fault(&path);
             let corrupted = read_bytes(&path);
             let label = format!("pointer index / {fault_name} / {which}");
@@ -250,13 +262,19 @@ fn pointer_index_a_write_refuses_on_an_unclean_tail_then_the_repair_lets_it_thro
                 ));
             }
 
-            // The way out: `doctor --repair-pointer-index-tail`.
-            let (repair_code, repair_text, _) =
-                run(&repo, &["doctor", "--repair-pointer-index-tail"]);
-            if repair_code != Some(0) {
-                failures.push(format!("{label}: the repair itself\n{repair_text}"));
+            // The way out the refusal names (`--repair-pointer-index-tail`, which truncates the same tail alone, has its own rows in
+            // `rfc162_recovery_matrix` and the real-kill sweep).
+            let failed_before = failures.len();
+            follow_the_named_repair(&repo, &label, &text, &mut failures);
+            if failures.len() != failed_before {
                 let _ = std::fs::remove_dir_all(repo);
                 continue;
+            }
+            // The repair drops exactly the appended tail: the file is the one before the fault, byte for byte.
+            if read_bytes(&path) != original {
+                failures.push(format!(
+                    "{label}: the repair did not leave the file as it was before the fault"
+                ));
             }
 
             let (retry_code, retry_text) = pointer_index_write(&repo, which, "retry");
@@ -284,7 +302,6 @@ fn pointer_index_a_write_refuses_on_an_unclean_tail_then_the_repair_lets_it_thro
             }
 
             let _ = std::fs::remove_dir_all(&repo);
-            let _ = before; // kept for readability of intent; the byte-identity check above is what matters
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n---\n"));
@@ -352,7 +369,6 @@ fn trust_container_case(target_name: &str, path_of: fn(&Path) -> PathBuf) {
             fault_name.replace(' ', "-")
         ));
         let path = path_of(&repo);
-        let original_len = read_bytes(&path).len();
         fault(&path);
         let corrupted = read_bytes(&path);
         let label = format!("{target_name} / {fault_name}");
@@ -371,24 +387,19 @@ fn trust_container_case(target_name: &str, path_of: fn(&Path) -> PathBuf) {
             failures.push(format!("{label}: the refused write changed the file"));
         }
 
-        // The way out (RFC 163 §4): no repair verb in 0.48.0 for these four files -- back the file
-        // up, truncate to the offset the refusal named (here: the length before the fault, which is
-        // the same value by construction), then retry.
-        let file = std::fs::OpenOptions::new().write(true).open(&path).unwrap();
-        file.set_len(original_len as u64).unwrap();
-        drop(file);
+        follow_the_named_repair(&repo, &label, &text, &mut failures);
 
         let (retry_code, retry_text) = add_second_maintainer(&repo);
         if retry_code != Some(0) {
             failures.push(format!(
-                "{label}: I3, the same write after the manual truncate must succeed\n{retry_text}"
+                "{label}: I3, the same write after the named repair must succeed\n{retry_text}"
             ));
         }
 
         let (verify_code, verify_text, _) = run(&repo, &["verify"]);
         if verify_code != Some(0) {
             failures.push(format!(
-                "{label}: verify after the truncate and retry\n{verify_text}"
+                "{label}: verify after the repair and retry\n{verify_text}"
             ));
         }
 
@@ -398,12 +409,12 @@ fn trust_container_case(target_name: &str, path_of: fn(&Path) -> PathBuf) {
 }
 
 #[test]
-fn trust_keys_a_write_refuses_on_an_unclean_tail_then_a_manual_truncate_lets_it_through() {
+fn trust_keys_a_write_refuses_on_an_unclean_tail_then_the_named_repair_lets_it_through() {
     trust_container_case("trust keys", trust_key_path);
 }
 
 #[test]
-fn trust_policy_a_write_refuses_on_an_unclean_tail_then_a_manual_truncate_lets_it_through() {
+fn trust_policy_a_write_refuses_on_an_unclean_tail_then_the_named_repair_lets_it_through() {
     trust_container_case("trust policy", trust_policy_path);
 }
 
@@ -474,7 +485,6 @@ fn trust_maintainer_add_refuses_before_either_container_when_only_the_policy_tai
         ));
         // The trust-key container is deliberately left clean: this test isolates the policy-only tail.
         let policy_path = trust_policy_path(&repo);
-        let original_len = read_bytes(&policy_path).len();
         fault(&policy_path);
         let label = format!("trust policy only / {fault_name}");
 
@@ -506,25 +516,19 @@ fn trust_maintainer_add_refuses_before_either_container_when_only_the_policy_tai
             ));
         }
 
-        // The way out: truncate the policy container back to its pre-fault length.
-        let file = std::fs::OpenOptions::new()
-            .write(true)
-            .open(&policy_path)
-            .unwrap();
-        file.set_len(original_len as u64).unwrap();
-        drop(file);
+        follow_the_named_repair(&repo, &label, &text, &mut failures);
 
         let (retry_code, retry_text) = add_second_maintainer(&repo);
         if retry_code != Some(0) {
             failures.push(format!(
-                "{label}: the same add after the manual truncate must succeed\n{retry_text}"
+                "{label}: the same add after the named repair must succeed\n{retry_text}"
             ));
         }
 
         let (verify_code, verify_text, _) = run(&repo, &["verify"]);
         if verify_code != Some(0) {
             failures.push(format!(
-                "{label}: verify after the truncate and retry\n{verify_text}"
+                "{label}: verify after the repair and retry\n{verify_text}"
             ));
         }
 
@@ -612,7 +616,7 @@ fn author_keys_a_commit_by_the_already_recorded_author_is_unaffected_by_a_tail()
 }
 
 #[test]
-fn author_keys_a_write_refuses_on_an_unclean_tail_then_a_manual_truncate_lets_it_through() {
+fn author_keys_a_write_refuses_on_an_unclean_tail_then_the_named_repair_lets_it_through() {
     let mut failures = Vec::new();
     for (fault_name, fault) in SHAPE_RULE_FAULTS {
         let repo = author_key_repository(&format!(
@@ -620,7 +624,6 @@ fn author_keys_a_write_refuses_on_an_unclean_tail_then_a_manual_truncate_lets_it
             fault_name.replace(' ', "-")
         ));
         let path = author_key_path(&repo);
-        let original_len = read_bytes(&path).len();
         fault(&path);
         let corrupted = read_bytes(&path);
         let label = format!("author keys / {fault_name}");
@@ -640,22 +643,20 @@ fn author_keys_a_write_refuses_on_an_unclean_tail_then_a_manual_truncate_lets_it
             failures.push(format!("{label}: the refused write changed the file"));
         }
 
-        let file = std::fs::OpenOptions::new().write(true).open(&path).unwrap();
-        file.set_len(original_len as u64).unwrap();
-        drop(file);
+        follow_the_named_repair(&repo, &label, &text, &mut failures);
 
         let (retry_code, retry_text) =
             commit_by_second_author(&repo, "by the second author, retry");
         if retry_code != Some(0) {
             failures.push(format!(
-                "{label}: I3, the same commit after the manual truncate must succeed\n{retry_text}"
+                "{label}: I3, the same commit after the named repair must succeed\n{retry_text}"
             ));
         }
 
         let (verify_code, verify_text, _) = run(&repo, &["verify"]);
         if verify_code != Some(0) {
             failures.push(format!(
-                "{label}: verify after the truncate and retry\n{verify_text}"
+                "{label}: verify after the repair and retry\n{verify_text}"
             ));
         }
 
@@ -793,7 +794,7 @@ fn received_index_a_refused_import_writes_nothing_at_all() {
 }
 
 #[test]
-fn received_index_a_write_refuses_on_an_unclean_tail_then_a_manual_truncate_lets_it_through() {
+fn received_index_a_write_refuses_on_an_unclean_tail_then_the_named_repair_lets_it_through() {
     let mut failures = Vec::new();
     for (fault_name, fault) in SHAPE_RULE_FAULTS {
         let (repo, bundle) = received_index_repository(&format!(
@@ -801,7 +802,6 @@ fn received_index_a_write_refuses_on_an_unclean_tail_then_a_manual_truncate_lets
             fault_name.replace(' ', "-")
         ));
         let path = received_index_path(&repo);
-        let original_len = read_bytes(&path).len();
         fault(&path);
         let corrupted = read_bytes(&path);
         let label = format!("received index / {fault_name}");
@@ -825,9 +825,7 @@ fn received_index_a_write_refuses_on_an_unclean_tail_then_a_manual_truncate_lets
             failures.push(format!("{label}: the refused write changed the file"));
         }
 
-        let file = std::fs::OpenOptions::new().write(true).open(&path).unwrap();
-        file.set_len(original_len as u64).unwrap();
-        drop(file);
+        follow_the_named_repair(&repo, &label, &text, &mut failures);
 
         let (retry_code, retry_text, _) = run(
             &repo,
@@ -835,14 +833,14 @@ fn received_index_a_write_refuses_on_an_unclean_tail_then_a_manual_truncate_lets
         );
         if retry_code != Some(0) {
             failures.push(format!(
-                "{label}: I3, the same import after the manual truncate must succeed\n{retry_text}"
+                "{label}: I3, the same import after the named repair must succeed\n{retry_text}"
             ));
         }
 
         let (verify_code, verify_text, _) = run(&repo, &["verify"]);
         if verify_code != Some(0) {
             failures.push(format!(
-                "{label}: verify after the truncate and retry\n{verify_text}"
+                "{label}: verify after the repair and retry\n{verify_text}"
             ));
         }
 

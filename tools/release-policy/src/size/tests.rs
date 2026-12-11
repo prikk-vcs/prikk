@@ -324,8 +324,10 @@ fn an_inline_test_module_is_not_production() {
         // 0.64.0 Series 2d C1: the authoring takes the active lock a caller already holds, 2096 -> 2104.
         // 0.65.0 Series 3 part 2 (A1): a closed branch takes no commit, the check under the active lock beside the other refusals before the first write, 2,101 -> 2,104.
         // 0.66.0 Series 4b (Q3): nothing is queued over a damaged trust chain, the check beside it, 2,104 -> 2,106.
+        // 0.67.0 Series 3 A5: `commit --ref` onto a ref that does not exist names what the switch's own refusal names, then the switch, and
+        // where an independent first commit is made, 2,106 -> 2,134.
         physical,
-        2106,
+        2134,
         "the fixture moved; re-read it before trusting this"
     );
 
@@ -338,8 +340,8 @@ fn an_inline_test_module_is_not_production() {
     // 0.59.0 step W2: the stale-worktree refusal counts the live queue and names `seal` first, 1934 -> 1961 (production lines; the 49
     // lines of the inline test module stay excluded); 0.59.0 step G2b: 1961 -> 1986.
     // 0.63.0 Series 3d H1: 1986 -> 2035. 3e J1: 2035 -> 2043. 0.64.0 C1: 2043 -> 2047. 0.64.0 Series 2d C1: 2047 -> 2052. 0.65.0 Series 3 part 2 (A1): 2052 -> 2055.
-    // 0.66.0 Series 4b (Q3): 2055 -> 2057.
-    assert_eq!(counted.production_lines, 2057);
+    // 0.66.0 Series 4b (Q3): 2055 -> 2057. 0.67.0 Series 3 A5: 2057 -> 2085.
+    assert_eq!(counted.production_lines, 2085);
     assert_eq!(
         physical - counted.production_lines,
         49,

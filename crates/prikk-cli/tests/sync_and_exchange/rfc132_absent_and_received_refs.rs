@@ -12,9 +12,11 @@ use std::path::{Path, PathBuf};
 use std::process::Output;
 
 const ABSENT: &str = "precondition not met: ref heads/nope does not exist in this repository";
+/// In `src`, which holds `heads/main`: the readers, and the merge into it (0.67.0 Series 3 A4).
 const RECEIVED: &str = "precondition not met: remotes/heads/main is a received ref, and this command does \
-     not accept received refs; received refs are read by `prikk log`, `prikk merge-evidence`, `prikk \
-     merge-plan` and `prikk bundle preview`, and taken into a local branch by `prikk merge --from`";
+     not accept received refs; received refs are read by `prikk log`, `prikk tree`, `prikk cat`, `prikk diff`, \
+     `prikk extract`, `prikk merge-evidence`, `prikk merge-plan` and `prikk bundle preview`, and taken into heads/main \
+     by `prikk merge --into heads/main --from remotes/heads/main`";
 
 fn run(repo: &Path, args: &[&str]) -> Output {
     support::prikk(repo).args(args).output().unwrap()
@@ -260,19 +262,55 @@ fn control2_every_command_a_refusal_names_runs() {
         .step_by(2)
         .map(str::to_string)
         .collect();
+    // 0.67.0 Series 3 A4 (F-2d-1): `dst` has no `heads/main`, so `merge --from` (which needs a branch to merge into, and
+    // refuses with this same sentence) is not named; the `--adopt` imports are.
     assert_eq!(
         named,
         [
             "prikk log",
+            "prikk tree",
+            "prikk cat",
+            "prikk diff",
+            "prikk extract",
             "prikk merge-evidence",
             "prikk merge-plan",
             "prikk bundle preview",
-            "prikk merge --from"
+            "prikk bundle import --input <the bundle that carried it> --adopt",
+            "prikk archive import <the archive that carried it> --adopt",
         ],
         "{message}"
     );
     let tip = tip_block(&f.dst, "remotes/heads/main");
     ok(&f.dst, &["log", "--ref", "remotes/heads/main"]);
+    ok(&f.dst, &["tree", "--ref", "remotes/heads/main"]);
+    ok(
+        &f.dst,
+        &["cat", "--path", "a.txt", "--ref", "remotes/heads/main"],
+    );
+    ok(
+        &f.dst,
+        &[
+            "diff",
+            "--from",
+            "remotes/heads/main",
+            "--to",
+            "remotes/heads/main",
+        ],
+    );
+    // Beside the repository, not in its worktree, which the `--adopt` import below writes.
+    let extracted = f.dst.with_file_name(format!(
+        "{}-extracted",
+        f.dst.file_name().unwrap().to_string_lossy()
+    ));
+    ok(
+        &f.dst,
+        &[
+            "extract",
+            "--ref",
+            "remotes/heads/main",
+            extracted.to_str().unwrap(),
+        ],
+    );
     ok(
         &f.dst,
         &[
@@ -307,6 +345,67 @@ fn control2_every_command_a_refusal_names_runs() {
             "--ref",
             "remotes/heads/main",
         ],
+    );
+    // The `--adopt` import, followed to the end: it needs a maintainer key adopted here (its refusal names
+    // `trust maintainer add`), then lands `heads/main` as a local branch, and `verify` passes.
+    let adopt = [
+        "bundle",
+        "import",
+        "--input",
+        f.bundle.to_str().unwrap(),
+        "--adopt",
+    ];
+    // The adopting import signs with this repository's own maintainer key: the harness's fixed one (each run here has its own
+    // config home, so `src`'s `setup` key is not found from `dst`).
+    let adopting = || {
+        support::prikk(&f.dst)
+            .env("PRIKK_MAINTAINER_KEY_ID", support::MAINTAINER_KEY_ID)
+            .env(
+                "PRIKK_MAINTAINER_SEED_FILE",
+                support::seed_file(&support::hex(&support::MAINTAINER_SEED)),
+            )
+            .args(adopt)
+            .output()
+            .unwrap()
+    };
+    let refused = adopting();
+    assert!(
+        text(&refused).contains("run `prikk trust maintainer add`"),
+        "{}",
+        text(&refused)
+    );
+    let key = support::json::parse(&ok(
+        &f.src,
+        &["trust", "maintainer", "list", "--format", "json"],
+    ));
+    let key = &key.get("keys").as_array()[0];
+    ok(
+        &f.dst,
+        &[
+            "trust",
+            "maintainer",
+            "add",
+            "--key-id",
+            key.get("key_id").as_str(),
+            "--public-key",
+            key.get("public_key").as_str(),
+        ],
+    );
+    support::trust_maintainer(&f.dst);
+    let adopted = adopting();
+    support::ok(&adopted, "bundle import --adopt");
+    assert!(
+        String::from_utf8_lossy(&adopted.stdout).contains("heads/main: adopted as a local branch"),
+        "the --adopt import must land heads/main: {}",
+        text(&adopted)
+    );
+    ok(&f.dst, &["log", "--ref", "heads/main"]);
+    ok(&f.dst, &["verify"]);
+    // With `heads/main` here, the refusal names the merge into it instead.
+    assert_refusal(
+        &f.dst,
+        &["checkout", "--plan-only", "--ref", "remotes/heads/main"],
+        "and taken into heads/main by `prikk merge --into heads/main --from remotes/heads/main`",
     );
     // `merge --from`: into a local branch at the base, taking the received history.
     ok(&f.src, &["tag", "create", "tags/base", "--target", &f.base]);

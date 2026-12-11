@@ -885,7 +885,7 @@ impl RefStore {
             "the ref pointer index",
             tail.trailing_partial_bytes,
             tail.tail_offset,
-            "run `prikk doctor --repair-pointer-index-tail`, then retry",
+            "run `prikk doctor --repair-tails`, then retry",
         )
     }
 
@@ -910,7 +910,7 @@ impl RefStore {
             "the ref pointer index",
             tail.trailing_partial_bytes,
             tail.tail_offset,
-            "run `prikk doctor --repair-pointer-index-tail`, then retry",
+            "run `prikk doctor --repair-tails`, then retry",
         )?;
         let current = match entry {
             Some(entry) if entry.ref_name == ref_name => Some(entry.ref_state_id),

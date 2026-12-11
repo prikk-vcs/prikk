@@ -39,10 +39,36 @@ pub enum ReceivedRefs {
     LeftToNameValidation,
 }
 
-/// The commands that read a received ref, and the one that takes it into a local branch. A factual list,
-/// quoted by both refusals below.
-const RECEIVED_REF_READERS: &str = "received refs are read by `prikk log`, `prikk merge-evidence`, \
-     `prikk merge-plan` and `prikk bundle preview`, and taken into a local branch by `prikk merge --from`";
+/// The commands that read a received ref (each run on one, 0.67.0 Series 3 A4). A factual list, quoted by both refusals
+/// below, followed by [`received_ref_way_in`].
+const RECEIVED_REF_READERS: &str = "received refs are read by `prikk log`, `prikk tree`, `prikk cat`, `prikk diff`, \
+     `prikk extract`, `prikk merge-evidence`, `prikk merge-plan` and `prikk bundle preview`";
+
+/// **How a received branch becomes a local one, in this repository as it is** (0.67.0 Series 3 A4, F-2d-1), as a clause
+/// that follows [`RECEIVED_REF_READERS`]: `merge --from` needs the local branch to merge into, so it is named only when
+/// that branch exists (by [`decide_ref_existence`]'s own rule); otherwise the `--adopt` imports, which land a branch that is
+/// absent here. A received tag gets no clause: neither route takes one in.
+fn received_ref_way_in(layout: &RepositoryLayout, received: &str) -> Result<String> {
+    let Some(local) = received.strip_prefix("remotes/") else {
+        return Ok(String::new());
+    };
+    if validate_local_branch_ref(local).is_err() {
+        return Ok(String::new());
+    }
+    let ref_store = RefStore::new(layout.clone());
+    let local_exists = ref_store.read_current_ref_state_id(local)?.is_some() || {
+        let log = ref_store.replay_log(local)?;
+        !log.records.is_empty() || log.trailing_partial_bytes != 0 || log.has_item_failure()
+    };
+    Ok(if local_exists {
+        format!(", and taken into {local} by `prikk merge --into {local} --from {received}`")
+    } else {
+        format!(
+            "; {local} does not exist here, so `prikk bundle import --input <the bundle that carried it> --adopt` (or \
+             `prikk archive import <the archive that carried it> --adopt`) makes it a local branch"
+        )
+    })
+}
 
 /// **The one resolver for a ref a command consumes** (RFC 132 refusal sweep, rule 1): refuse a name that
 /// does not exist in this repository with `Precondition`, before anything else the command checks.
@@ -95,7 +121,8 @@ fn decide_ref_existence(
             }),
             (true, ReceivedRefs::Refused) => Err(PrikkError::Precondition(format!(
                 "{ref_name} is a received ref, and this command does not accept received refs; \
-                 {RECEIVED_REF_READERS}"
+                 {RECEIVED_REF_READERS}{}",
+                received_ref_way_in(layout, ref_name)?
             ))),
             (true, _) => Ok(RefExistence::Exists(PointKind::ReceivedRef)),
         };
@@ -117,7 +144,10 @@ fn decide_ref_existence(
     }
     let received = format!("remotes/{ref_name}");
     let received_note = if crate::received::read_received_pointer(layout, &received)?.is_some() {
-        format!("; {received} exists: {RECEIVED_REF_READERS}")
+        format!(
+            "; {received} exists: {RECEIVED_REF_READERS}{}",
+            received_ref_way_in(layout, &received)?
+        )
     } else {
         String::new()
     };

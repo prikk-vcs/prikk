@@ -384,3 +384,73 @@ fn owner_mismatch_sentence(layout: &RepositoryLayout, owner: &str, ref_name: &st
 // need a Linux-only, Unix-only or directory-sync mechanism carry their own narrower gate.
 #[cfg(test)]
 mod tests;
+
+/// **The way past a local branch that does not exist** (`branch_switch`'s `missing_target_sentence`, 0.63.0 Series 3b E1 and Series 3c G2; moved
+/// here in 0.67.0 Series 3 A5 so `commit --ref <target>`, whose layer may not call `branch_switch`, names the same way): the sentence, and whether
+/// its way is a `branch create` of `target` that a switch to it follows. `commit` names that switch after it, and only then; every other way (a
+/// queue to seal, a pointer to mend, nothing to create from) stands alone. `from` is the current branch as the caller read it, `None` where it
+/// could not; `unresolved` is the way out of that pointer, which only the switch's own module names.
+pub(crate) fn missing_branch_way(
+    layout: &RepositoryLayout,
+    target: &str,
+    from: Option<&str>,
+    unresolved: impl FnOnce() -> String,
+) -> Result<(String, bool)> {
+    let replay =
+        crate::wal::Wal::for_layout(layout, crate::foundation::layout::DEFAULT_ACTIVE_NAME)
+            .replay()?;
+    let owner = if replay.records.is_empty() {
+        None
+    } else {
+        match active_ref_ownership(layout, target) {
+            Ok(ActiveRefOwnership::Owned) => Some(target.to_string()),
+            Ok(ActiveRefOwnership::OwnedByOther(owner)) => Some(owner),
+            Err(_) => None,
+        }
+    };
+    let nothing_published = crate::refs::RefStore::new(layout.clone())
+        .list_ref_pointers()?
+        .is_empty();
+    Ok(match owner {
+        Some(owner) if owner == target => (
+            format!(
+                "{target} has queued commits and no published history yet; run `prikk seal --allow-no-audit --ref {target}` to publish it, then `prikk branch switch {target}`"
+            ),
+            false,
+        ),
+        Some(owner) if nothing_published => (
+            format!(
+                "{target} does not exist, and nothing is published to create it from; the queued commits belong to {owner}: run `prikk seal --allow-no-audit --ref {owner}`, then `prikk branch switch {owner}`"
+            ),
+            false,
+        ),
+        _ => match from {
+            None => (
+                format!(
+                    "{target} does not exist, and {}: {}",
+                    // 0.66.0 W5b: a closed current branch is named as closed (`status` says so), not as unresolvable; every other reason keeps its words.
+                    match crate::refs::closed_current_branch(layout) {
+                        Ok(Some(closed)) => format!("the current branch {closed} is closed"),
+                        _ => "the current branch cannot be resolved".to_string(),
+                    },
+                    unresolved()
+                ),
+                false,
+            ),
+            Some(_) if nothing_published => (
+                format!("{target} does not exist, and nothing is published to create it from"),
+                false,
+            ),
+            Some(current) if crate::is_unpublished_local_branch(layout, current)? => (
+                format!(
+                    "{target} does not exist, and the current branch {current} has no published history to create it from; run `prikk branch create {target} --from heads/<name>` first, naming a published branch"
+                ),
+                true,
+            ),
+            Some(_) => (
+                format!("{target} does not exist; run `prikk branch create {target}` first"),
+                true,
+            ),
+        },
+    })
+}

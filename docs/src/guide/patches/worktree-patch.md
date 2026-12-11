@@ -56,9 +56,10 @@ brings the current-branch pointer in line with what the worktree already holds.
 
 In a worktree last written from a branch with history, `commit --ref` onto an unborn ref refuses
 (``refusing to commit: heads/topic is now at an unpublished (unborn) state, and this worktree was last
-written from Block …``) and names `prikk branch switch heads/topic`. That refuses in turn (`heads/topic does
-not exist; run prikk branch create heads/topic first`), and `branch create` without `--from` forks the new
-branch from the current one, so it starts from the current branch's history, not a Root of its own.
+written from Block …``). It names ``heads/topic does not exist; run `prikk branch create heads/topic` first,
+then `prikk branch switch heads/topic` `` (with `--from heads/<name>` when the current branch has no published
+history, as the switch's own refusal says). `branch create` starts the new branch at another branch's tip, not a
+Root of its own; for a Root of its own, the refusal names a repository of its own (`prikk setup <new-dir>`).
 
 ## Commands that move the current branch
 

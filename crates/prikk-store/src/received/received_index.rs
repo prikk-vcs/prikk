@@ -596,7 +596,7 @@ pub(crate) fn require_received_index_clean_tail(layout: &RepositoryLayout) -> Re
         "the received index",
         trailing_partial_bytes,
         tail_offset,
-        "back it up, truncate it to the named offset, then run `prikk verify`",
+        "run `prikk doctor --repair-tails`, then retry",
     )
 }
 

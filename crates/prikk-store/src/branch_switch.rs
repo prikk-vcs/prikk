@@ -645,46 +645,13 @@ fn missing_target_sentence(
     target: &str,
     from: Option<&str>,
 ) -> Result<String> {
-    let replay = Wal::for_layout(layout, DEFAULT_ACTIVE_NAME).replay()?;
-    let owner = if replay.records.is_empty() {
-        None
-    } else {
-        match active_ref_ownership(layout, target) {
-            Ok(ActiveRefOwnership::Owned) => Some(target.to_string()),
-            Ok(ActiveRefOwnership::OwnedByOther(owner)) => Some(owner),
-            Err(_) => None,
-        }
-    };
-    let nothing_published = RefStore::new(layout.clone())
-        .list_ref_pointers()?
-        .is_empty();
-    Ok(match owner {
-        Some(owner) if owner == target => format!(
-            "{target} has queued commits and no published history yet; run `prikk seal --allow-no-audit --ref {target}` to publish it, then `prikk branch switch {target}`"
-        ),
-        Some(owner) if nothing_published => format!(
-            "{target} does not exist, and nothing is published to create it from; the queued commits belong to {owner}: run `prikk seal --allow-no-audit --ref {owner}`, then `prikk branch switch {owner}`"
-        ),
-        _ => match from {
-            None => format!(
-                "{target} does not exist, and {}: {}",
-                // 0.66.0 W5b: a closed current branch is named as closed (`status` says so), not as unresolvable; every other reason keeps its words.
-                match crate::refs::closed_current_branch(layout) {
-                    Ok(Some(closed)) => format!("the current branch {closed} is closed"),
-                    _ => "the current branch cannot be resolved".to_string(),
-                },
-                current_branch_way_out(layout, WayOutReader::CommandWithoutRef)
-                    .unwrap_or_else(|| WAY_OUT_GENERAL.to_string())
-            ),
-            Some(_) if nothing_published => {
-                format!("{target} does not exist, and nothing is published to create it from")
-            }
-            Some(current) if crate::is_unpublished_local_branch(layout, current)? => format!(
-                "{target} does not exist, and the current branch {current} has no published history to create it from; run `prikk branch create {target} --from heads/<name>` first, naming a published branch"
-            ),
-            Some(_) => format!("{target} does not exist; run `prikk branch create {target}` first"),
-        },
+    // 0.67.0 Series 3 A5: the decision moved to `commit_boundary::active::missing_branch_way` so `commit --ref <target>` names the same way
+    // (commit's layer may not call this module); the one way only this module can name, over an unresolvable pointer, is passed in.
+    crate::commit_boundary::active::missing_branch_way(layout, target, from, || {
+        current_branch_way_out(layout, WayOutReader::CommandWithoutRef)
+            .unwrap_or_else(|| WAY_OUT_GENERAL.to_string())
     })
+    .map(|(sentence, _)| sentence)
 }
 
 /// A's condition (0.63.0 Series 3 D2.3, Series 3b): `branch switch <target>` over an unresolvable pointer (the caller passes `from = None`) may write the pointer

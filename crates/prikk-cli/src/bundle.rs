@@ -134,16 +134,19 @@ fn run_import(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliEr
     if format_json {
         print_bundle_import_json(&report);
     } else {
-        print_bundle_import_plain(&report);
+        // 0.67.0 Series 3 A4: what `verify` does next depends on whether any key is adopted here; this read fails exactly where
+        // `verify` fails on the trust policy (no key adopted, or a policy it cannot read).
+        let key_adopted = prikk_store::load_maintainer_trust_policy(&layout).is_ok();
+        print_bundle_import_plain(&report, key_adopted);
     }
     // 0.58.0 R2: stderr, after the report, in both formats: JSON on stdout is unchanged.
     crate::warn_adopted_history(report.adopted_history_note.iter());
     Ok(())
 }
 
-/// `bundle import`'s plain-text form -- unchanged by 0.56.0 step 3b, which only adds the
-/// `--format json` branch alongside it (`run_import`, above).
-fn print_bundle_import_plain(report: &prikk_store::BundleImportReport) {
+/// `bundle import`'s plain-text form. `key_adopted` says whether this repository has adopted any maintainer key, which
+/// decides what the received-history note says `verify` does.
+fn print_bundle_import_plain(report: &prikk_store::BundleImportReport, key_adopted: bool) {
     if report.adopted {
         // 0.57.0 S1b: the same sentence shape `archive import --adopt` prints for an adopted landing.
         println!("{}: adopted as a local branch", report.landed_as);
@@ -201,14 +204,19 @@ fn print_bundle_import_plain(report: &prikk_store::BundleImportReport) {
             );
         }
     } else if report.pointer_updated {
-        // The note says what the import gave and stops there. It used to advise `merge`, which refuses in a
-        // fresh repository (`ref heads/main is not published`): a received ref cannot become a local branch
-        // today, by any route, and `docs/src/guide/backup-restore.md` says so.
+        // The note says what the import gave, and what `verify` does about it. It names no `merge`, which refuses in a fresh
+        // repository; the refusals for a received ref name the way into a local branch (`ref_resolution::received_ref_way_in`).
+        let verify_says = if key_adopted {
+            "`prikk verify` reports it as not verified, and still exits 0, until `prikk trust maintainer add` trusts the \
+             sealing key"
+        } else {
+            "`prikk verify` exits 1 while no maintainer key is adopted here, and once one is, reports this history as \
+             not verified until `prikk trust maintainer add` trusts the sealing key"
+        };
         println!(
             "note: no local ref was created or advanced, and no MAINTAINER key was trusted; this \
              repository now holds the received history at {ref_name}, which `prikk log --ref \
-             {ref_name}` and `prikk show` read, and `prikk verify` reports it as not verified \
-             (without failing) until `trust maintainer add` trusts the sealing key",
+             {ref_name}` and `prikk show` read; {verify_says}",
             ref_name = report.ref_name
         );
     } else {

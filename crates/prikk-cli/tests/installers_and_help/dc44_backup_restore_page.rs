@@ -261,7 +261,8 @@ fn backup_restore_page_sequence_runs_exactly_as_the_page_shows_it() {
     for phrase in [
         "this repository now holds the received history at remotes/heads/main",
         "`prikk log --ref remotes/heads/main`",
-        "`prikk verify` reports it as not verified (without failing) until `trust maintainer add` trusts the sealing key",
+        // 0.67.0 Series 3 A4: this restore adopted no key, and `verify` exits 1 for that (not for the received history).
+        "`prikk verify` exits 1 while no maintainer key is adopted here, and once one is, reports this history as not verified until `prikk trust maintainer add` trusts the sealing key",
     ] {
         assert!(
             import_stdout.contains(phrase),

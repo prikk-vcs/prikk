@@ -338,8 +338,9 @@ visible name are valid stored history. See [Path and Worktree Safety](path-safet
 - **A received ref given to a command that cannot use one** (`checkout`, `inverse-plan`,
   `rollback-preview`, `bundle export`, `branch create --from`, `tag create --target`) refuses with
   `precondition not met: <name> is a received ref`, naming the commands that read received refs (`log`,
-  `merge-evidence`, `merge-plan`, `bundle preview`) and the one that takes it into a local branch
-  (`merge --from`).
+  `tree`, `cat`, `diff`, `extract`, `merge-evidence`, `merge-plan`, `bundle preview`) and, for a received
+  branch, the way to work on it: `merge --into <branch> --from <received>` when the local branch of that name exists, else the
+  `--adopt` imports ([troubleshooting](../guide/troubleshooting.md)).
 - **`branch create --from <block id>`** makes a branch at a block **a local branch or tag reaches**
   (the block is in the ancestry of a `heads/*` tip or of a tag's block; a received ref's history does not
   count). The block id is resolved by the same point resolver `cat`, `tree` and `extract` use: an id the
