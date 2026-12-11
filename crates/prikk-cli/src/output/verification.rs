@@ -743,7 +743,7 @@ pub(crate) fn print_verify_report(
     }
     // 0.54.0 B1 (RFC 164 Rule E, applied to the object itself): a stored Block or RefState that
     // nothing in committed state reaches never has its publication trust checked -- a harmless,
-    // non-blocking warning, never failing `verify`. The bytes stay; no command removes them yet.
+    // non-blocking warning, never failing `verify`. The bytes stay; no command removes them.
     // Part 1b: terse, like `unreferenced remnants` above -- the explanation lives on the
     // per-object warning line below, which already carries it.
     // 0.57.0 U3: one warning, never a failure, when a format-6 or format-7 repository holds a non-ASCII path (the 0.55.0 hole).
@@ -770,7 +770,7 @@ pub(crate) fn print_verify_report(
     }) {
         println!(
             "warning: {} {} is reached by nothing in this repository -- its publication trust was not checked; the bytes stay, and \
-             no command removes them yet",
+             no command removes them",
             unreached.object_type, unreached.object_id
         );
     }
@@ -1081,10 +1081,8 @@ fn print_commit_witness_verdict(verdict: &Verdict) {
             // was removed afterward -- the two are not told apart, on purpose, and never worse than
             // 0.48.0 either way (classification.rs's own C2). The parenthetical only names which
             // rule is in force, so a reader does not mistake silence for "nothing to check."
-            println!(
-                "acknowledged commits: none recorded (the classification of a session written \
-                 before 0.49.0 applies)"
-            );
+            // 0.67.0 Series 3 C7 (F-2d-5): the line says what is true of this session, whatever release wrote it.
+            println!("acknowledged commits: none recorded (this session has no commit witness)");
         }
         Verdict::Healthy { last_seq } => {
             println!("acknowledged commits: confirmed through sequence {last_seq}");

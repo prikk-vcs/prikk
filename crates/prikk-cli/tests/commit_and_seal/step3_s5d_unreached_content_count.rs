@@ -71,7 +71,7 @@ fn uncommit_of_a_binary_patch_leaves_one_count_line_and_the_json_lists_the_blob(
     );
     for part in [
         "harmless",
-        "no command removes them yet",
+        "no command removes them.",
         "--format json",
         "uncommit",
     ] {

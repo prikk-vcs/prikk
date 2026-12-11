@@ -75,7 +75,6 @@ use output::{
     print_trust_list_json, print_verify_report, print_verify_report_json, print_worktree_status,
     print_worktree_status_json, statement_block,
 };
-use prikk_object::Signature;
 use prikk_store::{
     ActiveLock, ActiveRefMetadata, ActiveSessionRepairStatus, DEFAULT_ACTIVE_NAME,
     DEFAULT_ACTIVE_PATCH_LIMIT, DoctorRepairOptions, Ed25519AuthorSigner, Ed25519MaintainerSigner,
@@ -850,7 +849,10 @@ fn run_trust(args: Vec<String>) -> std::result::Result<(), CliError> {
             let key_id = key_id.ok_or_else(|| {
                 CliError::Usage("trust maintainer check requires --key-id".to_string())
             })?;
-            Signature::validate_key_id(&key_id).map_err(|err| CliError::Usage(err.to_string()))?;
+            // 0.67.0 Series 3 C8: the argument is named, not called a signature.
+            if let Some(problem) = prikk_store::key_id_argument_problem("--key-id", &key_id) {
+                return Err(CliError::Usage(problem));
+            }
             let root = current_dir()?;
             let layout = open_repository(root)?;
             let policy =

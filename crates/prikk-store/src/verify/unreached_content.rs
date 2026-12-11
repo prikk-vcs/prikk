@@ -58,7 +58,7 @@ impl UnreachedContent {
             "unreached content: {total} object(s) ({patches} patch(es), {blobs} blob(s)) that nothing reaches -- content left behind, \
              for example, by a commit taken back (`prikk uncommit`), a received ref removed, a rolled-back block, discarded commits, \
              or an import that was refused or interrupted after its objects were written. Nothing was published under them, so \
-             there is no trust to check; they are harmless, and no command removes them yet. \
+             there is no trust to check; they are harmless, and no command removes them. \
              `prikk verify --format json` lists each one under `unreached_objects`",
             total = self.total(),
             patches = self.patches,

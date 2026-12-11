@@ -818,7 +818,8 @@ pub(crate) fn refusal_cases(f: &Fixture) -> Vec<RefusalCase> {
                 "json",
             ],
             "trust-maintainer-add",
-            "refused",
+            // 0.67.0 Series 3 C9: its own id (it was the fallback `refused`).
+            "maintainer-public-key-malformed",
         ),
     ]
 }

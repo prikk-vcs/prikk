@@ -958,8 +958,8 @@ Keep the repository as it is and restore a sound copy.
 ### `PRIKK-VERIFY-REF-ACTIVE-CLEANUP-PENDING`
 
 `verify` and `doctor` print ``ref-publication [PRIKK-VERIFY-REF-ACTIVE-CLEANUP-PENDING]: pointer and log agree but matching active
-publication state remains`` and ``way out [a seal stopped after it published, before it cleaned the queue]: run signer-backed `prikk seal
---allow-no-audit` for the affected ref``. A `seal` was stopped after it published its block and before it emptied the queue, which still
+publication state remains`` and ``way out [a seal stopped after it published, before it cleaned the queue]: run `prikk seal --allow-no-audit`
+for the affected ref, with the maintainer key that seals here``. A `seal` was stopped after it published its block and before it emptied the queue, which still
 holds exactly the patches that block sealed. Nothing is lost and nothing is damaged. `prikk status` shows them as queued, and `prikk
 status --format json` names the block in `queue.already_sealed`. `commit` and `uncommit` refuse, naming the block. Run `prikk seal
 --allow-no-audit`: it finishes the cleanup and publishes nothing new.

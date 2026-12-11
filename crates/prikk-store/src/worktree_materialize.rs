@@ -639,6 +639,10 @@ pub(crate) fn require_nothing_in_the_way(
     )
 }
 
+/// The `refusal-v1` id of a write refused because worktree files not tracked by the current branch are in the way of the files it would
+/// write (0.67.0 Series 3 C9).
+pub const WORKTREE_FILES_IN_THE_WAY: &str = "worktree-files-in-the-way";
+
 /// [`require_nothing_in_the_way`]'s two halves, the second optional: a file in the way, and (0.59.0 step W3) a path the active
 /// queue holds. `sync seal`'s batch passes `false` for the second: it refuses any non-empty queue itself, in its own sentence
 /// (`requires an empty active WAL`), which this check must not pre-empt.
@@ -658,13 +662,19 @@ pub(crate) fn require_nothing_in_the_way_or_queued(
         pending.interrupted_before,
     )?;
     if !plan.in_the_way.is_empty() {
-        return Err(PrikkError::Precondition(format!(
-            "{} file(s) are in the way of {}'s files: {}; move them aside before {action} ({})",
-            plan.in_the_way.len(),
-            pending.current_branch,
-            plan.in_the_way.join(", "),
-            already_written.unwrap_or("nothing was written"),
-        )));
+        // 0.67.0 Series 3 C9: its own `refusal-v1` id (it printed the fallback `refused`); the words are unchanged.
+        return Err(PrikkError::Refusal {
+            kind: prikk_error::RefusalKind::Named {
+                id: WORKTREE_FILES_IN_THE_WAY,
+            },
+            message: format!(
+                "{} file(s) are in the way of {}'s files: {}; move them aside before {action} ({})",
+                plan.in_the_way.len(),
+                pending.current_branch,
+                plan.in_the_way.join(", "),
+                already_written.unwrap_or("nothing was written"),
+            ),
+        });
     }
     // 0.59.0 step W3: and nothing the active queue holds is changed on disk, whichever ref owns the queue.
     if let Some(queue) = pending.queue.as_ref().filter(|_| queue_held) {

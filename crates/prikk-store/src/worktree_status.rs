@@ -83,6 +83,10 @@ pub struct WorktreeStatusReport {
     /// and the ref's queue holds `n` commit(s) the record was not written with -- the worktree is behind the *queue*, not behind
     /// a block someone sealed, so the prose says that and names `seal` first. `None` otherwise. Prose only: no JSON field.
     pub behind_queue: Option<usize>,
+    /// 0.67.0 Series 3 C6 (F-2d-3): when [`Self::behind_ref`] is set and the branch moved past the block this worktree was written from, the
+    /// paths the branch **deleted** since that block that are still here (an `Untracked` entry the recorded baseline held). Empty otherwise,
+    /// and empty when the recorded baseline cannot be read again. Prose only: no JSON field.
+    pub behind_deleted: Vec<String>,
 }
 
 impl WorktreeStatusReport {
@@ -325,6 +329,29 @@ fn worktree_status_over_sound_replay_with(
             // 0.59.0 step W2: the same block with a different queue is behind the queue, not behind a sealed block.
             if recorded.baseline == live.baseline && live.wal_sequence > 0 {
                 report.behind_queue = Some(active_replay.records.len());
+            } else if let Ok(at_record) = crate::patch_replay::resolve_state_at_recorded_baseline(
+                layout,
+                &object_store,
+                recorded.baseline,
+                recorded.wal_sequence,
+                active_replay,
+                &mut text_cache,
+            ) {
+                // 0.67.0 Series 3 C6: an untracked file the recorded baseline held is one the branch deleted since, not a file of yours.
+                let recorded_paths: BTreeSet<String> = at_record
+                    .state
+                    .live_nodes()
+                    .map(|(_, node)| node.path.as_str().to_string())
+                    .collect();
+                report.behind_deleted = report
+                    .changes
+                    .iter()
+                    .filter(|change| {
+                        change.kind == WorktreeChangeKind::Untracked
+                            && recorded_paths.contains(&change.path)
+                    })
+                    .map(|change| change.path.clone())
+                    .collect();
             }
         }
     }
@@ -500,6 +527,7 @@ fn worktree_status_from_resolved(
         declarations,
         behind_ref: None,
         behind_queue: None,
+        behind_deleted: Vec::new(),
     })
 }
 

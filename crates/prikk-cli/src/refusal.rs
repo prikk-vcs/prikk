@@ -208,6 +208,30 @@ pub(crate) fn init_error(error: PrikkError, root: &std::path::Path) -> CliError 
         } => root.is_dir(),
         _ => false,
     };
+    // 0.67.0 Series 3 C1 (F-2a-1): `NotFound` for a directory that is not there is `init` of a path that does not exist. It keeps its id
+    // (`io-failure`) and says which path, and the two ways in: make the directory, or `setup`, which makes it.
+    if !raced
+        && matches!(
+            &error,
+            PrikkError::Io {
+                kind: Some(std::io::ErrorKind::NotFound),
+                ..
+            }
+        )
+        && !root.exists()
+    {
+        return CliError::Refused(
+            Refusal::new(
+                IO_FAILURE,
+                format!(
+                    "{path} does not exist (nothing was written); create it and run `prikk init` again, or run `prikk setup {path}`, \
+                     which creates it and sets up your keys",
+                    path = root.display()
+                ),
+            )
+            .with_command("init"),
+        );
+    }
     if !raced {
         return CliError::from(error);
     }

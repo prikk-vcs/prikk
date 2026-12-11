@@ -91,10 +91,32 @@ pub(crate) fn print_worktree_status(
              `prikk branch switch {behind_ref}`, to catch up"
         );
     } else if let Some(behind_ref) = &report.behind_ref {
+        // 0.67.0 Series 3 C6 (F-2d-3): what the branch added is not here yet (not a deletion of yours), and what it deleted is still here;
+        // each is counted and named as what it is. Before, a branch that only deleted files read "0 file(s) it added … not a deletion".
+        let mut since = Vec::new();
+        if missing > 0 {
+            since.push(format!(
+                "added {missing} file(s) that are not here yet, which is not a deletion of yours"
+            ));
+        }
+        if !report.behind_deleted.is_empty() {
+            since.push(format!(
+                "deleted {} file(s) that are still here: {}",
+                report.behind_deleted.len(),
+                report.behind_deleted.join(", ")
+            ));
+        }
+        let what = if since.is_empty() {
+            "it changed since this worktree was last written from it".to_string()
+        } else {
+            format!(
+                "since this worktree was last written from it, {behind_ref} {}",
+                since.join(", and ")
+            )
+        };
         println!(
-            "worktree: behind {behind_ref} ({missing} file(s) it added since this worktree was last \
-             written from it are not here yet; not a deletion); run `prikk branch switch <the \
-             current branch>` (`prikk status` names the current branch) to catch up"
+            "worktree: behind {behind_ref} ({what}); run `prikk branch switch <the current branch>` (`prikk status` names the \
+             current branch) to catch up"
         );
     }
     // RFC 144 §4o.3: a declaration made and forgotten becomes permanent history at the next

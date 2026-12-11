@@ -27,6 +27,77 @@ use crate::trust_chain::derive::DerivedTrust;
 use crate::trust_chain::{TransitionAction, check_reason};
 use crate::trust_index::damaged_key_container_error;
 
+/// 0.67.0 Series 3 C8/C9: the `refusal-v1` id of a key id given on the command line that is not one (malformed, or not safe to store).
+/// Before, the refusal said "invalid signature" and printed the fallback id `refused`.
+pub const MAINTAINER_KEY_ID_MALFORMED: &str = "maintainer-key-id-malformed";
+
+/// 0.67.0 Series 3 C9: the `refusal-v1` id of a public key given on the command line that is not 64 lowercase hex characters. Before, the
+/// refusal said "malformed persisted data" and printed the fallback id `refused`.
+pub const MAINTAINER_PUBLIC_KEY_MALFORMED: &str = "maintainer-public-key-malformed";
+
+/// The sentence for a key id the user gave as `argument` that is not one, or `None` for a well-formed id safe to store (0.67.0 Series 3
+/// C8): it names the argument and the id, never a signature. `trust maintainer check` refuses with it as a usage error; `add` and `rotate`
+/// through [`check_key_id_argument`].
+#[must_use]
+pub fn key_id_argument_problem(argument: &str, key_id: &str) -> Option<String> {
+    let why = Signature::key_id_problem(key_id)
+        .map(|problem| format!("a key id {problem}"))
+        .or_else(|| {
+            validate_maintainer_key_id_storage_safety(key_id)
+                .err()
+                .map(|_| "a key id must not be a Windows reserved device name (CON, PRN, AUX, NUL, COM1 …)".to_string())
+        })?;
+    Some(format!("{argument} `{key_id}` is not a key id: {why}"))
+}
+
+/// [`check_key_id`] for an id the user gave as `argument`: the refusal is [`key_id_argument_problem`]'s, with [`MAINTAINER_KEY_ID_MALFORMED`].
+pub(crate) fn check_key_id_argument(argument: &str, key_id: &str) -> prikk_error::Result<()> {
+    match key_id_argument_problem(argument, key_id) {
+        Some(message) => Err(PrikkError::Refusal {
+            kind: RefusalKind::Named {
+                id: MAINTAINER_KEY_ID_MALFORMED,
+            },
+            message,
+        }),
+        None => Ok(()),
+    }
+}
+
+/// A public key the user gave as `argument`, decoded; one that is not 64 lowercase hex characters is refused naming the argument, with
+/// [`MAINTAINER_PUBLIC_KEY_MALFORMED`] (0.67.0 Series 3 C9). The persisted-data decoder keeps its own words for a stored key.
+pub(crate) fn decode_public_key_argument(
+    argument: &str,
+    hex: &str,
+) -> prikk_error::Result<[u8; ED25519_KEY_LEN]> {
+    match public_key_hex_problem(hex) {
+        Some(problem) => Err(PrikkError::Refusal {
+            kind: RefusalKind::Named {
+                id: MAINTAINER_PUBLIC_KEY_MALFORMED,
+            },
+            message: format!("{argument} `{hex}` is not a public key: a public key {problem}"),
+        }),
+        None => super::decode_public_key_hex(hex),
+    }
+}
+
+/// Why `hex` is not a public key's 64 lowercase hex characters, or `None` (0.67.0 Series 3 C9: shared by the stored-key decoder and the
+/// argument's refusal, so the two cannot disagree about what a public key is).
+pub(crate) fn public_key_hex_problem(hex: &str) -> Option<String> {
+    if hex.len() != ED25519_KEY_LEN * 2 {
+        return Some(format!(
+            "must be {} lowercase hex characters",
+            ED25519_KEY_LEN * 2
+        ));
+    }
+    if !hex.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return Some("contains non-hex bytes".to_string());
+    }
+    if hex.bytes().any(|byte| byte.is_ascii_uppercase()) {
+        return Some("must use lowercase hex".to_string());
+    }
+    None
+}
+
 /// What a key id may be, on its own: well-formed, safe to store. The first thing `add` and `rotate` ask, before they read a key.
 ///
 /// # Errors

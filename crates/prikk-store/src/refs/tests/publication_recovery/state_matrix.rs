@@ -92,7 +92,8 @@ const CASES: &[StateCase] = &[
         },
         doctor_code: "PRIKK-VERIFY-REF-ACTIVE-CLEANUP-PENDING",
         doctor_severity: DoctorSeverity::Error,
-        recommendation: "signer-backed",
+        // 0.67.0 Series 3 C4: the way out in plain words (it said "signer-backed").
+        recommendation: "with the maintainer key that seals here",
         retry: RetryExpectation::Completes { log_records: 1 },
         mutation_succeeds: false,
     },

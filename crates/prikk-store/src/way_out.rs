@@ -193,13 +193,13 @@ impl WayOut {
                         .to_string(),
                 },
                 "PRIKK-VERIFY-REF-LEGACY-LOG-LEADS" | "PRIKK-VERIFY-REF-ACTIVE-CLEANUP-PENDING" => {
-                    "run signer-backed `prikk seal --allow-no-audit` for the affected ref; doctor does not sign or \
-                     append"
+                    "run `prikk seal --allow-no-audit` for the affected ref, with the maintainer key that seals here: it signs \
+                     what finishes the publication, which doctor does not sign or append"
                         .to_string()
                 }
                 "PRIKK-VERIFY-REF-POINTER-MISSING" => format!(
-                    "run signer-backed `prikk seal --allow-no-audit` for the affected ref only when the retained \
-                     active state matches; otherwise no command repairs a missing ref pointer in place: {SOUND_COPY}"
+                    "run `prikk seal --allow-no-audit` for the affected ref, with the maintainer key that seals here, only \
+                     when the retained active state matches; otherwise no command repairs a missing ref pointer in place: {SOUND_COPY}"
                 ),
                 "PRIKK-VERIFY-REF-PUBLICATION-IN-FLIGHT" => {
                     "nothing to do: another command is still publishing; run `prikk verify` again when it finishes"
@@ -210,8 +210,8 @@ impl WayOut {
                         .to_string()
                 }
                 "PRIKK-VERIFY-REF-DIVERGENCE" => format!(
-                    "no command resolves this pointer/log divergence in place, and a signer-backed retry is not authorized without exact \
-                     retained evidence: {SOUND_COPY}"
+                    "no command resolves this pointer/log divergence in place, and `prikk seal` retries a publication only from \
+                     retained evidence that matches exactly: {SOUND_COPY}"
                 ),
                 "PRIKK-VERIFY-REF-CANDIDATE-DEBRIS" => "run `prikk doctor --remove-ref-candidates --plan-only`, then `prikk doctor --remove-ref-candidates`: no command \
                      writes these files any more (RFC 102 Stage 4); each file's bytes are saved in the recovery log first, and `prikk doctor \

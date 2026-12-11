@@ -1260,7 +1260,7 @@ pub struct UnreferencedRemnant {
 /// pushed into `PublicationTrustVerifier::issues`), so it no longer fails `verify` on that count.
 /// `Patch` and `Blob` have no publication-trust concept to skip in the first place (DC-78 §D2,
 /// `trust.rs`'s own doc) -- for them, this is purely a presence record, with no trust-check side
-/// effect either way; its bytes stay, and no command removes them yet.
+/// effect either way; its bytes stay, and no command removes them.
 ///
 /// The security property this preserves, in one sentence: trust never becomes "unreachable, so
 /// ignored" through a crafted pointer (`reachable` is built forward from this repository's own
@@ -1990,7 +1990,7 @@ pub fn verify_repository_with_options(
     // follows its publish; a queued patch's object is durable before its WAL record).
     // 0.59.0 RS2e: the active lock, looked at first and again when the Objects stage ends. An object written after the ref view was read and not yet published
     // is "reached by nothing" to this run; if a writer held the active lock at either look, or the lock file changed between them, it is that writer's and
-    // not a leftover, and the text form says so instead of "no command removes them yet" (`unreached_withheld` below).
+    // not a leftover, and the text form says so instead of "no command removes them" (`unreached_withheld` below).
     let lock_at_start = crate::commit_boundary::active_view::LockWatch::take(layout);
     let active_view = crate::commit_boundary::active_view::read_active_view(layout);
     let ref_log = read_and_decode_ref_log(layout, "verify-scan");

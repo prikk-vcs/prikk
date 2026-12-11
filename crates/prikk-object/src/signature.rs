@@ -96,25 +96,32 @@ pub struct Signature {
 impl Signature {
     /// Validate a key id used in role-bound signature preimages.
     pub fn validate_key_id(key_id: &str) -> Result<()> {
+        match Self::key_id_problem(key_id) {
+            Some(problem) => Err(PrikkError::InvalidSignature(format!(
+                "signature key_id {problem}"
+            ))),
+            None => Ok(()),
+        }
+    }
+
+    /// Why `key_id` is not a key id (`must not be empty`, …), or `None` when it is one: the words [`Self::validate_key_id`] puts after
+    /// `signature key_id`. For a refusal of an argument, a variable or a file that names a key id, which is not a signature (0.67.0 Series 3
+    /// C8): such a refusal names its source and these words, not "invalid signature".
+    #[must_use]
+    pub fn key_id_problem(key_id: &str) -> Option<String> {
         if key_id.is_empty() {
-            return Err(PrikkError::InvalidSignature(
-                "signature key_id must not be empty".to_string(),
-            ));
+            return Some("must not be empty".to_string());
         }
         if key_id.len() > SIGNATURE_KEY_ID_MAX_LEN {
-            return Err(PrikkError::InvalidSignature(format!(
-                "signature key_id must be at most {SIGNATURE_KEY_ID_MAX_LEN} bytes"
-            )));
+            return Some(format!("must be at most {SIGNATURE_KEY_ID_MAX_LEN} bytes"));
         }
         if !key_id
             .bytes()
             .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_')
         {
-            return Err(PrikkError::InvalidSignature(
-                "signature key_id must contain only ASCII letters, digits, '-' or '_'".to_string(),
-            ));
+            return Some("must contain only ASCII letters, digits, '-' or '_'".to_string());
         }
-        Ok(())
+        None
     }
 
     /// Build the bytes to sign for an object ID and role.

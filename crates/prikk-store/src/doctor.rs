@@ -1013,7 +1013,7 @@ fn push_held_lock_issues(layout: &RepositoryLayout, issues: &mut Vec<DoctorIssue
         issues.push(DoctorIssue::info_with(
             "PRIKK-DOCTOR-HELD-LOCK",
             format!(
-                "a {} lock is held: {} (recorded pid: {pid}, liveness: {liveness})",
+                "a lock of kind {} is held: {} (recorded pid: {pid}, liveness: {liveness})",
                 lock.kind,
                 lock.path.display()
             ),
@@ -1189,7 +1189,7 @@ pub fn doctor_repository(layout: &RepositoryLayout) -> DoctorReport {
                                 outcome.block_id
                             ),
                             "no repair is needed: nothing reaches this block, so it is not damage and not a \
-                             failure; the bytes stay, and no command removes them yet",
+                             failure; the bytes stay, and no command removes them",
                         ));
                         continue;
                     }
@@ -1770,7 +1770,7 @@ pub fn doctor_repository(layout: &RepositoryLayout) -> DoctorReport {
                         "{} {} is reached by nothing in this repository; its publication trust was not checked",
                         unreached.object_type, unreached.object_id,
                     ),
-                    "the bytes stay; no command removes them yet",
+                    "the bytes stay; no command removes them",
                 ));
             }
             // 0.61.0 Series 1 part 4: the temporary files of an atomic replace, one issue per kind (the retired object-temp issue is gone).

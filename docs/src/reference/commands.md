@@ -581,9 +581,11 @@ and is not reported.
 - **`worktree-status` reports `behind <ref>`** instead of listing every file a moved ref added as
   `missing`, specifically when the record shows this worktree behind the ref it is reporting on —
   its sealed block, its queued fold, or both — (not when a file was genuinely deleted, which still
-  reports as `missing`). The text form prints ``worktree: behind <ref> (<n> file(s) it added since
-  this worktree was last written from it are not here yet; not a deletion); run `prikk branch switch
-  <the current branch>` … to catch up`` — and, when only the ref's queue differs (the sealed block is
+  reports as `missing`). The text form prints ``worktree: behind <ref> (since this worktree was last
+  written from it, <ref> added <n> file(s) that are not here yet, which is not a deletion of yours, and
+  deleted <m> file(s) that are still here: <paths>); run `prikk branch switch <the current branch>` … to
+  catch up``, naming only the part that holds (a ref that changed files without adding or deleting one
+  reads ``it changed since this worktree was last written from it``) — and, when only the ref's queue differs (the sealed block is
   the one the record names) and it adds at least one file the worktree lacks, ``worktree: behind <ref> (its queue holds <n> commit(s) this worktree
   was not written with, adding <m> file(s) not here yet; not a deletion); run `prikk seal
   --allow-no-audit --ref <ref>`, then `prikk branch switch <ref>`, to catch up``. `--format json` carries this as a `"behind_ref"`

@@ -304,10 +304,10 @@ fn format_flag_is_parsed_like_the_siblings_and_other_failures_print_no_document(
     let out = add(&repo, "x", "not-hex", true);
     assert_eq!(out.status.code(), Some(1));
     // 0.60.0 J-1a: every refusal of a command with a JSON form prints one `refusal-v1`; a failure no raise site classified is `refused`
-    // (it printed nothing before). Its message is stderr's text.
+    // (it printed nothing before). Its message is stderr's text. 0.67.0 Series 3 C9: a malformed public key has its own id.
     let printed = stdout_of(&out);
     assert!(
-        printed.starts_with("{\"schema_version\": \"refusal-v1\", \"command\": \"trust-maintainer-add\", \"refusal\": \"refused\", \"reason\": null"),
+        printed.starts_with("{\"schema_version\": \"refusal-v1\", \"command\": \"trust-maintainer-add\", \"refusal\": \"maintainer-public-key-malformed\", \"reason\": null"),
         "{printed}"
     );
     assert_eq!(printed.lines().count(), 1, "{printed}");

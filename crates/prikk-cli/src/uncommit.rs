@@ -126,7 +126,7 @@ fn print_plan(plan: &UncommitPlan, plan_only: bool) {
         if plan.blobs_left > 0 {
             println!(
                 "{} blob(s) it wrote stay in the object store: committing the same file again reuses them; one that nothing else \
-                 reaches shows in `prikk verify` as an unreached object until reclamation exists",
+                 reaches shows in `prikk verify` as an unreached object, and no command removes it",
                 plan.blobs_left
             );
         }

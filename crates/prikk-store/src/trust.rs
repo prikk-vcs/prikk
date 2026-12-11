@@ -24,7 +24,11 @@ mod retired;
 mod rules;
 pub use self::retired::RetiredAdoption;
 pub(crate) use self::retired::{SIGNED_AFTER_RETIREMENT_CODE, SOUND_COPY_FROM_THE_POINT};
-pub(crate) use self::rules::{ActionRefusal, check_action, check_adopted, check_key, check_key_id};
+pub(crate) use self::rules::{ActionRefusal, check_action, check_adopted, check_key};
+pub use self::rules::{
+    MAINTAINER_KEY_ID_MALFORMED, MAINTAINER_PUBLIC_KEY_MALFORMED, key_id_argument_problem,
+};
+pub(crate) use self::rules::{check_key_id_argument, decode_public_key_argument};
 use crate::trust_index::{
     TrustKeyEntry, append_trust_key_entry, append_trust_policy_snapshot,
     lookup_trust_key_entry_with_tail, read_current_trust_policy_snapshot_with_tail,
@@ -285,8 +289,9 @@ fn adopt_maintainer(
     // alone remains sufficient for it, same as before this stage.
     let _trust_policy_lock = acquire_container_locks(layout, &[LockableContainer::TrustPolicy])?;
     crate::refs::ensure_no_incomplete_publication(layout)?;
-    check_key_id(key_id)?;
-    let public_key = decode_public_key_hex(public_key_hex)?;
+    // 0.67.0 Series 3 C8/C9: the two arguments are named when they are not a key id and a public key.
+    check_key_id_argument("--key-id", key_id)?;
+    let public_key = decode_public_key_argument("--public-key", public_key_hex)?;
     // 0.61.0 Series 1 part 2: the two misleading cases are refused before anything is read or written. (Series 2: they apply to a chain's `Add` records too.)
     check_key(key_id, &public_key)?;
 
@@ -1146,21 +1151,10 @@ pub(crate) fn verify_trusted_signature(
 }
 
 pub(crate) fn decode_public_key_hex(hex: &str) -> Result<[u8; ED25519_KEY_LEN]> {
-    if hex.len() != ED25519_KEY_LEN * 2 {
+    if let Some(problem) = self::rules::public_key_hex_problem(hex) {
         return Err(PrikkError::MalformedData(format!(
-            "maintainer public key must be {} lowercase hex characters",
-            ED25519_KEY_LEN * 2
+            "maintainer public key {problem}"
         )));
-    }
-    if !hex.bytes().all(|byte| byte.is_ascii_hexdigit()) {
-        return Err(PrikkError::MalformedData(
-            "maintainer public key contains non-hex bytes".to_string(),
-        ));
-    }
-    if hex.bytes().any(|byte| byte.is_ascii_uppercase()) {
-        return Err(PrikkError::MalformedData(
-            "maintainer public key must use lowercase hex".to_string(),
-        ));
     }
     let mut out = [0_u8; ED25519_KEY_LEN];
     for (slot, pair) in out.iter_mut().zip(hex.as_bytes().chunks_exact(2)) {

@@ -22,9 +22,7 @@ use self::point::{current_point, point_at};
 pub use self::transfer::{ImportedKey, ImportedTrust, export_trust_record, import_trust_record};
 use crate::foundation::layout::{DEFAULT_ACTIVE_NAME, LockableContainer, RepositoryLayout};
 use crate::lock::{ActiveLock, acquire_container_locks};
-use crate::trust::{
-    ActionRefusal, append_transition, check_action, check_key, check_key_id, decode_public_key_hex,
-};
+use crate::trust::{ActionRefusal, append_transition, check_action, check_key};
 
 /// What a retirement or a rotation recorded.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -115,8 +113,10 @@ pub fn rotate_trusted_maintainer(
     let _active_lock = ActiveLock::acquire_for_write(layout, DEFAULT_ACTIVE_NAME)?;
     let _trust_policy_lock = acquire_container_locks(layout, &[LockableContainer::TrustPolicy])?;
     crate::refs::ensure_no_incomplete_publication(layout)?;
-    check_key_id(to)?;
-    let public_key: [u8; ED25519_KEY_LEN] = decode_public_key_hex(public_key_hex)?;
+    // 0.67.0 Series 3 C8/C9: the new key's two arguments are named when they are not a key id and a public key.
+    crate::trust::check_key_id_argument("--to", to)?;
+    let public_key: [u8; ED25519_KEY_LEN] =
+        crate::trust::decode_public_key_argument("--public-key", public_key_hex)?;
     check_key(to, &public_key)?;
     let derived = derive_trust_set(layout)?;
     let point = the_point(layout, at)?;

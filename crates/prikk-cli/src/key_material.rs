@@ -810,7 +810,22 @@ pub(crate) fn signing_key(
 ) -> std::result::Result<(String, [u8; prikk_crypto::ED25519_KEY_LEN]), CliError> {
     let status = status(role)?;
     match &status.seed {
-        Ok(seed) => Ok((status.key_id.clone(), *seed)),
+        // 0.67.0 Series 3 C8: a key id that is not one is refused naming where it came from, not as an "invalid signature".
+        Ok(seed) => match prikk_object::Signature::key_id_problem(&status.key_id) {
+            Some(problem) => {
+                let from = match &status.key_id_source {
+                    KeyIdSource::Environment => role.key_id_var().to_string(),
+                    KeyIdSource::KeyFile(path) => path.display().to_string(),
+                    KeyIdSource::LegacyDefault => "the default key id".to_string(),
+                };
+                Err(CliError::Failure(format!(
+                    "{from} holds `{}`, which is not a key id: a key id {problem}",
+                    status.key_id
+                )))
+            }
+            None => Ok((status.key_id.clone(), *seed)),
+        },
+
         Err(reason) => Err(refusal_for(&status, reason)),
     }
 }
