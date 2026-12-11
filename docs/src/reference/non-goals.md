@@ -59,7 +59,7 @@ the kind of restatement this page exists to avoid. Not included until that is co
 merge (`ROADMAP.md` cites DC-16, but DC-16's own non-goals section scopes what *that RFC* builds,
 the same way every RFC scopes itself — it does not rule that semantic merge will never be built);
 DC-57's merge-scope bounding (the same self-scoping pattern); the Windows durability gap with no
-`openat` equivalent (a platform constraint, not a project decision); and symlink/rename authoring
+`openat` equivalent (a platform constraint, not a project decision); and symlink authoring
 (named as a gap in [Data Model Relationships and
 Lifecycle](data-model-lifecycle.md), but the one place that discusses its future,
 `ROADMAP.md`'s editor-integration theme, calls it deferred, not refused). None of these carry a

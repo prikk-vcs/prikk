@@ -6,8 +6,8 @@ every signature against the archive's own carried key material. `prikk archive i
 [--adopt]` reads the same file and lands it. This page documents the byte layout all three commands
 use — the format itself, not the command surface (see [commands](commands.md) for that).
 
-**With prikk 0.51.0, run `archive verify` on every export before relying on it** (fixed in 0.52.0;
-see [what older releases left](release-compatibility.md#what-older-releases-left) for the two shapes).
+**One older release wrote archives its own `archive verify` and `archive import` refused**; [what older releases left](release-compatibility.md#what-older-releases-left)
+says which, and what the current binary does with them.
 
 ## Shape
 
@@ -111,8 +111,8 @@ Reads the end trailer and the manifest first (seek, never scan), then checks:
 
 - **the manifest's own checksum**, before any of its fields (including `repository_format`) are
   read as anything but raw bytes — a mismatch refuses the whole archive by name;
-- **the manifest's own `repository_format`** is one this build actually knows how to read (today:
-  6, 7 or 8) — an archive legitimately written by some other build, naming a format number this one
+- **the manifest's own `repository_format`** is one this build actually knows how to read (6, 7
+  or 8, the numbers an export writes) — an archive legitimately written by some other build, naming a format number this one
   predates, is refused by name rather than silently misread;
 - **structure** — every section's own checksum matches the manifest's recorded one, the fixed set
   of thirteen section kinds is present exactly once each (an unknown, duplicated, or missing kind
@@ -154,13 +154,13 @@ a consistent archive into a failure. It writes nothing, on any exit path — no 
 directory.
 
 The manifest's own declared `repository_format` number (checked above, against what this build
-knows how to read) is the **sending** repository's format. Past that check it matters in one way only (0.57.0):
+knows how to read) is the **sending** repository's format. Past that check it matters in one way only:
 `archive import` refuses an archive that declares format 8 or later when the receiving repository is format 6 or 7,
 before the journal or any write, naming `prikk format upgrade`, because a format-8 repository may hold non-ASCII paths that
 a format-6 or format-7 one cannot. Otherwise `archive import` always writes the **receiving** repository's own real, current
 format, never the carried number. A format-6 archive
 built from format-7 bytes, or any other mismatch between the carried number and the carried
-content's own real shape, changes nothing about what import actually writes. **A format-9 or format-10 repository's archive declares 8** (0.61.0: format 9 adds only the trust chain, which never travels), so a receiver that knows format 8 (0.60.0 included) imports it. **The two trust sections** (`trust-policy`, `maintainer-keys`) are an inert record of the keys the source adopted and are never adopted on import; **from a repository with a trust chain they carry the adopted set the chain derives** (one policy snapshot and the key material of every key the repository bound), not the stale root epoch, and the chain itself is not carried.
+content's own real shape, changes nothing about what import actually writes. **A format-9 or format-10 repository's archive declares 8** (formats 9 and 10 add only the trust chain and its anchor, which never travel), so a receiver that knows format 8 imports it. **The two trust sections** (`trust-policy`, `maintainer-keys`) are an inert record of the keys the source adopted and are never adopted on import; **from a repository with a trust chain they carry the adopted set the chain derives** (one policy snapshot and the key material of every key the repository bound), not the stale root epoch, and the chain itself is not carried.
 
 ## Carry-forward
 

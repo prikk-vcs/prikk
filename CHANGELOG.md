@@ -40,6 +40,19 @@
 
 - **The site describes the latest release.** It was published on every push to `main` that changed the documentation, so for a time it described a binary nobody had; it is now published when a release is tagged, and `main`'s pages are in the repository under `docs/`.
 
+### Changed — the documentation describes the binary it ships with
+
+- **Release history lives in this file.** A page says what the binary it ships with does; when a release changed or added something is
+  here, in each JSON field's *since* ([JSON output](docs/src/reference/json.md)), and in
+  [Release Compatibility](docs/src/reference/release-compatibility.md), which also holds what an older release left that the current
+  binary meets. Every message, flag, exit code and JSON value a page quotes was run on the binary, and a page promises nothing the
+  ROADMAP does not schedule.
+- **Pages that were wrong say what the binary does.** Among them: [Backup and Restore](docs/src/guide/backup-restore.md)'s first step
+  failed (it named seed files it never wrote) and now starts from `prikk setup`; several pages said new repositories are format 8 or 9
+  (they are 10); pages said text edits and mode changes could not be inverted or rolled back, and that a history with renames could not be
+  replayed, all of which the binary does.
+- **[Troubleshooting](docs/src/guide/troubleshooting.md) is organised by message:** each way out is under the sentence the binary prints.
+
 ### Fixed — a departure plan could read two trust states
 
 - **`trust maintainer remove --plan-only` and `retire --plan-only` take no lock**, and checked the key in one derivation of the trust set, then judged under a policy loaded from a second. A trust change between the two made a plan of two states: the key it was about checked as adopted, the objects judged under a policy without it (*stops nothing verifying*, where alone it said what it stops). Now the plan builds its policy from its one derivation, as `trust maintainer list` does. A plan alone prints what it printed. **Affected:** 0.61.0 through 0.66.0, read from the source (the window is held open only by a test hook no shipped build has).

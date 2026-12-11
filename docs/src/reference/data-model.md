@@ -19,10 +19,9 @@ the foot of the page.
   guarantees (G1–G4 and G6–G9 in `crates/prikk-store/src/foundation/fsutil/contract.rs`; G5 was retired
   in DC-98) are held, weaker, or documented no-ops there. Read-only commands are CI-gated on macOS
   and Windows too — see [platform support](./platform-support.md).
-- Stable repository-format migration, complete branch management, remote-tracking, hosted forge
-  trust, and plugin execution remain deferred. `prikk sync` (RFC 116) and tag travel/adoption (RFC
-  117) and `prikk merge` (DC-74) have since shipped — see the [sync](../guide/sync.md) and
-  [merge](../guide/merge.md) guides.
+- prikk makes no repository-format stability commitment, and has no network transport, hosted forge trust or
+  plugin execution ([what the data model does not hold](#what-the-data-model-does-not-hold)). Exchange is by
+  files: see the [sync](../guide/sync.md) and [merge](../guide/merge.md) guides.
 
 Trust, signature, and threat-boundary caveats live in the
 [trust and threat model](./trust-threat-model.md). The local persistence and crash-recovery boundary
@@ -71,7 +70,7 @@ parents are supported** (DC-75) and record both parents, a mainline pointer, and
 which `verify` re-derives rather than trusts. **Repair and Import Blocks remain unauthorized** until a
 later design defines their state derivation.
 
-**No block, patch or ref record carries a time.** Signatures and RefUpdates have a `created_at` field, and every current writer sets it to 0 (and the current ref log refuses any other value at write time), so a record says what happened and in what order, never when.
+**No block, patch or ref record carries a time.** Signatures and RefUpdates have a `created_at` field, and every current writer sets it to 0 (and the current ref log refuses any other value at write time), so a record says what happened and in what order, never when. That is what prikk writes, not all a store can hold: a received signature's `created_at` is outside what the signature signs and is not checked, so a bundle can carry any value there and the store keeps it; no command reads or prints it.
 
 **Paths are UTF-8, and at format 8 may be non-ASCII.** A path's bytes are what the state root commits to; prikk records a non-ASCII name only in Unicode
 normalization form C (checked where a name is authored, never rewritten, never asked at decode) and refuses the characters in the frozen decode table. Whether two
@@ -154,12 +153,8 @@ distinction is the point of the object:
 
 `TagPayload` also carries `name`, an optional `message`, the same no-clock `created_at` sentinel every
 other current-write payload uses, and `author_key_id`. All seven fields are admitted at `schema_version`
-1 — the owner ruled (2026-08-23) that `Tag`'s schema window stays closed rather than minting a schema 2
-for `patch_set_digest`/`patch_count`, on the standing premise that no production repository holds a tag
-yet. **This is a two-way, permanent incompatibility**: a `Tag` written before `patch_set_digest`/
-`patch_count` existed will not decode against the current 7-field reader, and the reverse is also true —
-see the [`0.23.0` CHANGELOG entry](https://github.com/prikk-vcs/prikk/blob/main/CHANGELOG.md) for the
-full consequence, since it reaches `prikk verify`, not only `prikk tag list`.
+1 (the owner ruled, 2026-08-23, that `Tag`'s schema window stays closed rather than minting a schema 2). A tag
+written without `patch_set_digest`/`patch_count` does not decode ([what older releases left](release-compatibility.md#what-older-releases-left)).
 
 ## Recognition Claims
 
@@ -271,13 +266,13 @@ verification results into actionable diagnostics and offers the repairs listed i
 The diagnostic catalog lives in the
 [integrity and recovery diagnostics](./integrity-recovery.md) reference.
 
-## Deferred
+## What the data model does not hold
 
-**`prikk sync` (RFC 116, RFC 117) and `prikk merge` (DC-74) have since shipped** — see the
-[sync](../guide/sync.md) and [merge](../guide/merge.md) guides. Still deferred: stable
-repository-format migration, complete branch management, remote-tracking, hosted forge trust,
-audit/plugin execution, persisted proof or witness objects, general rollback authorization,
-multi-maintainer publication policy, and full cross-platform filesystem validation.
+No repository-format stability commitment (formats move in place with `prikk format upgrade`), no network
+transport or remote tracking (exchange is by files: [sync](../guide/sync.md)), no hosted forge trust, no audit or
+plugin execution, no persisted proof objects, no rollback authorization policy, and no multi-maintainer
+publication policy. Platform gaps are in [platform support](platform-support.md). None of these is scheduled;
+what is refused by design is in [non-goals](non-goals.md).
 
 ## Claim-to-Source Anchors
 

@@ -52,8 +52,8 @@ graph TD
 
 `prikk-store` may depend on exactly **`getrandom` and `rustix`**; `prikk-crypto` on **`ed25519-dalek`
 and `getrandom`**; `prikk-hash` on **`sha2`**; `prikk-object` on **`unicode-normalization` and `unicase`**
-(0.57.0: Unicode normalization and case folding for repository paths); `prikk-ffi` on **`windows-sys`**
-(Windows only) and **`libc`** (macOS only, 0.57.0: a process's start time and the machine's identity for lock
+(Unicode normalization and case folding for repository paths); `prikk-ffi` on **`windows-sys`**
+(Windows only) and **`libc`** (macOS only: a process's start time and the machine's identity for lock
 liveness). Every other product crate (`prikk-error`, `prikk-replay`, `prikk`) has **no** third-party
 dependencies at all. The list the gate checks is `ALLOWED_THIRD_PARTY` in
 `tools/release-policy/src/boundary/placement.rs`.
@@ -106,7 +106,7 @@ explicitly excluded from block identity.
 ## Where the platform boundary sits
 
 Read-only commands run on Linux, macOS, and Windows, verified continuously in CI. **Mutation runs on all
-three as of 0.21.0** — each platform's durability implementor lives behind one gated dispatch point
+three** — each platform's durability implementor lives behind one gated dispatch point
 (`ACTIVE_DURABILITY`, DC-82), so adding Windows was one more arm there rather than a rewrite of the
 mutation layer, which is what the seam was drawn for.
 
@@ -175,7 +175,7 @@ Two limits are worth stating plainly, because they define what verification mean
 | Node lifecycle state grows with cumulative history, not the current tree | Tracked; the project has no theory of forgetting yet |
 | Windows mutation's anchored path resolution cannot close the inter-component TOCTOU window `openat` closes on Linux/macOS | Accepted, documented ([platform support](./platform-support.md)) — requires a concurrent local attacker to matter |
 | DC-76's negative controls are only partly demonstrated on Windows, for the eight guarantees that remain (G5 retired in DC-98) — see [platform support](./platform-support.md) for the per-guarantee table | Reported per DC-76's own precedent, unowned |
-| Commit cost is not yet bounded independently of repository size (NFR-PERF-01) | Reduced, still missed |
+| Commit cost is not bounded independently of repository size (NFR-PERF-01) | Reduced, still missed |
 | Merge complexity scoped to active block size (NFR-PERF-03) is **argued, not benchmarked** | Unowned |
 | A text span's identity includes its position among textually- **and** anchor-identical occurrences, recomputed against the buffer in front of it. Correctness therefore rests on an **unstated, unchecked invariant**: that each `EditText` is authored against the state its predecessors produced. Every authoring path in this codebase upholds it — **no user-facing path reaches the failure** — but a sequence violating it is refused as malformed evidence rather than reported as what it is | Latent; found 2026-09-03 by the patch-algebra property tests; owned by RFC 134 |
 

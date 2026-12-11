@@ -17,9 +17,9 @@ For command syntax and examples, see the [merge evidence](../guide/merge-evidenc
   candidate sequences.
 - `Confluent` and `ConfluentSubset` alone do not create a merge commit — `prikk merge` (DC-74) is the
   separate, explicit command that executes a confluent merge; see the [merge guide](../guide/merge.md).
-- Active-WAL merge drafts, worktree conflict materialization, conflict-resolution UI, persisted
-  proof/witness/plan objects, JSON output, same-node text operational transforms, path-scoped
-  analysis, and public stable Rust APIs remain deferred.
+- prikk has no active-WAL merge drafts, worktree conflict materialization, conflict-resolution UI, persisted
+  proof or plan objects, same-node text operational transforms, path-scoped analysis, or public stable Rust
+  APIs ([what is not built](#what-is-not-built)).
 
 ## Patch Operations and Ordering
 
@@ -105,7 +105,7 @@ Current public reason-code names include:
 | `proven_confluent` | The selected pair or sequence passed the current confluence proof. |
 | `pair_conflict` | A cross-side pair produced a conflict witness. |
 | `ordered_dependency` | A cross-side pair requires a specific order. |
-| `unsupported_operation` | The operation or relation is outside the current supported subset: a symlink create or delete, the one operation kind the proof does not replay, or (rarely) a pair classified independent whose replay does not agree. Before 0.45.0 it also stood for any rename. |
+| `unsupported_operation` | The operation or relation is outside the current supported subset: a symlink create or delete, the one operation kind the proof does not replay, or (rarely) a pair classified independent whose replay does not agree. |
 | `same_node_text_transform_deferred` | Same-node text operational transforms are intentionally deferred. |
 | `sequence_internal_dependency_deferred` | A sequence-internal dependency blocks flat confluence analysis: an operation does not replay alone against the baseline, and an earlier operation on its side either orders before it or acts on the same file. |
 | `pair_replay_failed` | An operation on one side does not replay against the baseline, and nothing earlier on its side explains why. No history `commit` can author is known to reach it: it signals a patch not authored against its side's history (crafted or damaged input) or a proof-engine fault. |
@@ -184,7 +184,7 @@ follows directly from two decisions already made elsewhere in this project:
 **An automatic conflict arbitrator would reintroduce exactly the problem DC-74 was built to avoid**:
 resolving a conflict means producing new content — a patch — and a patch must be authored and signed
 by whoever is accountable for it. So conflict arbitration is refused by the architecture itself, not
-merely unscoped or deferred to a future increment.
+merely unbuilt.
 
 **Resolution already exists, and needs nothing further built**: `prikk merge` refuses on any
 conflict, and a person reconciles the two sides by authoring ordinary patches under their own key —
@@ -217,19 +217,19 @@ The current display model avoids raw replacement text, raw text spans, blob byte
 paths, `.prikk` private paths, signer secrets, key material, arbitrary object debug dumps, and raw
 operation payloads. Displayed paths are repository-relative when available and safe.
 
-## Deferred Work
+## What is not built
 
-**`prikk merge` (DC-74) executes confluent merges** — see the [merge guide](../guide/merge.md). Still
-deferred: automatic merge-base discovery, branch merge semantics beyond a two-sided confluent merge,
+**`prikk merge` (DC-74) executes confluent merges** — see the [merge guide](../guide/merge.md);
+`merge-plan` has a JSON form (`merge-plan-v1`, [JSON output](json.md)), and `merge-evidence` is text only. Not built:
+automatic merge-base discovery, merge semantics beyond a two-sided confluent merge,
 active-WAL merge drafts, worktree conflict materialization, conflict-resolution UI, persisted
-proof/witness/merge-evidence/merge-plan objects, same-node text operational transforms, path-scoped
-analysis, display-path filtering, JSON output, patch-algebra crate extraction, and public stable Rust
-APIs for replay, patch algebra, merge evidence, or merge planning internals.
+proof, merge-evidence or merge-plan objects, same-node text operational transforms, path-scoped
+analysis, display-path filtering, a separate patch-algebra crate, and public stable Rust
+APIs for replay, patch algebra, merge evidence, or merge planning internals. None of these is scheduled.
 
 **Conflict resolution itself is not on this list** — see Conflict Resolution Is Refused By Design,
-above. "Deferred" means eventually built; automatic conflict resolution is refused by the
-architecture and will not be built at all. A conflict-resolution *UI* remains deferred in the sense
-above, but only for the human-authored-patch workflow this page already describes, never for an
+above. The list above is unbuilt and could be built; automatic conflict resolution is refused by the
+architecture and will not be built at all. A conflict-resolution *UI* is in the list but only for the human-authored-patch workflow this page already describes, never for an
 automatic resolver.
 
 ## Claim-to-Source Anchors

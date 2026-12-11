@@ -12,7 +12,7 @@ For physical repository layout and `.prikk/` authority boundaries, see
 ## Core Caveats
 
 - Prikk is early implementation software and is not a production Git replacement.
-- **Repository format 8 admits non-ASCII repository paths** (0.57.0). A new repository is format 10 (9 in 0.61.0 and 0.62.0, 8 until 0.60.0; `init --repository-format 8` makes a format-8 one, 0.62.0); a format-6 or
+- **Repository format 8 admits non-ASCII repository paths**, and so do 9 and 10. A new repository is format 10 (`init --repository-format 8` makes a format-8 one; [which release made which](release-compatibility.md#repository-format-transitions)); a format-6 or
   format-7 repository refuses to author one, naming `prikk format upgrade`. What a path may contain is decided by one
   explicit table in prikk's source, frozen at format 8 (see "The decode table" below), not by a Unicode property.
 - **`commit` records a name only if it is in Unicode normalization form C (NFC)**, and never rewrites a name for you. A
@@ -21,7 +21,7 @@ For physical repository layout and `.prikk/` authority boundaries, see
   paths (DC-54), and its reason is in "NFC is checked where a name is authored", below.
 - Cross-platform conservative checks are enforced even on Unix, including Windows reserved names and
   case-insensitive collision rejection.
-- **Repository-path collisions are judged by the canonical caseless key** (0.57.0): `NFD(fold(NFD(path)))`, with full
+- **Repository-path collisions are judged by the canonical caseless key**: `NFD(fold(NFD(path)))`, with full
   Unicode case folding, one function in `prikk-object`. Two paths with the same key are one name to a case-insensitive or
   normalizing file system, so they must not both exist. **This is a deliberate over-refusal:** `straße` and `strasse` collide,
   and so do `É` and `é`, `ẞ` and `ss`, an NFC and an NFD spelling of one name, and `K` and the Kelvin sign (U+212A). The check
@@ -33,7 +33,7 @@ For physical repository layout and `.prikk/` authority boundaries, see
   `.pri` + U+212A + `k` as the metadata directory. **Branch and tag ref names and maintainer trust key ids keep the ASCII
   case-folding rule** (`to_ascii_lowercase`), unchanged by ruling; an NFC/NFD pair of ref names is still a live,
   recorded, un-rejected collision.
-- **`verify` judges a sealed block's integrity, not today's collision rule** (0.57.0). It re-derives a block's state root
+- **`verify` judges a sealed block's integrity, not the current collision rule**. It re-derives a block's state root
   without the collision policy: the root is a function of the manifest, a real mismatch is still a failure, and a later Unicode
   version (or a crate upgrade) can therefore never turn valid sealed history into a state-root failure that reads as damage.
   What it reports instead is **one warning per distinct pair** for a sealed *tip* (a reached block no other block derives its
@@ -50,7 +50,7 @@ For physical repository layout and `.prikk/` authority boundaries, see
 - Branch and tag ref-name collisions, and maintainer trust key id collisions, are rejected only when
   the name is first created (no prior published state for that exact name) — an ordinary pointer
   update to an already-published ref does not re-scan every other ref.
-- Symlink authoring and symlink materialization are deferred.
+- Symlink authoring and symlink materialization are refused (`worktree symlink authoring is out of scope`).
 - Current materialization safety is check-then-write. It is not an `openat`/`O_NOFOLLOW` design, not a
   canonical realpath proof, and not a race-free guarantee under concurrent worktree modification.
 - Repository *mutation* is exercised by project gates on Linux, macOS, and Windows (DC-87 Stage 2).
@@ -58,8 +58,8 @@ For physical repository layout and `.prikk/` authority boundaries, see
   [platform support](./platform-support.md) for the exact gap and which of the `DurabilityContract`
   methods are held, weaker, or documented no-ops there. Read-only commands are CI-gated on macOS
   and Windows too — see [platform support](./platform-support.md).
-- Stable path-format policy, path-policy configuration, Git path compatibility, stable
-  repository-format migration, and complete checkout semantics remain deferred.
+- There is no stable path-format commitment, path-policy configuration, Git path compatibility or
+  repository-format stability commitment ([not promised](#not-promised)).
 
 ## Repository Path Shape
 
@@ -95,7 +95,7 @@ The current validator rejects:
 - components ending in a space or dot;
 - Windows reserved component basenames: `CON`, `PRN`, `AUX`, `NUL`, `COM1` through `COM9`, `LPT1` through
   `LPT9`, and the superscript forms `COM¹ COM² COM³ LPT¹ LPT² LPT³` that Windows also reserves in every directory
-  (0.57.0; they are reachable now that a path may be non-ASCII);
+  (reachable because a path may be non-ASCII);
 - duplicate paths in a path set; and
 - collisions in a path set under the canonical caseless key (full Unicode case folding over NFD).
 
@@ -168,7 +168,7 @@ the safe direction.
 The `.prikk` rejection applies to the first component only. A later `.prikk` component is not rejected
 by that specific validator rule. Worktree authoring separately skips the top-level `.prikk/` directory.
 
-### Unicode paths, by platform and command (0.57.0)
+### Unicode paths, by platform and command
 
 What each command does with a non-ASCII name, as tested (`A` accepts, `R` refuses). The Linux rows run in CI on the file system the runner has; the macOS and
 Windows jobs run the same tests, and a row that needs a file system able to hold two names that only differ by case or form **skips there and says why** instead of
@@ -214,20 +214,20 @@ For each materialized file, the current implementation:
 - refuses symlink targets;
 - refuses non-file targets;
 - leaves existing files unchanged when bytes and executable bit already match, and sets the bit only where the old one is the worktree
-  record's or the current branch's (0.64.0); **a file it keeps is not touched, and one it rewrites or re-modes keeps its permission bits
-  other than the executable bit** (a `0600` file is never made `0644`, 0.64.0);
+  record's or the current branch's; **a file it keeps is not touched, and one it rewrites or re-modes keeps its permission bits
+  other than the executable bit** (a `0600` file is never made `0644`);
 - refuses to overwrite existing files with different bytes, or with an executable bit of the user's own;
 - writes new file bytes through the current atomic file-write helper;
 - never removes extra worktree files during ordinary snapshot or patch materialization; and
 - refuses, before its first write, a checkout that would leave a file the worktree was last written with (with no record, one of the current
-  branch's) that the ref does not have (0.64.0,
-  [checkout](../guide/checkout/checkout.md#a-checkout-leaves-no-file-of-another-tree-behind)).
+  branch's) that the ref does not have
+  ([checkout](../guide/checkout/checkout.md#a-checkout-leaves-no-file-of-another-tree-behind)).
 
 This is intentionally conservative, but it is not complete symlink-escape protection. The containment
 check is lexical rather than canonicalized realpath proof. Parent and target checks happen before the
 write. A concurrent process that mutates the worktree between checks and writes is outside the current
 guarantee. Another prikk writer is not such a process: both materializers hold the active lock from
-before their plan to the end of the run (0.64.0, [Concurrency and locking](concurrency-locking.md)). An
+before their plan to the end of the run ([Concurrency and locking](concurrency-locking.md)). An
 editor, a build or a shell is: the lock does not hold them.
 
 ## Deletion Safety
@@ -244,7 +244,7 @@ metadata, refuses symlink targets, refuses non-regular targets, and requires the
 the deleted file's old Blob precondition bytes.
 
 Already-absent deletion targets are counted separately. Arbitrary untracked files are never deleted,
-and general checkout pruning remains deferred.
+and there is no general checkout pruning.
 
 ## Worktree Authoring Safety
 
@@ -303,13 +303,13 @@ conflicts with a different key under the same id (DC-78's TOFU enforcement) — 
 active policy; the key's own material is retained internally, so a *different* key presented later under
 the same id is still refused even after removal.
 
-## Deferred and Not Promised
+## Not Promised
 
-Still deferred: Unicode-aware collision comparison of ref names and key ids, symlink authoring, symlink materialization, Git path compatibility, path-policy configuration, stable
-repository-format migration, complete checkout pruning, complete branch switching, production merge
-execution, and race-free worktree mutation hardening.
+Not built, and not scheduled: Unicode-aware collision comparison of ref names and key ids, symlink authoring, symlink materialization, Git path
+compatibility, path-policy configuration, a repository-format stability commitment, general checkout pruning, and race-free worktree
+mutation hardening.
 
-Current checks are deliberately strict so future path policy can expand from a conservative baseline.
+The checks are deliberately strict, so that any later path policy starts from a conservative baseline.
 
 ## Claim-to-Source Anchors
 

@@ -23,7 +23,7 @@ which is a design for the import *contract*, and nothing implements it yet.
 | `git push` | — | **No counterpart.** You produce the artifact (`prikk sync build`, `prikk bundle export`) and the other side accepts it; prikk never writes into another repository. |
 | `git add` (staging) | — | **Missing, deliberately.** There is no index and no staging area. `prikk commit --from-worktree` always considers the whole worktree (governed by `.prikkignore`, which is a flat list of literal path prefixes — no globbing, no negation, unlike `.gitignore`; see [Ignoring Worktree Paths](../guide/ignore.md)). You cannot stage part of a change. |
 | `git mv` | `prikk mv <old> <new>` | **A declaration, authored into the next commit.** Moves the file and records the rename for the next `commit`; if `<old>` is already moved on disk (a shell `mv`), it records the declaration alone and touches no bytes. |
-| `git commit` | [`prikk commit --from-worktree -m <message>`](../guide/patches/worktree-patch.md) | **Two-phase, not one.** `commit` only queues a signed Patch into a local WAL; nothing is published yet. See [Commit versus seal](#commit-versus-seal-a-two-phase-model) below. **The message is stored as signed evidence** since `0.32.0` — see [Messages are stored](#messages-are-stored-authors-and-dates-are-not).
+| `git commit` | [`prikk commit --from-worktree -m <message>`](../guide/patches/worktree-patch.md) | **Two-phase, not one.** `commit` only queues a signed Patch into a local WAL; nothing is published yet. See [Commit versus seal](#commit-versus-seal-a-two-phase-model) below. **The message is stored as signed evidence** — see [Messages are stored](#messages-are-stored-authors-and-dates-are-not).
 | — | [`prikk seal --allow-no-audit`](../guide/patches/worktree-patch.md) | **No Git counterpart.** Publishes the queued WAL as a signed Block, moving the branch ref. Nothing is visible to `log` or a peer before this runs. |
 | `git status` | [`prikk status`](../guide/status.md) + [`prikk worktree-status`](../guide/worktree-status.md) | Split in two: `status` reports the repository/WAL/queue state; `worktree-status` reports the worktree's own drift against the replay baseline `commit` would author against. Neither is `git status`'s single combined view. |
 | `git log` | [`prikk log`](../guide/history.md) | Block and ref metadata only — target Block ID, RefState ID, kind, parent/Patch counts, rollback classification. **No commit message, author, or date is shown**, because none is stored yet (see below). |
@@ -34,7 +34,7 @@ which is a design for the import *contract*, and nothing implements it yet.
 | `git diff A B` | [`prikk diff --from <ref\|block-id> --to <ref\|block-id>`](../guide/diff.md) | Compares the state at any two refs or block ids and prints unified hunks (3 lines of context) for each text change; a rename is shown only when history *declares* one (`prikk mv`), never guessed from similarity; a binary file shows ids and sizes, and `prikk cat` reads either side. `--format json` is `diff-report-v1`. |
 | `git diff` (worktree against `HEAD`) | [`prikk diff`](../guide/diff.md) | **What `commit` would author, with content.** Bare `prikk diff` compares the current branch's tip (and any queued commits) with the worktree; `prikk diff --from <point>` compares that point. There is no index, so a new file is an `added` entry with its content — there is no "untracked" list — and ignored paths never appear. `commit` then `diff` is empty again. |
 | `git branch` | [`prikk branch list`](../guide/faq.md) / `branch create heads/<name>` | List and create work the same way in spirit. |
-| `git branch -d` | `prikk branch close heads/<name>` | **Diverged.** Closing marks the branch (a schema-2 `closed` RefState); nothing is deleted or reclaimed. A closed branch takes no further `seal`, `merge --into`, `sync seal` or `commit` until `prikk branch reopen heads/<name>` opens it again (0.65.0); that verb refuses where the branch's history carries work of a signer the repository has removed. |
+| `git branch -d` | `prikk branch close heads/<name>` | **Diverged.** Closing marks the branch (a schema-2 `closed` RefState); nothing is deleted or reclaimed. A closed branch takes no further `seal`, `merge --into`, `sync seal` or `commit` until `prikk branch reopen heads/<name>` opens it again; that verb refuses where the branch's history carries work of a signer the repository has removed. |
 | `git checkout <branch>` / `git switch` | [`prikk branch switch heads/<name>`](../guide/faq.md#how-do-i-switch-branches) | **Stricter.** Refuses a dirty worktree and unsealed work for another branch rather than carrying changes across; untracked files are never touched. See [A current branch, no `HEAD`](#a-current-branch-no-head) below. |
 | `git checkout -- <path>` / `git restore` | [`prikk checkout --patch-materialize`](../guide/checkout/checkout.md) (and the sibling `--snapshot-*`/`--patch-*` flags) | Materializes files for one `--ref`, plan-first (`--plan-only`, `--snapshot-plan`, `--patch-plan`). No pathspec — it is whole-ref, not a partial restore. |
 | `git tag` | [`prikk tag create tags/<name> --target <ref\|block> [-m <message>]`](../guide/history.md) | **The tag message *is* persisted** — unlike a commit message, `TagPayload` already carries one. |
@@ -86,21 +86,21 @@ every command without switching.
 
 ## Messages are stored; authors and dates are not
 
-`prikk commit -m <message>` requires a non-empty message and **stores it** — since `0.32.0` it is a
+`prikk commit -m <message>` requires a non-empty message and **stores it** — it is a
 signed, identity-bearing field on the `Patch` itself (`Patch` schema 4), and `prikk log` prints it
 under its block, one line per patch. Changing a message changes the patch id, exactly as changing an
 operation does: it is evidence, not an annotation
 ([RFC 123](https://github.com/prikk-vcs/prikk/blob/main/rfcs/done/123-commit-message-and-authorship-metadata.md)).
 
-**A patch written before `0.32.0` carries no message and shows no message line** — absence, not a
+**A patch written before `Patch` schema 4 carries no message and shows no message line** — absence, not a
 placeholder. Those patches stay readable forever; the message was never recorded and cannot be
 attached retroactively.
 
 **An author display name and a commit date are still not stored, and the date never will be.**
 `created_at` is pinned to zero at every signing site so object ids stay reproducible across machines,
 which CI proves by mutating a repository on Windows and Linux and diffing the resulting id lists. A
-timestamp inside the identity surface would destroy that property. The display name is a separate,
-deferred question (RFC 123 §5). A `tag`'s message is persisted too — the two commands are now
+timestamp inside the identity surface would destroy that property. prikk stores no display name (RFC 123 §5 leaves it open, and nothing on the
+ROADMAP schedules it). A `tag`'s message is persisted too — the two commands are
 symmetric in this respect.
 
 ## File-based distribution instead of remotes
@@ -125,7 +125,7 @@ branch is once fetched.
 |---|---|
 | `commit` only queues a signed Patch to the local WAL; `seal` publishes it as a Block and moves the branch ref. | [`node_authoring.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/commit_boundary/worktree_patch/node_authoring.rs), [`seal.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-cli/src/seal.rs) |
 | There is no `HEAD`; `--ref` defaults to the branch `.prikk/current-branch` names, and `branch switch` refuses a dirty worktree or unsealed work for another branch. | [`current_branch.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-cli/src/current_branch.rs), [`branch_switch.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/branch_switch.rs), [`branch.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-cli/src/branch.rs), [`commands.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-cli/src/commands.rs) |
-| `commit -m`'s message is stored as an identity-bearing `Patch` field since `0.32.0`; `tag create -m`'s message is persisted too. | [`main.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-cli/src/main.rs), [`payload/tag.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-object/src/payload/tag.rs), [RFC 123](https://github.com/prikk-vcs/prikk/blob/main/rfcs/done/123-commit-message-and-authorship-metadata.md) |
+| `commit -m`'s message is stored as an identity-bearing `Patch` field; `tag create -m`'s message is persisted too. | [`main.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-cli/src/main.rs), [`payload/tag.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-object/src/payload/tag.rs), [RFC 123](https://github.com/prikk-vcs/prikk/blob/main/rfcs/done/123-commit-message-and-authorship-metadata.md) |
 | There is no staging area; `commit --from-worktree` always considers the whole worktree, filtered only by `.prikkignore`. | [`worktree_files.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/commit_boundary/worktree_patch/node_authoring/worktree_files.rs), [`ignore.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/ignore.rs) |
 | No remote registry or network transport exists; distribution is `bundle export`/`import`/`verify` or `sync`, both file-based, landing as an untrusted `remotes/<name>` pointer. | [`bundle.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/bundle.rs), [`sync.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-cli/src/sync.rs), [`received.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/received.rs) |
 | Every command named on this page is a real registered command, and every registered command is named on this page. | [`commands.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-cli/src/commands.rs) (`COMMANDS`), checked mechanically by [rules (A) and (C)](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-cli/src/commands/tests.rs) |

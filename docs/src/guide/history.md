@@ -30,7 +30,7 @@ For each entry, the CLI reports:
 - **`recognized by <key id> (<outcome>)`, one line per held recognition claim that recognizes the block** (none when no claim does);
 - previous RefState ID.
 
-Nothing in that list is a time: signatures and RefUpdates have a `created_at` field, every current writer sets it to 0, and so no block, patch or ref record carries one. The entries are ordered by update sequence, not by date.
+Nothing in that list is a time ([no record carries one](../reference/data-model.md#blocks)). The entries are ordered by update sequence, not by date.
 
 **`--format json`** (`log-report-v1`) carries the same facts per block, and these two:
 

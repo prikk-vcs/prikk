@@ -59,7 +59,7 @@ Three edges deserve comment:
 - **`RefState → RefState`** is a backward chain via `previous_ref_state_id`, with a monotonic
   `update_seq`. Publication is compare-and-swap against the expected previous state.
 - **`Patch → Patch` does not exist.** `parent_patch_ids` (`PatchPayload` tag 2) was removed outright
-  at Patch schema 2 (`0.24.0`), not merely left unpopulated — **there is no patch DAG, by
+  at Patch schema 2, not merely left unpopulated — **there is no patch DAG, by
   construction, not by omission.** Merge provenance is carried by block parentage instead. Schema 1
   patches (written before the retirement) may still carry the tag on disk, always empty;
   `accept_exchange_artifact` refuses it schema-blind — an incoming Patch carrying a non-empty
@@ -81,7 +81,7 @@ A block's `kind` determines its parent arity, and the shape validator enforces i
 |---|---|---|---|
 | `Root` | 0 | — | In use |
 | `Normal` | exactly 1 | — | In use |
-| `Merge` | exactly 2 | `mainline_parent_id`, `merge_baseline_block_id` | In use since 0.19.0 |
+| `Merge` | exactly 2 | `mainline_parent_id`, `merge_baseline_block_id` | In use |
 | `Repair` | — | — | **Not authorized** — rejected outright |
 | `Import` | — | — | **Not authorized** — rejected outright |
 
@@ -215,7 +215,7 @@ stateDiagram-v2
 
 Closure is a published ref state carrying `closed`, not a deletion — history and every object stay.
 
-**A closed branch stays closed (0.65.0).** Every command that would extend it refuses, before its first write, in one
+**A closed branch stays closed.** Every command that would extend it refuses, before its first write, in one
 sentence that names the way back: `seal`, `merge --into`, `sync seal`, `commit` (the current branch or `--ref`),
 `rollback-draft --append-inverse`, and `branch create` over the closed name. The publication itself holds the same line: an
 open successor of a closed ref state that does not keep the target is refused, so no path reaches a closed branch's tip
@@ -228,8 +228,8 @@ refuses where the branch is not closed, where the branch does not exist, and **w
 branch's history** — a block anywhere in it, not only at the tip, sealed by a signer the repository has since removed (a
 signer that was retired passes). Reopening is therefore a gated operation, judged by the same rule as the seal.
 
-Through 0.64.0 neither `seal` nor `merge` inspected `closed`, so advancing a closed branch reopened it silently. A binary of
-0.64.0 or older still does: closing does not bind it.
+An older prikk does not inspect `closed`, and its `seal` reopens a closed branch ([what older releases left](release-compatibility.md#what-older-releases-left)):
+closing does not bind it.
 
 ## Lifecycle: a repository
 
@@ -242,9 +242,9 @@ still missing. This is tolerated only because an interrupted `init` has nothing 
 history exists yet.
 
 Every other command opens an existing repository through `RepositoryLayout::open`, which reads `FORMAT`
-and refuses outright if it names anything but a supported format: 8, which new repositories get, 7, or 6,
-which a repository created by 0.44.0 or earlier has (RFC 114 rules formats 1-5 out of scope). The one
-format-migration verb is `prikk format upgrade`, which moves format 6 or 7 to 8 in place after verification;
+and refuses outright if it names anything but a supported format: 10, which new repositories get, or 6 to 9, which
+older releases made ([which](release-compatibility.md#repository-format-transitions); RFC 114 rules formats 1-5 out of scope). The one
+format-migration verb is `prikk format upgrade`, which moves format 6, 7, 8 or 9 to 10 in place after verification;
 any other marker is refused by every command, including `init` itself against an already-initialized
 directory (its own, terser refusal).
 
@@ -302,7 +302,7 @@ accumulate reclaimable dead records.
 
 Stated here so it is not inferred from silence:
 
-- **No patch DAG.** `parent_patch_ids` was removed outright at Patch schema 2 (`0.24.0`), not left
+- **No patch DAG.** `parent_patch_ids` was removed outright at Patch schema 2, not left
   inert — an incoming Patch carrying a non-empty one (legal only at schema 1) is still refused
   outright on import.
 - **A ref's `required_attestation_ids` are cleared by every ordinary seal**, while branch closure

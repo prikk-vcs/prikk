@@ -105,8 +105,8 @@ primary mechanism here is the retained handle following the renamed object via
 `GetFinalPathNameByHandle`, which does not depend on the file index at all; identity is only the
 confirmation that what was found at the re-derived path is the same object, not what determines where
 the walk goes. A coincidental file-index collision on ReFS would need to land on the object the walk
-already, independently, arrived at correctly — not redirect it. `FILE_ID_INFO` is not used here; if a
-future increment needs a stronger per-filesystem guarantee, that is its own design question.
+already, independently, arrived at correctly — not redirect it. `FILE_ID_INFO` is not used here; a
+stronger per-filesystem guarantee would be its own design question.
 
 ### The `DurabilityContract` methods on Windows
 
@@ -128,8 +128,8 @@ The trait has eleven methods (`crates/prikk-store/src/foundation/fsutil/contract
 **Windows residuals of RFC 168 (accepted by the owner), each by name.**
 
 - **(a) Worktree files after a completed switch or checkout.** On Windows, a power loss shortly after a completed `branch switch` or `checkout` can bring back old contents of rewritten files, bring back deleted files, or lose created files. Nothing in the repository is damaged. Worktree files keep their atomic replace (RFC 168 §3.4): writing a user's file in place would change what hard links and running programs see. `prikk worktree-status` lists what differs. The way out, in this order: move each file it lists as modified out of the worktree (the moved copy is yours); leave a file it lists as missing; delete a file it lists as untracked that you had deleted on the branch; then run `prikk checkout --patch-materialize --ref <the current branch>`, which writes the branch's files into the paths now free.
-- **(b) A repair's first save in a repository created before 0.49.0.** The recovery log is a new name there. On Windows, a power loss in the same boot as its creation can keep the repair's truncate and lose the log's first appearance, so the bytes that repair removed are not kept. Repositories created by 0.49.0 create the log at `init`, and a later save appends to an existing name, which is durable.
-- **(c) The commit witness's first creation in a repository created before 0.49.0.** A lost creation falls back to RFC 166 rule 3, the classification a session written by an older binary has always had.
+- **(b) A repair's first save in a repository an older prikk made without a recovery log** ([what older releases left](release-compatibility.md#what-older-releases-left)). The recovery log is a new name there. On Windows, a power loss in the same boot as its creation can keep the repair's truncate and lose the log's first appearance, so the bytes that repair removed are not kept. A repository the current `init` makes has the log from the start, and a later save appends to an existing name, which is durable.
+- **(c) The commit witness's first creation in a repository an older prikk made without one.** A lost creation falls back to RFC 166 rule 3, the classification a session written by an older binary gets.
 
 **`promote` and `publish_immutable` retired (DC-98 Stage 1).** Both rows above are gone, not merely
 weakened. `promote` (no named guarantee of its own, orphaned by RFC 102 Stage 4's ref-pointer
@@ -175,7 +175,7 @@ one file rather than a platform limitation, and it is stated here rather than le
 guarantee is otherwise described per-function.
 
 **`prikk unlock`'s liveness check has a real primitive on all three platforms (DC-99 Stage
-1), and since 0.57.0 asks about the holder, not just the pid** — the same shape as
+1), and asks about the holder, not just the pid** — the same shape as
 `set_permission_bits`/`durable_directory_entry` above, outside the `DurabilityContract` table because
 it lives in a different module (`crates/prikk-store/src/lock_holder.rs`, listed by `unlock.rs`). Linux
 and macOS ask whether the pid exists with `kill(pid, 0)` via `rustix::process::test_kill_process`;
@@ -293,12 +293,11 @@ count is smaller than `stable`'s. The gates that remain, by name:
   `lock/tests.rs` (`active_lock_acquires_a_byte_exact_path_for_a_non_utf8_session_name`), and
   `commit_boundary/worktree_patch/tests.rs` (`non_utf8_worktree_path_fails_closed`), and `unlock/tests.rs` at line 284
   (`list_held_locks_reports_a_lock_under_a_non_utf8_session_name`).
-- **Corrected (0.50.0 step 2 Part C): the `fsutil/tests/conformance.rs` suite is not Linux-only.** DC-81 (macOS) and
+- **The `fsutil/tests/conformance.rs` suite is not Linux-only.** DC-81 (macOS) and
   DC-97 (Windows) already ported it: of the four conformance assertions, three (`create_exclusive_refuses_an_
   already_occupied_path`, `durable_directory_entry_accepts_the_named_files_own_path`, and the pre-existing
   guarantees G1/G2/G5/G8) run on all three platforms, and the macOS/Windows mutation CI jobs already run the full
-  workspace suite (`cargo test --workspace --locked --no-fail-fast`), not a narrowed one — this has been true since
-  those two rounds landed; the entry above was stale. **G9 is the one genuine exception**
+  workspace suite (`cargo test --workspace --locked --no-fail-fast`), not a narrowed one. **G9 is the one genuine exception**
   (`set_permission_bits_masks_file_type_bits_out_of_a_recorded_mode`, Linux and macOS only): it reads back POSIX
   mode bits (`PermissionsExt::mode`), which do not exist on Windows, so it cannot be reused unchanged there —
   Windows' own no-op shape is covered separately (`windows::tests::set_permission_bits_is_a_documented_noop`),
@@ -315,7 +314,7 @@ count is smaller than `stable`'s. The gates that remain, by name:
   existed.
 - **Unix (macOS and Linux), by necessity: symlink creation.** `a_symlinked_witness_path_refuses_the_same_way_every_other_session_file_does`
   creates a symlink, which macOS allows and Windows allows only with a privilege.
-- **Resolved (0.50.0 step 2 Part C): the snapshot test that removes a file between stat and read**
+- **The snapshot test that removes a file between stat and read**
   (`snapshot/tests.rs`'s `a_file_removed_mid_entry_is_refused_not_reported_unchanged`, using `worktree::
   before_stat_for_test`). Named from source: both the seam and the test are a plain thread-local closure and
   `std::fs::remove_file` — nothing unix-only, unlike the seam above it in the same file
@@ -363,7 +362,7 @@ one where a different platform checks Windows' output.
   Windows backend is architecture-specific (it is `#[cfg(target_os = ...)]`, not
   target-triple-specific), so this is a coverage gap in CI breadth, not a known or suspected
   difference in behavior.
-- **A filesystem that cannot keep an executable bit (0.64.0):** FAT and exFAT take a `chmod` and forget it, and show every file with the mode the
+- **A filesystem that cannot keep an executable bit:** FAT and exFAT take a `chmod` and forget it, and show every file with the mode the
   mount was given (FAT usually `0644`, exFAT `0755`). prikk asks once per command, of the filesystem under the repository's root and by what it
   does and not by its name, whether a bit set is a bit read back: on Linux by setting an anonymous file (`O_TMPFILE`: no name, nothing written to
   the directory, so a read-only mount can be asked) to `0700` and to `0600`; where that cannot be made, by the mode its own `.prikk/FORMAT`
@@ -383,7 +382,5 @@ one where a different platform checks Windows' output.
 - **Re-checking out a file whose bytes already match, on such a platform**: the file is recognized as
   unchanged **by its bytes alone**, since there is no observable mode to compare them against, and
   `checkout --snapshot-materialize` / `--patch-materialize` count it under `unchanged files:` exactly as
-  they do on Linux. Until 0.43.0 every such file was counted under `written files:` instead, and the
-  no-op `set_permission_bits` was called again for it — a wrong count and pointless work, never a wrong
-  byte on disk (DC-87). A file that *disappears* between its bytes being read and its mode being read
+  they do on Linux. A file that *disappears* between its bytes being read and its mode being read
   is a different case and still refuses the checkout, on every platform.
