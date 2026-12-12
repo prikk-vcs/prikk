@@ -64,9 +64,11 @@ const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0000_0400;
 /// call site, since [`open_no_follow`] is the only place a share mode is chosen.
 const SHARE_READ_WRITE_DELETE: u32 = 0x0000_0001 | 0x0000_0002 | 0x0000_0004;
 
+/// The `kind` is kept (0.67.0 Series 3 fix 2): `PrikkError::Io` says it is `Some` when the value was built from a real `std::io::Error`, and
+/// `refusal::init_error` decides `init`'s refusals by it. Dropping it printed a plain `i/o error` here for what Linux and macOS name.
 fn io_error(path: &Path, error: io::Error) -> PrikkError {
     PrikkError::Io {
-        kind: None,
+        kind: Some(error.kind()),
         context: format!("{}: {error}", path.display()),
     }
 }

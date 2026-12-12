@@ -46,9 +46,10 @@ pub(super) struct WindowsAuthority {
     identity: prikk_ffi::FileIdentity,
 }
 
+/// The `kind` is kept, as in `windows.rs` (0.67.0 Series 3 fix 2).
 fn io_error(path: &Path, error: std::io::Error) -> PrikkError {
     PrikkError::Io {
-        kind: None,
+        kind: Some(error.kind()),
         context: format!("{}: {error}", path.display()),
     }
 }

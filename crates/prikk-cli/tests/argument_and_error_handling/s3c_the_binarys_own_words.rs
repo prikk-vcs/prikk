@@ -44,6 +44,8 @@ fn init_of_a_directory_that_is_not_there_names_it_and_the_way_in_works() {
         "{said}"
     );
     assert!(!said.contains("No such file or directory"), "{said}");
+    // Windows says "The system cannot find the file specified. (os error 2)": the Unix sentence above can never fail there, this can.
+    assert!(!said.contains("os error"), "{said}");
     assert!(!missing.exists(), "nothing was written");
     // The first way in: create it, and `init` again.
     std::fs::create_dir(&missing).unwrap();

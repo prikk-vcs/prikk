@@ -141,3 +141,38 @@ fn a_replacement_installed_between_path_re_derivation_and_open_is_refused()
 
     Ok(())
 }
+
+/// 0.67.0 Series 3 fix 2 (W1): this module's `io_error` keeps the `std::io::ErrorKind`, as `windows.rs`'s does. Not run by the author: this module
+/// compiles only on Windows, so it runs on CI's Windows jobs.
+#[test]
+fn io_error_keeps_the_kind_of_the_error_it_wraps() {
+    for kind in [
+        std::io::ErrorKind::NotFound,
+        std::io::ErrorKind::AlreadyExists,
+        std::io::ErrorKind::PermissionDenied,
+    ] {
+        match super::io_error(Path::new("a-name"), std::io::Error::from(kind)) {
+            prikk_error::PrikkError::Io { kind: got, context } => {
+                assert_eq!(got, Some(kind));
+                assert!(context.starts_with("a-name: "), "{context}");
+            }
+            other => panic!("expected an Io error, got {other:?}"),
+        }
+    }
+}
+
+/// Opening a child that is not there, through the authority, is `NotFound` by kind.
+#[test]
+fn opening_a_missing_child_is_not_found_by_kind() {
+    use crate::foundation::fsutil::anchored::directory::PlatformAuthority;
+    let root_path = unique_temp_dir("windows-authority-open-missing");
+    let authority = Arc::<super::WindowsAuthority>::bind(&root_path);
+    match authority.and_then(|authority| authority.open_child(Path::new("not-yet"))) {
+        Err(prikk_error::PrikkError::Io { kind, context }) => {
+            assert_eq!(kind, Some(std::io::ErrorKind::NotFound), "{context}");
+        }
+        Err(other) => panic!("expected an Io error, got {other:?}"),
+        Ok(_) => panic!("a child that is not there must not open"),
+    }
+    let _ = std::fs::remove_dir_all(root_path);
+}

@@ -608,3 +608,44 @@ fn object_write_sync_failure_retains_and_classifies_windows() -> prikk_error::Re
     }
     Ok(())
 }
+
+/// 0.67.0 Series 3 fix 2 (W1): `io_error` keeps the `std::io::ErrorKind`. It wrote `kind: None`, so `refusal::init_error` (which decides by the kind) could
+/// never see `NotFound` or `AlreadyExists` on Windows: `init` of a missing directory printed `i/o error: <path>: The system cannot find the file specified.
+/// (os error 2)`. Not run by the author: this module compiles only on Windows, so it runs on CI's Windows jobs.
+#[test]
+fn io_error_keeps_the_kind_of_the_error_it_wraps() {
+    for kind in [
+        std::io::ErrorKind::NotFound,
+        std::io::ErrorKind::AlreadyExists,
+        std::io::ErrorKind::PermissionDenied,
+    ] {
+        match super::io_error(Path::new("a-name"), std::io::Error::from(kind)) {
+            prikk_error::PrikkError::Io { kind: got, context } => {
+                assert_eq!(got, Some(kind));
+                assert!(context.starts_with("a-name: "), "{context}");
+            }
+            other => panic!("expected an Io error, got {other:?}"),
+        }
+    }
+}
+
+/// An open of a path that is not there, through the same entry `init` uses, is `NotFound` by kind (the CI line was `os error 2`).
+#[test]
+fn opening_a_missing_directory_is_not_found_by_kind() {
+    let root_path = unique_temp_dir("windows-open-missing");
+    let missing = root_path.join("not-yet");
+    match MutationRoot::open(&missing) {
+        Err(prikk_error::PrikkError::Io { kind, context }) => {
+            assert_eq!(kind, Some(std::io::ErrorKind::NotFound), "{context}");
+        }
+        Err(other) => panic!("expected an Io error, got {other:?}"),
+        Ok(_) => panic!("a directory that is not there must not open"),
+    }
+    match super::open_directory_no_follow(&missing) {
+        Err(prikk_error::PrikkError::Io { kind, context }) => {
+            assert_eq!(kind, Some(std::io::ErrorKind::NotFound), "{context}");
+        }
+        other => panic!("expected an Io error, got {other:?}"),
+    }
+    let _ = std::fs::remove_dir_all(root_path);
+}
