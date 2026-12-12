@@ -130,9 +130,7 @@ fn resolve_ref_to_tip_block(
 ) -> Result<ObjectId> {
     if ref_name.starts_with("remotes/") {
         return Err(PrikkError::Integrity(format!(
-            "patch-set digest does not support received refs ({ref_name}) yet -- the received \
-             namespace is what patch-level exchange itself restructures (RFC 115 design D2/D5); \
-             its digest semantics belong to a later stage, not assumed here"
+            "patch-set digest does not cover a received ref ({ref_name}); it covers local branches and tags"
         )));
     }
     let ref_store = RefStore::new(layout.clone());

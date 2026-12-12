@@ -419,8 +419,8 @@ Received refs (`remotes/…`, from `prikk bundle import` or `prikk sync accept`)
 `tree`, `cat`, `diff`, `extract`, `merge-evidence`, `merge-plan` and `bundle preview` read them; `checkout`, `inverse-plan`,
 `rollback-preview`, `bundle export`, `branch create --from` and `tag create --target` do not. For a received branch the message ends with
 the way to work on it, chosen by whether the local branch of the same name exists:
-- it exists: ``and taken into heads/<name> by `prikk merge --into heads/<name> --from remotes/heads/<name>` `` (add `--allow-no-audit`
-  and the `--baseline-block` both share);
+- it exists: ``and taken into heads/<name> by `prikk merge --allow-no-audit --baseline-block <block> --into heads/<name> --from remotes/heads/<name>` (<block> is the newest block that both … reach: …)``,
+  the whole command, with `<block>` the one thing to fill in ([Merge](merge.md) says which block, for a first merge and a later one);
 - it does not: ``heads/<name> does not exist here, so `prikk bundle import --input <the bundle that carried it> --adopt` (or …) makes it
   a local branch``.
 

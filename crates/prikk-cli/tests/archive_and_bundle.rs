@@ -43,6 +43,8 @@ mod rfc155_part_if_trust_note;
 mod s1b_bundle_adopt;
 #[path = "archive_and_bundle/s3b_received_signature_time.rs"]
 mod s3b_received_signature_time;
+#[path = "archive_and_bundle/s3f1_merge_advice.rs"]
+mod s3f1_merge_advice;
 #[path = "archive_and_bundle/s3f1_ref_log_signatures.rs"]
 mod s3f1_ref_log_signatures;
 #[path = "archive_and_bundle/step0_c1_closure_shapes.rs"]

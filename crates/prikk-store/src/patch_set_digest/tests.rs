@@ -301,6 +301,13 @@ fn remotes_ref_is_refused_explicitly_not_resolved() {
             !message.contains("does not exist"),
             "the refusal must not read like a missing-ref lookup failure: {message}"
         );
+        // 0.67.0 Series 3 fix 1 (R4): it said "not yet" and cited design records; it says what is so.
+        assert!(
+            message.ends_with(
+                "patch-set digest does not cover a received ref (remotes/heads/main); it covers local branches and tags"
+            ) && !message.contains("RFC") && !message.contains("later stage"),
+            "{message}"
+        );
     }
     let _ = std::fs::remove_dir_all(root);
 }

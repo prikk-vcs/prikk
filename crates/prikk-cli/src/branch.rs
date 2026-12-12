@@ -270,15 +270,17 @@ fn run_create(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliEr
     // A ref log can survive an interrupted publication with no live pointer. Creating over it
     // would produce the "pointer absent, log present" state that DC-61 exists to resolve with a
     // ref-log tombstone; `publish` would refuse anyway, but fail closed here with a clear message
-    // rather than a generic classification failure.
+    // rather than a generic classification failure. 0.67.0 Series 3 fix 1 (R4): the message names the repair that brings the branch back
+    // (walked: `s3f1-r4-walk` in the report; the rebuild gives the pointer back from the log, and `branch create` then says it exists).
     if ref_store
         .recoverable_missing_ref(&canonical)
         .map_err(|err| err.to_string())?
         .is_some()
     {
         return Err(format!(
-            "branch {canonical} has a surviving ref log with no live pointer; resuming it is not \
-             yet supported (see DC-61), and creating over it would produce a corrupt state"
+            "branch {canonical} has a surviving ref log with no live pointer, and creating over it would produce a corrupt state; \
+             run `prikk doctor --rebuild-pointer-index --plan-only`, then `prikk doctor --rebuild-pointer-index`, which gives \
+             {canonical} its pointer back from the log, at the tip the log holds"
         )
         .into());
     }

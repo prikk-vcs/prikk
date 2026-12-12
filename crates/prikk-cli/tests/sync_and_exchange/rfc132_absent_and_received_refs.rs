@@ -16,7 +16,9 @@ const ABSENT: &str = "precondition not met: ref heads/nope does not exist in thi
 const RECEIVED: &str = "precondition not met: remotes/heads/main is a received ref, and this command does \
      not accept received refs; received refs are read by `prikk log`, `prikk tree`, `prikk cat`, `prikk diff`, \
      `prikk extract`, `prikk merge-evidence`, `prikk merge-plan` and `prikk bundle preview`, and taken into heads/main \
-     by `prikk merge --into heads/main --from remotes/heads/main`";
+     by `prikk merge --allow-no-audit --baseline-block <block> --into heads/main --from remotes/heads/main` (<block> is the newest \
+     block that both heads/main and remotes/heads/main reach: the one their histories share or, after an earlier merge of \
+     remotes/heads/main, the tip that merge took in; `prikk log --ref <branch> --format json` lists each block's `parent_block_ids`)";
 
 fn run(repo: &Path, args: &[&str]) -> Output {
     support::prikk(repo).args(args).output().unwrap()
@@ -405,7 +407,7 @@ fn control2_every_command_a_refusal_names_runs() {
     assert_refusal(
         &f.dst,
         &["checkout", "--plan-only", "--ref", "remotes/heads/main"],
-        "and taken into heads/main by `prikk merge --into heads/main --from remotes/heads/main`",
+        "and taken into heads/main by `prikk merge --allow-no-audit --baseline-block <block> --into heads/main --from remotes/heads/main` (<block> is the newest block",
     );
     // `merge --from`: into a local branch at the base, taking the received history.
     ok(&f.src, &["tag", "create", "tags/base", "--target", &f.base]);

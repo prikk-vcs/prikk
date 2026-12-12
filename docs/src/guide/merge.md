@@ -13,7 +13,10 @@ prikk merge --allow-no-audit \
   [path]
 ```
 
-- `--baseline-block` is required and names the sealed baseline block confluence is proven against.
+- `--baseline-block` is required and names the sealed baseline block confluence is proven against: the newest block both branches reach.
+  For a first merge that is the block their histories share; for a later merge of the same branch, the tip the earlier merge took in.
+  No command finds it for you; `prikk log --ref <branch> --format json` lists each block with its `parent_block_ids`, which is where a
+  merge block names the tip it took in.
 - `--into` is the ref the merge advances. It must currently be published and must be the branch
   the caller has maintainer signing authority to seal.
 - `--from` is the ref merged in. Its patches since the baseline are what get adopted. It may be a

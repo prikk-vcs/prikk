@@ -216,7 +216,7 @@ impl DecodedLifecycleCache {
         }
         if self.parent_policy != ParentPolicy::SingleParent {
             return Err(stale_provenance(
-                "lifecycle cache parent_policy is not single_parent (merge deferred to DC-13)"
+                "lifecycle cache parent_policy is not single_parent, the only policy this version reads"
                     .to_string(),
             ));
         }

@@ -352,10 +352,37 @@ fn branch_create_fails_closed_on_surviving_log_with_no_live_pointer() {
         "branch create must reject a name with a surviving log and no live pointer",
     );
     let stderr = String::from_utf8_lossy(&out.stderr);
+    // 0.67.0 Series 3 fix 1 (R4): it named a record number and said "not yet supported"; it names the repair, and the repair works.
     assert!(
-        stderr.contains("surviving ref log") && stderr.contains("DC-61"),
+        stderr.contains("branch heads/topic has a surviving ref log with no live pointer, and creating over it would produce a corrupt state; run `prikk doctor --rebuild-pointer-index --plan-only`, then `prikk doctor --rebuild-pointer-index`")
+            && !stderr.contains("DC-61")
+            && !stderr.contains("not yet"),
         "unexpected stderr: {stderr}"
     );
+    let plan = prikk(&repo)
+        .args(["doctor", "--rebuild-pointer-index", "--plan-only"])
+        .output()
+        .unwrap();
+    ok(&plan, "doctor --rebuild-pointer-index --plan-only");
+    assert!(
+        String::from_utf8_lossy(&plan.stdout).contains("heads/topic: none -> "),
+        "the plan names the branch it brings back"
+    );
+    ok(
+        &prikk(&repo)
+            .args(["doctor", "--rebuild-pointer-index"])
+            .output()
+            .unwrap(),
+        "doctor --rebuild-pointer-index",
+    );
+    assert!(
+        ref_store
+            .read_current_ref_state_id("heads/topic")
+            .unwrap()
+            .is_some(),
+        "the rebuild gave heads/topic its pointer back"
+    );
+    ok(&prikk(&repo).arg("verify").output().unwrap(), "verify");
 
     let _ = std::fs::remove_dir_all(&repo);
 }

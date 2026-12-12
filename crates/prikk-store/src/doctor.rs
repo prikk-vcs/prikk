@@ -1756,7 +1756,7 @@ pub fn doctor_repository(layout: &RepositoryLayout) -> DoctorReport {
                 issues.push(DoctorIssue::info_with(
                     "PRIKK-DOCTOR-UNREACHED-CONTENT",
                     content.sentence(),
-                    "nothing to do; the bytes stay until a command that reclaims them exists",
+                    "nothing to do; the bytes stay, and no command removes them",
                 ));
             }
             // 0.59.0 RS2e: withheld beside a writer that holds the active lock (the in-flight finding below says so).

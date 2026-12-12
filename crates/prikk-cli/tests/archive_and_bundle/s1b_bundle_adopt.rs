@@ -253,7 +253,9 @@ fn an_existing_local_branch_is_not_overwritten_and_the_reason_names_the_two_rout
         "{said}"
     );
     assert!(
-        said.contains("prikk merge --from remotes/heads/main"),
+        said.contains(
+            "prikk merge --allow-no-audit --baseline-block <block> --into heads/main --from remotes/heads/main"
+        ),
         "{said}"
     );
     assert!(said.contains("prikk setup <new-dir>"), "{said}");

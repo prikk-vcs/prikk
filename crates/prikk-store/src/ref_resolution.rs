@@ -44,6 +44,20 @@ pub enum ReceivedRefs {
 const RECEIVED_REF_READERS: &str = "received refs are read by `prikk log`, `prikk tree`, `prikk cat`, `prikk diff`, \
      `prikk extract`, `prikk merge-evidence`, `prikk merge-plan` and `prikk bundle preview`";
 
+/// **The merge that takes a received branch into a local one, as a command to copy** (0.67.0 Series 3 fix 1, S3-3): every option the
+/// command requires, with one placeholder, and what the placeholder is. `merge` refuses without `--allow-no-audit` and without
+/// `--baseline-block`; the block is the newest one both branches reach: for a first merge, the newest block the two histories share; for a
+/// later one, the tip of `from` that `into` took in last time, which `into`'s log lists only as a merge block's `parent_block_ids` (its text
+/// form prints the parents' count, not their ids; measured, `s3f1-r3-walk.txt`). No command infers a merge base (`merge-plan` says so), so
+/// the sentence says where to look. One function for every sentence that names this merge, so none of them can leave an option out again.
+pub(crate) fn merge_received_command(into: &str, from: &str) -> String {
+    format!(
+        "`prikk merge --allow-no-audit --baseline-block <block> --into {into} --from {from}` (<block> is the newest block \
+         that both {into} and {from} reach: the one their histories share or, after an earlier merge of {from}, the tip that \
+         merge took in; `prikk log --ref <branch> --format json` lists each block's `parent_block_ids`)"
+    )
+}
+
 /// **How a received branch becomes a local one, in this repository as it is** (0.67.0 Series 3 A4, F-2d-1), as a clause
 /// that follows [`RECEIVED_REF_READERS`]: `merge --from` needs the local branch to merge into, so it is named only when
 /// that branch exists (by [`decide_ref_existence`]'s own rule); otherwise the `--adopt` imports, which land a branch that is
@@ -61,7 +75,10 @@ fn received_ref_way_in(layout: &RepositoryLayout, received: &str) -> Result<Stri
         !log.records.is_empty() || log.trailing_partial_bytes != 0 || log.has_item_failure()
     };
     Ok(if local_exists {
-        format!(", and taken into {local} by `prikk merge --into {local} --from {received}`")
+        format!(
+            ", and taken into {local} by {}",
+            merge_received_command(local, received)
+        )
     } else {
         format!(
             "; {local} does not exist here, so `prikk bundle import --input <the bundle that carried it> --adopt` (or \

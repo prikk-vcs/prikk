@@ -100,10 +100,10 @@ pub(crate) fn begin_adoption(
         return Ok(AdoptionStart::FellThrough {
             reason: format!(
                 "a local branch {ref_name} already exists (at RefState {existing}), and adopting onto an existing ref is not \
-                 done; the history is kept as {destination}. If the two histories share a root, bring it in with `prikk merge \
-                 --from {destination}`; if they are unrelated, the only route today is a new repository: `prikk setup <new-dir>`, \
-                 then `prikk {verb} --adopt` there",
+                 done; the history is kept as {destination}. If the two histories share a root, bring it in with {merge}; if they are \
+                 unrelated, the only route today is a new repository: `prikk setup <new-dir>`, then `prikk {verb} --adopt` there",
                 verb = importer.verb,
+                merge = crate::ref_resolution::merge_received_command(ref_name, destination),
             ),
         });
     }
