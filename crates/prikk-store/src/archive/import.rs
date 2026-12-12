@@ -640,6 +640,15 @@ pub fn import_archive<R: Read + Seek>(
                 &landing,
                 &adopted_policy,
             )?;
+            // 0.68.0 Series 1a S4 (external 084 §3.4): the same bound the object sections meet in `admit_one` holds on the `RefUpdate`s
+            // `--adopt` republishes from the ref log, which do not pass through it -- refused here, before any write, with its sentence.
+            refuse_ref_log_above_signature_bound_before_admission(
+                source,
+                &manifest,
+                &landing,
+                options,
+                &adopted_policy,
+            )?;
             // 0.56.0 step W3c-5 (R3, the fail-fast gate): when this plan has a `Local` landing
             // destined for `current_branch`, and `--adopt` was requested, refuse here for an
             // unclean worktree -- a pure courtesy refusal, before stage 1 ever writes a single
@@ -2244,6 +2253,37 @@ fn refuse_forged_publication_signatures_before_admission<R: Read + Seek>(
             "archive-import",
             adopted_policy,
             envelope,
+        )?;
+    }
+    Ok(())
+}
+
+/// 0.68.0 Series 1a S4 (external 084 §3.4): `archive import --adopt` republishes the `RefUpdate`s of the ref log the archive carries, and a
+/// `RefUpdate` there is not admitted by [`CarriedSignatureAdmitter::admit_one`], which holds the four-counted-signatures bound for every
+/// object an importer writes. So the bound is applied to each of them here, by the same function and with the same sentence, in the window
+/// before stage 1's first write and the journal. Only a run that will read the ref log (`--adopt` with a `Local` landing) reads it here. A ref log
+/// that decodes with interior damage is left to stage 3's own refusal, which names it.
+fn refuse_ref_log_above_signature_bound_before_admission<R: Read + Seek>(
+    source: &mut R,
+    manifest: &super::verify::ManifestView,
+    landings: &[PlannedRefLanding],
+    options: &ArchiveImportOptions,
+    adopted_policy: &crate::trust::MaintainerTrustPolicy,
+) -> Result<()> {
+    if !options.adopt
+        || !landings
+            .iter()
+            .any(|landing| matches!(landing.origin, LandingOrigin::Local))
+    {
+        return Ok(());
+    }
+    let ref_log_entry = find_entry(manifest, ArchiveSectionKind::RefLog)?;
+    let ref_log_bytes = read_section_body_fully(source, ref_log_entry)?;
+    let (records, _damaged) = decode_ref_log_records_from_bytes(&ref_log_bytes)?;
+    for record in &records {
+        crate::signature_admission::require_within_signature_bound(
+            &record.envelope,
+            adopted_policy,
         )?;
     }
     Ok(())

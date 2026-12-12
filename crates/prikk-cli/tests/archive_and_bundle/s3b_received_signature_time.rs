@@ -27,6 +27,16 @@ pub(super) const SEED: [u8; 32] = [0x5b; 32];
 /// A standalone repository publishing `heads/main` at one Root block, every object signed for real; the block's MAINTAINER signature
 /// carries `created_at` (unsigned, so the signature still verifies whatever it is).
 pub(super) fn source(tag: &str, created_at: u64) -> RepositoryLayout {
+    source_with_ref_update_signers(tag, created_at, 0)
+}
+
+/// [`source`] whose `RefUpdate` also carries `extra` MAINTAINER signatures by keys no receiver adopts (each counts toward the four-signature
+/// bound, which an adopted key's does not).
+pub(super) fn source_with_ref_update_signers(
+    tag: &str,
+    created_at: u64,
+    extra: u8,
+) -> RepositoryLayout {
     let layout =
         RepositoryLayout::init(support::unique_repo(&format!("s3b-{tag}-src"))).expect("init");
     let signer = Ed25519MaintainerSigner::from_seed(KEY_ID.to_string(), &SEED).expect("signer");
@@ -93,6 +103,16 @@ pub(super) fn source(tag: &str, created_at: u64) -> RepositoryLayout {
             maintainer_signature(&signer, ObjectType::RefUpdate, ref_update_id).expect("sign"),
         )
         .expect("attach");
+    for index in 0..extra {
+        let other =
+            Ed25519MaintainerSigner::from_seed(format!("s4-extra-{index}"), &[0x70 + index; 32])
+                .expect("signer");
+        ref_update
+            .add_signature(
+                maintainer_signature(&other, ObjectType::RefUpdate, ref_update_id).expect("sign"),
+            )
+            .expect("attach");
+    }
 
     RefStore::new(layout.clone())
         .publish(&RefPublication {
@@ -377,7 +397,11 @@ fn a_store_holding_the_signature_with_seven_receives_it_as_zero_without_a_second
     );
     assert_eq!(out.status.code(), Some(0), "{}", text(&out));
     let times = stored_times(held.root(), block);
-    assert_eq!(times.len(), 1, "one signature, not two: {times:?}");
+    assert_eq!(
+        times,
+        vec![7],
+        "one signature, not two, and the stored record is not rewritten"
+    );
     assert_eq!(run(held.root(), &["verify"]).status.code(), Some(0));
     let _ = std::fs::remove_file(&bundle);
     let _ = std::fs::remove_dir_all(held.root());

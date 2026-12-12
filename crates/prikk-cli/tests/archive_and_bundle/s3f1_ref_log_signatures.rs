@@ -317,3 +317,43 @@ fn a_ref_log_signature_by_a_key_the_archive_does_not_carry_is_named_not_checked(
     let _ = std::fs::remove_dir_all(src);
     let _ = std::fs::remove_file(other);
 }
+
+/// 0.68.0 Series 1a S4 (external 084 §3.4): the signature bound holds on what `archive import --adopt` republishes. A `RefUpdate` in the
+/// archive's ref log carrying five counted signatures (by keys the receiver does not adopt; the adopted key's own does not count) is refused whole,
+/// before the first write, as an object with five is refused, and the receiver's store is unchanged. Four are taken in.
+#[test]
+fn a_ref_update_in_the_ref_log_above_the_signature_bound_is_refused_before_anything_is_written() {
+    for (extra, refused) in [(4_u8, false), (5, true)] {
+        let src = super::s3b_received_signature_time::source_with_ref_update_signers(
+            &format!("bound-{extra}"),
+            0,
+            extra,
+        );
+        let signer = Ed25519MaintainerSigner::from_seed(KEY_ID.to_string(), &SEED).expect("signer");
+        prikk_store::add_trusted_maintainer(&src, KEY_ID, &public_key_hex(&signer)).expect("adopt");
+        let mut bytes = Vec::new();
+        export_archive(&src, &mut bytes).expect("export");
+        let archive = written(&bytes, &format!("bound-{extra}"));
+        let repo = receiver(&format!("bound-{extra}"));
+        let before = support::store_bytes(&repo);
+        let out = run(
+            &repo,
+            &["archive", "import", archive.to_str().unwrap(), "--adopt"],
+        );
+        if refused {
+            assert_eq!(out.status.code(), Some(1), "{extra} extra: {}", text(&out));
+            assert!(
+                text(&out).contains("counted signatures, above the limit of 4"),
+                "{}",
+                text(&out)
+            );
+            assert_eq!(support::store_bytes(&repo), before, "nothing was written");
+        } else {
+            // The adopted key's signature does not count, so four others fill the set exactly: taken in.
+            assert_eq!(out.status.code(), Some(0), "{extra} extra: {}", text(&out));
+        }
+        let _ = std::fs::remove_dir_all(&repo);
+        let _ = std::fs::remove_dir_all(src.root());
+        let _ = std::fs::remove_file(archive);
+    }
+}

@@ -470,7 +470,7 @@ binding. `show` names every AUTHOR signer of a rename; `author_key_id` stays the
 (key id bytes), which is ordering, not precedence — no signer on an object outranks another.
 
 **At most 4 counted signatures per object, at the door.** Every signature `verify` checks costs a
-verification, so `bundle import` and `sync accept` refuse — the whole operation, nothing written — any
+verification, so `bundle import`, `archive import` and `sync accept` refuse — the whole operation, nothing written — any
 object they would store, new or already held, carrying more than **4** counted signatures
 (`MAX_COUNTED_SIGNATURES_PER_OBJECT`). Every signature counts except a MAINTAINER signature by a key this
 repository has adopted that verifies; for a new object that includes non-adopted MAINTAINER, CI and AUDIT
@@ -479,7 +479,8 @@ first signature past the limit, so for an object carrying many forged signatures
 verifications before it is refused; the refusal names the object, the count reached when counting stopped
 (not the object's total) and the limit. Local writers (`commit`, `seal`, `sync seal`, rollback drafts, tags)
 never check the limit and are never refused. Whether a signature arrived through an import is not
-recorded, so the count is read from the object as stored, under the lock every importer takes.
+recorded, so the count is read from the object as stored, under the lock every importer takes. `archive import --adopt` also applies it to each
+`RefUpdate` of the ref log the archive carries, which it republishes (0.68.0; through 0.67.0 it stored them with any number of signatures), before its first write.
 
 **The residual.** A signer that is neither adopted here nor the operator can be refused on an object
 whose set is full, and the operator's own AUTHOR signatures count toward filling it. That needs a local

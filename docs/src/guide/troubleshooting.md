@@ -771,7 +771,7 @@ maintainer, they sign under a distinct id and you adopt that one.
 
 ### `error: precondition not met: <type> <id> would carry at least 5 counted signatures, above the limit of 4 per object …`
 
-An import or accept would put more than four counted signatures on one object. It is refused whole, and nothing is written. A MAINTAINER
+An import or accept would put more than four counted signatures on one object (`archive import --adopt` also counts the `RefUpdate`s of the ref log it republishes). It is refused whole, and nothing is written. A MAINTAINER
 signature by a key adopted here is not counted, so the limit applies only to signatures this repository has no reason to trust. Ask the
 sender which signatures the object should carry.
 

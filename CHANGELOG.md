@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Security
+
+- **`archive import --adopt` republished a ref log's `RefUpdate` with any number of signatures.** The limit of four counted signatures per object (a MAINTAINER signature by an adopted key does not count) held for every object an import writes, but not for the `RefUpdate`s of the ref log an archive carries and `--adopt` republishes as a local branch's history. An archive whose `RefUpdate` carried five counted signatures was imported with all of them (measured on 0.66.0 and 0.67.0: five stored, `verify` exit `0`), where an object with five is refused. It is now refused whole, before the first write, with the same sentence (*… would carry at least 5 counted signatures, above the limit of 4 per object …*), and nothing is stored. A counted signature is by definition not an adopted key's, so none of them was trusted; the limit is what bounds the verifications a later `verify` pays per object. A store that already holds such a `RefUpdate` is not changed.
+
 ### Changed
 
 - **A received signature's `created_at` is written as `0`, and no delivery is refused because of it.** 0.67.0 refused a received signature whose `created_at` was not `0` (a field no signature covers). That also refused a repository's own archive when the repository held one: a repository that took one in through 0.66.0 or older (an exchange artifact accepted by `sync accept` is enough) could not restore from its own backup. Now `bundle import`, `archive import` (the objects and the ref log the archive carries) and `sync accept` write `0` there, and `bundle verify`, `bundle preview` and `archive verify` say nothing of it. A repository that already holds one restores from its own archive on this release, whether 0.66.0, 0.67.0 or this release made the archive. It does not rewrite what is stored, and no stored signature becomes two: the stored value and the carried one are one signature.

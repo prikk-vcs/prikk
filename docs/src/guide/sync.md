@@ -146,7 +146,7 @@ under the usual trust-on-first-use rules. Nothing arrives pre-trusted.
 signature counts except a MAINTAINER signature by an adopted key that verifies; above the limit the whole
 import or exchange refuses, naming the object, `at least 5 counted signatures` and `limit of 4`, and writes
 nothing — counting stops there, so the number is not the object's total. It applies
-to new objects and merges alike. Local commands never check it and are never refused. `seal` signs with
+to new objects and merges alike, and to the `RefUpdate`s of the ref log that `archive import --adopt` republishes (0.68.0). Local commands never check it and are never refused. `seal` signs with
 an adopted maintainer key, which does not count; your own AUTHOR signatures do, so on an object whose set
 they helped fill, another signer's copy is refused. See
 [Trust and Threat Model](../reference/trust-threat-model.md). A format-6 repository (one an older
