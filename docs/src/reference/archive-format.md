@@ -2,7 +2,7 @@
 
 `prikk archive export <file>` writes a whole repository, verbatim, into one file (RFC 155).
 `prikk archive verify <file>` reads one back, streamed, and checks structure, reference closure, and
-every signature against the archive's own carried key material. `prikk archive import <file>
+the signatures it can check against the archive's own carried key material (what it counts is under [`archive verify`](#archive-verify), below). `prikk archive import <file>
 [--adopt]` reads the same file and lands it. This page documents the byte layout all three commands
 use — the format itself, not the command surface (see [commands](commands.md) for that).
 
@@ -126,21 +126,28 @@ Reads the end trailer and the manifest first (seek, never scan), then checks:
   it refuses the archive; **reached by nothing, it is listed (`unreached_outside_version_rule`) and the archive stays internally
   consistent**, because the source's own `verify` holds the same patch as an unreached object and an archive carries every stored
   object. Any other decode failure refuses at once;
-- **every signature** — on the objects, and on the `RefUpdate` records the ref log carries — against the
+- **the signatures** — on the objects, and on the `RefUpdate` records the ref log carries — against the
   archive's own carried author-key and maintainer material — small
   key material, decoded once into memory, never the local repository's. A signature by a key this
   archive carries, that fails to verify, is damage, named, and refuses the whole archive — the one
   case this check actually catches: a tamperer who left the signature's own key in place but
   altered the signed bytes. A signature by a key this archive does **not** carry — including every
   signature at all, if the carried key section is empty or was swapped for something else — is
-  named *"not checked"* and leaves the archive internally consistent; it is not a weaker version of
+  named *"not checked"* (where the object has no other signature by a carried key: see the counts' unit, below) and leaves the archive internally consistent; it is not a weaker version of
   the real check, because the real check happens only after import, against the **receiving**
   repository's own adopted set (R2). Stripping or swapping the carried key section therefore proves
   nothing either way about an archive's own trustworthiness, by design: `archive verify` answers
   only *"is this archive internally consistent with itself,"* never *"should you trust it."* The
-  report always shows both counts together (*"signatures checked: N, not checked: M"*, in text and
-  `--format json`), and names what a nonzero `not_checked` count means, so a reader never has to
-  guess whether 0 of 16 or 16 of 16 signatures were actually checked against carried material.
+  report shows both counts together (*"signatures checked: N, not checked: M"*, in text and
+  `--format json`), and names what a nonzero `not_checked` count means.
+  **The unit of both counts is a verdict, not a signature.** Each carried object, and each `RefUpdate` the ref log carries, gets at
+  most two: one for its MAINTAINER signatures together and one for its AUTHOR signatures together. A MAINTAINER verdict is
+  *checked* when at least one of them is by a key this archive carries and every such one verifies; MAINTAINER signatures on the same
+  object by keys the archive does not carry are then neither checked nor named, and it is *not checked* only when every one is by a
+  key the archive does not carry. An AUTHOR verdict is *checked* when every AUTHOR signature verifies against carried material,
+  and *not checked* (naming the first) when any has none. CI and AUDIT signatures are looked at by nothing. So *not checked: 0* does
+  not say that every signature in the archive was checked: an object signed by an adopted key and by another that was removed
+  before the archive was made counts once, and the second signature is not named. The repository's own `prikk verify` names each signature's outcome.
   A signature whose `created_at` is not 0 (a field no signature covers, and every prikk writes as 0) refuses the archive, in the objects and in
   the ref log alike, before anything is written (`refusal-v1` id `signature-created-at-not-zero`).
 
