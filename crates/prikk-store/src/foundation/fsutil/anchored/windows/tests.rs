@@ -610,7 +610,7 @@ fn object_write_sync_failure_retains_and_classifies_windows() -> prikk_error::Re
 }
 
 /// 0.67.0 Series 3 fix 2 (W1): `io_error` keeps the `std::io::ErrorKind`. It wrote `kind: None`, so `refusal::init_error` (which decides by the kind) could
-/// never see `NotFound` or `AlreadyExists` on Windows: `init` of a missing directory printed `i/o error: <path>: The system cannot find the file specified.
+/// never see `NotFound` from an open on Windows: `init` of a missing directory printed `i/o error: <path>: The system cannot find the file specified.
 /// (os error 2)`. Not run by the author: this module compiles only on Windows, so it runs on CI's Windows jobs.
 #[test]
 fn io_error_keeps_the_kind_of_the_error_it_wraps() {

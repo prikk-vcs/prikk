@@ -85,10 +85,6 @@
 
 - Twelve strings ended or held a bare *(RFC 165 R4)*, *(RFC 166 D5)*, *(RFC 168)* and the like: seven help lines (`config list`, `ref complete`, and the `doctor` lines `--rebuild-pointer-index`, `--discard-damaged-commits`, `--restore-queue-target`, `--recovery-list`, `--cancel-import`), two `verify` verdict messages (`commit-witness-integrity`, `commit-witness-substituted-earlier-record`), `doctor`'s substituted-record finding, `diff`'s symlink refusal and the ref-candidate way out. The numbers are gone and the rest of each line is as it was; no id, exit code or JSON key changes.
 
-### Fixed — on Windows, the loser of two `init`s at once got a plain `i/o error`
-
-- **On Windows an I/O error from the store lost its kind** (`foundation/fsutil/anchored/windows.rs` and `windows_authority.rs` wrote `kind: None`), so the `concurrent-init` refusal (0.60.0), which is chosen by the kind `AlreadyExists`, could not appear there: a second `init` that met a name the first had just made printed a plain `i/o error`. Both keep the kind now. **Read from the source; not measured on Windows** (no shape of a Windows loser has been measured, and its test stays `cfg(unix)`).
-
 ### Changed — the merge a refusal names is the whole command, and four sentences say what is so
 
 - **The merge advice ran as printed.** The refusal of a received ref (`checkout --patch-plan --ref remotes/heads/main`, and every command that does not take one) and the *not adopted* reason of `bundle import --adopt` and `archive import --adopt` named ``prikk merge --into heads/main --from remotes/heads/main``, which exits `2`: `merge` also needs `--allow-no-audit` and `--baseline-block`. **Before:** that short form. **After:** ``prikk merge --allow-no-audit --baseline-block <block> --into heads/main --from remotes/heads/main``, with *`<block>` is the newest block that both … reach: the one their histories share or, after an earlier merge of the received branch, the tip that merge took in; `prikk log --ref <branch> --format json` lists each block's `parent_block_ids`*. Both sentences come from one function. Walked on a first merge and a second one, and from a bundle and an archive.
