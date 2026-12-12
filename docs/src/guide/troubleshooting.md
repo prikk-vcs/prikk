@@ -782,6 +782,12 @@ sender which signatures the object should carry.
 The delivery is refused whole, and nothing is written. Ask the sender for the delivery again, made by `prikk bundle export` or
 `prikk archive export`. With `--format json` the `refusal` is `signature-created-at-not-zero`.
 
+Where the archive or the bundle is your own repository's, asking again gives the same file: the repository took the signature in through
+0.66.0 or older (an exchange artifact accepted by `sync accept` is enough), and 0.67.0 does not judge what is already stored. `verify`,
+`doctor` and `archive export` exit 0 on it, but `archive verify` and `archive import` of the archive, and `bundle verify` and
+`bundle import` of a bundle of a branch that reaches the object, exit 1 with this id. Nothing in 0.67.0 finds the object or changes it,
+and a 0.66.0 binary still verifies and restores such an archive. See [release compatibility](../reference/release-compatibility.md).
+
 ### `warning: this format-9 repository holds the trust chain's anchor (.prikk/anchor/trust.container), which format 9 holds the chain to and never adds to: …`
 
 `doctor` reports it as `PRIKK-DOCTOR-ANCHOR-NOT-READ`. Both exit as they would without it. The marker says 9, the anchor is there, and the
