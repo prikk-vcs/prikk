@@ -148,8 +148,8 @@ Reads the end trailer and the manifest first (seek, never scan), then checks:
   and *not checked* (naming the first) when any has none. CI and AUDIT signatures are looked at by nothing. So *not checked: 0* does
   not say that every signature in the archive was checked: an object signed by an adopted key and by another that was removed
   before the archive was made counts once, and the second signature is not named. The repository's own `prikk verify` names each signature's outcome.
-  A signature whose `created_at` is not 0 (a field no signature covers, and every prikk writes as 0) refuses the archive, in the objects and in
-  the ref log alike, before anything is written (`refusal-v1` id `signature-created-at-not-zero`).
+  A signature's `created_at` (a field no signature covers, and every prikk writes as 0) is not judged: `archive verify` says nothing of it, and
+  `archive import` writes 0 there, in the objects and in the ref log alike (0.67.0 refused the archive instead).
 
 It reports *internally consistent*, **never** *trusted*: trust comes only from a receiver's own
 adopted set, checked after import. That note is printed — in text and in `--format json` — only

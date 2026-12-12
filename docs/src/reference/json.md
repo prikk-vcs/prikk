@@ -120,7 +120,7 @@ treats it as an ordinary refusal.
 | `claim-not-found`, `not-a-claim`, `claim-has-several-parents`, `claim-parent-not-sealed`, `claim-signature-invalid`, `claim-does-not-fold`, `claim-chain-shared-block`, `claim-chain-cycle` | `extract --claim` |
 | `case-collision`, `no-checkpoint-in-reach` (with `reason`), `outside-version-rule` | `extract` and `cat` |
 | `rollback`, `diverged`, `does-not-connect`, `forged-publication-signature`, `repository-format-too-old` | `bundle import`, `archive import` |
-| `signature-created-at-not-zero` | 0.67.0: `bundle import`, `bundle preview`, `bundle verify`, `archive import`, `archive verify` and `sync accept`: a received signature whose `created_at` is not 0 (a field the signature does not sign); nothing was written |
+| `signature-created-at-not-zero` | **retired (0.68.0): never printed.** It was printed by 0.67.0 alone (`bundle import`, `bundle preview`, `bundle verify`, `archive import`, `archive verify` and `sync accept`) for a received signature whose `created_at` was not 0, a field the signature does not sign; 0.68.0 writes 0 there and refuses nothing. The id stays here so a script written for 0.67.0 can read its meaning |
 | `repository-format-mismatch` | `init --repository-format N` (0.62.0) over an existing repository of another format: the message names the repository's format and, for 9 over 8, `prikk format upgrade`; for 8 over 9 it says no command moves a repository to an older format. **Nothing is written** |
 | `maintainer-key-id-adopted-with-different-key`, `maintainer-key-id-bound-to-removed-key` | `trust maintainer add` |
 | `maintainer-key-id-malformed`, `maintainer-public-key-malformed` | 0.67.0: `trust maintainer add` (`--key-id`, `--public-key`) and `trust maintainer rotate` (`--to`, `--public-key`): an argument that is not a key id (letters, digits, `-` and `_`, at most 128 bytes, not a Windows device name) or not a public key (64 lowercase hex characters); the message names the argument. Before 0.67.0 `add` printed `refused`; `rotate` has no JSON form |
@@ -243,7 +243,7 @@ One section per schema, in alphabetical order. A heading is the schema name; the
 
 ## `bundle-preview-v1`
 
-**Command:** `prikk bundle preview --format json`. **Exit codes:** 0 (refusals the import would raise are listed in `import_refusals[]`, still exit 0); a received signature whose `created_at` is not 0 is `refusal-v1` (`signature-created-at-not-zero`), exit 1, since 0.67.0. **Since:** 0.37.0. What a `bundle import` of a delivery would do, written nothing.
+**Command:** `prikk bundle preview --format json`. **Exit codes:** 0 (refusals the import would raise are listed in `import_refusals[]`, still exit 0). **Since:** 0.37.0. What a `bundle import` of a delivery would do, written nothing.
 
 | path | type | presence | since | notes |
 |---|---|---|---|---|

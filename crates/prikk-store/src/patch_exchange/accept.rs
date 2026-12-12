@@ -276,8 +276,6 @@ pub fn accept_exchange_artifact_streaming(
                 })?;
             let frame_digest = prikk_hash::sha256_parts(&[&declared_bytes.to_be_bytes(), &body]);
             let envelope = decode_envelope_file(&body)?;
-            // 0.67.0 Series 3 B: a received signature's unsigned `created_at` is 0, or the exchange is refused, before any write.
-            crate::signature_admission::require_received_signature_time_zero(&envelope)?;
             // The body is the largest buffer this turn holds; `envelope` owns its own copy of the payload, so it is not kept.
             drop(body);
             let object_id = envelope.object_id();
@@ -740,7 +738,9 @@ impl PassTwo<'_> {
         self.step_for_test(test_kind(prepared.object_type), &prepared.object_id)?;
         // For a `New` object `admitted.envelope` is the frame decoded and handed back unchanged, so the write may skip re-encoding the
         // bytes it already has; a merge changes the content and always re-encodes.
-        let known_body = (outcome == AdmissionOutcomeKind::New).then_some(frame_body);
+        // 0.68.0 Series 1a: unless a signature time was written as 0, which the frame still holds.
+        let known_body =
+            (outcome == AdmissionOutcomeKind::New && !admitted.times_zeroed).then_some(frame_body);
         self.object_store
             .write_object_under_held_lock_with_known_body(
                 &admitted.envelope,

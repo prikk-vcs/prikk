@@ -220,10 +220,12 @@ Some things an older release made outlive it, and the current binary meets them:
   its holder as *unknown*: `--yes` refuses it, and `--force` clears it once you have confirmed no prikk process is using the repository
   ([the three liveness words](concurrency-locking.md#what-the-three-liveness-words-mean)).
 - **A received signature with a time in it.** Through 0.66.0 an import kept a received signature whatever its `created_at` held, a
-  field the signature does not sign. The current binary refuses such a delivery, and does not judge what is already stored, so a store
-  that received one from an older prikk still holds it. `verify`, `doctor` and `archive export` exit 0 on such a store, but
-  the archive it makes, and a bundle of a branch that reaches the object, are refused by `archive verify` and `archive import`, and by `bundle verify` and
-  `bundle import`, with `signature-created-at-not-zero`: asking again gives the same file. A 0.66.0 binary still verifies and restores such an archive. No
+  field the signature does not sign, so a store that received one still holds it. 0.67.0 refused such a delivery, which also refused the
+  archive and the bundle that store made. The current binary writes 0 there when it imports (`bundle import`, `archive import`, including
+  the ref log an archive carries, and `sync accept`), and `bundle verify`, `bundle preview` and `archive verify` say nothing of it. It does not
+  rewrite what is already stored, and it does not need to: such a store restores from its own archive, whichever of 0.66.0, 0.67.0 or
+  this release made the archive. **A 0.67.0 binary still refuses that store's archives and bundles** (`signature-created-at-not-zero`);
+  restore the archive with the current binary into a fresh directory, which writes 0, and the 0.67.0 peer accepts what that makes. No
   command reads or prints the field ([data model](data-model.md)).
 - **A closed branch opened by sealing onto it.** A prikk of 0.64.0 or older never asks whether a branch is closed, so its `seal` opens a
   closed branch, and `ref complete` finishes such an interrupted publication as it was written.

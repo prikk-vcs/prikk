@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- **A received signature's `created_at` is written as `0`, and no delivery is refused because of it.** 0.67.0 refused a received signature whose `created_at` was not `0` (a field no signature covers). That also refused a repository's own archive when the repository held one: a repository that took one in through 0.66.0 or older (an exchange artifact accepted by `sync accept` is enough) could not restore from its own backup. Now `bundle import`, `archive import` (the objects and the ref log the archive carries) and `sync accept` write `0` there, and `bundle verify`, `bundle preview` and `archive verify` say nothing of it. A repository that already holds one restores from its own archive on this release, whether 0.66.0, 0.67.0 or this release made the archive. It does not rewrite what is stored, and no stored signature becomes two: the stored value and the carried one are one signature.
+- **A 0.67.0 binary still refuses such a repository's archives and bundles** (`signature-created-at-not-zero`), and the 0.67.0 *Upgrading* note about it stands for that binary. Upgrade it; if a 0.67.0 peer must accept them, restore the archive with this release into a fresh directory, which writes `0`, and give the peer what that repository makes ([release compatibility](docs/src/reference/release-compatibility.md)).
+- **If you use `prikk-store` as a library,** the public constant `SIGNATURE_CREATED_AT_NOT_ZERO` is gone with the refusal.
+
+### Output changes
+
+- **A delivery whose signature carries a `created_at` that is not `0`** (`bundle verify`, `preview` and `import`, `archive verify` and `import`, `sync accept`): exit `1` → `0`, and the stored signature carries `0`. One refusal id is retired: `signature-created-at-not-zero` is printed by no command ([JSON reference](docs/src/reference/json.md)).
+
 ## 0.67.0 — 2026-12-12
 
 ### Security

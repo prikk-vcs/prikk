@@ -468,13 +468,9 @@ pub(super) fn verify_archive_for_receiver<R: Read + Seek>(
             })
         });
     // 0.67.0 Series 3 fix 1 (S3-1, S3-2): the ref log is the second place an archive carries signed envelopes (section kind 7; the other sections
-    // hold keys, entries and ids, no signature). Each `RefUpdate` it decodes is judged as the object sections' are: a signature that carries a
-    // `created_at` is refused (before any write: `archive import` runs this function first), and a signature by a key this archive carries
-    // must verify. `archive verify` used to drop them (`not checked: 0` over a forged one).
+    // hold keys, entries and ids, no signature). Each `RefUpdate` it decodes is judged as the object sections' are: a signature by a key this
+    // archive carries must verify. `archive verify` used to drop them (`not checked: 0` over a forged one).
     if let Ok(Some(decoded)) = &ref_log_decoded {
-        for envelope in decoded.replay.envelopes() {
-            crate::signature_admission::require_received_signature_time_zero(envelope)?;
-        }
         for envelope in decoded.replay.envelopes() {
             check_signatures(
                 envelope,
@@ -875,14 +871,8 @@ pub(super) fn for_each_object_record<R: Read + Seek>(
     // The outer checksum is a separate, independent signal from record-level classification (it
     // covers every raw byte in the section, verbatim) -- classification always runs, checksum_ok
     // or not, the same as before this part.
-    // 0.67.0 Series 3 B: every record an archive carries is a received object; its signatures' unsigned `created_at` is 0, or the archive
-    // is refused (`archive import` runs `verify_archive` before its first write).
-    let mut on_record = on_record;
     let (record_damage, interrupted_appends, tail_len) =
-        classify_section_records(source, entry, object_type, |envelope| {
-            crate::signature_admission::require_received_signature_time_zero(envelope)?;
-            on_record(envelope)
-        })?;
+        classify_section_records(source, entry, object_type, on_record)?;
     Ok(SectionReadOutcome {
         checksum_ok,
         record_damage,

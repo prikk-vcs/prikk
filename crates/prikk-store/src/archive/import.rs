@@ -970,7 +970,14 @@ pub fn import_archive<R: Read + Seek>(
     let ref_log_records: Vec<crate::refs::RefLogRecord> = if needs_ref_log {
         let ref_log_entry = find_entry(&manifest, ArchiveSectionKind::RefLog)?;
         let ref_log_bytes = read_section_body_fully(source, ref_log_entry)?;
-        let (records, damaged) = decode_ref_log_records_from_bytes(&ref_log_bytes)?;
+        let (mut records, damaged) = decode_ref_log_records_from_bytes(&ref_log_bytes)?;
+        // 0.68.0 Series 1a: the `RefUpdate`s the archive carries do not pass `admit_one`; each is published below as it is written here, with
+        // the unsigned `created_at` of its signatures as 0.
+        for record in &mut records {
+            let _ = crate::signature_admission::write_received_signature_times_as_zero(
+                &mut record.envelope,
+            );
+        }
         if damaged {
             return Err(PrikkError::Integrity(
                 "archive's carried ref log decodes with interior damage -- refusing to adopt \

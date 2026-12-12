@@ -238,7 +238,7 @@ fn run_accept(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliEr
         DEFAULT_EXCHANGE_ARTIFACT_MAX_OBJECT_BYTES,
     )?;
     let options = accept_options(&object_bound)?;
-    // A refusal that names its own id keeps it (0.67.0: `signature-created-at-not-zero`), as the importers' do; any other error is its text.
+    // A refusal that names its own id keeps it, as the importers' do; any other error is its text.
     let report = accept_exchange_artifact_streaming(&layout, &mut source, &options).map_err(
         |err| match err {
             prikk_error::PrikkError::Refusal {

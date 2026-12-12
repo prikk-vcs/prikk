@@ -1933,8 +1933,6 @@ fn decode_bundle_closure_metadata(
         let real_frame_digest = prikk_hash::sha256_parts(&[&declared_bytes.to_be_bytes(), &body]);
         let envelope = decode_envelope_file(&body)?;
         drop(body);
-        // 0.67.0 Series 3 B: `bundle verify` and `preview` refuse what `bundle import` refuses.
-        crate::signature_admission::require_received_signature_time_zero(&envelope)?;
         let object_id = envelope.object_id();
 
         // Same ordering as `import_bundle`'s own pass 1 (0.55.0 step 3 Part 3b-i): a harmless,
@@ -2209,7 +2207,10 @@ pub fn import_bundle_adopting(
         // genuinely changes the content, so it always re-encodes (the write path only honors the
         // hint when its own fresh decision confirms `New`, never trusting the caller's label
         // alone).
-        let known_body = (recomputed_outcome == AdmissionOutcomeKind::New).then_some(frame_body);
+        // 0.68.0 Series 1a: unless a signature time was written as 0, which the frame still holds.
+        let known_body = (recomputed_outcome == AdmissionOutcomeKind::New
+            && !admitted.times_zeroed)
+            .then_some(frame_body);
         object_store.write_object_under_held_lock_with_known_body(
             &admitted.envelope,
             &_container_locks,
@@ -2655,6 +2656,9 @@ pub(crate) struct AdmittedOne {
     pub(crate) envelope: ObjectEnvelope,
     pub(crate) merged: bool,
     pub(crate) dropped: Vec<crate::DroppedSignature>,
+    /// The carried envelope held a signature time other than 0, which was written as 0 (0.68.0 Series 1a): the frame it was decoded from is
+    /// no longer its encoding, so a write must not take the frame as the bytes to store.
+    pub(crate) times_zeroed: bool,
 }
 
 /// RFC 156 §4 rules 1–3's own policy, loaded once and reused across many [`Self::admit_one`] calls, for a caller that admits one
@@ -2686,9 +2690,12 @@ impl CarriedSignatureAdmitter {
     pub(crate) fn admit_one(
         &self,
         stored_objects: &impl ObjectReader,
-        envelope: ObjectEnvelope,
+        mut envelope: ObjectEnvelope,
         mut author_material: impl FnMut(&str) -> Result<Vec<AuthorKeyEntry>>,
     ) -> Result<AdmittedOne> {
+        // 0.68.0 Series 1a: a received signature's unsigned `created_at` is written as 0, here, before anything is judged or stored.
+        let times_zeroed =
+            crate::signature_admission::write_received_signature_times_as_zero(&mut envelope);
         // Read through the caller's session, opened under the active lock, so the count below is the one
         // every other importer sees (RFC 156 §7.4 rule 5).
         let Some(stored) = stored_objects.read_object(envelope.object_id())? else {
@@ -2698,6 +2705,7 @@ impl CarriedSignatureAdmitter {
                 envelope,
                 merged: false,
                 dropped: Vec::new(),
+                times_zeroed,
             });
         };
         if !self.several_records {
@@ -2706,6 +2714,7 @@ impl CarriedSignatureAdmitter {
                 envelope,
                 merged: false,
                 dropped: Vec::new(),
+                times_zeroed,
             });
         }
         let decided = crate::signature_admission::admit_signatures(
@@ -2727,6 +2736,7 @@ impl CarriedSignatureAdmitter {
             envelope: decided.envelope,
             merged: decided.adds_signatures,
             dropped: decided.dropped,
+            times_zeroed,
         })
     }
 }

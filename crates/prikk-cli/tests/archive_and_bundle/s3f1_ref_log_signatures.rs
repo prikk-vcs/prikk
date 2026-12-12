@@ -1,7 +1,7 @@
 //! 0.67.0 Series 3 fix 1 (S3-1, S3-2): **the ref log an archive carries is checked like the object sections.** An archive holds signed
 //! envelopes in two kinds of place: the seven object containers, and the ref log (section kind 7), whose records are `RefUpdate` envelopes.
 //! The ref log is decoded by another function than the objects are, so `archive verify` never counted its signatures (`not checked: 0`
-//! over a forged one) and the `created_at` refusal of group B never saw it, and `archive import --adopt` stored what it carried.
+//! over a forged one), and `archive import --adopt` stored what it carried, a `created_at` included (0.68.0: written as 0).
 //!
 //! Each test edits a real export's ref-log section by bytes (one signature, every checksum above it recomputed), so the archive is whole
 //! in every way but the one thing named. `editing_nothing_changes_nothing` holds the editor itself: its no-op output is the export, byte
@@ -15,9 +15,9 @@ use std::process::Output;
 use crate::support;
 
 use super::s3b_received_signature_time::{KEY_ID, SEED, source};
-use prikk_store::{Ed25519MaintainerSigner, MaintainerSigner, export_archive};
-
-const TIME_ID: &str = "signature-created-at-not-zero";
+use prikk_store::{
+    Ed25519MaintainerSigner, MaintainerSigner, RefStore, RepositoryLayout, export_archive,
+};
 
 fn u64_at(bytes: &[u8], at: usize) -> usize {
     u64::from_be_bytes(bytes[at..at + 8].try_into().unwrap()) as usize
@@ -176,71 +176,66 @@ fn the_ref_logs_signatures_are_counted() {
     let _ = std::fs::remove_file(archive);
 }
 
-/// S3-1: a `created_at` in a ref-log signature is refused by both archive commands, with the group B sentence and id, before any write; the
-/// original (0 there) still imports, as a local branch.
+/// 0.68.0 Series 1a (S3-1 turned round): a `created_at` in a ref-log signature is **written as 0** by `archive import --adopt`, and neither archive
+/// command refuses it (0.67.0 refused both, so a store that held one could not restore its own backup). The `RefUpdate` is published as a local
+/// branch's step with 0 in the signature, and `verify` exits 0 afterwards.
 #[test]
-fn a_ref_log_signature_with_a_created_at_is_refused_before_anything_is_written() {
+fn a_ref_log_signature_with_a_created_at_is_adopted_and_stored_as_zero() {
     let (src, _, bytes) = honest("time");
     let timed = edit_ref_log(&bytes, |_, envelope, after| {
         envelope[after..after + 8].copy_from_slice(&7_u64.to_be_bytes());
     });
     assert_ne!(timed, bytes);
-    let (timed, original) = (written(&timed, "timed"), written(&bytes, "original"));
-    let mut failures = Vec::new();
+    let timed = written(&timed, "timed");
     for json in [false, true] {
-        for (label, command) in [("archive verify", "verify"), ("archive import", "import")] {
-            let repo = receiver(&format!("time-{command}-{json}"));
-            let before = support::store_bytes(&repo);
-            let mut args = vec!["archive", command, timed.to_str().unwrap()];
-            if command == "import" {
-                args.push("--adopt");
-            }
-            if json {
-                args.extend(["--format", "json"]);
-            }
-            let out = run(&repo, &args);
-            let said = text(&out);
-            if out.status.code() != Some(1) {
-                failures.push(format!(
-                    "{label} (json {json}): exit {:?}\n{said}",
-                    out.status.code()
-                ));
-            }
-            if !said.contains(&format!(
-                "carries a signature by {KEY_ID} with created_at 7: that field is not signed, so a received signature must carry 0 there (nothing was written)"
-            )) || !said.contains("ref-update ")
-            {
-                failures.push(format!("{label} (json {json}): the sentence\n{said}"));
-            }
-            if json {
-                let stdout = String::from_utf8_lossy(&out.stdout);
-                let document = support::json::parse(&stdout);
-                if document.get("schema_version").as_str() != "refusal-v1"
-                    || document.get("refusal").as_str() != TIME_ID
-                {
-                    failures.push(format!("{label}: the refusal-v1 id\n{stdout}"));
-                }
-            }
-            if support::store_bytes(&repo) != before {
-                failures.push(format!("{label} (json {json}): it wrote something"));
-            }
-            let _ = std::fs::remove_dir_all(&repo);
+        let repo = receiver(&format!("time-verify-{json}"));
+        let before = support::store_bytes(&repo);
+        let mut args = vec!["archive", "verify", timed.to_str().unwrap()];
+        if json {
+            args.extend(["--format", "json"]);
         }
-    }
-    assert!(failures.is_empty(), "{}", failures.join("\n---\n"));
+        let out = run(&repo, &args);
+        assert_eq!(
+            out.status.code(),
+            Some(0),
+            "verify (json {json}): {}",
+            text(&out)
+        );
+        assert!(!text(&out).contains("created_at"), "{}", text(&out));
+        assert_eq!(support::store_bytes(&repo), before, "verify writes nothing");
+        let _ = std::fs::remove_dir_all(&repo);
 
-    // The control: the unedited archive verifies and is adopted.
-    let repo = receiver("time-original");
-    let out = run(
-        &repo,
-        &["archive", "import", original.to_str().unwrap(), "--adopt"],
-    );
-    assert_eq!(out.status.code(), Some(0), "{}", text(&out));
-    assert!(!text(&out).contains("not adopted"), "{}", text(&out));
-    let _ = std::fs::remove_dir_all(&repo);
+        let repo = receiver(&format!("time-import-{json}"));
+        let mut args = vec!["archive", "import", timed.to_str().unwrap(), "--adopt"];
+        if json {
+            args.extend(["--format", "json"]);
+        }
+        let out = run(&repo, &args);
+        assert_eq!(
+            out.status.code(),
+            Some(0),
+            "import (json {json}): {}",
+            text(&out)
+        );
+        assert!(!text(&out).contains("not adopted"), "{}", text(&out));
+        let log = RefStore::new(RepositoryLayout::open(&repo).unwrap())
+            .replay_log("heads/main")
+            .unwrap();
+        let times: Vec<u64> = log
+            .records
+            .iter()
+            .flat_map(|record| record.envelope.signatures.iter().map(|s| s.created_at))
+            .collect();
+        assert_eq!(
+            times,
+            vec![0],
+            "the published RefUpdate carries 0 (json {json})"
+        );
+        assert_eq!(run(&repo, &["verify"]).status.code(), Some(0));
+        let _ = std::fs::remove_dir_all(&repo);
+    }
     let _ = std::fs::remove_dir_all(src);
     let _ = std::fs::remove_file(timed);
-    let _ = std::fs::remove_file(original);
 }
 
 /// S3-2: a ref-log signature by a carried key that does not verify makes the archive inconsistent (`archive verify` exit 1, the record named),

@@ -311,10 +311,11 @@ fn a_refusal_is_refusal_v1_and_carries_no_count() {
     let _ = std::fs::remove_file(&garbage);
 }
 
-/// 0.67.0: **a refusal that names its own id keeps it here too.** A received signature with a time in it was refused with the right sentence and the
-/// fallback id `refused`; the two importers already printed `signature-created-at-not-zero`. Nothing is written.
+/// 0.68.0 Series 1a: **a received signature's time is accepted and stored as 0.** An exchange artifact whose signatures carry a `created_at` is
+/// accepted (0.67.0 refused it with `signature-created-at-not-zero`, and 0.67.0's fix gave that id here); the document is the ordinary
+/// `sync-accept-v1`, and the stored signature carries 0.
 #[test]
-fn a_received_signature_time_is_refused_with_its_own_id_and_nothing_is_written() {
+fn a_received_signature_time_is_accepted_and_stored_as_zero() {
     let sender = sender();
     let receiver = receiver("j3a-recv-time");
     let artifact = build(
@@ -328,14 +329,20 @@ fn a_received_signature_time_is_refused_with_its_own_id_and_nothing_is_written()
     let mut unsigned_field = support::MAINTAINER_KEY_ID.as_bytes().to_vec();
     unsigned_field.extend([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 64]);
     let mut bytes = std::fs::read(&artifact).unwrap();
-    let at = bytes
+    let mut forged = 0;
+    let mut from = 0;
+    while let Some(found) = bytes[from..]
         .windows(unsigned_field.len())
         .position(|window| window == unsigned_field)
-        .expect("a maintainer signature in the artifact");
-    bytes[at + support::MAINTAINER_KEY_ID.len() + 7] = 7;
+    {
+        let at = from + found;
+        bytes[at + support::MAINTAINER_KEY_ID.len() + 7] = 7;
+        from = at + unsigned_field.len();
+        forged += 1;
+    }
+    assert!(forged > 0, "a maintainer signature in the artifact");
     std::fs::write(&artifact, bytes).unwrap();
 
-    let before = support::store_bytes(&receiver);
     let output = run(
         &receiver,
         &[
@@ -346,25 +353,30 @@ fn a_received_signature_time_is_refused_with_its_own_id_and_nothing_is_written()
             "json",
         ],
     );
-    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(output.status.code(), Some(0), "{}", out(&output));
     let document = parse(&out(&output));
-    assert_eq!(document.get("schema_version").as_str(), "refusal-v1");
-    assert_eq!(document.get("command").as_str(), "sync-accept");
-    assert_eq!(
-        document.get("refusal").as_str(),
-        "signature-created-at-not-zero",
-        "{}",
-        out(&output)
-    );
-    assert!(
-        String::from_utf8_lossy(&output.stderr)
-            .contains("with created_at 7: that field is not signed"),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    assert_eq!(
-        support::store_bytes(&receiver),
-        before,
-        "nothing was written"
-    );
+    assert_eq!(document.get("schema_version").as_str(), "sync-accept-v1");
+    assert!(number(&document, "written_object_count") > 0);
+    // Every claim the delivery carried is stored with 0 in its signatures.
+    let layout = prikk_store::RepositoryLayout::open(&receiver).unwrap();
+    let claim_ids: Vec<String> = document
+        .get("claim_signatures")
+        .as_array()
+        .iter()
+        .map(|item| item.get("claim_id").as_str().to_string())
+        .collect();
+    assert!(!claim_ids.is_empty());
+    use prikk_store::ObjectReader as _;
+    let store = prikk_store::FileObjectStore::new(layout);
+    for claim_id in claim_ids {
+        let id = claim_id.parse().expect("a claim id");
+        let stored = store.read_object(id).unwrap().expect("the claim is stored");
+        assert!(
+            stored
+                .signatures
+                .iter()
+                .all(|signature| signature.created_at == 0),
+            "{claim_id}"
+        );
+    }
 }

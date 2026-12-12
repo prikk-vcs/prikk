@@ -24,7 +24,7 @@ use crate::patch_set_digest::compute_patch_set_digest_and_count_from_block;
 use crate::tag_travel::TagSignatureVerification;
 use crate::test_gates::test_support::{signed_block, unique_temp_dir};
 use crate::verify::AuthorSignatureVerification;
-use crate::{FileObjectStore, ObjectWriter, RepositoryLayout};
+use crate::{FileObjectStore, ObjectReader, ObjectWriter, RepositoryLayout};
 use crate::{ObjectReadSnapshot, add_trusted_maintainer, load_maintainer_trust_policy};
 
 fn fresh_repo(name: &str) -> Result<RepositoryLayout> {
@@ -1056,36 +1056,11 @@ fn a_held_directory_moved_before_the_claims_refuses_and_records_no_claim() -> Re
     Ok(())
 }
 
-/// Every file under `root`, by path, with its bytes (lock files excluded: a refused accept may leave its own lock behind as a later run's
-/// does).
-fn tree_bytes(root: &std::path::Path) -> std::collections::BTreeMap<std::path::PathBuf, Vec<u8>> {
-    let mut files = std::collections::BTreeMap::new();
-    let mut stack = vec![root.to_path_buf()];
-    while let Some(dir) = stack.pop() {
-        for entry in std::fs::read_dir(&dir).unwrap() {
-            let path = entry.unwrap().path();
-            if path
-                .file_name()
-                .and_then(|name| name.to_str())
-                .is_some_and(|name| name.contains("lock"))
-            {
-                continue;
-            }
-            if path.is_dir() {
-                stack.push(path);
-            } else {
-                files.insert(path.clone(), std::fs::read(&path).unwrap());
-            }
-        }
-    }
-    files
-}
-
-/// 0.67.0 Series 3 B (F-2e-1): `sync accept` refuses an exchange whose patch carries a signature with a `created_at` other than 0 (the
-/// field is not signed, so the signature still verifies), with the one `refusal-v1` id, before anything is written. The same exchange with
-/// 0 there is the healthy artifact above.
+/// 0.68.0 Series 1a: `sync accept` of an exchange whose patch carries a signature with a `created_at` other than 0 (the field is not signed,
+/// so the signature still verifies) **accepts it and stores 0** (0.67.0 refused it). The object id is the same, and the same exchange with 0 there
+/// is the healthy artifact above.
 #[test]
-fn a_received_signature_with_a_created_at_is_refused_before_anything_is_written() -> Result<()> {
+fn a_received_signature_with_a_created_at_is_accepted_and_stored_as_zero() -> Result<()> {
     let signer = author_signer(0x6a)?;
     let sender = fresh_repo("pexch-accept-created-at-sender")?;
     let mut objects = FileObjectStore::new(sender.clone());
@@ -1103,34 +1078,33 @@ fn a_received_signature_with_a_created_at_is_refused_before_anything_is_written(
     )?;
     drop(active_lock);
     let (_, bytes) = export_exchange_artifact(&sender, &[patch_id], &[], &[], None)?;
+    assert_eq!(
+        FileObjectStore::new(sender.clone())
+            .read_object(patch_id)?
+            .map(|stored| stored.signatures[0].created_at),
+        Some(7),
+        "the sender's own store holds the 7, so the artifact carries it"
+    );
     let _ = std::fs::remove_dir_all(sender.root());
 
     let receiver = fresh_repo("pexch-accept-created-at-receiver")?;
-    let before = tree_bytes(receiver.root());
-    let error =
-        accept_exchange_artifact(&receiver, &bytes, &AcceptOptions::default_limits()).unwrap_err();
-    assert!(
-        matches!(
-            &error,
-            prikk_error::PrikkError::Refusal {
-                kind: prikk_error::RefusalKind::Named { id },
-                ..
-            } if *id == crate::signature_admission::SIGNATURE_CREATED_AT_NOT_ZERO
-        ),
-        "{error}"
-    );
-    assert!(
-        error.to_string().contains(&format!(
-            "patch {patch_id} carries a signature by {} with created_at 7: that field is not signed",
-            signer.key_id()
-        )),
-        "{error}"
-    );
+    accept_exchange_artifact(&receiver, &bytes, &AcceptOptions::default_limits())?;
+    let stored = FileObjectStore::new(receiver.clone())
+        .read_object(patch_id)?
+        .ok_or_else(|| {
+            prikk_error::PrikkError::Integrity("the patch was not stored".to_string())
+        })?;
     assert_eq!(
-        tree_bytes(receiver.root()),
-        before,
-        "the refused accept wrote something"
+        stored.object_id(),
+        patch_id,
+        "the id does not cover the field"
     );
+    assert_eq!(stored.signatures.len(), 1);
+    assert_eq!(stored.signatures[0].created_at, 0, "stored as 0");
+    // Accepting it again writes nothing: the stored 0 and the carried 7 are one signature.
+    let again = accept_exchange_artifact(&receiver, &bytes, &AcceptOptions::default_limits())?;
+    assert_eq!(again.written_object_count, 0);
+    assert_eq!(again.merged_object_count, 0);
     let _ = std::fs::remove_dir_all(receiver.root());
     Ok(())
 }

@@ -253,7 +253,7 @@ pub(crate) fn artifact_version_refusal_id(err: &prikk_error::PrikkError) -> Opti
 ///   command raised them, for `archive import` only its own (`bundle preview` reports connectivity in its document and never refuses on it);
 /// - `repository-format-too-old` and `outside-version-rule` ([`artifact_version_refusal_id`]);
 /// - **`input-undecodable`** (0.60.0): the artifact's own bytes did not decode (`MalformedData` from the importer, whose only input is the artifact);
-/// - **a refusal that names its own id** (`RefusalKind::Named`, 0.67.0 Series 3 B: `signature-created-at-not-zero`), that id.
+/// - **a refusal that names its own id** (`RefusalKind::Named`), that id.
 fn importer_refusal_id(err: &PrikkError, command: &str) -> Option<&'static str> {
     match err {
         PrikkError::Refusal {

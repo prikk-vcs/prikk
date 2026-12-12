@@ -26,50 +26,34 @@
 //! import is not stored state, so a local writer's own signatures count too; local writers never check,
 //! and are never refused.
 
-use prikk_error::{PrikkError, RefusalKind, Result};
+use prikk_error::{PrikkError, Result};
 use prikk_object::{ObjectEnvelope, ObjectId, ObjectType, SignerRole};
 
 use crate::author::author_key_index::{AuthorKeyEntry, verify_one_author_signature};
 use crate::trust::{MaintainerTrustPolicy, verify_trusted_signature};
 
-/// The `refusal-v1` id of [`require_received_signature_time_zero`]'s refusal (0.67.0 Series 3 B, F-2e-1).
-pub const SIGNATURE_CREATED_AT_NOT_ZERO: &str = "signature-created-at-not-zero";
-
-/// **A received signature carries 0 in `created_at`** (0.67.0 Series 3 B, F-2e-1). The field is outside what a signature signs (DC-39),
-/// and every prikk released so far writes 0 there (read at every release tag, `.git-exclude/logs/0.67.0-series-2/s3-b-*`), so any other
-/// value is one no prikk wrote and no signature vouches for. **Every path that admits received signed objects calls this on each envelope
-/// it decodes, before its first write** -- the callers of `decode_envelope_file` that read an incoming artifact:
+/// **A received signature's `created_at` is written as 0** (0.68.0 Series 1a; 0.67.0 refused any other value, and so refused a repository's own
+/// archive when the repository held one). The field is outside what a signature signs and outside every object id (DC-39), and every prikk
+/// writes 0 there, so a value read from a delivery means nothing: it is dropped, and what is stored is what a local writer would have stored.
 ///
-/// - `bundle import` and `bundle preview`: `bundle::decision::decide`, the import's first pass;
-/// - `bundle verify` and `bundle preview`: `bundle::decode_bundle_closure_metadata`;
-/// - `archive verify` and `archive import` (whose stage 0 is `verify_archive`): `archive::verify::for_each_object_record` for the seven
-///   object sections, and `archive::verify::verify_archive_for_receiver` for the ref log (section kind 7), whose `RefUpdate` envelopes
-///   `decode_ref_container_records` decodes, not `decode_envelope_file` (0.67.0 Series 3 fix 1, S3-1). The archive's other sections (the
-///   pointer and received indexes, the trust policy, the maintainer and author keys) hold entries, ids and key material, no signature;
-/// - `sync accept`: `patch_exchange::accept`'s first pass.
+/// **Where it is called**, and why there: every received *object* of `bundle import`, `archive import` and `sync accept` passes through
+/// [`crate::bundle::CarriedSignatureAdmitter::admit_one`] before its write (both passes of the two that read twice), so one call at the top of
+/// it covers them all, and a new importer that admits through it cannot forget. The `RefUpdate` records of the ref log an archive carries
+/// do not pass through it (`archive::import` decodes them with `decode_ref_log_records_from_bytes`): the importer calls this on each, once,
+/// where it decodes them. The read-only checkers (`bundle verify`, `bundle preview`, `archive verify`) write nothing and say nothing of the field.
 ///
-/// Objects already stored are not judged again: a store that received one from an older prikk keeps it.
-pub(crate) fn require_received_signature_time_zero(envelope: &ObjectEnvelope) -> Result<()> {
-    if let Some(signature) = envelope
-        .signatures
-        .iter()
-        .find(|signature| signature.created_at != 0)
-    {
-        return Err(PrikkError::Refusal {
-            kind: RefusalKind::Named {
-                id: SIGNATURE_CREATED_AT_NOT_ZERO,
-            },
-            message: format!(
-                "{} {} carries a signature by {} with created_at {}: that field is not signed, so a received signature must \
-                 carry 0 there (nothing was written)",
-                envelope.object_type,
-                envelope.object_id(),
-                signature.key_id,
-                signature.created_at
-            ),
-        });
+/// Zeroing keeps the signature list sorted: [`prikk_object::Signature::canonical_cmp`] does not read the field. An object a store already
+/// holds with another value there is not rewritten: the union reads two signatures as one when everything but the field is equal.
+///
+/// Returns whether it changed anything. **The importers that hand the carried frame to the write as its own encoding (`bundle import`, `sync accept`:
+/// the known-body hint) must not when it did**: the frame still holds the value, and a store would keep it (`AdmittedOne::times_zeroed`).
+pub(crate) fn write_received_signature_times_as_zero(envelope: &mut ObjectEnvelope) -> bool {
+    let mut changed = false;
+    for signature in &mut envelope.signatures {
+        changed |= signature.created_at != 0;
+        signature.created_at = 0;
     }
-    Ok(())
+    changed
 }
 
 /// The most counted signatures one object may carry when `bundle import` or `sync accept` would store it
