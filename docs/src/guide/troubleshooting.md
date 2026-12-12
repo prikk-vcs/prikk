@@ -560,7 +560,7 @@ prints the finding that applies, with its way out:
 
 Only sealed history travels in a backup: a commit still in the queue is made again there.
 
-### `error: a queued commit you were told had succeeded disagrees with the WAL in a way the WAL's own sound prefix cannot explain (RFC 166)`
+### `error: a queued commit you were told had succeeded disagrees with the WAL in a way the WAL's own sound prefix cannot explain`
 
 The last queued commit, which `commit` reported as recorded, is damaged: a changed byte, not an interrupted write. `verify` adds
 `acknowledged commits: sequence <n> is damaged`, and `doctor` reports `PRIKK-DOCTOR-COMMIT-WITNESS-ACKNOWLEDGED-DAMAGE`.

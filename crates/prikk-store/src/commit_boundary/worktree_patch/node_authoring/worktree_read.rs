@@ -86,7 +86,7 @@ fn blob_kind_of(kind: NodeKind) -> Option<BlobKind> {
 
 fn unsupported_symlink(path: &str) -> PrikkError {
     PrikkError::UnsupportedObjectType(format!(
-        "{path} is a symlink node in the baseline; `prikk diff` does not support symlinks (RFC 153 §7.4)"
+        "{path} is a symlink node in the baseline; `prikk diff` does not support symlinks"
     ))
 }
 

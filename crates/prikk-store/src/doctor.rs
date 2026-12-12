@@ -1422,8 +1422,7 @@ pub fn doctor_repository(layout: &RepositoryLayout) -> DoctorReport {
                         "PRIKK-DOCTOR-COMMIT-WITNESS-SUBSTITUTED-EARLIER-RECORD",
                         "a record before the last acknowledged one in the active WAL was substituted \
                          for a different one after the fact: the last record is itself sound, but the \
-                         chain behind it disagrees with the acknowledgment history's running hash \
-                         (RFC 166 D4)",
+                         chain behind it disagrees with the acknowledgment history's running hash",
                         Advice::way_out(&crate::way_out::substituted_record(
                             verification.substituted_with_nothing_published,
                         )),

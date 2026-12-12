@@ -214,7 +214,7 @@ impl WayOut {
                      retained evidence that matches exactly: {SOUND_COPY}"
                 ),
                 "PRIKK-VERIFY-REF-CANDIDATE-DEBRIS" => "run `prikk doctor --remove-ref-candidates --plan-only`, then `prikk doctor --remove-ref-candidates`: no command \
-                     writes these files any more (RFC 102 Stage 4); each file's bytes are saved in the recovery log first, and `prikk doctor \
+                     writes these files any more; each file's bytes are saved in the recovery log first, and `prikk doctor \
                      --recovery-restore <run>` puts one back"
                     .to_string(),
                 _ => "the candidate is kept for inspection; doctor does not infer ownership or remove it".to_string(),
