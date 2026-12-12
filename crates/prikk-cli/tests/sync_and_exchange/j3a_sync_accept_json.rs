@@ -310,3 +310,61 @@ fn a_refusal_is_refusal_v1_and_carries_no_count() {
     assert!(!out(&output).contains("written_object_count"));
     let _ = std::fs::remove_file(&garbage);
 }
+
+/// 0.67.0: **a refusal that names its own id keeps it here too.** A received signature with a time in it was refused with the right sentence and the
+/// fallback id `refused`; the two importers already printed `signature-created-at-not-zero`. Nothing is written.
+#[test]
+fn a_received_signature_time_is_refused_with_its_own_id_and_nothing_is_written() {
+    let sender = sender();
+    let receiver = receiver("j3a-recv-time");
+    let artifact = build(
+        &sender,
+        &receiver,
+        support::MAINTAINER_KEY_ID,
+        &support::MAINTAINER_SEED,
+        "x.bin",
+    );
+    // `created_at` (8 bytes, unsigned) follows the key id and precedes the 64-byte signature's length.
+    let mut unsigned_field = support::MAINTAINER_KEY_ID.as_bytes().to_vec();
+    unsigned_field.extend([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 64]);
+    let mut bytes = std::fs::read(&artifact).unwrap();
+    let at = bytes
+        .windows(unsigned_field.len())
+        .position(|window| window == unsigned_field)
+        .expect("a maintainer signature in the artifact");
+    bytes[at + support::MAINTAINER_KEY_ID.len() + 7] = 7;
+    std::fs::write(&artifact, bytes).unwrap();
+
+    let before = support::store_bytes(&receiver);
+    let output = run(
+        &receiver,
+        &[
+            "sync",
+            "accept",
+            artifact.to_str().unwrap(),
+            "--format",
+            "json",
+        ],
+    );
+    assert_eq!(output.status.code(), Some(1));
+    let document = parse(&out(&output));
+    assert_eq!(document.get("schema_version").as_str(), "refusal-v1");
+    assert_eq!(document.get("command").as_str(), "sync-accept");
+    assert_eq!(
+        document.get("refusal").as_str(),
+        "signature-created-at-not-zero",
+        "{}",
+        out(&output)
+    );
+    assert!(
+        String::from_utf8_lossy(&output.stderr)
+            .contains("with created_at 7: that field is not signed"),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(
+        support::store_bytes(&receiver),
+        before,
+        "nothing was written"
+    );
+}

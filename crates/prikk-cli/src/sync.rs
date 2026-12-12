@@ -238,8 +238,16 @@ fn run_accept(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliEr
         DEFAULT_EXCHANGE_ARTIFACT_MAX_OBJECT_BYTES,
     )?;
     let options = accept_options(&object_bound)?;
-    let report = accept_exchange_artifact_streaming(&layout, &mut source, &options)
-        .map_err(|err| render_incoming_error(err, &object_bound))?;
+    // A refusal that names its own id keeps it (0.67.0: `signature-created-at-not-zero`), as the importers' do; any other error is its text.
+    let report = accept_exchange_artifact_streaming(&layout, &mut source, &options).map_err(
+        |err| match err {
+            prikk_error::PrikkError::Refusal {
+                kind: prikk_error::RefusalKind::Named { .. },
+                ..
+            } => CliError::from(err),
+            err => render_incoming_error(err, &object_bound),
+        },
+    )?;
     if parsed.format_json {
         // 0.60.0 J-3a: the claim ids file is still written, and the one document says where.
         if let Some(claims_out) = &parsed.claims_out {

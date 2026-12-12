@@ -2,7 +2,8 @@
 //! field is outside what a signature signs (DC-39), and every prikk released so far writes 0 there, so a bundle or archive could carry any
 //! value and the store kept it. Each path that admits received signed objects -- `bundle import`, `bundle preview`, `bundle verify`,
 //! `archive import`, `archive verify` -- refuses a delivery whose signature carries another value, with one `refusal-v1` id, and the same
-//! delivery with 0 there is admitted. (`sync accept`, the patch-exchange path, is held in `prikk-store`'s own accept tests.)
+//! delivery with 0 there is admitted. (`sync accept`, the patch-exchange path, is held in `prikk-store`'s own accept tests,
+//! and its `refusal-v1` id at the CLI in `sync_and_exchange/j3a_sync_accept_json.rs`.)
 
 #![allow(clippy::expect_used, clippy::unwrap_used, clippy::indexing_slicing)]
 
