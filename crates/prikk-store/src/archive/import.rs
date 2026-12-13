@@ -143,8 +143,8 @@ const ARCHIVE_IMPORTER: Importer = Importer {
 
 use super::ArchiveSectionKind;
 use super::verify::{
-    decode_object_record_at, find_entry, for_each_object_record, index_object_offsets,
-    read_author_material, read_end_trailer, read_manifest, read_section_body_fully,
+    decode_object_record_at_tied, find_entry, for_each_object_record_tied,
+    index_object_offsets_tied, read_section_body_tied,
 };
 
 /// Journal magic -- distinct from every other file this repository writes, so a resync or a
@@ -510,13 +510,116 @@ pub fn interrupted_import_short_id(layout: &RepositoryLayout) -> Result<Option<S
 /// (mirrors `import_bundle`'s own documented shape) -- except stage 3's own per-ref `--adopt`
 /// decision, which is not a refusal at all: a ref that cannot be adopted still lands, under
 /// `remotes/`, with the reason named (§9.6).
+///
+/// **A refusal after the journal exists cuts the import back by itself** (0.68.0 Series 1b): the cut `prikk doctor --cancel-import` makes
+/// (the bytes past the journal's starting lengths are saved to the recovery log, the containers truncated, the journal emptied), run before this
+/// returns, so the repository is as it was found and no writer is left refusing until someone types a command. Not cut: an I/O error or a held
+/// lock (the same import run again finishes it, as before), a kill (nothing runs), and a refusal after a worktree was written (a cut would leave
+/// those files behind a branch that is gone; the same import run again finishes it). A cut that fails says so and names the command.
 pub fn import_archive<R: Read + Seek>(
     layout: &RepositoryLayout,
     source: &mut R,
     options: &ArchiveImportOptions,
 ) -> Result<ArchiveImportReport> {
+    let mut progress = ImportProgress::default();
+    match import_archive_stages(layout, source, options, &mut progress) {
+        Ok(report) => Ok(report),
+        Err(error) => Err(cut_back_after_refusal(layout, &progress, error)),
+    }
+}
+
+/// What `import_archive_stages` tells its caller about how far it got, for [`cut_back_after_refusal`].
+#[derive(Default)]
+struct ImportProgress {
+    /// The journal this run created or resumed: its archive identity.
+    journal: Option<[u8; 32]>,
+    /// A worktree was written (a current-branch adoption materialized): past the point a cut can undo.
+    worktree_written: bool,
+}
+
+/// Whether `error` is a refusal (a decision about the archive or the repository) rather than a stop the same import run again recovers from.
+fn is_refusal_not_a_stop(error: &PrikkError) -> bool {
+    #[cfg(test)]
+    if matches!(error, PrikkError::Integrity(message) if message.starts_with("import stopped for test"))
+    {
+        return false;
+    }
+    !matches!(
+        error,
+        PrikkError::Io { .. } | PrikkError::LockConflict { .. }
+    )
+}
+
+/// `note` appended to the words of `error`, for the variants that carry words; the other variants are returned as they were.
+fn with_note(error: PrikkError, note: &str) -> PrikkError {
+    match error {
+        PrikkError::Integrity(message) => PrikkError::Integrity(format!("{message}{note}")),
+        PrikkError::Precondition(message) => PrikkError::Precondition(format!("{message}{note}")),
+        PrikkError::MalformedData(message) => PrikkError::MalformedData(format!("{message}{note}")),
+        PrikkError::InvalidSignature(message) => {
+            PrikkError::InvalidSignature(format!("{message}{note}"))
+        }
+        PrikkError::Refusal { kind, message } => PrikkError::Refusal {
+            kind,
+            message: format!("{message}{note}"),
+        },
+        other => other,
+    }
+}
+
+fn cut_back_after_refusal(
+    layout: &RepositoryLayout,
+    progress: &ImportProgress,
+    error: PrikkError,
+) -> PrikkError {
+    let Some(identity) = progress.journal else {
+        return error;
+    };
+    if progress.worktree_written || !is_refusal_not_a_stop(&error) {
+        return error;
+    }
+    let id = journal_short_id(&identity);
+    // Test seam, unreachable from production: the process dies before the cut runs (the journal stays, as after a kill).
+    #[cfg(test)]
+    if STOP_BEFORE_SELF_CUT_FOR_TEST.with(std::cell::Cell::take) {
+        return error;
+    }
+    // 0.68.0 Series 1b, a command run as a binary (`test-support`): the window in which a real kill lands before the cut runs.
+    #[cfg(feature = "test-support")]
+    crate::foundation::test_hooks::pause_for_test("PRIKK_TEST_PAUSE_BEFORE_ARCHIVE_SELF_CUT");
+    match cancel_import(layout, &id, false) {
+        Ok(_) => {
+            // The words already say so when the refusal is the tie's; any other refusal gets them here.
+            if error.to_string().contains("nothing was kept") {
+                error
+            } else {
+                with_note(
+                    error,
+                    "; the import was then cut back: nothing of it was kept, and there is nothing to resume",
+                )
+            }
+        }
+        Err(cut_error) => with_note(
+            error,
+            &format!(
+                "; cutting the import back failed ({cut_error}): run `prikk doctor --cancel-import {id}`"
+            ),
+        ),
+    }
+}
+
+fn import_archive_stages<R: Read + Seek>(
+    layout: &RepositoryLayout,
+    source: &mut R,
+    options: &ArchiveImportOptions,
+    progress: &mut ImportProgress,
+) -> Result<ArchiveImportReport> {
     // Stage 0, part 1: the archive's own verify, Part V's code, not a copy.
-    let verify_report = super::verify::verify_archive_for_receiver(source, Some(layout.format()))?;
+    // 0.68.0 Series 1b: stage 0 hands back the manifest and the manifest checksum it checked. Everything this import reads from the file after
+    // this point is tied to them (`archive::verify::TiedSectionSource`, `read_section_body_tied`): a file that changes between the check and a
+    // write is refused, naming the section, and the refusal cuts the import back (`import_archive`).
+    let (verify_report, manifest, manifest_checksum) =
+        super::verify::verify_archive_checked(source, Some(layout.format()))?;
     if !verify_report.is_internally_consistent() {
         return Err(PrikkError::Integrity(format!(
             "archive is not internally consistent -- refusing the import; see `archive verify` \
@@ -526,11 +629,6 @@ pub fn import_archive<R: Read + Seek>(
         )));
     }
 
-    // Re-locate the manifest over the same, now-confirmed-consistent reader -- this module's own
-    // second pass, not a second check (see this module's own doc comment).
-    let (_total_len, manifest_offset, manifest_length, manifest_checksum) =
-        read_end_trailer(source)?;
-    let manifest = read_manifest(source, manifest_offset, manifest_length, manifest_checksum)?;
     // 0.57.0 U4: an archive from a repository that can hold non-ASCII paths (format 8 and later) is refused by one
     // that cannot, before the journal, a lock or any object write, naming `prikk format upgrade`.
     crate::artifact_format::require_receiver_can_hold(
@@ -539,7 +637,7 @@ pub fn import_archive<R: Read + Seek>(
         layout.format(),
     )?;
     let archive_identity = manifest_checksum;
-    let author_material = read_author_material(source, &manifest)?;
+    let author_material = super::verify::read_author_material_tied(source, &manifest)?;
 
     // RFC 155 §9.1: a conflict refuses the whole import before any write -- read-only, checked for
     // every carried (key_id, public_key) pair before stage 1 ever runs. One key_id binds to one
@@ -611,7 +709,10 @@ pub fn import_archive<R: Read + Seek>(
     let adopted_policy = load_maintainer_trust_policy_or_empty(layout)?;
 
     let (journal, resumed) = match existing_journal {
-        Some(journal) => (journal, true),
+        Some(journal) => {
+            progress.journal = Some(journal.archive_identity);
+            (journal, true)
+        }
         None => {
             let landing = compute_landing_plan(layout, source, &manifest)?;
             // 0.56.0 step 3c2 (R1): classify every planned landing against the local store
@@ -682,7 +783,7 @@ pub fn import_archive<R: Read + Seek>(
             // (below) is that seeking reader, mirroring `crate::bundle::BundleAndLocalReader`'s
             // own pattern -- an eager, small map for `Block` (structural payloads only, the same
             // bound `ArchiveObjectReader` already keeps), and a seeking `verify::
-            // index_object_offsets`/`decode_object_record_at` index for `Patch`/`Blob`, the one
+            // index_object_offsets_tied`/`decode_object_record_at_tied` index for `Patch`/`Blob`, the one
             // thing ever large. No locally-trusted anchor snapshot exists yet for a chain this
             // repository has never admitted, so this always pays a full-genesis replay -- exactly
             // the cost the measurement above confirmed is affordable.
@@ -752,6 +853,7 @@ pub fn import_archive<R: Read + Seek>(
                 landing,
             };
             write_journal(layout, &journal)?;
+            progress.journal = Some(journal.archive_identity);
             // Test seam, unreachable from production: a kill right after the journal's own first
             // write, before any stage-1/2 byte -- the case table's own "kill right after the
             // journal" row.
@@ -802,6 +904,8 @@ pub fn import_archive<R: Read + Seek>(
     // `#[cfg(test)]` seam (whose `Err` always runs every `Drop`) could ever exercise.
     #[cfg(feature = "test-support")]
     let mut test_support_objects_written_so_far = 0usize;
+    #[cfg(feature = "test-support")]
+    let mut test_support_objects_written_for_pause = 0usize;
     // RFC 155 Part P2b (review `release-0.51.0-prep-P2-review-v1`): stream within a type instead
     // of collecting its whole batch of envelopes first. `export_archive` writes each
     // `ObjectContainer` section as a verbatim stream of the live container file's own bytes
@@ -832,7 +936,7 @@ pub fn import_archive<R: Read + Seek>(
         let admitter = CarriedSignatureAdmitter::new(layout, "archive-import")?;
         let mut written = 0usize;
         let mut type_merged_count = 0usize;
-        for_each_object_record(source, entry, object_type, |envelope| {
+        for_each_object_record_tied(source, entry, object_type, |envelope| {
             // RFC 156 §4 rules 1-3: for every carried object of this type this repository already
             // holds, which of its signatures may join the stored record -- verified here, before
             // this one object is written, the same rule `import_bundle` already follows, over one
@@ -888,6 +992,18 @@ pub fn import_archive<R: Read + Seek>(
                         "archive import written-object count overflow".to_string(),
                     )
                 })?;
+            }
+            // 0.68.0 Series 1b, a command run as a binary (`test-support`): the window after the import's first object write, in which a file
+            // can change while the journal exists.
+            #[cfg(feature = "test-support")]
+            if !already_present {
+                test_support_objects_written_for_pause =
+                    test_support_objects_written_for_pause.saturating_add(1);
+                if test_support_objects_written_for_pause == 1 {
+                    crate::foundation::test_hooks::pause_for_test(
+                        "PRIKK_TEST_PAUSE_AFTER_FIRST_ARCHIVE_OBJECT_WRITE",
+                    );
+                }
             }
             #[cfg(test)]
             if !already_present {
@@ -955,6 +1071,13 @@ pub fn import_archive<R: Read + Seek>(
     // the commit point -- needed to test IA2 (the author-key container is journaled and cut back
     // on cancel): a kill before this point never calls `record_author_key_material` at all, so it
     // cannot exercise the cut-back the review's own finding is about.
+    // Test seam, unreachable from production: a refusal (not a kill) right after stage 2 -- the self-cut's "stage 2" row.
+    #[cfg(test)]
+    if REFUSE_AFTER_STAGE_2_FOR_TEST.with(std::cell::Cell::take) {
+        return Err(PrikkError::Precondition(
+            "import refused for test after stage 2's author keys".to_string(),
+        ));
+    }
     #[cfg(test)]
     if STOP_AFTER_STAGE_2_FOR_TEST.with(std::cell::Cell::take) {
         return Err(PrikkError::Integrity(
@@ -976,9 +1099,12 @@ pub fn import_archive<R: Read + Seek>(
             .landing
             .iter()
             .any(|landing| matches!(landing.origin, LandingOrigin::Local));
+    // 0.68.0 Series 1b, a command run as a binary (`test-support`): the window before any read of stage 3, in which a file can change.
+    #[cfg(feature = "test-support")]
+    crate::foundation::test_hooks::pause_for_test("PRIKK_TEST_PAUSE_BEFORE_ARCHIVE_STAGE_3");
     let ref_log_records: Vec<crate::refs::RefLogRecord> = if needs_ref_log {
         let ref_log_entry = find_entry(&manifest, ArchiveSectionKind::RefLog)?;
-        let ref_log_bytes = read_section_body_fully(source, ref_log_entry)?;
+        let ref_log_bytes = read_section_body_tied(source, ref_log_entry)?;
         let (mut records, damaged) = decode_ref_log_records_from_bytes(&ref_log_bytes)?;
         // 0.68.0 Series 1a: the `RefUpdate`s the archive carries do not pass `admit_one`; each is published below as it is written here, with
         // the unsigned `created_at` of its signatures as 0.
@@ -1051,6 +1177,7 @@ pub fn import_archive<R: Read + Seek>(
         )?;
         any_landing_changed = any_landing_changed || changed;
         if materialization.is_some() {
+            progress.worktree_written = true;
             current_branch_materialization = materialization;
         }
         local_destinations.insert(outcome.landed_as.clone());
@@ -1915,7 +2042,7 @@ fn build_archive_ref_graph<R: Read + Seek>(
         manifest,
         ArchiveSectionKind::ObjectContainer(ObjectType::Block),
     )?;
-    for_each_object_record(source, block_entry, ObjectType::Block, |envelope| {
+    for_each_object_record_tied(source, block_entry, ObjectType::Block, |envelope| {
         let payload = BlockPayload::decode_canonical(&envelope.canonical_payload)?;
         graph
             .parent_block_ids
@@ -1926,7 +2053,7 @@ fn build_archive_ref_graph<R: Read + Seek>(
         manifest,
         ArchiveSectionKind::ObjectContainer(ObjectType::RefState),
     )?;
-    for_each_object_record(source, ref_state_entry, ObjectType::RefState, |envelope| {
+    for_each_object_record_tied(source, ref_state_entry, ObjectType::RefState, |envelope| {
         let payload = RefStatePayload::decode_canonical(
             &envelope.canonical_payload,
             envelope.schema_version,
@@ -1944,7 +2071,7 @@ fn build_archive_ref_graph<R: Read + Seek>(
         manifest,
         ArchiveSectionKind::ObjectContainer(ObjectType::Tag),
     )?;
-    for_each_object_record(source, tag_entry, ObjectType::Tag, |envelope| {
+    for_each_object_record_tied(source, tag_entry, ObjectType::Tag, |envelope| {
         let payload = TagPayload::decode_canonical(&envelope.canonical_payload)?;
         graph
             .tag_target_block
@@ -1999,8 +2126,8 @@ fn archive_resolve_tip_block(graph: &ArchiveRefGraph, ref_state_id: ObjectId) ->
 /// `blocks`/`ref_states` are eager -- a `Block`'s or a `RefState`'s own payload is small and
 /// structural (ids and signatures, never a blob's own bytes), the identical bound
 /// `ArchiveObjectReader` (verify.rs) already keeps for both types. `patch`/`blob` are seeking
-/// indices instead, each built once by [`index_object_offsets`] (id -> absolute offset, frame
-/// length) and read on demand by [`decode_object_record_at`] -- mirroring
+/// indices instead, each built once by [`index_object_offsets_tied`] (id -> absolute offset, frame
+/// length) and read on demand by [`decode_object_record_at_tied`] -- mirroring
 /// [`crate::bundle::BundleAndLocalReader`]'s own pattern, sourced from the archive's own container
 /// format instead of a bundle's. `source` is a [`RefCell`] for the same reason
 /// `BundleAndLocalReader`'s own field is: [`ObjectReader::read_object`] takes `&self`, but a
@@ -2009,8 +2136,11 @@ struct ArchiveEarlyCheckReader<'a, R: Read + Seek> {
     source: RefCell<&'a mut R>,
     blocks: HashMap<ObjectId, ObjectEnvelope>,
     ref_states: HashMap<ObjectId, ObjectEnvelope>,
-    patch_index: BTreeMap<ObjectId, (u64, usize)>,
-    blob_index: BTreeMap<ObjectId, (u64, usize)>,
+    /// id -> (offset, frame length, the record's own checksum as the tied indexing pass saw it) (0.68.0 Series 1b).
+    patch_index: BTreeMap<ObjectId, (u64, usize, [u8; 32])>,
+    blob_index: BTreeMap<ObjectId, (u64, usize, [u8; 32])>,
+    patch_entry: super::ManifestEntry,
+    blob_entry: super::ManifestEntry,
 }
 
 impl<'a, R: Read + Seek> ArchiveEarlyCheckReader<'a, R> {
@@ -2020,7 +2150,7 @@ impl<'a, R: Read + Seek> ArchiveEarlyCheckReader<'a, R> {
             ArchiveSectionKind::ObjectContainer(ObjectType::Block),
         )?;
         let mut blocks = HashMap::new();
-        for_each_object_record(source, block_entry, ObjectType::Block, |envelope| {
+        for_each_object_record_tied(source, block_entry, ObjectType::Block, |envelope| {
             blocks.insert(envelope.object_id(), envelope.clone());
             Ok(())
         })?;
@@ -2030,7 +2160,7 @@ impl<'a, R: Read + Seek> ArchiveEarlyCheckReader<'a, R> {
             ArchiveSectionKind::ObjectContainer(ObjectType::RefState),
         )?;
         let mut ref_states = HashMap::new();
-        for_each_object_record(source, ref_state_entry, ObjectType::RefState, |envelope| {
+        for_each_object_record_tied(source, ref_state_entry, ObjectType::RefState, |envelope| {
             ref_states.insert(envelope.object_id(), envelope.clone());
             Ok(())
         })?;
@@ -2038,17 +2168,17 @@ impl<'a, R: Read + Seek> ArchiveEarlyCheckReader<'a, R> {
             manifest,
             ArchiveSectionKind::ObjectContainer(ObjectType::Patch),
         )?;
-        let patch_index = index_object_offsets(source, patch_entry, ObjectType::Patch)?
+        let patch_index = index_object_offsets_tied(source, patch_entry, ObjectType::Patch)?
             .into_iter()
-            .map(|(id, offset, frame_len)| (id, (offset, frame_len)))
+            .map(|(id, offset, frame_len, checksum)| (id, (offset, frame_len, checksum)))
             .collect();
         let blob_entry = find_entry(
             manifest,
             ArchiveSectionKind::ObjectContainer(ObjectType::Blob),
         )?;
-        let blob_index = index_object_offsets(source, blob_entry, ObjectType::Blob)?
+        let blob_index = index_object_offsets_tied(source, blob_entry, ObjectType::Blob)?
             .into_iter()
-            .map(|(id, offset, frame_len)| (id, (offset, frame_len)))
+            .map(|(id, offset, frame_len, checksum)| (id, (offset, frame_len, checksum)))
             .collect();
         Ok(Self {
             source: RefCell::new(source),
@@ -2056,6 +2186,8 @@ impl<'a, R: Read + Seek> ArchiveEarlyCheckReader<'a, R> {
             ref_states,
             patch_index,
             blob_index,
+            patch_entry: patch_entry.clone(),
+            blob_entry: blob_entry.clone(),
         })
     }
 }
@@ -2068,22 +2200,26 @@ impl<R: Read + Seek> ObjectReader for ArchiveEarlyCheckReader<'_, R> {
         if let Some(envelope) = self.ref_states.get(&id) {
             return Ok(Some(envelope.clone()));
         }
-        if let Some(&(offset, frame_len)) = self.patch_index.get(&id) {
+        if let Some(&(offset, frame_len, checksum)) = self.patch_index.get(&id) {
             let mut source = self.source.borrow_mut();
-            return Ok(Some(decode_object_record_at(
+            return Ok(Some(decode_object_record_at_tied(
                 &mut **source,
+                &self.patch_entry,
                 ObjectType::Patch,
                 offset,
                 frame_len,
+                &checksum,
             )?));
         }
-        if let Some(&(offset, frame_len)) = self.blob_index.get(&id) {
+        if let Some(&(offset, frame_len, checksum)) = self.blob_index.get(&id) {
             let mut source = self.source.borrow_mut();
-            return Ok(Some(decode_object_record_at(
+            return Ok(Some(decode_object_record_at_tied(
                 &mut **source,
+                &self.blob_entry,
                 ObjectType::Blob,
                 offset,
                 frame_len,
+                &checksum,
             )?));
         }
         Ok(None)
@@ -2278,7 +2414,7 @@ fn refuse_ref_log_above_signature_bound_before_admission<R: Read + Seek>(
         return Ok(());
     }
     let ref_log_entry = find_entry(manifest, ArchiveSectionKind::RefLog)?;
-    let ref_log_bytes = read_section_body_fully(source, ref_log_entry)?;
+    let ref_log_bytes = read_section_body_tied(source, ref_log_entry)?;
     let (records, _damaged) = decode_ref_log_records_from_bytes(&ref_log_bytes)?;
     for record in &records {
         crate::signature_admission::require_within_signature_bound(
@@ -2365,7 +2501,7 @@ fn compute_landing_plan(
     // "plan time" `PlanTimeRefState`'s own doc comment refers to.
     let local_ref_store = RefStore::new(layout.clone());
     let pointer_entry = find_entry(manifest, ArchiveSectionKind::RefPointerIndex)?;
-    let pointer_bytes = read_section_body_fully(source, pointer_entry)?;
+    let pointer_bytes = read_section_body_tied(source, pointer_entry)?;
     let decoded_pointers = decode_pointer_index_entries_for_resolver(&pointer_bytes)?;
     if decoded_pointers.damaged {
         return Err(PrikkError::Integrity(
@@ -2395,7 +2531,7 @@ fn compute_landing_plan(
     }
 
     let received_entry = find_entry(manifest, ArchiveSectionKind::ReceivedIndex)?;
-    let received_bytes = read_section_body_fully(source, received_entry)?;
+    let received_bytes = read_section_body_tied(source, received_entry)?;
     let decoded_received = decode_received_index_entries_for_resolver(&received_bytes)?;
     if decoded_received.damaged {
         return Err(PrikkError::Integrity(
@@ -2924,6 +3060,8 @@ pub struct CancelImportReport {
 #[cfg(test)]
 thread_local! {
     static STOP_AFTER_JOURNAL_FOR_TEST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static STOP_BEFORE_SELF_CUT_FOR_TEST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static REFUSE_AFTER_STAGE_2_FOR_TEST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static STOP_AFTER_STAGE_1_FOR_TEST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static STOP_AFTER_STAGE_2_FOR_TEST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static KILL_MID_OBJECTS_AFTER_N_FOR_TEST: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
@@ -2948,6 +3086,20 @@ thread_local! {
 #[cfg(test)]
 pub(crate) fn disable_landing_collision_rule_for_test() {
     DISABLE_LANDING_COLLISION_RULE_FOR_TEST.with(|cell| cell.set(true));
+}
+
+/// Test seam, unreachable from production: the next call to [`import_archive`] on this thread refuses (a `Precondition`, not a kill) right after
+/// stage 2's last write, so the self-cut has stage 1's objects and stage 2's author keys to cut back.
+#[cfg(test)]
+pub(crate) fn refuse_after_stage_2_for_test() {
+    REFUSE_AFTER_STAGE_2_FOR_TEST.with(|cell| cell.set(true));
+}
+
+/// Test seam, unreachable from production: the next refusal [`import_archive`] raises on this thread after its journal exists is not cut back, as if
+/// the process had died before the cut ran (0.68.0 Series 1b's "a kill during the self-cut" row).
+#[cfg(test)]
+pub(crate) fn stop_before_self_cut_for_test() {
+    STOP_BEFORE_SELF_CUT_FOR_TEST.with(|cell| cell.set(true));
 }
 
 /// Test seam, unreachable from production: the next call to [`import_archive`] on this thread

@@ -3703,8 +3703,8 @@ fn try_adopt_local_ref_never_treats_unknown_plan_time_state_as_proof() {
         crate::archive::verify_archive(&mut cursor).expect("verify the fixture archive");
     assert!(verify_report.is_internally_consistent());
     let (_total_len, manifest_offset, manifest_length, manifest_checksum) =
-        super::read_end_trailer(&mut cursor).expect("read end trailer");
-    let manifest = super::read_manifest(
+        super::super::verify::read_end_trailer(&mut cursor).expect("read end trailer");
+    let manifest = super::super::verify::read_manifest(
         &mut cursor,
         manifest_offset,
         manifest_length,
@@ -4001,4 +4001,671 @@ fn a_later_import_whose_own_tip_coincides_with_an_already_adopted_ref_resumes_wi
             .is_none(),
         "the resumed import must still reach its own commit point and empty the journal"
     );
+}
+
+// ---- 0.68.0 Series 1b: what `archive import` writes is what its check read; a refusal after the journal cuts back by itself ---------------
+
+/// A seekable source over bytes that a test can replace in place (same length), as a file changed by another process is: the file offset the
+/// reader holds stays, the bytes under it change.
+struct SwappableSource {
+    bytes: std::rc::Rc<std::cell::RefCell<Vec<u8>>>,
+    position: u64,
+    reads: std::rc::Rc<std::cell::Cell<usize>>,
+    /// After this many `read` calls, the bytes become `swap_to` (when `Some`).
+    swap_after_reads: Option<usize>,
+    swap_to: Option<Vec<u8>>,
+    /// Every offset a `seek(Start(_))` went to, in order.
+    seeks: std::rc::Rc<std::cell::RefCell<Vec<u64>>>,
+    /// The bytes become `swap_to` when the `n`th seek to `offset` happens.
+    swap_on_seek: Option<(Vec<u64>, usize)>,
+    /// At the `n`th seek to those same offsets the bytes become these again (a change that is undone before the next read).
+    swap_back_on_seek: Option<(usize, Vec<u8>)>,
+}
+
+impl SwappableSource {
+    fn new(bytes: Vec<u8>) -> Self {
+        Self {
+            bytes: std::rc::Rc::new(std::cell::RefCell::new(bytes)),
+            position: 0,
+            reads: std::rc::Rc::new(std::cell::Cell::new(0)),
+            swap_after_reads: None,
+            swap_to: None,
+            seeks: std::rc::Rc::new(std::cell::RefCell::new(Vec::new())),
+            swap_on_seek: None,
+            swap_back_on_seek: None,
+        }
+    }
+}
+
+impl std::io::Read for SwappableSource {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        let count = self.reads.get() + 1;
+        self.reads.set(count);
+        if self.swap_after_reads == Some(count) {
+            if let Some(replacement) = self.swap_to.take() {
+                *self.bytes.borrow_mut() = replacement;
+            }
+        }
+        let bytes = self.bytes.borrow();
+        let start = usize::try_from(self.position)
+            .unwrap_or(usize::MAX)
+            .min(bytes.len());
+        let take = buf.len().min(bytes.len() - start);
+        buf[..take].copy_from_slice(&bytes[start..start + take]);
+        self.position += take as u64;
+        Ok(take)
+    }
+}
+
+impl std::io::Seek for SwappableSource {
+    fn seek(&mut self, to: std::io::SeekFrom) -> std::io::Result<u64> {
+        let length = self.bytes.borrow().len() as i64;
+        let target = match to {
+            std::io::SeekFrom::Start(offset) => offset as i64,
+            std::io::SeekFrom::End(offset) => length + offset,
+            std::io::SeekFrom::Current(offset) => self.position as i64 + offset,
+        };
+        if target < 0 {
+            return Err(std::io::Error::other("seek before the start"));
+        }
+        if let std::io::SeekFrom::Start(offset) = to {
+            self.seeks.borrow_mut().push(offset);
+            if let Some((at, nth)) = &self.swap_on_seek {
+                let visits = self
+                    .seeks
+                    .borrow()
+                    .iter()
+                    .filter(|seen| at.contains(seen))
+                    .count();
+                if at.contains(&offset) && visits == *nth {
+                    if let Some(replacement) = self.swap_to.take() {
+                        *self.bytes.borrow_mut() = replacement;
+                    }
+                }
+                if let Some((back_at, original)) = &self.swap_back_on_seek {
+                    if at.contains(&offset) && visits == *back_at {
+                        *self.bytes.borrow_mut() = original.clone();
+                    }
+                }
+            }
+        }
+        self.position = target as u64;
+        Ok(self.position)
+    }
+}
+
+/// Every file under `.prikk` by relative path with its bytes, except lock files, the import journal (emptied by a cut, not removed) and the recovery
+/// log (where a cut saves the bytes it removed, so `--recovery-restore` can undo it: the documented difference a cut makes).
+fn store_snapshot(
+    layout: &RepositoryLayout,
+) -> std::collections::BTreeMap<std::path::PathBuf, Vec<u8>> {
+    let root = layout.prikk_dir();
+    let mut files = std::collections::BTreeMap::new();
+    let mut stack = vec![root.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        for entry in std::fs::read_dir(&dir).unwrap() {
+            let path = entry.unwrap().path();
+            let name = path
+                .file_name()
+                .and_then(|name| name.to_str())
+                .unwrap_or("");
+            let parent = path
+                .parent()
+                .and_then(|parent| parent.file_name())
+                .and_then(|name| name.to_str())
+                .unwrap_or("");
+            if name.contains("lock")
+                || (name == "journal" && parent == "import")
+                || (name == "log" && parent == "recovery")
+            {
+                continue;
+            }
+            if path.is_dir() {
+                stack.push(path);
+            } else {
+                files.insert(
+                    path.strip_prefix(root).unwrap().to_path_buf(),
+                    std::fs::read(&path).unwrap(),
+                );
+            }
+        }
+    }
+    files
+}
+
+/// `bytes` with one bit flipped in the middle of the record area of the section the manifest lists `index`-th (same length, so every offset holds).
+fn with_one_bit_flipped_in_section(bytes: &[u8], index: usize) -> Vec<u8> {
+    let mut cursor = Cursor::new(bytes.to_vec());
+    let (_, manifest_offset, manifest_length, manifest_checksum) =
+        super::super::verify::read_end_trailer(&mut cursor).unwrap();
+    let manifest = super::super::verify::read_manifest(
+        &mut cursor,
+        manifest_offset,
+        manifest_length,
+        manifest_checksum,
+    )
+    .unwrap();
+    let entry = &manifest.entries[index];
+    let mut changed = bytes.to_vec();
+    let at =
+        usize::try_from(entry.offset).unwrap() + 18 + usize::try_from(entry.length).unwrap() / 2;
+    changed[at] ^= 0x01;
+    changed
+}
+
+fn section_count(bytes: &[u8]) -> usize {
+    let mut cursor = Cursor::new(bytes.to_vec());
+    let (_, manifest_offset, manifest_length, manifest_checksum) =
+        super::super::verify::read_end_trailer(&mut cursor).unwrap();
+    super::super::verify::read_manifest(
+        &mut cursor,
+        manifest_offset,
+        manifest_length,
+        manifest_checksum,
+    )
+    .unwrap()
+    .entries
+    .len()
+}
+
+/// The rule, at every stop: the file is swapped for another (one bit different in one section) after each `read` the import of the honest file makes,
+/// in turn. At every stop the receiver holds either nothing (the import refused and was cut back) or exactly what the honest import writes: never
+/// a store written from the swapped bytes, and never a journal left behind by a refusal. `setup` prepares each receiver (the maintainer key an
+/// adopting import needs), `options` is the import's.
+fn assert_every_stop_leaves_nothing_or_the_honest_import(
+    honest: &[u8],
+    setup: &dyn Fn(&RepositoryLayout),
+    options: &dyn Fn() -> ArchiveImportOptions,
+) {
+    let new_receiver = |tag: &str| {
+        let layout = RepositoryLayout::init(unique_temp_dir(tag)).unwrap();
+        setup(&layout);
+        layout
+    };
+    let pristine = store_snapshot(&new_receiver("archive-import-swap-pristine"));
+    let honest_layout = new_receiver("archive-import-swap-honest");
+    let mut counting = SwappableSource::new(honest.to_vec());
+    let reads = counting.reads.clone();
+    import_archive(&honest_layout, &mut counting, &options()).expect("the honest import");
+    let honest_store = store_snapshot(&honest_layout);
+    let total_reads = reads.get();
+    assert!(
+        total_reads > 20,
+        "the import reads the file {total_reads} times"
+    );
+
+    let sections = section_count(honest);
+    let (mut refused, mut completed, mut tie_refusals) = (0, 0, 0);
+    // Every stop, with every section the swapped file changes in turn: a read that is not tied is caught only where the change is in the section it reads.
+    for (stop, section) in
+        (1..=total_reads).flat_map(|stop| (0..sections).map(move |section| (stop, section)))
+    {
+        let swapped = with_one_bit_flipped_in_section(honest, section);
+        let dest_layout = new_receiver("archive-import-swap-dest");
+        let mut source = SwappableSource::new(honest.to_vec());
+        source.swap_after_reads = Some(stop);
+        source.swap_to = Some(swapped);
+        let outcome = import_archive(&dest_layout, &mut source, &options());
+        let held = store_snapshot(&dest_layout);
+        assert!(
+            interrupted_import_short_id(&dest_layout).unwrap().is_none(),
+            "stop {stop}, section {section}: a journal is left behind ({outcome:?})"
+        );
+        match outcome {
+            Err(error) => {
+                refused += 1;
+                // A refusal is the check's (stage 0 saw the swapped bytes) or the tie's. Any other words mean a read after the check took the
+                // swapped bytes in and failed on them by itself: a read nothing tied.
+                let said = error.to_string();
+                if said.contains("changed while it was being imported") {
+                    tie_refusals += 1;
+                } else {
+                    assert!(
+                        said.contains("not internally consistent"),
+                        "stop {stop}, section {section}: refused, but by neither the check nor the tie: {said}"
+                    );
+                }
+                assert_eq!(
+                    held, pristine,
+                    "stop {stop}, section {section}: a refused import left the store changed ({error})"
+                );
+            }
+            Ok(_) => {
+                completed += 1;
+                assert_eq!(
+                    held, honest_store,
+                    "stop {stop}, section {section}: the import said it finished over a store the honest import does not make"
+                );
+            }
+        }
+        ActiveLock::acquire_for_write(&dest_layout, DEFAULT_ACTIVE_NAME)
+            .unwrap_or_else(|error| panic!("stop {stop}: a writer refuses afterwards: {error}"));
+    }
+    assert!(refused > 0, "no stop was refused: the swap never landed");
+    assert!(
+        tie_refusals > 0,
+        "no stop was refused by the tie: the swap never landed after the check"
+    );
+    assert!(
+        completed > 0,
+        "no stop completed: stops after the last read of the changed section are harmless"
+    );
+}
+
+#[test]
+fn a_file_changed_after_the_check_leaves_nothing_or_the_honest_import_at_every_stop() {
+    let source_dir = unique_temp_dir("archive-import-swap-source");
+    let (source_layout, _, _) = build_signed_source_repository(&source_dir);
+    assert_every_stop_leaves_nothing_or_the_honest_import(
+        &export_bytes(&source_layout),
+        &|_| {},
+        &ArchiveImportOptions::default,
+    );
+}
+
+/// The same at every stop of an `--adopt` import onto the current branch: the landing plan's reads, the ref log's, the graph and the seeking reader of
+/// the in-the-way check (a block, a ref state, a patch and a blob are all read after the check).
+#[test]
+fn a_file_changed_after_the_check_leaves_nothing_or_the_honest_import_at_every_stop_when_adopting()
+{
+    let source_dir = unique_temp_dir("archive-import-swap-adopt-source");
+    let (source_layout, _, key_id, public_key_hex) =
+        build_adoptable_source_repository(&source_dir, "heads/main");
+    assert_every_stop_leaves_nothing_or_the_honest_import(
+        &export_bytes(&source_layout),
+        &|layout| {
+            crate::add_trusted_maintainer(layout, &key_id, &public_key_hex).unwrap();
+        },
+        &|| ArchiveImportOptions {
+            adopt: true,
+            allow_non_fast_forward: false,
+            current_branch: Some(|_| Some("heads/main".to_string())),
+        },
+    );
+}
+
+/// The case table's first row: the file changes after the first object is written (stage 1, first section). The import refuses, naming the section;
+/// the store is as it was; the journal is empty; the next ordinary writer proceeds; the same import of the honest file then runs from the start.
+#[test]
+fn a_change_after_the_first_object_write_is_refused_naming_the_section_and_cut_back() {
+    let source_dir = unique_temp_dir("archive-import-swap1-source");
+    let (source_layout, block_id, _) = build_signed_source_repository(&source_dir);
+    let honest = export_bytes(&source_layout);
+    let sections = section_count(&honest);
+    let mut refused = 0;
+    for index in 0..sections {
+        let swapped = with_one_bit_flipped_in_section(&honest, index);
+        let dest_dir = unique_temp_dir("archive-import-swap1-dest");
+        let dest_layout = RepositoryLayout::init(&dest_dir).unwrap();
+        let before = store_snapshot(&dest_layout);
+        let mut source = SwappableSource::new(honest.clone());
+        let bytes = source.bytes.clone();
+        crate::archive::import::run_after_first_object_write_for_test(move || {
+            *bytes.borrow_mut() = swapped;
+        });
+        let outcome = import_archive(&dest_layout, &mut source, &ArchiveImportOptions::default());
+        // Whichever section was changed, the first write has happened; a changed section the import has already read past is not in the way.
+        if let Err(error) = outcome {
+            refused += 1;
+            let said = error.to_string();
+            assert!(
+                said.contains("changed while it was being imported"),
+                "{said}"
+            );
+            assert!(said.contains("nothing was kept"), "{said}");
+            assert_eq!(
+                store_snapshot(&dest_layout),
+                before,
+                "section {index}: the store is not as it was"
+            );
+            assert!(
+                interrupted_import_short_id(&dest_layout).unwrap().is_none(),
+                "section {index}"
+            );
+            ActiveLock::acquire_for_write(&dest_layout, DEFAULT_ACTIVE_NAME)
+                .expect("a writer proceeds");
+            let mut again = Cursor::new(honest.clone());
+            import_archive(&dest_layout, &mut again, &ArchiveImportOptions::default())
+                .expect("the honest file then imports from the start");
+            assert!(
+                FileObjectStore::new(dest_layout.clone())
+                    .contains_object(ObjectType::Block, block_id)
+            );
+        }
+    }
+    assert!(refused > 0, "no section's change was refused after a write");
+}
+
+/// A refusal after stage 2 (the objects and the author keys are written): everything the journal names is cut back.
+#[test]
+fn a_refusal_after_stage_2_cuts_back_the_objects_and_the_author_keys() {
+    let source_dir = unique_temp_dir("archive-import-stage2-source");
+    let (source_layout, block_id, _) = build_signed_source_repository(&source_dir);
+    let honest = export_bytes(&source_layout);
+    let dest_dir = unique_temp_dir("archive-import-stage2-dest");
+    let dest_layout = RepositoryLayout::init(&dest_dir).unwrap();
+    let before = store_snapshot(&dest_layout);
+    crate::archive::import::refuse_after_stage_2_for_test();
+    let mut cursor = Cursor::new(honest.clone());
+    let error = import_archive(&dest_layout, &mut cursor, &ArchiveImportOptions::default())
+        .expect_err("refused after stage 2");
+    assert!(error.to_string().contains("refused for test"), "{error}");
+    assert!(
+        error
+            .to_string()
+            .contains("cut back: nothing of it was kept"),
+        "{error}"
+    );
+    assert_eq!(store_snapshot(&dest_layout), before);
+    assert!(interrupted_import_short_id(&dest_layout).unwrap().is_none());
+    assert!(
+        !FileObjectStore::new(dest_layout.clone()).contains_object(ObjectType::Block, block_id)
+    );
+    ActiveLock::acquire_for_write(&dest_layout, DEFAULT_ACTIVE_NAME).expect("a writer proceeds");
+}
+
+/// Stage 3: the ref log, which `--adopt` reads after stage 2, changes after the check. Refused, naming it; the objects and the author keys the earlier
+/// stages wrote are cut back with it.
+#[test]
+fn a_changed_ref_log_at_stage_3_is_refused_and_the_earlier_stages_are_cut_back() {
+    let source_dir = unique_temp_dir("archive-import-stage3-source");
+    let (source_layout, _, key_id, public_key_hex) =
+        build_adoptable_source_repository(&source_dir, "heads/main");
+    let honest = export_bytes(&source_layout);
+    let ref_log_offset = {
+        let mut cursor = Cursor::new(honest.clone());
+        let (_, offset, length, checksum) =
+            super::super::verify::read_end_trailer(&mut cursor).unwrap();
+        let manifest =
+            super::super::verify::read_manifest(&mut cursor, offset, length, checksum).unwrap();
+        manifest
+            .entries
+            .iter()
+            .find(|entry| entry.kind.label() == "ref log")
+            .expect("the archive has a ref log section")
+            .offset
+    };
+    let ref_log_index = {
+        let mut cursor = Cursor::new(honest.clone());
+        let (_, offset, length, checksum) =
+            super::super::verify::read_end_trailer(&mut cursor).unwrap();
+        let manifest =
+            super::super::verify::read_manifest(&mut cursor, offset, length, checksum).unwrap();
+        manifest
+            .entries
+            .iter()
+            .position(|entry| entry.kind.label() == "ref log")
+            .unwrap()
+    };
+    let adopt = ArchiveImportOptions {
+        adopt: true,
+        allow_non_fast_forward: false,
+        current_branch: None,
+    };
+    // How often does the honest import seek to the ref log section? The last visit is stage 3's own read.
+    let probe_dir = unique_temp_dir("archive-import-stage3-probe");
+    let probe_layout = RepositoryLayout::init(&probe_dir).unwrap();
+    crate::add_trusted_maintainer(&probe_layout, &key_id, &public_key_hex).unwrap();
+    let mut probe = SwappableSource::new(honest.clone());
+    let seeks = probe.seeks.clone();
+    import_archive(&probe_layout, &mut probe, &adopt).expect("the honest import");
+    // Each read of the ref log's body -- a tied read and the untied one it replaced alike -- seeks to the first byte after the 18-byte section header, once:
+    // the check streams the section from its header and does not. So the last visit is stage 3's read and the one before it the signature-bound gate's.
+    let reads_of_the_ref_log = [ref_log_offset + 18];
+    let visits = seeks
+        .borrow()
+        .iter()
+        .filter(|seen| reads_of_the_ref_log.contains(seen))
+        .count();
+    assert!(
+        visits >= 2,
+        "the ref log is read by the check and by stage 3: {visits} visits"
+    );
+
+    // The check reads the ref log once; `--adopt`'s signature-bound gate and stage 3 each read it again (the last two visits): a change at either is refused.
+    for nth in [visits - 1, visits] {
+        let dest_dir = unique_temp_dir("archive-import-stage3-dest");
+        let dest_layout = RepositoryLayout::init(&dest_dir).unwrap();
+        crate::add_trusted_maintainer(&dest_layout, &key_id, &public_key_hex).unwrap();
+        let before = store_snapshot(&dest_layout);
+        let mut source = SwappableSource::new(honest.clone());
+        source.swap_on_seek = Some((reads_of_the_ref_log.to_vec(), nth));
+        source.swap_to = Some(with_one_bit_flipped_in_section(&honest, ref_log_index));
+        let error = import_archive(&dest_layout, &mut source, &adopt)
+            .expect_err("the ref log changed after the check");
+        let said = error.to_string();
+        assert!(
+            said.contains("changed while it was being imported") && said.contains("ref log"),
+            "visit {nth} of {visits}: {said}"
+        );
+        assert_eq!(
+            store_snapshot(&dest_layout),
+            before,
+            "visit {nth}: the objects and the author keys are cut back with it"
+        );
+        assert!(interrupted_import_short_id(&dest_layout).unwrap().is_none());
+        assert!(
+            RefStore::new(dest_layout.clone())
+                .read_current_ref_state_id("heads/main")
+                .unwrap()
+                .is_none()
+        );
+    }
+    // A change that is undone before the next read: the signature-bound gate (the second-to-last visit) reads the changed bytes, stage 3 (the last)
+    // the honest ones. A gate that approved bytes nothing later reads would let the import publish what it never checked.
+    let dest_dir = unique_temp_dir("archive-import-stage3-undone");
+    let dest_layout = RepositoryLayout::init(&dest_dir).unwrap();
+    crate::add_trusted_maintainer(&dest_layout, &key_id, &public_key_hex).unwrap();
+    let before = store_snapshot(&dest_layout);
+    let mut source = SwappableSource::new(honest.clone());
+    source.swap_on_seek = Some((reads_of_the_ref_log.to_vec(), visits - 1));
+    source.swap_to = Some(with_one_bit_flipped_in_section(&honest, ref_log_index));
+    source.swap_back_on_seek = Some((visits, honest.clone()));
+    let error = import_archive(&dest_layout, &mut source, &adopt)
+        .expect_err("the gate read bytes that were not the checked ones");
+    assert!(
+        error
+            .to_string()
+            .contains("changed while it was being imported"),
+        "{error}"
+    );
+    assert_eq!(store_snapshot(&dest_layout), before);
+    assert!(interrupted_import_short_id(&dest_layout).unwrap().is_none());
+}
+
+/// A kill during the self-cut (the cut does not run): the journal stays, the next import of the same file finishes the work, and
+/// `doctor --cancel-import` returns the store to what it was.
+#[test]
+fn a_kill_during_the_self_cut_leaves_the_journal_and_either_way_out_works() {
+    let source_dir = unique_temp_dir("archive-import-selfcut-kill-source");
+    let (source_layout, block_id, _) = build_signed_source_repository(&source_dir);
+    let honest = export_bytes(&source_layout);
+    for next in ["import", "cancel"] {
+        let mut exercised = false;
+        for index in 0..section_count(&honest) {
+            let dest_dir = unique_temp_dir("archive-import-selfcut-kill-dest");
+            let dest_layout = RepositoryLayout::init(&dest_dir).unwrap();
+            let before = store_snapshot(&dest_layout);
+            let mut source = SwappableSource::new(honest.clone());
+            let bytes = source.bytes.clone();
+            let changed = with_one_bit_flipped_in_section(&honest, index);
+            crate::archive::import::run_after_first_object_write_for_test(move || {
+                *bytes.borrow_mut() = changed;
+            });
+            crate::archive::import::stop_before_self_cut_for_test();
+            // A change the import had already read past is not refused; the seam is taken by the next call, so drain it.
+            if import_archive(&dest_layout, &mut source, &ArchiveImportOptions::default()).is_ok() {
+                continue;
+            }
+            exercised = true;
+            let id = interrupted_import_short_id(&dest_layout)
+                .unwrap()
+                .expect("the journal stays after a kill during the cut");
+            if next == "import" {
+                let mut again = Cursor::new(honest.clone());
+                let report =
+                    import_archive(&dest_layout, &mut again, &ArchiveImportOptions::default())
+                        .expect("the same import finishes it");
+                assert!(report.resumed);
+                assert!(
+                    FileObjectStore::new(dest_layout.clone())
+                        .contains_object(ObjectType::Block, block_id)
+                );
+            } else {
+                crate::archive::cancel_import(&dest_layout, &id, false).expect("cancel");
+                assert_eq!(store_snapshot(&dest_layout), before);
+            }
+            assert!(interrupted_import_short_id(&dest_layout).unwrap().is_none());
+            break;
+        }
+        assert!(
+            exercised,
+            "no section's change was refused after a write ({next})"
+        );
+    }
+}
+
+/// The seeking half of the tie: a record `index_object_offsets_tied` indexed is read again by seeking, long after; it is accepted when it carries the
+/// checksum the tied pass saw and refused (naming the section) when it does not.
+#[test]
+fn a_record_read_by_seeking_must_be_the_record_the_tied_pass_hashed() {
+    let source_dir = unique_temp_dir("archive-import-seek-tie-source");
+    let (source_layout, _, _) = build_signed_source_repository(&source_dir);
+    let honest = export_bytes(&source_layout);
+    let mut cursor = Cursor::new(honest);
+    let (_, offset, length, checksum) =
+        super::super::verify::read_end_trailer(&mut cursor).unwrap();
+    let manifest =
+        super::super::verify::read_manifest(&mut cursor, offset, length, checksum).unwrap();
+    let entry = manifest
+        .entries
+        .iter()
+        .find(|entry| entry.kind.label() == "patch container")
+        .expect("a patch container");
+    let index =
+        super::super::verify::index_object_offsets_tied(&mut cursor, entry, ObjectType::Patch)
+            .unwrap();
+    assert!(!index.is_empty());
+    let (id, at, frame_len, record_checksum) = index[0];
+    let envelope = super::super::verify::decode_object_record_at_tied(
+        &mut cursor,
+        entry,
+        ObjectType::Patch,
+        at,
+        frame_len,
+        &record_checksum,
+    )
+    .expect("the record the tied pass hashed");
+    assert_eq!(envelope.object_id(), id);
+    let mut other = record_checksum;
+    other[0] ^= 1;
+    let error = super::super::verify::decode_object_record_at_tied(
+        &mut cursor,
+        entry,
+        ObjectType::Patch,
+        at,
+        frame_len,
+        &other,
+    )
+    .expect_err("a record that is not the one the tied pass hashed");
+    assert!(
+        error
+            .to_string()
+            .contains("changed while it was being imported"),
+        "{error}"
+    );
+    assert!(error.to_string().contains("patch container"), "{error}");
+}
+
+/// Every function that reads the archive file after the check, called on its own with the header of one section changed as that section is first
+/// read: each section it reads must be refused by the tie. (The sweeps above change a section in the middle of its record area, which an empty
+/// section does not have, and which a classification that does not touch the store cannot show.)
+#[test]
+fn every_read_after_the_check_is_tied_to_the_section_the_check_matched() {
+    let source_dir = unique_temp_dir("archive-import-everyread-source");
+    let (source_layout, _, _, _) = build_adoptable_source_repository(&source_dir, "heads/main");
+    let honest = export_bytes(&source_layout);
+    let mut cursor = Cursor::new(honest.clone());
+    let (_, offset, length, checksum) =
+        super::super::verify::read_end_trailer(&mut cursor).unwrap();
+    let manifest =
+        super::super::verify::read_manifest(&mut cursor, offset, length, checksum).unwrap();
+    let section = |label: &str| {
+        manifest
+            .entries
+            .iter()
+            .find(|entry| entry.kind.label() == label)
+            .unwrap_or_else(|| panic!("no {label} section"))
+            .offset
+    };
+    let dest_layout =
+        RepositoryLayout::init(unique_temp_dir("archive-import-everyread-dest")).unwrap();
+
+    type Read<'a> = Box<dyn Fn(&mut SwappableSource) -> prikk_error::Result<()> + 'a>;
+    let reads: Vec<(&str, Vec<&str>, Read)> = vec![
+        (
+            "the author material",
+            vec!["author keys"],
+            Box::new(|source| {
+                super::super::verify::read_author_material_tied(source, &manifest).map(|_| ())
+            }),
+        ),
+        (
+            "the landing plan",
+            vec!["ref pointer index", "received index"],
+            Box::new(|source| {
+                super::compute_landing_plan(&dest_layout, source, &manifest).map(|_| ())
+            }),
+        ),
+        (
+            "the ref graph",
+            vec!["block container", "ref-state container", "tag container"],
+            Box::new(|source| super::build_archive_ref_graph(source, &manifest).map(|_| ())),
+        ),
+        (
+            "the early-check reader",
+            vec![
+                "block container",
+                "ref-state container",
+                "patch container",
+                "blob container",
+            ],
+            Box::new(|source| super::ArchiveEarlyCheckReader::build(source, &manifest).map(|_| ())),
+        ),
+        (
+            "the ref log",
+            vec!["ref log"],
+            Box::new(|source| {
+                let entry = super::super::verify::find_entry(
+                    &manifest,
+                    crate::archive::ArchiveSectionKind::RefLog,
+                )?;
+                super::super::verify::read_section_body_tied(source, entry).map(|_| ())
+            }),
+        ),
+    ];
+    for (what, labels, read) in &reads {
+        // Untouched, the read succeeds.
+        read(&mut SwappableSource::new(honest.clone()))
+            .unwrap_or_else(|error| panic!("{what}: {error}"));
+        for label in labels {
+            let at = section(label);
+            // The first byte of the section's header names its magic: any change there is a different section to the tie, and the untied
+            // readers either ignore the header (the body readers) or skip the section (the record readers).
+            let mut changed = honest.clone();
+            changed[usize::try_from(at).unwrap()] ^= 0x01;
+            let mut source = SwappableSource::new(honest.clone());
+            source.swap_on_seek = Some((vec![at, at + 18], 1));
+            source.swap_to = Some(changed);
+            let error =
+                read(&mut source).expect_err(&format!("{what}: a changed {label} header was read"));
+            assert!(
+                error
+                    .to_string()
+                    .contains("changed while it was being imported")
+                    && error.to_string().contains(label),
+                "{what}, {label}: {error}"
+            );
+        }
+    }
 }

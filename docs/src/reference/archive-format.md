@@ -6,6 +6,8 @@ the signatures it can check against the archive's own carried key material (what
 [--adopt]` reads the same file and lands it. This page documents the byte layout all three commands
 use — the format itself, not the command surface (see [commands](commands.md) for that).
 
+`archive import` checks the whole file first, section by section against the manifest's checksums, and then reads it again to write. **Every read after the check is tied to the section the check matched**: the bytes read are hashed as they are read and compared with the manifest's checksum for that section (a record read by seeking, with the checksum its own record carried when the section was indexed). A file that changed in between is refused, naming the section, and the import cuts itself back.
+
 **One older release wrote archives its own `archive verify` and `archive import` refused**; [what older releases left](release-compatibility.md#what-older-releases-left)
 says which, and what the current binary does with them.
 

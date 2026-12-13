@@ -52,17 +52,6 @@ fn verify_text(repo: &Path) -> String {
     format!("{}{}", stdout(&output), stderr(&output))
 }
 
-/// Extract `verify`'s own `"checked objects: <n>"` line (0.56.0 step 3h: used below to assert
-/// every object this fixture's stage 1 admitted is unreached, not a hardcoded count that would go
-/// stale the moment the fixture's own object shape changes).
-fn checked_objects(text: &str) -> usize {
-    text.lines()
-        .find_map(|line| line.strip_prefix("checked objects: "))
-        .expect("verify's own output names \"checked objects: <n>\"")
-        .parse()
-        .expect("checked objects is a plain integer")
-}
-
 fn read_current_ref_state_id(repo: &Path, ref_name: &str) -> Option<ObjectId> {
     let layout = RepositoryLayout::open(repo.to_path_buf()).unwrap();
     RefStore::new(layout)
@@ -466,30 +455,28 @@ fn archive_import_adopt_onto_current_branch_a_file_in_the_way_with_the_early_che
          actually written, not claim nothing was: {message}"
     );
 
+    // 0.68.0 Series 1b: a refusal after the journal cuts the import back by itself. The sentence above still says what the backstop refused and
+    // what had been written; the note after it says the import was cut back, and the store holds none of it.
+    assert!(
+        message.contains("cut back") && message.contains("nothing to resume"),
+        "the refusal says the import was cut back: {message}"
+    );
     let after_refusal = verify_text(&dest);
-    let admitted_object_count = checked_objects(&after_refusal);
     assert!(
-        admitted_object_count > 0,
-        "fixture bug: stage 1 must have admitted at least one object, or the assertion below \
-         proves nothing: {after_refusal}"
+        after_refusal.contains("unreached objects: 0"),
+        "the cut removed what stage 1 had admitted: {after_refusal}"
     );
+    // That stage 1 did admit them before the backstop refused is what the saved copy of the cut bytes shows: the recovery log holds them.
+    let recovery_log =
+        std::fs::metadata(dest.join(".prikk/recovery/log")).map_or(0, |meta| meta.len());
     assert!(
-        after_refusal.contains(&format!("unreached objects: {admitted_object_count}")),
-        "with the early check disabled, stage 1 admits this archive's own objects (the patch, the \
-         block, the ref-state, and the blobs it names) before the stage-3 backstop ever refuses, \
-         leaving every one of them locally present but unreached, matching checked objects \
-         exactly: {after_refusal}"
-    );
-    assert!(
-        after_refusal.contains("unreached content:")
-            && after_refusal.contains("refused or interrupted after its objects were written"),
-        "the count line names a refused import as a source of unreached content (0.57.0 U5): {after_refusal}"
+        recovery_log > 0,
+        "with the early check disabled, stage 1 admitted this archive's own objects before the backstop refused; the cut saved them to the recovery log"
     );
     let doctor = support::prikk(&dest).arg("doctor").output().unwrap();
     assert!(
-        !doctor.status.success(),
-        "with the early check disabled, the journal is left behind, and doctor must report the \
-         interrupted import: stdout={} stderr={}",
+        !stdout(&doctor).contains("PRIKK-DOCTOR-INTERRUPTED-IMPORT"),
+        "no interrupted import is left for doctor to name: stdout={} stderr={}",
         stdout(&doctor),
         stderr(&doctor)
     );

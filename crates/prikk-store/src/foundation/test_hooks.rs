@@ -16,6 +16,10 @@
 ///   derivations of one command (`trust_chain::derive::derive_trust_set`).
 /// - **`PRIKK_TEST_PAUSE_AFTER_DEPARTURE_DERIVED`** (0.67.0 fix round 1 F3): in a departure plan, after its one derivation of the trust set: the
 ///   window in which a trust change lands beside a lock-free plan (`trust_retirement::plan::plan_departure`).
+/// - **`PRIKK_TEST_PAUSE_AFTER_FIRST_ARCHIVE_OBJECT_WRITE`**, **`PRIKK_TEST_PAUSE_BEFORE_ARCHIVE_STAGE_3`**, **`PRIKK_TEST_PAUSE_BEFORE_ARCHIVE_SELF_CUT`**
+///   (0.68.0 Series 1b): in `archive import`, after the journal exists and the first object is written; after stage 2 and before any of stage 3's reads
+///   of the file; and after a refusal and before it cuts the import back: the windows in which the archive file changes under the import, and in which a
+///   real kill leaves the journal (`archive::import`).
 #[cfg(feature = "test-support")]
 pub(crate) fn pause_for_test(var: &str) {
     let Some(go) = std::env::var_os(var) else {

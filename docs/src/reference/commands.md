@@ -508,9 +508,9 @@ and is not reported.
     genesis generation). The
     clean check runs again, together with a second in-the-way check, immediately before the
     publish that moves the current branch — on a fresh import and a resumed one alike — as the
-    backstop for a file created by a process outside prikk in between; the backstop's message says
-    the archive's objects are already admitted and the journal written, and that running the same
-    import again resumes it. Resuming an import that crashed between a landing's publish and its
+    backstop for a file created by a process outside prikk in between; the backstop refuses
+    after the archive's objects are admitted and the journal written, so its message says they are and that running the same
+    import again resumes it; the import then cuts itself back and adds that nothing was kept and there is nothing to resume. Resuming an import that crashed between a landing's publish and its
     write into the worktree reports that landing as `adopted`, noting it was completed by an
     earlier, interrupted run (`completed_by_interrupted_run: true` in `--format json`), writes no
     `remotes/` pointer for it, and finishes the write into the worktree itself, so no `branch
@@ -710,7 +710,9 @@ own signature, never by trusting the sender's:
   `bundle import`.
   Every planned landing is classified against the local repository before anything is written at
   all, not only after every carried object has already landed, so a refusal leaves the repository
-  exactly as it was found: no object written, no unfinished import record behind. Resuming an
+  exactly as it was found: no object written, no unfinished import record behind. A refusal raised later, once the import has written its first
+  object (a file that changed since the check: *the archive changed while it was being imported*), cuts the import back itself before it exits,
+  and leaves the repository as it was found; a kill during that cut leaves the unfinished import record. Resuming an
   interrupted import (after a real crash, say) still works the same way, and still catches the
   rarer case of the pointer moving again in the gap before the resume.
 - **`--adopt` also checks the received pointer already held at the name a ref would otherwise land

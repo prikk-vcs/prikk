@@ -844,7 +844,6 @@ fn archive_import_with_the_fail_fast_gate_disabled_writes_before_the_backstop_re
     let dest = support::unique_repo("step3f2-archive-forged-red-dest");
     support::init(&dest);
     support::trust_maintainer(&dest);
-    let before = support::store_bytes(&dest);
 
     let refused = support::prikk(&dest)
         .env(
@@ -861,11 +860,14 @@ fn archive_import_with_the_fail_fast_gate_disabled_writes_before_the_backstop_re
     );
     assert!(stderr_of(&refused).contains("forgery"), "{refused:?}");
 
-    assert_ne!(
-        support::store_bytes(&dest),
-        before,
+    // 0.68.0 Series 1b: the refusal after the journal cuts the import back, so the store holds none of the objects; what shows that stage 1 admitted
+    // them before the backstop refused is the recovery log, where the cut saved them.
+    let recovery_log =
+        std::fs::metadata(dest.join(".prikk/recovery/log")).map_or(0, |meta| meta.len());
+    assert!(
+        recovery_log > 0,
         "with the fail-fast gate disabled, stage 1 must have already admitted this archive's own \
-         objects (and created the journal) before the backstop ever refuses -- proving the \
+         objects (and created the journal) before the backstop ever refused -- the cut saved them to the recovery log -- proving the \
          byte-identical result above depends on the fail-fast gate, not on the backstop alone"
     );
 

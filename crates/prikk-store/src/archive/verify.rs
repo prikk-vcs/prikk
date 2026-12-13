@@ -237,6 +237,16 @@ pub(super) fn verify_archive_for_receiver<R: Read + Seek>(
     source: &mut R,
     receiver: Option<crate::foundation::layout::RepositoryFormat>,
 ) -> Result<ArchiveVerifyReport> {
+    Ok(verify_archive_checked(source, receiver)?.0)
+}
+
+/// [`verify_archive_for_receiver`], handing back **what it checked**: the manifest it decoded and the manifest checksum it matched to the
+/// trailer (0.68.0 Series 1b). `archive import` takes both from here instead of reading the trailer and the manifest a second time, and
+/// ties every later read of a section to the manifest's digest for it ([`TiedSectionSource`], [`read_section_body_tied`]).
+pub(super) fn verify_archive_checked<R: Read + Seek>(
+    source: &mut R,
+    receiver: Option<crate::foundation::layout::RepositoryFormat>,
+) -> Result<(ArchiveVerifyReport, ManifestView, [u8; 32])> {
     let (total_len, manifest_offset, manifest_length, manifest_checksum) =
         read_end_trailer(source)?;
     let manifest = read_manifest(source, manifest_offset, manifest_length, manifest_checksum)?;
@@ -543,7 +553,7 @@ pub(super) fn verify_archive_for_receiver<R: Read + Seek>(
 
     let mut report = ArchiveVerifyReport {
         repository_format: manifest.repository_format,
-        tool_version: manifest.tool_version,
+        tool_version: manifest.tool_version.clone(),
         structurally_sound,
         reference_closure_sound,
         signatures_checked,
@@ -566,7 +576,7 @@ pub(super) fn verify_archive_for_receiver<R: Read + Seek>(
              set, checked after import, never from this archive's own carried record",
         );
     }
-    Ok(report)
+    Ok((report, manifest, manifest_checksum))
 }
 
 /// §9.4's amended rule (N1): a signature by a key this archive does not carry is named *"not
@@ -881,94 +891,6 @@ pub(super) fn for_each_object_record<R: Read + Seek>(
     })
 }
 
-/// 0.56.0 step W3c-5b (defect 1, shape (i)): an id -> (absolute byte offset, frame length) index
-/// for one archive section's own sound records -- the seeking design
-/// [`ArchiveObjectReader`]'s own doc comment names as the alternative rejected there (that
-/// rejection was specific to `verify`, which never needs `Patch`/`Blob` content at all; `archive
-/// import --adopt`'s own early in-the-way check does). Built the same way
-/// [`crate::bundle::BundleAndLocalReader`]'s own `index_by_id` is: one streaming pass that records
-/// a seek target per id, never a decoded object past the one callback call `decode_frames_with`
-/// makes for it -- memory proportional to object *count*, never to a `Patch`'s own operations or
-/// a `Blob`'s own bytes.
-///
-/// Correct only when the whole archive has already been confirmed internally consistent by
-/// [`verify_archive`] (every production caller does exactly that, at stage 0, before this ever
-/// runs): unlike [`for_each_object_record`], this never classifies or tolerates a damaged frame --
-/// a `Failed` outcome here means the archive changed underfoot between that check and this one,
-/// refused rather than silently producing an index with gaps.
-pub(super) fn index_object_offsets<R: Read + Seek>(
-    source: &mut R,
-    entry: &ManifestEntry,
-    object_type: ObjectType,
-) -> Result<Vec<(ObjectId, u64, usize)>> {
-    let record_area_start = entry.offset + SECTION_HEADER_LEN as u64;
-    let section_len = usize::try_from(entry.length)
-        .map_err(|_| PrikkError::Integrity("archive section length overflow".to_string()))?;
-    let mut frame_source = SectionFrameSource::new(source, record_area_start, section_len);
-    let mut ids = Vec::new();
-    let summary = decode_frames_with(
-        object_type,
-        &mut frame_source,
-        Some(DEFAULT_BUNDLE_MAX_OBJECT_BYTES as u64),
-        |record| {
-            ids.push(record.envelope.object_id());
-            Ok(())
-        },
-    )?;
-    let mut offsets = Vec::with_capacity(ids.len());
-    for outcome in &summary.record_outcomes {
-        if let ContainerRecordStatus::Evaluated { frame_len, .. } = outcome.status {
-            offsets.push((record_area_start + outcome.offset as u64, frame_len));
-        }
-    }
-    if offsets.len() != ids.len() {
-        return Err(PrikkError::Integrity(format!(
-            "archive import: {object_type} section produced {} sound record(s) during its early \
-             offset-index pass but {} id(s) -- the archive changed underfoot after its own \
-             verify; refusing",
-            offsets.len(),
-            ids.len()
-        )));
-    }
-    Ok(ids
-        .into_iter()
-        .zip(offsets)
-        .map(|(id, (offset, frame_len))| (id, offset, frame_len))
-        .collect())
-}
-
-/// Re-decode exactly one container record at an absolute offset and frame length
-/// [`index_object_offsets`] already recorded as sound -- the per-read half of the seeking design
-/// above, mirroring [`crate::bundle::read_prepared_object_at`]'s seek-read-decode-and-resume shape
-/// but against the archive's own checksum-and-magic-framed records instead of a bundle's
-/// length-prefixed ones. Scopes the window to exactly `frame_len` bytes, so this reads nothing
-/// past the one record, and re-verifies its own checksum again through the same
-/// [`decode_frames_with`] every other reader in this module uses -- never trusts
-/// `index_object_offsets`'s own earlier classification blindly.
-pub(super) fn decode_object_record_at<R: Read + Seek>(
-    source: &mut R,
-    object_type: ObjectType,
-    offset: u64,
-    frame_len: usize,
-) -> Result<ObjectEnvelope> {
-    let mut frame_source = SectionFrameSource::new(source, offset, frame_len);
-    let mut found: Option<ObjectEnvelope> = None;
-    decode_frames_with(
-        object_type,
-        &mut frame_source,
-        Some(DEFAULT_BUNDLE_MAX_OBJECT_BYTES as u64),
-        |record| {
-            found = Some(record.envelope.clone());
-            Ok(())
-        },
-    )?;
-    found.ok_or_else(|| {
-        PrikkError::Integrity(format!(
-            "archive import: offset {offset} no longer decodes as a sound {object_type} record"
-        ))
-    })
-}
-
 /// The section's own outer header and checksum, read in one streamed, chunked pass -- `None` when
 /// the header itself (magic, wire code, declared length) does not match `entry`; `Some(matches)`
 /// once it does, where `matches` is whether the trailing 32-byte checksum, computed over the header
@@ -1102,15 +1024,25 @@ fn classify_section_records<R: Read + Seek>(
     source: &mut R,
     entry: &ManifestEntry,
     object_type: ObjectType,
-    mut on_record: impl FnMut(&ObjectEnvelope) -> Result<()>,
+    on_record: impl FnMut(&ObjectEnvelope) -> Result<()>,
 ) -> Result<(Vec<String>, Vec<String>, u64)> {
     let record_area_start = entry.offset + SECTION_HEADER_LEN as u64;
     let section_len = usize::try_from(entry.length)
         .map_err(|_| PrikkError::Integrity("archive section length overflow".to_string()))?;
     let mut frame_source = SectionFrameSource::new(source, record_area_start, section_len);
+    classify_frames(&mut frame_source, object_type, on_record)
+}
+
+/// [`classify_section_records`] over any [`FrameSource`] scoped to one section's record area: the one loop `archive verify`, `archive import`'s
+/// plain reads and its tied reads ([`for_each_object_record_tied`]) all run.
+fn classify_frames<S: FrameSource>(
+    frame_source: &mut S,
+    object_type: ObjectType,
+    mut on_record: impl FnMut(&ObjectEnvelope) -> Result<()>,
+) -> Result<(Vec<String>, Vec<String>, u64)> {
     let summary = decode_frames_with(
         object_type,
-        &mut frame_source,
+        frame_source,
         Some(DEFAULT_BUNDLE_MAX_OBJECT_BYTES as u64),
         |record| on_record(&record.envelope),
     )?;
@@ -1166,6 +1098,315 @@ fn stream_opaque_section<R: Read + Seek>(source: &mut R, entry: &ManifestEntry) 
     // what the manifest itself recorded for this entry -- see `section_header_and_checksum`'s own
     // doc comment for why (the exporter always writes the identical value to both places).
     Ok(hasher.finalize() == checksum && checksum == entry.checksum)
+}
+
+// ---- 0.68.0 Series 1b: every read of the archive after stage 0 is tied to what stage 0 checked ------------------------------------------
+//
+// `archive import` checks the whole file at stage 0 (`verify_archive_checked`), then reads sections again to write from them. Nothing tied the
+// second read to the first: a file changed in between was written as the file that had been checked (external 084 §3.2). The tie is the digest
+// the manifest records for each section (the SHA-256 of its header and its record area, which stage 0 matched to the bytes it read): every read
+// after stage 0 hashes the bytes it consumes and compares the result with that digest, and a mismatch is a refusal naming the section. The tie
+// reads each byte once and keeps no copy of the file: [`TiedSectionSource`] retains a bounded window behind the read position only, so a parser
+// that looks back a little (the scan for the next magic) is served from bytes it has already hashed, never from the file a second time.
+
+/// How far behind its newest read a [`TiedSectionSource`] keeps what it has hashed. The scan for a magic number windows by 1 MiB
+/// (`DEFAULT_SCAN_WINDOW_BYTES`) and a frame's own claim is bounded by `DEFAULT_BUNDLE_MAX_OBJECT_BYTES`, which the read itself carries.
+const TIE_RETAIN_BEHIND: u64 = 4 * 1024 * 1024;
+
+/// The refusal for a tied read that did not match.
+fn archive_changed_error(entry: &ManifestEntry, what: &str) -> PrikkError {
+    PrikkError::Integrity(format!(
+        "the archive changed while it was being imported: its {} is not what the check read ({what}); nothing was kept of this import",
+        entry.kind.label()
+    ))
+}
+
+/// A [`FrameSource`] over one section that hashes every byte it hands out, in file order, and compares the SHA-256 of the section's header and
+/// record area with the digest the manifest records ([`Self::finish`]). A read that starts beyond what is hashed hashes the bytes between
+/// first; a read that starts behind what is hashed is served from the retained window, never from the file.
+pub(super) struct TiedSectionSource<'a, R: Read + Seek> {
+    source: &'a mut R,
+    entry: &'a ManifestEntry,
+    hasher: Option<IncrementalSha256>,
+    /// Bytes of the section (header included) hashed so far: `[0, hashed_upto)`.
+    hashed_upto: u64,
+    /// The hashed bytes `[retained_start, hashed_upto)`.
+    retained: Vec<u8>,
+    retained_start: u64,
+}
+
+impl<'a, R: Read + Seek> TiedSectionSource<'a, R> {
+    /// Start tying `entry`: its header is read and hashed now.
+    pub(super) fn begin(source: &'a mut R, entry: &'a ManifestEntry) -> Result<Self> {
+        let mut tied = Self {
+            source,
+            entry,
+            hasher: Some(IncrementalSha256::new()),
+            hashed_upto: 0,
+            retained: Vec::new(),
+            retained_start: 0,
+        };
+        tied.fill_to(SECTION_HEADER_LEN as u64)?;
+        Ok(tied)
+    }
+
+    /// Hash and retain the section's bytes up to `end` (relative to the section's start, header included).
+    fn fill_to(&mut self, end: u64) -> Result<()> {
+        if end <= self.hashed_upto {
+            return Ok(());
+        }
+        let total = SECTION_HEADER_LEN as u64 + self.entry.length;
+        if end > total {
+            return Err(archive_changed_error(self.entry, "a read beyond its end"));
+        }
+        self.source
+            .seek(SeekFrom::Start(self.entry.offset + self.hashed_upto))
+            .map_err(|_| archive_changed_error(self.entry, "it can no longer be read"))?;
+        let mut buffer = vec![0u8; super::STREAM_CHUNK_BYTES];
+        while self.hashed_upto < end {
+            let take = (end - self.hashed_upto).min(buffer.len() as u64) as usize;
+            let Some(slice) = buffer.get_mut(..take) else {
+                return Err(PrikkError::Integrity(
+                    "archive import: tie chunk exceeds buffer".to_string(),
+                ));
+            };
+            self.source
+                .read_exact(slice)
+                .map_err(|_| archive_changed_error(self.entry, "it is shorter than it was"))?;
+            if let Some(hasher) = self.hasher.as_mut() {
+                hasher.update(slice);
+            }
+            self.retained.extend_from_slice(slice);
+            self.hashed_upto += take as u64;
+        }
+        Ok(())
+    }
+
+    /// Hash whatever of the section the parser did not consume, and compare the digest with the manifest's.
+    pub(super) fn finish(&mut self) -> Result<()> {
+        self.fill_to(SECTION_HEADER_LEN as u64 + self.entry.length)?;
+        let Some(hasher) = self.hasher.take() else {
+            return Ok(());
+        };
+        if hasher.finalize() != self.entry.checksum {
+            return Err(archive_changed_error(
+                self.entry,
+                "its digest differs from the one the check matched",
+            ));
+        }
+        Ok(())
+    }
+}
+
+impl<R: Read + Seek> FrameSource for TiedSectionSource<'_, R> {
+    fn total_len(&self) -> usize {
+        usize::try_from(self.entry.length).unwrap_or(usize::MAX)
+    }
+
+    fn read_at(&mut self, offset: usize, read_len: usize) -> Result<Option<&[u8]>> {
+        let Some(end) = offset.checked_add(read_len) else {
+            return Ok(None);
+        };
+        if end as u64 > self.entry.length {
+            return Ok(None);
+        }
+        let start = SECTION_HEADER_LEN as u64 + offset as u64;
+        let end = SECTION_HEADER_LEN as u64 + end as u64;
+        // Drop what is far enough behind this read, then take in what is not yet hashed.
+        let keep_from = start
+            .saturating_sub(TIE_RETAIN_BEHIND)
+            .min(self.hashed_upto);
+        // (Trimmed once the window holds twice what it keeps, so the move is paid once per byte, not once per read.)
+        if keep_from > self.retained_start && self.retained.len() as u64 > 2 * TIE_RETAIN_BEHIND {
+            let drop_len = usize::try_from(keep_from - self.retained_start).unwrap_or(usize::MAX);
+            self.retained.drain(..drop_len.min(self.retained.len()));
+            self.retained_start = keep_from;
+        }
+        // Take in a chunk beyond the read, so a run of small sequential reads is one read of the file, not one each.
+        let total = SECTION_HEADER_LEN as u64 + self.entry.length;
+        self.fill_to((end + super::STREAM_CHUNK_BYTES as u64).min(total).max(end))?;
+        if start < self.retained_start {
+            return Err(archive_changed_error(
+                self.entry,
+                "a read looked further back than the tie keeps",
+            ));
+        }
+        let from = usize::try_from(start - self.retained_start).unwrap_or(usize::MAX);
+        let to = usize::try_from(end - self.retained_start).unwrap_or(usize::MAX);
+        Ok(self.retained.get(from..to))
+    }
+}
+
+/// [`for_each_object_record`] for `archive import`'s writing passes: the same record loop, over a [`TiedSectionSource`], so the records handed to
+/// `on_record` are the bytes the manifest's digest covers. The section's digest is compared when the loop ends, **or when `on_record` or the decode
+/// fails** (a failure caused by changed bytes then says so, not what the changed bytes happened to be).
+pub(super) fn for_each_object_record_tied<R: Read + Seek>(
+    source: &mut R,
+    entry: &ManifestEntry,
+    object_type: ObjectType,
+    on_record: impl FnMut(&ObjectEnvelope) -> Result<()>,
+) -> Result<()> {
+    let mut frames = TiedSectionSource::begin(source, entry)?;
+    let classified = classify_frames(&mut frames, object_type, on_record);
+    match classified {
+        Ok(_) => frames.finish(),
+        Err(error) => {
+            frames.finish()?;
+            Err(error)
+        }
+    }
+}
+
+/// One record of an object section as [`index_object_offsets_tied`] indexes it: its id, its absolute offset in the file, its frame length and its own
+/// checksum.
+pub(super) type IndexedRecord = (ObjectId, u64, usize, [u8; 32]);
+
+/// 0.56.0 step W3c-5b (defect 1, shape (i)): an id -> (absolute byte offset, frame length) index
+/// for one archive section's own sound records -- the seeking design
+/// [`ArchiveObjectReader`]'s own doc comment names as the alternative rejected there (that
+/// rejection was specific to `verify`, which never needs `Patch`/`Blob` content at all; `archive
+/// import --adopt`'s own early in-the-way check does). Built the same way
+/// [`crate::bundle::BundleAndLocalReader`]'s own `index_by_id` is: one streaming pass that records
+/// a seek target per id, never a decoded object past the one callback call `decode_frames_with`
+/// makes for it -- memory proportional to object *count*, never to a `Patch`'s own operations or
+/// a `Blob`'s own bytes.
+///
+/// Correct only when the whole archive has already been confirmed internally consistent by
+/// [`verify_archive`] (every production caller does exactly that, at stage 0, before this ever
+/// runs): unlike [`for_each_object_record`], this never classifies or tolerates a damaged frame --
+/// a `Failed` outcome here means the archive changed underfoot between that check and this one,
+/// refused rather than silently producing an index with gaps.
+///
+/// 0.68.0 Series 1b: the pass runs over a [`TiedSectionSource`], and each record's own checksum is kept with its offset: [`decode_object_record_at_tied`] later
+/// compares the checksum of the record it re-reads with this one, so a record read by seeking is the record the tied pass hashed.
+pub(super) fn index_object_offsets_tied<R: Read + Seek>(
+    source: &mut R,
+    entry: &ManifestEntry,
+    object_type: ObjectType,
+) -> Result<Vec<IndexedRecord>> {
+    let record_area_start = entry.offset + SECTION_HEADER_LEN as u64;
+    let mut frames = TiedSectionSource::begin(source, entry)?;
+    let mut ids = Vec::new();
+    let decoded = decode_frames_with(
+        object_type,
+        &mut frames,
+        Some(DEFAULT_BUNDLE_MAX_OBJECT_BYTES as u64),
+        |record| {
+            ids.push(record.envelope.object_id());
+            Ok(())
+        },
+    );
+    let summary = match decoded {
+        Ok(summary) => summary,
+        Err(error) => {
+            frames.finish()?;
+            return Err(error);
+        }
+    };
+    frames.finish()?;
+    let mut records = Vec::with_capacity(ids.len());
+    for outcome in &summary.record_outcomes {
+        if let ContainerRecordStatus::Evaluated {
+            frame_len,
+            checksum,
+        } = outcome.status
+        {
+            records.push((
+                record_area_start + outcome.offset as u64,
+                frame_len,
+                checksum,
+            ));
+        }
+    }
+    if records.len() != ids.len() {
+        return Err(archive_changed_error(
+            entry,
+            "its records no longer decode as they did",
+        ));
+    }
+    Ok(ids
+        .into_iter()
+        .zip(records)
+        .map(|(id, (offset, frame_len, checksum))| (id, offset, frame_len, checksum))
+        .collect())
+}
+
+/// Re-decode exactly one record at an offset and frame length [`index_object_offsets_tied`] indexed: the record read again must carry the checksum the tied pass saw.
+pub(super) fn decode_object_record_at_tied<R: Read + Seek>(
+    source: &mut R,
+    entry: &ManifestEntry,
+    object_type: ObjectType,
+    offset: u64,
+    frame_len: usize,
+    expected_checksum: &[u8; 32],
+) -> Result<ObjectEnvelope> {
+    let mut frame_source = SectionFrameSource::new(source, offset, frame_len);
+    let mut found: Option<ObjectEnvelope> = None;
+    let summary = decode_frames_with(
+        object_type,
+        &mut frame_source,
+        Some(DEFAULT_BUNDLE_MAX_OBJECT_BYTES as u64),
+        |record| {
+            found = Some(record.envelope.clone());
+            Ok(())
+        },
+    )
+    .map_err(|_| archive_changed_error(entry, "a record it indexed no longer decodes"))?;
+    let same = matches!(
+        summary.record_outcomes.first().map(|outcome| &outcome.status),
+        Some(ContainerRecordStatus::Evaluated { checksum, .. }) if checksum == expected_checksum
+    );
+    match (same, found) {
+        (true, Some(envelope)) => Ok(envelope),
+        _ => Err(archive_changed_error(
+            entry,
+            "a record it indexed is not the one the check read",
+        )),
+    }
+}
+
+/// [`read_section_body_fully`] for `archive import`: the section's header and body are hashed as they are read and compared with the manifest's
+/// digest for it, so the body returned is the body the check matched.
+pub(super) fn read_section_body_tied<R: Read + Seek>(
+    source: &mut R,
+    entry: &ManifestEntry,
+) -> Result<Vec<u8>> {
+    if entry.length > MAX_SMALL_SECTION_BYTES {
+        return Err(PrikkError::ObjectOverBound {
+            declared_bytes: entry.length,
+            bound_bytes: MAX_SMALL_SECTION_BYTES,
+        });
+    }
+    let len = usize::try_from(entry.length)
+        .map_err(|_| PrikkError::Integrity("archive section length overflow".to_string()))?;
+    let mut frames = TiedSectionSource::begin(source, entry)?;
+    frames.fill_to(SECTION_HEADER_LEN as u64 + entry.length)?;
+    frames.finish()?;
+    let body = frames
+        .retained
+        .get(SECTION_HEADER_LEN..)
+        .map(<[u8]>::to_vec);
+    match body {
+        Some(body) if body.len() == len => Ok(body),
+        _ => Err(archive_changed_error(entry, "it is not the length it was")),
+    }
+}
+
+/// [`read_author_material`] for `archive import`, read through [`read_section_body_tied`].
+pub(super) fn read_author_material_tied<R: Read + Seek>(
+    source: &mut R,
+    manifest: &ManifestView,
+) -> Result<HashMap<String, Vec<AuthorKeyEntry>>> {
+    let bytes = read_section_body_tied(
+        source,
+        find_entry(manifest, ArchiveSectionKind::AuthorKeys)?,
+    )?;
+    let replay = decode_author_key_records(&bytes)?;
+    let mut map: HashMap<String, Vec<AuthorKeyEntry>> = HashMap::new();
+    for entry in replay.entries {
+        map.entry(entry.key_id.clone()).or_default().push(entry);
+    }
+    Ok(map)
 }
 
 /// Read one section's full body into memory -- only ever called for the three small, carried

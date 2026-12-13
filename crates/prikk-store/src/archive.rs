@@ -168,6 +168,7 @@ impl ArchiveSectionKind {
 }
 
 /// One finished section's own manifest entry.
+#[derive(Clone)]
 struct ManifestEntry {
     kind: ArchiveSectionKind,
     offset: u64,
