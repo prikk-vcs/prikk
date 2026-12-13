@@ -395,7 +395,7 @@ fn key_held_error(refusal: &ActionRefusal, for_statement: bool) -> PrikkError {
                 )
             } else {
                 format!(
-                    "add it back as {holder}: `prikk trust maintainer add --key-id {holder} --public-key {hex}` (what {holder} signed verifies again)"
+                    "Add it back as {holder}: `prikk trust maintainer add --key-id {holder} --public-key {hex}` (what {holder} signed verifies again)"
                 )
             };
             format!(

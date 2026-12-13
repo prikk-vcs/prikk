@@ -987,8 +987,8 @@ pub fn verify_trusted_publication_envelope_with_outcomes(
 /// later `verify` -- right, but a dead end without a route. The route added below mirrors
 /// `add_trusted_maintainer`'s own TOFU-collision refusal verbatim (same function below, "already
 /// adopted with a different public key"): the *sending* maintainer signs under a distinct key id
-/// next time (`PRIKK_MAINTAINER_KEY_ID`, or a key made by `prikk key generate --out <path>`,
-/// pointed at by `PRIKK_MAINTAINER_SEED_FILE`), and the *receiving* repository adopts that
+/// next time (a key made by `prikk key generate --out <path>`,
+/// pointed at by `PRIKK_MAINTAINER_SEED_FILE`; 0.68.0 Series 1e part 0: not the same seed under another `PRIKK_MAINTAINER_KEY_ID`, which the sender's own repository refuses where its key is adopted under the old id), and the *receiving* repository adopts that
 /// distinct id with `prikk trust maintainer add --key-id <that id> --public-key <its public
 /// key>`. Proven end to end by `distinct_default_key_ids.rs::
 /// control7_the_forged_publication_signature_refusal_at_import_names_a_route_that_runs`, the
@@ -1008,7 +1008,7 @@ pub fn refuse_forged_publication_signature(
                 "{} -- a forgery, or another maintainer using the same key id; if it is the \
                  latter, that maintainer should sign under a distinct id next time -- a key made \
                  by `prikk key generate --out <path>` has one (point PRIKK_MAINTAINER_SEED_FILE \
-                 at it), or set PRIKK_MAINTAINER_KEY_ID -- and you adopt it under that id with \
+                 at it) -- and you adopt it under that id with \
                  `prikk trust maintainer add --key-id <that id> --public-key <its public key>`; \
                  refusing before admitting it",
                 issue.message

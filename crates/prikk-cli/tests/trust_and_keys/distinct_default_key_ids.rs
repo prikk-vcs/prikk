@@ -707,7 +707,6 @@ fn control7_the_forged_publication_signature_refusal_at_import_names_a_route_tha
     std::fs::write(repo_a.join("a.txt"), "a\n").unwrap();
     support::ok(&a.run(&repo_a, &["commit", "-m", "a"]), "A commits");
 
-    let b_public = b.public_key(&repo_b, "maintainer");
     // B signs this commit's own AUTHOR role under a distinct id -- otherwise this import is
     // refused for the *author* collision first (both installations also default `author` to the
     // identical legacy id, `control6_the_author_refusal_at_import_names_a_route_that_runs`'s own
@@ -722,7 +721,6 @@ fn control7_the_forged_publication_signature_refusal_at_import_names_a_route_tha
     let message = text(&refused);
     assert!(message.contains("forgery"), "{message}");
     for named in [
-        "PRIKK_MAINTAINER_KEY_ID",
         "prikk key generate --out",
         "PRIKK_MAINTAINER_SEED_FILE",
         "prikk trust maintainer add --key-id",
@@ -732,40 +730,57 @@ fn control7_the_forged_publication_signature_refusal_at_import_names_a_route_tha
             "the refusal names {named}: {message}"
         );
     }
+    // 0.68.0 Series 1e part 0: the same seed under another id is refused in the sender's own repository (its key is adopted under the old id), so the sentence does not offer it.
+    assert!(!message.contains("PRIKK_MAINTAINER_KEY_ID"), "{message}");
 
-    // Route 1 (mirrors `control6_the_maintainer_refusal_names_a_route_that_runs`'s own Route 1):
-    // B signs new history under `PRIKK_MAINTAINER_KEY_ID` (the identical underlying key material,
-    // a distinct self-chosen label), A adopts B's real key under that same distinct id, and the
-    // import that was refused above now succeeds, with `verify` reading sound. Also under a
-    // distinct `PRIKK_AUTHOR_KEY_ID` -- A's own earlier commit above already bound the legacy
-    // default `"author"` id to A's own key, so B's default-author-signed history would otherwise
-    // meet the identical author collision this test already routed around once above.
-    let env = [
-        ("PRIKK_MAINTAINER_KEY_ID", "b-maintainer"),
-        ("PRIKK_AUTHOR_KEY_ID", "c7fps-b-author-2"),
-    ];
-    let bundle = distinct_history(&b, &env, "keyids-c7fps-b2");
-    support::ok(
-        &a.run(
-            &repo_a,
-            &[
-                "trust",
-                "maintainer",
-                "add",
-                "--key-id",
-                "b-maintainer",
-                "--public-key",
-                &b_public,
-            ],
-        ),
-        "A adopts B's real maintainer key under the distinct id",
-    );
-    support::ok(
-        &import(&a, &repo_a, &bundle),
-        "new history under a distinct id imports",
-    );
-    let verify = a.run(&repo_a, &["verify"]);
-    assert_eq!(verify.status.code(), Some(0), "{}", text(&verify));
+    // The route: B signs new history with a key made by `key generate --out`, which has its own id; A adopts that id and key, imports, and `verify` reads sound.
+    #[cfg(unix)]
+    {
+        let keys = support::unique_repo("keyids-c7fps-keys");
+        let seed = keys.join("maintainer.seed");
+        support::ok(
+            &b.run(&keys, &["key", "generate", "--out", seed.to_str().unwrap()]),
+            "generate",
+        );
+        let env = [
+            ("PRIKK_MAINTAINER_SEED_FILE", seed.to_str().unwrap()),
+            ("PRIKK_AUTHOR_KEY_ID", "c7fps-b-author-2"),
+        ];
+        let bundle = distinct_history(&b, &env, "keyids-c7fps-b2");
+        let generated_id = b.status_field(&keys, &env, "maintainer", "key_id");
+        let generated_public = {
+            let out = b.run(
+                &keys,
+                &["key", "public", "--seed-file", seed.to_str().unwrap()],
+            );
+            text(&out)
+                .trim()
+                .strip_prefix("public key: ")
+                .unwrap()
+                .to_string()
+        };
+        support::ok(
+            &a.run(
+                &repo_a,
+                &[
+                    "trust",
+                    "maintainer",
+                    "add",
+                    "--key-id",
+                    &generated_id,
+                    "--public-key",
+                    &generated_public,
+                ],
+            ),
+            "A adopts the generated key under its id",
+        );
+        support::ok(
+            &import(&a, &repo_a, &bundle),
+            "new history under the generated key's id imports",
+        );
+        let verify = a.run(&repo_a, &["verify"]);
+        assert_eq!(verify.status.code(), Some(0), "{}", text(&verify));
+    }
 }
 
 /// Control 6, the author refusal at commit: after an import bound `author` to the other key, `commit`

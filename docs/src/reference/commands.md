@@ -777,7 +777,7 @@ same key id) refuses the import — checked on every Block and RefState the deli
 only its tip, each once — with the same check `verify` and `seal` apply to publication objects
 (`PRIKK-TRUST-PUBLICATION-INVALID-SIGNATURE`). The message names both possible causes and a route
 for the honest one: the sending maintainer signs under a distinct key id (`prikk key generate --out
-<path>` makes one, pointed at by `PRIKK_MAINTAINER_SEED_FILE`; or `PRIKK_MAINTAINER_KEY_ID`), and the
+<path>` makes one, pointed at by `PRIKK_MAINTAINER_SEED_FILE`), and the
 receiving repository adopts that id with `prikk trust maintainer add --key-id <that id> --public-key
 <its public key>`. Two installations that share the legacy default id `maintainer` ([a seed with no key-id file](release-compatibility.md#what-older-releases-left)) refuse a
 delivery between them here instead of importing and failing a later `verify`. A signature
