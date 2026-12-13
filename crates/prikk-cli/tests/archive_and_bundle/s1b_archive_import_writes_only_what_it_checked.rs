@@ -150,6 +150,7 @@ fn import_changed_while_held(
     pause: &str,
     offset: Option<u64>,
     adopt: bool,
+    json: bool,
 ) -> Held {
     let go = std::env::temp_dir().join(format!("s1b-go-{}", support::unique_suffix()));
     let mut waiting = go.clone().into_os_string();
@@ -162,6 +163,9 @@ fn import_changed_while_held(
         .arg(archive);
     if adopt {
         command.arg("--adopt");
+    }
+    if json {
+        command.args(["--format", "json"]);
     }
     let child = command
         .stdout(Stdio::piped())
@@ -210,7 +214,7 @@ fn at_every_offset_the_import_refuses_cleanly_or_makes_the_honest_store(
     let mut offset = 0;
     while offset < length {
         let repo = receiver("s1b-dest");
-        let held = import_changed_while_held(&repo, &archive, pause, Some(offset), adopt);
+        let held = import_changed_while_held(&repo, &archive, pause, Some(offset), adopt, false);
         let said = text(&held.output);
         let after = store(&repo);
         assert!(
@@ -298,7 +302,7 @@ fn an_unchanged_archive_imports_as_it_always_did() {
         let (honest_store, _) = honest_store_and_offsets(&archive, adopt);
         for pause in [AFTER_FIRST_WRITE, BEFORE_STAGE_3] {
             let repo = receiver("s1b-control");
-            let held = import_changed_while_held(&repo, &archive, pause, None, adopt);
+            let held = import_changed_while_held(&repo, &archive, pause, None, adopt, false);
             assert_eq!(held.output.status.code(), Some(0), "{}", text(&held.output));
             assert_eq!(store(&repo), honest_store, "{pause}, adopt {adopt}");
             support::ok(
@@ -421,5 +425,46 @@ fn a_kill_during_the_self_cut_leaves_the_journal_and_either_way_out_ends_it() {
 
     let _ = std::fs::remove_dir_all(&repo);
     let _ = std::fs::remove_dir_all(&again);
+    let _ = std::fs::remove_file(&archive);
+}
+
+/// 0.68.0 Series 1c part 0: the id the tie's refusal carries in `--format json` is `refused`, as every `archive import` input refusal without an id of its
+/// own does (`importer_refusal_id` gives `Integrity` none): the repository is not called damaged. Pinned, so a change of id is a decision and not an accident.
+#[test]
+fn the_tie_refusal_is_refused_in_json() {
+    let archive = archive_of_a_sender("s1b-json-sender");
+    let original = std::fs::read(&archive).unwrap();
+    let length = original.len() as u64;
+    let mut seen = false;
+    let mut offset = 0;
+    while offset < length && !seen {
+        let repo = receiver("s1b-json");
+        let held = import_changed_while_held(
+            &repo,
+            &archive,
+            AFTER_FIRST_WRITE,
+            Some(offset),
+            false,
+            true,
+        );
+        let said = String::from_utf8_lossy(&held.output.stdout).into_owned();
+        if said.contains("changed while it was being imported") {
+            seen = true;
+            assert_eq!(held.output.status.code(), Some(1), "{}", text(&held.output));
+            let value = support::json::parse(&said);
+            assert_eq!(value.get("schema_version").as_str(), "refusal-v1", "{said}");
+            assert_eq!(value.get("command").as_str(), "archive-import", "{said}");
+            assert_eq!(value.get("refusal").as_str(), "refused", "{said}");
+            assert!(
+                value.get("message").as_str().contains("nothing was kept"),
+                "{said}"
+            );
+        }
+        let _ = std::fs::remove_dir_all(&repo);
+        let _ = std::fs::remove_file(&held.go);
+        std::fs::write(&archive, &original).unwrap();
+        offset += (length / 40).max(1);
+    }
+    assert!(seen, "no offset was refused by the tie");
     let _ = std::fs::remove_file(&archive);
 }
