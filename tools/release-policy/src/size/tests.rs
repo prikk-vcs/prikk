@@ -460,7 +460,8 @@ fn a_cfg_test_subtree_is_never_walked() {
     // 0.66.0 Series 4c added `history_gate.rs` and its `ancestry.rs` and `cache.rs`, and moved `verify/trust.rs` and
     // `verify/history_trust.rs` into it: 241 -> 244.
     // 0.67.0 Series 1 added `foundation/test_hooks.rs`: 244 -> 245.
-    assert_eq!(store.production_files, 245);
+    // 0.68.0 Series 1d added `trust/signer.rs` (`trust.rs` is at the line limit): 245 -> 246.
+    assert_eq!(store.production_files, 246);
 }
 
 /// Control 4: the report serialises, and its verdict is the one the exit code is taken from.

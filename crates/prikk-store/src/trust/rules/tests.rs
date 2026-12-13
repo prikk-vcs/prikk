@@ -56,6 +56,13 @@ fn examples() -> Vec<ActionRefusal> {
                 from: "a".to_string(),
                 to: id(),
             },
+            "key-held" => ActionRefusal::KeyHeld {
+                key_id: id(),
+                public_key: key(1),
+                holder: "a".to_string(),
+                held: super::HeldAs::Adopted,
+                rotating_from: None,
+            },
             other => panic!("no example for {other}"),
         }
     };
@@ -280,5 +287,135 @@ fn a_damaged_key_container_cannot_say_an_id_is_unbound() {
         refused(&set, &add("gone", 3)),
         "ok",
         "an id it does list is judged as listed"
+    );
+}
+
+/// 0.68.0 Series 1d: **a public key is adopted under one key id, ever.** The key an id holds, adopted, retired or removed now, is refused under any other id, by `add`
+/// and by `rotate` (a rotation to `--from`'s own key included); re-adding the holder itself stays allowed. The same function judges a repository with no chain
+/// (`gone` is a removed id the key container remembers) and one with a chain (`c` retired, `late` removed).
+#[test]
+fn a_public_key_is_adopted_under_one_id_ever() {
+    let set = set_with(|epoch| {
+        let one = stored(1, epoch, add("c", 5));
+        let two = stored(
+            2,
+            one.hash,
+            TransitionAction::Retire {
+                key_id: "c".to_string(),
+                point: no_point(),
+                reason: None,
+            },
+        );
+        let three = stored(3, two.hash, add("late", 4));
+        let four = stored(
+            4,
+            three.hash,
+            TransitionAction::Remove {
+                key_id: "late".to_string(),
+            },
+        );
+        vec![one, two, three, four]
+    });
+    let rotate = |from: &str, to: &str, seed: u8| TransitionAction::Rotate {
+        from: from.to_string(),
+        to: to.to_string(),
+        public_key: key(seed),
+        point: no_point(),
+    };
+    // adopted (a is seed 1)
+    assert_eq!(refused(&set, &add("a-again", 1)), "key-held");
+    // retired (c is seed 5, retired by transition 2)
+    assert_eq!(refused(&set, &add("c-again", 5)), "key-held");
+    // removed by the chain (late is seed 4), and removed before the chain (gone is seed 3)
+    assert_eq!(refused(&set, &add("late-again", 4)), "key-held");
+    assert_eq!(refused(&set, &add("gone-again", 3)), "key-held");
+    // a rotation to --from's own key, to another adopted id's key, to a retired one's, to a removed one's
+    assert_eq!(refused(&set, &rotate("a", "new", 1)), "key-held");
+    assert_eq!(refused(&set, &rotate("a", "new", 2)), "key-held");
+    assert_eq!(refused(&set, &rotate("a", "new", 5)), "key-held");
+    assert_eq!(refused(&set, &rotate("a", "new", 4)), "key-held");
+    // re-adding the holder itself with its own key stays allowed (removed ones; an adopted one is `already-adopted`)
+    assert_eq!(refused(&set, &add("late", 4)), "ok");
+    assert_eq!(refused(&set, &add("gone", 3)), "ok");
+    assert_eq!(refused(&set, &add("a", 1)), "already-adopted");
+    // a key nobody holds is still adopted under any new id
+    assert_eq!(refused(&set, &add("fresh", 9)), "ok");
+    assert_eq!(refused(&set, &rotate("a", "fresh", 9)), "ok");
+    // the id's own refusals come first: a retired id is `retired`, an id bound to another key is `bound`
+    assert_eq!(refused(&set, &add("c", 1)), "retired");
+    assert_eq!(refused(&set, &add("a", 9)), "bound");
+}
+
+/// The words, per case: each names the id that holds the key and a way out (the ways are walked by `s1d_one_public_key_one_key_id.rs`), for a verb and for a
+/// statement alike, with the same id.
+#[test]
+fn each_case_names_the_holder_and_a_way_out() {
+    use super::HeldAs;
+    let case = |held: HeldAs, rotating_from: Option<&str>| ActionRefusal::KeyHeld {
+        key_id: "second".to_string(),
+        public_key: key(1),
+        holder: "first".to_string(),
+        held,
+        rotating_from: rotating_from.map(str::to_string),
+    };
+    let hex = prikk_hash::to_hex(&key(1));
+    let said = |refusal: &ActionRefusal| {
+        (
+            refusal.clone().into_verb_error().to_string(),
+            refusal.clone().into_statement_error().to_string(),
+        )
+    };
+    let (verb, statement) = said(&case(HeldAs::Adopted, None));
+    for text in [&verb, &statement] {
+        assert!(
+            text.contains("already adopted, as first") && text.contains("one key id only"),
+            "{text}"
+        );
+    }
+    let (verb, statement) = said(&case(HeldAs::Adopted, Some("first")));
+    assert!(
+        verb.contains("first's own public key")
+            && verb.contains("prikk key generate --out <path> --role maintainer")
+            && verb.contains("prikk trust maintainer rotate --from first --to <its id>"),
+        "{verb}"
+    );
+    assert!(
+        statement.contains("a new statement is needed")
+            && statement.contains("prikk trust statement rotate --from first --to <its id>"),
+        "{statement}"
+    );
+    let (verb, statement) = said(&case(HeldAs::Adopted, Some("third")));
+    assert!(
+        verb.contains("retire --key-id third") && statement.contains("already adopted, as first"),
+        "{verb} / {statement}"
+    );
+    let (verb, statement) = said(&case(HeldAs::Retired { seq: 7 }, None));
+    assert!(
+        verb.contains("retired as first by transition 7")
+            && verb.contains("not adopted again, under any id")
+            && verb.contains("prikk key generate --out <path> --role maintainer")
+            && verb.contains("prikk trust maintainer add --key-id <its id>"),
+        "{verb}"
+    );
+    assert!(
+        statement.contains("a new statement is needed")
+            && statement.contains("prikk trust statement add --key-id <its id>"),
+        "{statement}"
+    );
+    let (verb, statement) = said(&case(HeldAs::Removed, None));
+    assert!(
+        verb.contains("adopted as first and removed")
+            && verb.contains(&format!(
+                "prikk trust maintainer add --key-id first --public-key {hex}"
+            ))
+            && verb.contains("verifies again"),
+        "{verb}"
+    );
+    assert!(
+        statement.contains("a new statement is needed")
+            && statement.contains(&format!(
+                "prikk trust statement add --key-id first --public-key {hex}"
+            )),
+        "{statement}"
     );
 }

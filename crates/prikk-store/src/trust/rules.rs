@@ -153,12 +153,32 @@ pub(crate) enum ActionRefusal {
     RotateToItself { id: String },
     /// A rotation to an id that is adopted already.
     RotateToAdopted { from: String, to: String },
+    /// **The public key is bound to another id** (0.68.0 Series 1d): the trust record has bound this very key to `holder`, adopted, retired or removed now, and a key is
+    /// adopted under one id, ever. `key_id` is the id the action asked for; `rotating_from` is the id a rotation hands its place over from.
+    KeyHeld {
+        key_id: String,
+        public_key: [u8; ED25519_KEY_LEN],
+        holder: String,
+        held: HeldAs,
+        rotating_from: Option<String>,
+    },
+}
+
+/// How the id that holds a public key holds it now.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum HeldAs {
+    /// Adopted.
+    Adopted,
+    /// Retired by transition `seq` (a rotation retires the id it rotates from).
+    Retired { seq: u64 },
+    /// Removed: bound still, adopted no more.
+    Removed,
 }
 
 /// Every [`ActionRefusal`] by name, for the class test: each must have a case for each caller. **Add a variant here when you add one above** (the match in
 /// [`ActionRefusal::name`] does not compile without it).
 #[cfg(test)]
-pub(crate) const ACTION_REFUSAL_NAMES: [&str; 9] = [
+pub(crate) const ACTION_REFUSAL_NAMES: [&str; 10] = [
     "key",
     "reason",
     "not-adopted",
@@ -168,6 +188,7 @@ pub(crate) const ACTION_REFUSAL_NAMES: [&str; 9] = [
     "already-adopted",
     "rotate-to-itself",
     "rotate-to-adopted",
+    "key-held",
 ];
 
 impl ActionRefusal {
@@ -185,6 +206,7 @@ impl ActionRefusal {
             Self::AlreadyAdopted { .. } => "already-adopted",
             Self::RotateToItself { .. } => "rotate-to-itself",
             Self::RotateToAdopted { .. } => "rotate-to-adopted",
+            Self::KeyHeld { .. } => "key-held",
         }
     }
 
@@ -209,8 +231,9 @@ impl ActionRefusal {
             )),
             Self::LastKey { key_id, verb } => last_key_refusal(match verb {
                 "retire" => format!(
-                    "cannot retire {key_id}: it is the last adopted key, and a repository must not be left adopting nobody. Adopt the key that takes its place first \
-                     (`prikk trust maintainer add`), or hand its place over in one step with `prikk trust maintainer rotate --from {key_id} --to <id> --public-key <hex>`"
+                    "cannot retire {key_id}: it is the last adopted key, and a repository must not be left adopting nobody. The key that takes its place is a new one: \
+                     `prikk key generate --out <path> --role maintainer` makes it and prints its id and public key. Adopt it first (`prikk trust maintainer add --key-id <its id> --public-key <its public key>`), \
+                     or hand the place over in one step with `prikk trust maintainer rotate --from {key_id} --to <its id> --public-key <its public key>`"
                 ),
                 _ => "cannot remove the last trusted maintainer key; a repository policy must not be explicitly empty".to_string(),
             }),
@@ -219,7 +242,8 @@ impl ActionRefusal {
                 seq,
                 rotating: false,
             } => PrikkError::Precondition(format!(
-                "cannot adopt {key_id}: it was retired by transition {seq}, and a retired key is never adopted again; adopt its successor under a new id"
+                "cannot adopt {key_id}: it was retired by transition {seq}, and a retired key is never adopted again, under this id or any other. \
+                 `prikk key generate --out <path> --role maintainer` makes a new key and prints its id and public key; adopt that under its own id: `prikk trust maintainer add --key-id <its id> --public-key <its public key>`"
             )),
             Self::Retired {
                 key_id,
@@ -241,6 +265,7 @@ impl ActionRefusal {
             Self::RotateToAdopted { from, to } => PrikkError::Precondition(format!(
                 "cannot rotate to {to}: it is already adopted. `prikk trust maintainer retire --key-id {from}` retires {from} alone"
             )),
+            held @ Self::KeyHeld { .. } => key_held_error(&held, false),
         }
     }
 
@@ -285,7 +310,104 @@ impl ActionRefusal {
             Self::RotateToAdopted { to, .. } => {
                 invalid(format!("cannot rotate to {to}: it is already adopted"))
             }
+            held @ Self::KeyHeld { .. } => key_held_error(&held, true),
         }
+    }
+}
+
+/// The `refusal-v1` id of an action that would bind a public key to a second id (0.68.0 Series 1d). Its own: the id-bound ids
+/// (`maintainer-key-id-adopted-with-different-key`, `maintainer-key-id-bound-to-removed-key`) say the opposite, that an id is held by a different key.
+pub(crate) const MAINTAINER_KEY_BOUND_TO_ANOTHER_ID: &str = "maintainer-key-bound-to-another-id";
+
+/// The sentence for [`ActionRefusal::KeyHeld`], with its way out. **A verb** says what to type; **a statement** (`for_statement`) is signed with no repository open, so
+/// the person who can act is its signer: the sentence says a new statement is needed and what it must say. Both name the id that holds the key.
+fn key_held_error(refusal: &ActionRefusal, for_statement: bool) -> PrikkError {
+    let ActionRefusal::KeyHeld {
+        key_id,
+        public_key,
+        holder,
+        held,
+        rotating_from,
+    } = refusal
+    else {
+        return PrikkError::Integrity("a refusal that holds no key".to_string());
+    };
+    let hex = prikk_hash::to_hex(public_key);
+    // What the person who acts types, or what the new statement must say.
+    let add_new = if for_statement {
+        "`prikk trust statement add --key-id <its id> --public-key <its public key> …`"
+    } else {
+        "`prikk trust maintainer add --key-id <its id> --public-key <its public key>`"
+    };
+    let (asked, new_key_step) = match rotating_from {
+        Some(from) if for_statement => (
+            format!("cannot rotate {from} to {key_id}"),
+            format!(
+                "a new statement is needed, for a new key made by `prikk key generate --out <path> --role maintainer` (it prints the id and the public key): \
+             `prikk trust statement rotate --from {from} --to <its id> --public-key <its public key> …`"
+            ),
+        ),
+        Some(from) => (
+            format!("cannot rotate {from} to {key_id}"),
+            format!(
+                "`prikk key generate --out <path> --role maintainer` makes a new key and prints its id and public key; then `prikk trust maintainer rotate --from {from} \
+                 --to <its id> --public-key <its public key>`"
+            ),
+        ),
+        None if for_statement => (
+            format!("cannot adopt {key_id}"),
+            format!(
+                "a new statement is needed, for a new key made by `prikk key generate --out <path> --role maintainer` (it prints the id and the public key): {add_new}"
+            ),
+        ),
+        None => (
+            format!("cannot adopt {key_id}"),
+            format!(
+                "`prikk key generate --out <path> --role maintainer` makes a new key and prints its id and public key; adopt that: {add_new}"
+            ),
+        ),
+    };
+    let message = match held {
+        HeldAs::Adopted if rotating_from.as_deref() == Some(holder.as_str()) => format!(
+            "{asked} with {holder}'s own public key: a rotation hands a place over to a new key, and a public key is adopted under one key id only. {new_key_step}"
+        ),
+        HeldAs::Adopted => {
+            let alone = rotating_from.as_ref().map_or_else(String::new, |from| {
+                if for_statement {
+                    format!(" A statement that retires {from} alone would do what is wanted.")
+                } else {
+                    format!(
+                        " `prikk trust maintainer retire --key-id {from}` retires {from} alone."
+                    )
+                }
+            });
+            format!(
+                "{asked}: this public key is already adopted, as {holder}, and a public key is adopted under one key id only: it signs as {holder} (`prikk trust maintainer list` shows it).{alone}"
+            )
+        }
+        HeldAs::Retired { seq } => format!(
+            "{asked}: this public key was retired as {holder} by transition {seq}, and a retired key is not adopted again, under any id. {new_key_step}"
+        ),
+        HeldAs::Removed => {
+            let back = if for_statement {
+                format!(
+                    "a new statement is needed, that adds it back as {holder}: `prikk trust statement add --key-id {holder} --public-key {hex} …`"
+                )
+            } else {
+                format!(
+                    "add it back as {holder}: `prikk trust maintainer add --key-id {holder} --public-key {hex}` (what {holder} signed verifies again)"
+                )
+            };
+            format!(
+                "{asked}: this public key was adopted as {holder} and removed, and a public key is adopted under one key id only. {back}"
+            )
+        }
+    };
+    PrikkError::Refusal {
+        kind: RefusalKind::Named {
+            id: MAINTAINER_KEY_BOUND_TO_ANOTHER_ID,
+        },
+        message,
     }
 }
 
@@ -409,6 +531,64 @@ fn check_not_bound_to_another(
     }
 }
 
+/// The public key about to be adopted under `key_id` is not already bound to another id (0.68.0 Series 1d): **a public key is adopted under one key id, ever**, whether the id
+/// that holds it is adopted, retired or removed now. An id that already holds this key itself is no second binding (re-adding it stays allowed). A holder that is adopted
+/// is named before one that is retired, and that before a removed one (a repository that holds the key under two ids already has a pair: the one that signs is named).
+fn check_key_not_held_by_another_id(
+    derived: &DerivedTrust,
+    key_id: &str,
+    public_key: &[u8; ED25519_KEY_LEN],
+    rotating_from: Option<&str>,
+) -> Result<(), ActionRefusal> {
+    if derived.bindings.get(key_id) == Some(public_key) {
+        return Ok(());
+    }
+    let holders: Vec<(&String, HeldAs)> = derived
+        .bindings
+        .iter()
+        .filter(|(id, key)| id.as_str() != key_id && *key == public_key)
+        .map(|(id, _)| {
+            let held = if is_adopted(derived, id) {
+                HeldAs::Adopted
+            } else if let Some(gone) = derived.retired.iter().find(|key| &key.key_id == id) {
+                HeldAs::Retired { seq: gone.seq }
+            } else {
+                HeldAs::Removed
+            };
+            (id, held)
+        })
+        .collect();
+    let rank = |held: &HeldAs| match held {
+        HeldAs::Adopted => 0,
+        HeldAs::Retired { .. } => 1,
+        HeldAs::Removed => 2,
+    };
+    match holders.into_iter().min_by_key(|(_, held)| rank(held)) {
+        None => Ok(()),
+        Some((holder, held)) => Err(ActionRefusal::KeyHeld {
+            key_id: key_id.to_string(),
+            public_key: *public_key,
+            holder: holder.clone(),
+            held,
+            rotating_from: rotating_from.map(str::to_string),
+        }),
+    }
+}
+
+/// [`check_key_not_held_by_another_id`] for a caller that is not a chain record: `add` in a format-6, 7 or 8 repository, which has no chain and asks the same question of the
+/// same derived set (0.68.0 Series 1d).
+///
+/// # Errors
+/// [`ActionRefusal::KeyHeld`], said as the verb says it.
+pub(crate) fn check_key_not_held(
+    derived: &DerivedTrust,
+    key_id: &str,
+    public_key: &[u8; ED25519_KEY_LEN],
+) -> prikk_error::Result<()> {
+    check_key_not_held_by_another_id(derived, key_id, public_key, None)
+        .map_err(ActionRefusal::into_verb_error)
+}
+
 /// **Whether `action` is valid now**, by the trust set `derived` (the one derivation's) and nothing else. The order is the order a person is told: what the id and key may
 /// be, then the set's own state.
 ///
@@ -424,6 +604,7 @@ pub(crate) fn check_action(
             check_no_collision(derived, key_id)?;
             check_not_retired(derived, key_id, false)?;
             check_not_bound_to_another(derived, key_id, public_key)?;
+            check_key_not_held_by_another_id(derived, key_id, public_key, None)?;
             if is_adopted(derived, key_id) {
                 return Err(ActionRefusal::AlreadyAdopted {
                     key_id: key_id.clone(),
@@ -461,6 +642,7 @@ pub(crate) fn check_action(
             }
             check_not_retired(derived, to, true)?;
             check_not_bound_to_another(derived, to, public_key)?;
+            check_key_not_held_by_another_id(derived, to, public_key, Some(from))?;
         }
     }
     Ok(())

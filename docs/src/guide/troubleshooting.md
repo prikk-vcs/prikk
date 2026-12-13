@@ -762,6 +762,10 @@ is what trust on first use exists to catch. Re-adding the id with its original k
 distinct id (a key made by `prikk key generate --out <path>` has one), and you adopt that id. With `--format json` the `refusal` is
 `maintainer-key-id-adopted-with-different-key` or `maintainer-key-id-bound-to-removed-key`.
 
+The refusal for the other direction, **a public key that an id holds already**, reads `cannot adopt <id>: this public key is already adopted, as <holder> …`, `… was retired as <holder> by transition N, and a
+retired key is not adopted again, under any id …` or `… was adopted as <holder> and removed …`; the `refusal` is `maintainer-key-bound-to-another-id`. A public key is adopted under one key id, ever. The sentence names the way
+out: an adopted key signs as its id; a retired key is replaced by a new one (`prikk key generate --out <path> --role maintainer`, adopted under its own id); a removed key is added back as the id that held it.
+
 ### `error: precondition not met: ref-state <id> carries a MAINTAINER signature by adopted key <id> that does not verify: … -- a forgery, or another maintainer using the same key id; …`
 
 `bundle import` or `archive import` found a record signed under a key id you adopted, with a signature your adopted key does not verify.

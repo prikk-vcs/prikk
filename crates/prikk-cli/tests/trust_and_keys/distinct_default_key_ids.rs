@@ -494,7 +494,6 @@ fn control6_the_maintainer_refusal_names_a_route_that_runs() {
     assert_eq!(refused.status.code(), Some(1), "{}", text(&refused));
     let message = text(&refused);
     for named in [
-        "PRIKK_MAINTAINER_KEY_ID",
         "prikk key generate --out",
         "PRIKK_MAINTAINER_SEED_FILE",
         "prikk trust maintainer add --key-id",
@@ -509,7 +508,10 @@ fn control6_the_maintainer_refusal_names_a_route_that_runs() {
         "{message}"
     );
 
-    // Route 1: B signs under PRIKK_MAINTAINER_KEY_ID (and a distinct author id, so the import meets no
+    // 0.68.0 Series 1d: the same seed under another id is no longer advised (it makes a second id for one key where that key is adopted already).
+    assert!(!message.contains("PRIKK_MAINTAINER_KEY_ID"), "{message}");
+
+    // Route 1 (still works where B's key is adopted nowhere else; the refusal no longer names it): B signs under PRIKK_MAINTAINER_KEY_ID (and a distinct author id, so the import meets no
     // author collision either), A adopts under that id, imports, verifies.
     let env = [
         ("PRIKK_MAINTAINER_KEY_ID", "b-maintainer"),
@@ -626,30 +628,10 @@ fn control6_the_author_refusal_at_import_names_a_route_that_runs() {
         ),
         "A adopts B's real maintainer key under a distinct id",
     );
-    // `seal` itself also checks that the *signer's own* repository has adopted the id it is
-    // about to sign under (`verify_signer_trusted`) -- B's own repo needs this too, not only A's.
-    // `distinct_history`'s own fresh repositories below each adopt their own maintainer key
-    // under B's installation's own legacy default id automatically (`setup`'s own "trust the
-    // maintainer key" step) -- never under this distinct id, so this one adoption, directly in
-    // `repo_b`, is what lets every one of B's own `commit_seal_export`/`distinct_history` calls
-    // below sign under it too (the same underlying key material B's installation already holds).
-    support::ok(
-        &b.run(
-            &repo_b,
-            &[
-                "trust",
-                "maintainer",
-                "add",
-                "--key-id",
-                "c6a-b-maintainer",
-                "--public-key",
-                &b_maintainer_public,
-            ],
-        ),
-        "B adopts its own real maintainer key under the distinct id too, to seal under it",
-    );
+    // 0.68.0 Series 1d: B's key is adopted under one id in each repository, ever: the legacy history under the distinct maintainer id is made in a repository
+    // `setup` makes under that id, not in `repo_b`, which holds the key as `maintainer`.
     let maintainer_env = [("PRIKK_MAINTAINER_KEY_ID", "c6a-b-maintainer")];
-    let legacy_bundle = b.commit_seal_export(&repo_b, &maintainer_env, "b.txt");
+    let legacy_bundle = distinct_history(&b, &maintainer_env, "keyids-c6a-legacy");
     let refused = import(&a, &repo_a, &legacy_bundle);
     assert_eq!(refused.status.code(), Some(1), "{}", text(&refused));
     let message = text(&refused);
@@ -812,25 +794,10 @@ fn control6_the_author_refusal_at_commit_names_a_route_that_runs() {
         ),
         "A adopts B's real maintainer key under a distinct id",
     );
-    // `seal` itself also checks that the *signer's own* repository has adopted the id it is
-    // about to sign under (`verify_signer_trusted`) -- B's own repo needs this too, not only A's.
-    support::ok(
-        &b.run(
-            &repo_b,
-            &[
-                "trust",
-                "maintainer",
-                "add",
-                "--key-id",
-                "c6c-b-maintainer",
-                "--public-key",
-                &b_maintainer_public,
-            ],
-        ),
-        "B adopts its own real maintainer key under the distinct id too, to seal under it",
-    );
+    // 0.68.0 Series 1d: B's key is adopted under one id in each repository, ever: the legacy history under the distinct maintainer id is made in a repository
+    // `setup` makes under that id, not in `repo_b`, which holds the key as `maintainer`.
     let maintainer_env = [("PRIKK_MAINTAINER_KEY_ID", "c6c-b-maintainer")];
-    let legacy_bundle = b.commit_seal_export(&repo_b, &maintainer_env, "b.txt");
+    let legacy_bundle = distinct_history(&b, &maintainer_env, "keyids-c6c-legacy");
     support::ok(
         &import(&a, &repo_a, &legacy_bundle),
         "A imports first, never having committed",

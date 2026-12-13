@@ -239,7 +239,10 @@ fn init_allocates_every_trust_container_name_once() -> Result<()> {
     // container test proves, applied here. **In format 9 this is a transition, and the one container
     // `init` does not make is the chain's: the first transition creates it** (RFC 172 §6: `init` and
     // `format upgrade` create none), and every later one grows it.
-    crate::add_trusted_maintainer(&layout, "second", key)?;
+    // (Each under a key of its own: a public key is adopted under one key id, ever.)
+    let second_key = "3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c";
+    let third_key = "fd1724385aa0c75b64fb78cd602fa1d991fdebf76b13c58ed702eac835e9f618";
+    crate::add_trusted_maintainer(&layout, "second", second_key)?;
     let mut with_the_chain = expected.clone();
     with_the_chain.insert(layout.trust_transitions_container_path());
     assert_eq!(
@@ -247,7 +250,7 @@ fn init_allocates_every_trust_container_name_once() -> Result<()> {
         with_the_chain,
         "the first transition creates the chain's container, and nothing else is created (the witness and the anchor exist from `init`)"
     );
-    crate::add_trusted_maintainer(&layout, "third", key)?;
+    crate::add_trusted_maintainer(&layout, "third", third_key)?;
     assert_eq!(files_under(&layout.trust_dir())?, with_the_chain);
 
     let _ = std::fs::remove_dir_all(root);

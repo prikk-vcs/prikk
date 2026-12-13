@@ -1176,8 +1176,15 @@ key for such an id refuses (exit `1`, `error: precondition not met: …`, nothin
 says which state the id is in: *already adopted* (it is in `trust maintainer list`), or *not currently
 adopted, but bound to the key it was first adopted with* (it was removed). Re-adding a removed id with its
 **original** key works. Either way the way forward for a different key is a distinct id: its maintainer
-signs under one (`prikk key generate --out <path>`, or `PRIKK_MAINTAINER_KEY_ID`) and you adopt it with
+signs under one (a key made by `prikk key generate --out <path>` has one) and you adopt it with
 `trust maintainer add --key-id <that id> --public-key <its public key>`.
+
+**A public key is adopted under one key id, ever (0.68.0).** `trust maintainer add`, `trust maintainer rotate` (to `--from`'s own key too) and `trust apply` refuse a public key the
+trust record has bound to another id, **whether that id is adopted, retired or removed now**, naming the id that holds it, with the `refusal-v1` id **`maintainer-key-bound-to-another-id`**
+and nothing written. The sentence carries the way out for each case: *adopted* — nothing to adopt, the key signs as that id (a rotation to the key's own id needs a new key: `prikk key generate
+--out <path> --role maintainer`, then the same `rotate` with it); *retired* — a retired key is not adopted again, so a new key made by `key generate` is adopted under its own id; *removed* — add it back
+as the id that held it (`add --key-id <that id> --public-key <hex>`), and what that id signed verifies again. Re-adding the holder itself with its own key stays allowed. For `trust apply` the person who can
+act is the statement's signer: the sentence says a new statement is needed, and what it must say.
 
 **Two cases are refused before anything is written, because they mislead; every other key id is accepted.** A key id is a name: `legacy-maintainer`, `author`, `maintainer` and any label that is not of the next shape claim nothing, and stay accepted.
 - **A key id of the shape prikk derives** (`ed25519-` and 16 lowercase hex digits) **that is not this key's own** (``error: precondition not met: key id <id> has the shape of a fingerprint (`ed25519-` and 16 hex digits) but is not this key's own id; adopt it as `--key-id <its own id>` (`prikk key public` prints it), or use a label that does not start with `ed25519-` (`legacy-maintainer`, `author` and `maintainer` are accepted)``, exit 1, `refusal-v1` id **`maintainer-key-id-not-the-keys`**). A reader takes that shape for a fingerprint; signing already refuses a key-id file that holds such an id. **`setup` applies the same check** to `PRIKK_MAINTAINER_KEY_ID`, before it creates anything.

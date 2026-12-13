@@ -136,7 +136,12 @@ prikk trust maintainer remove --key-id ID   # everything the key signed stops ve
 reports. If `ID` is already adopted with a different public key, `add` is refused; so is a `ID` that
 was *removed* with `remove` and is offered a different public key (the refusal says the id is not
 currently adopted but stays bound to its first key). Adopting under another local id would not help,
-because the id travels in every signature: the other maintainer must sign under a distinct id. `HEX`
+because the id travels in every signature: the other maintainer must sign under a distinct id. **A public
+key is adopted under one key id, ever:** `add` of a key the trust record has bound to another id (adopted,
+retired or removed now) is refused naming that id, with `refusal-v1` id `maintainer-key-bound-to-another-id`.
+An adopted key signs as its id; a retired key is not adopted again, so a new key (`prikk key generate --out
+<path> --role maintainer`) is adopted under its own id; a removed key is added back as its own id, and what
+it signed verifies again. `HEX`
 must be the lowercase 64-hex-character Ed25519 public key that matches the MAINTAINER seed file.
 `add --format json` prints a `trust-add-v1` document, or a `refusal-v1` document for these two
 refusals ([Command Surface](../reference/commands.md)).

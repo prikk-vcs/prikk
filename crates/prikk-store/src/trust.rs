@@ -22,9 +22,12 @@ use crate::trust_chain::derive::derive_trust_set;
 
 mod retired;
 mod rules;
+mod signer;
 pub use self::retired::RetiredAdoption;
 pub(crate) use self::retired::{SIGNED_AFTER_RETIREMENT_CODE, SOUND_COPY_FROM_THE_POINT};
-pub(crate) use self::rules::{ActionRefusal, check_action, check_adopted, check_key};
+pub(crate) use self::rules::{
+    ActionRefusal, check_action, check_adopted, check_key, check_key_not_held,
+};
 pub use self::rules::{
     MAINTAINER_KEY_ID_MALFORMED, MAINTAINER_PUBLIC_KEY_MALFORMED, key_id_argument_problem,
 };
@@ -345,6 +348,9 @@ fn adopt_maintainer(
         None => true,
     };
     let policy_will_append = !currently_adopted;
+    // 0.68.0 Series 1d: a public key is adopted under one key id, ever. A repository with no chain asks the same question of the same derived set as a chain record
+    // does (`check_action`'s), before the first write.
+    check_key_not_held(&derive_trust_set(layout)?, key_id, &public_key)?;
 
     if key_will_append {
         crate::foundation::tail_guard::require_no_unclean_tail(
@@ -496,8 +502,8 @@ pub fn adopt_unchecked_for_test_support(
 const DISTINCT_ID_ROUTE: &str = "A key id travels in every signature, so adopting this key under \
      another local id would match none of its blocks: its maintainer must sign under a distinct id \
      -- a key made by `prikk key generate --out <path>` has one (point PRIKK_MAINTAINER_SEED_FILE \
-     at it), or set PRIKK_MAINTAINER_KEY_ID -- and you adopt it under that id with `prikk trust \
-     maintainer add --key-id <that id> --public-key <its public key>`";
+     at it) -- and you adopt it under that id with `prikk trust maintainer add --key-id <that id> \
+     --public-key <its public key>`";
 
 /// The text of [`PrikkError::MaintainerKeyIdBound`]. The adopted case is the long-standing sentence;
 /// the removed case says what is true: the id is not adopted now, but `trust maintainer remove`
@@ -794,6 +800,11 @@ pub(crate) fn verify_key_identity_trusted(
     // id is simply not among the adopted ones. The public-key comparison below is a different
     // question and keeps `InvalidSignature`: there the id matched and the material did not.
     let Some(matched) = policy.find(key_id) else {
+        // 0.68.0 Series 1d: `prikk trust maintainer add` for this key is refused when its key is bound to an id already (a public key is adopted under one id, ever), so the
+        // sentence says what is true and the way that works. A signer whose key is adopted as another id signs as that id; a retired key is not adopted again.
+        if let Some(sentence) = signer::bound_elsewhere_sentence(&policy, key_id, public_key) {
+            return Err(PrikkError::Precondition(sentence));
+        }
         // 0.60.0 J-3d (RFC 172 §2 item 3): the ids this repository does trust, so the way out is a choice the sentence shows.
         let adopted = if policy.keys.is_empty() {
             "no maintainer key is adopted here".to_string()

@@ -556,8 +556,10 @@ fn a_removed_keys_case_variant_becomes_addable() {
         assert!(add_trusted_maintainer(&layout, "someone-else", &other_key).is_ok());
         assert!(remove_trusted_maintainer(&layout, "Dev-Maintainer").is_ok());
 
-        // The case-folded variant is now addable -- the removed identity no longer reserves its name.
-        assert!(add_trusted_maintainer(&layout, "dev-maintainer", &other_key).is_ok());
+        // The case-folded variant is now addable -- the removed identity no longer reserves its name. (Under a key of its own: a public key is adopted
+        // under one id, ever, so `someone-else`'s key would be refused.)
+        let third_key = public_key_hex(&[3_u8; 32]);
+        assert!(add_trusted_maintainer(&layout, "dev-maintainer", &third_key).is_ok());
     }
     let _ = std::fs::remove_dir_all(root);
 }
