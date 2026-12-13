@@ -32,7 +32,7 @@ use prikk_hash::IncrementalSha256;
 use prikk_object::{BlockPayload, ObjectEnvelope, ObjectId, ObjectType, SignerRole};
 
 use crate::author::author_key_index::{
-    AuthorKeyEntry, decode_author_key_records, verify_author_signatures_with,
+    AuthorKeyEntry, decode_author_key_records, verify_one_author_signature,
 };
 use crate::bundle::DEFAULT_BUNDLE_MAX_OBJECT_BYTES;
 use crate::foundation::byte_cursor::ByteCursor;
@@ -49,7 +49,8 @@ use crate::refs::{
     decode_ref_container_records, reduce_pointer_index_entries,
 };
 use crate::trust::{
-    AdoptedMaintainerKey, MaintainerTrustPolicy, verify_trusted_publication_envelope,
+    AdoptedMaintainerKey, MaintainerTrustPolicy, PublicationSignatureOutcome,
+    verify_trusted_publication_envelope_with_outcomes,
 };
 use crate::trust_index::{decode_trust_key_records, decode_trust_policy_records};
 use crate::verify::reachability::expand_frontier;
@@ -138,8 +139,9 @@ pub struct ArchiveVerifyReport {
     /// sealed `Patch`'s own blob references, and a `RecognitionClaim`'s own references: never
     /// existence-checked, by the store's own standing design, so never classified here either way.
     pub reference_closure_sound: bool,
-    /// Count of signatures that verified against the archive's own carried material (author or
-    /// maintainer).
+    /// Count of **signatures** (0.68.0; before, of verdicts) that verified against the archive's own carried material (author or
+    /// maintainer). With [`Self::not_checked_signatures`] and [`Self::unresolvable_signatures`] it adds up to every signature the archive carries,
+    /// on its objects and on the `RefUpdate`s of its ref log: each has exactly one outcome.
     pub signatures_checked: usize,
     /// Every signature by a key this archive **does carry**, that nonetheless fails to verify --
     /// damage, named, and part of [`Self::is_internally_consistent`]'s own formula (§9.4, amended
@@ -149,10 +151,10 @@ pub struct ArchiveVerifyReport {
     /// unimportable, by anyone, even into a destination that already trusts the key. That case now
     /// lives in [`Self::not_checked_signatures`] instead.
     pub unresolvable_signatures: Vec<String>,
-    /// Every signature by a key this archive does **not** carry, named *"not checked"* -- never
-    /// silently skipped (§9.4), but never refused on either: trust is the receiver's own adopted
-    /// set, checked only after import (R2), not this archive's own carried record. A received
-    /// pointer the source repository itself never trusted is exactly this case.
+    /// One line per signature this archive does not judge, named *"not checked"* -- never silently skipped (§9.4), but never refused on either:
+    /// a MAINTAINER signature by a key this archive does **not** carry (trust is the receiver's own adopted set, checked only after import, R2; a
+    /// received pointer the source repository itself never trusted is exactly this case), an AUTHOR signature whose key material it does not
+    /// carry, and a CI or AUDIT signature (a role `archive verify` does not judge).
     pub not_checked_signatures: Vec<String>,
     /// Every structural or reference defect found, named -- a flipped byte, a dangling reference, a
     /// complete container record that fails its own checksum. Damage in an object container travels
@@ -579,11 +581,19 @@ pub(super) fn verify_archive_checked<R: Read + Seek>(
     Ok((report, manifest, manifest_checksum))
 }
 
-/// §9.4's amended rule (N1): a signature by a key this archive does not carry is named *"not
-/// checked"* and never refused on (trust is the receiver's, R2); a signature by a key this archive
-/// **does** carry, that nonetheless fails to verify, is damage. Applies identically to MAINTAINER
-/// and AUTHOR signatures -- both buckets below are symmetric for the two roles, not a special case
-/// for one.
+/// §9.4's amended rule (N1), with **a signature as the unit of every count** (0.68.0 Series 1c): each signature on `envelope` has exactly one outcome and is
+/// counted once, so `signatures_checked + not_checked.len() + unresolvable.len()` over every envelope an archive carries is the number of signatures it carries.
+///
+/// - **checked**: its key is carried and it verifies;
+/// - **unresolvable** (damage, as before): its key is carried and it does not verify;
+/// - **not checked**, one line each, naming the object, the role, the key id and why: a MAINTAINER key this archive does not carry (trust is the receiver's
+///   own, R2), an AUTHOR key whose material it does not carry, or a role (CI, AUDIT) `archive verify` does not judge.
+///
+/// What is damage is exactly what it was: a signature by a carried key that does not verify. Counting each signature separately cannot make an envelope that
+/// was consistent inconsistent: the two judges below already failed the whole envelope on any one such signature (`first_invalid`; an `Err` from the author
+/// check), and still do. The per-signature judges are the ones the repository's own `verify` uses: the MAINTAINER outcomes are
+/// [`verify_trusted_publication_envelope_with_outcomes`]'s second value (the one `prikk verify` prints), the AUTHOR ones [`verify_one_author_signature`], which
+/// `verify_author_signatures_with` calls once per signature.
 fn check_signatures(
     envelope: &ObjectEnvelope,
     maintainer_policy: &MaintainerTrustPolicy,
@@ -592,52 +602,70 @@ fn check_signatures(
     unresolvable: &mut Vec<String>,
     not_checked: &mut Vec<String>,
 ) {
-    if envelope
-        .signatures
-        .iter()
-        .any(|signature| signature.signer_role == SignerRole::Maintainer)
-    {
-        match verify_trusted_publication_envelope(maintainer_policy, envelope) {
-            Ok(_) => *signatures_checked += 1,
-            // "PRIKK-TRUST-PUBLICATION-UNTRUSTED": every MAINTAINER signature on this envelope is by
-            // a key `maintainer_policy` does not carry -- not checked, not damage (R2).
-            Err(issue) if issue.code == "PRIKK-TRUST-PUBLICATION-UNTRUSTED" => {
-                not_checked.push(format!(
-                    "{} {}: not checked: signed by a key this archive does not carry",
-                    envelope.object_type,
-                    envelope.object_id()
-                ));
-            }
-            // "PRIKK-TRUST-PUBLICATION-INVALID-SIGNATURE": a key the policy *does* carry, whose
-            // signature does not verify -- damage.
-            Err(issue) => unresolvable.push(format!(
-                "{} {}: {}",
-                envelope.object_type,
-                envelope.object_id(),
-                issue.message
+    let object_type = envelope.object_type;
+    let object_id = envelope.object_id();
+    // MAINTAINER: one outcome per signature, in the envelope's order, from the one pass that also gives the verdict.
+    let (verdict, outcomes) =
+        verify_trusted_publication_envelope_with_outcomes(maintainer_policy, envelope);
+    // The verdict's own message names the first invalid signature (with the reason it failed); a later one gets a line of its own.
+    let mut first_invalid_message = match verdict {
+        Err(issue) if issue.code == "PRIKK-TRUST-PUBLICATION-INVALID-SIGNATURE" => {
+            Some(issue.message)
+        }
+        _ => None,
+    };
+    for (key_id, outcome) in outcomes {
+        match outcome {
+            PublicationSignatureOutcome::Sound => *signatures_checked += 1,
+            // A key `maintainer_policy` does not carry: not checked, not damage (R2).
+            PublicationSignatureOutcome::Unverifiable => not_checked.push(format!(
+                "{object_type} {object_id}: not checked: MAINTAINER key {key_id} is not carried by this archive"
             )),
+            // A key the policy *does* carry, whose signature does not verify: damage.
+            PublicationSignatureOutcome::Invalid => unresolvable.push(
+                first_invalid_message.take().unwrap_or_else(|| {
+                    format!(
+                        "{object_type} {object_id} carries a MAINTAINER signature by adopted key {key_id} that does not verify"
+                    )
+                }),
+            ),
         }
     }
-    match verify_author_signatures_with(envelope, |key_id| {
-        Ok(author_material.get(key_id).cloned().unwrap_or_default())
-    }) {
-        Ok(Some((_, true))) => *signatures_checked += 1,
-        // No recorded material at all for this key id in the archive -- not carried, not checked,
-        // not damage (the same N1 rule, for AUTHOR signatures).
-        Ok(Some((key_id, false))) => not_checked.push(format!(
-            "{} {}: not checked: AUTHOR key {key_id} is not carried by this archive",
-            envelope.object_type,
-            envelope.object_id()
-        )),
-        Ok(None) => {}
-        // Material *is* recorded for this key id, but the signature itself does not verify against
-        // it (or the key id's own recorded material disagrees with itself, DC-53 Stage 2 D8) --
-        // damage.
-        Err(err) => unresolvable.push(format!(
-            "{} {}: AUTHOR signature does not verify: {err}",
-            envelope.object_type,
-            envelope.object_id()
-        )),
+    // AUTHOR (and every other role, below): one outcome per signature.
+    for signature in &envelope.signatures {
+        match signature.signer_role {
+            SignerRole::Maintainer => {}
+            SignerRole::Author => {
+                let entries = author_material
+                    .get(&signature.key_id)
+                    .cloned()
+                    .unwrap_or_default();
+                match verify_one_author_signature(envelope, signature, &entries) {
+                    Ok((_, true)) => *signatures_checked += 1,
+                    // No recorded material at all for this key id in the archive -- not carried, not checked, not damage (the same N1 rule).
+                    Ok((key_id, false)) => not_checked.push(format!(
+                        "{object_type} {object_id}: not checked: AUTHOR key {key_id} is not carried by this archive"
+                    )),
+                    // Material *is* recorded for this key id, but the signature does not verify against it (or the key id's own recorded material
+                    // disagrees with itself, DC-53 Stage 2 D8) -- damage.
+                    Err(err) => unresolvable.push(format!(
+                        "{object_type} {object_id}: AUTHOR signature does not verify: {err}"
+                    )),
+                }
+            }
+            // `archive verify` judges MAINTAINER and AUTHOR signatures; a CI or AUDIT one is named, never silently skipped.
+            role @ (SignerRole::Ci | SignerRole::Audit) => {
+                let label = if role == SignerRole::Ci {
+                    "CI"
+                } else {
+                    "AUDIT"
+                };
+                not_checked.push(format!(
+                    "{object_type} {object_id}: not checked: {label} signature by {}: `archive verify` does not judge this role",
+                    signature.key_id
+                ));
+            }
+        }
     }
 }
 

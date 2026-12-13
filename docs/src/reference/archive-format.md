@@ -135,21 +135,22 @@ Reads the end trailer and the manifest first (seek, never scan), then checks:
   case this check actually catches: a tamperer who left the signature's own key in place but
   altered the signed bytes. A signature by a key this archive does **not** carry — including every
   signature at all, if the carried key section is empty or was swapped for something else — is
-  named *"not checked"* (where the object has no other signature by a carried key: see the counts' unit, below) and leaves the archive internally consistent; it is not a weaker version of
+  named *"not checked"* and leaves the archive internally consistent; it is not a weaker version of
   the real check, because the real check happens only after import, against the **receiving**
   repository's own adopted set (R2). Stripping or swapping the carried key section therefore proves
   nothing either way about an archive's own trustworthiness, by design: `archive verify` answers
   only *"is this archive internally consistent with itself,"* never *"should you trust it."* The
   report shows both counts together (*"signatures checked: N, not checked: M"*, in text and
   `--format json`), and names what a nonzero `not_checked` count means.
-  **The unit of both counts is a verdict, not a signature.** Each carried object, and each `RefUpdate` the ref log carries, gets at
-  most two: one for its MAINTAINER signatures together and one for its AUTHOR signatures together. A MAINTAINER verdict is
-  *checked* when at least one of them is by a key this archive carries and every such one verifies; MAINTAINER signatures on the same
-  object by keys the archive does not carry are then neither checked nor named, and it is *not checked* only when every one is by a
-  key the archive does not carry. An AUTHOR verdict is *checked* when every AUTHOR signature verifies against carried material,
-  and *not checked* (naming the first) when any has none. CI and AUDIT signatures are looked at by nothing. So *not checked: 0* does
-  not say that every signature in the archive was checked: an object signed by an adopted key and by another that was removed
-  before the archive was made counts once, and the second signature is not named. The repository's own `prikk verify` names each signature's outcome.
+  **The unit of both counts is a signature (since 0.68.0).** Every signature on every carried object, and on every `RefUpdate` the ref
+  log carries, has exactly one outcome: *checked* (its key is carried and it verifies), *unresolvable* (its key is carried and it does not
+  verify: damage), or *not checked* (named, one line per signature, with the object, the key and why). Not checked are: a MAINTAINER
+  signature by a key this archive does not carry (removed, or never adopted here; trust is the receiver's); an AUTHOR signature whose key
+  material the archive does not carry; and a CI or AUDIT signature, a role `archive verify` does not judge. So `signatures.checked`,
+  `signatures.not_checked_count` and the length of `signatures.unresolvable` add up to every signature the archive carries, and
+  `not_checked_count` is the length of `not_checked`. An object signed by an adopted key and by another that was removed before the
+  archive was made counts one checked and names the other. A signature that is not checked is never damage and never changes whether the
+  archive is internally consistent. After import, the repository's own `prikk verify` names each signature's outcome.
   A signature's `created_at` (a field no signature covers, and every prikk writes as 0) is not judged: `archive verify` says nothing of it, and
   `archive import` writes 0 there, in the objects and in the ref log alike (0.67.0 refused the archive instead).
 

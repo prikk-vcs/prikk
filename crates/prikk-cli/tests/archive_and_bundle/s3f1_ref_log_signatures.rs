@@ -303,7 +303,8 @@ fn a_ref_log_signature_by_a_key_the_archive_does_not_carry_is_named_not_checked(
     let said = text(&out);
     assert!(
         said.lines().any(|line| line.starts_with("ref-update ")
-            && line.ends_with("not checked: signed by a key this archive does not carry")),
+            && line.contains("not checked: MAINTAINER key")
+            && line.ends_with("is not carried by this archive")),
         "{said}"
     );
     assert_eq!(
@@ -356,4 +357,42 @@ fn a_ref_update_in_the_ref_log_above_the_signature_bound_is_refused_before_anyth
         let _ = std::fs::remove_dir_all(src.root());
         let _ = std::fs::remove_file(archive);
     }
+}
+
+/// 0.68.0 Series 1c, case 1: an honest history's archive: every signature it carries is checked and none is named (a Block, a RefState and the
+/// ref log's `RefUpdate`: the same three the test above reads two of, with the third altered), and the counts add up to the signatures carried.
+#[test]
+fn an_honest_archive_checks_every_signature_it_carries() {
+    let (src, _, bytes) = honest("sum-honest");
+    let archive = written(&bytes, "sum-honest");
+    let repo = support::unique_repo("s3f1-sum-honest");
+    support::init(&repo);
+    let out = run(
+        &repo,
+        &[
+            "archive",
+            "verify",
+            archive.to_str().unwrap(),
+            "--format",
+            "json",
+        ],
+    );
+    assert_eq!(out.status.code(), Some(0), "{}", text(&out));
+    let json = support::json::parse(&String::from_utf8_lossy(&out.stdout));
+    let signatures = json.get("signatures");
+    assert_eq!(
+        signatures.get("checked"),
+        &support::json::Value::Number("3".to_string()),
+        "{json:?}"
+    );
+    assert_eq!(
+        signatures.get("not_checked_count"),
+        &support::json::Value::Number("0".to_string()),
+        "{json:?}"
+    );
+    assert!(signatures.get("not_checked").as_array().is_empty());
+    assert!(signatures.get("unresolvable").as_array().is_empty());
+    let _ = std::fs::remove_dir_all(&repo);
+    let _ = std::fs::remove_dir_all(src);
+    let _ = std::fs::remove_file(archive);
 }

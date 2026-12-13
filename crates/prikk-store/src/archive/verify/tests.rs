@@ -153,7 +153,8 @@ fn verify_names_every_not_carried_signature_without_failing_structure_or_closure
         report
             .not_checked_signatures
             .iter()
-            .any(|line| line.contains("not checked: signed by a key this archive does not carry")),
+            .any(|line| line.contains("not checked: MAINTAINER key")
+                && line.ends_with("is not carried by this archive")),
         "the MAINTAINER signature must be named not-checked too: {:?}",
         report.not_checked_signatures
     );
@@ -2962,4 +2963,504 @@ mod differential_against_the_store {
             );
         }
     }
+}
+
+// ---- 0.68.0 Series 1c: every count of `archive verify` counts signatures ----
+
+use prikk_object::{
+    BlockKind, BlockPayload, MerkleRoot, ObjectEnvelope, ObjectType, Signature, SignatureAlgorithm,
+    SignerRole,
+};
+
+/// One signature to put on the one Block an archive below carries.
+enum Sig {
+    /// A MAINTAINER signature by the key made from `seed`, that verifies; `adopted`: whether the exporting repository adopts the key (so the archive carries it).
+    Maintainer {
+        key_id: &'static str,
+        seed: u8,
+        adopted: bool,
+    },
+    /// The same, with its signature bytes changed: it does not verify.
+    Broken { key_id: &'static str, seed: u8 },
+    /// An AUTHOR signature (placeholder bytes) by a key id whose material the archive does not carry.
+    Author { key_id: &'static str },
+    /// A CI or AUDIT signature (placeholder bytes).
+    Role {
+        role: SignerRole,
+        key_id: &'static str,
+    },
+}
+
+fn placeholder(role: SignerRole, key_id: &str) -> Signature {
+    Signature {
+        algorithm: SignatureAlgorithm::Ed25519,
+        key_id: key_id.to_string(),
+        signature_bytes: vec![7u8; 64],
+        created_at: 0,
+        signer_role: role,
+    }
+}
+
+fn block_with(signatures: &[Sig]) -> (RepositoryLayout, ObjectEnvelope) {
+    let dir = unique_temp_dir("archive-verify-count-fixture");
+    let layout = crate::test_gates::test_support::init_at_format_8(&dir).expect("init");
+    let payload = BlockPayload {
+        parent_block_ids: Vec::new(),
+        kind: BlockKind::Root,
+        patch_ids: Vec::new(),
+        state_merkle_root: MerkleRoot([0u8; 32]),
+        snapshot_blob_ref: None,
+        mainline_parent_id: None,
+        merge_baseline_block_id: None,
+    };
+    let mut envelope = ObjectEnvelope::unsigned(
+        ObjectType::Block,
+        2,
+        payload.to_canonical_bytes().expect("encode block payload"),
+    );
+    let block_id = envelope.object_id();
+    for sig in signatures {
+        let signature = match sig {
+            Sig::Maintainer {
+                key_id,
+                seed,
+                adopted,
+            } => maintainer_made(&layout, key_id, *seed, *adopted, block_id, false),
+            Sig::Broken { key_id, seed } => {
+                maintainer_made(&layout, key_id, *seed, true, block_id, true)
+            }
+            Sig::Author { key_id } => placeholder(SignerRole::Author, key_id),
+            Sig::Role { role, key_id } => placeholder(*role, key_id),
+        };
+        envelope.add_signature(signature).expect("attach signature");
+    }
+    let mut store = FileObjectStore::new(layout.clone());
+    store.write_object(&envelope).expect("write block");
+    (layout, envelope)
+}
+
+/// A MAINTAINER signature by the key made from `seed`; the exporting repository adopts the key when `adopted`; `broken` changes the signature's bytes.
+fn maintainer_made(
+    layout: &RepositoryLayout,
+    key_id: &str,
+    seed: u8,
+    adopted: bool,
+    block_id: prikk_object::ObjectId,
+    broken: bool,
+) -> Signature {
+    let signer = crate::Ed25519MaintainerSigner::from_seed(key_id, &[seed; 32]).expect("signer");
+    if adopted {
+        let hex: String = signer
+            .public_key_bytes()
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect();
+        crate::add_trusted_maintainer(layout, key_id, &hex).expect("adopt");
+    }
+    let mut signature =
+        crate::maintainer_signature(&signer, ObjectType::Block, block_id).expect("sign");
+    if broken {
+        signature.signature_bytes[0] ^= 1;
+    }
+    signature
+}
+
+/// Every signature the archive carries, counted by reading its sections (the object containers and the ref log), by none of the code under test.
+fn carried_signatures(bytes: &[u8]) -> usize {
+    let mut cursor = Cursor::new(bytes.to_vec());
+    let (_, offset, length, checksum) = super::read_end_trailer(&mut cursor).unwrap();
+    let manifest = super::read_manifest(&mut cursor, offset, length, checksum).unwrap();
+    let mut total = 0usize;
+    for entry in &manifest.entries {
+        match entry.kind {
+            crate::archive::ArchiveSectionKind::ObjectContainer(object_type) => {
+                super::for_each_object_record(&mut cursor, entry, object_type, |envelope| {
+                    total += envelope.signatures.len();
+                    Ok(())
+                })
+                .unwrap();
+            }
+            crate::archive::ArchiveSectionKind::RefLog => {
+                let body = super::read_section_body_fully(&mut cursor, entry).unwrap();
+                let replay = crate::refs::decode_ref_container_records(&body).unwrap();
+                total += replay
+                    .envelopes()
+                    .map(|envelope| envelope.signatures.len())
+                    .sum::<usize>();
+            }
+            _ => {}
+        }
+    }
+    total
+}
+
+fn counts_of(layout: &RepositoryLayout) -> (crate::ArchiveVerifyReport, usize) {
+    let mut bytes = Vec::new();
+    export_archive(layout, &mut bytes).expect("export");
+    let carried = carried_signatures(&bytes);
+    let report = verify_archive(&mut Cursor::new(bytes)).expect("verify");
+    (report, carried)
+}
+
+fn assert_the_sum_rule(report: &crate::ArchiveVerifyReport, carried: usize) {
+    assert_eq!(
+        report.signatures_checked
+            + report.not_checked_signatures.len()
+            + report.unresolvable_signatures.len(),
+        carried,
+        "every signature the archive carries has exactly one outcome: {report:?}"
+    );
+}
+
+/// Case 2: two MAINTAINER signatures on one object, both keys carried: each is counted.
+#[test]
+fn two_carried_maintainer_signatures_on_one_object_are_two_checked() {
+    let (layout, _) = block_with(&[
+        Sig::Maintainer {
+            key_id: "count-a",
+            seed: 0x61,
+            adopted: true,
+        },
+        Sig::Maintainer {
+            key_id: "count-b",
+            seed: 0x62,
+            adopted: true,
+        },
+    ]);
+    let (report, carried) = counts_of(&layout);
+    assert_eq!(carried, 2);
+    assert_eq!(report.signatures_checked, 2, "{report:?}");
+    assert!(report.not_checked_signatures.is_empty() && report.unresolvable_signatures.is_empty());
+    assert!(report.is_internally_consistent());
+    assert_the_sum_rule(&report, carried);
+}
+
+/// Case 3: beside a signature that verifies, one by a key the archive does not carry (084's 2b: a sealer removed since) is named, with its key, and not
+/// counted as checked. Nothing about the archive's consistency changes.
+#[test]
+fn a_signature_by_an_uncarried_key_beside_one_that_verifies_is_named() {
+    let (layout, envelope) = block_with(&[
+        Sig::Maintainer {
+            key_id: "count-a",
+            seed: 0x61,
+            adopted: true,
+        },
+        Sig::Maintainer {
+            key_id: "count-k",
+            seed: 0x6b,
+            adopted: false,
+        },
+    ]);
+    let (report, carried) = counts_of(&layout);
+    assert_eq!(carried, 2);
+    assert_eq!(report.signatures_checked, 1, "A's only: {report:?}");
+    assert_eq!(report.not_checked_signatures.len(), 1, "{report:?}");
+    let line = &report.not_checked_signatures[0];
+    assert!(
+        line.contains(&envelope.object_id().to_string())
+            && line.contains("count-k")
+            && line.contains("MAINTAINER")
+            && line.contains("not carried"),
+        "{line}"
+    );
+    assert!(report.unresolvable_signatures.is_empty());
+    assert!(
+        report.is_internally_consistent(),
+        "a signature that is not checked is never damage"
+    );
+    assert_the_sum_rule(&report, carried);
+}
+
+/// Case 4: every MAINTAINER signature of an object by a key not carried: one line each.
+#[test]
+fn every_maintainer_signature_by_an_uncarried_key_is_one_line_each() {
+    let (layout, _) = block_with(&[
+        Sig::Maintainer {
+            key_id: "count-k1",
+            seed: 0x71,
+            adopted: false,
+        },
+        Sig::Maintainer {
+            key_id: "count-k2",
+            seed: 0x72,
+            adopted: false,
+        },
+        Sig::Maintainer {
+            key_id: "count-k3",
+            seed: 0x73,
+            adopted: false,
+        },
+    ]);
+    let (report, carried) = counts_of(&layout);
+    assert_eq!(report.signatures_checked, 0);
+    assert_eq!(report.not_checked_signatures.len(), 3, "{report:?}");
+    for key in ["count-k1", "count-k2", "count-k3"] {
+        assert_eq!(
+            report
+                .not_checked_signatures
+                .iter()
+                .filter(|line| line.contains(key))
+                .count(),
+            1,
+            "{key}: {report:?}"
+        );
+    }
+    assert!(report.is_internally_consistent());
+    assert_the_sum_rule(&report, carried);
+}
+
+/// Case 5: AUTHOR signatures whose material the archive does not carry: one line each (it named the first only).
+#[test]
+fn every_author_signature_without_carried_material_is_one_line_each() {
+    let (layout, _) = block_with(&[
+        Sig::Author {
+            key_id: "count-author-1",
+        },
+        Sig::Author {
+            key_id: "count-author-2",
+        },
+    ]);
+    let (report, carried) = counts_of(&layout);
+    assert_eq!(report.not_checked_signatures.len(), 2, "{report:?}");
+    assert!(
+        report
+            .not_checked_signatures
+            .iter()
+            .any(|line| line.contains("AUTHOR key count-author-1"))
+    );
+    assert!(
+        report
+            .not_checked_signatures
+            .iter()
+            .any(|line| line.contains("AUTHOR key count-author-2"))
+    );
+    assert!(report.is_internally_consistent());
+    assert_the_sum_rule(&report, carried);
+}
+
+/// Case 6: a CI and an AUDIT signature were looked at by nothing; each is now named with its role.
+#[test]
+fn ci_and_audit_signatures_are_named_not_checked() {
+    let (layout, _) = block_with(&[
+        Sig::Role {
+            role: SignerRole::Ci,
+            key_id: "count-ci",
+        },
+        Sig::Role {
+            role: SignerRole::Audit,
+            key_id: "count-audit",
+        },
+    ]);
+    let (report, carried) = counts_of(&layout);
+    assert_eq!(carried, 2);
+    assert_eq!(report.signatures_checked, 0);
+    assert_eq!(report.not_checked_signatures.len(), 2, "{report:?}");
+    assert!(
+        report
+            .not_checked_signatures
+            .iter()
+            .any(|line| line.contains("CI signature by count-ci"))
+    );
+    assert!(
+        report
+            .not_checked_signatures
+            .iter()
+            .any(|line| line.contains("AUDIT signature by count-audit"))
+    );
+    assert!(
+        report.is_internally_consistent(),
+        "a role archive verify does not judge is not damage"
+    );
+    assert_the_sum_rule(&report, carried);
+}
+
+/// Case 7: a MAINTAINER signature by a carried key that does not verify is damage, one line per signature (a second broken one is a second line).
+#[test]
+fn every_invalid_signature_by_a_carried_key_is_one_unresolvable_line() {
+    let (layout, _) = block_with(&[
+        Sig::Maintainer {
+            key_id: "count-a",
+            seed: 0x61,
+            adopted: true,
+        },
+        Sig::Broken {
+            key_id: "count-b",
+            seed: 0x62,
+        },
+        Sig::Broken {
+            key_id: "count-c",
+            seed: 0x63,
+        },
+    ]);
+    let (report, carried) = counts_of(&layout);
+    assert_eq!(report.signatures_checked, 1, "{report:?}");
+    assert_eq!(report.unresolvable_signatures.len(), 2, "{report:?}");
+    assert!(
+        report
+            .unresolvable_signatures
+            .iter()
+            .any(|line| line.contains("count-b"))
+    );
+    assert!(
+        report
+            .unresolvable_signatures
+            .iter()
+            .any(|line| line.contains("count-c"))
+    );
+    assert!(
+        !report.is_internally_consistent(),
+        "a signature by a carried key that does not verify is damage, as before"
+    );
+    assert_the_sum_rule(&report, carried);
+}
+
+/// All outcomes on one object, and the sum rule over it.
+#[test]
+fn one_object_with_every_outcome_adds_up() {
+    let (layout, _) = block_with(&[
+        Sig::Maintainer {
+            key_id: "count-a",
+            seed: 0x61,
+            adopted: true,
+        },
+        Sig::Broken {
+            key_id: "count-b",
+            seed: 0x62,
+        },
+        Sig::Maintainer {
+            key_id: "count-k",
+            seed: 0x6b,
+            adopted: false,
+        },
+        Sig::Author {
+            key_id: "count-author",
+        },
+        Sig::Role {
+            role: SignerRole::Ci,
+            key_id: "count-ci",
+        },
+        Sig::Role {
+            role: SignerRole::Audit,
+            key_id: "count-audit",
+        },
+    ]);
+    let (report, carried) = counts_of(&layout);
+    assert_eq!(carried, 6);
+    assert_eq!(
+        (
+            report.signatures_checked,
+            report.not_checked_signatures.len(),
+            report.unresolvable_signatures.len()
+        ),
+        (1, 4, 1),
+        "{report:?}"
+    );
+    assert_the_sum_rule(&report, carried);
+}
+
+/// Case 8: a `RefUpdate` in the ref log is judged by the function the object sections use (`archive verify` feeds each envelope the ref log decodes to
+/// `check_signatures`): a RefUpdate carrying a signature that verifies, one by a key not carried and one that does not verify gets one outcome each.
+#[test]
+fn a_ref_update_envelope_gets_one_outcome_per_signature() {
+    let signer_a = crate::Ed25519MaintainerSigner::from_seed("count-a", &[0x61; 32]).unwrap();
+    let signer_b = crate::Ed25519MaintainerSigner::from_seed("count-b", &[0x62; 32]).unwrap();
+    let signer_k = crate::Ed25519MaintainerSigner::from_seed("count-k", &[0x6b; 32]).unwrap();
+    let policy = crate::MaintainerTrustPolicy {
+        keys: vec![
+            crate::AdoptedMaintainerKey {
+                key_id: "count-a".into(),
+                public_key: signer_a.public_key_bytes(),
+            },
+            crate::AdoptedMaintainerKey {
+                key_id: "count-b".into(),
+                public_key: signer_b.public_key_bytes(),
+            },
+        ],
+        retired: Vec::new(),
+    };
+    let mut envelope = ObjectEnvelope::unsigned(ObjectType::RefUpdate, 1, vec![1, 2, 3]);
+    let id = envelope.object_id();
+    envelope
+        .add_signature(crate::maintainer_signature(&signer_a, ObjectType::RefUpdate, id).unwrap())
+        .unwrap();
+    envelope
+        .add_signature(crate::maintainer_signature(&signer_k, ObjectType::RefUpdate, id).unwrap())
+        .unwrap();
+    let mut broken = crate::maintainer_signature(&signer_b, ObjectType::RefUpdate, id).unwrap();
+    broken.signature_bytes[0] ^= 1;
+    envelope.add_signature(broken).unwrap();
+    let (mut checked, mut unresolvable, mut not_checked) = (0usize, Vec::new(), Vec::new());
+    super::check_signatures(
+        &envelope,
+        &policy,
+        &HashMap::new(),
+        &mut checked,
+        &mut unresolvable,
+        &mut not_checked,
+    );
+    assert_eq!(
+        (checked, not_checked.len(), unresolvable.len()),
+        (1, 1, 1),
+        "{not_checked:?} {unresolvable:?}"
+    );
+    assert!(not_checked[0].contains("count-k") && unresolvable[0].contains("count-b"));
+}
+
+/// AUTHOR signatures, one outcome each: ones that verify against the carried material are checked, one whose key id has no material is named, and one
+/// whose material is carried but does not verify is damage. (Before 0.68.0 the first failing one failed the envelope and the rest were never counted.)
+/// Signatures sort by key id: the one that fails comes first, so a judge that stopped at the first failure would never see the others.
+#[test]
+fn author_signatures_get_one_outcome_each() {
+    use crate::author::author_key_index::AuthorKeyEntry;
+    use crate::author::author_signing::{AuthorSigner, author_signature};
+    let signer =
+        |name: &str, seed: u8| crate::Ed25519AuthorSigner::from_seed(name, &[seed; 32]).unwrap();
+    let (a, b, c, d) = (
+        signer("count-author-a", 0x41),
+        signer("count-author-b", 0x42),
+        signer("count-author-c", 0x43),
+        signer("count-author-d", 0x44),
+    );
+    let mut envelope = ObjectEnvelope::unsigned(ObjectType::Patch, 2, vec![9, 9, 9]);
+    let id = envelope.object_id();
+    let mut broken = author_signature(&a, id).unwrap();
+    broken.signature_bytes[0] ^= 1;
+    envelope.add_signature(broken).unwrap();
+    for signer in [&b, &c, &d] {
+        envelope
+            .add_signature(author_signature(signer, id).unwrap())
+            .unwrap();
+    }
+    // Material for a, c and d: b has none.
+    let mut material: HashMap<String, Vec<AuthorKeyEntry>> = HashMap::new();
+    for signer in [&a, &c, &d] {
+        material.insert(
+            signer.key_id().to_string(),
+            vec![AuthorKeyEntry {
+                key_id: signer.key_id().to_string(),
+                public_key: signer.public_key_bytes(),
+            }],
+        );
+    }
+    let policy = crate::MaintainerTrustPolicy {
+        keys: Vec::new(),
+        retired: Vec::new(),
+    };
+    let (mut checked, mut unresolvable, mut not_checked) = (0usize, Vec::new(), Vec::new());
+    super::check_signatures(
+        &envelope,
+        &policy,
+        &material,
+        &mut checked,
+        &mut unresolvable,
+        &mut not_checked,
+    );
+    assert_eq!(
+        (checked, not_checked.len(), unresolvable.len()),
+        (2, 1, 1),
+        "{not_checked:?} {unresolvable:?}"
+    );
+    assert!(
+        not_checked[0].contains("count-author-b") && unresolvable[0].contains("does not verify")
+    );
 }

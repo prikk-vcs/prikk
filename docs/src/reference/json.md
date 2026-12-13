@@ -796,10 +796,10 @@ What the text prints, and the ids the document carries. **Generated from the one
 | `repository_format` | integer | P | 0.51.0 |  |
 | `schema_version` | string | P | 0.51.0 | closed: prepo-verify-report-v1 |
 | `signatures` | object | P | 0.51.0 |  |
-| `signatures.checked` | integer | P | 0.51.0 | a count of verdicts (an object's MAINTAINER signatures together, its AUTHOR signatures together), not of signatures ([archive format](archive-format.md)); since 0.67.0 the ref log's are counted too |
+| `signatures.checked` | integer | P | 0.51.0 | a count of signatures, since 0.68.0; the ref log's are counted too, since 0.67.0 ([archive format](archive-format.md)) |
 | `signatures.not_checked` | array | P | 0.51.0 |  |
 | `signatures.not_checked[]` | string | P | 0.51.0 | [code] a line of prose; not promised |
-| `signatures.not_checked_count` | integer | P | 0.51.0 |  |
+| `signatures.not_checked_count` | integer | P | 0.51.0 | a count of signatures, since 0.68.0, equal to the length of `not_checked`; with `checked` and the length of `unresolvable` it adds up to every signature the archive carries |
 | `signatures.note` | string | N | 0.51.0 | prose, not promised; `null` when there is none |
 | `signatures.unresolvable` | array | P | 0.51.0 |  |
 | `signatures.unresolvable[]` | string | P | 0.51.0 | [code] a line of prose; not promised |

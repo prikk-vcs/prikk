@@ -349,7 +349,11 @@ fn print_verify_report(report: &prikk_store::ArchiveVerifyReport, key_statuses: 
             )
         );
     }
-    if let Some(note) = signature_not_checked_note(report.signatures_checked, not_checked_count) {
+    if let Some(note) = signature_not_checked_note(
+        report.signatures_checked,
+        not_checked_count,
+        report.unresolvable_signatures.len(),
+    ) {
         println!("note: {note}");
     }
     if let Some(note) = report.note {
@@ -363,15 +367,20 @@ fn print_verify_report(report: &prikk_store::ArchiveVerifyReport, key_statuses: 
 /// identically whether 0 of 16 or 16 of 16 signatures were actually checked against this
 /// archive's own carried material. Both counts are now always shown together; this note explains
 /// what a nonzero `not_checked` count means, only when there is one to explain.
-fn signature_not_checked_note(checked: usize, not_checked: usize) -> Option<String> {
+fn signature_not_checked_note(
+    checked: usize,
+    not_checked: usize,
+    unresolvable: usize,
+) -> Option<String> {
     if not_checked == 0 {
         return None;
     }
-    let total = checked + not_checked;
+    // Every count is of signatures (0.68.0), so the three add up to the signatures the archive carries.
+    let total = checked + not_checked + unresolvable;
     Some(format!(
         "{checked} of {total} signatures were checked against this archive's own carried \
-         material; the other {not_checked} are checked only by the receiving repository's own \
-         `prikk verify`, after import"
+         material; {not_checked} are named above, one line each, and were not checked here. \
+         After import, `prikk verify` in the repository names each signature's outcome"
     ))
 }
 
@@ -413,9 +422,13 @@ fn print_verify_report_json(
         .map(|line| escape_json_string(line))
         .collect();
     let not_checked_count = report.not_checked_signatures.len();
-    let not_checked_note = signature_not_checked_note(report.signatures_checked, not_checked_count)
-        .map(|note| escape_json_string(&note))
-        .unwrap_or_else(|| "null".to_string());
+    let not_checked_note = signature_not_checked_note(
+        report.signatures_checked,
+        not_checked_count,
+        report.unresolvable_signatures.len(),
+    )
+    .map(|note| escape_json_string(&note))
+    .unwrap_or_else(|| "null".to_string());
     json.push_str(&format!(
         "  \"signatures\": {{ \"checked\": {}, \"not_checked_count\": {not_checked_count}, \
          \"unresolvable\": [{}], \"not_checked\": [{}], \"note\": {not_checked_note} }},\n",
@@ -877,7 +890,7 @@ mod tests {
     /// External review 024: when every signature was checked, there is nothing to explain.
     #[test]
     fn no_note_when_nothing_is_unchecked() {
-        assert_eq!(signature_not_checked_note(3, 0), None);
+        assert_eq!(signature_not_checked_note(3, 0, 0), None);
     }
 
     /// The reviewer's own stripped-key-section shape: `checked: 0, not_checked: 1` (singular,
@@ -886,16 +899,13 @@ mod tests {
     /// both halves of the real total, and that the receiver's own `verify` is the real check.
     #[test]
     fn note_names_both_counts_when_the_key_section_is_stripped() {
-        let note = signature_not_checked_note(0, 1).expect("a note when not_checked > 0");
+        let note = signature_not_checked_note(0, 1, 0).expect("a note when not_checked > 0");
         assert!(
             note.contains("0 of 1 signatures were checked"),
             "note: {note}"
         );
         assert!(
-            note.contains(
-                "the other 1 are checked only by the receiving repository's own \
-                            `prikk verify`, after import"
-            ),
+            note.contains("1 are named above, one line each, and were not checked here"),
             "note: {note}"
         );
     }
@@ -904,12 +914,15 @@ mod tests {
     /// real total (checked + not_checked), not just the not_checked count alone.
     #[test]
     fn note_names_both_counts_in_a_partial_case() {
-        let note = signature_not_checked_note(5, 2).expect("a note when not_checked > 0");
+        let note = signature_not_checked_note(5, 2, 1).expect("a note when not_checked > 0");
         assert!(
-            note.contains("5 of 7 signatures were checked"),
+            note.contains("5 of 8 signatures were checked"),
             "note: {note}"
         );
-        assert!(note.contains("the other 2 are checked"), "note: {note}");
+        assert!(
+            note.contains("2 are named above, one line each"),
+            "note: {note}"
+        );
     }
 
     /// 0.52.0 step 1 Part A, item 4: the trailing clause -- *"not a weaker check, the step that was
@@ -918,13 +931,13 @@ mod tests {
     /// part (the clause was still there) and green after.
     #[test]
     fn note_drops_the_redundant_trailing_clause() {
-        let note = signature_not_checked_note(0, 1).expect("a note when not_checked > 0");
+        let note = signature_not_checked_note(0, 1, 0).expect("a note when not_checked > 0");
         assert!(
             !note.contains("not a weaker check"),
             "the trailing clause must be gone: {note}"
         );
         assert!(
-            note.ends_with("after import"),
+            note.ends_with("names each signature's outcome"),
             "the note must end with the sentence that already said it all: {note}"
         );
     }
