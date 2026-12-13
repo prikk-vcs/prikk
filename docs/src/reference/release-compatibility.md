@@ -224,7 +224,7 @@ Some things an older release made outlive it, and the current binary meets them:
   archive and the bundle that store made. The current binary writes 0 there when it imports (`bundle import`, `archive import`, including
   the ref log an archive carries, and `sync accept`), and `bundle verify`, `bundle preview` and `archive verify` say nothing of it. It does not
   rewrite what is already stored, and it does not need to: such a store restores from its own archive, whichever of 0.66.0, 0.67.0 or
-  this release made the archive. **A 0.67.0 binary still refuses that store's archives and bundles** (`signature-created-at-not-zero`);
+  this release made the archive. **A 0.67.0 binary still refuses that store's archives, and its bundles of a branch that reaches it** (`signature-created-at-not-zero`);
   restore the archive with the current binary into a fresh directory, which writes 0, and the 0.67.0 peer accepts what that makes. No
   command reads or prints the field ([data model](data-model.md)).
 - **A closed branch opened by sealing onto it.** A prikk of 0.64.0 or older never asks whether a branch is closed, so its `seal` opens a
