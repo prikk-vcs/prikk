@@ -162,7 +162,7 @@ fn a_removed_id_with_a_different_key_is_refused_truthfully_with_its_own_id() {
             && stderr.contains("stays bound to the public key it was first adopted with")
             && stderr.contains("A key id travels in every signature")
             && stderr.contains("original public key")
-            && stderr.contains("prikk key generate --out <path>")
+            && stderr.contains(&prikk_store::new_key_command(prikk_store::NewKeyRole::Maintainer))
             // 0.68.0 Series 1d: the one way on is a key made by `key generate`; the same seed under another id would be a second id for one key.
             && !stderr.contains("PRIKK_MAINTAINER_KEY_ID")
             && stderr.contains("prikk trust maintainer add --key-id <that id> --public-key"),

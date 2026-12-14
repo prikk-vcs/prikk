@@ -44,7 +44,7 @@ prikk key generate --out ~/.config/prikk/author.seed
 prikk commit -m "genesis"
 ```
 
-(On Windows, `key generate --out` refuses to write a seed file; run `prikk setup` in a new directory
+(On Windows, `key generate --out` refuses to write a seed file, so the refusal above names `prikk key generate` and where to save what it prints; run `prikk setup` in a new directory
 instead, which makes and adopts both keys — see [First Run](first-run.md).)
 
 ```

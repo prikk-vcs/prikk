@@ -209,7 +209,8 @@ fn walk_finds_the_confirmed_production_module_count() {
     // 0.67.0 Series 1 added `foundation::test_hooks` (the `test-support` hooks, moved out of `refs::publication` so that a call from below `refs` closes no cycle): 243 -> 244.
     // 0.68.0 Series 1d added `trust::signer` (what `seal` says of a signer whose key is bound to an id already; `trust.rs` is at the line limit): 244 -> 245.
     // 0.68.0 Series 1e added `trust_chain::key_pairs` (the one finder of a key under more than one id) and `doctor::ended_key` (the line `doctor` adds for the harmful pair): 245 -> 247.
-    assert_eq!(modules.len(), 247, "modules: {modules:?}");
+    // 0.68.0 Series 1f added `new_key_route` (the command that makes a new key, as a person types it on the platform where the message is printed): 247 -> 248.
+    assert_eq!(modules.len(), 248, "modules: {modules:?}");
     assert!(
         !modules
             .iter()

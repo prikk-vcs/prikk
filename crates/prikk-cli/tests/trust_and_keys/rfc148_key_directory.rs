@@ -359,7 +359,10 @@ fn control_b_one_seed_without_the_other_refuses_before_creating_anything() {
     );
     assert!(
         stderr(&out).contains("maintainer.seed is missing")
-            && stderr(&out).contains("prikk key generate --out "),
+            && stderr(&out).contains(&prikk_store::new_key_command_at(
+                &key_dir.join("maintainer.seed").display().to_string(),
+                &key_dir.join("maintainer.key-id").display().to_string()
+            )),
         "the refusal names the missing file and the command that creates it: {}",
         stderr(&out)
     );

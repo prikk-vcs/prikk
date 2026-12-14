@@ -77,6 +77,7 @@ mod lock_holder;
 mod maintainer_signing;
 mod memory_store;
 mod merge;
+mod new_key_route;
 // Production node-id minting (DC-09 Phase 4.4a-1), consumed by node-addressed worktree authoring
 // (4.4a-2) for fresh-node creation. RFC 131 §2.2a ruling (b): the `node` name family (node_id_gen,
 // node_lifecycle).
@@ -426,6 +427,9 @@ pub use lock_holder::writer_token_for_test_support;
 pub use lock_holder::{TempUnjudgeable, TempWriter};
 #[cfg(feature = "test-support")]
 pub use lock_holder::{lock_body_naming_pid_for_test, lock_body_naming_running_process_for_test};
+pub use new_key_route::{
+    NewKeyRole, new_key_command, new_key_command_at, new_key_makes, new_key_to_path,
+};
 pub use seal_from_accepted::{
     SealBatchPlan, SealFromAcceptedOutcome, plan_seal_batch,
     require_nothing_in_the_way_for_seal_batch, seal_from_accepted_claim,

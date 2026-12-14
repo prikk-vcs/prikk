@@ -22,7 +22,7 @@ key directory is.
 ### `error: author signing is required: no seed at <path>. Create one with …`
 
 There is no AUTHOR seed where prikk looked, and every commit is signed. The message names the file and three ways out: create it
-with `prikk key generate --out <path>`, run `prikk setup` in a new project directory, or set `PRIKK_AUTHOR_SEED_FILE` to a seed file
+with `prikk key generate --out <path>` (on Windows, where `--out` refuses: `prikk key generate`, then save the seed it prints as the file the message names, and its key id beside it as `<file>.key-id`), run `prikk setup` in a new project directory, or set `PRIKK_AUTHOR_SEED_FILE` to a seed file
 you already have.
 
 If you did create a seed and this still appears, `prikk key status --role author` shows the path it resolves. `reason: override-missing`
@@ -759,14 +759,14 @@ If `verify` fails on such a record instead, something open still reaches it: an 
 currently adopted (it was removed), but it stays bound to the public key it was first adopted with, …``: removing an id takes it out of
 the adopted set, not out of the record of which key it belongs to. An id travels in every signature, and a changed key under a familiar id
 is what trust on first use exists to catch. Re-adding the id with its original key works. For another key, its maintainer signs under a
-distinct id (a key made by `prikk key generate --out <path>` has one), and you adopt that id. With `--format json` the `refusal` is
+distinct id (a key made by `prikk key generate --out <path>` has one; on Windows, `prikk key generate`, saved as it prints), and you adopt that id. With `--format json` the `refusal` is
 `maintainer-key-id-adopted-with-different-key` or `maintainer-key-id-bound-to-removed-key`.
 
-`prikk doctor` warns `PRIKK-DOCTOR-ENDED-KEY-STILL-ADOPTED` for a repository made by 0.67.0 or earlier that holds **one key under two ids**, one of which was retired or removed: *the key of X was retired by transition N, and it is still adopted as Y*. Retiring or removing X ended only that id; the key still seals as Y. The recommendation is the command that stops it: `prikk trust maintainer retire --key-id Y`, or `remove --key-id Y` (`--plan-only` first), or, where Y holds the only adopted key, `prikk key generate --out <path> --role maintainer` and `prikk trust maintainer rotate --from Y --to <its id> --public-key <its public key>`. Both ids adopted is not a finding: `prikk trust maintainer list` marks the key on each row.
+`prikk doctor` warns `PRIKK-DOCTOR-ENDED-KEY-STILL-ADOPTED` for a repository made by 0.67.0 or earlier that holds **one key under two ids**, one of which was retired or removed: *the key of X was retired by transition N, and it is still adopted as Y*. Retiring or removing X ended only that id; the key still seals as Y. The recommendation is the command that stops it: `prikk trust maintainer retire --key-id Y`, or `remove --key-id Y` (`--plan-only` first), or, where Y holds the only adopted key, `prikk key generate --out <path> --role maintainer` (on Windows `prikk key generate`, saved as it prints) and `prikk trust maintainer rotate --from Y --to <its id> --public-key <its public key>`. Both ids adopted is not a finding: `prikk trust maintainer list` marks the key on each row.
 
 The refusal for the other direction, **a public key that an id holds already**, reads `cannot adopt <id>: this public key is already adopted, as <holder> …`, `… was retired as <holder> by transition N, and a
 retired key is not adopted again, under any id …` or `… was adopted as <holder> and removed …`; the `refusal` is `maintainer-key-bound-to-another-id`. A public key is adopted under one key id, ever. The sentence names the way
-out: an adopted key signs as its id; a retired key is replaced by a new one (`prikk key generate --out <path> --role maintainer`, adopted under its own id); a removed key is added back as the id that held it.
+out: an adopted key signs as its id; a retired key is replaced by a new one (`prikk key generate --out <path> --role maintainer`, or on Windows `prikk key generate`, adopted under its own id); a removed key is added back as the id that held it.
 
 ### `error: precondition not met: ref-state <id> carries a MAINTAINER signature by adopted key <id> that does not verify: … -- a forgery, or another maintainer using the same key id; …`
 

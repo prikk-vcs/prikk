@@ -13,7 +13,7 @@ paths, see [repository layout and authority](../reference/repository-layout.md).
   directory — and intentionally minimal. `prikk key status` reports what is in effect.
 - Seeds are secret key material. Prikk does not store, encrypt, rotate, revoke, expire, or back up
   private keys — `prikk key generate --out` writes one, once, to a path you name, and never reads it
-  back or manages it afterward (see [First Run](first-run.md)).
+  back or manages it afterward (on Windows, where `--out` refuses, `prikk key generate` prints the seed and says where to save it); see [First Run](first-run.md).
 - `prikk key generate` draws a fresh seed from the OS CSPRNG; `prikk key public` derives a
   public key from a seed you already hold; `prikk setup` composes both roles plus
   `trust maintainer add` into one command. You may also bring your own matched seed/public-key pair.
@@ -34,7 +34,7 @@ paths, see [repository layout and authority](../reference/repository-layout.md).
   When the id is the shared legacy id `author` (a seed with no key-id file; see
   [First Run](first-run.md#a-seed-with-no-key-id-file)), the refusal says that instead. It explains that history signed under `author` by another key cannot enter
   this repository, and names the route: sign new history under a distinct id, from a key made by
-  `prikk key generate --out` or with `PRIKK_AUTHOR_KEY_ID`.
+  `prikk key generate --out` (on Windows: `prikk key generate`, saved by hand) or with `PRIKK_AUTHOR_KEY_ID`.
 
   That is an impersonation guard, not a trust decision: it stops one identity being silently reused by
   a different key, and says nothing about whether that identity is *trusted*. `verify` reports
@@ -140,7 +140,7 @@ because the id travels in every signature: the other maintainer must sign under 
 key is adopted under one key id, ever:** `add` of a key the trust record has bound to another id (adopted,
 retired or removed now) is refused naming that id, with `refusal-v1` id `maintainer-key-bound-to-another-id`.
 An adopted key signs as its id; a retired key is not adopted again, so a new key (`prikk key generate --out
-<path> --role maintainer`) is adopted under its own id; a removed key is added back as its own id, and what
+<path> --role maintainer`; on Windows `prikk key generate`, saved as it prints) is adopted under its own id; a removed key is added back as its own id, and what
 it signed verifies again. `HEX`
 must be the lowercase 64-hex-character Ed25519 public key that matches the MAINTAINER seed file.
 `add --format json` prints a `trust-add-v1` document, or a `refusal-v1` document for these two
@@ -186,7 +186,7 @@ echo "hello prikk" > ./sample-repo/readme.txt
 ```
 
 `AUTHOR_SEED_FILE` and `MAINTAINER_SEED_FILE` are paths to mode-`0600` seed files you supply, and
-`MAINTAINER_PUBLIC_KEY_64_HEX` a value you supply — `prikk key generate --out <path>` and
+`MAINTAINER_PUBLIC_KEY_64_HEX` a value you supply — `prikk key generate --out <path>` (on Windows `prikk key generate`, saved by hand) and
 `prikk key public --seed-file <path>` produce them if you do not already have your own. Leave both
 `_FILE` variables unset to use the key directory, which is what `prikk setup` writes.
 
@@ -226,7 +226,7 @@ contract.
 
 ## What Prikk Does Not Do With Keys
 
-There is no credential helper, by design: `key generate --out` writes a seed once, where you name it,
+There is no credential helper, by design: `key generate --out` writes a seed once, where you name it (on Windows you save what `key generate` prints),
 and Prikk manages nothing after that. Everything else Prikk does not do with keys — a keychain,
 passphrases, AUTHOR key rotation or revocation, expiration, hardware signing, thresholds, remote trust —
 is listed once, in [Current State](../reference/current-state.md).

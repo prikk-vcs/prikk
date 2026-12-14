@@ -101,7 +101,7 @@ pub(super) const UPPER_LAYER: [&str; 37] = [
 /// A new top-level module appears on neither list and fails the gate until someone decides which
 /// side it belongs on. That decision is the growth-direction control: without it, a new module lands
 /// on whichever side a default puts it and the rule silently stops describing the store.
-pub(super) const LOWER_LAYER: [&str; 46] = [
+pub(super) const LOWER_LAYER: [&str; 47] = [
     // The core: the five modules of the declared cycles.
     "commit_boundary",
     "lifecycle_cache",
@@ -134,6 +134,9 @@ pub(super) const LOWER_LAYER: [&str; 46] = [
     // `doctor`) and the object index reach it, and it reaches nothing above them.
     "recovery_log",
     "maintainer_signing",
+    // 0.68.0 Series 1f: the command that makes a new key, as a person types it on the platform where the message is printed. A leaf over std; `trust`, `trust_chain`
+    // and `author` (all lower) and the CLI name it in their messages, and it reaches nothing.
+    "new_key_route",
     "node",
     "object_store",
     "path",

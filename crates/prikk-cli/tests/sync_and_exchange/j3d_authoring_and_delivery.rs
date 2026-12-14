@@ -136,7 +136,9 @@ fn an_author_only_machine_and_a_maintainer_who_deleted_both_files_read_the_same(
     assert_eq!(first, second, "the two states read the same");
     assert!(
         first.contains("this machine holds an author key and no maintainer key")
-            && first.contains("`prikk key generate --role maintainer --out <path>`")
+            && first.contains(&prikk_store::new_key_to_path(
+                prikk_store::NewKeyRole::Maintainer
+            ))
             && first.contains("`prikk trust maintainer add` line it prints")
             && first.contains("PRIKK_MAINTAINER_SEED_FILE"),
         "{first}"
@@ -183,22 +185,19 @@ fn with_home_env(
     command.output().unwrap()
 }
 
-/// `#[cfg(unix)]`: the fixture writes a second seed with `key generate --out`, which refuses on Windows (*`--out` does not write a seed to a file on Windows*;
-/// the Windows job of the 0.60.0 J-3 push found it). The refusal's sentence and `key status`'s line are platform-independent text.
-#[cfg(unix)]
+/// The fixture makes a second seed by this platform's new-key route (`support::new_key_by_route`: `key generate --out` where that works, `key generate` and the files
+/// by hand on Windows, where `--out` refuses). The refusal's sentence and `key status`'s line are platform-independent text.
 #[test]
 fn the_not_trusted_refusal_lists_the_adopted_ids_and_key_status_says_the_same() {
     let key_home = home("j3d-trust-keys");
     let repo = repository_with_a_queue(&key_home, "j3d-trust-repo");
     let adopted = key_id_of(&repo, &key_home, "maintainer");
     let other_seed = key_home.join("other.seed");
-    support::ok(
-        &with_home(
-            &repo,
-            &key_home,
-            &["key", "generate", "--out", other_seed.to_str().unwrap()],
-        ),
-        "key generate",
+    support::new_key_by_route(
+        &|args| with_home(&repo, &key_home, args),
+        &other_seed,
+        &key_home.join("other.seed.key-id"),
+        None,
     );
     let seal = with_home_env(
         &repo,

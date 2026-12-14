@@ -6,8 +6,9 @@
 //! separate as two machines. A **legacy** installation holds seeds with no key-id file — the shape
 //! 0.44.0's `setup` left.
 //!
-//! Controls 5 and the `key generate --out` routes of control 6 are Unix-only because `key generate --out`
-//! refuses outright on Windows (`key.rs::write_seed_to_path_platform`); everything else runs everywhere.
+//! Control 5 is Unix-only because `key generate --out` refuses outright on Windows (`key.rs::write_seed_to_path_platform`); everything else runs everywhere. **The routes
+//! the refusals name are walked on every platform** (0.68.0 Series 1f): `support::new_key_by_route` types `key generate --out` where that works and, on Windows, `key
+//! generate` and the two files by hand, as its next steps say.
 
 #![allow(clippy::expect_used, clippy::indexing_slicing, clippy::unwrap_used)]
 
@@ -140,6 +141,16 @@ impl Installation {
     }
 }
 
+/// The new-key route this platform's messages name (`--out` on Unix, none on Windows).
+fn route() -> String {
+    prikk_store::new_key_command(prikk_store::NewKeyRole::Maintainer)
+}
+
+/// The same, for the AUTHOR key.
+fn author_route() -> String {
+    prikk_store::new_key_command(prikk_store::NewKeyRole::Author)
+}
+
 fn text(out: &Output) -> String {
     format!(
         "{}{}",
@@ -187,10 +198,7 @@ fn import(installation: &Installation, repo: &Path, bundle: &Path) -> Output {
 /// As [`import`], but for a call site that deliberately replaces an already-received pointer
 /// with a *second*, genuinely unrelated history (another `distinct_history` call, a fresh repo
 /// each time) -- 0.56.0 step 3a's own `does-not-connect` refusal (A3) would otherwise block this
-/// test's own key-id routing scenario, which is not what this file is exercising. `#[cfg(unix)]`
-/// because both call sites are themselves inside `#[cfg(unix)]` blocks (the `key generate --out`
-/// route) -- otherwise unused on a non-unix target, which `-D warnings` catches as dead code.
-#[cfg(unix)]
+/// test's own key-id routing scenario, which is not what this file is exercising.
 fn import_allowing_non_fast_forward(
     installation: &Installation,
     repo: &Path,
@@ -494,7 +502,7 @@ fn control6_the_maintainer_refusal_names_a_route_that_runs() {
     assert_eq!(refused.status.code(), Some(1), "{}", text(&refused));
     let message = text(&refused);
     for named in [
-        "prikk key generate --out",
+        route().as_str(),
         "PRIKK_MAINTAINER_SEED_FILE",
         "prikk trust maintainer add --key-id",
     ] {
@@ -537,40 +545,33 @@ fn control6_the_maintainer_refusal_names_a_route_that_runs() {
     let verify = a.run(&repo_a, &["verify"]);
     assert_eq!(verify.status.code(), Some(0), "{}", text(&verify));
 
-    // Route 2 (Unix: `key generate --out`): a generated key, pointed at by PRIKK_MAINTAINER_SEED_FILE.
-    #[cfg(unix)]
+    // Route 2: a generated key (this platform's route), pointed at by PRIKK_MAINTAINER_SEED_FILE.
     {
         let keys = support::unique_repo("keyids-c6m-keys");
         let seed = keys.join("maintainer.seed");
-        support::ok(
-            &b.run(&keys, &["key", "generate", "--out", seed.to_str().unwrap()]),
-            "generate",
+        let generated = support::new_key_by_route(
+            &|args| b.run(&keys, args),
+            &seed,
+            &keys.join("maintainer.seed.key-id"),
+            None,
         );
         let author_seed = keys.join("author.seed");
-        support::ok(
-            &b.run(
-                &keys,
-                &["key", "generate", "--out", author_seed.to_str().unwrap()],
-            ),
-            "generate author",
+        support::new_key_by_route(
+            &|args| b.run(&keys, args),
+            &author_seed,
+            &keys.join("author.seed.key-id"),
+            None,
         );
         let env = [
             ("PRIKK_MAINTAINER_SEED_FILE", seed.to_str().unwrap()),
             ("PRIKK_AUTHOR_SEED_FILE", author_seed.to_str().unwrap()),
         ];
         let bundle = distinct_history(&b, &env, "keyids-c6m-b3");
-        let generated_id = b.status_field(&keys, &env, "maintainer", "key_id");
-        let generated_public = {
-            let out = b.run(
-                &keys,
-                &["key", "public", "--seed-file", seed.to_str().unwrap()],
-            );
-            text(&out)
-                .trim()
-                .strip_prefix("public key: ")
-                .unwrap()
-                .to_string()
-        };
+        assert_eq!(
+            b.status_field(&keys, &env, "maintainer", "key_id"),
+            generated.id,
+            "the id the route printed is the id the key signs as"
+        );
         support::ok(
             &a.run(
                 &repo_a,
@@ -579,9 +580,9 @@ fn control6_the_maintainer_refusal_names_a_route_that_runs() {
                     "maintainer",
                     "add",
                     "--key-id",
-                    &generated_id,
+                    &generated.id,
                     "--public-key",
-                    &generated_public,
+                    &generated.public,
                 ],
             ),
             "adopt the generated key under its id",
@@ -639,7 +640,7 @@ fn control6_the_author_refusal_at_import_names_a_route_that_runs() {
         "legacy default key id `author`",
         "cannot enter this repository",
         "PRIKK_AUTHOR_KEY_ID",
-        "prikk key generate --out",
+        author_route().as_str(),
         "PRIKK_AUTHOR_SEED_FILE",
     ] {
         assert!(
@@ -665,16 +666,14 @@ fn control6_the_author_refusal_at_import_names_a_route_that_runs() {
         "new history under a distinct id imports",
     );
 
-    #[cfg(unix)]
     {
         let keys = support::unique_repo("keyids-c6a-keys");
         let author_seed = keys.join("author.seed");
-        support::ok(
-            &b.run(
-                &keys,
-                &["key", "generate", "--out", author_seed.to_str().unwrap()],
-            ),
-            "generate",
+        support::new_key_by_route(
+            &|args| b.run(&keys, args),
+            &author_seed,
+            &keys.join("author.seed.key-id"),
+            None,
         );
         let env = [
             ("PRIKK_AUTHOR_SEED_FILE", author_seed.to_str().unwrap()),
@@ -721,7 +720,7 @@ fn control7_the_forged_publication_signature_refusal_at_import_names_a_route_tha
     let message = text(&refused);
     assert!(message.contains("forgery"), "{message}");
     for named in [
-        "prikk key generate --out",
+        route().as_str(),
         "PRIKK_MAINTAINER_SEED_FILE",
         "prikk trust maintainer add --key-id",
     ] {
@@ -733,32 +732,26 @@ fn control7_the_forged_publication_signature_refusal_at_import_names_a_route_tha
     // 0.68.0 Series 1e part 0: the same seed under another id is refused in the sender's own repository (its key is adopted under the old id), so the sentence does not offer it.
     assert!(!message.contains("PRIKK_MAINTAINER_KEY_ID"), "{message}");
 
-    // The route: B signs new history with a key made by `key generate --out`, which has its own id; A adopts that id and key, imports, and `verify` reads sound.
-    #[cfg(unix)]
+    // The route: B signs new history with a key made by this platform's route, which has its own id; A adopts that id and key, imports, and `verify` reads sound.
     {
         let keys = support::unique_repo("keyids-c7fps-keys");
         let seed = keys.join("maintainer.seed");
-        support::ok(
-            &b.run(&keys, &["key", "generate", "--out", seed.to_str().unwrap()]),
-            "generate",
+        let generated = support::new_key_by_route(
+            &|args| b.run(&keys, args),
+            &seed,
+            &keys.join("maintainer.seed.key-id"),
+            None,
         );
         let env = [
             ("PRIKK_MAINTAINER_SEED_FILE", seed.to_str().unwrap()),
             ("PRIKK_AUTHOR_KEY_ID", "c7fps-b-author-2"),
         ];
         let bundle = distinct_history(&b, &env, "keyids-c7fps-b2");
-        let generated_id = b.status_field(&keys, &env, "maintainer", "key_id");
-        let generated_public = {
-            let out = b.run(
-                &keys,
-                &["key", "public", "--seed-file", seed.to_str().unwrap()],
-            );
-            text(&out)
-                .trim()
-                .strip_prefix("public key: ")
-                .unwrap()
-                .to_string()
-        };
+        assert_eq!(
+            b.status_field(&keys, &env, "maintainer", "key_id"),
+            generated.id,
+            "the id the route printed is the id the key signs as"
+        );
         support::ok(
             &a.run(
                 &repo_a,
@@ -767,9 +760,9 @@ fn control7_the_forged_publication_signature_refusal_at_import_names_a_route_tha
                     "maintainer",
                     "add",
                     "--key-id",
-                    &generated_id,
+                    &generated.id,
                     "--public-key",
-                    &generated_public,
+                    &generated.public,
                 ],
             ),
             "A adopts the generated key under its id",
@@ -836,16 +829,14 @@ fn control6_the_author_refusal_at_commit_names_a_route_that_runs() {
         "commit under a distinct id",
     );
 
-    #[cfg(unix)]
     {
         let keys = support::unique_repo("keyids-c6c-keys");
         let author_seed = keys.join("author.seed");
-        support::ok(
-            &a.run(
-                &keys,
-                &["key", "generate", "--out", author_seed.to_str().unwrap()],
-            ),
-            "generate",
+        support::new_key_by_route(
+            &|args| a.run(&keys, args),
+            &author_seed,
+            &keys.join("author.seed.key-id"),
+            None,
         );
         std::fs::write(repo_a.join("a2.txt"), "a2\n").unwrap();
         support::ok(
@@ -946,10 +937,18 @@ fn f3_key_generate_without_out_prints_instructions_that_keep_the_distinct_id() {
     let seed_hex = field("seed: ");
     let key_id = field("key id: ");
     assert!(is_derived(&key_id), "{printed}");
-    assert!(
-        printed.contains("recommended: re-run with --out <path>"),
-        "{printed}"
-    );
+    // Unix recommends `--out`; Windows, where `--out` refuses, does not (0.68.0 Series 1f), and the two hand-saved files below are printed on both.
+    if cfg!(windows) {
+        assert!(
+            !printed.contains("--out") && printed.contains("PRIKK_MAINTAINER_SEED_FILE"),
+            "{printed}"
+        );
+    } else {
+        assert!(
+            printed.contains("recommended: re-run with --out <path>"),
+            "{printed}"
+        );
+    }
     assert!(!printed.contains("--key-id maintainer "), "{printed}");
     let trust_line = field("prikk trust maintainer add ");
 

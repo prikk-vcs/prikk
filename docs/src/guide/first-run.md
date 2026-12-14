@@ -153,6 +153,19 @@ note: the same seed works as an AUTHOR key instead -- name the files author.seed
 **Saving by hand needs both files.** The key id travels with the seed only through its key-id file; a
 seed saved alone signs under the shared legacy id ([a seed with no key-id file](#a-seed-with-no-key-id-file)).
 
+**On Windows** the same command prints the same seed, key id and public key, and its next steps do not recommend `--out` (it refuses there) or name a file mode:
+
+```
+next steps:
+  save the seed above and its key id as two files in your key directory (per-user, by the platform's access rules):
+    C:\Users\you\AppData\Roaming\prikk\maintainer.seed  (the seed above and a newline)
+    C:\Users\you\AppData\Roaming\prikk\maintainer.key-id  (exactly ed25519-2d353d98420bc75c and a newline)
+  or save them anywhere else (the key-id file beside the seed, named <seed file>.key-id) and set PRIKK_MAINTAINER_SEED_FILE to the seed file; a second maintainer key beside the one in the key directory goes elsewhere, so the current seed is not overwritten
+  prikk trust maintainer add --key-id ed25519-2d353d98420bc75c --public-key ...
+```
+
+That is the route every message that tells you to make a new key names on Windows: `prikk key generate`, the two files saved as it prints, then the `trust maintainer add` (or `rotate`) line with the id and public key it printed. On Unix the messages name `prikk key generate --out <path> --role maintainer`, which writes both files.
+
 **`--out <path>` writes the seed instead of printing it — and then it is never printed at all**, only
 the public key and the next steps are:
 
@@ -173,7 +186,7 @@ never invents a secret's location and never manages its lifecycle (writing it on
 is the entire commitment). **On Windows, `--out` refuses outright**: Unix file permissions
 (mode `0600`) have no portable equivalent here without unsafe code or a new dependency, and writing a
 secret at whatever permissions the filesystem happens to inherit, silently, is not acceptable. Print
-and place the seed yourself instead.
+and place the seed yourself instead: `prikk key generate` without `--out`, the seed and its key-id file saved in the key directory (`%APPDATA%\prikk`, per-user by the platform's access rules) or elsewhere with `PRIKK_MAINTAINER_SEED_FILE` (or `PRIKK_AUTHOR_SEED_FILE`) pointed at the seed. A second maintainer key beside the one in the key directory is saved elsewhere, so the current seed is not overwritten.
 
 ### `prikk key public` — derive a public key you already have
 
@@ -331,7 +344,7 @@ key in a repository, so:
 - a maintainer key cannot be adopted under `maintainer` beside a different one.
 
 Both refusals name the route that works: sign **new** history under a distinct id, either a key made by
-`prikk key generate --out <path>` (pointed at by `PRIKK_*_SEED_FILE`) or an id set with
+`prikk key generate --out <path>` (on Windows: `prikk key generate`, saved by hand), pointed at by `PRIKK_*_SEED_FILE`, or an id set with
 `PRIKK_*_KEY_ID`, and adopt the maintainer key under that id. History already signed under the shared
 id keeps it; there is no command that re-signs it.
 

@@ -136,45 +136,96 @@ fn run_generate(args: Vec<String>) -> std::result::Result<(), CliError> {
             println!("public key: {public_key_hex}");
             println!();
             println!("next steps:");
-            // Distinct default key ids, addendum 2 (F3): `--out` writes the seed and its key-id file
-            // together, so it is the route to recommend. Saving by hand needs both files; a seed saved
-            // alone signs under the legacy id every installation made before 0.45.0 shares.
-            println!(
-                "  recommended: re-run with --out <path>, which writes the seed and its key-id file"
-            );
-            println!(
-                "  prikk trust maintainer add --key-id {key_id} --public-key {public_key_hex}"
-            );
-            match crate::key_material::default_key_dir() {
-                Ok(dir) => {
-                    println!("  or save by hand -- both files, mode 0600:");
-                    println!(
-                        "    {}  (the seed above and a newline)",
-                        dir.join(Role::Maintainer.seed_file_name()).display()
-                    );
-                    println!(
-                        "    {}  (exactly {key_id} and a newline)",
-                        dir.join(Role::Maintainer.key_id_file_name()).display()
-                    );
-                }
-                Err(_) => {
-                    println!(
-                        "  or save by hand -- both files, mode 0600: the seed in a file, and beside \
-                         it <that file>.key-id holding exactly {key_id} and a newline"
-                    );
-                }
+            let key_dir = crate::key_material::default_key_dir().ok();
+            for line in unwritten_seed_next_steps(
+                &key_id,
+                &public_key_hex,
+                key_dir.as_deref(),
+                cfg!(windows),
+            ) {
+                println!("{line}");
             }
-            println!(
-                "note: a seed saved without its key-id file signs under the shared legacy id \
-                 `maintainer`, which other installations may also use"
-            );
-            println!(
-                "note: the same seed works as an AUTHOR key instead -- name the files author.seed and \
-                 author.key-id and skip the trust step"
-            );
         }
     }
     Ok(())
+}
+
+/// **The next steps of `key generate` without `--out`**: what the person does with the seed it printed, one line each. Both platforms' words are always compiled
+/// (`windows` picks), so a test on any platform reads either.
+///
+/// * **Unix:** re-run with `--out`, which writes the seed and its key-id file together (mode 0600); or save both by hand, mode 0600.
+/// * **Windows (0.68.0 Series 1f):** `--out` refuses there, so it is not recommended, and no mode is named (the key directory is per-user by the platform's ACL, as
+///   `first-run.md` says). The seed and its key-id file go in the key directory, or elsewhere with `PRIKK_MAINTAINER_SEED_FILE` pointed at the seed; a **second**
+///   maintainer key beside the one in the key directory is saved elsewhere, so the current seed is not overwritten.
+fn unwritten_seed_next_steps(
+    key_id: &str,
+    public_key_hex: &str,
+    key_dir: Option<&Path>,
+    windows: bool,
+) -> Vec<String> {
+    let add =
+        format!("  prikk trust maintainer add --key-id {key_id} --public-key {public_key_hex}");
+    let legacy = "note: a seed saved without its key-id file signs under the shared legacy id `maintainer`, which other installations may also use".to_string();
+    let mut lines = Vec::new();
+    if windows {
+        let seed_var = Role::Maintainer.seed_file_var();
+        match key_dir {
+            Some(dir) => {
+                lines.push(
+                    "  save the seed above and its key id as two files in your key directory (per-user, by the platform's access rules):".to_string(),
+                );
+                lines.push(format!(
+                    "    {}  (the seed above and a newline)",
+                    dir.join(Role::Maintainer.seed_file_name()).display()
+                ));
+                lines.push(format!(
+                    "    {}  (exactly {key_id} and a newline)",
+                    dir.join(Role::Maintainer.key_id_file_name()).display()
+                ));
+            }
+            None => lines.push(format!(
+                "  save the seed above in a file, and beside it <that file>.key-id holding exactly {key_id} and a newline"
+            )),
+        }
+        lines.push(format!(
+            "  or save them anywhere else (the key-id file beside the seed, named <seed file>.key-id) and set {seed_var} to the seed file; a second maintainer key \
+             beside the one in the key directory goes elsewhere, so the current seed is not overwritten"
+        ));
+        lines.push(add);
+        lines.push(legacy);
+        lines.push(
+            "note: the same seed works as an AUTHOR key instead -- name the files author.seed and author.key-id and skip the trust step".to_string(),
+        );
+        return lines;
+    }
+    // Distinct default key ids, addendum 2 (F3): `--out` writes the seed and its key-id file together, so it is the route to recommend. Saving by hand needs both
+    // files; a seed saved alone signs under the legacy id every installation made before 0.45.0 shares.
+    lines.push(
+        "  recommended: re-run with --out <path>, which writes the seed and its key-id file"
+            .to_string(),
+    );
+    lines.push(add);
+    match key_dir {
+        Some(dir) => {
+            lines.push("  or save by hand -- both files, mode 0600:".to_string());
+            lines.push(format!(
+                "    {}  (the seed above and a newline)",
+                dir.join(Role::Maintainer.seed_file_name()).display()
+            ));
+            lines.push(format!(
+                "    {}  (exactly {key_id} and a newline)",
+                dir.join(Role::Maintainer.key_id_file_name()).display()
+            ));
+        }
+        None => lines.push(format!(
+            "  or save by hand -- both files, mode 0600: the seed in a file, and beside it <that file>.key-id holding exactly {key_id} and a newline"
+        )),
+    }
+    lines.push(legacy);
+    lines.push(
+        "note: the same seed works as an AUTHOR key instead -- name the files author.seed and author.key-id and skip the trust step".to_string(),
+    );
+    lines
 }
 
 /// The next steps of `key generate --out <path> --role <role>` (0.60.0 J-3d): only the steps that apply to that role, and nothing to un-read.
@@ -451,3 +502,6 @@ fn write_seed_to_path_platform(
             .to_string(),
     ))
 }
+
+#[cfg(test)]
+mod tests;

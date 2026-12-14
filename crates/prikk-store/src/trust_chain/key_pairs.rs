@@ -85,9 +85,10 @@ impl KeyStillAdopted {
             words
         } else {
             let mut words = format!(
-                "{} is the only adopted key, and `retire` and `remove` refuse the last key: `prikk key generate --out <path> --role maintainer` makes a new key, and \
+                "{} is the only adopted key, and `retire` and `remove` refuse the last key: {}, and \
                  `prikk trust maintainer rotate --from {first} --to <its id> --public-key <its public key>` hands the place over",
-                self.ids_in_words()
+                self.ids_in_words(),
+                crate::new_key_route::new_key_makes(crate::new_key_route::NewKeyRole::Maintainer)
             );
             if self.ids.len() > 1 {
                 words.push_str(&format!(

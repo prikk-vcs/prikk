@@ -375,7 +375,9 @@ fn each_case_names_the_holder_and_a_way_out() {
     let (verb, statement) = said(&case(HeldAs::Adopted, Some("first")));
     assert!(
         verb.contains("first's own public key")
-            && verb.contains("prikk key generate --out <path> --role maintainer")
+            && verb.contains(&crate::new_key_route::new_key_command(
+                crate::new_key_route::NewKeyRole::Maintainer
+            ))
             && verb.contains("prikk trust maintainer rotate --from first --to <its id>"),
         "{verb}"
     );
@@ -393,7 +395,9 @@ fn each_case_names_the_holder_and_a_way_out() {
     assert!(
         verb.contains("retired as first by transition 7")
             && verb.contains("not adopted again, under any id")
-            && verb.contains("prikk key generate --out <path> --role maintainer")
+            && verb.contains(&crate::new_key_route::new_key_command(
+                crate::new_key_route::NewKeyRole::Maintainer
+            ))
             && verb.contains("prikk trust maintainer add --key-id <its id>"),
         "{verb}"
     );

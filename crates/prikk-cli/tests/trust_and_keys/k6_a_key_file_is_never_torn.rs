@@ -132,29 +132,33 @@ fn a_torn_seed_in_the_key_directory_is_said_to_be_that_by_every_reader_and_remov
     for path in &paths {
         std::fs::remove_file(path).unwrap();
     }
-    #[cfg(unix)]
-    {
-        // After removing the pair, this key directory holds the maintainer seed alone, and `setup` in another repository says what that needs (a command
-        // that works: `key generate --out` the missing seed), and then works; `commit` here works.
-        let (code, text) = run(prikk_with_keys_of(&other, &repo).arg("setup"));
-        assert_ne!(code, Some(0), "{text}");
-        assert!(
-            text.contains(&format!("`prikk key generate --out {}`", seed.display())),
-            "{text}"
-        );
-        let (code, text) = run(prikk_with_keys_of(&other, &repo)
-            .args(["key", "generate", "--out"])
-            .arg(&seed));
-        assert_eq!(code, Some(0), "{text}");
-        let (code, text) = run(prikk_with_keys_of(&other, &repo).arg("setup"));
-        assert_eq!(code, Some(0), "{text}");
-        let (code, text) =
-            run(support::prikk(&repo).args(["commit", "--from-worktree", "-m", "b"]));
-        assert_eq!(code, Some(0), "{text}");
-    }
-    // (Windows refuses `key generate --out` for an arbitrary path: the seed is created by `setup` alone there.)
-    #[cfg(windows)]
-    let _ = (&other, &seed);
+    // After removing the pair, this key directory holds the maintainer seed alone, and `setup` in another repository says what that needs (this platform's route to
+    // the missing seed and its key-id file), and then works; `commit` here works. Walked on every platform (0.68.0 Series 1f): the route typed is the one the sentence
+    // names, so on Windows, where `--out` refuses, it is `key generate` and the two files written by hand.
+    let (code, text) = run(prikk_with_keys_of(&other, &repo).arg("setup"));
+    assert_ne!(code, Some(0), "{text}");
+    assert!(
+        text.contains(&prikk_store::new_key_command_at(
+            &seed.display().to_string(),
+            &key_id.display().to_string()
+        )),
+        "{text}"
+    );
+    support::new_key_by_route(
+        &|args| {
+            prikk_with_keys_of(&other, &repo)
+                .args(args)
+                .output()
+                .unwrap()
+        },
+        &seed,
+        &key_id,
+        None,
+    );
+    let (code, text) = run(prikk_with_keys_of(&other, &repo).arg("setup"));
+    assert_eq!(code, Some(0), "{text}");
+    let (code, text) = run(support::prikk(&repo).args(["commit", "--from-worktree", "-m", "b"]));
+    assert_eq!(code, Some(0), "{text}");
 }
 
 #[test]

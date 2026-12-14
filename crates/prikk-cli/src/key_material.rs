@@ -752,10 +752,13 @@ fn refusal_for(status: &KeyStatus, reason: &Unusable) -> CliError {
             ))
         }
         Unusable::Missing | Unusable::OverrideMissing => CliError::Failure(format!(
-            "{} signing is required: no seed at {shown}. Create one with `prikk key generate --out \
-             {shown}`, run `prikk setup` in a new project directory, or set {} to an existing seed \
+            "{} signing is required: no seed at {shown}. Create one with {}, run `prikk setup` in a new project directory, or set {} to an existing seed \
              file{}",
             status.role.label(),
+            prikk_store::new_key_command_at(
+                &shown,
+                &key_id_path(&status.path).display().to_string()
+            ),
             status.role.seed_file_var(),
             author_only_clause(status)
         )),
@@ -797,10 +800,11 @@ fn author_only_clause(status: &KeyStatus) -> String {
     if !author_usable {
         return String::new();
     }
-    "; this machine holds an author key and no maintainer key: to make one for this repository, run \
-     `prikk key generate --role maintainer --out <path>`, then the `prikk trust maintainer add` line \
-     it prints, then set PRIKK_MAINTAINER_SEED_FILE to <path>"
-        .to_string()
+    format!(
+        "; this machine holds an author key and no maintainer key: to make one for this repository, {}, then the `prikk trust maintainer add` line \
+         it prints, then set PRIKK_MAINTAINER_SEED_FILE to <path>",
+        prikk_store::new_key_to_path(prikk_store::NewKeyRole::Maintainer)
+    )
 }
 
 /// This role's key id and seed for **signing**, from one [`status`] answer — so the id a signature

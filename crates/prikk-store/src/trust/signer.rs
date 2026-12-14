@@ -24,8 +24,10 @@ pub(super) fn bound_elsewhere_sentence(
             )
         }
     };
-    let new_key = "`prikk key generate --out <path> --role maintainer` makes a new key and prints its id and public key; adopt it \
-         (`prikk trust maintainer add --key-id <its id> --public-key <its public key>`), point PRIKK_MAINTAINER_SEED_FILE at its seed, and seal again";
+    let new_key = format!(
+        "{}; adopt it (`prikk trust maintainer add --key-id <its id> --public-key <its public key>`), point PRIKK_MAINTAINER_SEED_FILE at its seed, and seal again",
+        crate::new_key_route::new_key_makes(crate::new_key_route::NewKeyRole::Maintainer)
+    );
     // The signer's key is adopted under another id: it signs as that id.
     if let Some(holder) = public_key.and_then(|public_key| {
         policy

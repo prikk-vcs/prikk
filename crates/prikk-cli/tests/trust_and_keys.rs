@@ -35,6 +35,8 @@ mod s066b_nothing_is_queued_over_a_damaged_chain;
 mod s1d_one_public_key_one_key_id;
 #[path = "trust_and_keys/s1e_a_key_already_under_two_ids_is_named.rs"]
 mod s1e_a_key_already_under_two_ids_is_named;
+#[path = "trust_and_keys/s1f_the_new_key_route_works_on_every_platform.rs"]
+mod s1f_the_new_key_route_works_on_every_platform;
 #[path = "trust_and_keys/s1p2_misleading_bindings.rs"]
 mod s1p2_misleading_bindings;
 #[path = "trust_and_keys/s2p4_the_chain_read_surface.rs"]

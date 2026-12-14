@@ -364,6 +364,94 @@ fn write_private_file(path: &Path, contents: &str) {
     std::fs::write(path, contents).expect("write seed file");
 }
 
+/// A key made by **the new-key route** (0.68.0 Series 1f): where its seed is, and the id and public key the command printed.
+#[derive(Debug, Clone)]
+pub struct NewKey {
+    /// The seed file.
+    pub seed: PathBuf,
+    /// The key id (`ed25519-` and 16 hex characters).
+    pub id: String,
+    /// The public key, 64 hex characters.
+    pub public: String,
+}
+
+fn printed(said: &str, label: &str) -> String {
+    said.lines()
+        .find_map(|line| line.strip_prefix(label))
+        .unwrap_or_else(|| panic!("no `{label}` in {said}"))
+        .split_whitespace()
+        .next()
+        .unwrap_or_else(|| panic!("nothing after `{label}` in {said}"))
+        .to_string()
+}
+
+/// **Make a new key as a message tells a person to, on this platform.** `run` runs `prikk <args>` (in whatever installation the test is in). Unix: `key generate --out
+/// <seed> [--role <role>]`. Windows: `key generate` (the one route there: `--out` refuses), then the seed and the key id read from what it printed and written by hand,
+/// as `key generate`'s own next steps say, at `seed` and `key_id_file`. **Every walk of a message that names the route goes through this**, so none is `#[cfg(unix)]`.
+pub fn new_key_by_route(
+    run: &dyn Fn(&[&str]) -> Output,
+    seed: &Path,
+    key_id_file: &Path,
+    role: Option<&str>,
+) -> NewKey {
+    if cfg!(windows) {
+        new_key_by_hand(run, seed, key_id_file)
+    } else {
+        new_key_by_out(run, seed, role)
+    }
+}
+
+/// The Unix route: `key generate --out <seed> [--role <role>]`; the command writes the seed and its key-id file.
+pub fn new_key_by_out(run: &dyn Fn(&[&str]) -> Output, seed: &Path, role: Option<&str>) -> NewKey {
+    let seed_text = seed.to_str().expect("a UTF-8 seed path");
+    let mut args = vec!["key", "generate", "--out", seed_text];
+    if let Some(role) = role {
+        args.extend(["--role", role]);
+    }
+    let made = run(&args);
+    ok(&made, "key generate --out");
+    let said = format!(
+        "{}{}",
+        String::from_utf8_lossy(&made.stdout),
+        String::from_utf8_lossy(&made.stderr)
+    );
+    NewKey {
+        id: printed(&said, "key id: "),
+        public: printed(&said, "public key: "),
+        seed: seed.to_path_buf(),
+    }
+}
+
+/// The Windows route, run on any platform: `key generate` (no `--out`) prints the seed, the key id and the public key; the seed (64 hex characters and a newline) and the
+/// key id (and a newline) are written by hand, as its next steps say, at `seed` and `key_id_file` (the directory made if it is not there).
+pub fn new_key_by_hand(run: &dyn Fn(&[&str]) -> Output, seed: &Path, key_id_file: &Path) -> NewKey {
+    let made = run(&["key", "generate"]);
+    ok(&made, "key generate");
+    let said = format!(
+        "{}{}",
+        String::from_utf8_lossy(&made.stdout),
+        String::from_utf8_lossy(&made.stderr)
+    );
+    // On Windows `key generate` does not recommend `--out` (it refuses there); on Unix it does, and the by-hand route is typed all the same.
+    assert!(
+        !cfg!(windows) || !said.contains("--out"),
+        "on Windows `key generate` does not recommend `--out`: {said}"
+    );
+    let key = NewKey {
+        id: printed(&said, "key id: "),
+        public: printed(&said, "public key: "),
+        seed: seed.to_path_buf(),
+    };
+    for file in [seed, key_id_file] {
+        if let Some(parent) = file.parent() {
+            std::fs::create_dir_all(parent).expect("create the key file's directory");
+        }
+    }
+    write_private_file(seed, &format!("{}\n", printed(&said, "seed: ")));
+    write_private_file(key_id_file, &format!("{}\n", key.id));
+    key
+}
+
 /// Run `prikk init` in `repo`, asserting it succeeds.
 pub fn init(repo: &Path) {
     ok(&prikk(repo).arg("init").output().unwrap(), "init");

@@ -23,6 +23,7 @@ use super::{
     key_id_bound_message, refuse_a_misleading_binding, validate_no_maintainer_key_id_collision,
 };
 use crate::foundation::layout::validate_maintainer_key_id_storage_safety;
+use crate::new_key_route::{NewKeyRole, new_key_makes};
 use crate::trust_chain::derive::DerivedTrust;
 pub(crate) use crate::trust_chain::key_pairs::{HeldAs, how_held};
 use crate::trust_chain::{TransitionAction, check_reason};
@@ -222,8 +223,9 @@ impl ActionRefusal {
             Self::LastKey { key_id, verb } => last_key_refusal(match verb {
                 "retire" => format!(
                     "cannot retire {key_id}: it is the last adopted key, and a repository must not be left adopting nobody. The key that takes its place is a new one: \
-                     `prikk key generate --out <path> --role maintainer` makes it and prints its id and public key. Adopt it first (`prikk trust maintainer add --key-id <its id> --public-key <its public key>`), \
-                     or hand the place over in one step with `prikk trust maintainer rotate --from {key_id} --to <its id> --public-key <its public key>`"
+                     {made}. Adopt it first (`prikk trust maintainer add --key-id <its id> --public-key <its public key>`), \
+                     or hand the place over in one step with `prikk trust maintainer rotate --from {key_id} --to <its id> --public-key <its public key>`",
+                    made = new_key_makes(NewKeyRole::Maintainer)
                 ),
                 _ => "cannot remove the last trusted maintainer key; a repository policy must not be explicitly empty".to_string(),
             }),
@@ -233,7 +235,8 @@ impl ActionRefusal {
                 rotating: false,
             } => PrikkError::Precondition(format!(
                 "cannot adopt {key_id}: it was retired by transition {seq}, and a retired key is never adopted again, under this id or any other. \
-                 `prikk key generate --out <path> --role maintainer` makes a new key and prints its id and public key; adopt that under its own id: `prikk trust maintainer add --key-id <its id> --public-key <its public key>`"
+                 {}; adopt that under its own id: `prikk trust maintainer add --key-id <its id> --public-key <its public key>`",
+                new_key_makes(NewKeyRole::Maintainer)
             )),
             Self::Retired {
                 key_id,
@@ -323,6 +326,8 @@ fn key_held_error(refusal: &ActionRefusal, for_statement: bool) -> PrikkError {
         return PrikkError::Integrity("a refusal that holds no key".to_string());
     };
     let hex = prikk_hash::to_hex(public_key);
+    let made = new_key_makes(NewKeyRole::Maintainer);
+    let route = crate::new_key_route::new_key_command(NewKeyRole::Maintainer);
     // What the person who acts types, or what the new statement must say.
     let add_new = if for_statement {
         "`prikk trust statement add --key-id <its id> --public-key <its public key> …`"
@@ -333,28 +338,26 @@ fn key_held_error(refusal: &ActionRefusal, for_statement: bool) -> PrikkError {
         Some(from) if for_statement => (
             format!("cannot rotate {from} to {key_id}"),
             format!(
-                "a new statement is needed, for a new key made by `prikk key generate --out <path> --role maintainer` (it prints the id and the public key): \
+                "a new statement is needed, for a new key made by `{route}` (it prints the id and the public key): \
              `prikk trust statement rotate --from {from} --to <its id> --public-key <its public key> …`"
             ),
         ),
         Some(from) => (
             format!("cannot rotate {from} to {key_id}"),
             format!(
-                "`prikk key generate --out <path> --role maintainer` makes a new key and prints its id and public key; then `prikk trust maintainer rotate --from {from} \
+                "{made}; then `prikk trust maintainer rotate --from {from} \
                  --to <its id> --public-key <its public key>`"
             ),
         ),
         None if for_statement => (
             format!("cannot adopt {key_id}"),
             format!(
-                "a new statement is needed, for a new key made by `prikk key generate --out <path> --role maintainer` (it prints the id and the public key): {add_new}"
+                "a new statement is needed, for a new key made by `{route}` (it prints the id and the public key): {add_new}"
             ),
         ),
         None => (
             format!("cannot adopt {key_id}"),
-            format!(
-                "`prikk key generate --out <path> --role maintainer` makes a new key and prints its id and public key; adopt that: {add_new}"
-            ),
+            format!("{made}; adopt that: {add_new}"),
         ),
     };
     let message = match held {

@@ -18,6 +18,7 @@ use prikk_object::{ObjectEnvelope, Signature, SignatureAlgorithm, SignerRole, as
 use crate::foundation::layout::{DEFAULT_ACTIVE_NAME, LockableContainer, RepositoryLayout};
 use crate::lock::{ActiveLock, acquire_container_locks};
 use crate::maintainer_signing::MaintainerSigner;
+use crate::new_key_route::{NewKeyRole, new_key_command};
 use crate::trust_chain::derive::derive_trust_set;
 
 mod retired;
@@ -497,13 +498,15 @@ pub fn adopt_unchecked_for_test_support(
     append_trust_policy_snapshot(layout, &key_ids)
 }
 
-/// The route both causes of [`PrikkError::MaintainerKeyIdBound`] share: adopting the other key under
-/// another local id would match none of its blocks, because the id travels in every signature.
-const DISTINCT_ID_ROUTE: &str = "A key id travels in every signature, so adopting this key under \
-     another local id would match none of its blocks: its maintainer must sign under a distinct id \
-     -- a key made by `prikk key generate --out <path>` has one (point PRIKK_MAINTAINER_SEED_FILE \
-     at it) -- and you adopt it under that id with `prikk trust maintainer add --key-id <that id> \
-     --public-key <its public key>`";
+/// The route both causes of [`PrikkError::MaintainerKeyIdBound`] share (the id travels in every signature).
+fn distinct_id_route() -> String {
+    let made = new_key_command(NewKeyRole::Maintainer);
+    format!(
+        "A key id travels in every signature, so adopting this key under another local id would match none of its blocks: its maintainer must sign under a distinct id \
+         -- a key made by `{made}` has one (point PRIKK_MAINTAINER_SEED_FILE at it) -- and you adopt it under that id with `prikk trust maintainer add --key-id <that id> \
+         --public-key <its public key>`"
+    )
+}
 
 /// The text of [`PrikkError::MaintainerKeyIdBound`]. The adopted case is the long-standing sentence;
 /// the removed case says what is true: the id is not adopted now, but `trust maintainer remove`
@@ -512,7 +515,8 @@ pub(crate) fn key_id_bound_message(key_id: &str, currently_adopted: bool) -> Str
     if currently_adopted {
         format!(
             "maintainer key id {key_id} is already adopted with a different public key. \
-             {DISTINCT_ID_ROUTE}"
+             {}",
+            distinct_id_route()
         )
     } else {
         format!(
@@ -520,7 +524,8 @@ pub(crate) fn key_id_bound_message(key_id: &str, currently_adopted: bool) -> Str
              bound to the public key it was first adopted with, and a different public key is \
              refused: removing an id takes it out of the adopted set, not out of the record of \
              which key it belongs to. Re-adopting {key_id} with its original public key still \
-             works. {DISTINCT_ID_ROUTE}"
+             works. {}",
+            distinct_id_route()
         )
     }
 }
@@ -987,13 +992,9 @@ pub fn verify_trusted_publication_envelope_with_outcomes(
 /// later `verify` -- right, but a dead end without a route. The route added below mirrors
 /// `add_trusted_maintainer`'s own TOFU-collision refusal verbatim (same function below, "already
 /// adopted with a different public key"): the *sending* maintainer signs under a distinct key id
-/// next time (a key made by `prikk key generate --out <path>`,
-/// pointed at by `PRIKK_MAINTAINER_SEED_FILE`; 0.68.0 Series 1e part 0: not the same seed under another `PRIKK_MAINTAINER_KEY_ID`, which the sender's own repository refuses where its key is adopted under the old id), and the *receiving* repository adopts that
-/// distinct id with `prikk trust maintainer add --key-id <that id> --public-key <its public
-/// key>`. Proven end to end by `distinct_default_key_ids.rs::
-/// control7_the_forged_publication_signature_refusal_at_import_names_a_route_that_runs`, the
-/// identical round-trip `control6_the_maintainer_refusal_names_a_route_that_runs`'s own "Route 1"
-/// already proves for the sibling `trust maintainer add` collision.
+/// next time (a key made by the new-key route, `crate::new_key_route`, pointed at by `PRIKK_MAINTAINER_SEED_FILE`; 0.68.0 Series 1e part 0: not the same seed under
+/// another `PRIKK_MAINTAINER_KEY_ID`, which the sender's own repository refuses where its key is adopted under the old id), and the *receiving* repository adopts that
+/// distinct id with `prikk trust maintainer add --key-id <that id> --public-key <its public key>`. Walked end to end by `distinct_default_key_ids.rs::control7_…`.
 pub fn refuse_forged_publication_signature(
     command: &'static str,
     policy: &MaintainerTrustPolicy,
@@ -1007,11 +1008,12 @@ pub fn refuse_forged_publication_signature(
             message: format!(
                 "{} -- a forgery, or another maintainer using the same key id; if it is the \
                  latter, that maintainer should sign under a distinct id next time -- a key made \
-                 by `prikk key generate --out <path>` has one (point PRIKK_MAINTAINER_SEED_FILE \
-                 at it) -- and you adopt it under that id with \
+                 by `{}` has one (point PRIKK_MAINTAINER_SEED_FILE at it) -- and you adopt it \
+                 under that id with \
                  `prikk trust maintainer add --key-id <that id> --public-key <its public key>`; \
                  refusing before admitting it",
-                issue.message
+                issue.message,
+                new_key_command(NewKeyRole::Maintainer)
             ),
         }),
     }

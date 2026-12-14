@@ -35,6 +35,7 @@ fn the_two_no_seed_refusals_the_tutorial_quotes_hold_on_every_platform() {
     // A path inside the repository's own directory that nothing creates.
     let missing = repo.join("no-such-seed");
     let shown = missing.display().to_string();
+    let key_id_shown = format!("{shown}.key-id");
 
     // The first refusal: `commit` with no AUTHOR seed.
     let out = support::prikk(&repo)
@@ -46,8 +47,9 @@ fn the_two_no_seed_refusals_the_tutorial_quotes_hold_on_every_platform() {
         &out,
         "commit with no author seed",
         &format!(
-            "error: author signing is required: no seed at {shown}. Create one with `prikk key generate --out {shown}`, run \
-             `prikk setup` in a new project directory, or set PRIKK_AUTHOR_SEED_FILE to an existing seed file"
+            "error: author signing is required: no seed at {shown}. Create one with {}, run \
+             `prikk setup` in a new project directory, or set PRIKK_AUTHOR_SEED_FILE to an existing seed file",
+            prikk_store::new_key_command_at(&shown, &key_id_shown)
         ),
     );
 
@@ -72,8 +74,9 @@ fn the_two_no_seed_refusals_the_tutorial_quotes_hold_on_every_platform() {
         &out,
         "seal with no maintainer seed",
         &format!(
-            "error: maintainer signing is required: no seed at {shown}. Create one with `prikk key generate --out {shown}`, \
-             run `prikk setup` in a new project directory, or set PRIKK_MAINTAINER_SEED_FILE to an existing seed file"
+            "error: maintainer signing is required: no seed at {shown}. Create one with {}, \
+             run `prikk setup` in a new project directory, or set PRIKK_MAINTAINER_SEED_FILE to an existing seed file",
+            prikk_store::new_key_command_at(&shown, &key_id_shown)
         ),
     );
 }

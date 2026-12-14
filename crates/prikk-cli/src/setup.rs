@@ -312,9 +312,9 @@ fn already_a_repository_sentence(root: &Path) -> String {
             root.display()
         ),
         None => format!(
-            "{} already holds a repository, and your key directory holds no usable maintainer key; make one with `prikk key generate --out <path>` (it prints its key id \
-             and public key), then run `prikk trust maintainer add --key-id <id> --public-key <hex>` with them, or pick a different directory for a new project",
-            root.display()
+            "{} already holds a repository, and your key directory holds no usable maintainer key; make one: {}, then run `prikk trust maintainer add --key-id <id> --public-key <hex>` with them, or pick a different directory for a new project",
+            root.display(),
+            prikk_store::new_key_makes(prikk_store::NewKeyRole::Maintainer)
         ),
     }
 }
@@ -385,9 +385,14 @@ fn classify_existing_keys(
         return Err(CliError::Failure(
             prikk_error::PrikkError::Precondition(format!(
                 "your key directory has one seed but not the other: {} is missing. Create it with \
-                 `prikk key generate --out {}`, then run `prikk setup` again",
+                 {}, then run `prikk setup` again",
                 missing.display(),
-                missing.display()
+                prikk_store::new_key_command_at(
+                    &missing.display().to_string(),
+                    &crate::key_material::key_id_path(missing)
+                        .display()
+                        .to_string()
+                )
             ))
             .to_string(),
         ));

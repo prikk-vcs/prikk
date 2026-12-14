@@ -38,11 +38,16 @@ fn bytes_of(hex: &str) -> [u8; 32] {
     out
 }
 
+/// The new-key route this platform's messages name: the Unix one has `--out`, the Windows one has none.
+fn route() -> String {
+    prikk_store::new_key_command(prikk_store::NewKeyRole::Maintainer)
+}
+
 fn f_public() -> String {
     support::maintainer_public_key_hex()
 }
 
-/// A key made by `prikk key generate --out <path> --role maintainer`: its seed file, id and public key, as a person reads them from what the command prints.
+/// A key made by the new-key route of this platform (`support::new_key_by_route`): its seed file, id and public key, as a person reads them from what the command prints.
 struct Generated {
     seed: PathBuf,
     id: String,
@@ -52,32 +57,17 @@ struct Generated {
 fn generate(tag: &str) -> Generated {
     let dir = support::unique_repo(tag);
     let seed = dir.join("maintainer.seed");
-    let made = run(
-        &dir,
-        &[
-            "key",
-            "generate",
-            "--out",
-            seed.to_str().unwrap(),
-            "--role",
-            "maintainer",
-        ],
+    let key_id_file = dir.join("maintainer.seed.key-id");
+    let key = support::new_key_by_route(
+        &|args| run(&dir, args),
+        &seed,
+        &key_id_file,
+        Some("maintainer"),
     );
-    support::ok(&made, "key generate");
-    let said = text(&made);
-    let after = |label: &str| -> String {
-        said.lines()
-            .find_map(|line| line.strip_prefix(label))
-            .unwrap_or_else(|| panic!("no `{label}` in {said}"))
-            .split_whitespace()
-            .next()
-            .unwrap()
-            .to_string()
-    };
     Generated {
-        id: after("key id: "),
-        public: after("public key: "),
-        seed,
+        id: key.id,
+        public: key.public,
+        seed: key.seed,
     }
 }
 
@@ -292,7 +282,7 @@ fn the_only_pair_names_the_rotate_route_and_a_rotation_names_retire() {
     ));
     assert!(
         said.contains(&format!("{Y} is the only adopted key"))
-            && said.contains("prikk key generate --out <path> --role maintainer")
+            && said.contains(&route())
             && said.contains(&format!("prikk trust maintainer rotate --from {Y} --to <its id> --public-key <its public key>")),
         "{said}"
     );

@@ -35,11 +35,16 @@ fn repo_with_f(tag: &str) -> PathBuf {
     repo
 }
 
+/// The new-key route this platform's messages name: the Unix one has `--out`, the Windows one has none.
+fn route() -> String {
+    prikk_store::new_key_command(prikk_store::NewKeyRole::Maintainer)
+}
+
 fn f_public() -> String {
     support::maintainer_public_key_hex()
 }
 
-/// A key made by `prikk key generate --out <path> --role maintainer`, as a person makes one: its seed file, its id and its public key, read from what the command prints.
+/// A key made by the new-key route of this platform (`support::new_key_by_route`), as a person makes one: its seed file, its id and its public key, read from what the command prints.
 struct Generated {
     seed: PathBuf,
     id: String,
@@ -49,32 +54,17 @@ struct Generated {
 fn generate(tag: &str) -> Generated {
     let dir = support::unique_repo(tag);
     let seed = dir.join("maintainer.seed");
-    let made = run(
-        &dir,
-        &[
-            "key",
-            "generate",
-            "--out",
-            seed.to_str().unwrap(),
-            "--role",
-            "maintainer",
-        ],
+    let key_id_file = dir.join("maintainer.seed.key-id");
+    let key = support::new_key_by_route(
+        &|args| run(&dir, args),
+        &seed,
+        &key_id_file,
+        Some("maintainer"),
     );
-    support::ok(&made, "key generate");
-    let said = text(&made);
-    let after = |label: &str| -> String {
-        said.lines()
-            .find_map(|line| line.strip_prefix(label))
-            .unwrap_or_else(|| panic!("no `{label}` in {said}"))
-            .split_whitespace()
-            .next()
-            .unwrap()
-            .to_string()
-    };
     Generated {
-        id: after("key id: "),
-        public: after("public key: "),
-        seed,
+        id: key.id,
+        public: key.public,
+        seed: key.seed,
     }
 }
 
@@ -211,8 +201,7 @@ fn a_rotation_to_its_own_key_needs_a_new_key_and_that_rotation_works() {
     let said = text(&refused);
     assert_eq!(refused.status.code(), Some(1), "{said}");
     assert!(
-        said.contains("a rotation hands a place over to a new key")
-            && said.contains("prikk key generate --out <path> --role maintainer"),
+        said.contains("a rotation hands a place over to a new key") && said.contains(&route()),
         "{said}"
     );
     assert_eq!(support::store_bytes(&repo), before, "nothing written");
@@ -263,7 +252,7 @@ fn a_retired_key_is_not_adopted_again_and_a_generated_key_is() {
     assert!(
         message.contains(&format!("retired as {} by transition", k.id))
             && message.contains("not adopted again, under any id")
-            && message.contains("prikk key generate --out <path> --role maintainer"),
+            && message.contains(&route()),
         "{message}"
     );
     // (2) the id itself: the sentence names `key generate`, as the one that works
@@ -272,7 +261,7 @@ fn a_retired_key_is_not_adopted_again_and_a_generated_key_is() {
     assert_eq!(again.status.code(), Some(1), "{said}");
     assert!(
         said.contains("a retired key is never adopted again")
-            && said.contains("prikk key generate --out <path> --role maintainer")
+            && said.contains(&route())
             && !said.contains("adopt its successor under a new id"),
         "{said}"
     );
@@ -288,7 +277,7 @@ fn a_retired_key_is_not_adopted_again_and_a_generated_key_is() {
     assert!(
         said.contains("was retired as")
             && said.contains("not adopted again")
-            && said.contains("prikk key generate --out <path> --role maintainer"),
+            && said.contains(&route()),
         "{said}"
     );
     // The way out of all three: a generated key, adopted under its own id.
@@ -346,7 +335,7 @@ fn the_last_key_refusal_names_a_route_that_runs() {
     let said = text(&refused);
     assert_eq!(refused.status.code(), Some(1), "{said}");
     assert!(
-        said.contains("prikk key generate --out <path> --role maintainer")
+        said.contains(&route())
             && said
                 .contains("trust maintainer add --key-id <its id> --public-key <its public key>")
             && said.contains("trust maintainer rotate --from"),
@@ -528,7 +517,7 @@ fn a_statement_is_refused_as_the_verb_is_and_a_new_statement_applies() {
     assert!(
         message.contains(&format!("retired as {} by transition", k.id))
             && message.contains("a new statement is needed")
-            && message.contains("prikk key generate --out <path> --role maintainer"),
+            && message.contains(&route()),
         "{message}"
     );
     assert_eq!(support::store_bytes(&repo), before, "nothing written");

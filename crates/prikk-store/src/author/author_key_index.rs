@@ -558,9 +558,10 @@ pub(crate) fn check_author_key_conflict(
                  installations use the legacy default key id `{LEGACY_AUTHOR_KEY_ID}`, and one \
                  key_id binds to one public key. History already signed under \
                  `{LEGACY_AUTHOR_KEY_ID}` by the other key cannot enter this repository. Sign under \
-                 a distinct id instead -- a key made by `prikk key generate --out <path>` has one \
+                 a distinct id instead -- a key made by `{}` has one \
                  (point PRIKK_AUTHOR_SEED_FILE at it), or set PRIKK_AUTHOR_KEY_ID -- and new history signed that way commits and imports",
-                prikk_hash::to_hex(&conflicting.public_key)
+                prikk_hash::to_hex(&conflicting.public_key),
+                crate::new_key_route::new_key_command(crate::new_key_route::NewKeyRole::Author)
             )));
         }
         return Err(PrikkError::Integrity(format!(
@@ -740,8 +741,9 @@ pub(crate) fn verify_one_author_signature(
             if signature.key_id == LEGACY_AUTHOR_KEY_ID {
                 format!(
                     " (`{LEGACY_AUTHOR_KEY_ID}` is the legacy default key id every installation \
-                     made before 0.45.0 shares; sign under a distinct id -- a key made by `prikk \
-                     key generate --out <path>`, or PRIKK_AUTHOR_KEY_ID)"
+                     made before 0.45.0 shares; sign under a distinct id -- a key made by `{}`, \
+                     or PRIKK_AUTHOR_KEY_ID)",
+                    crate::new_key_route::new_key_command(crate::new_key_route::NewKeyRole::Author)
                 )
             } else {
                 String::new()
