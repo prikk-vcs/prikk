@@ -12,8 +12,8 @@ use crate::commands::CliError;
 pub(crate) struct MergeEvidenceArgs {
     /// Repository root.
     pub(crate) root: PathBuf,
-    /// Explicit sealed baseline block.
-    pub(crate) baseline_block_id: ObjectId,
+    /// The sealed baseline block, when `--baseline-block` was given; `None` (0.68.0): the newest block both targets reach.
+    pub(crate) baseline_block_id: Option<ObjectId>,
     /// Left target selector.
     pub(crate) left_target: MergeEvidenceTargetArg,
     /// Right target selector.
@@ -121,8 +121,7 @@ fn parse_merge_args(
     }
     Ok(MergeEvidenceArgs {
         root: optional_path_or_current(path)?,
-        baseline_block_id: baseline_block_id
-            .ok_or_else(|| CliError::Usage(format!("{command} requires --baseline-block")))?,
+        baseline_block_id,
         left_target: left_target.ok_or_else(|| {
             CliError::Usage(format!("{command} requires --left-block or --left-ref"))
         })?,

@@ -11,8 +11,8 @@ For command syntax and examples, see the [merge evidence](../guide/merge-evidenc
 
 - Prikk is early implementation software and is not a production Git replacement.
 - Patch algebra and merge evidence are currently read-only analysis surfaces.
-- `prikk merge-evidence` and `prikk merge-plan` require explicit baseline, left target, and right
-  target inputs. They do not infer merge bases or branch merge intent.
+- `prikk merge-evidence` and `prikk merge-plan` require explicit left and right target inputs, and a baseline: the one given, or the newest
+  block both targets reach. They do not infer branch merge intent.
 - Current confluence results apply only to the supported operation subset and the selected explicit
   candidate sequences.
 - `Confluent` and `ConfluentSubset` alone do not create a merge commit — `prikk merge` (DC-74) is the
@@ -72,7 +72,7 @@ The current check requires:
 - replay of left-then-right and right-then-left to succeed; and
 - final lifecycle states to be equal.
 
-This is not automatic branch merge semantics. It does not choose a merge base, publish a result,
+This is not automatic branch merge semantics. It does not choose a merge base (the commands find one when `--baseline-block` is left out), publish a result,
 materialize a worktree, create a merge commit, or create multi-parent Blocks.
 
 ## Evidence Outcomes
@@ -221,7 +221,7 @@ operation payloads. Displayed paths are repository-relative when available and s
 
 **`prikk merge` (DC-74) executes confluent merges** — see the [merge guide](../guide/merge.md);
 `merge-plan` has a JSON form (`merge-plan-v1`, [JSON output](json.md)), and `merge-evidence` is text only. Not built:
-automatic merge-base discovery, merge semantics beyond a two-sided confluent merge,
+merge semantics beyond a two-sided confluent merge,
 active-WAL merge drafts, worktree conflict materialization, conflict-resolution UI, persisted
 proof, merge-evidence or merge-plan objects, same-node text operational transforms, path-scoped
 analysis, display-path filtering, a separate patch-algebra crate, and public stable Rust

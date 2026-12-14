@@ -1,5 +1,6 @@
 //! Merge-evidence store boundary tests.
 
+mod common_ancestors;
 mod merge_plan;
 mod one_read;
 
@@ -34,7 +35,7 @@ fn block_targets_report_confluent_for_independent_create_sequences() -> Result<(
 
     let report = prepare_merge_evidence(
         &layout,
-        baseline,
+        Some(baseline),
         MergeEvidenceTarget::Block(left),
         MergeEvidenceTarget::Block(right),
     )?;
@@ -60,7 +61,7 @@ fn a_parent_missing_below_the_baseline_stays_an_integrity_error() -> Result<()> 
     let baseline = write_block(&layout, BlockKind::Normal, vec![absent_parent], Vec::new())?;
     let result = prepare_merge_evidence(
         &layout,
-        baseline,
+        Some(baseline),
         MergeEvidenceTarget::Block(baseline),
         MergeEvidenceTarget::Block(baseline),
     );
@@ -85,7 +86,7 @@ fn ref_target_reports_selector_and_resolved_block() -> Result<()> {
 
     let report = prepare_merge_evidence(
         &layout,
-        baseline,
+        Some(baseline),
         MergeEvidenceTarget::Ref("heads/left".to_string()),
         MergeEvidenceTarget::Block(baseline),
     )?;
@@ -121,7 +122,7 @@ fn received_ref_target_reports_selector_and_resolved_block() -> Result<()> {
 
     let report = prepare_merge_evidence(
         &layout,
-        baseline,
+        Some(baseline),
         MergeEvidenceTarget::ReceivedRef("remotes/heads/left".to_string()),
         MergeEvidenceTarget::Block(baseline),
     )?;
@@ -148,7 +149,7 @@ fn empty_sequences_are_report_level_success() -> Result<()> {
 
     let report = prepare_merge_evidence(
         &layout,
-        baseline,
+        Some(baseline),
         MergeEvidenceTarget::Block(baseline),
         MergeEvidenceTarget::Block(baseline),
     )?;
@@ -205,7 +206,7 @@ fn cross_display_preserves_distinct_left_and_right_operations() -> Result<()> {
 
     let report = prepare_merge_evidence(
         &layout,
-        baseline,
+        Some(baseline),
         MergeEvidenceTarget::Block(left),
         MergeEvidenceTarget::Block(right),
     )?;
@@ -290,7 +291,7 @@ fn merge_evidence_reports_a_rename_conflicts_asserting_author_key_id() -> Result
 
     let report = prepare_merge_evidence(
         &layout,
-        baseline,
+        Some(baseline),
         MergeEvidenceTarget::Block(left),
         MergeEvidenceTarget::Block(right),
     )?;
@@ -371,7 +372,7 @@ fn merge_evidence_fails_a_rename_whose_patch_has_no_author_signature() -> Result
 
     let err = match prepare_merge_evidence(
         &layout,
-        baseline,
+        Some(baseline),
         MergeEvidenceTarget::Block(left),
         MergeEvidenceTarget::Block(baseline),
     ) {
@@ -399,7 +400,7 @@ fn missing_ancestry_fails_before_report() -> Result<()> {
 
     let err = match prepare_merge_evidence(
         &layout,
-        baseline,
+        Some(baseline),
         MergeEvidenceTarget::Block(other_root),
         MergeEvidenceTarget::Block(baseline),
     ) {
@@ -438,7 +439,7 @@ fn multi_parent_normal_candidate_fails_before_report() -> Result<()> {
 
     let err = match prepare_merge_evidence(
         &layout,
-        baseline,
+        Some(baseline),
         MergeEvidenceTarget::Block(target),
         MergeEvidenceTarget::Block(baseline),
     ) {
@@ -487,7 +488,7 @@ fn candidate_ready_merge_block_reaches_report() -> Result<()> {
 
     let report = prepare_merge_evidence(
         &layout,
-        genesis,
+        Some(genesis),
         MergeEvidenceTarget::Block(merge_block),
         MergeEvidenceTarget::Block(genesis),
     )?;
@@ -516,7 +517,7 @@ fn missing_or_wrong_type_patch_fails_before_report() -> Result<()> {
 
     let err = match prepare_merge_evidence(
         &layout,
-        baseline,
+        Some(baseline),
         MergeEvidenceTarget::Block(target),
         MergeEvidenceTarget::Block(baseline),
     ) {

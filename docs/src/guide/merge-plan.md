@@ -10,7 +10,7 @@ For the current concepts behind evidence outcomes, reason codes, proof phases, a
 
 ```sh
 prikk merge-plan \
-  --baseline-block BLOCK \
+  [--baseline-block BLOCK] \
   (--left-block BLOCK | --left-ref REF) \
   (--right-block BLOCK | --right-ref REF) \
   [--format json] [path]
@@ -18,7 +18,7 @@ prikk merge-plan \
 
 Selector rules:
 
-- `--baseline-block` is required and names the sealed baseline block.
+- `--baseline-block` is optional. Left out, the command uses the newest block both sides reach and says so on the `baseline block:` line (`baseline block: <block-id>, the newest block both branches reach`). It refuses, before anything is written, when the two sides share no block, and when they share more than one newest block (two merges of the same lines, each way): the refusal names each, says either is accepted, and says to run `prikk merge-plan --baseline-block <block> …` for the one to compare, and `--baseline-block <block>` to name the one to use (`refusal-v1` id `merge-base-ambiguous`). Given, it names the sealed baseline block, and nothing is different.
 - Each side must choose exactly one selector: `--left-block` or `--left-ref`, and `--right-block`
   or `--right-ref`.
 - A ref selector resolves through the current local branch target block, or, for a `remotes/<name>`
@@ -26,7 +26,7 @@ Selector rules:
   ref even though `prikk merge` itself never accepts one as `--into`.
 - The optional positional argument is the repository root. It is not a path filter.
 
-The command is read-only. It does not infer merge bases, execute merges, publish merge commits, write
+The command is read-only. It does not execute merges, publish merge commits, write
 objects, refs or WAL records, materialize worktree conflicts, or persist proof/witness/plan objects.
 
 ## Output
@@ -108,5 +108,5 @@ Process success is independent of plan status: a produced `BlockedConflict` plan
 ## What `merge-plan` Does Not Do
 
 It does not resolve conflicts (neither does [`prikk merge`](merge.md), which executes confluent merges
-only), find the merge base, draft a merge in the active WAL, write conflicts into the worktree, filter by
+only), draft a merge in the active WAL, write conflicts into the worktree, filter by
 path, or store its proof, witnesses or plan. None of these is scheduled.

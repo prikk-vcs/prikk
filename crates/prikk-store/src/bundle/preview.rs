@@ -15,15 +15,11 @@
 //! replay path in this crate uses) rather than a second implementation of "how an operation folds
 //! into state."
 //!
-//! **Connectivity has no existing machinery to reuse.** Every real merge command in this
-//! repository (`merge`, `merge-plan`, `merge-evidence`) takes an operator-supplied
-//! `--baseline-block` — there is no automatic common-ancestor search anywhere in this codebase
-//! (confirmed by reading `merge_evidence.rs`/`verify.rs`'s own `verify_merge_baseline`, which only
-//! ever *checks* a claimed baseline, never *finds* one). This module is therefore the first place
-//! that needs to. It reuses [`crate::merge::evidence::ancestors_inclusive`] (already `pub(crate)`,
-//! already multi-parent-aware) for the underlying graph walk, and adds its own lowest-common-
-//! ancestor search on top -- see [`find_lowest_common_ancestors`] for why that search can return
-//! more than one candidate, and what this module does when it does.
+//! **Connectivity is the merge commands' search.** `merge`, `merge-plan` and `merge-evidence` find the baseline the same way when
+//! `--baseline-block` is left out (0.68.0), and this module asks the same question: the newest blocks both histories reach, from
+//! [`crate::merge::evidence::find_lowest_common_ancestors`], which sits beside the block graph it walks
+//! ([`crate::merge::evidence::ancestors_inclusive`], already `pub(crate)` and multi-parent-aware). It can return more than one
+//! candidate; see [`BundleConnectivity`] for what this module does when it does.
 //!
 //! **"Would it conflict" is answered by the same replay, not a second analysis.** Rather than
 //! reusing `patch_algebra`'s confluence/witness machinery (built for a *true* three-way merge
@@ -42,9 +38,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use prikk_error::{PrikkError, Result};
-use prikk_object::{BlockPayload, ObjectId};
+use prikk_object::ObjectId;
 
-use crate::merge::evidence::{ancestors_inclusive, candidate_patch_ids};
+use crate::merge::evidence::{
+    ancestors_inclusive, candidate_patch_ids, find_lowest_common_ancestors,
+};
 use crate::object_store::ObjectReader;
 use crate::patch_replay::anchor::{Anchoring, replay_chain};
 use crate::patch_replay::apply::ReplayLiveNode;
@@ -214,51 +212,6 @@ fn candidate_operations(
         )?);
     }
     Ok(operations)
-}
-
-/// The maximal elements of `local_ancestors ∩ bundle_ancestors`: common-ancestor blocks that are
-/// not themselves a (transitive) ancestor of any other block in the intersection. In a simple
-/// history there is exactly one -- the lowest common ancestor a real merge would use as its
-/// baseline. A diamond-shaped history (independent merges of the same two lines) can legitimately
-/// produce more than one; this function returns all of them and lets the caller decide (this
-/// module's own policy: more than one means "undetermined," never a guess).
-///
-/// **One walk** from the parents of every shared block together, with one `visited` set: a shared block it reaches is an ancestor of
-/// another shared block. It is linear in the history. Before 0.66.0 it walked once for **each** shared block, which on two branches that
-/// share 10,000 blocks was nearly the whole run of `bundle preview`.
-fn find_lowest_common_ancestors(
-    local_ancestors: &BTreeMap<ObjectId, BlockPayload>,
-    bundle_ancestors: &BTreeMap<ObjectId, BlockPayload>,
-) -> Vec<ObjectId> {
-    let shared: BTreeSet<ObjectId> = local_ancestors
-        .keys()
-        .filter(|id| bundle_ancestors.contains_key(id))
-        .copied()
-        .collect();
-    // Every shared block is in `local_ancestors`, so its parents are read from there: a pure in-memory walk.
-    let parents_of = |id: &ObjectId| {
-        local_ancestors
-            .get(id)
-            .map(|block| block.parent_block_ids.iter().copied())
-            .into_iter()
-            .flatten()
-    };
-    let mut stack: Vec<ObjectId> = shared.iter().flat_map(parents_of).collect();
-    let mut visited: BTreeSet<ObjectId> = BTreeSet::new();
-    while let Some(current) = stack.pop() {
-        #[cfg(test)]
-        ANCESTOR_STEPS.with(|steps| steps.set(steps.get() + 1));
-        // A shared block's own parents are already on the stack from the start.
-        if visited.insert(current) && !shared.contains(&current) {
-            stack.extend(parents_of(&current));
-        }
-    }
-    shared.difference(&visited).copied().collect()
-}
-
-#[cfg(test)]
-std::thread_local! {
-    static ANCESTOR_STEPS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 /// The preview computation for §4n.1's fifth state: the local ref named has never been
@@ -488,6 +441,3 @@ fn diff_effects(
     effects.sort_by(|left, right| left.path.cmp(&right.path));
     effects
 }
-
-#[cfg(test)]
-mod tests;

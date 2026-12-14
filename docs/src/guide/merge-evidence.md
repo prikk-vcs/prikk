@@ -1,7 +1,7 @@
 # Merge Evidence
 
-`prikk merge-evidence` prints the read-only merge/conflict evidence for two explicit sides from an
-explicit baseline.
+`prikk merge-evidence` prints the read-only merge/conflict evidence for two explicit sides from a
+baseline (given, or the newest block both sides reach).
 
 For the current concepts behind operation ordering, commutation, confluence, evidence outcomes,
 reason codes, and proof phases, see
@@ -13,19 +13,19 @@ For the planning classification layer over the same explicit-input evidence, see
 
 ```sh
 prikk merge-evidence \
-  --baseline-block BLOCK \
+  [--baseline-block BLOCK] \
   (--left-block BLOCK | --left-ref REF) \
   (--right-block BLOCK | --right-ref REF) \
   [path]
 ```
 
-The command derives the single-parent candidate sequences from an explicit sealed baseline to two
+The command derives the single-parent candidate sequences from a sealed baseline (given, or the newest block both sides reach) to two
 explicit left/right targets, runs the read-only merge/conflict evidence analysis, and prints the
 resulting report.
 
 Selector rules:
 
-- `--baseline-block` is required and names the sealed baseline block.
+- `--baseline-block` is optional. Left out, the command uses the newest block both sides reach and says so on the `baseline block:` line (`baseline block: <block-id>, the newest block both branches reach`). It refuses, before anything is written, when the two sides share no block, and when they share more than one newest block (two merges of the same lines, each way): the refusal names each, says either is accepted, and says to run `prikk merge-plan --baseline-block <block> …` for the one to compare, and `--baseline-block <block>` to name the one to use (`refusal-v1` id `merge-base-ambiguous`). Given, it names the sealed baseline block, and nothing is different.
 - Each side must choose exactly one selector: `--left-block` or `--left-ref`, and `--right-block`
   or `--right-ref`.
 - A `--left-ref`/`--right-ref` value may name a received ref (`remotes/<name>`, DC-85), previewing
@@ -35,7 +35,7 @@ Selector rules:
 - The optional positional argument is the repository root, as with other commands. It is not a path
   filter.
 
-The command is read-only. It does not infer merge bases, execute merges, publish merge commits, write
+The command is read-only. It does not execute merges, publish merge commits, write
 refs or WAL records, materialize worktree conflicts, or persist proof/witness objects.
 
 ## Output
@@ -110,5 +110,5 @@ outcome is `Conflict`.
 ## What `merge-evidence` Does Not Do
 
 **[`prikk merge`](merge.md) executes confluent merges**; this command stays read-only. It does not resolve
-conflicts, find the merge base, judge more than two sides, filter by path, store its proof or witnesses,
+conflicts, judge more than two sides, filter by path, store its proof or witnesses,
 or print JSON. None of these is scheduled.

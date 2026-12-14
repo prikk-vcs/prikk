@@ -12,8 +12,9 @@ use crate::commands::CliError;
 pub(crate) struct MergeExecuteArgs {
     /// Repository root.
     pub(crate) root: PathBuf,
-    /// Explicit sealed baseline block confluence is proven against.
-    pub(crate) baseline_block_id: ObjectId,
+    /// The sealed baseline block confluence is proven against, when `--baseline-block` was given; `None` (0.68.0): the newest block both
+    /// branches reach, which the merge finds.
+    pub(crate) baseline_block_id: Option<ObjectId>,
     /// Ref advanced by the merge.
     pub(crate) into_ref: String,
     /// Ref merged in.
@@ -68,8 +69,7 @@ pub(crate) fn parse_merge_execute_args(
     }
     Ok(MergeExecuteArgs {
         root: optional_path_or_current(path)?,
-        baseline_block_id: baseline_block_id
-            .ok_or_else(|| CliError::Usage("merge requires --baseline-block".to_string()))?,
+        baseline_block_id,
         into_ref: into_ref.ok_or_else(|| CliError::Usage("merge requires --into".to_string()))?,
         from_ref: from_ref.ok_or_else(|| CliError::Usage("merge requires --from".to_string()))?,
     })

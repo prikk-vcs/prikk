@@ -9,8 +9,10 @@ use crate::patch_algebra::{
 /// Public display view for read-only merge/conflict evidence.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MergeEvidenceDisplay {
-    /// Explicit sealed baseline block.
+    /// The sealed baseline block: the one the caller gave, or (`baseline_computed`) the newest block both targets reach.
     pub baseline_block_id: ObjectId,
+    /// `true` when no baseline was given and `baseline_block_id` is the newest block both targets reach (0.68.0).
+    pub baseline_computed: bool,
     /// Submitted left selector plus resolved target block.
     pub left_selector: MergeEvidenceDisplaySelector,
     /// Submitted right selector plus resolved target block.
@@ -170,6 +172,7 @@ impl MergeEvidenceDisplay {
             .collect();
         Self {
             baseline_block_id: report.baseline_block_id,
+            baseline_computed: false,
             left_selector,
             right_selector,
             outcome: outcome_name(report.outcome),

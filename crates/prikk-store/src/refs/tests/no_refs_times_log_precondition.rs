@@ -364,7 +364,7 @@ fn equivalence_at_every_ordinal_merge() {
         fail_after_for_test(point, skip);
         let result = execute_merge(
             layout,
-            main_target,
+            Some(main_target),
             "heads/main",
             "heads/topic",
             &signer,

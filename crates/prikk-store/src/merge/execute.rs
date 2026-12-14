@@ -9,7 +9,8 @@
 //! Two-parent `BlockKind::Merge` blocks (DC-75): `parent_block_ids` names both `into_ref`'s prior
 //! tip (recorded again as `mainline_parent_id`) and `from_ref`'s adopted tip, sorted per the format's
 //! uniqueness invariant. `merge_baseline_block_id` records the baseline confluence was proven
-//! against — a claim `verify` independently re-derives and cross-checks rather than trusts. State
+//! against (the one given, or the newest block both sides reach, 0.68.0) — a claim `verify` independently checks, that it is a common
+//! ancestor of both parents, rather than trusts. State
 //! derivation and replay follow the mainline parent only; the secondary parent's own chain is
 //! verified independently by the ordinary full-object-store scan. DC-74 sealed merges as
 //! indistinguishable `BlockKind::Normal` blocks; this is what discharges its release condition.
@@ -57,8 +58,10 @@ pub struct MergeExecutionReport {
     pub into_ref: String,
     /// Ref merged in (the "from" side).
     pub from_ref: String,
-    /// Baseline block confluence was proven against.
+    /// Baseline block confluence was proven against: the one given, or (`baseline_computed`) the newest block both refs reach.
     pub baseline_block_id: ObjectId,
+    /// `true` when no baseline was given and `baseline_block_id` is the newest block both refs reach (0.68.0).
+    pub baseline_computed: bool,
     /// `into_ref`'s target block immediately before the merge (the new block's mainline parent).
     pub parent_block_id: ObjectId,
     /// `from_ref`'s target block the adopted patches were collected up to.
@@ -88,7 +91,8 @@ pub struct MergeExecutionReport {
     pub materialization_anchor_fallback: Option<crate::patch_replay::SnapshotAnchorFallback>,
 }
 
-/// Execute a merge: seal `from_ref`'s patches since `baseline_block_id` verbatim onto `into_ref`.
+/// Execute a merge: seal `from_ref`'s patches since the baseline verbatim onto `into_ref`. `baseline_block_id` is the block the caller gave, or
+/// `None` for the newest block both refs reach (0.68.0: found before anything is written, and refused when there is none or more than one).
 ///
 /// Refuses cleanly with no object, WAL, or ref write of any kind unless the two sides are proven
 /// confluent from the given baseline — conflict detection is `patch_algebra`'s existing evidence
@@ -96,7 +100,7 @@ pub struct MergeExecutionReport {
 /// duplicated.
 pub fn execute_merge(
     layout: &RepositoryLayout,
-    baseline_block_id: ObjectId,
+    baseline_block_id: Option<ObjectId>,
     into_ref: &str,
     from_ref: &str,
     signer: &impl MaintainerSigner,
@@ -118,7 +122,7 @@ pub fn execute_merge(
 pub fn execute_merge_under_lock(
     layout: &RepositoryLayout,
     lock: &ActiveLock,
-    baseline_block_id: ObjectId,
+    baseline_block_id: Option<ObjectId>,
     into_ref: &str,
     from_ref: &str,
     signer: &impl MaintainerSigner,
@@ -139,7 +143,7 @@ pub fn execute_merge_under_lock(
 fn merge_under(
     layout: &RepositoryLayout,
     held: Option<&ActiveLock>,
-    baseline_block_id: ObjectId,
+    baseline_block_id: Option<ObjectId>,
     into_ref: &str,
     from_ref: &str,
     signer: &impl MaintainerSigner,
@@ -248,6 +252,9 @@ fn merge_under(
         MergeEvidenceTarget::Ref(into_ref.clone()),
         from_target,
     )?;
+    // The baseline everything below uses: the one given, or the one the evidence found (0.68.0). It is what the merge Block records.
+    let baseline_computed = evidence.baseline_computed;
+    let baseline_block_id = evidence.baseline_block_id;
     // A merge the evidence does not prove confluent is refused as a precondition, not damage
     // (DC-75 two-edits handoff §4): the repository verifies clean. Damaged inputs stay `Integrity`.
     if !evidence.is_confluent() {
@@ -532,6 +539,7 @@ fn merge_under(
         into_ref,
         from_ref,
         baseline_block_id,
+        baseline_computed,
         parent_block_id,
         adopted_target_block_id,
         adopted_patch_ids,

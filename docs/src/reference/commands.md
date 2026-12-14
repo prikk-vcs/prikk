@@ -52,9 +52,9 @@ prikk tree [path] [--ref <ref|block-id>] [--prefix <p>] [--format json]
 prikk cat --path <p> [--ref <ref|block-id>] [--output <file> [--force]] [--max-bytes N] [--format json]
 prikk extract (--ref <ref|block-id>|--claim <claim-id>) <dir> [--allow-full-replay] [--plan-only] [--max-bytes N] [--max-files N] [--format json]
 prikk diff [path] [--from <ref|block-id>] [--to <ref|block-id>] [--path <p>]... [--format json]
-prikk merge-evidence --baseline-block ID (--left-block ID|--left-ref REF) (--right-block ID|--right-ref REF) [path]
-prikk merge-plan --baseline-block ID (--left-block ID|--left-ref REF) (--right-block ID|--right-ref REF) [--format json] [path]
-prikk merge --allow-no-audit --baseline-block ID --into REF --from REF [path]
+prikk merge-evidence [--baseline-block ID] (--left-block ID|--left-ref REF) (--right-block ID|--right-ref REF) [path]
+prikk merge-plan [--baseline-block ID] (--left-block ID|--left-ref REF) (--right-block ID|--right-ref REF) [--format json] [path]
+prikk merge --allow-no-audit [--baseline-block ID] --into REF --from REF [path]
 prikk inverse-plan [path] [--ref REF]
 prikk rollback-preview [path] [--ref REF]
 prikk rollback-draft --append-inverse [path] [--ref REF] -m|--message <message>
@@ -340,7 +340,7 @@ visible name are valid stored history. See [Path and Worktree Safety](path-safet
   `rollback-preview`, `bundle export`, `branch create --from`, `tag create --target`) refuses with
   `precondition not met: <name> is a received ref`, naming the commands that read received refs (`log`,
   `tree`, `cat`, `diff`, `extract`, `merge-evidence`, `merge-plan`, `bundle preview`) and, for a received
-  branch, the way to work on it: `merge --allow-no-audit --baseline-block <block> --into <branch> --from <received>` when the local branch of that name exists, else the
+  branch, the way to work on it: `merge --allow-no-audit --into <branch> --from <received>` when the local branch of that name exists, else the
   `--adopt` imports ([troubleshooting](../guide/troubleshooting.md)).
 - **`branch create --from <block id>`** makes a branch at a block **a local branch or tag reaches**
   (the block is in the ancestry of a `heads/*` tip or of a tag's block; a received ref's history does not
@@ -688,7 +688,7 @@ own signature, never by trusting the sender's:
   into the worktree: files written: N, unchanged: M, deleted: K`).
 - **A delivery that cannot be adopted is not refused for that**: it lands under `remotes/<ref>` exactly as
   without `--adopt`, and the report says why in a typeable sentence (`not adopted: …`): a local branch of the
-  name exists (`prikk merge --allow-no-audit --baseline-block <block> --into heads/<name> --from remotes/heads/<name>`, or `prikk setup <new-dir>`), a signer this repository has
+  name exists (`prikk merge --allow-no-audit --into heads/<name> --from remotes/heads/<name>`, or `prikk setup <new-dir>`), a signer this repository has
   not adopted (`prikk trust maintainer add --key-id <id> --public-key <hex>`), a signature that does not
   verify (`prikk verify`), a chain the bundle and this repository do not hold in full, or a ref that is not a
   branch (tags stay received).

@@ -1,7 +1,7 @@
 //! 0.67.0 Series 3 fix 1 (S3-3): **the merge a refusal names is the whole command.** A received-ref refusal and the *not adopted* reason of an
 //! adopting import both name `prikk merge`. Run as first printed (`merge --into … --from …`) it exited 2 twice, for the two options
-//! `merge` requires (`--allow-no-audit`, `--baseline-block`). Now the sentence is the command with one placeholder, `<block>`, and says what
-//! that is. Each test copies the command out of the output, fills in only `<block>` the way the sentence says, and runs it.
+//! `merge` requires (`--allow-no-audit`, `--baseline-block`). Now the sentence is the whole command. Since 0.68.0 `--baseline-block` is optional,
+//! so the command has no placeholder. Each test copies the command out of the output and runs it as printed.
 
 #![allow(clippy::expect_used, clippy::unwrap_used, clippy::indexing_slicing)]
 
@@ -63,52 +63,19 @@ fn bundle(src: &Path, k: usize) -> String {
         .to_string()
 }
 
-/// Every block `reference` reaches (its log's blocks and their parents), and its own blocks newest first.
-fn blocks(repo: &Path, reference: &str) -> (Vec<String>, std::collections::HashSet<String>) {
-    let document =
-        support::json::parse(&ok(repo, &["log", "--ref", reference, "--format", "json"]));
-    let (mut own, mut reached) = (Vec::new(), std::collections::HashSet::new());
-    for block in document.get("blocks").as_array() {
-        let id = block.get("block_id").as_str().to_string();
-        reached.insert(id.clone());
-        own.push(id);
-        for parent in block.get("parent_block_ids").as_array() {
-            reached.insert(parent.as_str().to_string());
-        }
-    }
-    (own, reached)
-}
-
-/// `<block>` as the sentence says: the newest block of `from` that `into` reaches.
-fn the_block(repo: &Path, into: &str, from: &str) -> String {
-    let (_, reached) = blocks(repo, into);
-    let (own, _) = blocks(repo, from);
-    own.into_iter()
-        .find(|block| reached.contains(block))
-        .expect("the two branches reach a block in common")
-}
-
-/// The command the sentence names, with `<block>` filled in, run in `repo`.
+/// The command the sentence names, copied out and run as printed: since 0.68.0 `merge` finds its baseline, so there is nothing to fill in.
 fn follow(repo: &Path, said: &str, into: &str, from: &str) -> String {
-    let command = format!(
-        "prikk merge --allow-no-audit --baseline-block <block> --into {into} --from {from}"
-    );
+    let command = format!("prikk merge --allow-no-audit --into {into} --from {from}");
     assert!(
         said.contains(&format!(
-            "`{command}` (<block> is the newest block that both {into} and {from} reach: "
+            "`{command}` (it finds the baseline itself: the newest block that both {into} and {from} reach)"
         )),
-        "the sentence names the whole command and says what <block> is:\n{said}"
+        "the sentence names the whole command and says where the baseline comes from:\n{said}"
     );
     let start = said.find(&format!("`{command}`")).unwrap() + 1;
     let copied = &said[start..start + command.len()];
-    let block = the_block(repo, into, from);
-    let words: Vec<String> = copied
-        .split_whitespace()
-        .skip(1)
-        .map(|word| word.replace("<block>", &block))
-        .collect();
-    let args: Vec<&str> = words.iter().map(String::as_str).collect();
-    ok(repo, &args)
+    let words: Vec<&str> = copied.split_whitespace().skip(1).collect();
+    ok(repo, &words)
 }
 
 /// A receiver that trusts `src`'s maintainer key, as an operator who takes a branch in from a sender they know does.

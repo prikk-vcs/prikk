@@ -45,16 +45,14 @@ const RECEIVED_REF_READERS: &str = "received refs are read by `prikk log`, `prik
      `prikk extract`, `prikk merge-evidence`, `prikk merge-plan` and `prikk bundle preview`";
 
 /// **The merge that takes a received branch into a local one, as a command to copy** (0.67.0 Series 3 fix 1, S3-3): every option the
-/// command requires, with one placeholder, and what the placeholder is. `merge` refuses without `--allow-no-audit` and without
-/// `--baseline-block`; the block is the newest one both branches reach: for a first merge, the newest block the two histories share; for a
-/// later one, the tip of `from` that `into` took in last time, which `into`'s log lists only as a merge block's `parent_block_ids` (its text
-/// form prints the parents' count, not their ids; measured, `s3f1-r3-walk.txt`). No command infers a merge base (`merge-plan` says so), so
-/// the sentence says where to look. One function for every sentence that names this merge, so none of them can leave an option out again.
+/// command requires, so that it runs as printed. `merge` refuses without `--allow-no-audit`; since 0.68.0 it needs no `--baseline-block`: it
+/// finds the baseline itself, the newest block both branches reach (for a first merge, the newest block the two histories share; for a
+/// later one, the tip of `from` that `into` took in last time), so the sentence no longer sends the reader to `into`'s log for it. One
+/// function for every sentence that names this merge, so none of them can leave an option out again.
 pub(crate) fn merge_received_command(into: &str, from: &str) -> String {
     format!(
-        "`prikk merge --allow-no-audit --baseline-block <block> --into {into} --from {from}` (<block> is the newest block \
-         that both {into} and {from} reach: the one their histories share or, after an earlier merge of {from}, the tip that \
-         merge took in; `prikk log --ref <branch> --format json` lists each block's `parent_block_ids`)"
+        "`prikk merge --allow-no-audit --into {into} --from {from}` (it finds the baseline itself: the newest block that both \
+         {into} and {from} reach)"
     )
 }
 

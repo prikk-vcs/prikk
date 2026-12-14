@@ -308,7 +308,7 @@ Stated here so it is not inferred from silence:
 - **A ref's `required_attestation_ids` are cleared by every ordinary seal**, while branch closure
   preserves them.
 - **`RenamePath` and `CreateSymlink`** decode and validate but cannot be authored.
-- **Merge-base discovery is manual** — `--baseline-block` is always explicit.
+- **The merge base is the newest block both branches reach.** `merge`, `merge-plan` and `merge-evidence` find it when `--baseline-block` is left out, and refuse a criss-cross history (more than one such block), naming each; no other search is made.
 - **`0x0A` was `ProjectGenesis`, removed by the repository-identity settlement.** The code is
   permanently retired and must never be reassigned — see [Trust Roots and
   Roles](./trust-threat-model.md#trust-roots-and-roles) for why repositories carry no identity to

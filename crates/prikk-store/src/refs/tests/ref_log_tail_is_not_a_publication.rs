@@ -281,7 +281,7 @@ fn a_lead_free_tail_still_refuses_every_publication_that_appends_to_the_ref_log(
         let before = snapshot_tree(&layout);
         let result = crate::merge::execute::execute_merge(
             &layout,
-            target,
+            Some(target),
             "heads/main",
             "heads/topic",
             &maintainer(),

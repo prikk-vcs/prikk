@@ -62,8 +62,8 @@ pub struct BlockPayload {
     /// already and need no designation.
     pub mainline_parent_id: Option<ObjectId>,
     /// The block confluence was proven against when this `Merge` was sealed (DC-75). A claim, not a
-    /// trust boundary: `verify` independently re-derives the true merge base and reports disagreement
-    /// rather than trusting this field. `None` for every other kind.
+    /// trust boundary: `verify` independently checks that it is a common ancestor of both parents and reports
+    /// disagreement rather than trusting this field (any common ancestor passes). `None` for every other kind.
     pub merge_baseline_block_id: Option<ObjectId>,
 }
 

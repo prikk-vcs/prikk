@@ -201,7 +201,7 @@ fn execute_merge_names_ref_complete_for_another_refs_genuine_lead() -> prikk_err
 
     let error = match super::execute_merge(
         &layout,
-        ObjectId::from_bytes([0; 32]),
+        Some(ObjectId::from_bytes([0; 32])),
         "heads/main",
         "heads/x",
         &signer,

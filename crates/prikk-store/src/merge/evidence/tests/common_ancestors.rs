@@ -1,12 +1,14 @@
 #![allow(clippy::indexing_slicing, clippy::expect_used, clippy::unwrap_used)]
 
-use super::*;
+use std::collections::BTreeMap;
+
+use prikk_object::{BlockPayload, ObjectId};
+
+use super::super::{ANCESTOR_STEPS, find_lowest_common_ancestors};
 
 /// The higher-level tests in `crates/prikk-store/src/bundle/tests/preview.rs` exercise
-/// `preview_impact` end to end (real repositories, real bundles); this file is reserved for
-/// primitives narrow enough not to need one. `find_lowest_common_ancestors` is the one piece of
-/// genuinely new graph logic this module adds (this module's own doc comment), so it gets a direct
-/// unit test rather than relying only on the end-to-end coverage to exercise it.
+/// `preview_impact` end to end, and `crates/prikk-cli/tests/merge/s2_a_merge_finds_its_own_base.rs` runs the merge commands; this file holds
+/// the function's own cases (it moved here from `bundle/preview.rs` in 0.68.0, where `merge` began to use it too).
 #[test]
 fn find_lowest_common_ancestors_of_a_single_shared_tip_is_that_tip() {
     let tip = ObjectId::from_bytes([0x01; 32]);

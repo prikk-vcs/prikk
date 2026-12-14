@@ -535,7 +535,7 @@ fn a_checkpoint_never_fails_a_seal_that_would_succeed_without_it() -> Result<()>
     sealer.seal_on("heads/side", vec![op])?;
     let report = execute_merge(
         &sealer.layout,
-        baseline,
+        Some(baseline),
         MAIN,
         "heads/side",
         &sealer.maintainer,
@@ -891,7 +891,7 @@ fn seal_merge_and_verify_record_the_blocks_they_replay_verified() -> Result<()> 
     sealer.seal_on("heads/side", vec![side_op])?;
     let merged = execute_merge(
         &sealer.layout,
-        baseline,
+        Some(baseline),
         MAIN,
         "heads/side",
         &sealer.maintainer,
@@ -1127,7 +1127,7 @@ fn build_rfc159_shapes_history(name: &str) -> Result<Sealer> {
                 sealer.seal_on(&branch, vec![side_op])?;
                 let merged = execute_merge(
                     &sealer.layout,
-                    baseline,
+                    Some(baseline),
                     MAIN,
                     &branch,
                     &sealer.maintainer,

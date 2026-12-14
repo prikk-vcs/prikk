@@ -39,7 +39,7 @@ What prikk does, what it does not do, and the limits worth knowing before you re
 - **Move bytes over a network.** There is no network transport, no stored remote address, no discovery and no remote tracking, by design
   ([Non-Goals](non-goals.md)). Confidentiality is a property of the channel you choose, not of prikk. A forge such as planeter does the
   hosting.
-- **Find a merge base, or resolve a conflict.** The merge base is named by hand. A conflict is detected and refused, never resolved.
+- **Resolve a conflict.** A conflict is detected and refused, never resolved.
   There is no semantic merge.
 - **Run plugins or audits, or produce attestations.** `seal` and `merge` require `--allow-no-audit`.
 - **Manage keys beyond the maintainer operations above.** There is no hardware signing, keychain, passphrase, threshold, expiration,

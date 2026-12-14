@@ -332,7 +332,7 @@ fn merge_refuses_behind_another_refs_incomplete_publication() {
 
     let result = execute_merge(
         &layout,
-        main_target,
+        Some(main_target),
         "heads/main",
         "heads/topic",
         &signer,

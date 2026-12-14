@@ -24,7 +24,7 @@ fn maps_confluent_evidence_to_confluent_subset() -> Result<()> {
 
     let plan = prepare_merge_plan(
         &layout,
-        baseline,
+        Some(baseline),
         MergeEvidenceTarget::Block(left),
         MergeEvidenceTarget::Block(right),
     )?;
@@ -82,7 +82,7 @@ fn maps_conflict_evidence_to_blocked_conflict() -> Result<()> {
 
     let plan = prepare_merge_plan(
         &layout,
-        baseline,
+        Some(baseline),
         MergeEvidenceTarget::Block(left),
         MergeEvidenceTarget::Block(right),
     )?;
@@ -155,6 +155,7 @@ fn display_with_outcome(outcome: &'static str) -> MergeEvidenceDisplay {
     let id = ObjectId::from_bytes([0x77; 32]);
     MergeEvidenceDisplay {
         baseline_block_id: id,
+        baseline_computed: false,
         left_selector: MergeEvidenceDisplaySelector {
             selector: "block left".to_string(),
             target_block_id: id,

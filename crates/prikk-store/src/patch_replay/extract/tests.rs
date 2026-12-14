@@ -909,7 +909,7 @@ fn same_state_across_a_merge() {
     // Merge `heads/side` into `heads/main`.
     let report = crate::execute_merge(
         &history.layout,
-        baseline,
+        Some(baseline),
         "heads/main",
         side_ref,
         &signer,

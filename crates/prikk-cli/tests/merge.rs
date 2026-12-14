@@ -31,6 +31,8 @@ mod rfc126_aud08_merge_update_seq_overflow;
 mod rfc144_increment1_rename_replay;
 #[path = "merge/rfc156_collaboration_merges.rs"]
 mod rfc156_collaboration_merges;
+#[path = "merge/s2_a_merge_finds_its_own_base.rs"]
+mod s2_a_merge_finds_its_own_base;
 #[path = "support/mod.rs"]
 mod support;
 #[path = "merge/v067d_a_second_merge_counts_each_patch_once.rs"]

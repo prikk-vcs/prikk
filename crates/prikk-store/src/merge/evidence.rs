@@ -40,9 +40,14 @@ pub enum MergeEvidenceTarget {
 }
 
 /// Prepare a read-only merge evidence display report.
+///
+/// `baseline_block_id` is the block the caller gave, or `None` for the newest block both targets reach (0.68.0, `merge_base_of`): the
+/// report says which in [`MergeEvidenceDisplay::baseline_computed`]. **Given, nothing is different from before**, the order of every
+/// refusal included: the baseline is judged before the targets are read. Omitted, the targets are read first, since the baseline is
+/// found from them.
 pub fn prepare_merge_evidence(
     layout: &RepositoryLayout,
-    baseline_block_id: ObjectId,
+    baseline_block_id: Option<ObjectId>,
     left_target: MergeEvidenceTarget,
     right_target: MergeEvidenceTarget,
 ) -> Result<MergeEvidenceDisplay> {
@@ -54,6 +59,20 @@ pub fn prepare_merge_evidence(
     // 0.59.0 RS2b: the targets' pointers are read after the snapshot opened (`resolve_point` below), so the Blocks they name are looked up through
     // the fresh-on-miss reader.
     let object_store = crate::refs::PointerFreshReader::over(layout, &snapshot);
+    let (baseline_block_id, selectors) = match baseline_block_id {
+        Some(given) => (given, None),
+        None => {
+            let flags = (
+                target_option("left", &left_target),
+                target_option("right", &right_target),
+            );
+            let left = resolve_target(layout, &object_store, left_target.clone())?;
+            let right = resolve_target(layout, &object_store, right_target.clone())?;
+            let found = merge_base_of(&object_store, &left, &right, (&flags.0, &flags.1))?;
+            (found, Some((left, right)))
+        }
+    };
+    let baseline_computed = selectors.is_some();
     // Addendum 2: the baseline id the caller gave goes through the resolver's block check; blocks the walk
     // below reaches by following parents keep `lineage_horizon`'s own `Integrity` reading.
     crate::ref_resolution::require_block_given(&object_store, baseline_block_id)?;
@@ -63,8 +82,13 @@ pub fn prepare_merge_evidence(
         StorePatchAlgebraEvidence::from_replay_derived(&object_store, baseline_horizon, replay)
             .map_err(|err| PrikkError::Integrity(format!("merge evidence baseline: {err:?}")))?
             .with_layout(layout);
-    let left_selector = resolve_target(layout, &object_store, left_target)?;
-    let right_selector = resolve_target(layout, &object_store, right_target)?;
+    let (left_selector, right_selector) = match selectors {
+        Some(selectors) => selectors,
+        None => (
+            resolve_target(layout, &object_store, left_target)?,
+            resolve_target(layout, &object_store, right_target)?,
+        ),
+    };
     let (left_operations, left_author_key_ids) = candidate_sequence(
         &object_store,
         baseline_block_id,
@@ -84,19 +108,21 @@ pub fn prepare_merge_evidence(
         &left_operations,
         &right_operations,
     );
-    Ok(MergeEvidenceDisplay::from_report(
+    let mut display = MergeEvidenceDisplay::from_report(
         report,
         left_selector,
         right_selector,
         &left_author_key_ids,
         &right_author_key_ids,
-    ))
+    );
+    display.baseline_computed = baseline_computed;
+    Ok(display)
 }
 
 /// Prepare a read-only merge plan display report.
 pub fn prepare_merge_plan(
     layout: &RepositoryLayout,
-    baseline_block_id: ObjectId,
+    baseline_block_id: Option<ObjectId>,
     left_target: MergeEvidenceTarget,
     right_target: MergeEvidenceTarget,
 ) -> Result<MergePlanDisplay> {
@@ -217,6 +243,119 @@ pub(crate) fn ancestors_inclusive(
         },
     )?;
     Ok(ancestors)
+}
+
+/// The maximal elements of `left_ancestors ∩ right_ancestors` (each map is an [`ancestors_inclusive`] closure): common-ancestor blocks
+/// that are not themselves a (transitive) ancestor of any other block in the intersection. In a simple history there is exactly one: the
+/// newest block both sides reach, the baseline a merge proves confluence from. A diamond-shaped history (two merges of the same two
+/// lines, each way) can legitimately produce more than one; this function returns all of them, in id order, and lets the caller decide.
+/// **The one function that finds them:** `merge`, `merge-plan` and `merge-evidence` call it (0.68.0, through [`merge_base_of`]) and so
+/// does `bundle preview` (RFC 144 §4m: more than one means "undetermined" there, never a guess).
+///
+/// **One walk** from the parents of every shared block together, with one `visited` set: a shared block it reaches is an ancestor of
+/// another shared block. It is linear in the history. Before 0.66.0 it walked once for **each** shared block, which on two branches that
+/// share 10,000 blocks was nearly the whole run of `bundle preview`.
+pub(crate) fn find_lowest_common_ancestors(
+    left_ancestors: &std::collections::BTreeMap<ObjectId, BlockPayload>,
+    right_ancestors: &std::collections::BTreeMap<ObjectId, BlockPayload>,
+) -> Vec<ObjectId> {
+    let shared: BTreeSet<ObjectId> = left_ancestors
+        .keys()
+        .filter(|id| right_ancestors.contains_key(id))
+        .copied()
+        .collect();
+    // Every shared block is in `left_ancestors`, so its parents are read from there: a pure in-memory walk.
+    let parents_of = |id: &ObjectId| {
+        left_ancestors
+            .get(id)
+            .map(|block| block.parent_block_ids.iter().copied())
+            .into_iter()
+            .flatten()
+    };
+    let mut stack: Vec<ObjectId> = shared.iter().flat_map(parents_of).collect();
+    let mut visited: BTreeSet<ObjectId> = BTreeSet::new();
+    while let Some(current) = stack.pop() {
+        #[cfg(test)]
+        ANCESTOR_STEPS.with(|steps| steps.set(steps.get() + 1));
+        // A shared block's own parents are already on the stack from the start.
+        if visited.insert(current) && !shared.contains(&current) {
+            stack.extend(parents_of(&current));
+        }
+    }
+    shared.difference(&visited).copied().collect()
+}
+
+#[cfg(test)]
+std::thread_local! {
+    static ANCESTOR_STEPS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// The `refusal-v1` id of a merge whose two branches have more than one newest block in common (0.68.0): a criss-cross history, where the
+/// baseline is not left to prikk. Either block is accepted, so the refusal names each.
+pub(crate) const MERGE_BASE_AMBIGUOUS: &str = "merge-base-ambiguous";
+
+/// **The baseline a merge uses when `--baseline-block` is left out** (0.68.0): the newest block both targets reach, found by
+/// [`find_lowest_common_ancestors`] over the two targets' whole ancestries (each read here, once; the reads the command makes
+/// afterwards, for the evidence, do not reuse them). `left` and `right` are the targets as the user selected them: `left_flag` and `right_flag` are the `merge-plan` options
+/// that name them again, for the refusal that says what to run.
+///
+/// **A refusal is made before anything is written** (this is read-only, and the merge calls it first):
+/// - the targets share no block: a [`PrikkError::Precondition`], the same kind a given baseline that is not an ancestor of a target
+///   raises (`candidate_blocks`), with the same sentence's fact;
+/// - the targets share more than one newest block: [`MERGE_BASE_AMBIGUOUS`], naming each. Any of them is accepted by `verify` (a
+///   baseline is only ever checked to be a common ancestor of both parents), so prikk does not pick one.
+///
+/// A target that reaches the other (a fast-forward, or nothing to merge) has that target as its newest shared block; it is the base,
+/// and the merge then does what it does with that baseline given.
+fn merge_base_of(
+    object_store: &impl ObjectReader,
+    left: &MergeEvidenceDisplaySelector,
+    right: &MergeEvidenceDisplaySelector,
+    (left_flag, right_flag): (&str, &str),
+) -> Result<ObjectId> {
+    let left_ancestors = ancestors_inclusive(object_store, left.target_block_id)?;
+    let right_ancestors = ancestors_inclusive(object_store, right.target_block_id)?;
+    let found = find_lowest_common_ancestors(&left_ancestors, &right_ancestors);
+    match found.as_slice() {
+        [base] => Ok(*base),
+        [] => Err(PrikkError::Precondition(format!(
+            "{} (target Block {}) and {} (target Block {}) share no Block, so no baseline Block is an ancestor of both",
+            left.selector, left.target_block_id, right.selector, right.target_block_id
+        ))),
+        several => Err(PrikkError::Refusal {
+            kind: prikk_error::RefusalKind::Named {
+                id: MERGE_BASE_AMBIGUOUS,
+            },
+            message: format!(
+                "{} and {} have {} newest Blocks in common, {}; either is accepted as the baseline, so prikk does not pick one: \
+                 `prikk merge-plan --baseline-block <block> {left_flag} {right_flag}` shows what each would do, and \
+                 `--baseline-block <block>` names the one to use",
+                left.selector,
+                right.selector,
+                several.len(),
+                naming_each(several),
+            ),
+        }),
+    }
+}
+
+/// `a`, `b` and `c`: every id, in the order given.
+fn naming_each(ids: &[ObjectId]) -> String {
+    let named: Vec<String> = ids.iter().map(ToString::to_string).collect();
+    match named.split_last() {
+        Some((last, first)) if !first.is_empty() => format!("{} and {last}", first.join(", ")),
+        _ => named.join(", "),
+    }
+}
+
+/// The `merge-plan` option that names `target` again, on the side `side` (`left` or `right`).
+fn target_option(side: &str, target: &MergeEvidenceTarget) -> String {
+    match target {
+        MergeEvidenceTarget::Block(block_id) => format!("--{side}-block {block_id}"),
+        MergeEvidenceTarget::Ref(ref_name) | MergeEvidenceTarget::ReceivedRef(ref_name) => {
+            format!("--{side}-ref {ref_name}")
+        }
+    }
 }
 
 /// What `verify` has read of the parent graph, so that **each Block is read once however many merge Blocks ask about their parents**

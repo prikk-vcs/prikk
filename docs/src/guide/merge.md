@@ -7,16 +7,19 @@ concepts.
 
 ```sh
 prikk merge --allow-no-audit \
-  --baseline-block BLOCK \
+  [--baseline-block BLOCK] \
   --into REF \
   --from REF \
   [path]
 ```
 
-- `--baseline-block` is required and names the sealed baseline block confluence is proven against: the newest block both branches reach.
-  For a first merge that is the block their histories share; for a later merge of the same branch, the tip the earlier merge took in.
-  No command finds it for you; `prikk log --ref <branch> --format json` lists each block with its `parent_block_ids`, which is where a
-  merge block names the tip it took in.
+- `--baseline-block` is optional. It names the sealed baseline block confluence is proven against: the newest block both branches reach. Left
+  out, `merge` finds that block and prints it (`baseline block: <block-id>, the newest block both branches reach`). For a first merge it is
+  the block their histories share; for a later merge of the same branch, the tip the earlier merge took in. `merge` refuses, before it
+  writes anything, when the branches share no block, and when they share more than one newest block (two merges of the same lines, each
+  way: a criss-cross history). That refusal names each block, says either is accepted, and says what to run: `prikk merge-plan
+  --baseline-block <block> …` shows what each would do, and `--baseline-block <block>` names the one to use (`refusal-v1` id
+  `merge-base-ambiguous`). Given, the block is used as it always was.
 - `--into` is the ref the merge advances. It must currently be published and must be the branch
   the caller has maintainer signing authority to seal.
 - `--from` is the ref merged in. Its patches since the baseline are what get adopted. It may be a
@@ -45,9 +48,9 @@ record, or ref update of any kind is created until confluence is confirmed, so a
 under their own ids, so a side whose history holds a merge reaches each of those patches twice: in the
 block that sealed it and in the merge block. The proof counts each patch once, at the block that sealed
 it, so a second merge into the same branch from the same baseline (`b1` into `b0`, then `b2` into `b0`)
-is proven like the first. Merging a branch in **again** wants the tip already merged in as the baseline (`--baseline-block` the block of `--from`
-that `--into` already holds): from the older baseline both sides carry the same patches, and that is
-refused as `pair_conflict`.
+is proven like the first. Merging a branch in **again** needs nothing more: the newest block both branches reach is the tip already merged in, and that is the
+baseline `merge` finds. Given the older baseline instead (the block the first merge started from), both sides carry the same patches, and
+that is refused as `pair_conflict`.
 
 **What cannot be merged.** The confluence proof judges each side's changes against the baseline.
 Several changes to one file on one side are judged together by their net effect: any mix of edits,
@@ -90,10 +93,9 @@ positional meaning. State derivation and replay follow the mainline parent only 
 an ordinary single-parent block — while the secondary parent's own chain is verified independently by
 the ordinary full-object-store scan every other block gets.
 
-**The baseline is recorded, and independently re-derived.** `merge_baseline_block_id` states what
-`--baseline-block` was at seal time — a claim, not a trust boundary: ordinary `verify` computes the
-true merge base itself (a full-parent reachability walk) and reports disagreement if the recorded
-baseline is not it. Authorship is unaffected (the adopted patches still carry their original author's
+**The baseline is recorded, and independently checked.** `merge_baseline_block_id` states the baseline used, given or found — a claim, not
+a trust boundary: ordinary `verify` re-checks it by a full-parent reachability walk and reports disagreement if it is not a common
+ancestor of both parents. Any common ancestor passes; `verify` does not look for the newest. Authorship is unaffected (the adopted patches still carry their original author's
 signature).
 
 Sealed history records a merge structurally, so a later verifier can re-check it from sealed history alone.
@@ -135,7 +137,6 @@ containing a merged block — tested, not argued
 
 ## What `merge` Does Not Do
 
-- **Find the merge base.** `--baseline-block` is always given explicitly.
 - **Merge more than two sides** in one command.
 - **Resolve a conflict.** Automatic conflict resolution is refused by the architecture, not left for
   later — see [Conflict Resolution Is Refused By

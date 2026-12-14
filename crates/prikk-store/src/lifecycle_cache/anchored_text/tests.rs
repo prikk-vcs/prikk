@@ -193,7 +193,7 @@ fn merge_evidence_takes_its_baseline_text_from_an_anchor_and_prints_the_same() {
     let run = || {
         prepare_merge_evidence(
             &history.layout,
-            history.blocks[5],
+            Some(history.blocks[5]),
             MergeEvidenceTarget::Block(history.blocks[6]),
             MergeEvidenceTarget::Block(history.blocks[7]),
         )

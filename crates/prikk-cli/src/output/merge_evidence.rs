@@ -7,10 +7,23 @@ use prikk_store::{
     MergePlanDisplay,
 };
 
+/// The `baseline block:` line of `merge`, `merge-plan` and `merge-evidence`. A baseline the command was given prints as it always has; one the
+/// command found (0.68.0) says so, with what it is.
+pub(crate) fn baseline_line(baseline: prikk_object::ObjectId, computed: bool) -> String {
+    if computed {
+        format!("baseline block: {baseline}, the newest block both branches reach")
+    } else {
+        format!("baseline block: {baseline}")
+    }
+}
+
 /// Print a read-only merge evidence report.
 pub(crate) fn print_merge_evidence(report: &MergeEvidenceDisplay) {
     println!("merge evidence");
-    println!("baseline block: {}", report.baseline_block_id);
+    println!(
+        "{}",
+        baseline_line(report.baseline_block_id, report.baseline_computed)
+    );
     println!("left selector: {}", report.left_selector.selector);
     println!(
         "left target block: {}",
@@ -43,7 +56,10 @@ pub(crate) fn print_merge_evidence(report: &MergeEvidenceDisplay) {
 pub(crate) fn print_merge_plan(plan: &MergePlanDisplay) {
     let report = &plan.evidence;
     println!("merge plan");
-    println!("baseline block: {}", report.baseline_block_id);
+    println!(
+        "{}",
+        baseline_line(report.baseline_block_id, report.baseline_computed)
+    );
     println!("left selector: {}", report.left_selector.selector);
     println!(
         "left target block: {}",

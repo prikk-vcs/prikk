@@ -402,7 +402,10 @@ fn run_merge(args: Vec<String>) -> std::result::Result<(), CliError> {
     let signer = maintainer_signer_from_env()?;
     let report = merge::run_merge(args, &signer)?;
     println!("merged {} into {}", report.from_ref, report.into_ref);
-    println!("baseline block: {}", report.baseline_block_id);
+    println!(
+        "{}",
+        crate::output::baseline_line(report.baseline_block_id, report.baseline_computed)
+    );
     println!("parent block: {}", report.parent_block_id);
     println!("adopted target block: {}", report.adopted_target_block_id);
     println!("adopted patches: {}", report.adopted_patch_ids.len());

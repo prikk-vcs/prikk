@@ -482,7 +482,7 @@ pub(crate) const COMMANDS: &[Command] = &[
         summary: "Show what a merge would do",
         run: crate::run_merge_plan,
         help_lines: &[
-            "  prikk merge-plan --baseline-block ID (--left-block ID|--left-ref REF) (--right-block ID|--right-ref REF) [--format json] [path]  Show a read-only merge plan",
+            "  prikk merge-plan [--baseline-block ID] (--left-block ID|--left-ref REF) (--right-block ID|--right-ref REF) [--format json] [path]  Show a read-only merge plan",
         ],
     },
     Command {
@@ -491,7 +491,7 @@ pub(crate) const COMMANDS: &[Command] = &[
         summary: "Show the evidence a merge rests on",
         run: crate::run_merge_evidence,
         help_lines: &[
-            "  prikk merge-evidence --baseline-block ID (--left-block ID|--left-ref REF) (--right-block ID|--right-ref REF) [path]  Show read-only merge evidence",
+            "  prikk merge-evidence [--baseline-block ID] (--left-block ID|--left-ref REF) (--right-block ID|--right-ref REF) [path]  Show read-only merge evidence",
         ],
     },
     Command {
@@ -500,7 +500,7 @@ pub(crate) const COMMANDS: &[Command] = &[
         summary: "Seal a merge that is proven safe",
         run: crate::run_merge,
         help_lines: &[
-            "  prikk merge --allow-no-audit --baseline-block ID --into REF --from REF [path]  Seal a proven-confluent merge",
+            "  prikk merge --allow-no-audit [--baseline-block ID] --into REF --from REF [path]  Seal a proven-confluent merge",
         ],
     },
     Command {
