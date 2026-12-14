@@ -26,13 +26,16 @@ mod rules;
 mod signer;
 pub use self::retired::RetiredAdoption;
 pub(crate) use self::retired::{SIGNED_AFTER_RETIREMENT_CODE, SOUND_COPY_FROM_THE_POINT};
+pub use self::rules::Removal;
 pub(crate) use self::rules::{
     ActionRefusal, check_action, check_adopted, check_key, check_key_not_held,
 };
 pub use self::rules::{
     MAINTAINER_KEY_ID_MALFORMED, MAINTAINER_PUBLIC_KEY_MALFORMED, key_id_argument_problem,
 };
-pub(crate) use self::rules::{check_key_id_argument, decode_public_key_argument};
+pub(crate) use self::rules::{
+    check_key_id_argument, decode_public_key_argument, key_id_bound_message,
+};
 use crate::trust_index::{
     TrustKeyEntry, append_trust_key_entry, append_trust_policy_snapshot,
     lookup_trust_key_entry_with_tail, read_current_trust_policy_snapshot_with_tail,
@@ -370,6 +373,8 @@ fn adopt_maintainer(
         )?;
     }
 
+    // The order is the rule: the key container, then the policy snapshot, then (a chain) the records. `TrustInput::read` reads them the other way round
+    // (`trust_chain/derive.rs`), and `trust export`'s one read relies on it. Held by `test_gates/trust_chain_members_gate.rs`.
     if key_will_append {
         append_trust_key_entry(
             layout,
@@ -380,6 +385,8 @@ fn adopt_maintainer(
         )?;
     }
 
+    #[cfg(feature = "test-support")]
+    crate::foundation::test_hooks::pause_for_test("PRIKK_TEST_PAUSE_AFTER_TRUST_KEY_APPEND");
     let adopted = AdoptedMaintainerKey {
         key_id: key_id.to_string(),
         public_key,
@@ -457,20 +464,18 @@ fn add_by_transition(
     Ok((adopted, true))
 }
 
-/// `remove` in a format-9 repository: one `Remove` transition, or nothing for an id that is not adopted, or a refusal for the last key (as always); the rules are
-/// [`check_action`]'s.
-fn remove_by_transition(layout: &RepositoryLayout, key_id: &str) -> Result<bool> {
+/// `remove` in a format-9 repository: one `Remove` transition, or nothing for an id that is removed or was never adopted, or a refusal for a retired one and for the last
+/// key; the rules are [`check_action`]'s, **asked of the one derivation** that is read here, and the words of nothing to do are the plan's.
+fn remove_by_transition(layout: &RepositoryLayout, key_id: &str) -> Result<Removal> {
     let derived = derive_trust_set(layout)?;
     let action = crate::trust_chain::TransitionAction::Remove {
         key_id: key_id.to_string(),
     };
-    match check_action(&derived, &action) {
-        Ok(()) => {}
-        Err(refusal) if refusal.is_nothing_to_do() => return Ok(false),
-        Err(refusal) => return Err(refusal.into_verb_error()),
+    if let Err(refusal) = check_action(&derived, &action) {
+        return rules::removal_refused(refusal);
     }
     append_transition(layout, &derived, action)?;
-    Ok(true)
+    Ok(Removal::Removed)
 }
 
 /// **A test fixture, not a command:** adopt `key_id` bound to `public_key` **without** the 0.61.0 checks, as a 0.60.0 or earlier `trust maintainer add` could. It is how a
@@ -487,6 +492,7 @@ pub fn adopt_unchecked_for_test_support(
     let _active_lock = ActiveLock::acquire_for_write(layout, DEFAULT_ACTIVE_NAME)?;
     let _trust_policy_lock = acquire_container_locks(layout, &[LockableContainer::TrustPolicy])?;
     let (mut key_ids, _, _) = current_adopted_key_ids(layout)?;
+    // Keys, then the policy: `TrustInput::read` reads them backwards (see `adopt_maintainer`).
     append_trust_key_entry(
         layout,
         &TrustKeyEntry {
@@ -498,48 +504,17 @@ pub fn adopt_unchecked_for_test_support(
     append_trust_policy_snapshot(layout, &key_ids)
 }
 
-/// The route both causes of [`PrikkError::MaintainerKeyIdBound`] share (the id travels in every signature).
-fn distinct_id_route() -> String {
-    let made = new_key_command(NewKeyRole::Maintainer);
-    format!(
-        "A key id travels in every signature, so adopting this key under another local id would match none of its blocks: its maintainer must sign under a distinct id \
-         -- a key made by `{made}` has one (point PRIKK_MAINTAINER_SEED_FILE at it) -- and you adopt it under that id with `prikk trust maintainer add --key-id <that id> \
-         --public-key <its public key>`"
-    )
-}
-
-/// The text of [`PrikkError::MaintainerKeyIdBound`]. The adopted case is the long-standing sentence;
-/// the removed case says what is true: the id is not adopted now, but `trust maintainer remove`
-/// never forgets which key it first belonged to.
-pub(crate) fn key_id_bound_message(key_id: &str, currently_adopted: bool) -> String {
-    if currently_adopted {
-        format!(
-            "maintainer key id {key_id} is already adopted with a different public key. \
-             {}",
-            distinct_id_route()
-        )
-    } else {
-        format!(
-            "maintainer key id {key_id} is not currently adopted (it was removed), but it stays \
-             bound to the public key it was first adopted with, and a different public key is \
-             refused: removing an id takes it out of the adopted set, not out of the record of \
-             which key it belongs to. Re-adopting {key_id} with its original public key still \
-             works. {}",
-            distinct_id_route()
-        )
-    }
-}
-
 /// Revoke a MAINTAINER key id: remove it from the active policy by appending a new snapshot without
 /// it (design-v1.md §14.9 -- the same operation `add_trusted_maintainer` already performs, just
 /// shorter; no tombstone record, no new format concept). The key's own material is never removed from
 /// the key-material container -- it stays as TOFU history, so a future re-add with a *different*
-/// public key under the same id is still refused. Returns whether the key was actually adopted (a
-/// no-op removal of an unadopted id returns `false`, matching `add`'s own idempotent-no-op shape).
+/// public key under the same id is still refused. Returns [`Removal::Removed`], or [`Removal::NothingToDo`] for an id that is removed or was never adopted (matching `add`'s
+/// own idempotent-no-op shape), **saying which**; the trust set is read once and the answer is that one derivation's. **A retired key is refused** (0.68.0 Series 3b):
+/// what it signed before its point still counts, and `remove` does not change that.
 /// **Refuses to remove the last adopted key**: an explicitly-empty-but-present policy is a state the
 /// old TOML parser could never represent either (`keys = []` was rejected as malformed), and
 /// introducing it now would be a new state `verify`'s trust classification does not account for.
-pub fn remove_trusted_maintainer(layout: &RepositoryLayout, key_id: &str) -> Result<bool> {
+pub fn remove_trusted_maintainer(layout: &RepositoryLayout, key_id: &str) -> Result<Removal> {
     layout.require_current_format()?;
     let _active_lock = ActiveLock::acquire_for_write(layout, DEFAULT_ACTIVE_NAME)?;
     // See `add_trusted_maintainer`'s identical comment: `TrustPolicy`'s own container-scoped lock,
@@ -553,7 +528,8 @@ pub fn remove_trusted_maintainer(layout: &RepositoryLayout, key_id: &str) -> Res
     let original_len = key_ids.len();
     key_ids.retain(|existing| existing != key_id);
     if key_ids.len() == original_len {
-        return Ok(false);
+        // Formats 6, 7 and 8 have no chain: the key was removed or never adopted. The locks are held, so what says which is read under them.
+        return rules::nothing_to_remove(&derive_trust_set(layout)?, key_id);
     }
     if key_ids.is_empty() {
         return Err(rules::last_key_refusal(
@@ -572,7 +548,7 @@ pub fn remove_trusted_maintainer(layout: &RepositoryLayout, key_id: &str) -> Res
         "run `prikk doctor --repair-tails`, then retry",
     )?;
     append_trust_policy_snapshot(layout, &key_ids)?;
-    Ok(true)
+    Ok(Removal::Removed)
 }
 
 /// The currently-adopted key ids, in adoption order — empty if no policy snapshot has ever been

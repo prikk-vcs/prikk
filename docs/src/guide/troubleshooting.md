@@ -154,6 +154,12 @@ if it refuses, restore a sound copy. With `--format json` the refusal is `damage
 The marker names a format this prikk does not read, such as `11`: the repository may have been made by a newer prikk. prikk never
 touches it, `format upgrade` included. Use the prikk that made it ([release compatibility](../reference/release-compatibility.md)).
 
+### `error: integrity error: <path>: read target is not a regular file`
+
+What is at `<path>` is not a file: a directory, a socket, a device or a link stands where prikk keeps one (`.prikk/cache/commit-index.v2` is the one met in practice; *stat target* and *mutation target* say the same of a file's state and of a write). prikk reads or writes nothing through it, and nothing was changed.
+
+A file under `.prikk/cache` holds only what `prikk doctor --rebuild-caches` rebuilds, so the way out is to remove what is there (an empty directory: `rmdir <path>`; anything else, after you have looked at it) and run `prikk doctor --rebuild-caches`. **`doctor --rebuild-caches` refuses with the same sentence until it is removed.** For any other path under `.prikk`, do not remove it: restore from a copy ([Backup and Restore](backup-restore.md#restore)).
+
 ### `error: i/o error: <path>: Permission denied (os error 13)`
 
 A write to a file under `.prikk` was refused by the operating system, and the message names the file. For a path under `.prikk/cache` (`commit`, `doctor --rebuild-caches`),

@@ -396,7 +396,13 @@ fn held_defect(
 }
 
 impl TrustInput {
-    /// Read the three containers.
+    /// Read the three containers, **in the order the writers append them, backwards: the policy, then the chain, then the keys** (0.68.0 Series 3b).
+    ///
+    /// Every writer appends the key container first, then the policy snapshot, then the chain records (`adopt_maintainer` and `adopt_unchecked_for_test_support` in `trust.rs`,
+    /// `import_trust_record` in `trust_retirement/transfer.rs`). So what this reads is, at worst, **keys newer than its policy**: a key that is bound and not adopted, which
+    /// is also what a crash between two appends leaves, and a state the derivation judges as it is. It never reads a policy that names a key the keys do not hold. **`trust
+    /// export`'s one read relies on this** (`derive_with_input`, with no comparison of two reads); `test_gates/trust_chain_members_gate.rs` holds the order at both ends
+    /// (a text scan of the order of the calls), so a writer that appended the policy first, or a reader that read the keys first, fails there.
     ///
     /// # Errors
     /// The policy or key container's own errors, exactly as the legacy read gave them (a damaged key container when the snapshot names an id).

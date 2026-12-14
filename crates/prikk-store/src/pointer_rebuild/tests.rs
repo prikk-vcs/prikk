@@ -209,7 +209,11 @@ fn a_revoked_key_does_not_move_a_ref() {
 
     // Revoke before crashing -- `remove_trusted_maintainer` itself refuses while a publication is
     // incomplete.
-    assert!(remove_trusted_maintainer(&layout, revoked_signer().key_id()).unwrap());
+    assert!(
+        remove_trusted_maintainer(&layout, revoked_signer().key_id())
+            .unwrap()
+            .removed()
+    );
     let target2 = new_block(&layout, Some(target1), 2);
     let revoked_lead = crash_publish(
         &layout,
@@ -687,7 +691,11 @@ fn control_a_trust_filter_over_historical_log_records_would_wrongly_empty_a_soun
     // Published by a key that is about to be revoked -- but *fully*, landing in the log, not left
     // as a lead. A trust-filtered rebuild would wrongly drop this sound, log-confirmed transition.
     let tip = fully_publish(&layout, "heads/main", target1, &revoked_signer(), None, 1);
-    assert!(remove_trusted_maintainer(&layout, revoked_signer().key_id()).unwrap());
+    assert!(
+        remove_trusted_maintainer(&layout, revoked_signer().key_id())
+            .unwrap()
+            .removed()
+    );
 
     // The real rebuild (never trust-filtered) keeps it.
     let plan = rebuild_pointer_index(&layout).unwrap();
@@ -844,7 +852,11 @@ fn a_two_deep_lead_with_an_untrusted_link_is_still_dropped() {
     let lead1 = fully_publish(&layout, "heads/main", target1, &original_signer(), None, 1);
     // Revoke, then a second, otherwise-ordinary publish by the now-revoked key -- real, not
     // crashed, the only way a second transition can land at all while the first is still sound.
-    assert!(remove_trusted_maintainer(&layout, revoked_signer().key_id()).unwrap());
+    assert!(
+        remove_trusted_maintainer(&layout, revoked_signer().key_id())
+            .unwrap()
+            .removed()
+    );
     let target2 = new_block(&layout, Some(target1), 2);
     let _lead2 = fully_publish(
         &layout,

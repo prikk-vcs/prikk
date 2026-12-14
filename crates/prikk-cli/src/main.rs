@@ -771,7 +771,10 @@ fn run_trust(args: Vec<String>) -> std::result::Result<(), CliError> {
             let stops_nothing = matches!(&plan, Some(Ok(plan)) if plan.stops.is_empty());
             let removed = remove_trusted_maintainer(&layout, &key_id)
                 .map_err(|err| prikk_store::refine_incomplete_publication(&layout, err, None).to_string())?;
-            if removed {
+            if let prikk_store::Removal::NothingToDo { why } = &removed {
+                // 0.68.0 Series 3b: the plan's own sentence (`nothing to plan: …`), from the one derivation the verb read; a retired key is refused above, not said here.
+                println!("nothing to do: {why}");
+            } else {
                 println!("revoked maintainer key: {key_id}");
                 match &still {
                     // 0.59.0 step G2a: what a revocation does to history, said where it happens. No count: the command does not read the history.
@@ -796,8 +799,6 @@ fn run_trust(args: Vec<String>) -> std::result::Result<(), CliError> {
                     }
                 }
                 crate::trust_retire::print_after_removal(plan);
-            } else {
-                println!("maintainer key was not trusted: {key_id}");
             }
             Ok(())
         }

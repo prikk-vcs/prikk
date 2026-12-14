@@ -437,6 +437,8 @@ pub fn import_trust_record(layout: &RepositoryLayout, bytes: &[u8]) -> Result<Im
         if !started_by_this_file {
             write_journal(layout, &file_hash)?;
         }
+        // Keys, then the policy, then the chain: `TrustInput::read` reads them backwards, and `trust export`'s one read relies on it (see `adopt_maintainer`). A kill leaves a
+        // prefix of this order, which is what the `prefix` check above reads.
         for (id, key) in file.keys.iter().skip(keys_done) {
             append_trust_key_entry(
                 layout,

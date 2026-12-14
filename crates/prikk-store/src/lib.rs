@@ -464,7 +464,7 @@ pub use trust::{
     AdoptedMaintainerKey, BindingDefect, CarriedKeyRepositoryStatus, GatedOperation,
     MAINTAINER_KEY_ID_MALFORMED, MAINTAINER_PUBLIC_KEY_MALFORMED, MaintainerTrustPolicy,
     PublicationSignatureOutcome, PublicationTrustFinding, PublicationTrustIssue,
-    PublicationTrustSubject, add_trusted_maintainer, add_trusted_maintainer_at_setup,
+    PublicationTrustSubject, Removal, add_trusted_maintainer, add_trusted_maintainer_at_setup,
     binding_defect, classify_carried_key_against_repository, classify_publication_signatures,
     key_id_argument_problem, load_maintainer_trust_policy, load_maintainer_trust_policy_or_empty,
     maintainer_trust_listing, refuse_a_misleading_binding, refuse_forged_publication_signature,

@@ -5,7 +5,7 @@
 //! them could skip cannot be left out of one. What differs between the callers is only what each *says* and what each *does* with a refusal:
 //!
 //! * a verb phrases a refusal in its own words ([`ActionRefusal::into_verb_error`]), and treats two of them as nothing to do (`add` of an id adopted with that key,
-//!   `remove` of an id that is not adopted: [`ActionRefusal::is_nothing_to_do`]);
+//!   `remove` of an id that is removed or was never adopted: [`ActionRefusal::is_nothing_to_do`]; `remove` of a retired one is a refusal);
 //! * `apply` refuses every one of them as `statement-action-invalid`, except the refusals that carry an id of their own, which it passes through unchanged
 //!   ([`ActionRefusal::into_statement_error`]).
 //!
@@ -19,11 +19,9 @@ use prikk_crypto::ED25519_KEY_LEN;
 use prikk_error::{PrikkError, RefusalKind};
 use prikk_object::Signature;
 
-use super::{
-    key_id_bound_message, refuse_a_misleading_binding, validate_no_maintainer_key_id_collision,
-};
+use super::{refuse_a_misleading_binding, validate_no_maintainer_key_id_collision};
 use crate::foundation::layout::validate_maintainer_key_id_storage_safety;
-use crate::new_key_route::{NewKeyRole, new_key_makes};
+use crate::new_key_route::{NewKeyRole, new_key_command, new_key_makes};
 use crate::trust_chain::derive::DerivedTrust;
 pub(crate) use crate::trust_chain::key_pairs::{HeldAs, how_held};
 use crate::trust_chain::{TransitionAction, check_reason};
@@ -130,11 +128,11 @@ pub(crate) enum ActionRefusal {
     Key(PrikkError),
     /// A retirement's reason is not one a reason may be.
     Reason(String),
-    /// The key is not in the adopted set. `why` says how it left it (retired, removed, never adopted).
+    /// The key is not in the adopted set. `how` says how it left it (retired, removed, never adopted); [`HowLeft::words`] says it, for the plan and the verb alike.
     NotAdopted {
         key_id: String,
         verb: &'static str,
-        why: String,
+        how: HowLeft,
     },
     /// The key is the last adopted one.
     LastKey { key_id: String, verb: &'static str },
@@ -164,6 +162,36 @@ pub(crate) enum ActionRefusal {
         held: HeldAs,
         rotating_from: Option<String>,
     },
+}
+
+/// How a key that is not adopted left the adopted set.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum HowLeft {
+    /// Retired by transition `seq`: what it signed before its point still counts.
+    Retired { seq: u64 },
+    /// Removed: its signatures never count, and its id stays bound to its key.
+    Removed,
+    /// Never adopted here.
+    Never,
+}
+
+impl HowLeft {
+    /// **The one sentence for a key that is not adopted**, said the same by a plan and by a verb (0.68.0 Series 3b). It is about the verb asked: `remove` asks that the
+    /// key's signatures never count, which holds for a key removed or never adopted (nothing to do) and does not for a retired one (what it signed before its point
+    /// still counts, and `remove` does not change that); `retire` and `rotate` ask for a key that is adopted.
+    #[must_use]
+    pub(crate) fn words(self, key_id: &str, verb: &str) -> String {
+        match self {
+            Self::Retired { seq } if verb == "remove" => format!(
+                "{key_id} was retired by transition {seq}; what it signed before its point still counts, and `remove` cannot change a retired key"
+            ),
+            Self::Retired { seq } => format!(
+                "{key_id} was already retired by transition {seq}; a retired key is not retired again"
+            ),
+            Self::Removed => format!("{key_id} is not adopted any more (it was removed)"),
+            Self::Never => format!("{key_id} is not an adopted key"),
+        }
+    }
 }
 
 /// Every [`ActionRefusal`] by name, for the class test: each must have a case for each caller. **Add a variant here when you add one above** (the match in
@@ -201,14 +229,36 @@ impl ActionRefusal {
         }
     }
 
-    /// Whether the verb it was raised for has nothing to do: `add` of an id adopted with this key, `remove` of an id that is not adopted. (`retire` and `rotate` of
-    /// an id that is not adopted are refusals, and so is a statement for either.)
+    /// Whether the verb it was raised for has nothing to do: `add` of an id adopted with this key, `remove` of an id that is removed or was never adopted (its
+    /// signatures never count already). **`remove` of a retired key is a refusal** (0.68.0 Series 3b: what it signed before its point still counts, and `remove` does not
+    /// change that), as are `retire` and `rotate` of any id that is not adopted, and a statement for any of them.
     #[must_use]
     pub(crate) fn is_nothing_to_do(&self) -> bool {
         matches!(
             self,
-            Self::AlreadyAdopted { .. } | Self::NotAdopted { verb: "remove", .. }
+            Self::AlreadyAdopted { .. }
+                | Self::NotAdopted {
+                    verb: "remove",
+                    how: HowLeft::Removed | HowLeft::Never,
+                    ..
+                }
         )
+    }
+
+    /// What a verb with nothing to do says: [`Self::is_nothing_to_do`]'s sentence, or the refusal back when it is not nothing to do. **One sentence for the plan and the
+    /// verb** (the words are [`HowLeft::words`]'s).
+    ///
+    /// # Errors
+    /// The refusal itself, when it is not one a verb treats as nothing to do.
+    pub(crate) fn into_nothing_to_do(self) -> Result<String, Self> {
+        if !self.is_nothing_to_do() {
+            return Err(self);
+        }
+        Ok(match self {
+            Self::NotAdopted { key_id, verb, how } => how.words(&key_id, verb),
+            Self::AlreadyAdopted { key_id } => format!("{key_id} is already adopted"),
+            other => return Err(other),
+        })
     }
 
     /// The error a one-step verb raises, in the words it has always used.
@@ -217,8 +267,9 @@ impl ActionRefusal {
         match self {
             Self::Key(error) => error,
             Self::Reason(message) => PrikkError::Precondition(message),
-            Self::NotAdopted { key_id, verb, why } => PrikkError::Precondition(format!(
-                "cannot {verb} {key_id}: {why}. `prikk trust maintainer list` shows what is adopted"
+            Self::NotAdopted { key_id, verb, how } => PrikkError::Precondition(format!(
+                "cannot {verb} {key_id}: {}. `prikk trust maintainer list` shows what is adopted",
+                how.words(&key_id, verb)
             )),
             Self::LastKey { key_id, verb } => last_key_refusal(match verb {
                 "retire" => format!(
@@ -274,8 +325,9 @@ impl ActionRefusal {
         match self {
             Self::Key(error) => error,
             Self::Reason(message) => invalid(message),
-            Self::NotAdopted { key_id, verb, why } => invalid(format!(
-                "cannot {verb} {key_id}: {why}. `prikk trust maintainer list` shows what is adopted"
+            Self::NotAdopted { key_id, verb, how } => invalid(format!(
+                "cannot {verb} {key_id}: {}. `prikk trust maintainer list` shows what is adopted",
+                how.words(&key_id, verb)
             )),
             Self::LastKey { key_id, verb } => last_key_refusal(format!(
                 "cannot {verb} {key_id}: it is the last adopted key, and a repository must not be left adopting nobody"
@@ -418,6 +470,38 @@ pub(crate) fn last_key_refusal(message: String) -> PrikkError {
     }
 }
 
+/// The route both causes of [`PrikkError::MaintainerKeyIdBound`] share (the id travels in every signature).
+fn distinct_id_route() -> String {
+    let made = new_key_command(NewKeyRole::Maintainer);
+    format!(
+        "A key id travels in every signature, so adopting this key under another local id would match none of its blocks: its maintainer must sign under a distinct id \
+         -- a key made by `{made}` has one (point PRIKK_MAINTAINER_SEED_FILE at it) -- and you adopt it under that id with `prikk trust maintainer add --key-id <that id> \
+         --public-key <its public key>`"
+    )
+}
+
+/// The text of [`PrikkError::MaintainerKeyIdBound`]. The adopted case is the long-standing sentence;
+/// the removed case says what is true: the id is not adopted now, but `trust maintainer remove`
+/// never forgets which key it first belonged to.
+pub(crate) fn key_id_bound_message(key_id: &str, currently_adopted: bool) -> String {
+    if currently_adopted {
+        format!(
+            "maintainer key id {key_id} is already adopted with a different public key. \
+             {}",
+            distinct_id_route()
+        )
+    } else {
+        format!(
+            "maintainer key id {key_id} is not currently adopted (it was removed), but it stays \
+             bound to the public key it was first adopted with, and a different public key is \
+             refused: removing an id takes it out of the adopted set, not out of the record of \
+             which key it belongs to. Re-adopting {key_id} with its original public key still \
+             works. {}",
+            distinct_id_route()
+        )
+    }
+}
+
 fn bound_error(key_id: &str, currently_adopted: bool) -> PrikkError {
     PrikkError::MaintainerKeyIdBound {
         key_id: key_id.to_string(),
@@ -430,17 +514,61 @@ fn is_adopted(derived: &DerivedTrust, key_id: &str) -> bool {
     derived.adopted.iter().any(|key| key.key_id == key_id)
 }
 
-/// How `key_id` is not in the adopted set, said as the way it left it.
-fn how_it_is_not_adopted(derived: &DerivedTrust, key_id: &str) -> String {
+/// What `remove_trusted_maintainer` did (0.68.0 Series 3b).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Removal {
+    /// The key left the adopted set: a snapshot (or a chain record) was written.
+    Removed,
+    /// The key's signatures never count already: it was removed before, or was never adopted. Nothing was written.
+    NothingToDo {
+        /// The sentence a plan of the same removal says (`nothing to plan: …`), from the same function (`HowLeft::words`).
+        why: String,
+    },
+}
+
+impl Removal {
+    /// Whether the key was removed now (a write was made).
+    #[must_use]
+    pub fn removed(&self) -> bool {
+        matches!(self, Self::Removed)
+    }
+}
+
+/// The verb's answer to a refusal of `remove`: nothing to do, in the plan's words, or the refusal in the verb's own.
+///
+/// # Errors
+/// The refusal, as the verb says it.
+pub(crate) fn removal_refused(refusal: ActionRefusal) -> prikk_error::Result<Removal> {
+    refusal
+        .into_nothing_to_do()
+        .map(|why| Removal::NothingToDo { why })
+        .map_err(ActionRefusal::into_verb_error)
+}
+
+/// `remove` of an id the policy does not hold, in a repository with no chain (formats 6, 7, 8): [`removal_refused`] of the derived set's own refusal.
+///
+/// # Errors
+/// [`removal_refused`]'s; an integrity error when the set adopts an id the policy does not hold.
+pub(crate) fn nothing_to_remove(
+    derived: &DerivedTrust,
+    key_id: &str,
+) -> prikk_error::Result<Removal> {
+    match check_adopted(derived, key_id, "remove") {
+        Err(refusal) => removal_refused(refusal),
+        Ok(()) => Err(PrikkError::Integrity(format!(
+            "{key_id} is adopted and is not in the policy"
+        ))),
+    }
+}
+
+/// How `key_id` is not in the adopted set: the facts only, with no verb in them ([`HowLeft::words`] puts the verb's own consequence on them).
+fn how_it_is_not_adopted(derived: &DerivedTrust, key_id: &str) -> HowLeft {
     if let Some(gone) = derived.retired.iter().find(|key| key.key_id == key_id) {
-        format!(
-            "{key_id} was already retired by transition {}; a retired key is not retired again",
-            gone.seq
-        )
+        HowLeft::Retired { seq: gone.seq }
     } else if derived.bindings.contains_key(key_id) {
-        format!("{key_id} is not adopted any more (it was removed)")
+        HowLeft::Removed
     } else {
-        format!("{key_id} is not an adopted key")
+        HowLeft::Never
     }
 }
 
@@ -459,7 +587,7 @@ pub(crate) fn check_adopted(
     Err(ActionRefusal::NotAdopted {
         key_id: key_id.to_string(),
         verb,
-        why: how_it_is_not_adopted(derived, key_id),
+        how: how_it_is_not_adopted(derived, key_id),
     })
 }
 

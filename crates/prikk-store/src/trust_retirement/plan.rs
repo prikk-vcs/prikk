@@ -100,12 +100,10 @@ pub fn plan_departure(
         Departure::Retire { .. } => "retire",
     };
     if let Err(refusal) = crate::trust::check_adopted(&derived, key_id, verb) {
-        let is_removal = refusal.is_nothing_to_do();
-        return match refusal {
-            crate::trust::ActionRefusal::NotAdopted { why, .. } if is_removal => {
-                Ok(Planned::NothingToPlan { why })
-            }
-            refusal => Err(refusal.into_verb_error()),
+        // The sentence is the verb's own (`remove_trusted_maintainer`'s), from the same function. A retired key is a refusal for `remove` too.
+        return match refusal.into_nothing_to_do() {
+            Ok(why) => Ok(Planned::NothingToPlan { why }),
+            Err(refusal) => Err(refusal.into_verb_error()),
         };
     }
     let Some(public_key) = derived

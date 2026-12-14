@@ -217,7 +217,10 @@ fn publish_local_tag(repo: &Path, target: ObjectId) {
     )
     .unwrap();
     drop(session);
-    assert!(prikk_store::remove_trusted_maintainer(&layout, stranger.key_id()).unwrap());
+    assert_eq!(
+        prikk_store::remove_trusted_maintainer(&layout, stranger.key_id()).unwrap(),
+        prikk_store::Removal::Removed
+    );
 }
 
 struct Run {

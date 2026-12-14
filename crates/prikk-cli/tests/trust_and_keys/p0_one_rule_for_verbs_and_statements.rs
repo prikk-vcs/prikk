@@ -373,6 +373,20 @@ fn rows(point: &str) -> Vec<Row> {
             "is not an adopted key",
         ],
     );
+    // 0.68.0 Series 3b: `remove` of a retired key is a refusal for the verb as well (what it signed before its point still counts), one sentence with the statement's.
+    let (v, s) = both(&["remove", "--key-id", "old"]);
+    push(
+        "not-adopted",
+        v,
+        s,
+        [
+            "1",
+            "",
+            "`remove` cannot change a retired key",
+            "statement-action-invalid",
+            "`remove` cannot change a retired key",
+        ],
+    );
     // reason: a retirement's reason may not hold a control character.
     push(
         "reason",

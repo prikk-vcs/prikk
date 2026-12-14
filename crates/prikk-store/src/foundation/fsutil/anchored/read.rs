@@ -246,9 +246,7 @@ fn open_regular_file_for_read(root: &MutationRoot, relative: &Path) -> Result<Op
     };
     let stat = fs::fstat(&fd).map_err(io_error)?;
     if !FileType::from_raw_mode(stat.st_mode).is_file() {
-        return Err(PrikkError::Integrity(
-            "read target is not a regular file".to_string(),
-        ));
+        return Err(super::not_a_regular_file("read", root, relative));
     }
     let size = u64::try_from(stat.st_size).unwrap_or(0);
     Ok(Some((File::from(fd), size)))
@@ -356,9 +354,7 @@ impl AnchoredReader for PosixReader {
         };
         let stat = fs::fstat(&fd).map_err(io_error)?;
         if !FileType::from_raw_mode(stat.st_mode).is_file() {
-            return Err(PrikkError::Integrity(
-                "read target is not a regular file".to_string(),
-            ));
+            return Err(super::not_a_regular_file("read", root, relative));
         }
         let mut bytes = Vec::new();
         File::from(fd).read_to_end(&mut bytes)?;
@@ -398,9 +394,7 @@ impl AnchoredReader for PosixReader {
             Err(error) => return Err(io_error(error)),
         };
         if !FileType::from_raw_mode(stat.st_mode).is_file() {
-            return Err(PrikkError::Integrity(
-                "stat target is not a regular file".to_string(),
-            ));
+            return Err(super::not_a_regular_file("stat", root, relative));
         }
         // `RootFileStat::mode` is `u32` on every platform; `stat.st_mode`'s raw width is
         // platform-native (`u32` on Linux, `u16` on macOS/apple) — Linux's own `u32::from(u32)`
@@ -447,9 +441,7 @@ impl AnchoredReader for PosixReader {
             Err(error) => return Err(io_error(error)),
         };
         if !FileType::from_raw_mode(stat.st_mode).is_file() {
-            return Err(PrikkError::Integrity(
-                "stat target is not a regular file".to_string(),
-            ));
+            return Err(super::not_a_regular_file("stat", root, relative));
         }
         // `st_dev` is `u64` on Linux and `i32` on macOS; `st_ino` is `u64` on both. Branched, like `mode` above, so that Linux's
         // reflexive conversion does not trip `clippy::useless_conversion`.
@@ -707,9 +699,7 @@ impl AnchoredReader for PathOnlyReader {
         match std::fs::symlink_metadata(&path) {
             Ok(metadata) => {
                 if !metadata.is_file() {
-                    return Err(PrikkError::Integrity(
-                        "stat target is not a regular file".to_string(),
-                    ));
+                    return Err(super::not_a_regular_file("stat", root, relative));
                 }
                 // A POSIX mode is only observable where `std::os::unix::fs::MetadataExt` exists —
                 // other Unix-family targets besides Linux/macOS reach this fallback (e.g. *BSD) and

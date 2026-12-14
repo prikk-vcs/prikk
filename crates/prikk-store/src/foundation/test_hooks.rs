@@ -15,6 +15,9 @@
 /// - **`PRIKK_TEST_PAUSE_AFTER_TRUST_SET_DERIVED`** (0.67.0 N1): after a derivation of the trust set that found no defect: the window between two
 ///   derivations of one command (`trust_chain::derive::derive_trust_set`), and (0.68.0 Series 3 W1) the window after `trust export`'s one read, in
 ///   which a trust change lands beside it (`trust_chain::derive::derive_with_input`).
+/// - **`PRIKK_TEST_PAUSE_AFTER_TRUST_KEY_APPEND`** and **`PRIKK_TEST_PAUSE_AFTER_CHAIN_APPEND`** (0.68.0 Series 3b C): in a trust writer, after the key container's append and before
+///   the policy snapshot's (`trust::adopt_maintainer`), and after the chain's append and before its witness's (`trust_chain::container::append_record`): the windows a lock-free
+///   reader (`trust export`) sees between two appends of one trust change.
 /// - **`PRIKK_TEST_PAUSE_AFTER_DEPARTURE_DERIVED`** (0.67.0 fix round 1 F3): in a departure plan, after its one derivation of the trust set: the
 ///   window in which a trust change lands beside a lock-free plan (`trust_retirement::plan::plan_departure`).
 /// - **`PRIKK_TEST_PAUSE_AFTER_FIRST_ARCHIVE_OBJECT_WRITE`**, **`PRIKK_TEST_PAUSE_BEFORE_ARCHIVE_STAGE_3`**, **`PRIKK_TEST_PAUSE_BEFORE_ARCHIVE_SELF_CUT`**

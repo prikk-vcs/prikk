@@ -43,6 +43,8 @@ mod s1p2_misleading_bindings;
 mod s2p4_the_chain_read_surface;
 #[path = "trust_and_keys/s3_w1_trust_export_reads_once.rs"]
 mod s3_w1_trust_export_reads_once;
+#[path = "trust_and_keys/s3b_c_export_between_a_writers_appends.rs"]
+mod s3b_c_export_between_a_writers_appends;
 #[path = "trust_and_keys/s3p1_retire_and_rotate.rs"]
 mod s3p1_retire_and_rotate;
 #[path = "trust_and_keys/s3p2_what_verify_decides.rs"]

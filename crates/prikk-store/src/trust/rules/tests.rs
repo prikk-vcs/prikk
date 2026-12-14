@@ -35,7 +35,7 @@ fn examples() -> Vec<ActionRefusal> {
             "not-adopted" => ActionRefusal::NotAdopted {
                 key_id: id(),
                 verb: "retire",
-                why: "ops is not an adopted key".to_string(),
+                how: super::HowLeft::Never,
             },
             "last-key" => ActionRefusal::LastKey {
                 key_id: id(),

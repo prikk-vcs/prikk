@@ -331,7 +331,26 @@ fn a_removed_or_retired_key_is_one_sentence_and_exit_0_for_remove_and_exit_1_for
         text(&retire_of_removed)
     );
 
-    // A retired key: the same shape, the sentence says it was retired (not "removed", not "never trusted").
+    // A retired key is not this shape: see `remove_of_a_key_that_is_not_adopted_is_one_sentence_per_row`.
+    let _ = std::fs::remove_dir_all(&repo);
+}
+
+fn verify_output(repo: &Path) -> String {
+    let output = support::prikk(repo).args(["verify"]).output().unwrap();
+    format!("{}\n{}", output.status.code().unwrap_or(-1), text(&output))
+}
+
+/// 0.68.0 Series 3b A (review of Series 3, finding 1): `remove` asks for one thing, *this key's signatures never count*, and **exits 0 exactly when that already holds**.
+/// A key never adopted and one removed: nothing to do, in the plan's words and the verb's, exit 0. **A retired key: refused, exit 1**, for the plan and the verb: what it
+/// signed before its point still counts, and `remove` does not change that. Before, the plan said *a retired key is not retired again* (a sentence about `retire`) and
+/// the verb said *maintainer key was not trusted* (false), both exit 0. A refusal writes nothing: `verify` says the same before and after.
+#[test]
+fn remove_of_a_key_that_is_not_adopted_is_one_sentence_per_row() {
+    let repo = repository("s3b-a-rows");
+    support::ok(
+        &trust(&repo, &["remove", "--key-id", "ops"]),
+        "remove ops for real",
+    );
     support::ok(
         &trust(
             &repo,
@@ -343,19 +362,78 @@ fn a_removed_or_retired_key_is_one_sentence_and_exit_0_for_remove_and_exit_1_for
         &trust(&repo, &["retire", "--key-id", "ops2"]),
         "retire ops2 for real",
     );
-    let retired = trust(&repo, &["remove", "--key-id", "ops2", "--plan-only"]);
-    support::ok(&retired, "the plan of a retired key");
-    assert!(
-        text(&retired).starts_with("nothing to plan: ops2 was already retired by transition"),
-        "{}",
-        text(&retired)
+    // Nothing to do: what the key signed never counts already. The plan and the verb say the same words, each after its own lead.
+    for (id, how) in [
+        ("stranger", "stranger is not an adopted key"),
+        ("ops", "ops is not adopted any more (it was removed)"),
+    ] {
+        let plan = trust(&repo, &["remove", "--key-id", id, "--plan-only"]);
+        support::ok(&plan, "the plan");
+        assert_eq!(
+            String::from_utf8_lossy(&plan.stdout).trim(),
+            format!("nothing to plan: {how}"),
+            "{id}: {}",
+            text(&plan)
+        );
+        let verb = trust(&repo, &["remove", "--key-id", id]);
+        support::ok(&verb, "the verb");
+        assert_eq!(
+            String::from_utf8_lossy(&verb.stdout).trim(),
+            format!("nothing to do: {how}"),
+            "{id}: {}",
+            text(&verb)
+        );
+        assert!(
+            !text(&verb).contains("was not trusted"),
+            "the old sentence is gone: {}",
+            text(&verb)
+        );
+    }
+    // Retired: what it signed before its point still counts, so `remove` has not done what it asks. Refused, exit 1, one sentence for both.
+    let before = (
+        verify_output(&repo),
+        text(&trust(&repo, &["list", "--format", "json"])),
+    );
+    let mut sentences = Vec::new();
+    for args in [
+        &["remove", "--key-id", "ops2", "--plan-only"][..],
+        &["remove", "--key-id", "ops2"][..],
+    ] {
+        let output = trust(&repo, args);
+        assert_eq!(output.status.code(), Some(1), "{args:?}: {}", text(&output));
+        let said = text(&output);
+        assert!(
+            said.contains("cannot remove ops2: ops2 was retired by transition")
+                && said.contains("what it signed before its point still counts")
+                && said.contains("`remove` cannot change a retired key"),
+            "{args:?}: {said}"
+        );
+        assert!(
+            !said.contains("not retired again") && !said.contains("was not trusted"),
+            "{args:?}: neither of the old sentences: {said}"
+        );
+        sentences.push(said);
+    }
+    assert_eq!(
+        sentences[0], sentences[1],
+        "the plan and the verb say one sentence"
+    );
+    let after = (
+        verify_output(&repo),
+        text(&trust(&repo, &["list", "--format", "json"])),
     );
     assert_eq!(
-        trust(&repo, &["retire", "--key-id", "ops2", "--plan-only"])
-            .status
-            .code(),
-        Some(1),
-        "retire of a retired key is refused, as the verb is"
+        before, after,
+        "a refusal writes nothing and changes nothing `verify` says"
+    );
+    // `retire`'s own sentence for a retired key is its own.
+    let retire = trust(&repo, &["retire", "--key-id", "ops2", "--plan-only"]);
+    assert_eq!(retire.status.code(), Some(1), "{}", text(&retire));
+    assert!(
+        text(&retire).contains("ops2 was already retired by transition")
+            && text(&retire).contains("a retired key is not retired again"),
+        "{}",
+        text(&retire)
     );
     let _ = std::fs::remove_dir_all(&repo);
 }

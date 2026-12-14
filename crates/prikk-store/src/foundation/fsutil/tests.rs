@@ -152,6 +152,66 @@ fn an_atomic_write_the_system_refuses_names_the_file() {
     let _ = fs::remove_dir_all(path);
 }
 
+/// 0.68.0 Series 3b B: **a directory where a file belongs is named by its whole path**, at every site that refuses it (the Unix readers' `read` and `stat`, the range read
+/// and its kept descriptor, and the mutation open). Before, each said `<what> target is not a regular file` and nothing of where. Red control: the naming taken out of one site
+/// (each site is its own line below).
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[test]
+fn a_directory_where_a_file_belongs_is_named_by_its_path() {
+    use super::{
+        KeptRangeReader, read_file_range_if_exists, set_regular_file_mode_required,
+        stat_file_identity_if_exists, stat_file_state_if_exists,
+    };
+    let path = unique_temp_dir("not-a-regular-file");
+    let root = mutation_root(&path);
+    assert!(fs::create_dir(path.join("state")).is_ok());
+    let whole = path.join("state").display().to_string();
+    let relative = Path::new("state");
+    let said = |what: &str, result: Result<String, prikk_error::PrikkError>| {
+        let Err(error) = result else {
+            panic!("{what} must be refused");
+        };
+        let message = error.to_string();
+        assert!(
+            message.contains(&format!("{whole}: ")) && message.contains("is not a regular file"),
+            "{what} must name the whole path, then say what is wrong: {message}"
+        );
+        message
+    };
+    let ok = |_| String::new();
+    let read = said(
+        "read",
+        read_file_if_exists(&root, relative).map(|_| String::new()),
+    );
+    assert!(read.contains("read target"), "{read}");
+    said(
+        "range read",
+        read_file_range_if_exists(&root, relative, 0, 1).map(ok),
+    );
+    said(
+        "kept range read",
+        KeptRangeReader::new()
+            .read_file_range_if_exists(&root, relative, 0, 1)
+            .map(ok),
+    );
+    let stat = said(
+        "stat",
+        stat_file_state_if_exists(&root, relative).map(|_| String::new()),
+    );
+    assert!(stat.contains("stat target"), "{stat}");
+    said(
+        "identity",
+        stat_file_identity_if_exists(&root, relative).map(|_| String::new()),
+    );
+    // The mutation open: a write-open of a directory is refused by the system (`Is a directory`) before the check, so the check is reached by the read-only open of the mode set.
+    let mutation = said(
+        "mutation",
+        set_regular_file_mode_required(&root, relative, 0o644).map(|()| String::new()),
+    );
+    assert!(mutation.contains("mutation target"), "{mutation}");
+    let _ = fs::remove_dir_all(path);
+}
+
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 #[test]
 fn failed_mutable_parent_sync_retains_replaced_final_name() {

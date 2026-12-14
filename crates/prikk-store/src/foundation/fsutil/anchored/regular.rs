@@ -5,7 +5,7 @@ use std::path::Path;
 use prikk_error::{PrikkError, Result};
 
 #[cfg(any(target_os = "linux", target_os = "macos"))]
-use super::{failpoints, io_error};
+use super::{MutationRoot, failpoints, io_error};
 
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 use rustix::fd::{AsFd, OwnedFd};
@@ -51,18 +51,19 @@ pub(super) fn open_new_regular(
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 pub(super) fn open_existing_regular(
     directory: impl AsFd,
-    name: &std::ffi::OsStr,
+    root: &MutationRoot,
+    relative: &Path,
     flags: OFlags,
 ) -> Result<OwnedFd> {
     failpoints::required_open()?;
     let fd = fs::openat(
         directory,
-        name,
+        required_file_name(relative)?,
         flags | OFlags::NONBLOCK | OFlags::NOFOLLOW | OFlags::CLOEXEC,
         Mode::empty(),
     )
     .map_err(io_error)?;
-    validate_regular(&fd)?;
+    validate_regular(&fd, root, relative)?;
     Ok(fd)
 }
 
@@ -77,19 +78,21 @@ pub(super) fn open_existing_regular(
 /// that never calls this function -- so nothing here has ever depended on the fallback for
 /// correctness.
 #[cfg(any(target_os = "linux", target_os = "macos"))]
-pub(super) fn open_append_regular(directory: impl AsFd, name: &std::ffi::OsStr) -> Result<OwnedFd> {
-    open_existing_regular(directory, name, OFlags::WRONLY | OFlags::APPEND)
+pub(super) fn open_append_regular(
+    directory: impl AsFd,
+    root: &MutationRoot,
+    relative: &Path,
+) -> Result<OwnedFd> {
+    open_existing_regular(directory, root, relative, OFlags::WRONLY | OFlags::APPEND)
 }
 
 #[cfg(any(target_os = "linux", target_os = "macos"))]
-fn validate_regular(fd: impl AsFd) -> Result<()> {
+fn validate_regular(fd: impl AsFd, root: &MutationRoot, relative: &Path) -> Result<()> {
     let stat = fs::fstat(fd).map_err(io_error)?;
     if FileType::from_raw_mode(stat.st_mode).is_file() {
         return Ok(());
     }
-    Err(PrikkError::Integrity(
-        "mutation target is not a regular file".to_string(),
-    ))
+    Err(super::not_a_regular_file("mutation", root, relative))
 }
 
 /// Append `head` then `body` to `file` (opened `O_APPEND`) with `writev`, so the two pieces are one write and neither is copied into

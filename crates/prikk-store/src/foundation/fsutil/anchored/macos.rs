@@ -59,7 +59,6 @@ impl DurabilityContract for MacosDurability {
         bytes: &[u8],
     ) -> Result<u64> {
         let directory = open_existing_directory_required(root, required_parent(relative)?)?;
-        let name = required_file_name(relative)?;
         // 0.55.0 step 3 Part 2 (sync stage i): no directory sync here. `open_append_regular` opens
         // without `OFlags::CREATE` (`regular.rs:80`-`82`, RFC 102 Stage 5 design-v1.md §14.3/§14.5:
         // "requires an existing file rather than falling back to creation") and refuses a missing
@@ -67,7 +66,7 @@ impl DurabilityContract for MacosDurability {
         // creation event here to make durable. Content durability (the file sync below) is the
         // whole of this contract (RFC 102 §3: "appending to or updating a file that already has a
         // name requires only content durability").
-        let fd = open_append_regular(&directory.fd, name)?;
+        let fd = open_append_regular(&directory.fd, root, relative)?;
         let mut file = File::from(fd);
         // The length before the append, from the descriptor the record is appended to (see the trait method's doc).
         let offset = file.metadata()?.len();
@@ -85,7 +84,7 @@ impl DurabilityContract for MacosDurability {
         bytes: &[u8],
     ) -> Result<()> {
         let directory = open_existing_directory_required(root, required_parent(relative)?)?;
-        let fd = open_append_regular(&directory.fd, required_file_name(relative)?)?;
+        let fd = open_append_regular(&directory.fd, root, relative)?;
         failpoints::append_write()?;
         File::from(fd).write_all(bytes)?;
         Ok(())
@@ -99,9 +98,8 @@ impl DurabilityContract for MacosDurability {
         body: &[u8],
     ) -> Result<u64> {
         let directory = open_existing_directory_required(root, required_parent(relative)?)?;
-        let name = required_file_name(relative)?;
         // `durable_append_reporting_offset`'s open, length and sync, unchanged; only the write is one `writev` of the two pieces.
-        let fd = open_append_regular(&directory.fd, name)?;
+        let fd = open_append_regular(&directory.fd, root, relative)?;
         let file = File::from(fd);
         let offset = file.metadata()?.len();
         failpoints::append_write()?;
@@ -119,8 +117,7 @@ impl DurabilityContract for MacosDurability {
         bytes: &[u8],
     ) -> Result<()> {
         let directory = open_existing_directory_required(root, required_parent(relative)?)?;
-        let fd =
-            open_existing_regular(&directory.fd, required_file_name(relative)?, OFlags::WRONLY)?;
+        let fd = open_existing_regular(&directory.fd, root, relative, OFlags::WRONLY)?;
         let mut file = File::from(fd);
         failpoints::in_place_write()?;
         file.seek(SeekFrom::Start(offset))?;
@@ -132,8 +129,7 @@ impl DurabilityContract for MacosDurability {
 
     fn durable_truncate(&self, root: &MutationRoot, relative: &Path, len: u64) -> Result<()> {
         let directory = open_existing_directory_required(root, required_parent(relative)?)?;
-        let fd =
-            open_existing_regular(&directory.fd, required_file_name(relative)?, OFlags::WRONLY)?;
+        let fd = open_existing_regular(&directory.fd, root, relative, OFlags::WRONLY)?;
         let file = File::from(fd);
         failpoints::truncate()?;
         file.set_len(len)?;
@@ -145,8 +141,7 @@ impl DurabilityContract for MacosDurability {
 
     fn durable_truncate_to_empty(&self, root: &MutationRoot, relative: &Path) -> Result<()> {
         let directory = open_existing_directory_required(root, required_parent(relative)?)?;
-        let fd =
-            open_existing_regular(&directory.fd, required_file_name(relative)?, OFlags::WRONLY)?;
+        let fd = open_existing_regular(&directory.fd, root, relative, OFlags::WRONLY)?;
         let file = File::from(fd);
         failpoints::truncate()?;
         file.set_len(0)?;
@@ -199,8 +194,7 @@ impl DurabilityContract for MacosDurability {
 
     fn set_permission_bits(&self, root: &MutationRoot, relative: &Path, mode: u32) -> Result<()> {
         let directory = open_existing_directory_required(root, required_parent(relative)?)?;
-        let fd =
-            open_existing_regular(&directory.fd, required_file_name(relative)?, OFlags::RDONLY)?;
+        let fd = open_existing_regular(&directory.fd, root, relative, OFlags::RDONLY)?;
         // Permission bits only (0o7777): a recorded mode carries the S_IFREG file-type bits
         // (e.g. `0o100_755`), which `fchmod` does not accept. macOS's raw `mode_t` is `u16`
         // (rustix's `RawMode` for the `apple` backend), unlike Linux's `u32` — the mask keeps the

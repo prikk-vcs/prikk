@@ -125,6 +125,8 @@ pub(crate) fn append_record(layout: &RepositoryLayout, record: &TransitionRecord
     let relative = relative(layout)?;
     ensure_container_exists(layout, &relative)?;
     append_file_required(layout.repository_mutation_root(), &relative, &frame)?;
+    #[cfg(feature = "test-support")]
+    crate::foundation::test_hooks::pause_for_test("PRIKK_TEST_PAUSE_AFTER_CHAIN_APPEND");
     let recorded = super::witness::WitnessRecord {
         len: record.seq,
         tip,

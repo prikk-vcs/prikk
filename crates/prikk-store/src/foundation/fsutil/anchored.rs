@@ -138,10 +138,7 @@ fn naming_the_file<'a>(
             kind: Some(kind),
             context,
         } => {
-            let whole = root
-                .fallback_path(relative)
-                .unwrap_or_else(|_| relative.to_path_buf());
-            let shown = whole.display().to_string();
+            let shown = shown_path(root, relative);
             let context =
                 if context.contains(&shown) || context.contains(&relative.display().to_string()) {
                     context
@@ -155,6 +152,24 @@ fn naming_the_file<'a>(
         }
         other => other,
     }
+}
+
+/// The whole path of `relative` under `root`, as a person can act on it: the root's own path and the relative one the caller named; where the root cannot say it, the relative one.
+fn shown_path(root: &MutationRoot, relative: &Path) -> String {
+    root.fallback_path(relative)
+        .unwrap_or_else(|_| relative.to_path_buf())
+        .display()
+        .to_string()
+}
+
+/// **The integrity error of a path that is not a regular file** (a directory, a socket, a device where a file belongs), **naming the whole path** in the form `<path>: <error>` (0.68.0
+/// Series 3b). `what` says what was being done to it (`read`, `stat`, `mutation`). One place makes it, so no site can leave the path out.
+#[cfg(not(target_os = "windows"))]
+fn not_a_regular_file(what: &str, root: &MutationRoot, relative: &Path) -> PrikkError {
+    PrikkError::Integrity(format!(
+        "{}: {what} target is not a regular file",
+        shown_path(root, relative)
+    ))
 }
 
 /// Write mutable metadata through a unique same-directory temporary file. **A failure names the destination file**, whichever step of the write it was (the temporary file in a directory

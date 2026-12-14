@@ -89,7 +89,7 @@ fn trust_add_and_remove_refuse_while_trust_policy_lock_is_externally_held()
     let held = acquire_container_locks(&layout, &[LockableContainer::TrustPolicy])?;
     assert!(remove_trusted_maintainer(&layout, "blocked").is_err());
     drop(held);
-    assert!(remove_trusted_maintainer(&layout, "blocked")?);
+    assert!(remove_trusted_maintainer(&layout, "blocked")?.removed());
 
     let _ = std::fs::remove_dir_all(root);
     Ok(())
@@ -487,7 +487,7 @@ fn remove_revokes_a_key_without_disturbing_others() -> prikk_error::Result<()> {
     add_trusted_maintainer(&layout, "alice", &alice_key)?;
     add_trusted_maintainer(&layout, "bob", &bob_key)?;
 
-    assert!(remove_trusted_maintainer(&layout, "alice")?);
+    assert!(remove_trusted_maintainer(&layout, "alice")?.removed());
     let loaded = load_maintainer_trust_policy(&layout)?;
     assert_eq!(loaded.keys.len(), 1);
     assert_eq!(loaded.keys[0].key_id, "bob");
@@ -509,7 +509,7 @@ fn remove_of_an_unadopted_key_id_is_a_reported_no_op() -> prikk_error::Result<()
     let layout = RepositoryLayout::init(root.clone())?;
     add_trusted_maintainer(&layout, "alice", &public_key_hex(&[1_u8; 32]))?;
 
-    assert!(!remove_trusted_maintainer(&layout, "never-adopted")?);
+    assert!(!remove_trusted_maintainer(&layout, "never-adopted")?.removed());
     let loaded = load_maintainer_trust_policy(&layout)?;
     assert_eq!(loaded.keys.len(), 1);
 
@@ -618,7 +618,10 @@ fn a_bound_key_id_refusal_tells_adopted_from_removed_and_writes_nothing() {
             "{adopted:?}"
         );
 
-        assert!(matches!(remove_trusted_maintainer(&layout, "x"), Ok(true)));
+        assert!(matches!(
+            remove_trusted_maintainer(&layout, "x"),
+            Ok(crate::Removal::Removed)
+        ));
         let before = std::fs::read(layout.trust_key_container_path()).ok();
         let removed = add_trusted_maintainer(&layout, "x", &key_c);
         assert!(

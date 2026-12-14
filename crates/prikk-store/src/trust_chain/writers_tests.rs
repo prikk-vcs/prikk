@@ -107,14 +107,24 @@ fn in_format_9_add_and_remove_write_chain_records_and_nothing_else() {
     assert_eq!(trust_files(&layout), before);
 
     // `remove`: one record; an id that is not adopted writes nothing.
-    assert!(remove_trusted_maintainer(&layout, "second").unwrap());
+    assert!(
+        remove_trusted_maintainer(&layout, "second")
+            .unwrap()
+            .removed()
+    );
     assert_eq!(ids(&layout), ["maintainer"]);
     let before = trust_files(&layout);
     assert!(
-        !remove_trusted_maintainer(&layout, "second").unwrap(),
+        !remove_trusted_maintainer(&layout, "second")
+            .unwrap()
+            .removed(),
         "already removed"
     );
-    assert!(!remove_trusted_maintainer(&layout, "never-adopted").unwrap());
+    assert!(
+        !remove_trusted_maintainer(&layout, "never-adopted")
+            .unwrap()
+            .removed()
+    );
     assert_eq!(trust_files(&layout), before);
     assert_eq!(replay_transitions(&layout).unwrap().items.len(), 2);
 
@@ -285,4 +295,64 @@ fn writers_refuse_a_torn_tail_and_a_damaged_chain() {
         damaged,
         "nothing was written"
     );
+}
+
+/// 0.68.0 Series 3b A: **`remove` answers from the one derivation it reads, in the words a plan says.** A removed id and one never adopted are `NothingToDo` (nothing written), in the
+/// chain's format and in a format with no chain; **a retired id is a refusal** (what it signed before its point still counts), and nothing is written either. Red control: the retired
+/// row routed back to nothing to do.
+#[test]
+fn remove_says_how_a_key_that_is_not_adopted_left_and_refuses_a_retired_one() {
+    use crate::Removal;
+    let nothing = |why: &str| Removal::NothingToDo {
+        why: why.to_string(),
+    };
+    // A format with no chain: removed, and never adopted.
+    let root = unique_temp_dir("s3b-remove-words-f8");
+    let layout = init_at_format_8(root.clone()).unwrap();
+    add_trusted_maintainer(&layout, "keep", &hex(1)).unwrap();
+    add_trusted_maintainer(&layout, "gone", &hex(2)).unwrap();
+    assert_eq!(
+        remove_trusted_maintainer(&layout, "gone").unwrap(),
+        Removal::Removed
+    );
+    let before = trust_files(&layout);
+    assert_eq!(
+        remove_trusted_maintainer(&layout, "gone").unwrap(),
+        nothing("gone is not adopted any more (it was removed)")
+    );
+    assert_eq!(
+        remove_trusted_maintainer(&layout, "never").unwrap(),
+        nothing("never is not an adopted key")
+    );
+    assert_eq!(trust_files(&layout), before, "nothing was written");
+    let _ = std::fs::remove_dir_all(root);
+    // The chain's format: the same two, and a retired id refused.
+    let layout = format_9("s3b-remove-words-chain");
+    add_trusted_maintainer(&layout, "keep", &hex(1)).unwrap();
+    add_trusted_maintainer(&layout, "gone", &hex(2)).unwrap();
+    add_trusted_maintainer(&layout, "old", &hex(3)).unwrap();
+    assert_eq!(
+        remove_trusted_maintainer(&layout, "gone").unwrap(),
+        Removal::Removed
+    );
+    crate::trust_retirement::retire_trusted_maintainer(&layout, "old", &[], None).unwrap();
+    let before = trust_files(&layout);
+    assert_eq!(
+        remove_trusted_maintainer(&layout, "gone").unwrap(),
+        nothing("gone is not adopted any more (it was removed)")
+    );
+    assert_eq!(
+        remove_trusted_maintainer(&layout, "never").unwrap(),
+        nothing("never is not an adopted key")
+    );
+    let refused = remove_trusted_maintainer(&layout, "old")
+        .expect_err("a retired key is refused")
+        .to_string();
+    assert!(
+        refused.contains("cannot remove old: old was retired by transition")
+            && refused.contains("what it signed before its point still counts")
+            && refused.contains("`remove` cannot change a retired key"),
+        "{refused}"
+    );
+    assert_eq!(trust_files(&layout), before, "nothing was written");
 }

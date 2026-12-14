@@ -187,7 +187,11 @@ fn condition_a_a_lead_signed_by_a_since_revoked_key_refuses() {
     add_trusted_maintainer(&layout, revoked.key_id(), &hex(&revoked.public_key_bytes())).unwrap();
     // Revoke *before* the crash -- `remove_trusted_maintainer` itself refuses while any publication
     // is incomplete, so the only order that works is: adopt, revoke, then crash the lead.
-    assert!(remove_trusted_maintainer(&layout, revoked.key_id()).unwrap());
+    assert!(
+        remove_trusted_maintainer(&layout, revoked.key_id())
+            .unwrap()
+            .removed()
+    );
 
     let target = root_block(&layout);
     crash_branch_create(&layout, "heads/topic", target, &revoked);
