@@ -1429,7 +1429,7 @@ branches reach is noted as set aside, in `closed_branch_set_aside[]`): a
 branch or a tag at that block (any ref that is not under `remotes/`) makes its `publication-trust` finding a failure again, and deleting that local
 ref makes it information again. An object with no MAINTAINER signature, or signed by an adopted key whose signature does not verify, is a failure
 wherever it is reached. A report whose only trust findings are `received_unadopted[]` items exits **`0`**; `doctor` prints each as an `info`, never an
-error. (`archive verify` already says *not checked: signed by a key this archive does not carry*; it has no `remotes/` side to classify.)
+error. (`archive verify` already says *not checked: MAINTAINER key <id> is not carried by this archive*; it has no `remotes/` side to classify.)
 
 **Exit codes.** `0` — the operation succeeded and did what was asked. `1` — operational failure:
 verification findings, an integrity failure, a refusal, a dirty worktree. `2` — usage error: an
