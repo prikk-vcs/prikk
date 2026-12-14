@@ -74,7 +74,7 @@ pub(crate) fn print_trust_list(
     chain: &TrustChainView,
     block: &StatementBlock,
 ) {
-    print_adopted_keys(policy);
+    print_adopted_keys(policy, &chain.also_adopted_as);
     // 0.61.0 Series 2 part 4: a format-9 repository shows its chain, the trust tip, and what a statement is made from. A format-6, 7 or 8 repository has no chain and
     // its list reads as it always did.
     if chain.format_has_a_chain {
@@ -131,7 +131,10 @@ fn describe_transition(record: &TransitionView) -> String {
     }
 }
 
-fn print_adopted_keys(policy: &MaintainerTrustPolicy) {
+fn print_adopted_keys(
+    policy: &MaintainerTrustPolicy,
+    also_adopted_as: &std::collections::BTreeMap<String, Vec<String>>,
+) {
     if policy.keys.is_empty() {
         println!("no maintainer keys adopted");
         return;
@@ -148,6 +151,13 @@ fn print_adopted_keys(policy: &MaintainerTrustPolicy) {
         // damaged: what it binds verifies exactly as before.
         if let Some(defect) = prikk_store::binding_defect(&key.key_id, &key.public_key) {
             println!("     note: {}", defect.describe_binding(&key.key_id));
+        }
+        // 0.68.0 Series 1e: a key adopted as more than one id is marked on each of its rows, naming the others. Both ids adopted harm nothing: `list` says so, `doctor` does not.
+        if let Some(others) = also_adopted_as.get(&key.key_id) {
+            println!(
+                "     note: this public key is also adopted as {}",
+                others.join(" and ")
+            );
         }
     }
     println!("{ADOPTION_NOTE}");
@@ -173,6 +183,13 @@ pub(crate) fn print_trust_list_json(
         json.push_str(&escape_json_string(&key.key_id));
         json.push_str(", \"public_key\": ");
         json.push_str(&escape_json_string(&prikk_hash::to_hex(&key.public_key)));
+        // 0.68.0 Series 1e: always written; the other ids this row's public key is adopted as, in adoption order (`[]` for a key adopted under this id alone).
+        json.push_str(", \"also_adopted_as\": [");
+        if let Some(others) = chain.also_adopted_as.get(&key.key_id) {
+            let items: Vec<String> = others.iter().map(|id| escape_json_string(id)).collect();
+            json.push_str(&items.join(", "));
+        }
+        json.push(']');
         // 0.61.0 Series 1 part 2: always written; `null` for a binding with nothing to say.
         match prikk_store::binding_defect(&key.key_id, &key.public_key) {
             Some(defect) => {

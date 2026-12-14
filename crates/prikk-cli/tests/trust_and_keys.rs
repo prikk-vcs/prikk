@@ -33,6 +33,8 @@ mod rfc150_key_status;
 mod s066b_nothing_is_queued_over_a_damaged_chain;
 #[path = "trust_and_keys/s1d_one_public_key_one_key_id.rs"]
 mod s1d_one_public_key_one_key_id;
+#[path = "trust_and_keys/s1e_a_key_already_under_two_ids_is_named.rs"]
+mod s1e_a_key_already_under_two_ids_is_named;
 #[path = "trust_and_keys/s1p2_misleading_bindings.rs"]
 mod s1p2_misleading_bindings;
 #[path = "trust_and_keys/s2p4_the_chain_read_surface.rs"]

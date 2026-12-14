@@ -54,6 +54,9 @@ pub struct TrustChainView {
     pub trust_tip: String,
     /// The records, in order; empty with no chain.
     pub records: Vec<TransitionView>,
+    /// **Each adopted id whose public key is adopted as another id too** (0.68.0 Series 1e), and the other ids, from the same derivation: `trust maintainer list` marks
+    /// each such row. An adopted id with no such key is not a key of the map.
+    pub also_adopted_as: std::collections::BTreeMap<String, Vec<String>>,
 }
 
 fn point_view(point: &TrustPoint) -> Vec<PointRefView> {
@@ -147,5 +150,13 @@ pub(crate) fn view_of(
         format_has_a_chain: layout.format().has_trust_chain(),
         trust_tip: prikk_hash::to_hex(&derived.trust_tip),
         records,
+        also_adopted_as: derived
+            .adopted
+            .iter()
+            .filter_map(|key| {
+                super::key_pairs::still_adopted(derived, &key.key_id)
+                    .map(|others| (key.key_id.clone(), others.ids))
+            })
+            .collect(),
     }
 }

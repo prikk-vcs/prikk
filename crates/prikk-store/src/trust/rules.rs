@@ -24,6 +24,7 @@ use super::{
 };
 use crate::foundation::layout::validate_maintainer_key_id_storage_safety;
 use crate::trust_chain::derive::DerivedTrust;
+pub(crate) use crate::trust_chain::key_pairs::{HeldAs, how_held};
 use crate::trust_chain::{TransitionAction, check_reason};
 use crate::trust_index::damaged_key_container_error;
 
@@ -162,17 +163,6 @@ pub(crate) enum ActionRefusal {
         held: HeldAs,
         rotating_from: Option<String>,
     },
-}
-
-/// How the id that holds a public key holds it now.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum HeldAs {
-    /// Adopted.
-    Adopted,
-    /// Retired by transition `seq` (a rotation retires the id it rotates from).
-    Retired { seq: u64 },
-    /// Removed: bound still, adopted no more.
-    Removed,
 }
 
 /// Every [`ActionRefusal`] by name, for the class test: each must have a case for each caller. **Add a variant here when you add one above** (the match in
@@ -547,16 +537,7 @@ fn check_key_not_held_by_another_id(
         .bindings
         .iter()
         .filter(|(id, key)| id.as_str() != key_id && *key == public_key)
-        .map(|(id, _)| {
-            let held = if is_adopted(derived, id) {
-                HeldAs::Adopted
-            } else if let Some(gone) = derived.retired.iter().find(|key| &key.key_id == id) {
-                HeldAs::Retired { seq: gone.seq }
-            } else {
-                HeldAs::Removed
-            };
-            (id, held)
-        })
+        .map(|(id, _)| (id, how_held(derived, id)))
         .collect();
     let rank = |held: &HeldAs| match held {
         HeldAs::Adopted => 0,

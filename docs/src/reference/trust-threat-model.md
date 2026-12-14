@@ -263,7 +263,7 @@ function that every reader goes through** (by command, from the callers of that 
 
 ## Retiring and Rotating a Key (formats 9 and 10)
 
-`trust maintainer remove` keeps its meaning: **this key's signatures never count**, so everything it signed stops verifying (`verify` lists it; what only closed branches reach is listed as set aside instead of failing). Two verbs say something finer, each
+`trust maintainer remove` keeps its meaning: **this key's signatures never count**, so everything it signed stops verifying (`verify` lists it; what only closed branches reach is listed as set aside instead of failing). **This is about the id**: what was signed under it. A public key adopted under two ids (a pair an earlier prikk allowed, 0.68.0: new ones are refused) keeps sealing as the other id, which `remove`, `retire` and `rotate --from` say, and `doctor` names when the id that ended is the one that was retired or removed (`PRIKK-DOCTOR-ENDED-KEY-STILL-ADOPTED`). Two verbs say something finer, each
 **one unsigned record in the trust chain** that never reads a seed (RFC 172 §3C). **In a format-6, 7 or 8 repository both refuse, naming `prikk format upgrade`, and write nothing.**
 
 - **`prikk trust maintainer retire --key-id K [--at REF=BLOCK ...] [--reason TEXT] [--plan-only]`** ends K's authority **from a point**. The point is a snapshot of ref tips: with no `--at`

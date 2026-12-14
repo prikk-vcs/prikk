@@ -467,6 +467,15 @@ pub(super) fn upgrade_the_format() -> Advice {
     )
 }
 
+/// An id was retired or removed and its key is still adopted as another id (0.68.0 Series 1e): the commands that stop the key. They name a key id the person chooses,
+/// and a retirement or a removal is a decision a person makes: `manual`.
+pub(super) fn stop_the_key_that_still_seals(text: String) -> Advice {
+    Advice::manual(
+        text,
+        "which id to retire or remove, or which new key takes the place, is a decision a person makes",
+    )
+}
+
 /// A format-9 repository holds an anchor (0.63.0).
 pub(super) fn upgrade_to_read_the_anchor() -> Advice {
     Advice::manual(

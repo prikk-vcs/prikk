@@ -23,6 +23,7 @@ use crate::wal::{Wal, WalRecordStatus, WalRepair};
 
 mod advice;
 mod discard_damaged_commits;
+mod ended_key;
 mod remove_ref_candidates;
 mod remove_stale_temps;
 mod repair_tails;
@@ -961,6 +962,10 @@ fn push_anchor_not_read_issue(layout: &RepositoryLayout, issues: &mut Vec<Doctor
     }
 }
 
+/// `doctor`'s code for an id retired or removed whose key is still adopted as another (0.68.0 Series 1e; `doctor/ended_key.rs`). **Defined here with the other codes**, where the page's
+/// code list is checked against the sources.
+const ENDED_KEY_STILL_ADOPTED_CODE: &str = "PRIKK-DOCTOR-ENDED-KEY-STILL-ADOPTED";
+
 /// `doctor`'s code for a commit-index entry that disagrees with its file: an error where `commit` would trust it, a warning otherwise.
 const COMMIT_INDEX_DIVERGENCE_CODE: &str = "PRIKK-DOCTOR-COMMIT-INDEX-DIVERGENCE";
 
@@ -1036,6 +1041,7 @@ pub fn doctor_repository(layout: &RepositoryLayout) -> DoctorReport {
     push_interrupted_import_issue(layout, &mut issues);
     push_trust_import_journal_issue(layout, &mut issues);
     push_anchor_not_read_issue(layout, &mut issues);
+    ended_key::push_ended_key_still_adopted_issues(layout, &mut issues);
     push_held_lock_issues(layout, &mut issues);
     // 0.66.0: the cache a writer keeps of what it judged. A damaged one stops nothing; `verify` does not read it. 0.67.0 C1: `doctor --rebuild-caches`
     // removes a damaged file; something prikk did not write at the path is a person's to move.

@@ -208,7 +208,8 @@ fn walk_finds_the_confirmed_production_module_count() {
     // 0.66.0 Series 4c added `history_gate` with `ancestry`, `cache`, `judge` and `verifier`, the last two moved out of `verify`: 240 -> 243.
     // 0.67.0 Series 1 added `foundation::test_hooks` (the `test-support` hooks, moved out of `refs::publication` so that a call from below `refs` closes no cycle): 243 -> 244.
     // 0.68.0 Series 1d added `trust::signer` (what `seal` says of a signer whose key is bound to an id already; `trust.rs` is at the line limit): 244 -> 245.
-    assert_eq!(modules.len(), 245, "modules: {modules:?}");
+    // 0.68.0 Series 1e added `trust_chain::key_pairs` (the one finder of a key under more than one id) and `doctor::ended_key` (the line `doctor` adds for the harmful pair): 245 -> 247.
+    assert_eq!(modules.len(), 247, "modules: {modules:?}");
     assert!(
         !modules
             .iter()

@@ -466,6 +466,7 @@ pub use trust::{
     maintainer_trust_listing, refuse_a_misleading_binding, refuse_forged_publication_signature,
     remove_trusted_maintainer, verify_signer_trusted, verify_trusted_publication_envelope,
 };
+pub use trust_chain::key_pairs::{KeyStillAdopted, key_still_adopted_as};
 pub use trust_chain::record_file::TrustRecordFile;
 pub use trust_chain::statement::StatementFile;
 pub use trust_chain::view::{PointRefView, TransitionView, TrustChainView, trust_chain_view};

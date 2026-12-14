@@ -38,6 +38,9 @@ pub struct DeparturePlan {
     /// For a retirement: the point, one `<ref>=<block>:<ref-state>` per ref, as `trust statement retire --at` takes it (0.61.0 Series 4: a statement cannot read the refs, so
     /// the point it fixes under its signature is copied from here). Empty for a removal.
     pub statement_point: Vec<String>,
+    /// 0.68.0 Series 1e: **the key is adopted as another id too** (a pair an earlier prikk allowed), so the departure of this id leaves the key sealing as that one.
+    /// `None` for a key adopted under this id alone.
+    pub still_adopted: Option<crate::KeyStillAdopted>,
 }
 
 /// Which departure to plan.
@@ -95,6 +98,7 @@ pub fn plan_departure(
             "an adopted key is not in the adopted set".to_string(),
         ));
     };
+    let still_adopted = crate::trust_chain::key_pairs::still_adopted(&derived, key_id);
     // 0.67.0 fix round 1 F3: the policy is built from the one derivation the check above read, as `trust maintainer list` does (N1). A second
     // derivation could read the state after a trust change that landed between them: this plan takes no lock.
     let now = crate::trust::maintainer_trust_policy_of(layout, derived)?;
@@ -227,6 +231,7 @@ pub fn plan_departure(
             .collect(),
         refs: refs.into_iter().collect(),
         statement_point,
+        still_adopted,
     })
 }
 

@@ -32,6 +32,9 @@ pub struct RecordedTransition {
     pub point: TrustPoint,
     /// The trust tip after the record (the hash of the record just written).
     pub trust_tip: String,
+    /// 0.68.0 Series 1e: **the key of the id this record ended is adopted as another id too** (a pair an earlier prikk allowed): the key still seals as that id. `None`
+    /// for a key adopted under no other id.
+    pub still_adopted: Option<crate::KeyStillAdopted>,
 }
 
 fn require_a_chain(layout: &RepositoryLayout, verb: &str) -> Result<()> {
@@ -89,11 +92,11 @@ pub fn retire_trusted_maintainer(
     };
     // RFC 172 §4, "after the append": a repeat finds the identical record at the trust tip and writes nothing.
     if already_recorded(&derived, &action) {
-        return recorded(layout, point);
+        return recorded(layout, point, key_id);
     }
     check_action(&derived, &action).map_err(ActionRefusal::into_verb_error)?;
     append_transition(layout, &derived, action)?;
-    recorded(layout, point)
+    recorded(layout, point, key_id)
 }
 
 /// `trust maintainer rotate --from K1 --to K2 --public-key <hex> [--at …]`: one `Rotate` record. K1 is retired at the point and K2 adopted from the record on; K2
@@ -127,11 +130,11 @@ pub fn rotate_trusted_maintainer(
         point: point.clone(),
     };
     if already_recorded(&derived, &action) {
-        return recorded(layout, point);
+        return recorded(layout, point, from);
     }
     check_action(&derived, &action).map_err(ActionRefusal::into_verb_error)?;
     append_transition(layout, &derived, action)?;
-    recorded(layout, point)
+    recorded(layout, point, from)
 }
 
 /// Whether the last record at the trust tip is exactly `action`: the command already ran to its append, and a repeat has nothing to write.
@@ -142,9 +145,16 @@ fn already_recorded(derived: &DerivedTrust, action: &TransitionAction) -> bool {
         .is_some_and(|stored| &stored.record.action == action)
 }
 
-fn recorded(layout: &RepositoryLayout, point: TrustPoint) -> Result<RecordedTransition> {
+/// What a record that ended `ended` says of itself, from one derivation read after it.
+fn recorded(
+    layout: &RepositoryLayout,
+    point: TrustPoint,
+    ended: &str,
+) -> Result<RecordedTransition> {
+    let derived = derive_trust_set(layout)?;
     Ok(RecordedTransition {
         point,
-        trust_tip: prikk_hash::to_hex(&derive_trust_set(layout)?.trust_tip),
+        trust_tip: prikk_hash::to_hex(&derived.trust_tip),
+        still_adopted: crate::trust_chain::key_pairs::still_adopted(&derived, ended),
     })
 }

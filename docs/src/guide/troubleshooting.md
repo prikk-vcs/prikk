@@ -762,6 +762,8 @@ is what trust on first use exists to catch. Re-adding the id with its original k
 distinct id (a key made by `prikk key generate --out <path>` has one), and you adopt that id. With `--format json` the `refusal` is
 `maintainer-key-id-adopted-with-different-key` or `maintainer-key-id-bound-to-removed-key`.
 
+`prikk doctor` warns `PRIKK-DOCTOR-ENDED-KEY-STILL-ADOPTED` for a repository made by 0.67.0 or earlier that holds **one key under two ids**, one of which was retired or removed: *the key of X was retired by transition N, and it is still adopted as Y*. Retiring or removing X ended only that id; the key still seals as Y. The recommendation is the command that stops it: `prikk trust maintainer retire --key-id Y`, or `remove --key-id Y` (`--plan-only` first), or, where Y holds the only adopted key, `prikk key generate --out <path> --role maintainer` and `prikk trust maintainer rotate --from Y --to <its id> --public-key <its public key>`. Both ids adopted is not a finding: `prikk trust maintainer list` marks the key on each row.
+
 The refusal for the other direction, **a public key that an id holds already**, reads `cannot adopt <id>: this public key is already adopted, as <holder> …`, `… was retired as <holder> by transition N, and a
 retired key is not adopted again, under any id …` or `… was adopted as <holder> and removed …`; the `refusal` is `maintainer-key-bound-to-another-id`. A public key is adopted under one key id, ever. The sentence names the way
 out: an adopted key signs as its id; a retired key is replaced by a new one (`prikk key generate --out <path> --role maintainer`, adopted under its own id); a removed key is added back as the id that held it.

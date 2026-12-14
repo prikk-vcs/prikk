@@ -406,6 +406,7 @@ Its own (`PRIKK-DOCTOR-*`) and the ones it passes through from `verify`. **Gener
 - `PRIKK-DOCTOR-COMMIT-WITNESS-SUBSTITUTED-RECORD`
 - `PRIKK-DOCTOR-COMMIT-WITNESS-UNKNOWN`
 - `PRIKK-DOCTOR-CURRENT-BRANCH`
+- `PRIKK-DOCTOR-ENDED-KEY-STILL-ADOPTED`
 - `PRIKK-DOCTOR-GENERATION-LOG-AMBIGUOUS`
 - `PRIKK-DOCTOR-GENERATION-LOG-DEDUCED`
 - `PRIKK-DOCTOR-HELD-LOCK`
@@ -1131,6 +1132,7 @@ What the text prints, and the ids the document carries. **Generated from the one
 | `for_a_statement.trust_tip` | string | P | 0.61.0 | the same trust tip as `trust_tip` |
 | `keys` | array | P | 0.34.0 |  |
 | `keys[]` | object | P | 0.34.0 |  |
+| `keys[].also_adopted_as` | array | P | 0.68.0 | the **other** key ids this row's public key is adopted as, in adoption order; `[]` for a key adopted under this id alone. A repository made by 0.67.0 or earlier can hold one key under two ids (a new one is refused: `maintainer-key-bound-to-another-id`); each of the two rows names the other. Rows and their order are as before |
 | `keys[].defect` | string | N | 0.61.0 | open: id-looks-derived-but-is-not-the-keys, public-key-cannot-verify; **`null` for a binding with nothing to say** (every label, and every key that verifies). A binding `trust maintainer add` would now refuse (0.61.0): an id of the shape `ed25519-` and 16 hex digits that is not the key's own, or a public key that cannot verify anything. **Reading is unchanged**: what such a binding signed verifies as before |
 | `keys[].defect_message` | string | N | 0.61.0 | `null` when `defect` is; otherwise what is wrong, in prikk's own words, never calling the repository damaged (prose, not promised in its wording) |
 | `keys[].key_id` | string | P | 0.34.0 |  |

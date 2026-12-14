@@ -2,7 +2,7 @@
 //! seed**. In a format-6, 7 or 8 repository both refuse, naming `prikk format upgrade`, and write nothing.
 
 use prikk_object::ObjectId;
-use prikk_store::{DeparturePlan, RecordedTransition};
+use prikk_store::{DeparturePlan, KeyStillAdopted, RecordedTransition};
 
 use crate::arg_scan::{SetOnce, flag_value, mark_seen, unknown_argument};
 use crate::commands::CliError;
@@ -35,6 +35,16 @@ fn describe_point(recorded: &RecordedTransition, at: &[(String, ObjectId)]) -> S
             "from the point you named, {refs} ref(s): what the key signed after it stops verifying, and no command re-signs history (`prikk trust maintainer list` shows the point)"
         )
     }
+}
+
+/// 0.68.0 Series 1e: **the key of `key_id` is adopted as another id too** (a pair an earlier prikk allowed). What is true: the id ends, the key does not, and the other id keeps
+/// sealing and what it signs keeps counting. Then the command that stops it ([`KeyStillAdopted::way_to_stop`]). `ending` is the act, as a gerund (`retiring`, `removing`).
+pub(crate) fn print_still_adopted(key_id: &str, ending: &str, still: &KeyStillAdopted) {
+    let ids = still.ids_in_words();
+    println!(
+        "note: the key of {key_id} is also adopted as {ids}: {ending} {key_id} ends only that id, and the key still seals, and what it signs counts, as {ids}"
+    );
+    println!("to stop it: {}", still.way_to_stop(true));
 }
 
 /// `trust maintainer retire --key-id ID [--at REF=BLOCK …] [--reason TEXT]`.
@@ -80,6 +90,9 @@ pub(crate) fn run_retire(args: &mut std::vec::IntoIter<String>) -> Result<(), Cl
     println!("retired maintainer key: {key_id}");
     println!("{}", describe_point(&recorded, &at));
     println!("trust tip: {}", recorded.trust_tip);
+    if let Some(still) = &recorded.still_adopted {
+        print_still_adopted(&key_id, "retiring", still);
+    }
     Ok(())
 }
 
@@ -123,6 +136,9 @@ pub(crate) fn run_rotate(args: &mut std::vec::IntoIter<String>) -> Result<(), Cl
     println!("{from} is retired {}", describe_point(&recorded, &at));
     println!("{to} is adopted from this record on");
     println!("trust tip: {}", recorded.trust_tip);
+    if let Some(still) = &recorded.still_adopted {
+        print_still_adopted(&from, "rotating away", still);
+    }
     Ok(())
 }
 
@@ -208,6 +224,17 @@ pub(crate) fn print_plan(plan: &DeparturePlan, verb: &str, default_point: bool) 
             .map(|entry| format!("--at {entry}"))
             .collect();
         println!("for a statement: {}", at.join(" "));
+    }
+    if let Some(still) = &plan.still_adopted {
+        print_still_adopted(
+            key,
+            if verb == "retire" {
+                "retiring"
+            } else {
+                "removing"
+            },
+            still,
+        );
     }
     println!("nothing was written");
 }

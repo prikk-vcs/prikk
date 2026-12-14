@@ -1,0 +1,175 @@
+//! **One public key under more than one id: the one finder** (0.68.0 Series 1e).
+//!
+//! A repository made by 0.67.0 or earlier (or a trust record imported from one) can hold one public key under two ids. Series 1d stopped new ones
+//! ([`crate::trust`]'s `check_key_not_held_by_another_id`); this module is what the commands that meet an existing one say, and what `doctor` finds. **Every
+//! caller asks the one derived trust set** ([`DerivedTrust`]: every id ever bound and its key, the adopted set, the retired keys), through the two functions
+//! here:
+//!
+//! * [`still_adopted`]: the key of an id, **adopted as another id too**. `retire`, `rotate --from`, `remove`, their `--plan-only`, and the mark in `trust
+//!   maintainer list` ask it.
+//! * [`ended_but_signing`]: **the harmful state**, an id that was retired or removed whose key is still adopted as another id: the retirement or removal does not
+//!   take effect, because the key still seals as the other id. `doctor` asks it. Two ids that are both adopted harm nothing and are not named here.
+
+use prikk_error::Result;
+
+use super::derive::{DerivedTrust, derive_trust_set};
+use crate::foundation::layout::RepositoryLayout;
+
+/// How the id that holds a public key holds it now.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum HeldAs {
+    /// Adopted.
+    Adopted,
+    /// Retired by transition `seq` (a rotation retires the id it rotates from).
+    Retired { seq: u64 },
+    /// Removed: bound still, adopted no more.
+    Removed,
+}
+
+/// How a bound id holds its key now: adopted, retired by a transition, or removed. **The one classification** the 1d refusal (`trust::rules`) and the 1e finder both ask.
+pub(crate) fn how_held(derived: &DerivedTrust, id: &str) -> HeldAs {
+    if derived.adopted.iter().any(|key| key.key_id == id) {
+        HeldAs::Adopted
+    } else if let Some(gone) = derived.retired.iter().find(|key| key.key_id == id) {
+        HeldAs::Retired { seq: gone.seq }
+    } else {
+        HeldAs::Removed
+    }
+}
+
+/// The key of an id, and the other ids it is **adopted** as now.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct KeyStillAdopted {
+    /// The other ids that hold the key adopted, in adoption order.
+    pub ids: Vec<String>,
+    /// Whether another adopted key (one that is not this one) would remain if every id in `ids` were retired: `false` means `retire` of the last of them is refused,
+    /// and the way to stop the key is a `rotate` to a new key.
+    pub another_key_remains: bool,
+}
+
+impl KeyStillAdopted {
+    /// The ids, as a sentence reads them: `y`, or `y and w`.
+    #[must_use]
+    pub fn ids_in_words(&self) -> String {
+        self.ids.join(" and ")
+    }
+
+    /// **The commands that stop the key from sealing as these ids**, one sentence for `retire`, `rotate --from`, `remove`, their `--plan-only`, and `doctor`. With another
+    /// key adopted: `retire` of each id (and `remove`, when `with_remove`). With none: `retire` and `remove` refuse the last key, so a key from `prikk key generate` takes
+    /// its place by `rotate`.
+    #[must_use]
+    pub fn way_to_stop(&self, with_remove: bool) -> String {
+        let first = self.ids.first().map_or("", String::as_str);
+        if self.another_key_remains {
+            let retires: Vec<String> = self
+                .ids
+                .iter()
+                .map(|id| format!("`prikk trust maintainer retire --key-id {id}`"))
+                .collect();
+            let mut words = format!(
+                "{} (what it signed so far keeps verifying)",
+                retires.join(" and ")
+            );
+            if with_remove {
+                let removes: Vec<String> = self
+                    .ids
+                    .iter()
+                    .map(|id| format!("`prikk trust maintainer remove --key-id {id}`"))
+                    .collect();
+                words.push_str(&format!(
+                    ", or {} (what it signed stops verifying: `--plan-only` shows what first)",
+                    removes.join(" and ")
+                ));
+            }
+            words
+        } else {
+            let mut words = format!(
+                "{} is the only adopted key, and `retire` and `remove` refuse the last key: `prikk key generate --out <path> --role maintainer` makes a new key, and \
+                 `prikk trust maintainer rotate --from {first} --to <its id> --public-key <its public key>` hands the place over",
+                self.ids_in_words()
+            );
+            if self.ids.len() > 1 {
+                words.push_str(&format!(
+                    "; then `prikk trust maintainer retire --key-id <id>` for each of the others ({})",
+                    self.ids.get(1..).unwrap_or_default().join(", ")
+                ));
+            }
+            words
+        }
+    }
+}
+
+/// An id that was retired or removed whose key is adopted as another id: the finding `doctor` names.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct EndedButSigning {
+    /// The id that ended.
+    pub(crate) ended: String,
+    /// How it ended: [`HeldAs::Retired`] or [`HeldAs::Removed`].
+    pub(crate) how: HeldAs,
+    /// The ids the key is adopted as, which keep it sealing.
+    pub(crate) adopted_as: KeyStillAdopted,
+}
+
+/// What [`still_adopted`] says, for a key adopted as `ids` among `derived`'s adopted keys.
+fn describe(derived: &DerivedTrust, key: &[u8; 32], ids: Vec<String>) -> Option<KeyStillAdopted> {
+    (!ids.is_empty()).then(|| KeyStillAdopted {
+        ids,
+        another_key_remains: derived
+            .adopted
+            .iter()
+            .any(|adopted| &adopted.public_key != key),
+    })
+}
+
+/// The ids `key_id`'s public key is **adopted as now**, other than `key_id` itself; `None` for an id the record never bound, or a key adopted under no other id. It
+/// reads the id's binding, so it answers the same for an id that is adopted, retired or removed.
+pub(crate) fn still_adopted(derived: &DerivedTrust, key_id: &str) -> Option<KeyStillAdopted> {
+    let key = derived.bindings.get(key_id)?;
+    let ids = derived
+        .adopted
+        .iter()
+        .filter(|adopted| adopted.key_id != key_id && &adopted.public_key == key)
+        .map(|adopted| adopted.key_id.clone())
+        .collect();
+    describe(derived, key, ids)
+}
+
+/// `still_adopted` for a caller that holds no derived set (`remove`, before the key leaves): one derivation, read-only.
+///
+/// # Errors
+/// As `derive_trust_set`: a trust record that cannot be read.
+pub fn key_still_adopted_as(
+    layout: &RepositoryLayout,
+    key_id: &str,
+) -> Result<Option<KeyStillAdopted>> {
+    Ok(still_adopted(&derive_trust_set(layout)?, key_id))
+}
+
+/// **The harmful state**, each id of the record that is not adopted (retired or removed) whose key is adopted under another id.
+pub(crate) fn ended_but_signing(derived: &DerivedTrust) -> Vec<EndedButSigning> {
+    derived
+        .bindings
+        .iter()
+        .filter_map(|(id, key)| {
+            let how = how_held(derived, id);
+            if how == HeldAs::Adopted {
+                return None;
+            }
+            let ids = derived
+                .adopted
+                .iter()
+                .filter(|adopted| &adopted.public_key == key)
+                .map(|adopted| adopted.key_id.clone())
+                .collect();
+            describe(derived, key, ids).map(|adopted_as| EndedButSigning {
+                ended: id.clone(),
+                how,
+                adopted_as,
+            })
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests;
