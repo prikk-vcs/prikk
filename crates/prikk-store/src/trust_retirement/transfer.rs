@@ -11,10 +11,10 @@ use prikk_error::{PrikkError, RefusalKind, Result};
 
 use crate::foundation::layout::RepositoryLayout;
 use crate::trust_chain::anchor::replay_anchor;
-use crate::trust_chain::derive::{TrustInput, derive_input, derive_trust_set};
+use crate::trust_chain::derive::{TrustInput, derive_input, derive_trust_set, derive_with_input};
 use crate::trust_chain::record_file::TrustRecordFile;
 use crate::trust_chain::witness::replay_witness;
-use crate::trust_index::{read_current_trust_policy_snapshot_with_tail, replay_trust_keys};
+use crate::trust_index::replay_trust_keys;
 
 pub(super) fn refuse(id: &'static str, message: impl Into<String>) -> PrikkError {
     PrikkError::Refusal {
@@ -30,58 +30,40 @@ pub(super) fn refuse(id: &'static str, message: impl Into<String>) -> PrikkError
 /// `prikk doctor --repair-tails`.
 pub fn export_trust_record(layout: &RepositoryLayout) -> Result<Vec<u8>> {
     layout.require_current_format()?;
-    let derived = derive_trust_set(layout)?;
-    let keys = replay_trust_keys(layout)?;
-    let (snapshot, policy_trailing, policy_offset) =
-        read_current_trust_policy_snapshot_with_tail(layout)?;
-    if keys.has_item_failure() {
+    // **One read** (0.68.0 Series 3 W1): the policy, the keys and the chain are the input of one derivation, and the file is built from that input. `export` takes no lock, and
+    // it read the three a second and a third time after the derivation: a trust change that landed between those reads made a file of two states, which the check below
+    // refused as damage (on format 8, 21 of 49 reads around a change; external 086's `probe57`). A record that disagrees with itself is the same record on a second read, and keeps
+    // its error.
+    let (input, derived) = derive_with_input(layout)?;
+    if input.key_container_damaged {
         return Err(PrikkError::Integrity(
             "the trust key container has a damaged record; nothing is exported from it (run `prikk doctor`)"
                 .to_string(),
         ));
     }
-    for (what, trailing, offset) in [
-        (
-            "the trust key container",
-            keys.trailing_partial_bytes,
-            keys.tail_offset,
-        ),
-        ("the trust policy container", policy_trailing, policy_offset),
-        (
-            "the trust chain",
-            derived.chain_tail.trailing_partial_bytes,
-            derived.chain_tail.tail_offset,
-        ),
-        (
-            "the trust witness",
-            derived.witness_tail.trailing_partial_bytes,
-            derived.witness_tail.tail_offset,
-        ),
-        (
-            "the trust anchor",
-            derived.anchor_tail.trailing_partial_bytes,
-            derived.anchor_tail.tail_offset,
-        ),
+    for (what, tail) in [
+        ("the trust key container", input.keys_tail),
+        ("the trust policy container", input.policy_tail),
+        ("the trust chain", derived.chain_tail),
+        ("the trust witness", derived.witness_tail),
+        ("the trust anchor", derived.anchor_tail),
     ] {
-        if trailing != 0 {
+        if tail.trailing_partial_bytes != 0 {
             return Err(PrikkError::Integrity(format!(
-                "{what} has an incomplete tail at byte offset {offset} ({trailing} byte(s)): the record is mid-append, and nothing is exported from it; run `prikk doctor --repair-tails`"
+                "{what} has an incomplete tail at byte offset {} ({} byte(s)): the record is mid-append, and nothing is exported from it; run `prikk doctor --repair-tails`",
+                tail.tail_offset, tail.trailing_partial_bytes
             )));
         }
     }
-    if snapshot.is_none() && derived.chain.is_empty() {
+    if input.snapshot.is_none() && derived.chain.is_empty() {
         return Err(refuse(
             "no-trust-record",
             "this repository has no trust record to export: no key was ever adopted here",
         ));
     }
     let file = TrustRecordFile {
-        policy: snapshot,
-        keys: keys
-            .entries
-            .into_iter()
-            .map(|entry| (entry.key_id, entry.public_key))
-            .collect(),
+        policy: input.snapshot,
+        keys: input.entries,
         chain: derived
             .chain
             .iter()

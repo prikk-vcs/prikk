@@ -125,13 +125,48 @@ const ACTIVE_DURABILITY: WindowsDurability = WindowsDurability;
 #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
 const ACTIVE_DURABILITY: NoDurability = NoDurability;
 
-/// Write mutable metadata through a unique same-directory temporary file.
+/// **Name the file an i/o failure was about** (0.68.0 Series 3 W2): an error that came from the operating system (`PrikkError::from(std::io::Error)`, with its kind) says *Permission denied*
+/// and nothing of where, as `create_new_file_required` found for a file it creates; it takes the same form, `<path>: <error>`. The path is the whole one (the root's own path and the
+/// relative one the caller named), the one a person can act on; where the root cannot say it, the relative one. An error that already carries the path, or one that has no kind (the ones
+/// prikk states itself), is left as it is.
+fn naming_the_file<'a>(
+    root: &'a MutationRoot,
+    relative: &'a Path,
+) -> impl FnOnce(PrikkError) -> PrikkError + 'a {
+    move |error| match error {
+        PrikkError::Io {
+            kind: Some(kind),
+            context,
+        } => {
+            let whole = root
+                .fallback_path(relative)
+                .unwrap_or_else(|_| relative.to_path_buf());
+            let shown = whole.display().to_string();
+            let context =
+                if context.contains(&shown) || context.contains(&relative.display().to_string()) {
+                    context
+                } else {
+                    format!("{shown}: {context}")
+                };
+            PrikkError::Io {
+                kind: Some(kind),
+                context,
+            }
+        }
+        other => other,
+    }
+}
+
+/// Write mutable metadata through a unique same-directory temporary file. **A failure names the destination file**, whichever step of the write it was (the temporary file in a directory
+/// this user cannot write, the write, a sync, the rename).
 pub(crate) fn write_file_atomically(
     root: &MutationRoot,
     relative: &Path,
     bytes: &[u8],
 ) -> Result<()> {
-    ACTIVE_DURABILITY.atomic_replace(root, relative, bytes)
+    ACTIVE_DURABILITY
+        .atomic_replace(root, relative, bytes)
+        .map_err(naming_the_file(root, relative))
 }
 
 /// Write a worktree file through its retained worktree-root authority.
@@ -154,7 +189,9 @@ pub(crate) fn append_file_required(
 
 /// Append to a derived file whose loss reads as a miss, syncing nothing (`DurabilityContract::append_without_sync`).
 pub(crate) fn append_cache_file(root: &MutationRoot, relative: &Path, bytes: &[u8]) -> Result<()> {
-    ACTIVE_DURABILITY.append_without_sync(root, relative, bytes)
+    ACTIVE_DURABILITY
+        .append_without_sync(root, relative, bytes)
+        .map_err(naming_the_file(root, relative))
 }
 
 /// [`append_file_required`], returning the file's length immediately before the append -- read from the descriptor the bytes are

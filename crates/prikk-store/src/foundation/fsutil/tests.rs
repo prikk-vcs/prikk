@@ -123,6 +123,35 @@ fn mutable_atomic_write_replaces_complete_content() {
     let _ = fs::remove_dir_all(path);
 }
 
+/// 0.68.0 Series 3 W2 (external 084 §2.4): **an atomic write the system refuses names the file.** The destination is a directory, so the rename onto it is refused with an
+/// operating-system error on every platform (the Unix `chmod 555` cause is checked by `s3_w2_a_cache_write_names_its_file`, which Windows cannot make): the error said
+/// *Permission denied* or *Is a directory* and nothing of where. It says the whole path now, and the system's words stay. Red control: the naming taken out.
+#[test]
+fn an_atomic_write_the_system_refuses_names_the_file() {
+    let path = unique_temp_dir("atomic-write-names-the-file");
+    let root = mutation_root(&path);
+    fs::create_dir(path.join("state")).unwrap_or_default();
+    assert!(
+        path.join("state").is_dir(),
+        "the destination is a directory"
+    );
+    let Err(error) = write_file_atomically(&root, Path::new("state"), b"candidate") else {
+        panic!("a write onto a directory must be refused");
+    };
+    let prikk_error::PrikkError::Io { kind, context } = &error else {
+        panic!("expected an i/o error, got {error:?}");
+    };
+    assert!(
+        kind.is_some(),
+        "the kind of the system's error is kept: {error}"
+    );
+    assert!(
+        context.contains(&path.join("state").display().to_string()),
+        "the whole path is named: {context}"
+    );
+    let _ = fs::remove_dir_all(path);
+}
+
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 #[test]
 fn failed_mutable_parent_sync_retains_replaced_final_name() {

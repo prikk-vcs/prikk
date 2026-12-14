@@ -174,6 +174,8 @@ pub(crate) struct TrustInput {
     pub(crate) chain: Vec<StoredTransition>,
     /// The policy container's torn tail (zero for a file: it holds none).
     pub(crate) policy_tail: TailStatus,
+    /// The key container's torn tail (zero for a file). **Read with the entries above** (0.68.0 Series 3 W1): `trust export` judges it from this read, not from one of its own.
+    pub(crate) keys_tail: TailStatus,
     /// The chain container's torn tail (zero for a file).
     pub(crate) chain_tail: TailStatus,
     /// The chain's witness (`witness.rs`): one record per chain append, outside the chain file. **The derivation holds the chain to it** (the chain reaches its length, the
@@ -404,6 +406,7 @@ impl TrustInput {
         let files = ChainFiles::read(layout)?;
         let keys = replay_trust_keys(layout)?;
         let keys_damaged = keys.has_item_failure();
+        let (keys_trailing, keys_offset) = (keys.trailing_partial_bytes, keys.tail_offset);
         // A damaged key container fails closed when the snapshot needs a key from it (it always did, one lookup per id); with no id to look up it was never asked.
         if keys_damaged && snapshot.as_ref().is_some_and(|ids| !ids.is_empty()) {
             return Err(damaged_key_container_error());
@@ -420,6 +423,10 @@ impl TrustInput {
             policy_tail: TailStatus {
                 trailing_partial_bytes: policy_trailing,
                 tail_offset: policy_offset,
+            },
+            keys_tail: TailStatus {
+                trailing_partial_bytes: keys_trailing,
+                tail_offset: keys_offset,
             },
             chain_tail: files.chain_tail,
             witness: files.witness,
@@ -446,6 +453,7 @@ impl TrustInput {
             chain,
             key_container_damaged: false,
             policy_tail: TailStatus::default(),
+            keys_tail: TailStatus::default(),
             chain_tail: TailStatus::default(),
             witness,
             witness_tail: TailStatus::default(),
@@ -470,6 +478,8 @@ pub(crate) fn derive_input(
         entries,
         chain,
         policy_tail,
+        // The key container's tail is for `trust export`, which reads it from the input; the set itself does not carry it.
+        keys_tail: _,
         chain_tail,
         witness,
         witness_tail,
@@ -550,6 +560,22 @@ pub(crate) fn derive_detailed(
     layout: &RepositoryLayout,
 ) -> Result<std::result::Result<DerivedTrust, ChainDefect>> {
     agreed(|| derive_input(TrustInput::read(layout)?))
+}
+
+/// **The derivation and the one read it came from** (0.68.0 Series 3 W1): [`derive_trust_set`], with the [`TrustInput`] it derived from. `trust export` builds its file from
+/// the input and the tip from the derivation, so the two are of one read of the containers, and a trust change that lands beside the export cannot make them disagree. Fails
+/// closed on a chain defect, as [`derive_trust_set`] does.
+///
+/// # Errors
+/// The container errors of [`derive_detailed`]; a chain defect as [`PrikkError::Integrity`].
+pub(crate) fn derive_with_input(layout: &RepositoryLayout) -> Result<(TrustInput, DerivedTrust)> {
+    let read = agreed(|| {
+        let input = TrustInput::read(layout)?;
+        Ok(derive_input(input.clone())?.map(|derived| (input, derived)))
+    })?;
+    #[cfg(feature = "test-support")]
+    crate::foundation::test_hooks::pause_for_test("PRIKK_TEST_PAUSE_AFTER_TRUST_SET_DERIVED");
+    read.map_err(|defect| PrikkError::Integrity(defect.sentence()))
 }
 
 /// **Damage is what two reads agree on** (0.67.0 N1; the external architect's reply 083 §2). A reader takes no lock, and a trust change appends to

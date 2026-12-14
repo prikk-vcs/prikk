@@ -17,7 +17,7 @@ mod transfer;
 pub(crate) use self::transfer::{Journal, journal_ways_on, read_journal};
 
 pub use self::apply::{AppliedStatement, apply_statement};
-pub use self::plan::{Departure, DeparturePlan, plan_departure};
+pub use self::plan::{Departure, DeparturePlan, Planned, plan_departure};
 use self::point::{current_point, point_at};
 pub use self::transfer::{ImportedKey, ImportedTrust, export_trust_record, import_trust_record};
 use crate::foundation::layout::{DEFAULT_ACTIVE_NAME, LockableContainer, RepositoryLayout};

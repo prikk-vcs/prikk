@@ -154,6 +154,12 @@ if it refuses, restore a sound copy. With `--format json` the refusal is `damage
 The marker names a format this prikk does not read, such as `11`: the repository may have been made by a newer prikk. prikk never
 touches it, `format upgrade` included. Use the prikk that made it ([release compatibility](../reference/release-compatibility.md)).
 
+### `error: i/o error: <path>: Permission denied (os error 13)`
+
+A write to a file under `.prikk` was refused by the operating system, and the message names the file. For a path under `.prikk/cache` (`commit`, `doctor --rebuild-caches`),
+the directory is not writable by the user running prikk: make it writable (`chmod u+w .prikk/cache`, or give it back to the user that owns the repository) and run the command
+again. Nothing was written by the refused write.
+
 ### `error: i/o error: repository mutation requires Linux, macOS, or Windows root-scoped filesystem capabilities`
 
 You ran a command that writes (`init`, `commit`, `seal`, …) on a platform other than Linux, macOS or Windows. Commands that only read
@@ -734,7 +740,9 @@ back first with `prikk uncommit <patch-id>`, newest first (`prikk status --forma
 files stay.
 
 A write that has to judge the whole history again, after the trusted keys changed or an upgrade, first prints `note: judging the whole
-history this write builds on (…); this takes about 2 seconds for each 10,000 blocks`.
+history this write builds on (…); the time grows with the number of blocks and with the number of key retirements`. It gives no
+fixed rate: the cost is the history times the retirement points the walk meets, so a long history with many retirements takes longer than
+a long history with few.
 
 ### `error: cannot reopen <ref>: its history holds records this repository does not trust (<n> finding(s); the first, <finding code>: …). Ways out: …`
 

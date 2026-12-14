@@ -261,14 +261,14 @@ fn a_history_that_cannot_be_read_does_not_stop_a_removal() {
     assert_eq!(adopted, ["ops"], "K is removed");
 }
 
-/// A key that is not adopted has nothing to plan: `remove` says so, as it always did; `retire` refuses.
+/// A key that is not adopted has nothing to plan: `remove` says so (exit 0, as the verb does), `retire` refuses (exit 1, as the verb does).
 #[test]
 fn a_key_that_is_not_adopted_has_nothing_to_plan() {
     let repo = repository("s3p3-not-adopted");
     let output = trust(&repo, &["remove", "--key-id", "stranger", "--plan-only"]);
     support::ok(&output, "remove plan of a stranger");
     assert!(
-        text(&output).contains("was not trusted"),
+        text(&output).contains("nothing to plan: stranger is not an adopted key"),
         "{}",
         text(&output)
     );
@@ -298,4 +298,64 @@ fn a_key_that_is_not_adopted_has_nothing_to_plan() {
         "{}",
         text(&output)
     );
+}
+
+/// 0.68.0 Series 3 W2 (external 084 §2.2): **one condition, one sentence and one exit code**, whenever the key left. A key removed before the plan started said
+/// *maintainer key was not trusted* and exited 0; a key removed while it ran (between a read of the policy and the plan's own derivation) was refused, *… is not
+/// adopted any more*. The command reads the trust set once now, so the answer is a function of that one read, and the sentence says how the key left.
+#[test]
+fn a_removed_or_retired_key_is_one_sentence_and_exit_0_for_remove_and_exit_1_for_retire() {
+    let repo = repository("s3p3-left");
+    support::ok(
+        &trust(&repo, &["remove", "--key-id", "ops"]),
+        "remove ops for real",
+    );
+    let removed = trust(&repo, &["remove", "--key-id", "ops", "--plan-only"]);
+    support::ok(&removed, "the plan of a key removed before it started");
+    assert_eq!(
+        String::from_utf8_lossy(&removed.stdout).trim(),
+        "nothing to plan: ops is not adopted any more (it was removed)",
+        "{}",
+        text(&removed)
+    );
+    let retire_of_removed = trust(&repo, &["retire", "--key-id", "ops", "--plan-only"]);
+    assert_eq!(
+        retire_of_removed.status.code(),
+        Some(1),
+        "{}",
+        text(&retire_of_removed)
+    );
+    assert!(
+        text(&retire_of_removed).contains("ops is not adopted any more (it was removed)"),
+        "retire's refusal says the same how-it-left sentence: {}",
+        text(&retire_of_removed)
+    );
+
+    // A retired key: the same shape, the sentence says it was retired (not "removed", not "never trusted").
+    support::ok(
+        &trust(
+            &repo,
+            &["add", "--key-id", "ops2", "--public-key", &key_hex(0x33)],
+        ),
+        "adopt ops2",
+    );
+    support::ok(
+        &trust(&repo, &["retire", "--key-id", "ops2"]),
+        "retire ops2 for real",
+    );
+    let retired = trust(&repo, &["remove", "--key-id", "ops2", "--plan-only"]);
+    support::ok(&retired, "the plan of a retired key");
+    assert!(
+        text(&retired).starts_with("nothing to plan: ops2 was already retired by transition"),
+        "{}",
+        text(&retired)
+    );
+    assert_eq!(
+        trust(&repo, &["retire", "--key-id", "ops2", "--plan-only"])
+            .status
+            .code(),
+        Some(1),
+        "retire of a retired key is refused, as the verb is"
+    );
+    let _ = std::fs::remove_dir_all(&repo);
 }

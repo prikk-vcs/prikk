@@ -43,6 +43,20 @@ pub struct DeparturePlan {
     pub still_adopted: Option<crate::KeyStillAdopted>,
 }
 
+/// What asking for a plan came to (0.68.0 Series 3 W2): the plan, or **nothing to plan**, as the verb itself has it. `remove` of a key that is not adopted is a verb with nothing to
+/// do (it exits 0, and says so); a plan of it is the same: the plan is of an action the verb would take. `retire` of such a key is a refusal, and so is its plan.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Planned {
+    /// What the departure would do.
+    Plan(DeparturePlan),
+    /// A removal of a key that is not adopted: nothing would change, so there is nothing to plan. `why` says how the key left (retired, removed, never adopted), from the one
+    /// derivation this plan read, and **is the same sentence whichever side of a trust change the key was read on**.
+    NothingToPlan {
+        /// How the key is not adopted.
+        why: String,
+    },
+}
+
 /// Which departure to plan.
 #[derive(Debug, Clone, Copy)]
 pub enum Departure<'a> {
@@ -68,26 +82,32 @@ fn kind_of(object_type: ObjectType) -> Option<&'static str> {
 /// Plan `departure` of `key_id`. **Writes nothing and takes no lock.**
 ///
 /// # Errors
-/// [`prikk_error::PrikkError::Precondition`] for a key that is not adopted, or an `--at` that names no tip; the store's own errors for an unreadable ref or object.
+/// [`prikk_error::PrikkError::Precondition`] for a retirement of a key that is not adopted, or an `--at` that names no tip; the store's own errors for an unreadable ref or object.
+/// A removal of a key that is not adopted is not an error: [`Planned::NothingToPlan`].
 pub fn plan_departure(
     layout: &RepositoryLayout,
     key_id: &str,
     departure: Departure<'_>,
-) -> Result<DeparturePlan> {
+) -> Result<Planned> {
     layout.require_current_format()?;
     let derived = derive_trust_set(layout)?;
     #[cfg(feature = "test-support")]
     crate::foundation::test_hooks::pause_for_test("PRIKK_TEST_PAUSE_AFTER_DEPARTURE_DERIVED");
-    // The rule is the verbs' own ([`crate::trust::check_adopted`]): a plan is of an action the verb would take.
-    crate::trust::check_adopted(
-        &derived,
-        key_id,
-        match departure {
-            Departure::Remove => "remove",
-            Departure::Retire { .. } => "retire",
-        },
-    )
-    .map_err(crate::trust::ActionRefusal::into_verb_error)?;
+    // The rule is the verbs' own ([`crate::trust::check_adopted`]): a plan is of an action the verb would take, and the verb has nothing to do for a removal of a key that is not
+    // adopted (`ActionRefusal::is_nothing_to_do`). The answer comes from this one derivation: the command reads the trust set nowhere else first.
+    let verb = match departure {
+        Departure::Remove => "remove",
+        Departure::Retire { .. } => "retire",
+    };
+    if let Err(refusal) = crate::trust::check_adopted(&derived, key_id, verb) {
+        let is_removal = refusal.is_nothing_to_do();
+        return match refusal {
+            crate::trust::ActionRefusal::NotAdopted { why, .. } if is_removal => {
+                Ok(Planned::NothingToPlan { why })
+            }
+            refusal => Err(refusal.into_verb_error()),
+        };
+    }
     let Some(public_key) = derived
         .adopted
         .iter()
@@ -222,7 +242,7 @@ pub fn plan_departure(
             .flatten()
             .filter(|id| aside.contains_key(id))
             .count();
-    Ok(DeparturePlan {
+    Ok(Planned::Plan(DeparturePlan {
         key_id: key_id.to_string(),
         noted,
         stops: stops
@@ -232,7 +252,7 @@ pub fn plan_departure(
         refs: refs.into_iter().collect(),
         statement_point,
         still_adopted,
-    })
+    }))
 }
 
 /// Whether the walk from `start` meets an object for which `read` says so. `read` gives an object's own answer and what it names; an object

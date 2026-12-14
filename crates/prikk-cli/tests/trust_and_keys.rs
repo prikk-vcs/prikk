@@ -41,6 +41,8 @@ mod s1f_the_new_key_route_works_on_every_platform;
 mod s1p2_misleading_bindings;
 #[path = "trust_and_keys/s2p4_the_chain_read_surface.rs"]
 mod s2p4_the_chain_read_surface;
+#[path = "trust_and_keys/s3_w1_trust_export_reads_once.rs"]
+mod s3_w1_trust_export_reads_once;
 #[path = "trust_and_keys/s3p1_retire_and_rotate.rs"]
 mod s3p1_retire_and_rotate;
 #[path = "trust_and_keys/s3p2_what_verify_decides.rs"]

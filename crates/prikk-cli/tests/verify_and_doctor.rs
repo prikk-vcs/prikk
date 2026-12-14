@@ -85,6 +85,8 @@ mod rfc166_a6_item3_no_witness_classification_named;
 mod rfc166_round2_refusals_speak_first;
 #[path = "verify_and_doctor/rfc168_recovery_log.rs"]
 mod rfc168_recovery_log;
+#[path = "verify_and_doctor/s3_w2_a_cache_write_names_its_file.rs"]
+mod s3_w2_a_cache_write_names_its_file;
 #[path = "verify_and_doctor/s5d_unreached_content_after_received_remove.rs"]
 mod s5d_unreached_content_after_received_remove;
 #[path = "verify_and_doctor/step0c_block_seals_whole.rs"]

@@ -72,13 +72,17 @@ pub(crate) fn run_retire(args: &mut std::vec::IntoIter<String>) -> Result<(), Cl
         .ok_or_else(|| CliError::Usage("trust maintainer retire requires --key-id".to_string()))?;
     let layout = crate::open_repository(crate::args::current_dir()?)?;
     if plan_only {
-        let plan = prikk_store::plan_departure(
+        // A retirement of a key that is not adopted is a refusal, as the verb's is: `plan_departure` has no `NothingToPlan` for it.
+        match prikk_store::plan_departure(
             &layout,
             &key_id,
             prikk_store::Departure::Retire { at: &at },
         )
-        .map_err(CliError::from)?;
-        print_plan(&plan, "retire", at.is_empty());
+        .map_err(CliError::from)?
+        {
+            prikk_store::Planned::Plan(plan) => print_plan(&plan, "retire", at.is_empty()),
+            prikk_store::Planned::NothingToPlan { why } => println!("nothing to plan: {why}"),
+        }
         return Ok(());
     }
     let recorded = prikk_store::retire_trusted_maintainer(&layout, &key_id, &at, reason.as_deref())

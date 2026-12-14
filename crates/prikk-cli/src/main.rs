@@ -736,18 +736,18 @@ fn run_trust(args: Vec<String>) -> std::result::Result<(), CliError> {
             let layout = open_repository(root)?;
             if plan_only {
                 // 0.61.0 Series 3 part 3: what removal would stop verifying, by object kind. Writes nothing.
-                let adopted = load_maintainer_trust_policy_or_empty(&layout)
+                // 0.68.0 Series 3 W2: the trust set is read once, by the plan, and a key that is not adopted in that one read is one sentence and exit 0 whenever it left
+                // (it was read first here, and a removal landing between the two reads gave a refusal for the same condition).
+                match prikk_store::plan_departure(&layout, &key_id, prikk_store::Departure::Remove)
                     .map_err(CliError::from)?
-                    .keys
-                    .iter()
-                    .any(|key| key.key_id == key_id);
-                if !adopted {
-                    println!("maintainer key was not trusted: {key_id}");
-                    return Ok(());
+                {
+                    prikk_store::Planned::Plan(plan) => {
+                        crate::trust_retire::print_plan(&plan, "remove", true);
+                    }
+                    prikk_store::Planned::NothingToPlan { why } => {
+                        println!("nothing to plan: {why}");
+                    }
                 }
-                let plan = prikk_store::plan_departure(&layout, &key_id, prikk_store::Departure::Remove)
-                    .map_err(CliError::from)?;
-                crate::trust_retire::print_plan(&plan, "remove", true);
                 return Ok(());
             }
             // 0.66.0 (Q4): read before the key leaves, and only where the removal can go through (the last key is never removed).
@@ -756,7 +756,14 @@ fn run_trust(args: Vec<String>) -> std::result::Result<(), CliError> {
                 .filter(|policy| {
                     policy.keys.len() > 1 && policy.keys.iter().any(|key| key.key_id == key_id)
                 })
-                .map(|_| prikk_store::plan_departure(&layout, &key_id, prikk_store::Departure::Remove));
+                .and_then(|_| {
+                    match prikk_store::plan_departure(&layout, &key_id, prikk_store::Departure::Remove) {
+                        Ok(prikk_store::Planned::Plan(plan)) => Some(Ok(plan)),
+                        // Gone before the plan read it: the removal below has nothing to do, and says so.
+                        Ok(prikk_store::Planned::NothingToPlan { .. }) => None,
+                        Err(err) => Some(Err(err)),
+                    }
+                });
             // 0.68.0 Series 1e: the key may be adopted as another id too (a pair an earlier prikk allowed): read before the id leaves, from the same finder `list` and `doctor` ask.
             let still = prikk_store::key_still_adopted_as(&layout, &key_id)
                 .ok()

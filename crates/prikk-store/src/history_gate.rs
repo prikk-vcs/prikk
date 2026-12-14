@@ -54,7 +54,7 @@ fn say_once(miss: cache::Miss) {
         cache::Miss::Damaged => "the kept judgement is damaged: a miss, rebuilt on the next write",
     };
     printer(&format!(
-        "note: judging the whole history this write builds on ({cause}); this takes about 2 seconds for each 10,000 blocks"
+        "note: judging the whole history this write builds on ({cause}); the time grows with the number of blocks and with the number of key retirements"
     ));
 }
 
