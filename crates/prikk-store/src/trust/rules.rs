@@ -23,6 +23,7 @@ use super::{refuse_a_misleading_binding, validate_no_maintainer_key_id_collision
 use crate::foundation::layout::validate_maintainer_key_id_storage_safety;
 use crate::new_key_route::{NewKeyRole, new_key_command, new_key_makes};
 use crate::trust_chain::derive::DerivedTrust;
+use crate::trust_chain::key_pairs::retired_as;
 pub(crate) use crate::trust_chain::key_pairs::{HeldAs, how_held};
 use crate::trust_chain::{TransitionAction, check_reason};
 use crate::trust_index::damaged_key_container_error;
@@ -146,6 +147,8 @@ pub(crate) enum ActionRefusal {
     Bound {
         key_id: String,
         currently_adopted: bool,
+        /// The other id under which the key this id is bound to was retired: it cannot be added back.
+        retired_as: Option<String>,
     },
     /// The id is adopted already (with this very key: a different key is [`Self::Bound`]).
     AlreadyAdopted { key_id: String },
@@ -299,7 +302,8 @@ impl ActionRefusal {
             Self::Bound {
                 key_id,
                 currently_adopted,
-            } => bound_error(&key_id, currently_adopted),
+                retired_as,
+            } => bound_error(&key_id, currently_adopted, retired_as.as_deref()),
             Self::AlreadyAdopted { key_id } => {
                 PrikkError::Precondition(format!("{key_id} is already adopted"))
             }
@@ -349,7 +353,8 @@ impl ActionRefusal {
             Self::Bound {
                 key_id,
                 currently_adopted,
-            } => bound_error(&key_id, currently_adopted),
+                retired_as,
+            } => bound_error(&key_id, currently_adopted, retired_as.as_deref()),
             Self::AlreadyAdopted { key_id } => invalid(format!("{key_id} is already adopted")),
             Self::RotateToItself { id } => invalid(format!("cannot rotate {id} to itself")),
             Self::RotateToAdopted { to, .. } => {
@@ -483,7 +488,11 @@ fn distinct_id_route() -> String {
 /// The text of [`PrikkError::MaintainerKeyIdBound`]. The adopted case is the long-standing sentence;
 /// the removed case says what is true: the id is not adopted now, but `trust maintainer remove`
 /// never forgets which key it first belonged to.
-pub(crate) fn key_id_bound_message(key_id: &str, currently_adopted: bool) -> String {
+pub(crate) fn key_id_bound_message(
+    key_id: &str,
+    currently_adopted: bool,
+    retired_as: Option<&str>,
+) -> String {
     if currently_adopted {
         format!(
             "maintainer key id {key_id} is already adopted with a different public key. \
@@ -491,22 +500,29 @@ pub(crate) fn key_id_bound_message(key_id: &str, currently_adopted: bool) -> Str
             distinct_id_route()
         )
     } else {
+        let back = match retired_as {
+            Some(other) => format!(
+                "{key_id} is not added back with its original public key either: that key was retired as {other}."
+            ),
+            None => {
+                format!("Re-adopting {key_id} with its original public key still works.")
+            }
+        };
         format!(
             "maintainer key id {key_id} is not currently adopted (it was removed), but it stays \
              bound to the public key it was first adopted with, and a different public key is \
              refused: removing an id takes it out of the adopted set, not out of the record of \
-             which key it belongs to. Re-adopting {key_id} with its original public key still \
-             works. {}",
+             which key it belongs to. {back} {}",
             distinct_id_route()
         )
     }
 }
 
-fn bound_error(key_id: &str, currently_adopted: bool) -> PrikkError {
+fn bound_error(key_id: &str, currently_adopted: bool, retired_as: Option<&str>) -> PrikkError {
     PrikkError::MaintainerKeyIdBound {
         key_id: key_id.to_string(),
         currently_adopted,
-        message: key_id_bound_message(key_id, currently_adopted),
+        message: key_id_bound_message(key_id, currently_adopted, retired_as),
     }
 }
 
@@ -643,6 +659,7 @@ fn check_not_bound_to_another(
         Some(bound) if bound != public_key => Err(ActionRefusal::Bound {
             key_id: key_id.to_string(),
             currently_adopted: is_adopted(derived, key_id),
+            retired_as: retired_as(derived, key_id).cloned(),
         }),
         Some(_) => Ok(()),
         None if derived.key_container_damaged => {
@@ -653,15 +670,20 @@ fn check_not_bound_to_another(
 }
 
 /// The public key about to be adopted under `key_id` is not already bound to another id (0.68.0 Series 1d): **a public key is adopted under one key id, ever**, whether the id
-/// that holds it is adopted, retired or removed now. An id that already holds this key itself is no second binding (re-adding it stays allowed). A holder that is adopted
-/// is named before one that is retired, and that before a removed one (a repository that holds the key under two ids already has a pair: the one that signs is named).
+/// that holds it is adopted, retired or removed now. A holder that is adopted is named before one that is retired, and that before a removed one (a repository that holds
+/// the key under two ids already has a pair: the one that signs is named).
+///
+/// An id that holds this key itself is no second binding: an `add` of an adopted one adopts nothing, and a removed one is added back. **A retired key is not adopted again,
+/// with no exception**, so such an id is refused when another id holds the key retired (`retired_as`), and when the action is a rotation from an id that holds the same
+/// key, which retires it in the same record. Both need a repository that holds one key under two ids already.
 fn check_key_not_held_by_another_id(
     derived: &DerivedTrust,
     key_id: &str,
     public_key: &[u8; ED25519_KEY_LEN],
     rotating_from: Option<&str>,
 ) -> Result<(), ActionRefusal> {
-    if derived.bindings.get(key_id) == Some(public_key) {
+    let holds_it_itself = derived.bindings.get(key_id) == Some(public_key);
+    if holds_it_itself && is_adopted(derived, key_id) {
         return Ok(());
     }
     let holders: Vec<(&String, HeldAs)> = derived
@@ -675,7 +697,18 @@ fn check_key_not_held_by_another_id(
         HeldAs::Retired { .. } => 1,
         HeldAs::Removed => 2,
     };
-    match holders.into_iter().min_by_key(|(_, held)| rank(held)) {
+    let named = if holds_it_itself {
+        retired_as(derived, key_id)
+            .map(|id| (id, how_held(derived, id)))
+            .or_else(|| {
+                holders
+                    .into_iter()
+                    .find(|(id, _)| rotating_from == Some(id.as_str()))
+            })
+    } else {
+        holders.into_iter().min_by_key(|(_, held)| rank(held))
+    };
+    match named {
         None => Ok(()),
         Some((holder, held)) => Err(ActionRefusal::KeyHeld {
             key_id: key_id.to_string(),

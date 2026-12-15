@@ -179,8 +179,8 @@ impl HistoryTrustFinding {
                 ),
                 _ => format!(
                     "if the key was removed by mistake, or its holder simply left, add it back (`prikk trust maintainer add`) and `prikk \
-                     trust maintainer retire` it, which keeps what it signed and refuses what it signs next, then {again}; if the key was \
-                     compromised, {start_over}"
+                     trust maintainer retire` it, which keeps what it signed and refuses what it signs next, then {again} \
+                     (a key that was retired under another id is not added back); if the key was compromised, {start_over}"
                 ),
             },
             SIGNED_AFTER_RETIREMENT_CODE => format!(

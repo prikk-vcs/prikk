@@ -41,6 +41,9 @@ pub struct DeparturePlan {
     /// 0.68.0 Series 1e: **the key is adopted as another id too** (a pair an earlier prikk allowed), so the departure of this id leaves the key sealing as that one.
     /// `None` for a key adopted under this id alone.
     pub still_adopted: Option<crate::KeyStillAdopted>,
+    /// For a removal (0.68.0): **the other id under which this id's key was retired** (a pair an earlier prikk allowed). A retired key is not adopted again, so this id is
+    /// not added back once removed, and what it signed stops verifying for good. `None` otherwise, and for a retirement.
+    pub retired_as: Option<String>,
 }
 
 /// What asking for a plan came to (0.68.0 Series 3 W2): the plan, or **nothing to plan**, as the verb itself has it. `remove` of a key that is not adopted is a verb with nothing to
@@ -117,6 +120,10 @@ pub fn plan_departure(
         ));
     };
     let still_adopted = crate::trust_chain::key_pairs::still_adopted(&derived, key_id);
+    let retired_as = match departure {
+        Departure::Remove => crate::trust_chain::key_pairs::retired_as(&derived, key_id).cloned(),
+        Departure::Retire { .. } => None,
+    };
     // 0.67.0 fix round 1 F3: the policy is built from the one derivation the check above read, as `trust maintainer list` does (N1). A second
     // derivation could read the state after a trust change that landed between them: this plan takes no lock.
     let now = crate::trust::maintainer_trust_policy_of(layout, derived)?;
@@ -250,6 +257,7 @@ pub fn plan_departure(
         refs: refs.into_iter().collect(),
         statement_point,
         still_adopted,
+        retired_as,
     }))
 }
 

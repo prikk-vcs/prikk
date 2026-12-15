@@ -112,6 +112,29 @@ pub(crate) struct EndedButSigning {
     pub(crate) adopted_as: KeyStillAdopted,
 }
 
+/// The other id under which `key_id`'s public key **was retired**, if any: such a key is not adopted again, under this id either, so `remove` does not offer to add
+/// `key_id` back, and `add` and `rotate` refuse it.
+pub(crate) fn retired_as<'a>(derived: &'a DerivedTrust, key_id: &str) -> Option<&'a String> {
+    let key = derived.bindings.get(key_id)?;
+    derived
+        .bindings
+        .iter()
+        .find(|(id, bound)| {
+            id.as_str() != key_id
+                && *bound == key
+                && matches!(how_held(derived, id), HeldAs::Retired { .. })
+        })
+        .map(|(id, _)| id)
+}
+
+/// `retired_as` for a caller that holds no derived set (`remove`, before the key leaves): one derivation, read-only.
+///
+/// # Errors
+/// As `derive_trust_set`: a trust record that cannot be read.
+pub fn key_retired_as(layout: &RepositoryLayout, key_id: &str) -> Result<Option<String>> {
+    Ok(retired_as(&derive_trust_set(layout)?, key_id).cloned())
+}
+
 /// What [`still_adopted`] says, for a key adopted as `ids` among `derived`'s adopted keys.
 fn describe(derived: &DerivedTrust, key: &[u8; 32], ids: Vec<String>) -> Option<KeyStillAdopted> {
     (!ids.is_empty()).then(|| KeyStillAdopted {

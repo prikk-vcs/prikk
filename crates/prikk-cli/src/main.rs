@@ -768,6 +768,8 @@ fn run_trust(args: Vec<String>) -> std::result::Result<(), CliError> {
             let still = prikk_store::key_still_adopted_as(&layout, &key_id)
                 .ok()
                 .flatten();
+            // 0.68.0: the key may be retired as another id (the same pair): a retired key is not adopted again, so the id is not added back and no line offers it.
+            let retired_as = prikk_store::key_retired_as(&layout, &key_id).ok().flatten();
             let stops_nothing = matches!(&plan, Some(Ok(plan)) if plan.stops.is_empty());
             let removed = remove_trusted_maintainer(&layout, &key_id)
                 .map_err(|err| prikk_store::refine_incomplete_publication(&layout, err, None).to_string())?;
@@ -776,27 +778,29 @@ fn run_trust(args: Vec<String>) -> std::result::Result<(), CliError> {
                 println!("nothing to do: {why}");
             } else {
                 println!("revoked maintainer key: {key_id}");
-                match &still {
+                // What stops is what was signed under this id. With the key adopted as another id too (0.68.0 Series 1e), the plan read before the key left says whether
+                // that is anything.
+                let stopped = match &still {
                     // 0.59.0 step G2a: what a revocation does to history, said where it happens. No count: the command does not read the history.
-                    None => println!(
-                        "everything it signed stops verifying (`prikk verify` lists it); `prikk trust maintainer add --key-id {key_id} \
-                         --public-key <hex>` with its original public key restores it"
-                    ),
-                    // 0.68.0 Series 1e: what stops is what was signed under this id, and the plan read before the key left says whether that is anything.
-                    Some(still) => {
-                        if stops_nothing {
-                            println!(
-                                "nothing stops verifying: no object a local ref reaches depends on {key_id}; `prikk trust maintainer add --key-id {key_id} \
-                                 --public-key <hex>` with its original public key adds the id back"
-                            );
-                        } else {
-                            println!(
-                                "what was signed under {key_id} stops verifying (`prikk verify` lists it); `prikk trust maintainer add --key-id {key_id} \
-                                 --public-key <hex>` with its original public key restores it"
-                            );
-                        }
-                        crate::trust_retire::print_still_adopted(&key_id, "removing", still);
+                    None => "everything it signed stops verifying (`prikk verify` lists it)".to_string(),
+                    Some(_) if stops_nothing => {
+                        format!("nothing stops verifying: no object a local ref reaches depends on {key_id}")
                     }
+                    Some(_) => format!("what was signed under {key_id} stops verifying (`prikk verify` lists it)"),
+                };
+                match &retired_as {
+                    Some(other) => {
+                        println!("{stopped}, and it is not added back: its key was retired as {other}");
+                    }
+                    None => {
+                        let back = if still.is_some() && stops_nothing { "adds the id back" } else { "restores it" };
+                        println!(
+                            "{stopped}; `prikk trust maintainer add --key-id {key_id} --public-key <hex>` with its original public key {back}"
+                        );
+                    }
+                }
+                if let Some(still) = &still {
+                    crate::trust_retire::print_still_adopted(&key_id, "removing", still);
                 }
                 crate::trust_retire::print_after_removal(plan);
             }

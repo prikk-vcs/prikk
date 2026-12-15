@@ -346,7 +346,7 @@ fn adopt_maintainer(
             return Err(PrikkError::MaintainerKeyIdBound {
                 key_id: key_id.to_string(),
                 currently_adopted,
-                message: key_id_bound_message(key_id, currently_adopted),
+                message: key_id_bound_message(key_id, currently_adopted, None),
             });
         }
         None => true,

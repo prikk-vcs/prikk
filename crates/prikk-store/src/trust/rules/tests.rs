@@ -49,6 +49,7 @@ fn examples() -> Vec<ActionRefusal> {
             "bound" => ActionRefusal::Bound {
                 key_id: id(),
                 currently_adopted: false,
+                retired_as: None,
             },
             "already-adopted" => ActionRefusal::AlreadyAdopted { key_id: id() },
             "rotate-to-itself" => ActionRefusal::RotateToItself { id: id() },

@@ -164,9 +164,11 @@ pub(crate) fn print_after_removal(plan: Option<Result<DeparturePlan, prikk_error
         Some(Ok(plan)) => {
             if let Some(branches) = branches_of(&plan) {
                 println!("writers will now refuse to build on: {branches}");
-                println!(
-                    "to keep what it signed and still refuse what it signs next, add it back and `prikk trust maintainer retire` it"
-                );
+                if plan.retired_as.is_none() {
+                    println!(
+                        "to keep what it signed and still refuse what it signs next, add it back and `prikk trust maintainer retire` it"
+                    );
+                }
             }
         }
         Some(Err(error)) => println!("the branches this affects could not be listed: {error}"),
@@ -220,6 +222,11 @@ pub(crate) fn print_plan(plan: &DeparturePlan, verb: &str, default_point: bool) 
                 "work {key} signed after the point stays in those refs' history and nothing re-signs it: the way out is the sound-copy sequence from the point (`prikk verify` names it)"
             );
         }
+    }
+    if let Some(other) = &plan.retired_as {
+        println!(
+            "{key} would not be added back: its key was retired as {other}, and a retired key is not adopted again"
+        );
     }
     if !plan.statement_point.is_empty() {
         let at: Vec<String> = plan
