@@ -36,6 +36,9 @@ fn repo_with_f(tag: &str) -> PathBuf {
     repo
 }
 
+/// How the Unix words name a file mode (`key generate --out` and its by-hand route: "mode 0600"). An absence check on the bare digits `0600` reads the temporary path too.
+const MODE_WORDS: &str = "mode 0600";
+
 fn route() -> String {
     prikk_store::new_key_command(prikk_store::NewKeyRole::Maintainer)
 }
@@ -168,13 +171,31 @@ fn the_messages() -> Vec<(&'static str, String)> {
     said
 }
 
+/// **The check on the mode words holds when the path itself carries `0600`**, on every platform (the Windows runner's temporary path has carried it by chance): a
+/// missing seed prints its path, the path holds the digits, and the message does not hold the words that name a mode.
+#[test]
+fn a_path_that_holds_0600_is_not_the_mode_words() {
+    let repo = support::unique_repo("s1f-0600-in-the-path");
+    let missing = repo.join("0600").join("no-such-seed");
+    let said = text(
+        &support::prikk(&repo)
+            .env("PRIKK_MAINTAINER_SEED_FILE", &missing)
+            .args(["seal", "--allow-no-audit"])
+            .output()
+            .unwrap(),
+    );
+    assert!(said.contains("0600"), "the path is printed: {said}");
+    assert!(!said.contains(MODE_WORDS), "{said}");
+}
+
 /// **Windows:** no message names `--out` as the way to make a key (it refuses there), and each names `prikk key generate`, which works.
 #[cfg(windows)]
 #[test]
 fn on_windows_no_message_names_out_and_each_names_key_generate() {
     for (case, said) in the_messages() {
         assert!(!said.contains("--out"), "{case}: {said}");
-        assert!(!said.contains("0600"), "{case}: {said}");
+        // The words that name a file mode, not the digits: a message prints the seed's path, and the runner's temporary path carries a random number that can hold `0600`.
+        assert!(!said.contains(MODE_WORDS), "{case}: {said}");
         if case != "key generate" {
             assert!(said.contains("prikk key generate"), "{case}: {said}");
         }
@@ -211,7 +232,7 @@ fn key_generate_without_out_says_what_this_platform_can_do() {
     let said = text(&made);
     if cfg!(windows) {
         assert!(
-            !said.contains("--out") && !said.contains("0600") && !said.contains("recommended"),
+            !said.contains("--out") && !said.contains(MODE_WORDS) && !said.contains("recommended"),
             "{said}"
         );
         assert!(
@@ -222,7 +243,7 @@ fn key_generate_without_out_says_what_this_platform_can_do() {
         );
     } else {
         assert!(
-            said.contains("recommended: re-run with --out <path>") && said.contains("mode 0600"),
+            said.contains("recommended: re-run with --out <path>") && said.contains(MODE_WORDS),
             "{said}"
         );
     }
