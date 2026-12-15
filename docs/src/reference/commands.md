@@ -360,7 +360,7 @@ visible name are valid stored history. See [Path and Worktree Safety](path-safet
 - **A closed branch.** `prikk branch reopen heads/<name>` opens it again, **with the same target**, and prints *reopened branch heads/<name> at block <id>; nothing in its history changed*: it publishes a new open ref state
   (the next `update_seq`, the closed one as its previous) under the ref's lock, writes no worktree and queues nothing. It refuses a branch that is
   already open (`branch heads/<name> is already open; there is nothing to reopen`), one that does not exist, and **one whose history carries work of a signer the repository has
-  removed** (a block anywhere in it, not only the tip; a signer that was *retired* is accepted), counting the findings and naming the first with its ways out, **told apart by what happened to the key**: a key removed by mistake or whose holder left is added back and `retire`d, then the reopen is run again; **a compromised key is never added back**: `heads/<name>` stays closed and the message **names the newest block of the branch whose whole history the repository trusts** to make a new branch from (`prikk branch create heads/<new> --from <block>`), or says that no block is free of that work and names no command. Until it is
+  removed** (a block anywhere in it, not only the tip; a signer that was *retired* is accepted), counting the findings and naming the first with its ways out, **told apart by what happened to the key**: a key removed by mistake or whose holder left is added back (unless it was retired under another id) and `retire`d, then the reopen is run again; **a compromised key is never added back**: `heads/<name>` stays closed and the message **names the newest block of the branch whose whole history the repository trusts** to make a new branch from (`prikk branch create heads/<new> --from <block>`), or says that no block is free of that work and names no command. Until it is
   run, every command that would extend the branch refuses **before its first write** with `heads/<name> is closed; `prikk branch reopen
   heads/<name>` opens it again` (exit `1`; `branch-closed` is that refusal's `refusal-v1` id, which no writer prints, since none has a `--format json` form): `seal`, `merge --into`, `sync seal`, `commit` (the current branch or
   `--ref`), `rollback-draft --append-inverse` and `branch create` over the closed name. A closed *current* branch refuses a writer that defaults to it with that sentence, then the way to work on another branch; **a command that does not
@@ -1176,7 +1176,7 @@ a changed key under a familiar id is what trust on first use exists to catch —
 key for such an id refuses (exit `1`, `error: precondition not met: …`, nothing written). The message
 says which state the id is in: *already adopted* (it is in `trust maintainer list`), or *not currently
 adopted, but bound to the key it was first adopted with* (it was removed). Re-adding a removed id with its
-**original** key works. Either way the way forward for a different key is a distinct id: its maintainer
+**original** key works, unless that key was retired under another id. Either way the way forward for a different key is a distinct id: its maintainer
 signs under one (a key made by `prikk key generate --out <path>` has one) and you adopt it with
 `trust maintainer add --key-id <that id> --public-key <its public key>`.
 
@@ -1184,7 +1184,8 @@ signs under one (a key made by `prikk key generate --out <path>` has one) and yo
 trust record has bound to another id, **whether that id is adopted, retired or removed now**, naming the id that holds it, with the `refusal-v1` id **`maintainer-key-bound-to-another-id`**
 and nothing written. The sentence carries the way out for each case: *adopted* — nothing to adopt, the key signs as that id (a rotation to the key's own id needs a new key: `prikk key generate
 --out <path> --role maintainer`, or on Windows `prikk key generate`, then the same `rotate` with it); *retired* — a retired key is not adopted again, so a new key made by `key generate` is adopted under its own id; *removed* — add it back
-as the id that held it (`add --key-id <that id> --public-key <hex>`), and what that id signed verifies again. Re-adding the holder itself with its own key stays allowed. For `trust apply` the person who can
+as the id that held it (`add --key-id <that id> --public-key <hex>`), and what that id signed verifies again. **A retired key is not adopted again, with no exception:** where a repository holds one key under two ids already, the removed one is not
+added back once the other is retired, by `add`, `rotate --to` or `trust apply`, and a rotation does not hand the key it retires to it; `remove` says so instead of offering the `add`. For `trust apply` the person who can
 act is the statement's signer: the sentence says a new statement is needed, and what it must say.
 
 **Two cases are refused before anything is written, because they mislead; every other key id is accepted.** A key id is a name: `legacy-maintainer`, `author`, `maintainer` and any label that is not of the next shape claim nothing, and stay accepted.

@@ -734,7 +734,7 @@ and the message gives them in the order that works:
   `prikk trust maintainer retire` it. A retired key's earlier work keeps verifying, and what it signs next is refused. Then run the
   command again. In a repository with no trust chain (format 8 and below, `prikk format show`), `retire` needs `prikk format upgrade`
   first, which refuses while `prikk verify` fails. The message then names the order: add the key back, `prikk format upgrade`, retire the
-  key, run the command again.
+  key, run the command again. A key that was retired under another id is not added back (`add` refuses it and says so): take the way below.
 - **The key was compromised:** do not add it back. Start a new branch from the block the message names, the newest one whose whole history
   this repository trusts: `prikk branch create heads/<new> --from <block>`, then `prikk branch switch heads/<new>`. Where no such block
   exists, the message says so and names no command.
@@ -780,7 +780,7 @@ distinct id (a key made by `prikk key generate --out <path>` has one; on Windows
 
 The refusal for the other direction, **a public key that an id holds already**, reads `cannot adopt <id>: this public key is already adopted, as <holder> …`, `… was retired as <holder> by transition N, and a
 retired key is not adopted again, under any id …` or `… was adopted as <holder> and removed …`; the `refusal` is `maintainer-key-bound-to-another-id`. A public key is adopted under one key id, ever. The sentence names the way
-out: an adopted key signs as its id; a retired key is replaced by a new one (`prikk key generate --out <path> --role maintainer`, or on Windows `prikk key generate`, adopted under its own id); a removed key is added back as the id that held it.
+out: an adopted key signs as its id; a retired key is replaced by a new one (`prikk key generate --out <path> --role maintainer`, or on Windows `prikk key generate`, adopted under its own id); a removed key is added back as the id that held it. A key retired under any id is not adopted again, under the id that holds it itself either.
 
 ### `error: precondition not met: ref-state <id> carries a MAINTAINER signature by adopted key <id> that does not verify: … -- a forgery, or another maintainer using the same key id; …`
 

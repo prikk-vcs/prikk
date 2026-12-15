@@ -11,7 +11,7 @@ do about a message you saw is in [Troubleshooting](../guide/troubleshooting.md).
 - `prikk verify` is read-only.
 - `verify` checks structural integrity and this repository's own publication trust; it is not a global trust proof.
 - Author signatures are checked as trust-on-first-use continuity, not against a trust policy.
-- A maintainer key can be removed (everything it signed stops verifying until it is added back with its original public key), retired
+- A maintainer key can be removed (everything it signed stops verifying until it is added back with its original public key, which a key retired under another id is not), retired
   from a recorded point, or rotated. There is no hardware signing, remote trust, or threshold beyond one maintainer signature.
 - `prikk doctor` repairs are opt-in and narrow. Its recommendations are guidance for a person, not an automated recovery policy.
 - Text output (fields, counters, severity labels, issue codes) is current CLI vocabulary, not a stable schema. `prikk verify --format json`

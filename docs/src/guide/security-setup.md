@@ -42,7 +42,7 @@ paths, see [repository layout and authority](../reference/repository-layout.md).
   recorded for its key id.
 - MAINTAINER key revocation exists (`prikk trust maintainer remove`); **it is judged against all history**: everything the removed key signed
   stops verifying (`prikk verify` fails, naming it; what only closed branches reach is noted as set aside) until the key is added back with its original public key (`prikk trust maintainer add`),
-  which restores it. The commands that build on history (`seal`, `merge`, `branch create`, `tag create`, an adopting import) refuse
+  which restores it (a key that was retired under another id is not added back). The commands that build on history (`seal`, `merge`, `branch create`, `tag create`, an adopting import) refuse
   to build on what the removed key signed. **A MAINTAINER key can also be retired from a recorded point, or rotated to a new key** (a format-9 or format-10 repository: `prikk trust maintainer retire` and `rotate`,
   each one record, `--plan-only` first): what the key signed up to the point keeps verifying and what it signs after does not
   (see [the trust threat model](../reference/trust-threat-model.md)). There is no AUTHOR key rotation, hardware
@@ -141,7 +141,7 @@ key is adopted under one key id, ever:** `add` of a key the trust record has bou
 retired or removed now) is refused naming that id, with `refusal-v1` id `maintainer-key-bound-to-another-id`.
 An adopted key signs as its id; a retired key is not adopted again, so a new key (`prikk key generate --out
 <path> --role maintainer`; on Windows `prikk key generate`, saved as it prints) is adopted under its own id; a removed key is added back as its own id, and what
-it signed verifies again. `HEX`
+it signed verifies again, unless its key was retired under another id: then it is not added back. `HEX`
 must be the lowercase 64-hex-character Ed25519 public key that matches the MAINTAINER seed file.
 `add --format json` prints a `trust-add-v1` document, or a `refusal-v1` document for these two
 refusals ([Command Surface](../reference/commands.md)).
