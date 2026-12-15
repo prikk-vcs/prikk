@@ -252,7 +252,7 @@ impl WayOut {
             Self::PublicationKeyNotAdopted => {
                 "adopt the key that signed it with `prikk trust maintainer add --key-id <id> --public-key <hex>` and run `prikk verify` \
                  again: a key that was removed stops counting for everything it signed, and adding it back with its original public \
-                 key restores it (a key that was retired under another id is not added back); doctor will not auto-trust keys or repair signatures"
+                 key restores it; doctor will not auto-trust keys or repair signatures"
                     .to_string()
             }
             Self::SignedAfterRetirement => format!(

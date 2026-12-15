@@ -376,7 +376,7 @@ fn what_adopts_no_retired_key_stays_allowed() {
 }
 
 /// **`remove` does not offer the `add` that would be refused**: not its plan, not its result line, not the sentence after it, not the refusal of another key under the removed
-/// id; and the ways out `verify` and `seal` print say the exception. With the key retired nowhere, the offers stay.
+/// id. The ways out `verify` and `seal` print name no id, so they say nothing of the exception: the `add` they lead to refuses and names it. With the key retired nowhere, the offers stay.
 #[test]
 fn remove_does_not_offer_to_add_back_a_retired_key() {
     let public = f_public();
@@ -411,7 +411,7 @@ fn remove_does_not_offer_to_add_back_a_retired_key() {
     );
     let verify = text(&support::verify(&repo));
     assert!(
-        verify.contains("(a key that was retired under another id is not added back)"),
+        !verify.contains("retired under another id") && !verify.contains("not added back"),
         "{verify}"
     );
     let built = support::prikk(&repo)
@@ -422,7 +422,7 @@ fn remove_does_not_offer_to_add_back_a_retired_key() {
         .unwrap();
     let built = text(&built);
     assert!(
-        built.contains("(a key that was retired under another id is not added back)"),
+        !built.contains("retired under another id") && !built.contains("not added back"),
         "{built}"
     );
 
