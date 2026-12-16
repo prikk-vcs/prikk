@@ -100,7 +100,11 @@ pub const VERBS: &[(&str, Status)] = &[
     (
         "archive",
         Partly(
-            &["cancel_import", "w3_archive_adopt_refusal"],
+            &[
+                "cancel_import",
+                "cancel_import_of_a_published_tip",
+                "w3_archive_adopt_refusal",
+            ],
             "`archive import` end to end has its own real-kill row; `archive export` is an output file",
         ),
     ),
@@ -163,6 +167,7 @@ pub const VERBS: &[(&str, Status)] = &[
             "recovery_restore_remove",
             "recovery_clear",
             "cancel_import",
+            "cancel_import_of_a_published_tip",
             "recovery_restore_of_uncommit",
             "recovery_restore_of_discard",
             "recovery_restore_of_rebuild_shortened_slot",

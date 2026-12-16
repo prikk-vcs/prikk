@@ -30,8 +30,9 @@ mod import;
 mod verify;
 
 pub use import::{
-    ArchiveImportOptions, ArchiveImportReport, CancelImportReport, CancelImportStep, LandingOrigin,
-    LandingOutcome, PlanTimeRefState, PlannedRefLanding, cancel_import, import_archive,
+    ArchiveImportOptions, ArchiveImportReport, CancelImportReport, CancelImportStep,
+    CancelWorktreeReport, InterruptedImport, LandingOrigin, LandingOutcome, PlanTimeRefState,
+    PlannedRefLanding, cancel_import, import_archive, interrupted_import,
     interrupted_import_short_id,
 };
 pub use verify::{

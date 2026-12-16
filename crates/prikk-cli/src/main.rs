@@ -2090,10 +2090,11 @@ fn run_doctor(args: Vec<String>) -> std::result::Result<(), CliError> {
                 ),
             }
         }
+        print_cancel_import_worktree(&report.worktree, report.plan_only);
         if report.plan_only {
             println!("plan only -- nothing written");
         } else {
-            println!("import cancelled; the repository is untouched");
+            println!("import cancelled");
         }
         return Ok(());
     }
@@ -2380,6 +2381,80 @@ fn hex_nibble(c: u8, env_name: &str) -> Result<u8, String> {
         b'a'..=b'f' => Ok(c - b'a' + 10),
         b'A'..=b'F' => Ok(c - b'A' + 10),
         _ => Err(format!("{env_name} contains a non-hex character")),
+    }
+}
+
+/// 0.69.0 Series 2: what `doctor --cancel-import` does (or, under `--plan-only`, would do) to the refs the import published and to the worktree.
+fn print_cancel_import_worktree(worktree: &prikk_store::CancelWorktreeReport, plan_only: bool) {
+    let (cut, removed, cleared) = if plan_only {
+        (
+            "would be unpublished",
+            "would be removed",
+            "would be cleared, and the worktree's record put back",
+        )
+    } else {
+        (
+            "unpublished",
+            "removed",
+            "was cleared, and the worktree's record put back",
+        )
+    };
+    for name in &worktree.refs_cut {
+        println!("  ref {name}: published by this import, {cut}");
+    }
+    if !worktree.files_removed.is_empty() {
+        let doubt = if worktree.files_removed_may_have_been_there {
+            "; this import's journal is from an older prikk and cannot say which files were there before it, so any of these may have been"
+        } else {
+            ""
+        };
+        println!(
+            "  worktree: {} file(s) the import wrote, unchanged since, {removed}: {}{doubt}",
+            worktree.files_removed.len(),
+            worktree.files_removed.join(", ")
+        );
+    }
+    if worktree.temporaries_removed > 0 {
+        println!(
+            "  worktree: {} temporary file(s) of a stopped write {removed}",
+            worktree.temporaries_removed
+        );
+    }
+    if !worktree.files_kept_changed.is_empty() {
+        println!(
+            "  worktree: kept {} (changed since the import wrote {}; {} untracked now, and `prikk commit --from-worktree` would record {} as yours)",
+            worktree.files_kept_changed.join(", "),
+            if worktree.files_kept_changed.len() == 1 {
+                "it"
+            } else {
+                "them"
+            },
+            if worktree.files_kept_changed.len() == 1 {
+                "it is"
+            } else {
+                "they are"
+            },
+            if worktree.files_kept_changed.len() == 1 {
+                "it"
+            } else {
+                "them"
+            },
+        );
+    }
+    if !worktree.files_kept_before.is_empty() {
+        println!(
+            "  worktree: kept {} (there before the import, with the same bytes)",
+            worktree.files_kept_before.join(", ")
+        );
+    }
+    if let Some(reason) = &worktree.files_not_read {
+        println!(
+            "  worktree: what the import wrote could not be read ({reason}); no file was removed, and the switch marker and the worktree's record were left as they were"
+        );
+    } else if worktree.marker_cleared {
+        println!(
+            "  worktree: the switch marker the import set {cleared}, to the branch's state before the import"
+        );
     }
 }
 

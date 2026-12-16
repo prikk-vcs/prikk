@@ -628,7 +628,7 @@ pub(crate) fn require_nothing_in_the_way(
     target_manifest: &ReplayManifest,
     action: &str,
     already_written: Option<&str>,
-) -> Result<()> {
+) -> Result<Vec<String>> {
     require_nothing_in_the_way_or_queued(
         layout,
         pending,
@@ -653,7 +653,7 @@ pub(crate) fn require_nothing_in_the_way_or_queued(
     action: &str,
     already_written: Option<&str>,
     queue_held: bool,
-) -> Result<()> {
+) -> Result<Vec<String>> {
     let root = layout.worktree_mutation_root();
     let plan = plan_materialization(
         root,
@@ -697,7 +697,13 @@ pub(crate) fn require_nothing_in_the_way_or_queued(
             },
         )?;
     }
-    Ok(())
+    // 0.69.0 Series 2: the files the target would write that are already in the worktree with its bytes (the plan's `unchanged`), for a caller that must
+    // later tell a file it wrote from one that was there before (`archive import`'s journal).
+    Ok(plan
+        .unchanged
+        .iter()
+        .map(|entry| entry.path.as_str().to_string())
+        .collect())
 }
 
 /// `require_nothing_in_the_way` (above; not linked by name -- it is `pub(crate)`, and
@@ -720,7 +726,7 @@ pub fn require_nothing_in_the_way_for_published_ref(
     action: &str,
 ) -> Result<()> {
     let (target_replay, _anchor_fallback) = replay_for_verified_worktree_write(layout, target_ref)?;
-    require_nothing_in_the_way(layout, pending, &target_replay.manifest, action, None)
+    require_nothing_in_the_way(layout, pending, &target_replay.manifest, action, None).map(drop)
 }
 
 /// As [`require_nothing_in_the_way_for_published_ref`], but for a target addressed by a bare
@@ -749,7 +755,7 @@ pub(crate) fn require_nothing_in_the_way_for_block(
     target_block_id: ObjectId,
     action: &str,
     already_written: Option<&str>,
-) -> Result<()> {
+) -> Result<Vec<String>> {
     let (target_replay, _anchor_fallback) = replay_for_verified_worktree_write_by_block_id(
         layout,
         reader,
@@ -786,6 +792,7 @@ pub fn require_nothing_in_the_way_for_held_block(
         action,
         None,
     )
+    .map(drop)
 }
 
 /// Step 2b of the R3 ruling (0.56.0 step W3c-1): mark the worktree dirty as a `Switch` to the

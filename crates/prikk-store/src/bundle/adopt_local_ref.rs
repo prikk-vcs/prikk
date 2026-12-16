@@ -160,15 +160,18 @@ pub(crate) fn begin_adoption(
 /// returned capture is dropped: a resume is a new process, and the authoritative capture runs again after the writes, in
 /// [`capture_for_current_branch`]). `target_block_id` is the Block the adopted tip points at, read through `reader`, which may
 /// be the importer's own overlay of the artifact on the local store.
+///
+/// Returns the paths of the tip's files **already in the worktree with the tip's bytes** (0.69.0 Series 2: `archive import` journals them, so a cancel never
+/// removes a file that was there before the import); empty when `ref_name` is not the current branch.
 pub(crate) fn refuse_current_branch_obstacles(
     layout: &RepositoryLayout,
     current_branch: Option<&str>,
     ref_name: &str,
     reader: &impl ObjectReader,
     target_block_id: ObjectId,
-) -> Result<()> {
+) -> Result<Vec<String>> {
     let Some(branch) = current_branch.filter(|branch| *branch == ref_name) else {
-        return Ok(());
+        return Ok(Vec::new());
     };
     let active_replay =
         Wal::for_layout(layout, crate::foundation::layout::DEFAULT_ACTIVE_NAME).replay()?;

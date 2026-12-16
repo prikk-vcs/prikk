@@ -419,7 +419,9 @@ pub(super) fn start_again_in_a_new_repository(sentence: impl Into<String>) -> Ad
 /// An archive import did not finish.
 pub(super) fn resume_or_cancel_the_import(id: &str) -> Advice {
     Advice::manual(
-        format!("run the same import again (it resumes), or `prikk doctor --cancel-import {id}`"),
+        format!(
+            "run the same import again (it resumes), or `prikk doctor --cancel-import {id}` (it unpublishes what the import published, removes the files it wrote that you have not changed, and keeps the rest; `--plan-only` lists them)"
+        ),
         "re-running or cancelling an import is a person's decision",
     )
 }

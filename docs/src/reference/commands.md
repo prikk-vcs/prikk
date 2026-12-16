@@ -511,7 +511,7 @@ and is not reported.
     publish that moves the current branch — on a fresh import and a resumed one alike — as the
     backstop for a file created by a process outside prikk in between; the backstop refuses
     after the archive's objects are admitted and the journal written, so its message says they are and that running the same
-    import again resumes it; the import then cuts itself back and adds that nothing was kept and there is nothing to resume. Resuming an import that crashed between a landing's publish and its
+    import again resumes it; the import then cuts itself back and adds that nothing was kept and there is nothing to resume. The cut is the one `doctor --cancel-import` makes, files included: where an earlier run of this import had published and written, the cut also unpublishes the branch and removes the files that run wrote (unchanged since), and says so; where a written file was changed, it does not cut, and names `--cancel-import`. Resuming an import that crashed between a landing's publish and its
     write into the worktree reports that landing as `adopted`, noting it was completed by an
     earlier, interrupted run (`completed_by_interrupted_run: true` in `--format json`), writes no
     `remotes/` pointer for it, and finishes the write into the worktree itself, so no `branch

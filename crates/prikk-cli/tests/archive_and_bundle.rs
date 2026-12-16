@@ -43,6 +43,8 @@ mod rfc155_part_if_trust_note;
 mod s1b_archive_import_writes_only_what_it_checked;
 #[path = "archive_and_bundle/s1b_bundle_adopt.rs"]
 mod s1b_bundle_adopt;
+#[path = "archive_and_bundle/s2_a_cut_import_takes_its_files_with_it.rs"]
+mod s2_a_cut_import_takes_its_files_with_it;
 #[path = "archive_and_bundle/s3b_received_signature_time.rs"]
 mod s3b_received_signature_time;
 #[path = "archive_and_bundle/s3f1_merge_advice.rs"]

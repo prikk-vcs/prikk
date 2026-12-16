@@ -391,8 +391,8 @@ full, removes what the tip lacks and clears the marker.
   run the `branch switch` or the `--patch-materialize-delete` that refusal names.
 - **A stopped `sync seal` onto the current branch** leaves the same marker. Run the same `sync seal` again, after `prikk unlock` for the
   lock it left ([Sync](sync.md)).
-- **The current branch has no published history yet** (a first `bundle import --adopt`, `archive import --adopt` after `doctor
-  --cancel-import`, or a first `sync seal` or `branch create … --from` onto it, stopped). `commit`, `status` and `doctor` name `prikk branch
+- **The current branch has no published history yet** (a first `bundle import --adopt`, a first `sync seal` or `branch create … --from` onto it, or an
+  `archive import --adopt` that 0.68.0 or before cancelled, stopped). `commit`, `status` and `doctor` name `prikk branch
   switch <current branch>`. Where nothing was published, the switch says so, clears the marker and writes no file: run the stopped command
   again.
 - A file `<name>.tmp.<number>.<32 hex digits>` beside a file the run was writing is prikk's own: see the next section.

@@ -903,12 +903,30 @@ fn push_interrupted_import_issue(layout: &RepositoryLayout, issues: &mut Vec<Doc
     match crate::archive::interrupted_import_short_id(layout) {
         Ok(None) => {}
         Ok(Some(id)) => {
+            // 0.69.0 Series 2: what it has published and written, read from the repository (the sentence *landed no ref* was false whenever a ref
+            // was published). Where the objects cannot be read, the old sentence, which says only what is certain.
+            let said = match crate::archive::interrupted_import(layout) {
+                Ok(Some(state)) if !state.refs_published.is_empty() => {
+                    let files = if state.files_written == 0 {
+                        String::new()
+                    } else {
+                        format!(
+                            " and written {} file(s) into the worktree",
+                            state.files_written
+                        )
+                    };
+                    format!(
+                        "an archive import did not finish (id {id}); it has published {}{files}, and has not reached its commit point",
+                        state.refs_published.join(", ")
+                    )
+                }
+                _ => format!(
+                    "an archive import did not finish (id {id}); it may have written some objects, but landed no ref"
+                ),
+            };
             issues.push(DoctorIssue::error_with(
                 "PRIKK-DOCTOR-INTERRUPTED-IMPORT",
-                format!(
-                    "an archive import did not finish (id {id}); it may have written some \
-                     objects, but landed no ref"
-                ),
+                said,
                 import_interrupted_way_out(layout, &id),
             ));
         }

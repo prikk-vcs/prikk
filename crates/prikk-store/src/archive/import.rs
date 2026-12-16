@@ -135,6 +135,9 @@ use crate::worktree_materialize::{
     CurrentBranchMaterializeReport, materialize_after_publish, require_worktree_clean_and_capture,
 };
 
+mod worktree_cut;
+pub use worktree_cut::CancelWorktreeReport;
+
 /// The archive importer's name, for the shared adoption sentences.
 const ARCHIVE_IMPORTER: Importer = Importer {
     command: "archive-import",
@@ -150,12 +153,15 @@ use super::verify::{
 /// Journal magic -- distinct from every other file this repository writes, so a resync or a
 /// misread never confuses it with anything else.
 const JOURNAL_MAGIC: &[u8; 8] = b"PRIMPJ01";
-/// 0.56.0 step W3c-5c: bumped from `1` to `2` -- each landing record grew a 5th field
+/// 0.69.0 Series 2: bumped from `2` to `3` -- after the landings, the paths the worktree already held ([`ImportJournal::present_before`]). The
+/// decoder still reads versions 1 and 2. 0.56.0 step W3c-5c: bumped from `1` to `2` -- each landing record grew a 5th field
 /// (`PlannedRefLanding::plan_time_local_ref_state`). `encode_journal` only ever writes this,
 /// the current, version-2 shape; `decode_journal` reads both this and the old, version-1 shape
 /// (see its own doc comment), so a resumed, in-progress import written by an older binary still
 /// decodes, rather than refusing outright across an upgrade.
-const JOURNAL_VERSION: u16 = 2;
+const JOURNAL_VERSION: u16 = 3;
+/// The version-2 shape (0.56.0 step W3c-5c to 0.68.0): no list of the files already in the worktree. Still read, as [`JOURNAL_VERSION_1_WITHOUT_PLAN_TIME_REF_STATE`] is.
+const JOURNAL_VERSION_2_WITHOUT_PRESENT_BEFORE: u16 = 2;
 /// The one older journal shape `decode_journal` still reads, for exactly the reason
 /// [`JOURNAL_VERSION`]'s own doc comment gives.
 const JOURNAL_VERSION_1_WITHOUT_PLAN_TIME_REF_STATE: u16 = 1;
@@ -317,6 +323,10 @@ struct ImportJournal {
     archive_identity: [u8; 32],
     containers: Vec<JournaledContainer>,
     landing: Vec<PlannedRefLanding>,
+    /// 0.69.0 Series 2 (journal version 3): the paths of the adopted tip's files that were **already in the worktree, with the tip's bytes, when this
+    /// journal was created**: files the import did not write, which a cancel keeps. `None` for a journal an older prikk wrote (version 1 or 2): it
+    /// cannot say, and a cancel then names every file it removes as one that may have been there before.
+    present_before: Option<Vec<String>>,
 }
 
 /// The id `prikk doctor --cancel-import <id>` takes, and the one `doctor`'s own issue names.
@@ -503,6 +513,37 @@ pub fn interrupted_import_short_id(layout: &RepositoryLayout) -> Result<Option<S
     crate::foundation::import_journal_marker::short_id_if_present(layout)
 }
 
+/// What `doctor` says about an import that did not finish (0.69.0 Series 2): not only that a journal is present, but what the import has put in the
+/// repository and the worktree, read-only. The sentence *landed no ref* was false whenever a ref was published.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct InterruptedImport {
+    /// The id `doctor --cancel-import` takes.
+    pub id: String,
+    /// The local refs the import has published (absent when it began, there now).
+    pub refs_published: Vec<String>,
+    /// How many files of the adopted tip the worktree holds that the import wrote (unchanged or changed since; not those that were there before).
+    pub files_written: usize,
+}
+
+/// The unfinished import, if any, with what it has published and written. `Ok(None)` when no journal is present.
+///
+/// # Errors
+///
+/// The journal or the objects it needs cannot be read; the id alone is [`interrupted_import_short_id`]'s.
+pub fn interrupted_import(layout: &RepositoryLayout) -> Result<Option<InterruptedImport>> {
+    let Some(journal) = read_journal(layout)? else {
+        return Ok(None);
+    };
+    let plan = worktree_cut::plan(layout, &journal)?;
+    let report = plan.report();
+    Ok(Some(InterruptedImport {
+        id: journal_short_id(&journal.archive_identity),
+        refs_published: report.refs_cut.clone(),
+        files_written: report.files_removed.len() + report.files_kept_changed.len(),
+    }))
+}
+
 /// Run every stage over `source`: stage 0's checks, the journal, stage 1's objects in dependency
 /// order (merging a carried signature into an id already held, through RFC 156 §4), stage 2's
 /// author keys, and stage 3's ref landing (§9.6/§9.7). A refusal at stage 0 writes nothing; past
@@ -533,8 +574,6 @@ pub fn import_archive<R: Read + Seek>(
 struct ImportProgress {
     /// The journal this run created or resumed: its archive identity.
     journal: Option<[u8; 32]>,
-    /// A worktree was written (a current-branch adoption materialized): past the point a cut can undo.
-    worktree_written: bool,
 }
 
 /// Whether `error` is a refusal (a decision about the archive or the repository) rather than a stop the same import run again recovers from.
@@ -550,21 +589,46 @@ fn is_refusal_not_a_stop(error: &PrikkError) -> bool {
     )
 }
 
-/// `note` appended to the words of `error`, for the variants that carry words; the other variants are returned as they were.
-fn with_note(error: PrikkError, note: &str) -> PrikkError {
+/// `rewrite` applied to the words of `error`, for the variants that carry words; the other variants are returned as they were.
+fn map_words(error: PrikkError, rewrite: impl FnOnce(String) -> String) -> PrikkError {
     match error {
-        PrikkError::Integrity(message) => PrikkError::Integrity(format!("{message}{note}")),
-        PrikkError::Precondition(message) => PrikkError::Precondition(format!("{message}{note}")),
-        PrikkError::MalformedData(message) => PrikkError::MalformedData(format!("{message}{note}")),
-        PrikkError::InvalidSignature(message) => {
-            PrikkError::InvalidSignature(format!("{message}{note}"))
-        }
+        PrikkError::Integrity(message) => PrikkError::Integrity(rewrite(message)),
+        PrikkError::Precondition(message) => PrikkError::Precondition(rewrite(message)),
+        PrikkError::MalformedData(message) => PrikkError::MalformedData(rewrite(message)),
+        PrikkError::InvalidSignature(message) => PrikkError::InvalidSignature(rewrite(message)),
         PrikkError::Refusal { kind, message } => PrikkError::Refusal {
             kind,
-            message: format!("{message}{note}"),
+            message: rewrite(message),
         },
         other => other,
     }
+}
+
+/// `note` appended to the words of `error`, for the variants that carry words; the other variants are returned as they were.
+fn with_note(error: PrikkError, note: &str) -> PrikkError {
+    map_words(error, |message| format!("{message}{note}"))
+}
+
+/// What a cut removed besides the containers' bytes, in words: the refs it unpublished and the files it took from the worktree.
+fn removed_words(report: &CancelWorktreeReport) -> Option<String> {
+    let mut parts = Vec::new();
+    if !report.refs_cut.is_empty() {
+        parts.push(format!("{} was unpublished", report.refs_cut.join(", ")));
+    }
+    if !report.files_removed.is_empty() {
+        parts.push(format!(
+            "the {} file(s) it had written were removed from the worktree: {}",
+            report.files_removed.len(),
+            report.files_removed.join(", ")
+        ));
+    }
+    if !report.files_kept_before.is_empty() {
+        parts.push(format!(
+            "kept, because they were there before the import: {}",
+            report.files_kept_before.join(", ")
+        ));
+    }
+    (!parts.is_empty()).then(|| parts.join("; "))
 }
 
 fn cut_back_after_refusal(
@@ -575,7 +639,7 @@ fn cut_back_after_refusal(
     let Some(identity) = progress.journal else {
         return error;
     };
-    if progress.worktree_written || !is_refusal_not_a_stop(&error) {
+    if !is_refusal_not_a_stop(&error) {
         return error;
     }
     let id = journal_short_id(&identity);
@@ -587,15 +651,70 @@ fn cut_back_after_refusal(
     // 0.68.0 Series 1b, a command run as a binary (`test-support`): the window in which a real kill lands before the cut runs.
     #[cfg(feature = "test-support")]
     crate::foundation::test_hooks::pause_for_test("PRIKK_TEST_PAUSE_BEFORE_ARCHIVE_SELF_CUT");
+    // 0.69.0 Series 2: whose worktree this is is read from the repository, not from what this run did (a resumed run that refuses before stage 3
+    // wrote nothing itself, and the run before it may have written the files). A cut takes the import's unchanged files with it; **it does not cut
+    // where a file is changed**, which it cannot take and must not decide for the user.
+    let cannot_cut = |why: String, error: PrikkError| {
+        map_words(error, |message| {
+            let message = message.replace("; nothing was kept of this import", "");
+            format!(
+                "{message}; the import was not cut back, and it is still unfinished: {why}; run the same import again (it resumes), or `prikk doctor --cancel-import {id}` (it removes what the import wrote and keeps what you changed)"
+            )
+        })
+    };
+    let planned = match read_journal(layout) {
+        Ok(Some(journal)) => worktree_cut::plan(layout, &journal),
+        Ok(None) => return error,
+        Err(read_error) => {
+            return cannot_cut(
+                format!("its journal could not be read ({read_error})"),
+                error,
+            );
+        }
+    };
+    match planned {
+        Err(plan_error) => {
+            return cannot_cut(
+                format!("what it wrote into the worktree could not be read ({plan_error})"),
+                error,
+            );
+        }
+        Ok(cut) if cut.blocks_a_self_cut() => {
+            let report = cut.report();
+            let why = match &report.files_not_read {
+                Some(reason) => {
+                    format!("what it wrote into the worktree could not be read ({reason})")
+                }
+                None => format!(
+                    "{} was changed since the import wrote it, and cutting the import back would leave it behind a branch that is gone",
+                    report.files_kept_changed.join(", ")
+                ),
+            };
+            return cannot_cut(why, error);
+        }
+        Ok(_) => {}
+    }
     match cancel_import(layout, &id, false) {
-        Ok(_) => {
+        Ok(cancelled) => {
+            let removed = removed_words(&cancelled.worktree);
             // The words already say so when the refusal is the tie's; any other refusal gets them here.
             if error.to_string().contains("nothing was kept") {
-                error
+                match removed {
+                    Some(removed) => with_note(
+                        error,
+                        &format!(
+                            "; the import had published and written before, and the cut removed it: {removed}"
+                        ),
+                    ),
+                    None => error,
+                }
             } else {
+                let detail = removed.map_or_else(String::new, |removed| format!(" ({removed})"));
                 with_note(
                     error,
-                    "; the import was then cut back: nothing of it was kept, and there is nothing to resume",
+                    &format!(
+                        "; the import was then cut back: nothing of it was kept{detail}, and there is nothing to resume"
+                    ),
                 )
             }
         }
@@ -796,6 +915,7 @@ fn import_archive_stages<R: Read + Seek>(
             // `try_adopt_local_ref`'s own call site) since, for this one producer, that backstop
             // always runs after stage 1's unconditional writes and the journal -- not only in the
             // rare race it now mostly exists to catch.
+            let mut present_before: Vec<String> = Vec::new();
             if options.adopt {
                 if let Some(branch) = current_branch {
                     if let Some(current_branch_landing) = landing.iter().find(|entry| {
@@ -835,7 +955,9 @@ fn import_archive_stages<R: Read + Seek>(
                                 current_branch_landing.ref_state_id,
                             )?;
                             let archive_reader = ArchiveEarlyCheckReader::build(source, &manifest)?;
-                            refuse_current_branch_obstacles(
+                            // 0.69.0 Series 2: the tip's files already in the worktree, with its bytes, go into the journal: a cancel never
+                            // removes a file that was there before the import.
+                            present_before = refuse_current_branch_obstacles(
                                 layout,
                                 Some(branch),
                                 branch,
@@ -851,6 +973,7 @@ fn import_archive_stages<R: Read + Seek>(
                 archive_identity,
                 containers,
                 landing,
+                present_before: Some(present_before),
             };
             write_journal(layout, &journal)?;
             progress.journal = Some(journal.archive_identity);
@@ -1177,7 +1300,6 @@ fn import_archive_stages<R: Read + Seek>(
         )?;
         any_landing_changed = any_landing_changed || changed;
         if materialization.is_some() {
-            progress.worktree_written = true;
             current_branch_materialization = materialization;
         }
         local_destinations.insert(outcome.landed_as.clone());
@@ -2670,6 +2792,14 @@ fn encode_journal(journal: &ImportJournal) -> Result<Vec<u8>> {
             }
         }
     }
+    // Version 3: the paths already in the worktree. An absent list (a journal an older prikk wrote, re-encoded) is written as none.
+    let present = journal.present_before.as_deref().unwrap_or(&[]);
+    let present_count = u32::try_from(present.len())
+        .map_err(|_| PrikkError::Integrity("import journal path count overflow".to_string()))?;
+    body.extend_from_slice(&present_count.to_be_bytes());
+    for path in present {
+        push_string(&mut body, path)?;
+    }
     let checksum = prikk_hash::sha256(&body);
     body.extend_from_slice(&checksum);
     Ok(body)
@@ -2782,7 +2912,15 @@ fn decode_journal(bytes: &[u8]) -> Result<ImportJournal> {
     // build's own, current shape) both decode -- an in-progress import's journal, written by an
     // older binary before this round, must still resume across the upgrade (`JOURNAL_VERSION`'s
     // own doc comment), not refuse outright. Anything else still refuses, unchanged.
-    if version != JOURNAL_VERSION_1_WITHOUT_PLAN_TIME_REF_STATE && version != JOURNAL_VERSION {
+    if version > JOURNAL_VERSION {
+        return Err(PrikkError::Integrity(format!(
+            "import journal version {version} was written by a newer prikk; finish or cancel it with that prikk, or upgrade"
+        )));
+    }
+    if version != JOURNAL_VERSION_1_WITHOUT_PLAN_TIME_REF_STATE
+        && version != JOURNAL_VERSION_2_WITHOUT_PRESENT_BEFORE
+        && version != JOURNAL_VERSION
+    {
         return Err(PrikkError::Integrity(format!(
             "import journal version {version} is not one this build knows how to read"
         )));
@@ -2851,10 +2989,27 @@ fn decode_journal(bytes: &[u8]) -> Result<ImportJournal> {
             plan_time_local_ref_state,
         });
     }
+    let present_before = if version == JOURNAL_VERSION {
+        let count = reader.take_u32()? as usize;
+        if count > MAX_JOURNAL_LANDING_COUNT {
+            return Err(PrikkError::ObjectOverBound {
+                declared_bytes: count as u64,
+                bound_bytes: MAX_JOURNAL_LANDING_COUNT as u64,
+            });
+        }
+        let mut paths = Vec::new();
+        for _ in 0..count {
+            paths.push(reader.take_string()?);
+        }
+        Some(paths)
+    } else {
+        None
+    };
     Ok(ImportJournal {
         archive_identity,
         containers,
         landing,
+        present_before,
     })
 }
 
@@ -2944,11 +3099,21 @@ pub fn cancel_import(
         crate::foundation::layout::DEFAULT_ACTIVE_NAME,
     )?;
 
+    // 0.69.0 Series 2: what is the import's in the worktree, read before anything is cut (the objects it needs are still there).
+    let worktree_plan = worktree_cut::plan(layout, &journal)?;
+    let mut worktree = worktree_plan.report().clone();
     let run = if plan_only {
         None
     } else {
         Some(crate::recovery_log::begin_run())
     };
+    if !plan_only {
+        // The files first, while the objects are there; then the worktree's record put back and the marker cleared, so nothing after this reads an
+        // object (a rerun after a kill finds the worktree settled, and the store may be half cut). Every writer refuses while the journal is present,
+        // so no `commit` runs in between.
+        worktree.temporaries_removed = worktree_plan.remove_files(layout)?;
+        worktree.marker_cleared = worktree_plan.finish(layout)?;
+    }
     let root = layout.repository_mutation_root();
     let mut steps = Vec::with_capacity(journal.containers.len());
     for container in &journal.containers {
@@ -3019,6 +3184,8 @@ pub fn cancel_import(
     drop(run);
 
     if !plan_only {
+        // The derived lifecycle cache removed, and the journal emptied last: a kill before it leaves the journal, and the same cancel finishes.
+        worktree_cut::remove_lifecycle_cache(layout)?;
         empty_journal(layout)?;
     }
 
@@ -3026,6 +3193,7 @@ pub fn cancel_import(
         id: real_id,
         plan_only,
         steps,
+        worktree,
     })
 }
 
@@ -3055,6 +3223,8 @@ pub struct CancelImportReport {
     pub plan_only: bool,
     /// One outcome per journaled container, in the journal's own order.
     pub steps: Vec<CancelImportStep>,
+    /// 0.69.0 Series 2: the refs the cut unpublished and what it did to the worktree (files removed and kept, the marker).
+    pub worktree: CancelWorktreeReport,
 }
 
 #[cfg(test)]

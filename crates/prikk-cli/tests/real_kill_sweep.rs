@@ -24,6 +24,8 @@ mod harness;
 mod inventory;
 #[path = "real_kill_sweep/routes.rs"]
 mod routes;
+#[path = "real_kill_sweep/s2.rs"]
+mod s2;
 #[path = "real_kill_sweep/shapes.rs"]
 mod shapes;
 #[path = "real_kill_sweep/switched.rs"]
@@ -167,6 +169,14 @@ fn switch_refused_w2() {
 #[test]
 fn cancel_import() {
     sweep("cancel_import", shapes::cancel_import);
+}
+
+#[test]
+fn cancel_import_of_a_published_tip() {
+    sweep(
+        "cancel_import_of_a_published_tip",
+        s2::cancel_import_published,
+    );
 }
 
 #[test]

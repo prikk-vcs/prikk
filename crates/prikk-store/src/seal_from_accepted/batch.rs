@@ -740,6 +740,7 @@ pub fn require_nothing_in_the_way_for_seal_batch(
     };
     // The batch refuses any non-empty active queue itself (`requires an empty active WAL`), so the queue rule is not asked here.
     require_nothing_in_the_way_or_queued(layout, pending, &target_manifest, action, None, false)
+        .map(drop)
 }
 
 /// Whether a parent Block the receiver **holds** has its whole ancestry's patches in `history`. The walk does not go into the ref's own

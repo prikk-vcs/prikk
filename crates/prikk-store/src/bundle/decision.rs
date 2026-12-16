@@ -567,7 +567,7 @@ pub(super) fn decide(
                         &reader,
                         tip_block_id,
                     ) {
-                        Ok(()) => decision,
+                        Ok(_) => decision,
                         // Refused: nothing is adopted, and the report says where it would land only when it would land.
                         Err(error) => {
                             refusals.push(ImportRefusal::new("adoption-refused", None, error));
