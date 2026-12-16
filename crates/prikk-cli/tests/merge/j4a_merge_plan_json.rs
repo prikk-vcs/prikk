@@ -68,7 +68,12 @@ fn agree(text: &str, json: &Value) {
         json.get("action_message").as_str(),
         line_value(text, "action: ")
     );
-    assert_eq!(json.get("action_message").as_str(), row.action_text);
+    // The row's sentence, or (0.69.0 Series 1b T3) the one a confluent plan says where the right side holds nothing to adopt: the id is the row's either way.
+    assert!(
+        json.get("action_message").as_str() == row.action_text
+            || json.get("action_message").as_str() == prikk_store::NOTHING_TO_ADOPT_ACTION,
+        "{json:?}"
+    );
     match line_value(text, "reason: ") {
         "<none>" => assert!(json.get("reason").is_null()),
         reason => assert_eq!(json.get("reason").as_str(), reason),
@@ -250,8 +255,17 @@ fn the_pages_mapping_is_the_one_table() {
     let expected: Vec<String> = MERGE_PLAN_ROWS
         .iter()
         .map(|r| {
+            // 0.69.0 Series 1b T3: the Confluent row's line also says the sentence a plan gives where the right side holds nothing to adopt.
+            let nothing = if r.outcome_text == "Confluent" {
+                format!(
+                    "; **0.69.0:** where the right side holds no patch since the baseline, so a `merge` of it has nothing to adopt and refuses, the id is the same and `action_message` says \"{}\"",
+                    prikk_store::NOTHING_TO_ADOPT_ACTION
+                )
+            } else {
+                String::new()
+            };
             format!(
-                "- text `evidence outcome: {}` → `outcome` `{}`; text `status: {}` → `status` `{}`; `action` `{}`, with `action_message` \"{}\" (today's wording)",
+                "- text `evidence outcome: {}` → `outcome` `{}`; text `status: {}` → `status` `{}`; `action` `{}`, with `action_message` \"{}\" (today's wording{nothing})",
                 r.outcome_text, r.outcome_id, r.status_text, r.status_id, r.action_id, r.action_text
             )
         })

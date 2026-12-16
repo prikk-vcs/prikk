@@ -346,8 +346,10 @@ fn setup_on_an_existing_repository_refuses_before_writing_anything() {
         "and say why: {stderr}"
     );
     // The refusal names both ways out; a dead end would be a worse message, not a shorter one.
+    // 0.69.0 Series 1b T3: the repository this `setup` just made holds the key as its own, so there is nothing to adopt (the states where an `add` is named, and each
+    // one's command run, are `s1b_setup_names_what_works`); the other way out, a different directory, stays named.
     assert!(
-        stderr.contains("prikk trust maintainer add") && stderr.contains("different directory"),
+        stderr.contains("is already adopted here as") && stderr.contains("different directory"),
         "the refusal must name both routes: {stderr}"
     );
     assert!(

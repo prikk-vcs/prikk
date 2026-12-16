@@ -207,11 +207,11 @@ fn print_bundle_import_plain(report: &prikk_store::BundleImportReport, key_adopt
         // The note says what the import gave, and what `verify` does about it. It names no `merge`, which refuses in a fresh
         // repository; the refusals for a received ref name the way into a local branch (`ref_resolution::received_ref_way_in`).
         let verify_says = if key_adopted {
-            "`prikk verify` reports it as not verified, and still exits 0, until `prikk trust maintainer add` trusts the \
+            "`prikk verify` reports it as not verified, and still exits 0, until `prikk trust maintainer add --key-id <id> --public-key <hex>` trusts the \
              sealing key"
         } else {
             "`prikk verify` exits 1 while no maintainer key is adopted here, and once one is, reports this history as \
-             not verified until `prikk trust maintainer add` trusts the sealing key"
+             not verified until `prikk trust maintainer add --key-id <id> --public-key <hex>` trusts the sealing key"
         };
         println!(
             "note: no local ref was created or advanced, and no MAINTAINER key was trusted; this \

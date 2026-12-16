@@ -25,6 +25,8 @@ pub struct MergeEvidenceDisplay {
     pub left_operation_count: usize,
     /// Right sequence operation count.
     pub right_operation_count: usize,
+    /// `true` when the right target holds no patch since the baseline: a `merge` of it adopts nothing and refuses (0.69.0 Series 1b T3).
+    pub right_adopts_nothing: bool,
     /// Deterministic display items.
     pub items: Vec<MergeEvidenceDisplayItem>,
 }
@@ -173,6 +175,7 @@ impl MergeEvidenceDisplay {
         Self {
             baseline_block_id: report.baseline_block_id,
             baseline_computed: false,
+            right_adopts_nothing: false,
             left_selector,
             right_selector,
             outcome: outcome_name(report.outcome),

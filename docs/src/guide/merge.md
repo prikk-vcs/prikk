@@ -17,8 +17,9 @@ prikk merge --allow-no-audit \
   out, `merge` finds that block and prints it (`baseline block: <block-id>, the newest block both branches reach`). For a first merge it is
   the block their histories share; for a later merge of the same branch, the tip the earlier merge took in. `merge` refuses, before it
   writes anything, when the branches share no block, and when they share more than one newest block (two merges of the same lines, each
-  way: a criss-cross history). That refusal names each block, says either is accepted, and says what to run: `prikk merge-plan
-  --baseline-block <block> …` shows what each would do, and `--baseline-block <block>` names the one to use (`refusal-v1` id
+  way: a criss-cross history). That refusal names each block, says either is accepted and that **no merge goes through yet for a history of this shape**
+  (each side already holds the other's work), and says the way on today: carry on from one branch and commit by hand what you want from the other
+  (`prikk diff --from <this> --to <other>` shows how the two differ, `prikk extract --ref <other> <new directory>` writes its files out) (`refusal-v1` id
   `merge-base-ambiguous`). Given, the block is used as it always was.
 - `--into` is the ref the merge advances. It must currently be published and must be the branch
   the caller has maintainer signing authority to seal.

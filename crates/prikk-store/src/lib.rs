@@ -292,7 +292,8 @@ pub use merge::evidence::{
     MERGE_PLAN_ROWS, MergeEvidenceDisplay, MergeEvidenceDisplayFoldedThrough,
     MergeEvidenceDisplayItem, MergeEvidenceDisplayOperation, MergeEvidenceDisplayOperationContent,
     MergeEvidenceDisplaySelector, MergeEvidenceTarget, MergePlanDisplay, MergePlanRow,
-    merge_operation_kind_id, merge_outcome_id, prepare_merge_evidence, prepare_merge_plan,
+    NOTHING_TO_ADOPT_ACTION, merge_operation_kind_id, merge_outcome_id, prepare_merge_evidence,
+    prepare_merge_plan,
 };
 pub use merge::execute::{MergeExecutionReport, execute_merge, execute_merge_under_lock};
 #[cfg(feature = "test-support")]
@@ -471,7 +472,9 @@ pub use trust::{
     refuse_forged_publication_signature, remove_trusted_maintainer,
     remove_trusted_maintainer_planned, verify_signer_trusted, verify_trusted_publication_envelope,
 };
-pub use trust_chain::key_pairs::{KeyStillAdopted, key_retired_as, key_still_adopted_as};
+pub use trust_chain::key_pairs::{
+    KeyStanding, KeyStillAdopted, key_retired_as, key_standing, key_still_adopted_as,
+};
 pub use trust_chain::record_file::TrustRecordFile;
 pub use trust_chain::statement::StatementFile;
 pub use trust_chain::view::{PointRefView, TransitionView, TrustChainView, trust_chain_view};

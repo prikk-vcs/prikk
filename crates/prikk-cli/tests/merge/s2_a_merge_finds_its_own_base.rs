@@ -328,9 +328,13 @@ fn a_criss_cross_history_is_refused_naming_each_base() {
     for id in [&b0_old, &b1_old] {
         assert!(said.contains(id.as_str()), "{id} is not named: {said}");
     }
+    // 0.69.0 Series 1b T3: it names no block as a way to merge (neither merges: the loop below), and the way on it names today is run, end to end, further down.
     assert!(
         said.contains("either is accepted as the baseline")
-            && said.contains("prikk merge-plan --baseline-block <block> --left-ref heads/b0 --right-ref heads/b1c"),
+            && said.contains("no merge goes through yet")
+            && said.contains("`prikk diff --from heads/b0 --to heads/b1c`")
+            && said.contains("`prikk extract --ref heads/b1c <new directory>`")
+            && !said.contains("`--baseline-block <block>` names the one to use"),
         "{said}"
     );
     assert_eq!(
@@ -386,6 +390,105 @@ fn a_criss_cross_history_is_refused_naming_each_base() {
             "{id}: {words}"
         );
     }
+
+    // The way on the refusal names, run in the same state (0.69.0 Series 1b T3): the merge goes through nowhere, `diff` shows how the two tips differ, `extract` writes the
+    // other branch's files out, and what is taken from them is committed by hand on the branch that carries on. `verify` is clean at the end.
+    ok(&repo, &["branch", "switch", "heads/b0"]);
+    seal_file(&repo, "x0.txt", "b0 goes on");
+    ok(&repo, &["branch", "switch", "heads/b1c"]);
+    seal_file(&repo, "x1.txt", "b1c goes on");
+    ok(&repo, &["branch", "switch", "heads/b0"]);
+    let shown = ok(&repo, &["diff", "--from", "heads/b0", "--to", "heads/b1c"]);
+    assert!(out_of(&shown).contains("x1.txt"), "{}", out_of(&shown));
+    let theirs = support::unique_repo("s1b-criss-cross-extract").join("b1c");
+    ok(
+        &repo,
+        &["extract", "--ref", "heads/b1c", theirs.to_str().unwrap()],
+    );
+    std::fs::copy(theirs.join("x1.txt"), repo.join("x1.txt")).unwrap();
+    ok(&repo, &["commit", "-m", "x1 from b1c, by hand"]);
+    ok(&repo, &["seal", "--allow-no-audit"]);
+    ok(&repo, &["verify"]);
+    let _ = std::fs::remove_dir_all(&repo);
+}
+
+/// **0.69.0 Series 1b T3: a plan that says to run `merge` is followed by a `merge` that goes through; a plan of two sides where the right holds nothing since the baseline
+/// says so instead.** Each plan's sentence is followed by the command it names, in the same state.
+#[test]
+fn a_plan_names_a_merge_only_where_the_merge_goes_through() {
+    let (repo, base) = lines("s1b-plan-then-merge", &["ahead"]);
+    // heads/main holds `base`; heads/ahead holds one block more. A merge of ahead into main adopts it.
+    ok(&repo, &["branch", "switch", "heads/main"]);
+    let plan = ok(
+        &repo,
+        &[
+            "merge-plan",
+            "--left-ref",
+            "heads/main",
+            "--right-ref",
+            "heads/ahead",
+        ],
+    );
+    assert!(
+        out_of(&plan).contains("action: review the evidence, then run 'prikk merge' to execute"),
+        "{}",
+        out_of(&plan)
+    );
+    // The other way: main into ahead would adopt nothing (ahead already holds main's work).
+    let plan = ok(
+        &repo,
+        &[
+            "merge-plan",
+            "--left-ref",
+            "heads/ahead",
+            "--right-ref",
+            "heads/main",
+        ],
+    );
+    assert!(
+        out_of(&plan)
+            .contains("action: nothing to merge: the right side holds no patch since the baseline")
+            && !out_of(&plan).contains("run 'prikk merge'"),
+        "{}",
+        out_of(&plan)
+    );
+    let json = ok(
+        &repo,
+        &[
+            "merge-plan",
+            "--format",
+            "json",
+            "--left-ref",
+            "heads/ahead",
+            "--right-ref",
+            "heads/main",
+        ],
+    );
+    let json = support::json::parse(&out_of(&json));
+    assert_eq!(
+        json.get("action").as_str(),
+        "review-then-merge",
+        "the id is the table's"
+    );
+    assert!(
+        json.get("action_message")
+            .as_str()
+            .starts_with("nothing to merge"),
+        "{json:?}"
+    );
+    let refused = merge(&repo, None, "heads/ahead", "heads/main");
+    assert_eq!(refused.status.code(), Some(1));
+    assert!(
+        err_of(&refused).contains("has no patches to adopt since baseline"),
+        "{}",
+        err_of(&refused)
+    );
+    // And the plan that names the merge: it goes through.
+    support::ok(
+        &merge(&repo, None, "heads/main", "heads/ahead"),
+        "the merge the plan names",
+    );
+    let _ = base;
     let _ = std::fs::remove_dir_all(&repo);
 }
 

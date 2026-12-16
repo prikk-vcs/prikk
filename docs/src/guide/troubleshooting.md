@@ -98,7 +98,8 @@ incomplete tail at byte offset 0 …`, naming `--repair-tails`), so the repair c
 
 `prikk setup` makes a repository and keys, and this directory already holds a repository with history, a queue or an adopted key. Nothing
 was done. To work in this repository with the keys you have, run the `prikk trust maintainer add` the message spells out from your key
-directory. To start a new project, point `setup` at another directory. A directory that holds only what `init` makes is not refused:
+directory (the sentence names a different command where the repository's record says your key is already adopted, adopted under another id, retired, or removed under another id, or
+where the id is bound to another key: see *Pointed at a directory that already holds a repository* in the first-run guide). To start a new project, point `setup` at another directory. A directory that holds only what `init` makes is not refused:
 `setup` finishes it.
 
 ### error: precondition not met: no prikk repository at \<path\>

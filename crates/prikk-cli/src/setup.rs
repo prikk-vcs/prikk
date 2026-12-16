@@ -296,27 +296,73 @@ pub fn run_setup(args: Vec<String>) -> std::result::Result<(), CliError> {
 /// **spells out the one command that adopts the keys this directory already has**, from the key directory: a key id and a public key are not secret
 /// (0.59.0 K6; it used to name `prikk trust maintainer add` with no arguments, which cannot be run from the sentence).
 fn already_a_repository_sentence(root: &Path) -> String {
-    let adopt = crate::key_material::status(crate::key_material::Role::Maintainer)
+    let own = crate::key_material::status(crate::key_material::Role::Maintainer)
         .ok()
         .and_then(|status| {
-            status.public_key_hex().map(|public_key| {
-                format!(
-                    "prikk trust maintainer add --key-id {} --public-key {public_key}",
-                    status.key_id
-                )
-            })
+            status
+                .public_key_hex()
+                .map(|public_key| (status.key_id.clone(), public_key))
         });
-    match adopt {
-        Some(command) => format!(
-            "{} already holds a repository; to use your existing maintainer key here run `{command}`, or pick a different directory for a new project",
-            root.display()
-        ),
-        None => format!(
+    let Some((key_id, public_key)) = own else {
+        return format!(
             "{} already holds a repository, and your key directory holds no usable maintainer key; make one: {}, then run `prikk trust maintainer add --key-id <id> --public-key <hex>` with them, or pick a different directory for a new project",
             root.display(),
             prikk_store::new_key_makes(prikk_store::NewKeyRole::Maintainer)
+        );
+    };
+    let adopt = format!("prikk trust maintainer add --key-id {key_id} --public-key {public_key}");
+    // 0.69.0 Series 1b T3: the advice is of what this repository's trust record says of the key (one read), so the command it names is one that works. `add` is refused
+    // for a key adopted under another id, for a retired key and for an id that is bound to another key; for a key adopted already it only says so.
+    let standing = decode_public_key(&public_key).and_then(|bytes| {
+        let layout = RepositoryLayout::open(root.to_path_buf()).ok()?;
+        prikk_store::key_standing(&layout, &key_id, &bytes).ok()
+    });
+    let elsewhere = "or pick a different directory for a new project";
+    let path = root.display();
+    match standing {
+        Some(prikk_store::KeyStanding::AdoptedAsItself) => format!(
+            "{path} already holds a repository, and your maintainer key is already adopted here as {key_id}, so there is nothing to adopt; {elsewhere}"
+        ),
+        Some(prikk_store::KeyStanding::AdoptedAs(ids)) => {
+            let first = ids.first().cloned().unwrap_or_default();
+            format!(
+                "{path} already holds a repository, and your maintainer key is already adopted here as {}: a public key is adopted under one key id only, so it signs as {first} (`PRIKK_MAINTAINER_KEY_ID={first}`, or remove the key-id file or variable that names {key_id}); {elsewhere}",
+                ids.join(", ")
+            )
+        }
+        Some(prikk_store::KeyStanding::Retired {
+            key_id: retired,
+            seq,
+        }) => format!(
+            "{path} already holds a repository, and your maintainer key was retired here as {retired} by transition {seq}: a retired key is not adopted again, under any id. To use this repository make a new maintainer key: {}, then run `prikk trust maintainer add --key-id <id> --public-key <hex>` with it; {elsewhere}",
+            prikk_store::new_key_makes(prikk_store::NewKeyRole::Maintainer)
+        ),
+        Some(prikk_store::KeyStanding::RemovedAs(ids)) => {
+            let first = ids.first().cloned().unwrap_or_default();
+            format!(
+                "{path} already holds a repository, and your maintainer key was adopted here as {} and removed: a public key is adopted under one key id only, so add it back under that id, `prikk trust maintainer add --key-id {first} --public-key {public_key}`, and sign as {first} (`PRIKK_MAINTAINER_KEY_ID={first}`); {elsewhere}",
+                ids.join(", ")
+            )
+        }
+        Some(prikk_store::KeyStanding::IdBoundToAnotherKey) => format!(
+            "{path} already holds a repository, and the key id {key_id} is bound here to another key, which an id keeps for good: adopt yours under a different id, `prikk trust maintainer add --key-id <a different id> --public-key {public_key}`, and sign as it (`PRIKK_MAINTAINER_KEY_ID=<a different id>`); {elsewhere}"
+        ),
+        Some(prikk_store::KeyStanding::AddWorks) | None => format!(
+            "{path} already holds a repository; to use your existing maintainer key here run `{adopt}`, {elsewhere}"
         ),
     }
+}
+
+/// A public key's 64-hex form as bytes; `None` for anything else.
+fn decode_public_key(hex: &str) -> Option<[u8; 32]> {
+    if hex.len() != 64 || !hex.is_ascii() {
+        return None;
+    }
+    let mut out = [0_u8; 32];
+    for (index, byte) in out.iter_mut().enumerate() {
+        *byte = u8::from_str_radix(hex.get(index * 2..index * 2 + 2)?, 16).ok()?;
+    }
+    Some(out)
 }
 
 /// Which roles already have a seed in the key directory, and therefore reuse it (RFC 148 §2c).

@@ -738,13 +738,13 @@ fn publication_trust_note(
     // 0.67.0 Series 3 E: "(it does not fail)" held only where a maintainer key is adopted; with none, `verify` exits 1 on the policy.
     let verify_says = if key_adopted {
         format!(
-            "`prikk verify` reports {pronoun} as received history that is not verified, and still exits 0, until `trust maintainer add` \
+            "`prikk verify` reports {pronoun} as received history that is not verified, and still exits 0, until `prikk trust maintainer add --key-id <id> --public-key <hex>` \
              adopts the signing {key_noun}"
         )
     } else {
         format!(
             "`prikk verify` exits 1 while no maintainer key is adopted here, and once one is, reports {pronoun} as received history that is \
-             not verified until `trust maintainer add` adopts the signing {key_noun}"
+             not verified until `prikk trust maintainer add --key-id <id> --public-key <hex>` adopts the signing {key_noun}"
         )
     };
     parts.push(if adopt_hint_applies {

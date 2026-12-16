@@ -371,7 +371,8 @@ fn control2_every_command_a_refusal_names_runs() {
     };
     let refused = adopting();
     assert!(
-        text(&refused).contains("run `prikk trust maintainer add`"),
+        text(&refused)
+            .contains("run `prikk trust maintainer add --key-id <id> --public-key <hex>`"),
         "{}",
         text(&refused)
     );

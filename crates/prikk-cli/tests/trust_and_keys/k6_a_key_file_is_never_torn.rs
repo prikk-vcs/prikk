@@ -259,26 +259,16 @@ fn setup_finishes_a_repository_nothing_was_adopted_in_and_spells_out_the_adoptio
         std::fs::read(killed.join(".prikk/FORMAT")).unwrap(),
         b"10\n"
     );
-    // Now it holds an adopted key: `setup` refuses, and the sentence is a command that can be run as written.
+    // Now it holds an adopted key, **this key's own**: `setup` refuses, and (0.69.0 Series 1b T3) it says there is nothing to adopt instead of naming an `add` that only
+    // says so. The states in which an `add` is named, each with the command run as written, are `s1b_setup_names_what_works`.
     let (code, text) = run(support::prikk(&repo).arg("setup"));
     assert_ne!(code, Some(0));
-    let command = text
-        .split('`')
-        .skip(1)
-        .step_by(2)
-        .find_map(|inside| inside.strip_prefix("prikk trust maintainer add --key-id "))
-        .unwrap_or_else(|| panic!("the refusal spells out no command: {text}"));
-    let words: Vec<&str> = std::iter::once("trust")
-        .chain(["maintainer", "add", "--key-id"])
-        .chain(command.split_whitespace())
-        .collect();
-    assert_eq!(words.len(), 7, "{words:?}");
-    let (code, text) = run(support::prikk(&repo).args(&words));
-    assert_eq!(
-        code,
-        Some(0),
-        "the named command, as printed, exits 0: {text}"
+    assert!(
+        text.contains("your maintainer key is already adopted here as")
+            && text.contains("so there is nothing to adopt"),
+        "{text}"
     );
+    assert!(!text.contains("prikk trust maintainer add"), "{text}");
 }
 
 #[test]

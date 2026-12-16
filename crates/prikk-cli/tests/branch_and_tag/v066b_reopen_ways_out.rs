@@ -259,7 +259,7 @@ fn a_cut_policy_file_says_so_and_its_way_out_works() {
     );
     // 0.67.0 Series 3 A1 (F-2b-1): the repair first, then the key; `trust maintainer add` refuses over the partial bytes in format 8.
     assert!(
-        said.contains("run `prikk doctor --repair-tails`, which drops the partial bytes, then `prikk trust maintainer add` with the key's original public key"),
+        said.contains("run `prikk doctor --repair-tails`, which drops the partial bytes, then `prikk trust maintainer add --key-id <id> --public-key <hex>` with the key's original public key"),
         "{said}"
     );
     let repaired = prikk(&repo)

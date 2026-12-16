@@ -33,6 +33,8 @@ mod rfc150_key_status;
 mod s066b_nothing_is_queued_over_a_damaged_chain;
 #[path = "trust_and_keys/s1b_remove_says_what_it_did.rs"]
 mod s1b_remove_says_what_it_did;
+#[path = "trust_and_keys/s1b_setup_names_what_works.rs"]
+mod s1b_setup_names_what_works;
 #[path = "trust_and_keys/s1d_one_public_key_one_key_id.rs"]
 mod s1d_one_public_key_one_key_id;
 #[path = "trust_and_keys/s1e_a_key_already_under_two_ids_is_named.rs"]

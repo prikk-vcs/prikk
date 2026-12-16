@@ -475,6 +475,11 @@ pub(crate) fn last_key_refusal(message: String) -> PrikkError {
     }
 }
 
+/// **The caveat on every advice to adopt a key by `prikk trust maintainer add`** (0.69.0 Series 1b T3), for the sentences that print without knowing the key's standing here: `add`
+/// is refused for a key adopted under another id (it signs as that id) and for a retired key. A sentence that holds the trust record says which instead
+/// ([`crate::KeyStanding`]).
+pub const ADOPT_CAVEAT: &str = "a public key is adopted under one key id only, so a key already adopted under another id signs as that id, and a retired key is not adopted again (`prikk trust maintainer list` shows both)";
+
 /// The route both causes of [`PrikkError::MaintainerKeyIdBound`] share (the id travels in every signature).
 fn distinct_id_route() -> String {
     let made = new_key_command(NewKeyRole::Maintainer);

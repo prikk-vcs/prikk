@@ -26,6 +26,7 @@ mod rules;
 mod signer;
 pub use self::retired::RetiredAdoption;
 pub(crate) use self::retired::{SIGNED_AFTER_RETIREMENT_CODE, SOUND_COPY_FROM_THE_POINT};
+pub(crate) use self::rules::ADOPT_CAVEAT;
 pub use self::rules::Removal;
 pub(crate) use self::rules::{
     ActionRefusal, check_action, check_adopted, check_key, check_key_not_held,
@@ -704,11 +705,11 @@ pub(crate) fn maintainer_trust_policy_of(
             return Err(PrikkError::Precondition(format!(
                 "no adopted maintainer key can be read: the trust policy container holds {partial} byte(s) that are not a whole \
                  snapshot (the file was cut, or the first adoption was interrupted); run `prikk doctor --repair-tails`, which drops \
-                 the partial bytes, then `prikk trust maintainer add` with the key's original public key"
+                 the partial bytes, then `prikk trust maintainer add --key-id <id> --public-key <hex>` with the key's original public key"
             )));
         }
         return Err(PrikkError::Precondition(
-            "no maintainer key is adopted in this repository yet; run `prikk trust maintainer add` \
+            "no maintainer key is adopted in this repository yet; run `prikk trust maintainer add --key-id <id> --public-key <hex>` \
              (a trust policy container that replays empty reads the same way -- run `prikk doctor` \
              if a key was adopted here before)"
                 .to_string(),

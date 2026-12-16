@@ -82,7 +82,7 @@ Plan status maps the underlying evidence outcome to a non-executable classificat
   "outcome": "confluent",
   "reason": "proven_confluent",
   "action": "review-then-merge",
-  "action_message": "review the evidence, then run 'prikk merge' to execute",
+  "action_message": "nothing to merge: the right side holds no patch since the baseline, so a merge of it into the left has nothing to adopt",
   "items": [
     {"side": "report", "operation": null, "peer_operation": null, "outcome": "confluent", "reason_code": "proven_confluent", "proof_phase": "final-state-comparison", "evidence_scope": null, "witness_kind": null, "witness_path": null, "witness_node_id": null}
   ]

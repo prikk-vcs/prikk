@@ -168,8 +168,34 @@ fn display_with_outcome(outcome: &'static str) -> MergeEvidenceDisplay {
         reason: None,
         left_operation_count: 0,
         right_operation_count: 0,
+        right_adopts_nothing: false,
         items: Vec::new(),
     }
+}
+
+/// 0.69.0 Series 1b T3: a confluent plan whose right side holds nothing since the baseline says so (the row's id is the same); one that holds something names the merge.
+#[test]
+fn a_confluent_plan_over_a_right_side_with_nothing_to_adopt_says_so() {
+    let mut display = display_with_outcome("Confluent");
+    let named = MergePlanDisplay::from_evidence(display.clone());
+    assert_eq!(
+        named.action,
+        "review the evidence, then run 'prikk merge' to execute"
+    );
+    display.right_adopts_nothing = true;
+    let nothing = MergePlanDisplay::from_evidence(display.clone());
+    assert_eq!(
+        nothing.action,
+        super::super::merge_plan::NOTHING_TO_ADOPT_ACTION
+    );
+    assert_eq!(nothing.row().action_id, "review-then-merge");
+    // Only a confluent plan: a blocked plan keeps its own sentence whatever the right side holds.
+    let mut blocked = display_with_outcome("Conflict");
+    blocked.right_adopts_nothing = true;
+    assert_eq!(
+        MergePlanDisplay::from_evidence(blocked).action,
+        "inspect evidence; conflict resolution is not implemented"
+    );
 }
 
 /// 0.60.0 J-4a: **every outcome the text can print maps to exactly one row of the table `merge-plan --format json` is read from, and every row is an outcome the text

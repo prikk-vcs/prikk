@@ -1,5 +1,6 @@
 //! Repository-local publication-trust verification.
 
+use crate::trust::ADOPT_CAVEAT as CAVEAT;
 use prikk_error::{PrikkError, Result};
 use prikk_object::{ObjectEnvelope, ObjectId};
 
@@ -286,7 +287,7 @@ impl ReceivedUnadopted {
     ) -> Self {
         let message = format!(
             "received history signed by {key_id}, which this repository has not adopted, is not verified ({object_type} {object_id}); to trust it, adopt the \
-             key with `prikk trust maintainer add --key-id {key_id} --public-key <hex>` and run `prikk verify` again, or forget it with `prikk received remove`"
+             key with `prikk trust maintainer add --key-id {key_id} --public-key <hex>` ({CAVEAT}) and run `prikk verify` again, or forget it with `prikk received remove`"
         );
         Self {
             code: RECEIVED_UNADOPTED_CODE,

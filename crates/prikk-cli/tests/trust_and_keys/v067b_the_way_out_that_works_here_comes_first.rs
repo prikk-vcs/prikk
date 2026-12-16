@@ -94,7 +94,7 @@ fn on_format_8_the_refusal_says_retire_needs_format_upgrade_and_its_sequence_rea
         said.contains(
             "Ways out: this repository has no trust chain (its format is older than 9), and `prikk trust maintainer retire` records a \
              transition in one, so it needs `prikk format upgrade` first: if the key was removed by mistake, or its holder simply left, add it \
-             back (`prikk trust maintainer add`), run `prikk format upgrade` (it refuses while `prikk verify` does not pass, so the key comes \
+             back (`prikk trust maintainer add --key-id <id> --public-key <hex>`; a public key is adopted under one key id only, so a key already adopted under another id signs as that id, and a retired key is not adopted again (`prikk trust maintainer list` shows both)), run `prikk format upgrade` (it refuses while `prikk verify` does not pass, so the key comes \
              back first), then `prikk trust maintainer retire` it"
         ),
         "{said}"

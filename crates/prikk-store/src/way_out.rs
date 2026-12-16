@@ -249,12 +249,12 @@ impl WayOut {
                  --rebuild-pointer-index`: the ref log is ahead of the pointer index, and the rebuild re-derives the pointer index from \
                  the log (it refuses a pointer the log does not hold, and a pointer more than one transition ahead, naming the sound copy)"
                 .to_string(),
-            Self::PublicationKeyNotAdopted => {
+            Self::PublicationKeyNotAdopted => format!(
                 "adopt the key that signed it with `prikk trust maintainer add --key-id <id> --public-key <hex>` and run `prikk verify` \
                  again: a key that was removed stops counting for everything it signed, and adding it back with its original public \
-                 key restores it; doctor will not auto-trust keys or repair signatures"
-                    .to_string()
-            }
+                 key restores it ({}); doctor will not auto-trust keys or repair signatures",
+                crate::trust::ADOPT_CAVEAT
+            ),
             Self::SignedAfterRetirement => format!(
                 "a key was retired from an earlier point, and a ref's history passes through an object it signed after that point; nothing re-signs history, and nothing here \
                  repairs it. The way out is the sound-copy sequence from the point: {}",

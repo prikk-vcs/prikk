@@ -18,6 +18,7 @@
 //! (adoption is opt-in; the history is still wanted): it lands under `remotes/` exactly as without `--adopt`, **with the reason
 //! in the report and the typeable way forward**, never silently. [`publish_adoption`] runs after the writes and only does I/O.
 
+use crate::trust::ADOPT_CAVEAT as CAVEAT;
 use prikk_error::{PrikkError, Result};
 use prikk_object::{
     CanonicalEncode, ObjectEnvelope, ObjectId, ObjectType, RefKind, RefStatePayload,
@@ -269,7 +270,7 @@ fn untrusted_reason(
     } else {
         format!(
             "RefState {id} is signed by {} and this repository has not adopted that key; adopt it with `prikk trust maintainer add \
-             --key-id <id> --public-key <hex>` (the sender gives you the public key out of band), then run the import again with \
+             --key-id <id> --public-key <hex>` (the sender gives you the public key out of band; {CAVEAT}), then run the import again with \
              --adopt. The history is kept as {received_ref_name}",
             keys.join(", ")
         )

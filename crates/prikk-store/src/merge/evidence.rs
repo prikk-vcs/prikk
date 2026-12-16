@@ -14,7 +14,8 @@ pub use display::{
     MergeEvidenceDisplaySelector,
 };
 pub use merge_plan::{
-    MERGE_PLAN_ROWS, MergePlanDisplay, MergePlanRow, merge_operation_kind_id, merge_outcome_id,
+    MERGE_PLAN_ROWS, MergePlanDisplay, MergePlanRow, NOTHING_TO_ADOPT_ACTION,
+    merge_operation_kind_id, merge_outcome_id,
 };
 
 use crate::author::author_signing::require_author_key_id;
@@ -62,13 +63,9 @@ pub fn prepare_merge_evidence(
     let (baseline_block_id, selectors) = match baseline_block_id {
         Some(given) => (given, None),
         None => {
-            let flags = (
-                target_option("left", &left_target),
-                target_option("right", &right_target),
-            );
             let left = resolve_target(layout, &object_store, left_target.clone())?;
             let right = resolve_target(layout, &object_store, right_target.clone())?;
-            let found = merge_base_of(&object_store, &left, &right, (&flags.0, &flags.1))?;
+            let found = merge_base_of(&object_store, &left, &right)?;
             (found, Some((left, right)))
         }
     };
@@ -89,12 +86,12 @@ pub fn prepare_merge_evidence(
             resolve_target(layout, &object_store, right_target)?,
         ),
     };
-    let (left_operations, left_author_key_ids) = candidate_sequence(
+    let (left_operations, left_author_key_ids, _) = candidate_sequence(
         &object_store,
         baseline_block_id,
         left_selector.target_block_id,
     )?;
-    let (right_operations, right_author_key_ids) = candidate_sequence(
+    let (right_operations, right_author_key_ids, right_patches) = candidate_sequence(
         &object_store,
         baseline_block_id,
         right_selector.target_block_id,
@@ -116,6 +113,7 @@ pub fn prepare_merge_evidence(
         &right_author_key_ids,
     );
     display.baseline_computed = baseline_computed;
+    display.right_adopts_nothing = right_patches == 0;
     Ok(display)
 }
 
@@ -296,8 +294,7 @@ pub(crate) const MERGE_BASE_AMBIGUOUS: &str = "merge-base-ambiguous";
 
 /// **The baseline a merge uses when `--baseline-block` is left out** (0.68.0): the newest block both targets reach, found by
 /// [`find_lowest_common_ancestors`] over the two targets' whole ancestries (each read here, once; the reads the command makes
-/// afterwards, for the evidence, do not reuse them). `left` and `right` are the targets as the user selected them: `left_flag` and `right_flag` are the `merge-plan` options
-/// that name them again, for the refusal that says what to run.
+/// afterwards, for the evidence, do not reuse them). `left` and `right` are the targets as the user selected them.
 ///
 /// **A refusal is made before anything is written** (this is read-only, and the merge calls it first):
 /// - the targets share no block: a [`PrikkError::Precondition`], the same kind a given baseline that is not an ancestor of a target
@@ -311,7 +308,6 @@ fn merge_base_of(
     object_store: &impl ObjectReader,
     left: &MergeEvidenceDisplaySelector,
     right: &MergeEvidenceDisplaySelector,
-    (left_flag, right_flag): (&str, &str),
 ) -> Result<ObjectId> {
     let left_ancestors = ancestors_inclusive(object_store, left.target_block_id)?;
     let right_ancestors = ancestors_inclusive(object_store, right.target_block_id)?;
@@ -326,17 +322,31 @@ fn merge_base_of(
             kind: prikk_error::RefusalKind::Named {
                 id: MERGE_BASE_AMBIGUOUS,
             },
+            // 0.69.0 Series 1b T3: this sentence named `--baseline-block <block>` as the way to merge, and neither block merges (each side already holds the other's work,
+            // and the proof refuses it: *not confluent … pair_conflict*). It names no block as a way to merge. **Series 3 (M1) changes the proof and this sentence with it.**
             message: format!(
-                "{} and {} have {} newest Blocks in common, {}; either is accepted as the baseline, so prikk does not pick one: \
-                 `prikk merge-plan --baseline-block <block> {left_flag} {right_flag}` shows what each would do, and \
-                 `--baseline-block <block>` names the one to use",
+                "{} and {} have {} newest Blocks in common, {}; either is accepted as the baseline, so prikk does not pick one, and a merge from either is refused for a \
+                 history of this shape (each side already holds the other's work), so no merge goes through yet. To go on today, carry on from one branch and commit by hand \
+                 what you want from the other: `prikk diff --from {left_name} --to {right_name}` shows how the two differ, and `prikk extract --ref {right_name} <new directory>` \
+                 writes the other's files out to copy from",
                 left.selector,
                 right.selector,
                 several.len(),
                 naming_each(several),
+                left_name = selector_name(&left.selector),
+                right_name = selector_name(&right.selector),
             ),
         }),
     }
+}
+
+/// The name a selector's text (`ref heads/main`, `block <id>`, `received ref remotes/x`) names, as the command that takes it again writes it.
+fn selector_name(selector: &str) -> &str {
+    selector
+        .strip_prefix("received ref ")
+        .or_else(|| selector.strip_prefix("ref "))
+        .or_else(|| selector.strip_prefix("block "))
+        .unwrap_or(selector)
 }
 
 /// `a`, `b` and `c`: every id, in the order given.
@@ -345,16 +355,6 @@ fn naming_each(ids: &[ObjectId]) -> String {
     match named.split_last() {
         Some((last, first)) if !first.is_empty() => format!("{} and {last}", first.join(", ")),
         _ => named.join(", "),
-    }
-}
-
-/// The `merge-plan` option that names `target` again, on the side `side` (`left` or `right`).
-fn target_option(side: &str, target: &MergeEvidenceTarget) -> String {
-    match target {
-        MergeEvidenceTarget::Block(block_id) => format!("--{side}-block {block_id}"),
-        MergeEvidenceTarget::Ref(ref_name) | MergeEvidenceTarget::ReceivedRef(ref_name) => {
-            format!("--{side}-ref {ref_name}")
-        }
     }
 }
 
@@ -549,10 +549,12 @@ fn candidate_sequence(
     object_store: &impl ObjectReader,
     baseline: ObjectId,
     target: ObjectId,
-) -> Result<(Vec<DecodedPatchOperation>, Vec<Option<String>>)> {
+) -> Result<(Vec<DecodedPatchOperation>, Vec<Option<String>>, usize)> {
     let mut operations = Vec::new();
     let mut author_key_ids = Vec::new();
-    for patch_id in candidate_patch_ids(object_store, baseline, target)? {
+    let patch_ids = candidate_patch_ids(object_store, baseline, target)?;
+    let patches = patch_ids.len();
+    for patch_id in patch_ids {
         let envelope = object_store
             .read_typed(patch_id, ObjectType::Patch)?
             .ok_or_else(|| PrikkError::Integrity(format!("missing Patch {patch_id}")))?;
@@ -571,7 +573,7 @@ fn candidate_sequence(
             author_key_ids.push(author_key_id);
         }
     }
-    Ok((operations, author_key_ids))
+    Ok((operations, author_key_ids, patches))
 }
 
 /// Patch identities strictly between `baseline` (exclusive) and `target` (inclusive), in the order

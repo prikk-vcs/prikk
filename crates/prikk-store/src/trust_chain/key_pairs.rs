@@ -170,6 +170,79 @@ pub fn key_still_adopted_as(
     Ok(still_adopted(&derive_trust_set(layout)?, key_id))
 }
 
+/// What a repository's trust record says of one public key and the key id a signer would use for it (0.69.0 Series 1b T3): which advice about adopting it is true.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum KeyStanding {
+    /// Adopted under `key_id` itself already: there is nothing to adopt, and `add` would only say so.
+    AdoptedAsItself,
+    /// Adopted under these other ids and not under `key_id`: **it signs as them**, and `add --key-id <key_id>` is refused (a public key is adopted under one key id only).
+    AdoptedAs(Vec<String>),
+    /// Retired as `key_id` by transition `seq`: **a retired key is not adopted again**, under any id.
+    Retired {
+        /// The id it was retired as.
+        key_id: String,
+        /// The transition that retired it.
+        seq: u64,
+    },
+    /// Removed, as these ids and not as `key_id`: `add --key-id <key_id>` is refused; the ids it had are the ones to add it back under.
+    RemovedAs(Vec<String>),
+    /// `key_id` is bound here to **another** key (adopted, retired or removed): an id keeps its first key.
+    IdBoundToAnotherKey,
+    /// The record knows no such key under another id, and `key_id` is free or was this key's own: `add --key-id <key_id> --public-key <the key>` works.
+    AddWorks,
+}
+
+/// Which advice about adopting `public_key` under `key_id` is true in this repository, from **one** derivation.
+///
+/// # Errors
+/// As `derive_trust_set`: a trust record that cannot be read.
+pub fn key_standing(
+    layout: &RepositoryLayout,
+    key_id: &str,
+    public_key: &[u8; 32],
+) -> Result<KeyStanding> {
+    let derived = derive_trust_set(layout)?;
+    if derived
+        .bindings
+        .get(key_id)
+        .is_some_and(|bound| bound != public_key)
+    {
+        return Ok(KeyStanding::IdBoundToAnotherKey);
+    }
+    if let Some(gone) = derived
+        .retired
+        .iter()
+        .find(|gone| &gone.public_key == public_key)
+    {
+        return Ok(KeyStanding::Retired {
+            key_id: gone.key_id.clone(),
+            seq: gone.seq,
+        });
+    }
+    let adopted: Vec<String> = derived
+        .adopted
+        .iter()
+        .filter(|key| &key.public_key == public_key)
+        .map(|key| key.key_id.clone())
+        .collect();
+    if adopted.iter().any(|id| id == key_id) {
+        return Ok(KeyStanding::AdoptedAsItself);
+    }
+    if !adopted.is_empty() {
+        return Ok(KeyStanding::AdoptedAs(adopted));
+    }
+    let removed: Vec<String> = derived
+        .bindings
+        .iter()
+        .filter(|(_, bound)| *bound == public_key)
+        .map(|(id, _)| id.clone())
+        .collect();
+    if !removed.is_empty() && !removed.iter().any(|id| id == key_id) {
+        return Ok(KeyStanding::RemovedAs(removed));
+    }
+    Ok(KeyStanding::AddWorks)
+}
+
 /// **The harmful state**, each id of the record that is not adopted (retired or removed) whose key is adopted under another id.
 pub(crate) fn ended_but_signing(derived: &DerivedTrust) -> Vec<EndedButSigning> {
     derived

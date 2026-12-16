@@ -9,6 +9,7 @@
 //! It reads each Block once, so it is linear in the history: 1.2 to 1.8 seconds for 10,000 blocks (measured, release build). A caller that
 //! has judged part of a history before says so (`known`), and the walk stops there.
 
+use crate::trust::ADOPT_CAVEAT as CAVEAT;
 use std::collections::{BTreeMap, BTreeSet};
 
 use prikk_error::{PrikkError, Result};
@@ -168,17 +169,17 @@ impl HistoryTrustFinding {
             "PRIKK-TRUST-PUBLICATION-UNTRUSTED" => match building {
                 Building::Received(name) => format!(
                     "if you trust whoever signed it, adopt that key (`prikk trust maintainer add --key-id <id> --public-key <hex>`, the \
-                     public key from the sender), then {again}; if you do not, do not build on {name}"
+                     public key from the sender; {CAVEAT}), then {again}; if you do not, do not build on {name}"
                 ),
                 _ if !self.has_a_trust_chain => format!(
                     "this repository has no trust chain (its format is older than 9), and `prikk trust maintainer retire` records a transition in \
                      one, so it needs `prikk format upgrade` first: if the key was removed by mistake, or its holder simply left, add it back \
-                     (`prikk trust maintainer add`), run `prikk format upgrade` (it refuses while `prikk verify` does not pass, so the key comes \
+                     (`prikk trust maintainer add --key-id <id> --public-key <hex>`; {CAVEAT}), run `prikk format upgrade` (it refuses while `prikk verify` does not pass, so the key comes \
                      back first), then `prikk trust maintainer retire` it, which keeps what it signed and refuses what it signs next, then {again}; \
                      if the key was compromised, {start_over}"
                 ),
                 _ => format!(
-                    "if the key was removed by mistake, or its holder simply left, add it back (`prikk trust maintainer add`) and `prikk \
+                    "if the key was removed by mistake, or its holder simply left, add it back (`prikk trust maintainer add --key-id <id> --public-key <hex>`; {CAVEAT}) and `prikk \
                      trust maintainer retire` it, which keeps what it signed and refuses what it signs next, then {again}; if the key was \
                      compromised, {start_over}"
                 ),

@@ -267,6 +267,11 @@ maintainer key here run `prikk trust maintainer add --key-id ed25519-… --publi
 different directory for a new project
 ```
 
+Which command the sentence names depends on what that repository says of your key, read once: where the key is **not in the repository's record**, the `add` above; where it is **already adopted
+as this id**, there is nothing to adopt and the sentence says so; where it is **adopted under another id** (a public key is adopted under one key id only), it names that id
+(`PRIKK_MAINTAINER_KEY_ID=<that id>`); where it was **retired** (a retired key is not adopted again), it names a new key; where it was **removed** under another id, that id; and where
+**the id is bound to another key**, a different id. Each is a command that works when typed in that state.
+
 A directory that holds *nothing yet* — what a killed `prikk init`, or a `prikk setup` killed before it
 adopted a key, leaves — is **finished**, not refused (`this repository holds nothing yet (no key adopted,
 nothing committed or sealed): setup finishes it`): `init` completes, whole keys are reused, missing
@@ -297,7 +302,7 @@ prikk trust maintainer add --key-id <that key id> --public-key "$(prikk key publ
 any repository. Only `seal` needs the trust act above; without it:
 
 ```
-error: precondition not met: no maintainer key is adopted in this repository yet; run `prikk trust maintainer add` (a trust policy container that replays empty reads the same way -- run `prikk doctor` if a key was adopted here before)
+error: precondition not met: no maintainer key is adopted in this repository yet; run `prikk trust maintainer add --key-id <id> --public-key <hex>` (a trust policy container that replays empty reads the same way -- run `prikk doctor` if a key was adopted here before)
 ```
 
 **That is the state every new repository starts in**, not a fault. Adopt the key, deriving the

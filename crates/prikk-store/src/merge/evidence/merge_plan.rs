@@ -31,6 +31,9 @@ pub struct MergePlanRow {
     pub action_text: &'static str,
 }
 
+/// The action sentence of a confluent plan whose right side holds no patch since the baseline (0.69.0 Series 1b T3): a `merge` of it has nothing to adopt and refuses.
+pub const NOTHING_TO_ADOPT_ACTION: &str = "nothing to merge: the right side holds no patch since the baseline, so a merge of it into the left has nothing to adopt";
+
 /// The row an outcome the table does not name reads as (what the plan status has always done): `EvidenceFailure`, and the last row of [`MERGE_PLAN_ROWS`].
 const EVIDENCE_FAILURE_ROW: MergePlanRow = MergePlanRow {
     outcome_text: "EvidenceFailure",
@@ -113,10 +116,17 @@ fn row_for_outcome(outcome: &str) -> &'static MergePlanRow {
 impl MergePlanDisplay {
     pub(crate) fn from_evidence(evidence: MergeEvidenceDisplay) -> Self {
         let row = row_for_outcome(evidence.outcome);
+        // 0.69.0 Series 1b T3: a plan that is confluent because the right side holds nothing since the baseline sent the reader to a `merge` that refuses (*no patches to
+        // adopt since baseline*). The row's id is the same; the sentence says what is true.
+        let action = if evidence.is_confluent() && evidence.right_adopts_nothing {
+            NOTHING_TO_ADOPT_ACTION
+        } else {
+            row.action_text
+        };
         Self {
             evidence,
             status: row.status_text,
-            action: row.action_text,
+            action,
         }
     }
 
