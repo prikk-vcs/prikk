@@ -24,6 +24,8 @@
 ///   (0.68.0 Series 1b): in `archive import`, after the journal exists and the first object is written; after stage 2 and before any of stage 3's reads
 ///   of the file; and after a refusal and before it cuts the import back: the windows in which the archive file changes under the import, and in which a
 ///   real kill leaves the journal (`archive::import`).
+/// - **`PRIKK_TEST_PAUSE_AFTER_ARCHIVE_JOURNAL_READ`** (0.69.0 Series 2 B2): in `archive import`, after the journal is read and before the locks: the window
+///   in which `doctor --cancel-import` of that journal runs to its end beside the import.
 #[cfg(feature = "test-support")]
 pub(crate) fn pause_for_test(var: &str) {
     let Some(go) = std::env::var_os(var) else {

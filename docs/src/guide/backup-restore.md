@@ -185,7 +185,7 @@ An adopting import also replays the adopted branch's history once after it publi
 
 **If `archive import` is killed or lost partway through**, `prikk doctor` names it
 (`PRIKK-DOCTOR-INTERRUPTED-IMPORT`) and its id, with two ways out: run the same import again (it
-resumes from wherever it stopped), or `prikk doctor --cancel-import <id>` to restore the repository
+resumes from wherever it stopped, including a branch it had published only part of the way: it takes that branch as its own and publishes the rest), or `prikk doctor --cancel-import <id>` to restore the repository
 to what it was before the import ever started: it unpublishes the branches the import published and
 removes the files it wrote into the worktree, if you have not changed them. A file you changed since
 is kept and named (it is an untracked file then), and so is a file that was there before the import

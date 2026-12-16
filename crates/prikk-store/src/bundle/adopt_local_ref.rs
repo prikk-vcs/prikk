@@ -77,6 +77,9 @@ pub(crate) struct AdoptionInputs<'a> {
     /// Where the delivery lands without adoption (`remotes/heads/main`).
     pub(crate) destination: &'a str,
     pub(crate) allow_non_fast_forward: bool,
+    /// 0.69.0 Series 2 B2: the one state the ref may already hold without being "an existing branch": the state of **this import's own chain** that an
+    /// earlier run of it published before it was stopped (`archive import` on a resume). `None` for every other caller: the ref must be absent.
+    pub(crate) may_hold: Option<ObjectId>,
 }
 
 /// Shared half 1 (see the module doc). `classify` is called only when a received pointer already exists at
@@ -92,11 +95,15 @@ pub(crate) fn begin_adoption(
         ref_name,
         destination,
         allow_non_fast_forward,
+        may_hold,
     } = inputs;
 
     // Condition: the ref is absent locally. A name that exists is not overwritten, and the way forward depends on whether the
     // two histories are related, which this function does not decide; it names both.
-    if let Some(existing) = ref_store.read_current_ref_state_id(ref_name)? {
+    if let Some(existing) = ref_store
+        .read_current_ref_state_id(ref_name)?
+        .filter(|existing| Some(*existing) != *may_hold)
+    {
         return Ok(AdoptionStart::FellThrough {
             reason: format!(
                 "a local branch {ref_name} already exists (at RefState {existing}), and adopting onto an existing ref is not \

@@ -788,6 +788,11 @@ fn import_archive_stages<R: Read + Seek>(
         }
     }
 
+    // 0.69.0 Series 2 B2, a command run as a binary (`test-support`): the window between the journal's first read and the locks, in which a
+    // `doctor --cancel-import` can run to its end.
+    #[cfg(feature = "test-support")]
+    crate::foundation::test_hooks::pause_for_test("PRIKK_TEST_PAUSE_AFTER_ARCHIVE_JOURNAL_READ");
+
     // All four container locks, held from here to the commit point, literally as §9.5 requires
     // (RFC 155 Part I-B2, review `rfc155-impl-IB-review-v1` finding IB1(a), closing the named
     // deviation Part I-B's own report flagged: the three ref-side locks used to be acquired later,
@@ -813,6 +818,20 @@ fn import_archive_stages<R: Read + Seek>(
         layout,
         crate::foundation::layout::DEFAULT_ACTIVE_NAME,
     )?;
+    // 0.69.0 Series 2 B2: the journal was read **before** these locks, and a cancel holds them while it cuts: one that ran to its end between the
+    // read and here has emptied the journal and cut the containers this run's journal says to resume over. Read it again, under the locks, and
+    // go on only with the journal it read the first time. Nothing has been written by this run yet.
+    if read_journal(layout)?.map(|journal| journal.archive_identity)
+        != existing_journal
+            .as_ref()
+            .map(|journal| journal.archive_identity)
+    {
+        return Err(PrikkError::lock_conflict(
+            "the import journal changed while this import was starting (a `prikk doctor --cancel-import`, or another import, ran beside it); this run \
+             wrote nothing: run the same import again"
+                .to_string(),
+        ));
+    }
     // 0.64.0 Series 2d C1: the current branch, read under that lock and used for every decision below.
     let current_branch = options.current_branch.and_then(|read| read(layout));
     let current_branch = current_branch.as_deref();
@@ -1900,12 +1919,52 @@ fn try_adopt_local_ref(
     // (`PlanTimeRefState`'s own doc comment) is what tells the two apart: only when this ref was
     // genuinely *absent* at plan time -- before this import's own first attempt ever wrote
     // anything -- does a later exact match prove *this* import created it.
-    if resumed
-        && landing.plan_time_local_ref_state == PlanTimeRefState::Absent
-        && existing_ref_state_id == Some(landing.ref_state_id)
-    {
-        return already_completed_by_interrupted_run(layout, landing, current_branch);
+    // 0.69.0 Series 2 B2 (F-A): **the ref's own chain.** An import publishes a ref as a chain of RefUpdates, one `publish` each, so a kill leaves the ref at
+    // a prefix of it (or at the tip with the log one record behind the pointer). The resume takes the ref as its own, and publishes the rest, when ALL
+    // hold: the journal's plan-time state of the ref is *absent* (so nothing here existed before this import); the ref's current state is one of this
+    // chain's own states, by id (content-addressed: only this chain makes it); and, for a prefix of the current branch, the switch marker is this
+    // import's own (a prefix is published only after the marker is set). Any other state at the name is a foreign ref and refuses as before.
+    let mut chain: Vec<(RefUpdatePayload, ObjectEnvelope)> = Vec::new();
+    for record in ref_log_records {
+        let update = RefUpdatePayload::decode_canonical(&record.envelope.canonical_payload)?;
+        if update.ref_name == landing.ref_name {
+            chain.push((update, record.envelope.clone()));
+        }
     }
+    chain.sort_by_key(|(update, _)| update.update_seq);
+    let own_position = if resumed && landing.plan_time_local_ref_state == PlanTimeRefState::Absent {
+        existing_ref_state_id.and_then(|existing| {
+            chain
+                .iter()
+                .position(|(update, _)| update.new_ref_state_id == existing)
+        })
+    } else {
+        None
+    };
+    let marker_is_ours = || -> Result<bool> {
+        Ok(current_branch != Some(landing.ref_name.as_str())
+            || matches!(
+                crate::worktree_marker::interrupted_target(layout)?,
+                Some(crate::worktree_marker::MarkedTarget::Switch(ref name)) if name == &landing.ref_name
+            ))
+    };
+    let continue_from = match own_position {
+        Some(position) if position + 1 == chain.len() => {
+            // The tip is published. The pointer is written before the log, so the log may be one record behind: finish it from the chain's own record
+            // (the publication reads that state itself: pointer leading, or complete), then finish the materialization, as before.
+            republish_own_step(
+                ref_store,
+                object_store,
+                container_locks,
+                &landing.ref_name,
+                &chain,
+                position,
+            )?;
+            return already_completed_by_interrupted_run(layout, landing, current_branch);
+        }
+        Some(position) if marker_is_ours()? => Some(position),
+        _ => None,
+    };
     // 0.57.0 S1b: the halves both importers share -- the ref is absent locally, the active queue does not own the name, and
     // the received pointer's class decides (refusing a non-fast-forward without `--allow-non-fast-forward`) -- are one
     // function (`adopt_local_ref::begin_adoption`); this importer supplies only its classifier.
@@ -1917,6 +1976,11 @@ fn try_adopt_local_ref(
             ref_name: &landing.ref_name,
             destination: &landing.destination,
             allow_non_fast_forward: options.allow_non_fast_forward,
+            may_hold: continue_from.and_then(|position| {
+                chain
+                    .get(position)
+                    .map(|(update, _)| update.new_ref_state_id)
+            }),
         },
         || {
             let pointer = crate::received::read_received_pointer(layout, &landing.destination)?
@@ -1941,16 +2005,7 @@ fn try_adopt_local_ref(
         } => (remote_reason, class, chain),
     };
 
-    // This ref's own subsequence, in order -- filtered from the archive's whole, interleaved
-    // carried ref log (decoded once by the caller, not per ref).
-    let mut chain: Vec<(RefUpdatePayload, ObjectEnvelope)> = Vec::new();
-    for record in ref_log_records {
-        let update = RefUpdatePayload::decode_canonical(&record.envelope.canonical_payload)?;
-        if update.ref_name == landing.ref_name {
-            chain.push((update, record.envelope.clone()));
-        }
-    }
-    chain.sort_by_key(|(update, _)| update.update_seq);
+    // This ref's own subsequence, in order (built above, from the archive's whole, interleaved carried ref log, decoded once by the caller).
     if chain.is_empty() {
         return Err(PrikkError::Integrity(format!(
             "archive's carried ref log has no record for {}, but its resolved ref-pointer-index \
@@ -1991,9 +2046,8 @@ fn try_adopt_local_ref(
     // 0.56.0 step W3c-5 (stage 3, R3): when this landing's own bare name is `current_branch`, the
     // publish loop just below is the one write that moves it. This runs identically whether this
     // call is a fresh import's only pass through stage 3 or a resumed import's only pass through
-    // it -- `try_adopt_local_ref` has no "resumed" branch of its own at all (confirmed by reading
-    // it start to end: nothing above this point, or below it, reads `resumed`), so there is
-    // nothing to special-case for a resume; the fail-fast gate above (fresh runs only, before the
+    // it -- from here on a resume reads nothing of `resumed` but where the publish loop starts (0.69.0 Series 2 B2: the step after the ref's own
+    // prefix, `continue_from`), so there is nothing else to special-case for a resume; the fail-fast gate above (fresh runs only, before the
     // journal) cannot carry its own capture across a crash-and-resume at all -- a resume is a new
     // process invocation -- which is exactly why the real guarantee lives here instead.
     // 0.57.0 S1b: shared half 2 -- the current-branch capture, in-the-way check and switch marker are one function both importers
@@ -2020,8 +2074,12 @@ fn try_adopt_local_ref(
     // Condition 4 (CAS against absent) for the first step, and the chain's own internal CAS for
     // every step after it -- both enforced by `publish_with_object_store_under_held_lock` itself,
     // never re-implemented here.
-    let mut expected_previous: Option<ObjectId> = None;
-    for (update, ref_update_envelope) in &chain {
+    let first_step = continue_from.unwrap_or(0);
+    let mut expected_previous: Option<ObjectId> = first_step
+        .checked_sub(1)
+        .and_then(|previous| chain.get(previous))
+        .map(|(update, _)| update.new_ref_state_id);
+    for (update, ref_update_envelope) in chain.iter().skip(first_step) {
         let ref_state_envelope = object_store
             .read_object(update.new_ref_state_id)?
             .ok_or_else(|| {
@@ -2091,6 +2149,43 @@ fn try_adopt_local_ref(
         class: adopt_class,
         chain: adopt_chain,
     })
+}
+
+/// 0.69.0 Series 2 B2: publish step `position` of this ref's own chain again, **as the publication itself reads it**: the pointer already holds that
+/// step's state and the log does not (the publication finishes the log), or both do (it writes nothing). The step before it is the one it expects.
+fn republish_own_step(
+    ref_store: &RefStore,
+    object_store: &mut ObjectWriteSession,
+    container_locks: &ContainerLockGuard,
+    ref_name: &str,
+    chain: &[(RefUpdatePayload, ObjectEnvelope)],
+    position: usize,
+) -> Result<()> {
+    let Some((update, ref_update_envelope)) = chain.get(position) else {
+        return Ok(());
+    };
+    let ref_state_envelope = object_store
+        .read_object(update.new_ref_state_id)?
+        .ok_or_else(|| {
+            PrikkError::Integrity(format!(
+                "archive's carried ref log names RefState {} for {ref_name}, but stage 1 never wrote it -- refusing to adopt",
+                update.new_ref_state_id
+            ))
+        })?;
+    ref_store.publish_with_object_store_under_held_lock(
+        object_store,
+        &RefPublication {
+            ref_name: ref_name.to_string(),
+            expected_previous_ref_state_id: position
+                .checked_sub(1)
+                .and_then(|previous| chain.get(previous))
+                .map(|(earlier, _)| earlier.new_ref_state_id),
+            ref_state: ref_state_envelope,
+            ref_update: ref_update_envelope.clone(),
+        },
+        container_locks,
+    )?;
+    Ok(())
 }
 
 /// 0.56.0 step W3c-5b (defect 2): `landing` is already published, exactly, by an earlier,

@@ -595,3 +595,211 @@ fn a_resumed_import_that_refuses_never_leaves_files_behind_a_cut_branch() {
         "S2 resumed refusals: {completed} completed, {cut} cut back with their files, {kept} not cut"
     );
 }
+
+fn branch_names(repo: &Path) -> Vec<String> {
+    text(&run(repo, &["branch", "list", "--all"]))
+        .lines()
+        .filter_map(|line| line.trim_start_matches("* ").split_whitespace().next())
+        .filter(|name| name.contains("heads/"))
+        .map(str::to_string)
+        .collect()
+}
+
+/// 0.69.0 Series 2 B2 (F-A): the way on a refusal and `doctor` both name, *run the same import again*, works from **every** state the import can be
+/// left in, kills of the ref's own chain included: the resume takes a ref at a state of its own chain as its own and publishes the rest, and finishes a
+/// pointer that leads the log. Before it, a ref at a prefix of the chain made the resume land the whole history as `remotes/heads/main`.
+#[test]
+fn at_every_state_the_honest_import_again_ends_sound_with_the_branch_and_no_remote_copy() {
+    let archive = archive_of_a_sender("s2-again-sender");
+    let base = receiver("s2-again-base");
+    let total = mutating_total(&base, &archive);
+    let (mut unfinished, mut at_a_prefix) = (0, 0);
+    for n in 1..=total {
+        let work = killed_at(&base, &archive, n, "again");
+        let before = state(&work);
+        if before.id.is_none() {
+            let _ = std::fs::remove_dir_all(&work);
+            continue;
+        }
+        unfinished += 1;
+        at_a_prefix += usize::from(before.published && before.files.is_empty());
+        let again = import_command(&work, &archive).output().unwrap();
+        assert!(again.status.success(), "kill {n}: {}", text(&again));
+        let st = state(&work);
+        assert!(
+            st.published && !st.marker && st.id.is_none() && st.files.len() == 3,
+            "kill {n}: {st:?} ({before:?})"
+        );
+        assert_eq!(
+            branch_names(&work),
+            vec!["heads/main".to_string()],
+            "kill {n}: the history must be the local branch, with no copy under remotes/"
+        );
+        assert_eq!(
+            run(&work, &["verify"]).status.code(),
+            Some(0),
+            "kill {n}: verify"
+        );
+        let doctor = text(&run(&work, &["doctor"]));
+        assert!(
+            doctor.lines().all(|line| !line.starts_with("error")
+                && (!line.starts_with("warning")
+                    || line.contains("STALE-TEMP-FILES")
+                    || line.contains("stale temporary file"))),
+            "kill {n}: {doctor}"
+        );
+        let _ = std::fs::remove_dir_all(&work);
+    }
+    eprintln!(
+        "S2 B2 every state: {unfinished} unfinished, {at_a_prefix} with the ref published and no file written"
+    );
+    assert!(
+        unfinished > 90 && at_a_prefix > 10,
+        "{unfinished} {at_a_prefix}"
+    );
+}
+
+/// 0.69.0 Series 2 B2, the race: `doctor --cancel-import` runs to its end in the window between a resumed import's first read of the journal and its
+/// locks. The import goes on with a journal that is empty now, over containers that were cut: before, it published and wrote as if the journal were
+/// there (and a kill then left an import nothing could name); now it reads the journal again under the locks and refuses, having written nothing.
+/// Criteria, written before the run: at every state, (1) the import refuses and says the journal changed; (2) nothing of the import is left (no branch,
+/// no file of it, no marker, no journal); (3) `verify` exits `0`; (4) the import run again finishes sound. A file the user changed is kept by the
+/// cancel and still there at the end.
+#[test]
+fn a_cancel_that_runs_to_its_end_beside_a_resumed_import_leaves_nothing_the_import_goes_on_with() {
+    let archive = archive_of_a_sender("s2-race-sender");
+    let base = receiver("s2-race-base");
+    let total = mutating_total(&base, &archive);
+    let (mut raced, mut kept_edits) = (0, 0);
+    for n in (1..=total).filter(|n| n % 3 == 0 || *n > total - 70) {
+        let work = killed_at(&base, &archive, n, "race");
+        let before = state(&work);
+        let Some(id) = before.id.clone() else {
+            let _ = std::fs::remove_dir_all(&work);
+            continue;
+        };
+        let edited = n % 2 == 0 && work.join("f1.txt").exists();
+        if edited {
+            std::fs::write(work.join("f1.txt"), b"one one\nmine\n").unwrap();
+        }
+        let go = std::env::temp_dir().join(format!("s2-race-go-{}", support::unique_suffix()));
+        let mut waiting = go.clone().into_os_string();
+        waiting.push(".waiting");
+        let waiting = PathBuf::from(waiting);
+        let mut command = import_command(&work, &archive);
+        command.env("PRIKK_TEST_PAUSE_AFTER_ARCHIVE_JOURNAL_READ", &go);
+        let child = command
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+        while !waiting.exists() {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "kill {n}: never reached the journal read"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        let cancelled = run(&work, &["doctor", "--cancel-import", &id]);
+        assert!(cancelled.status.success(), "kill {n}: {}", text(&cancelled));
+        std::fs::write(&go, b"go").unwrap();
+        let output = child.wait_with_output().unwrap();
+        let said = text(&output);
+        assert!(
+            !output.status.success(),
+            "kill {n}: the import went on over a journal a cancel emptied: {said}"
+        );
+        assert!(
+            said.contains("the import journal changed while this import was starting"),
+            "kill {n}: {said}"
+        );
+        let after = state(&work);
+        assert!(
+            !after.published && !after.marker && after.id.is_none(),
+            "kill {n}: {after:?}"
+        );
+        let want: Vec<String> = if edited {
+            vec!["f1.txt".to_string()]
+        } else {
+            Vec::new()
+        };
+        assert_eq!(after.files, want, "kill {n}");
+        assert_eq!(
+            run(&work, &["verify"]).status.code(),
+            Some(0),
+            "kill {n}: verify"
+        );
+        if edited {
+            kept_edits += 1;
+            std::fs::write(work.join("f1.txt"), FILES[1].1).unwrap();
+        }
+        let again = import_command(&work, &archive).output().unwrap();
+        assert!(again.status.success(), "kill {n}: {}", text(&again));
+        assert_eq!(
+            run(&work, &["verify"]).status.code(),
+            Some(0),
+            "kill {n}: verify after the import again"
+        );
+        raced += 1;
+        let _ = std::fs::remove_dir_all(&work);
+    }
+    eprintln!("S2 B2 race: {raced} states, {kept_edits} with an edited file kept");
+    assert!(raced > 30 && kept_edits > 3, "{raced} {kept_edits}");
+}
+
+/// The HF row (the archive file is gone) and the UE row (a file edited since), each **with** a file that was there before the import, byte-equal to
+/// the archive's: the cancel keeps it in both, removes the other unchanged files, and keeps and names the edited one.
+#[test]
+fn the_honest_file_gone_and_edited_file_rows_with_a_file_that_was_there_before() {
+    let archive = archive_of_a_sender("s2-hfue-sender");
+    let base = receiver("s2-hfue-base");
+    std::fs::write(base.join("f0.txt"), FILES[0].1).unwrap();
+    let total = mutating_total(&base, &archive);
+    let (work, st) = find(
+        &base,
+        &archive,
+        total,
+        the_marker_is_set_and_the_files_are_written,
+    );
+    let id = st.id.clone().unwrap();
+    let edited = std::env::temp_dir().join(format!("s2-hfue-ue-{}", support::unique_suffix()));
+    copy_tree(&work, &edited);
+    // HF with: the archive is gone, nothing edited.
+    std::fs::remove_file(&archive).unwrap();
+    let said = text(&run(&work, &["doctor", "--cancel-import", &id]));
+    assert!(
+        said.contains("2 file(s) the import wrote, unchanged since, removed: f1.txt, f2.txt"),
+        "{said}"
+    );
+    assert!(
+        said.contains("kept f0.txt (there before the import, with the same bytes)"),
+        "{said}"
+    );
+    assert_eq!(state(&work).files, vec!["f0.txt".to_string()]);
+    sound_and_empty(&work, "HF with a file before");
+    // UE with: f1.txt edited, f0.txt there before.
+    std::fs::write(edited.join("f1.txt"), b"one one\nmine\n").unwrap();
+    let said = text(&run(&edited, &["doctor", "--cancel-import", &id]));
+    assert!(
+        said.contains("1 file(s) the import wrote, unchanged since, removed: f2.txt"),
+        "{said}"
+    );
+    assert!(
+        said.contains("kept f0.txt (there before the import, with the same bytes)"),
+        "{said}"
+    );
+    assert!(
+        said.contains("kept f1.txt (changed since the import wrote it"),
+        "{said}"
+    );
+    assert_eq!(
+        state(&edited).files,
+        vec!["f0.txt".to_string(), "f1.txt".to_string()]
+    );
+    sound_and_empty(&edited, "UE with a file before");
+    assert_eq!(
+        std::fs::read(edited.join("f1.txt")).unwrap(),
+        b"one one\nmine\n"
+    );
+}

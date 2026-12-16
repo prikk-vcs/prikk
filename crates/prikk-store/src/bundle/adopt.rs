@@ -157,6 +157,7 @@ pub(super) fn plan_adoption(
             ref_name: origin_ref_name,
             destination: received_ref_name,
             allow_non_fast_forward,
+            may_hold: None,
         },
         || {
             // Over the metadata pass 1 already computed (the bundle importer's own classifier); the *decision* is shared.
