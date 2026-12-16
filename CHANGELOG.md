@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Upgrading
+
+- **If you use `prikk-store` as a library:** `remove_trusted_maintainer_planned` and `RemovalDone` are new (`remove_trusted_maintainer` is unchanged). `plan_departure` is unchanged.
+
+### Output changes
+
+- **`trust maintainer remove --key-id K`'s result line is of the one read of the trust set the removal acted on.** The plan, *the key is also adopted as …* and *not added back: its key was retired as …* were three reads made before the removal took its lock, so a retirement that landed between them and the lock made the line offer an `add` that was then refused (12 of 330 read points of 0.68.0, measured with the external architect's `hand-remove-words.sh`; 0 of 204 now, the removal reads the repository 204 times where it read it 330). **And with no race:** `remove` of an id that signed nothing, whose key no other adopted id holds, said *everything it signed stops verifying* → *nothing stops verifying: no object a local ref reaches depends on K; `prikk trust maintainer add --key-id K --public-key <hex>` with its original public key adds the id back*. Exit codes are unchanged.
+- **`prikk help trust`'s line for `remove`**: *everything it signed stops verifying until it is added back …* → *what it signed stops verifying until it is added back …* (*the result line says what stopped, from the same read the removal made*).
+
 ## 0.68.0 — 2026-12-15
 
 ### Security

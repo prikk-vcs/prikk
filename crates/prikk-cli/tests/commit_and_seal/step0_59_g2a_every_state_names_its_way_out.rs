@@ -512,7 +512,7 @@ fn removing_the_sealing_key_says_what_it_does_and_re_adding_it_restores_the_hist
     ok(&plain(&repo, &["verify"]), "verify after the re-add");
     let help = text(&plain(&repo, &["help", "trust"]));
     assert!(
-        help.contains("prikk trust maintainer remove --key-id ID Revoke one MAINTAINER key: everything it signed stops verifying until it is added back with its original public key"),
+        help.contains("prikk trust maintainer remove --key-id ID Revoke one MAINTAINER key: what it signed stops verifying until it is added back with its original public key"),
         "{help}"
     );
     let _ = std::fs::remove_dir_all(&repo);

@@ -83,9 +83,8 @@ use prikk_store::{
     commit_worktree_changes_signed_under_lock, doctor_repository, enumerate_queue,
     list_received_pointers, load_maintainer_trust_policy_or_empty, load_received_ref_history,
     load_ref_history, prepare_merge_evidence, prepare_merge_plan, prepare_patch_inverse_plan,
-    prepare_rollback_preview, read_active_ref_metadata, remove_trusted_maintainer,
-    repair_repository, show, verify_active_rollback_draft, verify_repository_with_options,
-    worktree_status,
+    prepare_rollback_preview, read_active_ref_metadata, repair_repository, show,
+    verify_active_rollback_draft, verify_repository_with_options, worktree_status,
 };
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -750,50 +749,33 @@ fn run_trust(args: Vec<String>) -> std::result::Result<(), CliError> {
                 }
                 return Ok(());
             }
-            // 0.66.0 (Q4): read before the key leaves, and only where the removal can go through (the last key is never removed).
-            let plan = load_maintainer_trust_policy_or_empty(&layout)
-                .ok()
-                .filter(|policy| {
-                    policy.keys.len() > 1 && policy.keys.iter().any(|key| key.key_id == key_id)
-                })
-                .and_then(|_| {
-                    match prikk_store::plan_departure(&layout, &key_id, prikk_store::Departure::Remove) {
-                        Ok(prikk_store::Planned::Plan(plan)) => Some(Ok(plan)),
-                        // Gone before the plan read it: the removal below has nothing to do, and says so.
-                        Ok(prikk_store::Planned::NothingToPlan { .. }) => None,
-                        Err(err) => Some(Err(err)),
-                    }
-                });
-            // 0.68.0 Series 1e: the key may be adopted as another id too (a pair an earlier prikk allowed): read before the id leaves, from the same finder `list` and `doctor` ask.
-            let still = prikk_store::key_still_adopted_as(&layout, &key_id)
-                .ok()
-                .flatten();
-            // 0.68.0: the key may be retired as another id (the same pair): a retired key is not adopted again, so the id is not added back and no line offers it.
-            let retired_as = prikk_store::key_retired_as(&layout, &key_id).ok().flatten();
-            let stops_nothing = matches!(&plan, Some(Ok(plan)) if plan.stops.is_empty());
-            let removed = remove_trusted_maintainer(&layout, &key_id)
+            // 0.69.0 Series 1b T2: the plan, the pair facts and the rule are of **one derivation of the trust set, read under the removal's lock**. They were read three times
+            // before it (the plan, the key still adopted as another id, the key retired as another id), and a retirement that landed between those reads and the lock made the
+            // line offer an `add` that is then refused. Nothing below reads the repository again.
+            let done = prikk_store::remove_trusted_maintainer_planned(&layout, &key_id)
                 .map_err(|err| prikk_store::refine_incomplete_publication(&layout, err, None).to_string())?;
-            if let prikk_store::Removal::NothingToDo { why } = &removed {
+            let (still, retired_as, plan) = (done.still_adopted, done.retired_as, done.plan);
+            if let prikk_store::Removal::NothingToDo { why } = &done.removal {
                 // 0.68.0 Series 3b: the plan's own sentence (`nothing to plan: …`), from the one derivation the verb read; a retired key is refused above, not said here.
                 println!("nothing to do: {why}");
             } else {
                 println!("revoked maintainer key: {key_id}");
-                // What stops is what was signed under this id. With the key adopted as another id too (0.68.0 Series 1e), the plan read before the key left says whether
-                // that is anything.
-                let stopped = match &still {
-                    // 0.59.0 step G2a: what a revocation does to history, said where it happens. No count: the command does not read the history.
-                    None => "everything it signed stops verifying (`prikk verify` lists it)".to_string(),
-                    Some(_) if stops_nothing => {
-                        format!("nothing stops verifying: no object a local ref reaches depends on {key_id}")
-                    }
-                    Some(_) => format!("what was signed under {key_id} stops verifying (`prikk verify` lists it)"),
+                // What stops is what the plan found, from the derivation the removal acted on. Where the plan could not be made, the words say what is true without it.
+                let stops_nothing = matches!(&plan, Some(Ok(plan)) if plan.stops.is_empty());
+                let stopped = if stops_nothing {
+                    format!("nothing stops verifying: no object a local ref reaches depends on {key_id}")
+                } else if still.is_some() {
+                    format!("what was signed under {key_id} stops verifying (`prikk verify` lists it)")
+                } else {
+                    // 0.59.0 step G2a: what a revocation does to history, said where it happens.
+                    "everything it signed stops verifying (`prikk verify` lists it)".to_string()
                 };
                 match &retired_as {
                     Some(other) => {
                         println!("{stopped}, and it is not added back: its key was retired as {other}");
                     }
                     None => {
-                        let back = if still.is_some() && stops_nothing { "adds the id back" } else { "restores it" };
+                        let back = if stops_nothing { "adds the id back" } else { "restores it" };
                         println!(
                             "{stopped}; `prikk trust maintainer add --key-id {key_id} --public-key <hex>` with its original public key {back}"
                         );

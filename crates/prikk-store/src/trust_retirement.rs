@@ -17,6 +17,7 @@ mod transfer;
 pub(crate) use self::transfer::{Journal, journal_ways_on, read_journal};
 
 pub use self::apply::{AppliedStatement, apply_statement};
+pub(crate) use self::plan::plan_departure_of;
 pub use self::plan::{Departure, DeparturePlan, Planned, plan_departure};
 use self::point::{current_point, point_at};
 pub use self::transfer::{ImportedKey, ImportedTrust, export_trust_record, import_trust_record};

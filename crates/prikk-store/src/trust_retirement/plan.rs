@@ -96,6 +96,20 @@ pub fn plan_departure(
     let derived = derive_trust_set(layout)?;
     #[cfg(feature = "test-support")]
     crate::foundation::test_hooks::pause_for_test("PRIKK_TEST_PAUSE_AFTER_DEPARTURE_DERIVED");
+    plan_departure_of(layout, derived, key_id, departure)
+}
+
+/// [`plan_departure`] of a derivation the caller already holds: **`remove` takes its plan from the derivation it acts on, under its lock** (0.69.0 Series 1b T2), so the words
+/// it prints and the removal it makes are of one read of the trust set.
+///
+/// # Errors
+/// As [`plan_departure`].
+pub(crate) fn plan_departure_of(
+    layout: &RepositoryLayout,
+    derived: crate::trust_chain::derive::DerivedTrust,
+    key_id: &str,
+    departure: Departure<'_>,
+) -> Result<Planned> {
     // The rule is the verbs' own ([`crate::trust::check_adopted`]): a plan is of an action the verb would take, and the verb has nothing to do for a removal of a key that is not
     // adopted (`ActionRefusal::is_nothing_to_do`). The answer comes from this one derivation: the command reads the trust set nowhere else first.
     let verb = match departure {
