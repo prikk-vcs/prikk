@@ -463,7 +463,8 @@ fn a_cfg_test_subtree_is_never_walked() {
     // 0.68.0 Series 1d added `trust/signer.rs` (`trust.rs` is at the line limit): 245 -> 246.
     // 0.68.0 Series 1e added `trust_chain/key_pairs.rs` and `doctor/ended_key.rs`: 246 -> 248.
     // 0.68.0 Series 1f added `new_key_route.rs`: 248 -> 249.
-    assert_eq!(store.production_files, 249);
+    // 0.69.0 Series 1b added `trust_retirement/removal.rs` (`remove` with the plan of the derivation it acted on, in the upper layer): 249 -> 250.
+    assert_eq!(store.production_files, 250);
 }
 
 /// Control 4: the report serialises, and its verdict is the one the exit code is taken from.

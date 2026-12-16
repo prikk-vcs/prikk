@@ -210,7 +210,8 @@ fn walk_finds_the_confirmed_production_module_count() {
     // 0.68.0 Series 1d added `trust::signer` (what `seal` says of a signer whose key is bound to an id already; `trust.rs` is at the line limit): 244 -> 245.
     // 0.68.0 Series 1e added `trust_chain::key_pairs` (the one finder of a key under more than one id) and `doctor::ended_key` (the line `doctor` adds for the harmful pair): 245 -> 247.
     // 0.68.0 Series 1f added `new_key_route` (the command that makes a new key, as a person types it on the platform where the message is printed): 247 -> 248.
-    assert_eq!(modules.len(), 248, "modules: {modules:?}");
+    // 0.69.0 Series 1b added `trust_retirement::removal` (`remove` with the plan of the derivation it acted on: in the upper layer, which `trust` may not reach up to): 248 -> 249.
+    assert_eq!(modules.len(), 249, "modules: {modules:?}");
     assert!(
         !modules
             .iter()
