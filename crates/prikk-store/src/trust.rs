@@ -19,7 +19,7 @@ use crate::foundation::layout::{DEFAULT_ACTIVE_NAME, LockableContainer, Reposito
 use crate::lock::{ActiveLock, acquire_container_locks};
 use crate::maintainer_signing::MaintainerSigner;
 use crate::new_key_route::{NewKeyRole, new_key_command};
-use crate::trust_chain::derive::derive_trust_set;
+use crate::trust_chain::derive::{DerivedTrust, derive_trust_set};
 
 mod retired;
 mod rules;
@@ -415,7 +415,7 @@ fn records_as_a_transition(layout: &RepositoryLayout, route: AdoptionRoute) -> R
 /// Append one unsigned transition at the trust tip: **the one durable write of a trust change.** The caller holds the locks and has read `derived` under them.
 pub(crate) fn append_transition(
     layout: &RepositoryLayout,
-    derived: &crate::trust_chain::derive::DerivedTrust,
+    derived: &DerivedTrust,
     action: crate::trust_chain::TransitionAction,
 ) -> Result<()> {
     crate::foundation::tail_guard::require_no_unclean_tail(
@@ -470,7 +470,7 @@ fn add_by_transition(
 fn remove_by_transition(
     layout: &RepositoryLayout,
     key_id: &str,
-    derived: &crate::trust_chain::derive::DerivedTrust,
+    derived: &DerivedTrust,
 ) -> Result<Removal> {
     let action = crate::trust_chain::TransitionAction::Remove {
         key_id: key_id.to_string(),
@@ -519,88 +519,36 @@ pub fn adopt_unchecked_for_test_support(
 /// old TOML parser could never represent either (`keys = []` was rejected as malformed), and
 /// introducing it now would be a new state `verify`'s trust classification does not account for.
 pub fn remove_trusted_maintainer(layout: &RepositoryLayout, key_id: &str) -> Result<Removal> {
-    remove_locked(layout, key_id, false).map(|done| done.removal)
+    remove_locked(layout, key_id, |_| ()).map(|(removal, ())| removal)
 }
 
-/// What a removal did, with the facts of **the one derivation it acted on** (0.69.0 Series 1b T2): the words of a result line are of the state the removal read under its lock, not of
-/// three reads made before it, so a trust change that lands beside the removal cannot make a line offer a command that is then refused.
-#[derive(Debug)]
-#[non_exhaustive]
-pub struct RemovalDone {
-    /// What the removal did.
-    pub removal: Removal,
-    /// The other ids the key is adopted as **at the moment the id left** (a pair an earlier prikk allowed); `None` for a key adopted under this id alone.
-    pub still_adopted: Option<crate::KeyStillAdopted>,
-    /// The other id under which this id's key was retired, if any: a retired key is not adopted again, so this id is not added back.
-    pub retired_as: Option<String>,
-    /// What the removal stopped verifying, by kind, from the same derivation. `None` when the removal did nothing or could not go through; an error is the plan's own (the
-    /// removal was made regardless).
-    pub plan: Option<Result<crate::DeparturePlan>>,
-}
-
-/// [`remove_trusted_maintainer`] that also returns the plan and the pair facts of the derivation it acted on.
-///
-/// # Errors
-/// As [`remove_trusted_maintainer`]; a plan that cannot be made is in [`RemovalDone::plan`], not here.
-pub fn remove_trusted_maintainer_planned(
+/// `remove` under its locks, handing `read` the one derivation it acts on (0.69.0 Series 1b T2); what `read` returns comes back beside the removal. The upper layer's
+/// `remove_trusted_maintainer_planned` builds its plan in `read`, with no edge from here up to it.
+pub(crate) fn remove_locked<T>(
     layout: &RepositoryLayout,
     key_id: &str,
-) -> Result<RemovalDone> {
-    remove_locked(layout, key_id, true)
-}
-
-fn remove_locked(layout: &RepositoryLayout, key_id: &str, want_plan: bool) -> Result<RemovalDone> {
+    read: impl FnOnce(&DerivedTrust) -> T,
+) -> Result<(Removal, T)> {
     layout.require_current_format()?;
     let _active_lock = ActiveLock::acquire_for_write(layout, DEFAULT_ACTIVE_NAME)?;
-    // See `add_trusted_maintainer`'s identical comment: `TrustPolicy`'s own container-scoped lock,
-    // additional to `ActiveLock`, per design-v1.md §15.7/§15.8.
+    // `TrustPolicy`'s own container-scoped lock beside `ActiveLock` (see `add_trusted_maintainer`), design-v1.md §15.7/§15.8.
     let _trust_policy_lock = acquire_container_locks(layout, &[LockableContainer::TrustPolicy])?;
     crate::refs::ensure_no_incomplete_publication(layout)?;
-    // The one derivation of the trust set this removal reads: the rule, the plan and the pair facts are all of it.
     let derived = derive_trust_set(layout)?;
-    let still_adopted = crate::trust_chain::key_pairs::still_adopted(&derived, key_id);
-    let retired_as = crate::trust_chain::key_pairs::retired_as(&derived, key_id).cloned();
-    // Planned only where the removal can go through (the last key is never removed, and a key that is not adopted has nothing to plan).
-    let plan = (want_plan
-        && derived.adopted.len() > 1
-        && derived.adopted.iter().any(|key| key.key_id == key_id))
-    .then(|| {
-        crate::trust_retirement::plan_departure_of(
-            layout,
-            derived.clone(),
-            key_id,
-            crate::Departure::Remove,
-        )
-        .and_then(|planned| match planned {
-            crate::Planned::Plan(plan) => Ok(plan),
-            crate::Planned::NothingToPlan { why } => Err(PrikkError::Integrity(format!(
-                "the removal's plan found nothing to plan after the rule found a key to remove: {why}"
-            ))),
-        })
-    });
+    let read = read(&derived);
     let removal = if layout.format().has_trust_chain() {
         remove_by_transition(layout, key_id, &derived)?
     } else {
         remove_legacy(layout, key_id, &derived)?
     };
-    let (still_adopted, retired_as, plan) = if removal.removed() {
-        (still_adopted, retired_as, plan)
-    } else {
-        (None, None, None)
-    };
-    Ok(RemovalDone {
-        removal,
-        still_adopted,
-        retired_as,
-        plan,
-    })
+    Ok((removal, read))
 }
 
 /// `remove` in a format with no chain (6, 7, 8): the policy snapshot without the id.
 fn remove_legacy(
     layout: &RepositoryLayout,
     key_id: &str,
-    derived: &crate::trust_chain::derive::DerivedTrust,
+    derived: &DerivedTrust,
 ) -> Result<Removal> {
     let (mut key_ids, trailing_partial_bytes, tail_offset) = current_adopted_key_ids(layout)?;
     let original_len = key_ids.len();
@@ -696,7 +644,7 @@ pub fn load_maintainer_trust_policy(layout: &RepositoryLayout) -> Result<Maintai
 /// As [`load_maintainer_trust_policy`] past its derivation: no key adopted, or a policy file that was cut.
 pub(crate) fn maintainer_trust_policy_of(
     layout: &RepositoryLayout,
-    derived: crate::trust_chain::derive::DerivedTrust,
+    derived: DerivedTrust,
 ) -> Result<MaintainerTrustPolicy> {
     if !derived.configured {
         // 0.66.0 (Q6): a policy file that was cut reads as empty too; the bytes left in it say which of the two this is.
@@ -775,10 +723,7 @@ pub fn maintainer_trust_listing(
     Ok((policy_or_empty_of(layout, derived), view))
 }
 
-fn policy_or_empty_of(
-    layout: &RepositoryLayout,
-    derived: crate::trust_chain::derive::DerivedTrust,
-) -> MaintainerTrustPolicy {
+fn policy_or_empty_of(layout: &RepositoryLayout, derived: DerivedTrust) -> MaintainerTrustPolicy {
     if derived.configured {
         retired::policy_of(layout, derived)
     } else {
