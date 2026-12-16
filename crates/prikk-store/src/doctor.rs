@@ -1479,6 +1479,9 @@ pub fn doctor_repository(layout: &RepositoryLayout) -> DoctorReport {
                     None if crate::trust::is_trust_chain_code(issue.code) => {
                         Advice::way_out(&crate::way_out::WayOut::TrustChain)
                     }
+                    None if issue.code == crate::trust::TRUST_CHAIN_NEWER_CODE => {
+                        Advice::way_out(&crate::way_out::WayOut::TrustChainNewer)
+                    }
                     None => Advice::way_out(&crate::way_out::WayOut::PublicationTrust),
                 };
                 issues.push(DoctorIssue::error_with(
@@ -1634,6 +1637,11 @@ pub fn doctor_repository(layout: &RepositoryLayout) -> DoctorReport {
                 if let Some(message) = &status.interior_damage {
                     // 0.61.0: a damaged record in the trust chain has its own way out, the sound-copy sequence (the same one `PRIKK-TRUST-CHAIN-BROKEN` names).
                     let way_out = if status.label == "trust chain"
+                        && message.contains(crate::trust_chain::UNKNOWN_ACTION)
+                    {
+                        // 0.69.0 Series 1c: a record kind this prikk does not know is a newer prikk's, not damage: no sound-copy sequence.
+                        crate::way_out::WayOut::TrustChainNewer
+                    } else if status.label == "trust chain"
                         || status.label == "trust witness"
                         || status.label == "trust anchor"
                     {

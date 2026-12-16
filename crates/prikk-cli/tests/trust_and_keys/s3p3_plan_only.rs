@@ -426,14 +426,33 @@ fn remove_of_a_key_that_is_not_adopted_is_one_sentence_per_row() {
         before, after,
         "a refusal writes nothing and changes nothing `verify` says"
     );
-    // `retire`'s own sentence for a retired key is its own.
+    // `retire`'s own sentence for a retired key is its own (0.69.0 Series 1c): without `--at` it does not move the point, and the sentence names `--at`, which **works**: the plan
+    // of the form it names is made (and writes nothing).
     let retire = trust(&repo, &["retire", "--key-id", "ops2", "--plan-only"]);
     assert_eq!(retire.status.code(), Some(1), "{}", text(&retire));
     assert!(
         text(&retire).contains("ops2 was already retired by transition")
-            && text(&retire).contains("a retired key is not retired again"),
+            && text(&retire).contains("`retire` without `--at` does not move its point")
+            && text(&retire).contains("--key-id ops2 --at <ref>=<block>"),
         "{}",
         text(&retire)
+    );
+    let log = support::prikk(&repo)
+        .args(["log", "--ref", "heads/main", "--format", "json"])
+        .output()
+        .unwrap();
+    let said = String::from_utf8_lossy(&log.stdout).to_string();
+    let start = said.find("\"block_id\": \"").expect("a block") + "\"block_id\": \"".len();
+    let at = format!("heads/main={}", &said[start..start + 64]);
+    let named = trust(
+        &repo,
+        &["retire", "--key-id", "ops2", "--at", &at, "--plan-only"],
+    );
+    support::ok(&named, "the form the sentence names");
+    assert!(
+        text(&named).contains("nothing was written"),
+        "{}",
+        text(&named)
     );
     let _ = std::fs::remove_dir_all(&repo);
 }

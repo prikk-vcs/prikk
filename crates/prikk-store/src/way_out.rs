@@ -69,6 +69,9 @@ pub enum WayOut {
     /// 0.61.0 Series 2 part 4: the trust chain is damaged (`PRIKK-TRUST-CHAIN-BROKEN`) or a transition's signature does not verify (`PRIKK-TRUST-TRANSITION-INVALID`).
     /// **No automatic repair: it would change what is trusted.** The sentence names the sound-copy sequence.
     TrustChain,
+    /// 0.69.0 Series 1c: the trust chain holds a record kind this prikk does not know (`PRIKK-TRUST-CHAIN-NEWER`): **a newer prikk wrote it, and this repository is not damaged.**
+    /// The way out is to upgrade prikk. **No sound-copy sequence**: a copy from before the record, restored by it, would bring back whatever trust the record narrowed.
+    TrustChainNewer,
     /// 0.61.0 Series 3: an object a local ref reaches is signed by a key that was retired, past the point the retirement counts from
     /// (`PRIKK-TRUST-SIGNED-AFTER-RETIREMENT`). **Nothing re-signs history**: the sound-copy sequence from the point is the way out, and it is manual.
     SignedAfterRetirement,
@@ -255,6 +258,9 @@ impl WayOut {
                  key restores it ({}); doctor will not auto-trust keys or repair signatures",
                 crate::trust::ADOPT_CAVEAT
             ),
+            Self::TrustChainNewer => "this repository was written by a newer prikk (the trust chain holds a record kind this prikk does not know): it is not damaged; \
+                 upgrade prikk before restoring or changing anything here (a copy restored from before that record would bring back whatever trust the record narrowed); until then every command that reads or writes the adopted set refuses"
+                .to_string(),
             Self::SignedAfterRetirement => format!(
                 "a key was retired from an earlier point, and a ref's history passes through an object it signed after that point; nothing re-signs history, and nothing here \
                  repairs it. The way out is the sound-copy sequence from the point: {}",
@@ -401,6 +407,7 @@ impl WayOut {
             Self::LifecycleCache => "lifecycle-cache",
             Self::PublicationTrust => "publication-trust",
             Self::TrustChain => "trust-chain",
+            Self::TrustChainNewer => "trust-chain-newer",
             Self::SignedAfterRetirement => "signed-after-retirement",
             Self::PublicationKeyNotAdopted => "publication-key-not-adopted",
             Self::RefLogLeadsPointer => "ref-log-leads-pointer",
@@ -488,6 +495,7 @@ impl WayOut {
             Self::PublicationKeyNotAdopted
             | Self::PublicationTrust
             | Self::TrustChain
+            | Self::TrustChainNewer
             | Self::SignedAfterRetirement => WayOutRepair::of(Manual),
         }
     }
@@ -687,6 +695,17 @@ pub fn ways_out(report: &RepositoryVerification) -> Vec<(&'static str, WayOut)> 
     {
         out.push(("the trust chain is damaged", WayOut::TrustChain));
     }
+    // 0.69.0 Series 1c: a record kind this prikk does not know is a newer prikk's, not damage: its own heading, and no sound-copy sequence.
+    if report
+        .publication_trust_issues
+        .iter()
+        .any(|issue| issue.code == crate::trust::TRUST_CHAIN_NEWER_CODE)
+    {
+        out.push((
+            "the trust chain was written by a newer prikk",
+            WayOut::TrustChainNewer,
+        ));
+    }
     if report
         .publication_trust_issues
         .iter()
@@ -700,6 +719,7 @@ pub fn ways_out(report: &RepositoryVerification) -> Vec<(&'static str, WayOut)> 
     if report.publication_trust_issues.iter().any(|issue| {
         issue.code != "PRIKK-TRUST-PUBLICATION-UNTRUSTED"
             && !crate::trust::is_trust_chain_code(issue.code)
+            && issue.code != crate::trust::TRUST_CHAIN_NEWER_CODE
             && issue.code != crate::trust::SIGNED_AFTER_RETIREMENT_CODE
     }) {
         out.push((

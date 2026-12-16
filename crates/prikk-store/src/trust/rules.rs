@@ -137,6 +137,8 @@ pub(crate) enum ActionRefusal {
     },
     /// The key is the last adopted one.
     LastKey { key_id: String, verb: &'static str },
+    /// A record that moves a retired key's point earlier, for an id that is not a retired key (`adopted`: it is adopted now; otherwise it was removed or never adopted).
+    NotRetired { key_id: String, adopted: bool },
     /// The id was retired by transition `seq`, and a retired key is never adopted again.
     Retired {
         key_id: String,
@@ -164,14 +166,17 @@ pub(crate) enum ActionRefusal {
         holder: String,
         held: HeldAs,
         rotating_from: Option<String>,
+        /// C8: `key_id` itself holds this key (it was removed) and another id holds it adopted: adding it back would make the pair again.
+        removed_holder_of_it: bool,
     },
 }
 
 /// How a key that is not adopted left the adopted set.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum HowLeft {
-    /// Retired by transition `seq`: what it signed before its point still counts.
-    Retired { seq: u64 },
+    /// Retired by transition `seq`: what it signed before its point still counts. `needs_format_11` is whether this repository's format cannot hold the record that moves
+    /// the point earlier (a format-9 or 10 repository), so the words that name `--at` say so (0.69.0 Series 1c).
+    Retired { seq: u64, needs_format_11: bool },
     /// Removed: its signatures never count, and its id stays bound to its key.
     Removed,
     /// Never adopted here.
@@ -184,11 +189,48 @@ impl HowLeft {
     /// still counts, and `remove` does not change that); `retire` and `rotate` ask for a key that is adopted.
     #[must_use]
     pub(crate) fn words(self, key_id: &str, verb: &str) -> String {
+        self.words_for(key_id, verb, false)
+    }
+
+    /// [`Self::words`] for a statement: the way it names to move the point is the statement word, not the verb.
+    #[must_use]
+    pub(crate) fn statement_words(self, key_id: &str, verb: &str) -> String {
+        self.words_for(key_id, verb, true)
+    }
+
+    fn words_for(self, key_id: &str, verb: &str, statement: bool) -> String {
+        let way = if statement {
+            format!(
+                "`prikk trust statement move-earlier --key-id {key_id} --at <ref>=<block>:<ref-state> …` (`retire --plan-only` prints the `--at` words) moves its point earlier"
+            )
+        } else {
+            format!(
+                "`prikk trust maintainer retire --key-id {key_id} --at <ref>=<block>` moves it earlier (`--plan-only` first shows what would stop verifying)"
+            )
+        };
+        let needs = |needs_format_11: bool| {
+            if needs_format_11 {
+                " (this repository needs format 11 first: `prikk format upgrade --to 11` moves it there, and a prikk older than 0.69.0 then cannot open it)"
+            } else {
+                ""
+            }
+        };
         match self {
-            Self::Retired { seq } if verb == "remove" => format!(
-                "{key_id} was retired by transition {seq}; what it signed before its point still counts, and `remove` cannot change a retired key"
+            Self::Retired {
+                seq,
+                needs_format_11,
+            } if verb == "remove" => format!(
+                "{key_id} was retired by transition {seq}; what it signed before its point still counts, and `remove` cannot change a retired key. To make less of it count, {way}{}",
+                needs(needs_format_11)
             ),
-            Self::Retired { seq } => format!(
+            Self::Retired {
+                seq,
+                needs_format_11,
+            } if verb == "retire" => format!(
+                "{key_id} was already retired by transition {seq}, and `retire` without `--at` does not move its point. To make less of what it signed count, {way} (a point only moves earlier, never later){}",
+                needs(needs_format_11)
+            ),
+            Self::Retired { seq, .. } => format!(
                 "{key_id} was already retired by transition {seq}; a retired key is not retired again"
             ),
             Self::Removed => format!("{key_id} is not adopted any more (it was removed)"),
@@ -197,14 +239,28 @@ impl HowLeft {
     }
 }
 
+/// The sentence for a record that moves a point earlier, asked of an id that is not a retired key.
+fn not_retired_words(key_id: &str, adopted: bool) -> String {
+    if adopted {
+        format!(
+            "cannot move {key_id}'s point: {key_id} is adopted, and only a retired key has a point to move earlier. `prikk trust maintainer retire --key-id {key_id}` retires it"
+        )
+    } else {
+        format!(
+            "cannot move {key_id}'s point: {key_id} was never retired here (`prikk trust maintainer list` shows what is adopted and what is retired)"
+        )
+    }
+}
+
 /// Every [`ActionRefusal`] by name, for the class test: each must have a case for each caller. **Add a variant here when you add one above** (the match in
 /// [`ActionRefusal::name`] does not compile without it).
 #[cfg(test)]
-pub(crate) const ACTION_REFUSAL_NAMES: [&str; 10] = [
+pub(crate) const ACTION_REFUSAL_NAMES: [&str; 11] = [
     "key",
     "reason",
     "not-adopted",
     "last-key",
+    "not-retired",
     "retired",
     "bound",
     "already-adopted",
@@ -223,6 +279,7 @@ impl ActionRefusal {
             Self::Reason(_) => "reason",
             Self::NotAdopted { .. } => "not-adopted",
             Self::LastKey { .. } => "last-key",
+            Self::NotRetired { .. } => "not-retired",
             Self::Retired { .. } => "retired",
             Self::Bound { .. } => "bound",
             Self::AlreadyAdopted { .. } => "already-adopted",
@@ -283,6 +340,9 @@ impl ActionRefusal {
                 ),
                 _ => "cannot remove the last trusted maintainer key; a repository policy must not be explicitly empty".to_string(),
             }),
+            Self::NotRetired { key_id, adopted } => {
+                PrikkError::Precondition(not_retired_words(&key_id, adopted))
+            }
             Self::Retired {
                 key_id,
                 seq,
@@ -331,11 +391,12 @@ impl ActionRefusal {
             Self::Reason(message) => invalid(message),
             Self::NotAdopted { key_id, verb, how } => invalid(format!(
                 "cannot {verb} {key_id}: {}. `prikk trust maintainer list` shows what is adopted",
-                how.words(&key_id, verb)
+                how.statement_words(&key_id, verb)
             )),
             Self::LastKey { key_id, verb } => last_key_refusal(format!(
                 "cannot {verb} {key_id}: it is the last adopted key, and a repository must not be left adopting nobody"
             )),
+            Self::NotRetired { key_id, adopted } => invalid(not_retired_words(&key_id, adopted)),
             Self::Retired {
                 key_id,
                 seq,
@@ -378,6 +439,7 @@ fn key_held_error(refusal: &ActionRefusal, for_statement: bool) -> PrikkError {
         holder,
         held,
         rotating_from,
+        removed_holder_of_it,
     } = refusal
     else {
         return PrikkError::Integrity("a refusal that holds no key".to_string());
@@ -418,6 +480,20 @@ fn key_held_error(refusal: &ActionRefusal, for_statement: bool) -> PrikkError {
         ),
     };
     let message = match held {
+        HeldAs::Adopted if *removed_holder_of_it => {
+            let way = if for_statement {
+                format!(
+                    "a new statement is needed: `prikk trust statement remove --key-id {holder} …`, then `prikk trust statement add --key-id {key_id} --public-key {hex} …`"
+                )
+            } else {
+                format!(
+                    "`prikk trust maintainer remove --key-id {holder}`, then `prikk trust maintainer add --key-id {key_id} --public-key {hex}`"
+                )
+            };
+            format!(
+                "{asked}: this public key is adopted as {holder}, and {key_id} was removed earlier with this same key, so adding it back would adopt one public key under two key ids, and a public key is adopted under one key id only. To have {key_id} adopted in place of {holder}: {way} (what {holder} signed then stops verifying, and what {key_id} signed verifies again)"
+            )
+        }
         HeldAs::Adopted if rotating_from.as_deref() == Some(holder.as_str()) => format!(
             "{asked} with {holder}'s own public key: a rotation hands a place over to a new key, and a public key is adopted under one key id only. {new_key_step}"
         ),
@@ -585,7 +661,10 @@ pub(crate) fn nothing_to_remove(
 /// How `key_id` is not in the adopted set: the facts only, with no verb in them ([`HowLeft::words`] puts the verb's own consequence on them).
 fn how_it_is_not_adopted(derived: &DerivedTrust, key_id: &str) -> HowLeft {
     if let Some(gone) = derived.retired.iter().find(|key| key.key_id == key_id) {
-        HowLeft::Retired { seq: gone.seq }
+        HowLeft::Retired {
+            seq: gone.seq,
+            needs_format_11: !derived.admits_move_earlier,
+        }
     } else if derived.bindings.contains_key(key_id) {
         HowLeft::Removed
     } else {
@@ -706,9 +785,15 @@ fn check_key_not_held_by_another_id(
         retired_as(derived, key_id)
             .map(|id| (id, how_held(derived, id)))
             .or_else(|| {
-                holders
+                // C8 (0.69.0 Series 1c, owner-ruled): the id was removed and another id holds the key adopted: adding it back would make the pair again.
+                // The id a rotation hands the key from is named first (its own words stay: *with its own public key*), then any other id that holds it adopted.
+                let (first, rest): (Vec<_>, Vec<_>) = holders
                     .into_iter()
-                    .find(|(id, _)| rotating_from == Some(id.as_str()))
+                    .partition(|(id, _)| rotating_from == Some(id.as_str()));
+                first.into_iter().next().or_else(|| {
+                    rest.into_iter()
+                        .find(|(_, held)| matches!(held, HeldAs::Adopted))
+                })
             })
     } else {
         holders.into_iter().min_by_key(|(_, held)| rank(held))
@@ -721,6 +806,8 @@ fn check_key_not_held_by_another_id(
             holder: holder.clone(),
             held,
             rotating_from: rotating_from.map(str::to_string),
+            // The C8 sentence is for an id removed while another id holds its key; a rotation *from* the holder keeps its own words.
+            removed_holder_of_it: holds_it_itself && rotating_from != Some(holder.as_str()),
         }),
     }
 }
@@ -771,6 +858,18 @@ pub(crate) fn check_action(
             }
             check_adopted(derived, key_id, "retire")?;
             check_not_the_last(derived, key_id, "retire")?;
+        }
+        // 0.69.0 Series 1c: a retired key's point moves earlier by this record only (never by a `Retire`, which stays a defect on a retired key). The point's own rule is
+        // `check_tightening`, which needs the refs; here only the key's standing.
+        TransitionAction::MovePointEarlier { key_id, .. } => {
+            if !derived.retired.iter().any(|gone| &gone.key_id == key_id)
+                || is_adopted(derived, key_id)
+            {
+                return Err(ActionRefusal::NotRetired {
+                    key_id: key_id.clone(),
+                    adopted: is_adopted(derived, key_id),
+                });
+            }
         }
         TransitionAction::Rotate {
             from,

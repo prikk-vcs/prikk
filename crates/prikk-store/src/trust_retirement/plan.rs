@@ -116,23 +116,47 @@ pub(crate) fn plan_departure_of(
         Departure::Remove => "remove",
         Departure::Retire { .. } => "retire",
     };
-    if let Err(refusal) = crate::trust::check_adopted(&derived, key_id, verb) {
-        // The sentence is the verb's own (`remove_trusted_maintainer`'s), from the same function. A retired key is a refusal for `remove` too.
-        return match refusal.into_nothing_to_do() {
-            Ok(why) => Ok(Planned::NothingToPlan { why }),
-            Err(refusal) => Err(refusal.into_verb_error()),
-        };
+    // A retirement of a retired key **with `--at`** is a move of its point; without `--at` it is the refusal the verb gives (naming `--at`).
+    let tightening = matches!(departure, Departure::Retire { at } if !at.is_empty())
+        && derived.retired.iter().any(|gone| gone.key_id == key_id)
+        && !derived.adopted.iter().any(|key| key.key_id == key_id);
+    if !tightening {
+        if let Err(refusal) = crate::trust::check_adopted(&derived, key_id, verb) {
+            // The sentence is the verb's own (`remove_trusted_maintainer`'s), from the same function. A retired key is a refusal for `remove` too.
+            return match refusal.into_nothing_to_do() {
+                Ok(why) => Ok(Planned::NothingToPlan { why }),
+                Err(refusal) => Err(refusal.into_verb_error()),
+            };
+        }
     }
     let Some(public_key) = derived
         .adopted
         .iter()
         .find(|key| key.key_id == key_id)
         .map(|key| key.public_key)
+        .or_else(|| {
+            tightening
+                .then(|| derived.retired.iter().find(|gone| gone.key_id == key_id))
+                .flatten()
+                .map(|gone| gone.public_key)
+        })
     else {
         return Err(prikk_error::PrikkError::Integrity(
             "an adopted key is not in the adopted set".to_string(),
         ));
     };
+    // 0.69.0 Series 1c: **a plan of a move is judged as the move is** (`check_tightening`, the one check): a point that is not within every point the key has is refused, and a
+    // point that is where the key is already is nothing to plan. It reads the derivation the plan reads.
+    if let (true, Departure::Retire { at }) = (tightening, departure) {
+        let point = the_point(layout, at)?;
+        if let super::Tightening::AlreadyThere =
+            super::check_tightening(layout, &derived, key_id, &point)?
+        {
+            return Ok(Planned::NothingToPlan {
+                why: format!("{key_id}'s point is already where --at names it"),
+            });
+        }
+    }
     let still_adopted = crate::trust_chain::key_pairs::still_adopted(&derived, key_id);
     let retired_as = match departure {
         Departure::Remove => crate::trust_chain::key_pairs::retired_as(&derived, key_id).cloned(),
@@ -151,6 +175,11 @@ pub(crate) fn plan_departure_of(
             .collect(),
         retired: now.retired.clone(),
     };
+    let tightened_from = if tightening {
+        after.retired.iter().position(|gone| gone.key_id == key_id)
+    } else {
+        None
+    };
     if let Departure::Retire { at } = departure {
         let point = the_point(layout, at)?;
         statement_point = point
@@ -167,9 +196,14 @@ pub(crate) fn plan_departure_of(
                 )
             })
             .collect();
-        after
-            .retired
-            .push(RetiredAdoption::proposed(layout, key_id, public_key, point));
+        if let Some(index) = tightened_from {
+            let tighter = after.retired[index].tightened(point);
+            after.retired[index] = tighter;
+        } else {
+            after
+                .retired
+                .push(RetiredAdoption::proposed(layout, key_id, public_key, point));
+        }
     }
     let store = ObjectReadSnapshot::open(layout)?;
     let mut judged: HashMap<ObjectId, Option<&'static str>> = HashMap::new();

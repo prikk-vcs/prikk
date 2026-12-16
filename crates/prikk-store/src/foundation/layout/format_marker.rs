@@ -11,7 +11,7 @@ use prikk_error::{PrikkError, Result};
 use super::lost_marker::SOUND_COPY;
 use super::{
     CURRENT_FORMAT_VERSION, FORMAT_6_VERSION, FORMAT_7_VERSION, FORMAT_8_VERSION, FORMAT_9_VERSION,
-    RepositoryFormat,
+    FORMAT_11_VERSION, RepositoryFormat,
 };
 use crate::foundation::fsutil::{MutationRoot, read_file_required};
 
@@ -34,7 +34,7 @@ pub(super) fn parse_repository_format(version: &[u8]) -> Result<RepositoryFormat
         // message must not claim otherwise; it states withdrawal, not absence.
         LEGACY_FORMAT_VERSION => Err(PrikkError::Integrity(
             "this repository uses format 1, which prikk no longer supports (this version \
-             requires format 6, 7, 8, 9 or 10). format-1 support was removed after 0.19.0; migration from \
+             requires format 6, 7, 8, 9, 10 or 11). format-1 support was removed after 0.19.0; migration from \
              format 1 is not supported."
                 .to_string(),
         )),
@@ -47,7 +47,7 @@ pub(super) fn parse_repository_format(version: &[u8]) -> Result<RepositoryFormat
         // the release record), so this states withdrawal, not absence of a reader.
         LEGACY_FORMAT_2_VERSION => Err(PrikkError::Integrity(
             "this repository uses format 2, which prikk no longer supports (this version \
-             requires format 6, 7, 8, 9 or 10). format-2 support was removed after 0.19.0; migration from \
+             requires format 6, 7, 8, 9, 10 or 11). format-2 support was removed after 0.19.0; migration from \
              format 2 is not supported."
                 .to_string(),
         )),
@@ -62,7 +62,7 @@ pub(super) fn parse_repository_format(version: &[u8]) -> Result<RepositoryFormat
         // says so plainly rather than offering a step the product cannot honour.
         LEGACY_FORMAT_3_VERSION => Err(PrikkError::Integrity(
             "this repository uses format 3, which prikk no longer supports (this version \
-             requires format 6, 7, 8, 9 or 10). format 3 was never used in a released prikk version; there is \
+             requires format 6, 7, 8, 9, 10 or 11). format 3 was never used in a released prikk version; there is \
              no supported migration path."
                 .to_string(),
         )),
@@ -75,7 +75,7 @@ pub(super) fn parse_repository_format(version: &[u8]) -> Result<RepositoryFormat
         // RFC 114 §5.3: same as format 3's arm -- format 4 never shipped in a released version either.
         LEGACY_FORMAT_4_VERSION => Err(PrikkError::Integrity(
             "this repository uses format 4, which prikk no longer supports (this version \
-             requires format 6, 7, 8, 9 or 10). format 4 was never used in a released prikk version; there is \
+             requires format 6, 7, 8, 9, 10 or 11). format 4 was never used in a released prikk version; there is \
              no supported migration path."
                 .to_string(),
         )),
@@ -87,7 +87,7 @@ pub(super) fn parse_repository_format(version: &[u8]) -> Result<RepositoryFormat
         // RFC 114 §5.3: same as formats 3-4's arms -- format 5 never shipped in a released version.
         LEGACY_FORMAT_5_VERSION => Err(PrikkError::Integrity(
             "this repository uses format 5, which prikk no longer supports (this version \
-             requires format 6, 7, 8, 9 or 10). format 5 was never used in a released prikk version; there is \
+             requires format 6, 7, 8, 9, 10 or 11). format 5 was never used in a released prikk version; there is \
              no supported migration path."
                 .to_string(),
         )),
@@ -96,6 +96,7 @@ pub(super) fn parse_repository_format(version: &[u8]) -> Result<RepositoryFormat
         FORMAT_8_VERSION => Ok(RepositoryFormat::V8),
         FORMAT_9_VERSION => Ok(RepositoryFormat::V9),
         CURRENT_FORMAT_VERSION => Ok(RepositoryFormat::V10),
+        FORMAT_11_VERSION => Ok(RepositoryFormat::V11),
         other => Err(unsupported_format_marker(other)),
     }
 }
@@ -128,7 +129,7 @@ fn classify_unread(marker: &[u8]) -> Unread {
     }
     match digits.parse::<u32>() {
         // A number this version reads, but not as `N\n` (that arm matched before): its newline is what is missing, or there is more than one.
-        Ok(version) if (6..=10).contains(&version) => Unread::Damaged,
+        Ok(version) if (6..=11).contains(&version) => Unread::Damaged,
         Ok(version) => Unread::Number(version),
         Err(_) => Unread::Damaged,
     }
@@ -149,6 +150,7 @@ pub(super) fn is_damaged(marker: &[u8]) -> bool {
             | FORMAT_8_VERSION
             | FORMAT_9_VERSION
             | CURRENT_FORMAT_VERSION
+            | FORMAT_11_VERSION
     );
     !named && matches!(classify_unread(marker), Unread::Damaged)
 }
@@ -182,7 +184,7 @@ fn quoted_marker(marker: &[u8]) -> String {
 pub(super) fn damaged_marker_error(marker: &[u8]) -> PrikkError {
     let held = quoted_marker(marker);
     PrikkError::Integrity(format!(
-        "the repository format marker .prikk/FORMAT holds {held}, which is not a well-formed format marker (one of 6, 7, 8, 9 or 10 followed by a newline): \
+        "the repository format marker .prikk/FORMAT holds {held}, which is not a well-formed format marker (one of 6, 7, 8, 9, 10 or 11 followed by a newline): \
          `prikk format upgrade` verifies the repository and writes format 9, or 10 where the chain's anchor (`.prikk/anchor/trust.container`) is there (the number it held is not known); or {SOUND_COPY}"
     ))
 }

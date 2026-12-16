@@ -510,7 +510,20 @@ fn run_format(args: Vec<String>) -> std::result::Result<(), CliError> {
         ));
     }
     let mut path = None;
-    for arg in args {
+    let mut target = prikk_store::FormatTarget::Current;
+    let mut to_seen = false;
+    while let Some(arg) = args.next() {
+        if arg == "--to" {
+            let value = flag_value(&mut args, "format upgrade --to")?;
+            if value != "11" {
+                return Err(CliError::Usage(format!(
+                    "format upgrade --to takes 11 (the format that can record a retired key's point moved earlier), not {value:?}; `prikk format upgrade` without it moves a repository to 10"
+                )));
+            }
+            mark_seen(&mut to_seen, "--to")?;
+            target = prikk_store::FormatTarget::Eleven;
+            continue;
+        }
         if arg.starts_with('-') {
             return Err(unknown_argument("format upgrade", &arg));
         }
@@ -527,7 +540,7 @@ fn run_format(args: Vec<String>) -> std::result::Result<(), CliError> {
     // The verdict is `prikk verify`'s own declaration, so an upgrade passes exactly when `prikk verify`
     // would exit 0 — not a second, hand-written reading of the report. Opened by the store, not here: a
     // populated repository whose marker is lost opens for this command alone (0.59.0 step K4).
-    let outcome = prikk_store::upgrade_repository_format_in(root, |report| {
+    let outcome = prikk_store::upgrade_repository_format_in_to(root, target, |report| {
         match verify_verdict::first_true_condition(report) {
             Some(condition) => Err(condition.id.to_string()),
             None => Ok(()),
@@ -535,6 +548,18 @@ fn run_format(args: Vec<String>) -> std::result::Result<(), CliError> {
     })
     .map_err(CliError::from)?;
     match outcome {
+        prikk_store::FormatUpgradeOutcome::Upgraded { from, to: 11 } => {
+            println!("repository format: upgraded from {from} to 11");
+            println!(
+                "note: it wrote {anchor}the marker and, through the verification it ran, the replay-verified cache (.prikk/cache/replay-verified-blocks.v1), and nothing else. \
+                 **prikk older than 0.69.0 cannot open this repository any more**: it says `unsupported format version: 11` and nothing else, and there is no downgrade; what a format-11 chain adds is the record that moves a retired key's point earlier (`prikk trust maintainer retire --key-id <id> --at <ref>=<block>`)",
+                anchor = if from < 10 {
+                    "the chain's anchor (.prikk/anchor/trust.container), the chain's witness when the repository had none, "
+                } else {
+                    ""
+                }
+            );
+        }
         prikk_store::FormatUpgradeOutcome::Upgraded { from, to } => {
             println!("repository format: upgraded from {from} to {to}");
             println!(
@@ -562,6 +587,15 @@ fn run_format(args: Vec<String>) -> std::result::Result<(), CliError> {
             };
             println!(
                 "note: {written}. prikk 0.62.0 and earlier refuse a format-{to} repository at open, and there is no downgrade"
+            );
+        }
+        prikk_store::FormatUpgradeOutcome::MarkerRestored { to: 11, .. } => {
+            println!(
+                "repository format: the format marker was lost or damaged, so the format it should name is not known. The chain holds a record that moves a retired key's point earlier, which only format 11 holds, so the repository is now format 11"
+            );
+            println!(
+                "note: it wrote the marker and, through the verification it ran, the replay-verified cache (.prikk/cache/replay-verified-blocks.v1), and nothing else; \
+                 prikk older than 0.69.0 refuses a format-11 repository at open (`unsupported format version: 11`), and there is no downgrade"
             );
         }
         prikk_store::FormatUpgradeOutcome::MarkerRestored { to, .. } => {
@@ -773,6 +807,16 @@ fn run_trust(args: Vec<String>) -> std::result::Result<(), CliError> {
                 match &retired_as {
                     Some(other) => {
                         println!("{stopped}, and it is not added back: its key was retired as {other}");
+                    }
+                    // 0.69.0 Series 1c (C8): while another id holds the key adopted, **the id is not added back** (one public key is adopted under one key id only). The way to
+                    // have this id adopted in its place is the one `add` measured: remove the holder, then add this id (what the holder signed stops verifying).
+                    None if still.is_some() => {
+                        let holders = still.as_ref().map_or_else(String::new, |still| still.ids_in_words());
+                        let removes: Vec<String> = still.iter().flat_map(|still| &still.ids).map(|id| format!("`prikk trust maintainer remove --key-id {id}`")).collect();
+                        println!(
+                            "{stopped}, and {key_id} is not added back while its key is adopted as {holders} (one public key is adopted under one key id only). To have {key_id} adopted in place of {holders}: {}, then `prikk trust maintainer add --key-id {key_id} --public-key <hex>` with its original public key (what {holders} signed then stops verifying, and what {key_id} signed verifies again)",
+                            removes.join(" and ")
+                        );
                     }
                     None => {
                         let back = if stops_nothing { "adds the id back" } else { "restores it" };

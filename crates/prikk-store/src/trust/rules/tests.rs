@@ -41,6 +41,10 @@ fn examples() -> Vec<ActionRefusal> {
                 key_id: id(),
                 verb: "retire",
             },
+            "not-retired" => ActionRefusal::NotRetired {
+                key_id: id(),
+                adopted: false,
+            },
             "retired" => ActionRefusal::Retired {
                 key_id: id(),
                 seq: 1,
@@ -63,6 +67,7 @@ fn examples() -> Vec<ActionRefusal> {
                 holder: "a".to_string(),
                 held: super::HeldAs::Adopted,
                 rotating_from: None,
+                removed_holder_of_it: false,
             },
             other => panic!("no example for {other}"),
         }
@@ -358,6 +363,7 @@ fn each_case_names_the_holder_and_a_way_out() {
         holder: "first".to_string(),
         held,
         rotating_from: rotating_from.map(str::to_string),
+        removed_holder_of_it: false,
     };
     let hex = prikk_hash::to_hex(&key(1));
     let said = |refusal: &ActionRefusal| {

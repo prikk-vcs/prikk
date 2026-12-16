@@ -143,21 +143,43 @@ fn an_id_that_signed_says_everything_it_signed_and_the_add_it_names_restores_it(
     let _ = std::fs::remove_dir_all(&repo);
 }
 
-/// A pair, `Y` signed nothing: said, with the note that the key still seals as `F`, and the `add` the line names works **today**. (Series 1c refuses the add back of a removed id
-/// while another id holds the key adopted; this test then goes red on purpose, and 1c changes the sentence with it.)
+/// A pair, `Y` signed nothing: said, with the note that the key still seals as `F`. **Series 1c (C8, owner-ruled):** `Y` is *not added back* while `F` holds the key adopted, and the
+/// sentence names the way it measured: `remove` of `F`, then the `add` of `Y`. **The test runs that way out** and ends with `Y` adopted and `verify` 0.
 #[test]
-fn the_other_id_of_a_pair_that_signed_nothing_says_so_and_the_add_it_names_works() {
+fn the_other_id_of_a_pair_that_signed_nothing_says_so_and_the_way_it_names_works() {
     let repo = pair("s1b-pair");
     let done = trust(&repo, &["remove", "--key-id", Y]);
     assert!(
         done.contains("nothing stops verifying: no object a local ref reaches depends on f-second")
-            && done.contains("adds the id back")
+            && done.contains(&format!(
+                "{Y} is not added back while its key is adopted as {F}"
+            ))
+            && !done.contains("adds the id back")
             && done.contains(&format!("the key of {Y} is also adopted as {F}")),
         "{done}"
     );
-    let added = run_named(&repo, &done, &support::maintainer_public_key_hex());
-    support::ok(&added, "the add the line names");
+    run_the_way_out(&repo, &done);
     let _ = std::fs::remove_dir_all(&repo);
+}
+
+/// What the sentence names, run in order: the `remove` of the holder, then the `add` of the id with its own public key.
+fn run_the_way_out(repo: &Path, line: &str) {
+    // Before it, the plain add is refused (the sentence is true).
+    let refused = run_named(repo, line, &support::maintainer_public_key_hex());
+    assert_eq!(refused.status.code(), Some(1), "{}", text(&refused));
+    let start = line
+        .find(&format!("`prikk trust maintainer remove --key-id {F}`"))
+        .expect("the line names the remove of the holder");
+    let end = line[start + 1..].find('`').unwrap() + start + 1;
+    let remove: Vec<&str> = line[start + 1..end].split_whitespace().skip(1).collect();
+    support::ok(&run(repo, &remove), "the remove the line names");
+    support::ok(
+        &run_named(repo, line, &support::maintainer_public_key_hex()),
+        "the add the line names",
+    );
+    // `Y` is adopted in `F`'s place (what `F` signed stops verifying, as the sentence says).
+    let check = run(repo, &["trust", "maintainer", "check", "--key-id", Y]);
+    assert_eq!(check.status.code(), Some(0), "{}", text(&check));
 }
 
 /// The window itself: `remove` is held right after its one derivation of the trust set, and `retire` of the other id of the pair is run beside it. The derivation is under the
@@ -202,10 +224,12 @@ fn a_retirement_cannot_land_between_what_remove_read_and_what_it_says() {
     );
     support::ok(&removed, "the removal beside the retirement");
     let line = text(&removed);
-    assert!(line.contains("adds the id back"), "{line}");
-    support::ok(
-        &run_named(&repo, &line, &support::maintainer_public_key_hex()),
-        "the add the line offers",
+    assert!(
+        line.contains(&format!(
+            "{Y} is not added back while its key is adopted as {F}"
+        )),
+        "{line}"
     );
+    run_the_way_out(&repo, &line);
     let _ = std::fs::remove_dir_all(&repo);
 }

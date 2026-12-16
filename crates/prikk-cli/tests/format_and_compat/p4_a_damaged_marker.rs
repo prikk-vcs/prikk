@@ -89,7 +89,7 @@ fn a_damaged_marker_is_restored_by_format_upgrade() {
             );
             let said = text(&refused);
             assert!(
-                said.contains("which is not a well-formed format marker (one of 6, 7, 8, 9 or 10 followed by a newline)"),
+                said.contains("which is not a well-formed format marker (one of 6, 7, 8, 9, 10 or 11 followed by a newline)"),
                 "{held:?}: {said}"
             );
             assert!(
@@ -162,7 +162,7 @@ fn the_sentence_quotes_the_marker_untrimmed_and_escaped() {
         let said = text(&refused);
         assert!(
             said.contains(&format!(
-                "the repository format marker .prikk/FORMAT holds {shown}, which is not a well-formed format marker (one of 6, 7, 8, 9 or 10 followed by a newline): `prikk format upgrade` verifies the repository and writes format 9, or 10"
+                "the repository format marker .prikk/FORMAT holds {shown}, which is not a well-formed format marker (one of 6, 7, 8, 9, 10 or 11 followed by a newline): `prikk format upgrade` verifies the repository and writes format 9, or 10"
             )),
             "{held:?}: {said}"
         );
@@ -178,10 +178,10 @@ fn the_sentence_quotes_the_marker_untrimmed_and_escaped() {
 #[test]
 fn an_unreadable_number_is_never_touched() {
     for (held, version) in [
-        (&b"11\n"[..], "11"),
-        (b"11", "11"),
-        (b"12\n", "12"),
-        (b"13", "13"),
+        (&b"12\n"[..], "12"),
+        (b"12", "12"),
+        (b"13\n", "13"),
+        (b"14", "14"),
     ] {
         let repo = populated("p4-newer");
         std::fs::write(marker(&repo), held).unwrap();

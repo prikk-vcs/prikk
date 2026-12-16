@@ -33,6 +33,9 @@ pub struct RetiredAdoption {
     pub(crate) rotated_to: Option<String>,
     layout: RepositoryLayout,
     walk: Arc<OnceLock<Walk>>,
+    /// The later points (each with its record's `seq`), each with its own walk. **An object counts only when every point reaches it** (0.69.0): a record that moves a point
+    /// earlier can only shrink what counts.
+    pub(crate) tighter: Vec<(u64, TrustPoint, Arc<OnceLock<Walk>>)>,
 }
 
 impl PartialEq for RetiredAdoption {
@@ -41,6 +44,7 @@ impl PartialEq for RetiredAdoption {
             && self.public_key == other.public_key
             && self.seq == other.seq
             && self.point == other.point
+            && self.tighter.len() == other.tighter.len()
     }
 }
 
@@ -62,7 +66,15 @@ impl RetiredAdoption {
             rotated_to: None,
             layout: layout.clone(),
             walk: Arc::new(OnceLock::new()),
+            tighter: Vec::new(),
         }
+    }
+
+    /// This retirement with one more point (what the plan of a move of a retired key's point judges).
+    pub(crate) fn tightened(&self, point: TrustPoint) -> Self {
+        let mut next = self.clone();
+        next.tighter.push((0, point, Arc::new(OnceLock::new())));
+        next
     }
 
     pub(crate) fn new(layout: &RepositoryLayout, key: &RetiredKey) -> Self {
@@ -74,6 +86,11 @@ impl RetiredAdoption {
             rotated_to: key.rotated_to.clone(),
             layout: layout.clone(),
             walk: Arc::new(OnceLock::new()),
+            tighter: key
+                .tighter
+                .iter()
+                .map(|(seq, point)| (*seq, point.clone(), Arc::new(OnceLock::new())))
+                .collect(),
         }
     }
 
@@ -89,6 +106,13 @@ impl RetiredAdoption {
         self.walk()
             .as_ref()
             .is_ok_and(|reach| reach.reaches(envelope))
+            && self.tighter.iter().all(|(_, point, walk)| {
+                walk.get_or_init(|| {
+                    PointReach::compute(&self.layout, point).map_err(|err| err.to_string())
+                })
+                .as_ref()
+                .is_ok_and(|reach| reach.reaches(envelope))
+            })
     }
 
     /// Why the walk of the point failed, when it did.

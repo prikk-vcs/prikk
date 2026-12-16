@@ -23,8 +23,8 @@ use prikk_error::{PrikkError, Result};
 
 use crate::foundation::fsutil::{overwrite_in_place_required, write_file_atomically};
 use crate::foundation::layout::{
-    CURRENT_FORMAT_VERSION, DEFAULT_ACTIVE_NAME, FORMAT_9_VERSION, LockableContainer,
-    RepositoryFormat, RepositoryLayout, SOUND_COPY,
+    CURRENT_FORMAT_VERSION, DEFAULT_ACTIVE_NAME, FORMAT_9_VERSION, FORMAT_11_VERSION,
+    LockableContainer, RepositoryFormat, RepositoryLayout, SOUND_COPY,
 };
 use crate::lock::{ActiveLock, acquire_container_locks};
 use crate::trust_chain::anchor::{anchor_file_exists, level_a_far_behind_anchor};
@@ -40,6 +40,33 @@ pub struct AnchorLevelled {
     pub from: usize,
     /// The whole records it holds now: the chain's length.
     pub to: usize,
+}
+
+/// How far `prikk format upgrade` moves a repository. **Format 11 is entered on demand and never by habit** (the owner's ruling, 2026-12-16): a plain upgrade stops at 10, which every
+/// prikk from 0.63.0 reads, and `--to 11` moves a repository to the format that can record a retired key's point moved earlier (and that a prikk older than 0.69.0 refuses at open).
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FormatTarget {
+    /// Format 10, the format `init` makes.
+    Current,
+    /// Format 11 (`--to 11`).
+    Eleven,
+}
+
+impl FormatTarget {
+    const fn format(self) -> RepositoryFormat {
+        match self {
+            Self::Current => RepositoryFormat::V10,
+            Self::Eleven => RepositoryFormat::V11,
+        }
+    }
+
+    const fn marker(self) -> &'static [u8] {
+        match self {
+            Self::Current => CURRENT_FORMAT_VERSION,
+            Self::Eleven => FORMAT_11_VERSION,
+        }
+    }
 }
 
 /// What `prikk format upgrade` did.
@@ -81,6 +108,19 @@ pub fn upgrade_repository_format(
     layout: &RepositoryLayout,
     verdict: impl FnOnce(&RepositoryVerification) -> std::result::Result<(), String>,
 ) -> Result<FormatUpgradeOutcome> {
+    upgrade_repository_format_to(layout, FormatTarget::Current, verdict)
+}
+
+/// [`upgrade_repository_format`] to the asked target: **`--to 11` moves a repository of format 6 to 10 (and a format-10 one) to format 11**, by the same steps (the repository
+/// must verify; the anchor is seeded where there is none; the marker is written last). Format 11 is never left.
+///
+/// # Errors
+/// As [`upgrade_repository_format`].
+pub fn upgrade_repository_format_to(
+    layout: &RepositoryLayout,
+    target: FormatTarget,
+    verdict: impl FnOnce(&RepositoryVerification) -> std::result::Result<(), String>,
+) -> Result<FormatUpgradeOutcome> {
     let _lock = ActiveLock::acquire_for_write(layout, DEFAULT_ACTIVE_NAME)?;
     // The marker as it is now, under the lock — not as it was when `layout` was opened.
     let current = RepositoryLayout::open_allowing_lost_marker(layout.root().to_path_buf())?;
@@ -88,7 +128,12 @@ pub fn upgrade_repository_format(
         return restore_lost_marker(&current, verdict);
     }
     let from = match current.format() {
-        RepositoryFormat::V10 => {
+        RepositoryFormat::V11 => {
+            return Ok(FormatUpgradeOutcome::AlreadyCurrent {
+                format: RepositoryFormat::V11.number(),
+            });
+        }
+        RepositoryFormat::V10 if target == FormatTarget::Current => {
             return Ok(FormatUpgradeOutcome::AlreadyCurrent {
                 format: RepositoryFormat::V10.number(),
             });
@@ -96,7 +141,8 @@ pub fn upgrade_repository_format(
         older @ (RepositoryFormat::CurrentV6
         | RepositoryFormat::V7
         | RepositoryFormat::V8
-        | RepositoryFormat::V9) => older.number(),
+        | RepositoryFormat::V9
+        | RepositoryFormat::V10) => older.number(),
     };
 
     // **Before anything is written** (0.63.0 Series 2b, review F1): an anchor file already there is held to the chain, because the seeding below replaces it whole.
@@ -128,10 +174,10 @@ pub fn upgrade_repository_format(
         current.repository_mutation_root(),
         Path::new("FORMAT"),
         0,
-        CURRENT_FORMAT_VERSION,
+        target.marker(),
     )?;
     let upgraded = RepositoryLayout::open(layout.root().to_path_buf())?;
-    if upgraded.format() != RepositoryFormat::V10 {
+    if upgraded.format() != target.format() {
         return Err(PrikkError::Integrity(format!(
             "the format marker was written but reads format {} afterwards",
             upgraded.format().number()
@@ -139,7 +185,7 @@ pub fn upgrade_repository_format(
     }
     Ok(FormatUpgradeOutcome::Upgraded {
         from,
-        to: RepositoryFormat::V10.number(),
+        to: target.format().number(),
     })
 }
 
@@ -213,7 +259,11 @@ fn restore_lost_marker(
         change();
     }
 
-    let (marker, format) = if anchored {
+    // A chain that holds a record only format 11 reads (a retired key's point moved earlier) is format 11, **whatever the lost marker held**: written as 10 it would read that record
+    // as damage, and it must be held to the anchor, which a repository with such a record always has.
+    let (marker, format) = if anchored && crate::trust_chain::chain_holds_move_earlier(current)? {
+        (FORMAT_11_VERSION, RepositoryFormat::V11)
+    } else if anchored {
         (CURRENT_FORMAT_VERSION, RepositoryFormat::V10)
     } else {
         (FORMAT_9_VERSION, RepositoryFormat::V9)
@@ -245,8 +295,21 @@ pub fn upgrade_repository_format_in(
     root: impl Into<PathBuf>,
     verdict: impl FnOnce(&RepositoryVerification) -> std::result::Result<(), String>,
 ) -> Result<FormatUpgradeOutcome> {
+    upgrade_repository_format_in_to(root, FormatTarget::Current, verdict)
+}
+
+/// [`upgrade_repository_format_in`] to the asked target.
+///
+/// # Errors
+///
+/// As [`upgrade_repository_format_to`].
+pub fn upgrade_repository_format_in_to(
+    root: impl Into<PathBuf>,
+    target: FormatTarget,
+    verdict: impl FnOnce(&RepositoryVerification) -> std::result::Result<(), String>,
+) -> Result<FormatUpgradeOutcome> {
     let layout = RepositoryLayout::open_allowing_lost_marker(root)?;
-    upgrade_repository_format(&layout, verdict)
+    upgrade_repository_format_to(&layout, target, verdict)
 }
 
 #[cfg(test)]

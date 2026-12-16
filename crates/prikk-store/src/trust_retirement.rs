@@ -38,6 +38,20 @@ pub struct RecordedTransition {
     /// 0.68.0 Series 1e: **the key of the id this record ended is adopted as another id too** (a pair an earlier prikk allowed): the key still seals as that id. `None`
     /// for a key adopted under no other id.
     pub still_adopted: Option<crate::KeyStillAdopted>,
+    /// What the record did.
+    pub outcome: TransitionOutcome,
+}
+
+/// What a `retire` did (0.69.0 Series 1c): a key left the adopted set, a retired key's point moved earlier, or its point was already where `--at` names it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum TransitionOutcome {
+    /// The key was adopted and is retired now.
+    Retired,
+    /// The key was retired already, and its point moved earlier (one `MovePointEarlier` record).
+    MovedEarlier,
+    /// The key was retired already, and its point is where `--at` names it: nothing was written.
+    NothingToDo,
 }
 
 fn require_a_chain(layout: &RepositoryLayout, verb: &str) -> Result<()> {
@@ -93,13 +107,64 @@ pub fn retire_trusted_maintainer(
         point: point.clone(),
         reason: reason.map(str::to_string),
     };
-    // RFC 172 §4, "after the append": a repeat finds the identical record at the trust tip and writes nothing.
+    // RFC 172 §4, "after the append": a repeat finds the identical record at the trust tip and writes nothing. (Before the retired-key branch: that repeat is a retired key too.)
     if already_recorded(&derived, &action) {
-        return recorded(layout, point, key_id);
+        return recorded(layout, point, key_id, TransitionOutcome::Retired);
+    }
+    let retired_already = derived.retired.iter().any(|gone| gone.key_id == key_id)
+        && !derived.adopted.iter().any(|key| key.key_id == key_id);
+    if retired_already {
+        return move_a_retired_key_earlier(layout, &derived, key_id, at, point);
     }
     check_action(&derived, &action).map_err(ActionRefusal::into_verb_error)?;
     append_transition(layout, &derived, action)?;
-    recorded(layout, point, key_id)
+    recorded(layout, point, key_id, TransitionOutcome::Retired)
+}
+
+/// `retire` of a key that is retired already (0.69.0 Series 1c): **without `--at` it is refused** (it names `--at`); with it, the point only moves earlier, by **one
+/// `MovePointEarlier` record, which only a format-11 repository's chain may hold**. The same function that judges a point ([`check_tightening`]) judges a statement's, and
+/// every refusal comes before the first write. An equal point is *nothing to do*, exit 0, writing nothing.
+fn move_a_retired_key_earlier(
+    layout: &RepositoryLayout,
+    derived: &DerivedTrust,
+    key_id: &str,
+    at: &[(String, ObjectId)],
+    point: TrustPoint,
+) -> Result<RecordedTransition> {
+    let action = TransitionAction::MovePointEarlier {
+        key_id: key_id.to_string(),
+        point: point.clone(),
+    };
+    // (A repeat after a kill finds the record written, so its point is the one `--at` names: *nothing to do*, below.)
+    if at.is_empty() {
+        return Err(crate::trust::check_adopted(derived, key_id, "retire")
+            .err()
+            .map_or_else(
+                || PrikkError::Integrity("a retired key is adopted".to_string()),
+                ActionRefusal::into_verb_error,
+            ));
+    }
+    match check_tightening(layout, derived, key_id, &point)? {
+        Tightening::AlreadyThere => {
+            return recorded(layout, point, key_id, TransitionOutcome::NothingToDo);
+        }
+        Tightening::Moves => {}
+    }
+    require_format_11_to_move(derived)?;
+    check_action(derived, &action).map_err(ActionRefusal::into_verb_error)?;
+    append_transition(layout, derived, action)?;
+    recorded(layout, point, key_id, TransitionOutcome::MovedEarlier)
+}
+
+/// The refusal for a move on a repository whose format cannot hold it, **before any write**: it says what the upgrade does to older prikk.
+pub(crate) fn require_format_11_to_move(derived: &DerivedTrust) -> Result<()> {
+    if derived.admits_move_earlier {
+        return Ok(());
+    }
+    Err(PrikkError::Precondition(format!(
+        "moving a retired key's point earlier needs repository format 11: `prikk format upgrade --to 11` moves this repository there (a prikk older than 0.69.0 then cannot open it, \
+         and says `unsupported format version: 11`; every record already here stays as it is). Nothing was written"
+    )))
 }
 
 /// `trust maintainer rotate --from K1 --to K2 --public-key <hex> [--at …]`: one `Rotate` record. K1 is retired at the point and K2 adopted from the record on; K2
@@ -133,11 +198,11 @@ pub fn rotate_trusted_maintainer(
         point: point.clone(),
     };
     if already_recorded(&derived, &action) {
-        return recorded(layout, point, from);
+        return recorded(layout, point, from, TransitionOutcome::Retired);
     }
     check_action(&derived, &action).map_err(ActionRefusal::into_verb_error)?;
     append_transition(layout, &derived, action)?;
-    recorded(layout, point, from)
+    recorded(layout, point, from, TransitionOutcome::Retired)
 }
 
 /// Whether the last record at the trust tip is exactly `action`: the command already ran to its append, and a repeat has nothing to write.
@@ -153,11 +218,52 @@ fn recorded(
     layout: &RepositoryLayout,
     point: TrustPoint,
     ended: &str,
+    outcome: TransitionOutcome,
 ) -> Result<RecordedTransition> {
     let derived = derive_trust_set(layout)?;
     Ok(RecordedTransition {
         point,
         trust_tip: prikk_hash::to_hex(&derived.trust_tip),
         still_adopted: crate::trust_chain::key_pairs::still_adopted(&derived, ended),
+        outcome,
     })
+}
+
+/// How a retired key's new point stands to the one it has (the first point and every later one): it must be within each of them.
+pub(crate) enum Tightening {
+    /// Earlier than the present point: a record may move it.
+    Moves,
+    /// The same place: nothing to record.
+    AlreadyThere,
+}
+
+/// **The one check of a retired key's new point**, for the verb and for a statement: a point that is not within every point the key has is refused (**a point only moves earlier,
+/// never later**, and a ref the present point does not name would reach what it did not). A point equal to the tightest one is nothing to record.
+pub(crate) fn check_tightening(
+    layout: &RepositoryLayout,
+    derived: &DerivedTrust,
+    key_id: &str,
+    point: &TrustPoint,
+) -> Result<Tightening> {
+    use crate::trust_chain::point_reach::PointReach;
+    let Some(gone) = derived.retired.iter().find(|gone| gone.key_id == key_id) else {
+        return Err(PrikkError::Integrity(
+            "a key that is not retired has no point to move".to_string(),
+        ));
+    };
+    let new = PointReach::compute(layout, point)?;
+    let mut present = vec![PointReach::compute(layout, &gone.point)?];
+    for (_, tighter) in &gone.tighter {
+        present.push(PointReach::compute(layout, tighter)?);
+    }
+    if !present.iter().all(|reach| new.within(reach)) {
+        return Err(PrikkError::Precondition(format!(
+            "cannot move {key_id}'s point to the place --at names: it is not before the point {key_id} has now, which is where transition {} put it, and a point only moves earlier, never later. Name a block that each --at ref's history holds before that point, on a ref that point names (`prikk trust maintainer list` shows it)",
+            gone.seq
+        )));
+    }
+    if present.iter().any(|reach| reach.within(&new)) {
+        return Ok(Tightening::AlreadyThere);
+    }
+    Ok(Tightening::Moves)
 }

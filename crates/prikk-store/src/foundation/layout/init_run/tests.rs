@@ -274,7 +274,12 @@ fn a_two_digit_marker_is_not_read_as_its_first_digit() {
     use crate::foundation::layout::init_set::marker_among;
     let list: [&[u8]; 3] = [b"9\n", b"8\n", b"10\n"];
     assert_eq!(marker_number(b"10\n"), Some(10), "`open` reads format 10");
-    assert_eq!(marker_number(b"11\n"), None);
+    assert_eq!(
+        marker_number(b"11\n"),
+        Some(11),
+        "`open` reads format 11 too"
+    );
+    assert_eq!(marker_number(b"12\n"), None);
     assert_eq!(marker_number(b"19\n"), None);
     assert_eq!(marker_among(&list, 1), None, "format 1 is not `10\\n`");
     assert_eq!(marker_among(&list, 10), Some(&b"10\n"[..]));

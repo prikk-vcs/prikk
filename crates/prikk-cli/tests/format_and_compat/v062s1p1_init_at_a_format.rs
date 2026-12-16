@@ -292,7 +292,7 @@ fn format_show_refuses_what_every_reader_refuses() {
         text(&damaged)
     );
     // A number this prikk does not read: the id every reader gives it.
-    std::fs::write(&marker_path, b"11\n").unwrap();
+    std::fs::write(&marker_path, b"12\n").unwrap();
     let newer = run(&repo, &["format", "show", "--format", "json"]);
     let status = run(&repo, &["status", "--format", "json"]);
     assert_eq!(
@@ -301,7 +301,7 @@ fn format_show_refuses_what_every_reader_refuses() {
         "the id `status` gives it"
     );
     assert!(
-        text(&newer).contains("unsupported format version: 11"),
+        text(&newer).contains("unsupported format version: 12"),
         "{}",
         text(&newer)
     );

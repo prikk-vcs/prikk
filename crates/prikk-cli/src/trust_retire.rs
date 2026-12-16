@@ -91,8 +91,22 @@ pub(crate) fn run_retire(args: &mut std::vec::IntoIter<String>) -> Result<(), Cl
                 &layout, err, None,
             ))
         })?;
-    println!("retired maintainer key: {key_id}");
-    println!("{}", describe_point(&recorded, &at));
+    match recorded.outcome {
+        prikk_store::TransitionOutcome::NothingToDo => {
+            println!("nothing to do: {key_id}'s point is already where --at names it");
+            return Ok(());
+        }
+        prikk_store::TransitionOutcome::MovedEarlier => {
+            println!("moved the point of retired key {key_id} earlier");
+            println!(
+                "what {key_id} signed after the new point stops verifying, and no command re-signs history: `prikk verify` names the way on (`prikk trust maintainer list` shows the point)"
+            );
+        }
+        _ => {
+            println!("retired maintainer key: {key_id}");
+            println!("{}", describe_point(&recorded, &at));
+        }
+    }
     println!("trust tip: {}", recorded.trust_tip);
     if let Some(still) = &recorded.still_adopted {
         print_still_adopted(&key_id, "retiring", still);

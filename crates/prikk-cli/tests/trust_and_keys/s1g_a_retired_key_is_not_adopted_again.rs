@@ -292,6 +292,98 @@ fn a_retired_key_is_not_adopted_again_by_the_removed_id_that_holds_it() {
     }
 }
 
+/// **C8 (0.69.0 Series 1c, owner-ruled), by the verb and by a statement:** `Y` was removed and `F` holds the key adopted, so `add` and `rotate --to` of `Y`, and `trust apply` of a
+/// statement of either, are refused with the measured sentence (`refusal-v1` id `maintainer-key-bound-to-another-id` for `add --format json`), writing nothing. **The way the
+/// sentence names works**: `remove` of `F`, then `add` of `Y`.
+#[test]
+fn a_removed_id_is_not_added_back_while_another_id_holds_its_key_adopted() {
+    let (repo, g) = pair_repo("s1g-c8");
+    support::ok(
+        &seal_as(&repo, F, "one"),
+        "F seals (a statement names a block)",
+    );
+    ok(&repo, &["remove", "--key-id", Y]);
+    let public = f_public();
+    let before = support::store_bytes(&repo);
+    let held = format!(
+        "this public key is adopted as {F}, and {Y} was removed earlier with this same key"
+    );
+    let way = format!("`prikk trust maintainer remove --key-id {F}`");
+
+    let out = trust(
+        &repo,
+        &[
+            "add",
+            "--key-id",
+            Y,
+            "--public-key",
+            &public,
+            "--format",
+            "json",
+        ],
+    );
+    let (id, message) = refusal(&out);
+    assert_eq!(id, ID, "{message}");
+    assert!(
+        message.contains(&held) && message.contains(&way),
+        "{message}"
+    );
+    assert_eq!(support::store_bytes(&repo), before, "add wrote");
+
+    let adds = statement(
+        &repo,
+        &g,
+        &["add", "--key-id", Y, "--public-key", &public],
+        "c8-add",
+    );
+    let out = run(
+        &repo,
+        &["trust", "apply", adds.to_str().unwrap(), "--format", "json"],
+    );
+    let (id, message) = refusal(&out);
+    assert_eq!(id, ID, "{message}");
+    assert!(
+        message.contains(&held) && message.contains("a new statement is needed"),
+        "{message}"
+    );
+    assert_eq!(support::store_bytes(&repo), before, "apply of add wrote");
+
+    let point = point_of(&repo, &g.id);
+    let mut action = vec![
+        "rotate",
+        "--from",
+        &g.id,
+        "--to",
+        Y,
+        "--public-key",
+        &public,
+    ];
+    action.extend(point.iter().map(String::as_str));
+    let rotates = statement(&repo, &g, &action, "c8-rotate");
+    let out = run(
+        &repo,
+        &[
+            "trust",
+            "apply",
+            rotates.to_str().unwrap(),
+            "--format",
+            "json",
+        ],
+    );
+    let (id, message) = refusal(&out);
+    assert_eq!(id, ID, "{message}");
+    assert!(message.contains(&held), "{message}");
+    assert_eq!(support::store_bytes(&repo), before, "apply of rotate wrote");
+
+    // The way the sentence names: the holder is removed, then the id is added.
+    ok(&repo, &["remove", "--key-id", F]);
+    ok(&repo, &["add", "--key-id", Y, "--public-key", &public]);
+    // `Y` is adopted in `F`'s place; what `F` signed before it was removed stops verifying, as the sentence says (and `Y`'s seal refuses over it, as any seal does).
+    let checked = trust(&repo, &["check", "--key-id", Y]);
+    assert_eq!(checked.status.code(), Some(0), "{}", text(&checked));
+    assert_eq!(support::verify(&repo).status.code(), Some(1));
+}
+
 /// **A rotation retires the key it rotates from**, so it cannot hand that key to the removed id that holds it either: refused, by the verb and by a statement.
 #[test]
 fn a_rotation_does_not_hand_its_own_key_to_the_removed_id_that_holds_it() {
@@ -341,31 +433,52 @@ fn a_rotation_does_not_hand_its_own_key_to_the_removed_id_that_holds_it() {
 #[test]
 fn what_adopts_no_retired_key_stays_allowed() {
     let public = f_public();
-    for other_removed_too in [false, true] {
-        let (repo, _g) = pair_repo(&format!("s1g-back-{other_removed_too}"));
+    // Both ids removed: the removed id is added back (no id holds the key adopted).
+    {
+        let (repo, _g) = pair_repo("s1g-back-true");
         ok(&repo, &["remove", "--key-id", Y]);
-        if other_removed_too {
-            ok(&repo, &["remove", "--key-id", F]);
-        }
+        ok(&repo, &["remove", "--key-id", F]);
         ok(&repo, &["add", "--key-id", Y, "--public-key", &public]);
         support::ok(&seal_as(&repo, Y, "one"), "Y seals");
         assert_eq!(support::verify(&repo).status.code(), Some(0));
     }
-
-    let (repo, g) = pair_repo("s1g-third");
-    ok(&repo, &["remove", "--key-id", Y]);
-    ok(
-        &repo,
-        &[
-            "rotate",
-            "--from",
-            &g.id,
-            "--to",
-            Y,
-            "--public-key",
-            &public,
-        ],
-    );
+    // 0.69.0 Series 1c (C8, owner-ruled): **the other id still holds the key adopted, so the removed id is not added back** by `add`, or by `rotate --to` from a third key;
+    // the refusal names the way (remove the holder, then add), and the way works.
+    for via_rotate in [false, true] {
+        let (repo, g) = pair_repo(&format!("s1g-back-{via_rotate}"));
+        ok(&repo, &["remove", "--key-id", Y]);
+        let before = support::store_bytes(&repo);
+        let out = if via_rotate {
+            trust(
+                &repo,
+                &[
+                    "rotate",
+                    "--from",
+                    &g.id,
+                    "--to",
+                    Y,
+                    "--public-key",
+                    &public,
+                ],
+            )
+        } else {
+            trust(&repo, &["add", "--key-id", Y, "--public-key", &public])
+        };
+        let said = text(&out);
+        assert_eq!(out.status.code(), Some(1), "{said}");
+        assert!(
+            said.contains(&format!(
+                "this public key is adopted as {F}, and {Y} was removed earlier with this same key"
+            )) && said.contains(&format!("`prikk trust maintainer remove --key-id {F}`")),
+            "{said}"
+        );
+        assert_eq!(support::store_bytes(&repo), before, "nothing was written");
+        // The way it names.
+        ok(&repo, &["remove", "--key-id", F]);
+        ok(&repo, &["add", "--key-id", Y, "--public-key", &public]);
+        support::ok(&seal_as(&repo, Y, "one"), "Y seals");
+        assert_eq!(support::verify(&repo).status.code(), Some(0));
+    }
 
     let (repo, _g) = pair_repo("s1g-adopted");
     ok(&repo, &["retire", "--key-id", F]);

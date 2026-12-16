@@ -91,6 +91,13 @@ impl PointReach {
         })
     }
 
+    /// Whether everything this reaches `other` reaches too.
+    pub(crate) fn within(&self, other: &Self) -> bool {
+        self.blocks.is_subset(&other.blocks)
+            && self.ref_states.is_subset(&other.ref_states)
+            && self.tags.is_subset(&other.tags)
+    }
+
     /// Whether the point reaches `envelope`: a block, a ref-state, a ref-update or a tag it counts. **Any other object type is not reached** (no other object is
     /// judged by publication trust).
     pub(crate) fn reaches(&self, envelope: &ObjectEnvelope) -> bool {

@@ -92,6 +92,10 @@ const TAG_ADD: u8 = 1;
 const TAG_REMOVE: u8 = 2;
 const TAG_RETIRE: u8 = 3;
 const TAG_ROTATE: u8 = 4;
+const TAG_MOVE_EARLIER: u8 = 5;
+
+/// The words an unknown action's decode error begins with: a reader that finds them says the record may be a **newer prikk's**, and never calls it damage (0.69.0 Series 1c).
+pub(crate) const UNKNOWN_ACTION: &str = "unknown trust transition action ";
 
 /// A 32-byte SHA-256 value: a record's hash, the root epoch's hash, a trust tip.
 pub type TrustHash = [u8; 32];
@@ -150,10 +154,18 @@ pub enum TransitionAction {
         /// The snapshot of ref tips the hand-over counts from.
         point: TrustPoint,
     },
+    /// **Move an already retired key's point earlier** (0.69.0, repository format 11): `key_id` was retired, and a theft found since means less of what it signed may count.
+    /// The reader **intersects** every point a key holds, so this record can only shrink what counts, whatever a writer checked.
+    MovePointEarlier {
+        /// The retired id.
+        key_id: String,
+        /// The snapshot of ref tips the key's objects must be reached by as well.
+        point: TrustPoint,
+    },
 }
 
 impl TransitionAction {
-    /// A stable kebab id of the action (`add`, `remove`, `retire`, `rotate`).
+    /// A stable kebab id of the action (`add`, `remove`, `retire`, `rotate`, `move-earlier`).
     #[must_use]
     pub const fn id(&self) -> &'static str {
         match self {
@@ -161,6 +173,7 @@ impl TransitionAction {
             Self::Remove { .. } => "remove",
             Self::Retire { .. } => "retire",
             Self::Rotate { .. } => "rotate",
+            Self::MovePointEarlier { .. } => "move-earlier",
         }
     }
 }
@@ -290,6 +303,11 @@ pub(crate) fn push_action(out: &mut Vec<u8>, action: &TransitionAction) -> Resul
             out.extend_from_slice(public_key);
             push_point(out, point)?;
         }
+        TransitionAction::MovePointEarlier { key_id, point } => {
+            out.push(TAG_MOVE_EARLIER);
+            push_string_u16(out, key_id)?;
+            push_point(out, point)?;
+        }
     }
     Ok(())
 }
@@ -390,8 +408,12 @@ pub(crate) fn read_action(cursor: &mut ByteCursor<'_>) -> Result<TransitionActio
             public_key: cursor.read_array::<ED25519_KEY_LEN>()?,
             point: read_point(cursor)?,
         }),
+        TAG_MOVE_EARLIER => Ok(TransitionAction::MovePointEarlier {
+            key_id: cursor.read_string_u16()?,
+            point: read_point(cursor)?,
+        }),
         other => Err(PrikkError::MalformedData(format!(
-            "unknown trust transition action {other}"
+            "{UNKNOWN_ACTION}{other}"
         ))),
     }
 }
@@ -509,4 +531,23 @@ pub fn signature_preimage_of(
     out.extend_from_slice(&statement.trust_tip);
     out.extend_from_slice(statement.in_history.as_bytes());
     Ok(out)
+}
+
+/// Whether the chain file holds a record that moves a retired key's point earlier, **read whatever format the layout stands for** (a lost marker included): what decides a
+/// lost marker's restore, since such a record is format 11's alone.
+///
+/// # Errors
+/// The chain file's own read errors.
+pub(crate) fn chain_holds_move_earlier(
+    layout: &crate::foundation::layout::RepositoryLayout,
+) -> Result<bool> {
+    Ok(container::replay_transitions_file(layout)?
+        .items
+        .iter()
+        .any(|stored| {
+            matches!(
+                stored.record.action,
+                TransitionAction::MovePointEarlier { .. }
+            )
+        }))
 }

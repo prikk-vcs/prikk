@@ -19,7 +19,8 @@ pub(crate) fn validate_object_envelope(
         | RepositoryFormat::V7
         | RepositoryFormat::V8
         | RepositoryFormat::V9
-        | RepositoryFormat::V10 => validate_format2_schema(envelope),
+        | RepositoryFormat::V10
+        | RepositoryFormat::V11 => validate_format2_schema(envelope),
     }
 }
 
@@ -83,7 +84,8 @@ pub(crate) fn validate_read_schema(
         | RepositoryFormat::V7
         | RepositoryFormat::V8
         | RepositoryFormat::V9
-        | RepositoryFormat::V10 => {
+        | RepositoryFormat::V10
+        | RepositoryFormat::V11 => {
             envelope.validate_strict()?;
             validate_format2_schema(envelope)
         }

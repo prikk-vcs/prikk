@@ -259,7 +259,8 @@ pub use extract_refusal::{
     ClaimSignatureInvalidInfo, ExtractError, ExtractRefusalKind, NoCheckpointReason,
 };
 pub use format_upgrade::{
-    AnchorLevelled, FormatUpgradeOutcome, upgrade_repository_format, upgrade_repository_format_in,
+    AnchorLevelled, FormatTarget, FormatUpgradeOutcome, upgrade_repository_format,
+    upgrade_repository_format_in, upgrade_repository_format_in_to, upgrade_repository_format_to,
 };
 pub use foundation::fsutil::{directory_accepts_new_entries, report_sync_calls_if_requested};
 pub use foundation::index::IndexRepairReport;
@@ -480,9 +481,9 @@ pub use trust_chain::view::{PointRefView, TransitionView, TrustChainView, trust_
 pub use trust_chain::{PointRef, Signing, Statement, TransitionAction, TrustPoint};
 pub use trust_retirement::{
     AppliedStatement, Departure, DeparturePlan, ImportedKey, ImportedTrust, Planned,
-    RecordedTransition, RemovalDone, apply_statement, export_trust_record, import_trust_record,
-    plan_departure, remove_trusted_maintainer_planned, retire_trusted_maintainer,
-    rotate_trusted_maintainer,
+    RecordedTransition, RemovalDone, TransitionOutcome, apply_statement, export_trust_record,
+    import_trust_record, plan_departure, remove_trusted_maintainer_planned,
+    retire_trusted_maintainer, rotate_trusted_maintainer,
 };
 pub use uncommit::{
     OperationFate, RecordOutcome, UncommitOperation, UncommitPlan, plan_uncommit, uncommit,

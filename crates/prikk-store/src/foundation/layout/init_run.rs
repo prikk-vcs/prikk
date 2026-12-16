@@ -11,8 +11,8 @@ use prikk_error::{PrikkError, RefusalKind, Result};
 use super::format_marker::marker_number;
 use super::{
     CURRENT_FORMAT_VERSION, FORMAT_6_VERSION, FORMAT_7_VERSION, FORMAT_8_VERSION, FORMAT_9_VERSION,
-    REPO_DIR, RepositoryFormat, RepositoryLayout, create_empty_file_once, init_set, lost_marker,
-    refuse_a_prikk_that_is_not_a_directory,
+    FORMAT_11_VERSION, REPO_DIR, RepositoryFormat, RepositoryLayout, create_empty_file_once,
+    init_set, lost_marker, refuse_a_prikk_that_is_not_a_directory,
 };
 use crate::foundation::fsutil::{
     MutationRoot, ensure_directory_required, read_file_if_exists, read_file_range_if_exists,
@@ -84,6 +84,7 @@ impl RepositoryLayout {
         };
         if let Some(version) = &existing {
             if version.as_slice() != CURRENT_FORMAT_VERSION
+                && version.as_slice() != FORMAT_11_VERSION
                 && version.as_slice() != FORMAT_9_VERSION
                 && version.as_slice() != FORMAT_8_VERSION
                 && version.as_slice() != FORMAT_7_VERSION
@@ -98,7 +99,7 @@ impl RepositoryLayout {
                 // command) for the detailed migration message rather than duplicating it here.
                 return Err(PrikkError::Integrity(
                     "refusing to initialize an existing Prikk repository that is none of formats 6, \
-                     7, 8, 9 and 10 (open it with any other command for a detailed unsupported-format \
+                     7, 8, 9, 10 and 11 (open it with any other command for a detailed unsupported-format \
                      message)"
                         .to_string(),
                 ));
@@ -125,6 +126,8 @@ impl RepositoryLayout {
             || (existing.is_none() && asked == Some(FORMAT_9_VERSION))
         {
             RepositoryFormat::V9
+        } else if existing.as_deref() == Some(FORMAT_11_VERSION) {
+            RepositoryFormat::V11
         } else {
             RepositoryFormat::V10
         };

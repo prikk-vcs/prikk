@@ -52,6 +52,9 @@ pub(crate) struct RetiredKey {
     pub(crate) reason: Option<String>,
     /// The id a rotation handed its place to.
     pub(crate) rotated_to: Option<String>,
+    /// The later `MovePointEarlier` records for this key (each with its `seq`): each a point the key's objects must be reached by as well. **The effective point is the
+    /// intersection of the first and all of these, so a record can only shrink what counts**, whatever its writer checked.
+    pub(crate) tighter: Vec<(u64, TrustPoint)>,
 }
 
 /// Where a container's torn tail begins, when it has one.
@@ -68,6 +71,9 @@ pub(crate) enum ChainDefectKind {
     Broken,
     /// A claimed signature that does not verify against the key adopted at that point: `PRIKK-TRUST-TRANSITION-INVALID`.
     Invalid,
+    /// **A record kind this prikk does not know** (0.69.0 Series 1c): a newer prikk may have written it. `PRIKK-TRUST-CHAIN-NEWER`; **never called damage**, and the way out is to
+    /// upgrade prikk, not to restore a copy (an older copy may hold a wider trust than the chain does).
+    Newer,
 }
 
 /// What is wrong with the chain, and where.
@@ -91,6 +97,21 @@ impl ChainDefect {
         }
     }
 
+    /// A record of the chain that does not read, at `offset`: damage, **unless the reason is an action kind this prikk has no reader for**, which is a newer prikk's record.
+    fn unreadable_record(offset: usize, message: &str) -> Self {
+        let kind = if message.contains(super::UNKNOWN_ACTION) {
+            ChainDefectKind::Newer
+        } else {
+            ChainDefectKind::Broken
+        };
+        Self {
+            kind,
+            seq: None,
+            detail: format!("a record at byte offset {offset} does not read: {message}"),
+            against_epoch: false,
+        }
+    }
+
     fn invalid(seq: u64, detail: impl Into<String>) -> Self {
         Self {
             kind: ChainDefectKind::Invalid,
@@ -106,6 +127,7 @@ impl ChainDefect {
         match self.kind {
             ChainDefectKind::Broken => "PRIKK-TRUST-CHAIN-BROKEN",
             ChainDefectKind::Invalid => "PRIKK-TRUST-TRANSITION-INVALID",
+            ChainDefectKind::Newer => "PRIKK-TRUST-CHAIN-NEWER",
         }
     }
 
@@ -113,6 +135,13 @@ impl ChainDefect {
     /// is trusted).
     #[must_use]
     pub(crate) fn sentence(&self) -> String {
+        if self.kind == ChainDefectKind::Newer {
+            return format!(
+                "this repository's trust chain holds a record kind this prikk does not know ({}): it was written by a newer prikk; upgrade prikk before restoring or changing anything here (\
+                 a copy from before that record, restored under this prikk's advice, would bring back whatever trust the record narrowed)",
+                self.detail
+            );
+        }
         let place = self
             .seq
             .map_or_else(String::new, |seq| format!("transition {seq}: "));
@@ -159,6 +188,9 @@ pub(crate) struct DerivedTrust {
     /// Whether the key container has a damaged entry (the repository's own; a file has none). The bindings above are then what could be read, **and a rule about to
     /// adopt an id must not take an id's absence from them as proof the id is unbound.**
     pub(crate) key_container_damaged: bool,
+    /// Whether this repository's format admits a record that moves a retired key's point earlier (format 11; a trust-record file always does, and `trust import` judges the
+    /// repository's format itself). A writer's words name `format upgrade --to 11` where it does not.
+    pub(crate) admits_move_earlier: bool,
 }
 
 /// **What the derivation reads**, held in memory: the policy snapshot, the key container's entries, and the chain. **There is one input type and one
@@ -195,6 +227,8 @@ pub(crate) struct TrustInput {
     pub(crate) key_container_damaged: bool,
     /// The chain container's first record that does not read, as the defect it is. It is reported by [`derive_input`] **after** the epoch is read, as it always was.
     unreadable: Option<ChainDefect>,
+    /// Whether a record that moves a retired key's point earlier may be in the chain: format 11, or a file.
+    pub(crate) admits_move_earlier: bool,
 }
 
 /// What the derivation reads of the anchor.
@@ -268,12 +302,9 @@ impl ChainFiles {
                 level,
             }
         });
-        let unreadable = replay.first_failure().map(|(offset, message)| {
-            ChainDefect::broken(
-                None,
-                format!("a record at byte offset {offset} does not read: {message}"),
-            )
-        });
+        let unreadable = replay
+            .first_failure()
+            .map(|(offset, message)| ChainDefect::unreadable_record(offset, message));
         let witness_unreadable = witness.first_failure().map(|(offset, message)| {
             ChainDefect::broken(
                 None,
@@ -441,6 +472,7 @@ impl TrustInput {
             witness_missing: files.witness_missing,
             anchor: files.anchor,
             unreadable: files.unreadable,
+            admits_move_earlier: layout.format().admits_move_earlier(),
         })
     }
 
@@ -467,6 +499,7 @@ impl TrustInput {
             witness_missing: false,
             anchor: None,
             unreadable: None,
+            admits_move_earlier: true,
         }
     }
 }
@@ -494,6 +527,7 @@ pub(crate) fn derive_input(
         anchor,
         key_container_damaged,
         unreadable,
+        admits_move_earlier,
     } = input;
     let anchor_tail = anchor
         .as_ref()
@@ -537,6 +571,7 @@ pub(crate) fn derive_input(
         anchor_tail,
         bindings: BTreeMap::new(),
         key_container_damaged,
+        admits_move_earlier,
     };
     for (id, key) in entries {
         derived.bindings.entry(id).or_insert(key);
@@ -700,7 +735,35 @@ fn apply(
                 point: point.clone(),
                 reason: reason.clone(),
                 rotated_to: None,
+                tighter: Vec::new(),
             });
+        }
+        TransitionAction::MovePointEarlier { key_id, point } => {
+            if !derived.admits_move_earlier {
+                return Err(ChainDefect::broken(
+                    Some(seq),
+                    format!(
+                        "it moves {key_id}'s point earlier, which only a format-11 repository's chain may hold"
+                    ),
+                ));
+            }
+            if derived.adopted.iter().any(|key| &key.key_id == key_id) {
+                return Err(ChainDefect::broken(
+                    Some(seq),
+                    format!(
+                        "it moves {key_id}'s point earlier, but {key_id} is adopted at that point, not retired"
+                    ),
+                ));
+            }
+            let Some(gone) = derived.retired.iter_mut().find(|key| &key.key_id == key_id) else {
+                return Err(ChainDefect::broken(
+                    Some(seq),
+                    format!(
+                        "it moves {key_id}'s point earlier, but {key_id} is not retired at that point"
+                    ),
+                ));
+            };
+            gone.tighter.push((seq, point.clone()));
         }
         TransitionAction::Rotate {
             from,
@@ -738,6 +801,7 @@ fn apply(
                 point: point.clone(),
                 reason: None,
                 rotated_to: Some(to.clone()),
+                tighter: Vec::new(),
             });
             derived.adopted.push(KeyBinding {
                 key_id: to.clone(),

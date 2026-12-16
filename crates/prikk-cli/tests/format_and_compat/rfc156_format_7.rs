@@ -213,14 +213,14 @@ fn format_upgrade_refuses_a_repository_that_fails_verification() {
 /// Control 6: a format refusal names the version it read — 0.44.0 said `unsupported format version: 0`.
 #[test]
 fn a_format_refusal_names_the_version_found() {
-    let repo = support::unique_repo("rfc156-2a-format-11");
+    let repo = support::unique_repo("rfc156-2a-format-12");
     support::init(&repo);
-    std::fs::write(repo.join(".prikk").join("FORMAT"), b"11\n").unwrap();
+    std::fs::write(repo.join(".prikk").join("FORMAT"), b"12\n").unwrap();
     for args in [vec!["status"], vec!["verify"], vec!["log"]] {
         let refused = run(&repo, &args);
         assert_eq!(refused.status.code(), Some(1), "{}", text(&refused));
         assert!(
-            text(&refused).contains("unsupported format version: 11"),
+            text(&refused).contains("unsupported format version: 12"),
             "prikk {}: {}",
             args.join(" "),
             text(&refused)
@@ -249,7 +249,7 @@ fn a_marker_without_its_newline_is_damaged_and_an_unknown_number_stays_unsupport
         let shown = String::from_utf8_lossy(held).replace('\r', "\\r");
         assert!(
             said.contains(&format!(
-                "holds \"{shown}\", which is not a well-formed format marker (one of 6, 7, 8, 9 or 10 followed by a newline)"
+                "holds \"{shown}\", which is not a well-formed format marker (one of 6, 7, 8, 9, 10 or 11 followed by a newline)"
             )),
             "{held:?}: {said}"
         );
@@ -259,7 +259,7 @@ fn a_marker_without_its_newline_is_damaged_and_an_unknown_number_stays_unsupport
         );
         assert!(said.contains("damaged-repository"), "{held:?}: {said}");
     }
-    for (held, version) in [(&b"11\n"[..], "11"), (b"11", "11"), (b"12\n", "12")] {
+    for (held, version) in [(&b"12\n"[..], "12"), (b"12", "12"), (b"13\n", "13")] {
         std::fs::write(&marker, held).unwrap();
         let refused = run(&repo, &["status"]);
         assert_eq!(refused.status.code(), Some(1), "{held:?}");

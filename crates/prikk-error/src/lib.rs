@@ -340,9 +340,12 @@ impl fmt::Display for PrikkError {
             Self::ObjectTypeMismatch { expected, actual } => {
                 write!(f, "object type mismatch: expected {expected}, got {actual}")
             }
-            Self::UnsupportedFormatVersion(version) => {
-                write!(f, "unsupported format version: {version}")
-            }
+            Self::UnsupportedFormatVersion(0) => write!(f, "unsupported format version: 0"),
+            // 0.69.0 Series 1c: a version this prikk does not read **may be a newer prikk's**, and is never called damage; the way on is to upgrade prikk, not to restore a copy.
+            Self::UnsupportedFormatVersion(version) => write!(
+                f,
+                "unsupported format version: {version}; this repository may have been written by a newer prikk (format version {version}): upgrade prikk before restoring or changing anything"
+            ),
             Self::MalformedData(msg) => write!(f, "malformed persisted data: {msg}"),
             Self::Integrity(msg) => write!(f, "integrity error: {msg}"),
             Self::LockConflict { message, .. } => write!(f, "lock conflict: {message}"),

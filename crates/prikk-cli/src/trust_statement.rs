@@ -72,7 +72,7 @@ fn parse_point_ref(value: &str) -> Result<PointRef, CliError> {
     })
 }
 
-/// `trust statement <add|remove|retire|rotate> … --trust-tip H --in-history B --out FILE`.
+/// `trust statement <add|remove|retire|rotate|move-earlier> … --trust-tip H --in-history B --out FILE`.
 pub(crate) fn run_statement(
     action_word: &str,
     args: &mut std::vec::IntoIter<String>,
@@ -134,6 +134,12 @@ pub(crate) fn run_statement(
             point: point("prikk trust maintainer retire --plan-only")?,
             reason,
         },
+        // 0.69.0 Series 1c: a statement offline cannot read the chain, so it cannot tell a retired key from an adopted one: the word says which record it is. It applies only to a
+        // retired key, in a format-11 repository, to a point within every point the key has.
+        "move-earlier" => TransitionAction::MovePointEarlier {
+            key_id: need(key_id, "--key-id")?,
+            point: point("prikk trust maintainer retire --plan-only")?,
+        },
         "rotate" => TransitionAction::Rotate {
             from: need(from, "--from")?,
             to: need(to, "--to")?,
@@ -142,7 +148,7 @@ pub(crate) fn run_statement(
         },
         other => {
             return Err(CliError::Usage(format!(
-                "usage: prikk trust statement <add|remove|retire|rotate> … (not {other:?})"
+                "usage: prikk trust statement <add|remove|retire|rotate|move-earlier> … (not {other:?})"
             )));
         }
     };

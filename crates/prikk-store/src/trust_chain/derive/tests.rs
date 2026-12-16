@@ -758,6 +758,8 @@ fn the_containers_and_the_parts_derive_the_same_set() {
         set.chain_tail = super::TailStatus::default();
         set.witness_tail = super::TailStatus::default();
         set.anchor_tail = super::TailStatus::default();
+        // And a file admits a record that moves a point earlier whatever it is read into; a format-10 repository does not.
+        set.admits_move_earlier = false;
         set
     };
     assert_eq!(

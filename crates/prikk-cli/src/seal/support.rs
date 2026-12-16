@@ -99,6 +99,7 @@ pub(super) fn current_ref_state(
                     | RepositoryFormat::V8
                     | RepositoryFormat::V9
                     | RepositoryFormat::V10
+                    | RepositoryFormat::V11
             ) || log.records.len() > 1)
         {
             return Err(format!(

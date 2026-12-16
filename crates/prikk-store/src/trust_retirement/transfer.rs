@@ -10,6 +10,7 @@
 use prikk_error::{PrikkError, RefusalKind, Result};
 
 use crate::foundation::layout::RepositoryLayout;
+use crate::trust_chain::TransitionAction;
 use crate::trust_chain::anchor::replay_anchor;
 use crate::trust_chain::derive::{TrustInput, derive_input, derive_trust_set, derive_with_input};
 use crate::trust_chain::record_file::TrustRecordFile;
@@ -247,6 +248,22 @@ pub fn import_trust_record(layout: &RepositoryLayout, bytes: &[u8]) -> Result<Im
             "chain-needs-upgrade",
             format!(
                 "the file holds a trust chain, which a format-{} repository does not have; run `prikk format upgrade` to move the stage to format 10 (a prikk older than this one cannot open a format-10 repository), then import again. Nothing was written",
+                layout.format().number()
+            ),
+        ));
+    }
+    // 0.69.0 Series 1c: a record that moves a retired key's point earlier is format 11's alone, and a file that holds one is refused by a repository that cannot hold it, **before any
+    // write**, naming the step (the file's chain would otherwise be written and then read as damage).
+    if !layout.format().admits_move_earlier()
+        && file
+            .chain
+            .iter()
+            .any(|record| matches!(record.action, TransitionAction::MovePointEarlier { .. }))
+    {
+        return Err(refuse(
+            "chain-needs-upgrade",
+            format!(
+                "the file's trust record moves a retired key's point earlier, which needs repository format 11 and this repository is format {}: `prikk format upgrade --to 11` moves it there (a prikk older than 0.69.0 then cannot open it, and says `unsupported format version: 11`), then import again. Nothing was written",
                 layout.format().number()
             ),
         ));

@@ -666,6 +666,9 @@ pub(crate) fn maintainer_trust_policy_of(
     Ok(retired::policy_of(layout, derived))
 }
 
+/// The finding for a trust chain that holds a record kind this prikk does not know (0.69.0 Series 1c): **a newer prikk's chain, not a damaged one.**
+pub(crate) const TRUST_CHAIN_NEWER_CODE: &str = "PRIKK-TRUST-CHAIN-NEWER";
+
 /// Whether `code` is one of the two findings about the trust chain (0.61.0): `PRIKK-TRUST-CHAIN-BROKEN` and `PRIKK-TRUST-TRANSITION-INVALID`.
 #[must_use]
 pub(crate) fn is_trust_chain_code(code: &str) -> bool {

@@ -76,7 +76,8 @@ fn the_key_and_target(action: &TransitionAction) -> (String, Option<String>) {
     match action {
         TransitionAction::Add { key_id, .. }
         | TransitionAction::Remove { key_id }
-        | TransitionAction::Retire { key_id, .. } => (key_id.clone(), None),
+        | TransitionAction::Retire { key_id, .. }
+        | TransitionAction::MovePointEarlier { key_id, .. } => (key_id.clone(), None),
         TransitionAction::Rotate { from, to, .. } => (from.clone(), Some(to.clone())),
     }
 }
@@ -141,7 +142,28 @@ fn check_action(
 ) -> Result<()> {
     crate::trust::check_action(derived, action).map_err(ActionRefusal::into_statement_error)?;
     match action {
-        TransitionAction::Retire { point, .. } | TransitionAction::Rotate { point, .. } => {
+        TransitionAction::Retire { point, .. } => {
+            check_point(layout, point)?;
+        }
+        // 0.69.0 Series 1c: **the one check a verb's `--at` is judged by** (`check_tightening`), so a statement made before one tightening and applied after it cannot move a point
+        // later; and the repository's format, before any write. An equal point is a statement with nothing to apply.
+        TransitionAction::MovePointEarlier { point, key_id } => {
+            check_point(layout, point)?;
+            match super::check_tightening(layout, derived, key_id, point)
+                .map_err(|err| refuse("statement-action-invalid", err.to_string()))?
+            {
+                super::Tightening::AlreadyThere => {
+                    return Err(refuse(
+                        "statement-action-invalid",
+                        format!("{key_id}'s point is already where the statement names it"),
+                    ));
+                }
+                super::Tightening::Moves => {}
+            }
+            super::require_format_11_to_move(derived)
+                .map_err(|err| refuse("chain-needs-upgrade", err.to_string()))?;
+        }
+        TransitionAction::Rotate { point, .. } => {
             check_point(layout, point)?;
         }
         TransitionAction::Add { .. } | TransitionAction::Remove { .. } => {}

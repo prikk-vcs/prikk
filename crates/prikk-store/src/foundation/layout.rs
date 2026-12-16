@@ -27,6 +27,8 @@ pub(crate) const FORMAT_7_VERSION: &[u8] = b"7\n";
 /// pinning test can assert this byte form and `CURRENT_FORMAT_VERSION_NUMERIC` against literal expected
 /// values side by side.
 pub(crate) const CURRENT_FORMAT_VERSION: &[u8] = b"10\n";
+/// Format 11 (0.69.0, a retired key's point moved earlier): entered **only** by `prikk format upgrade --to 11`; `init` and a plain `format upgrade` stop at 10.
+pub(crate) const FORMAT_11_VERSION: &[u8] = b"11\n";
 /// Format 9 (0.61.0, the trust chain): still read and written -- a format-9 repository stays format 9 until `prikk format upgrade` moves it to format 10.
 pub(crate) const FORMAT_9_VERSION: &[u8] = b"9\n";
 /// Format 8 (0.57.0): still read and written -- a format-8 repository stays format 8 until `prikk format upgrade` changes its marker.
@@ -89,6 +91,11 @@ pub enum RepositoryFormat {
     /// witness and the marker last. A prikk older than 0.63.0 would append to the chain without the anchor, so it refuses the repository at open. **An artifact's declared format
     /// stays 8**: the anchor, like the chain, never travels. New repositories are created at format 10.
     V10,
+    /// Format 11 (0.69.0): format 10 plus **"the chain may hold a record that moves an already retired key's point earlier"** (`TransitionAction::MovePointEarlier`, tag 5). Nothing
+    /// else differs. It exists to cut off older binaries cleanly: a prikk older than 0.69.0 reads such a record as damage and advises restoring a copy from before it, which
+    /// would bring the wider point back, where a marker it does not know is refused at open (`unsupported format version: 11`). **Entered only on demand** by `prikk format upgrade
+    /// --to 11` (a repository that never moves a point never needs it, and `init` still makes 10), and never left.
+    V11,
 }
 
 impl RepositoryFormat {
@@ -101,13 +108,14 @@ impl RepositoryFormat {
             Self::V8 => 8,
             Self::V9 => 9,
             Self::V10 => 10,
+            Self::V11 => 11,
         }
     }
 
     /// Whether this format permits several records for one object id (RFC 156 §5b).
     #[must_use]
     pub const fn holds_several_records_per_id(self) -> bool {
-        matches!(self, Self::V7 | Self::V8 | Self::V9 | Self::V10)
+        matches!(self, Self::V7 | Self::V8 | Self::V9 | Self::V10 | Self::V11)
     }
 
     /// Whether a repository path may be non-ASCII to **author** in this format (0.57.0). Authoring is
@@ -115,19 +123,25 @@ impl RepositoryFormat {
     /// upgrade`, because writing such a path there would hand older binaries history they misread.
     #[must_use]
     pub const fn admits_non_ascii_paths(self) -> bool {
-        matches!(self, Self::V8 | Self::V9 | Self::V10)
+        matches!(self, Self::V8 | Self::V9 | Self::V10 | Self::V11)
     }
 
     /// Whether a trust change is a chain record (0.61.0): format 9 and 10; a format-6, 7 or 8 repository writes the snapshot it always did and never reads a chain.
     #[must_use]
     pub const fn has_trust_chain(self) -> bool {
-        matches!(self, Self::V9 | Self::V10)
+        matches!(self, Self::V9 | Self::V10 | Self::V11)
     }
 
     /// Whether the chain has an anchor (0.63.0, RFC 172 §11): format 10 only. At 9 and below the anchor is not written; one a format-9 repository holds is read as a prefix (0.64.0).
     #[must_use]
     pub const fn has_trust_anchor(self) -> bool {
-        matches!(self, Self::V10)
+        matches!(self, Self::V10 | Self::V11)
+    }
+
+    /// Whether the chain may hold a record that moves a retired key's point earlier (0.69.0): format 11 only.
+    #[must_use]
+    pub const fn admits_move_earlier(self) -> bool {
+        matches!(self, Self::V11)
     }
 }
 

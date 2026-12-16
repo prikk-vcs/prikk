@@ -115,6 +115,13 @@ pub(crate) fn view_of(
                         Some(point_view(point)),
                     )
                 }
+                TransitionAction::MovePointEarlier { key_id, point } => (
+                    record.action.id(),
+                    key_id.clone(),
+                    None,
+                    None,
+                    Some(point_view(point)),
+                ),
                 TransitionAction::Rotate {
                     from,
                     to,
