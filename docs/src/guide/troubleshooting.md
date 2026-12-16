@@ -767,7 +767,7 @@ section's, by the first finding's kind:
 exists in repository format 11 only. What each refusal means, and what to run (nothing was written by any of them):
 
 - ***moving a retired key's point earlier needs repository format 11: `prikk format upgrade --to 11` …***: the repository is at format 9 or 10. Run
-  `prikk format upgrade --to 11` (it verifies first, and writes the marker only). **A prikk older than 0.69.0 then cannot open the repository** and
+  `prikk format upgrade --to 11` (it verifies first, and writes the marker only). **It is not refused for findings of what keys signed**, so the repository whose `verify` fails for the theft you are containing can be upgraded and the point moved; its line says `prikk verify` still reports those findings. It still refuses a damaged or newer chain, a lost marker, and damage in objects or refs: `prikk verify` says which. **A prikk older than 0.69.0 then cannot open the repository** and
   says `unsupported format version: 11`: upgrade that prikk, do not restore a copy. `trust import` of a record that holds the move into a format 9 or 10
   repository is refused the same way, before any write.
 - **`cannot move K's point to the place --at names: it is not before the point K has now`**: a point only moves earlier. `prikk trust maintainer list`
@@ -782,6 +782,8 @@ exists in repository format 11 only. What each refusal means, and what to run (n
 - ***this repository was written by a newer prikk (record kind N / format version N); upgrade prikk before restoring or changing anything*** (`verify`
   and `doctor`: `PRIKK-TRUST-CHAIN-NEWER`, exit `1`): the repository is not damaged. Use a prikk that knows the record or the format
   ([release compatibility](../reference/release-compatibility.md)); a restore from a copy would throw away sound work.
+
+**It is one walk:** retire at the earlier point (the upgrade first, if the repository is at 9 or 10), then the way on once, from the new point. The way on is not needed before the upgrade, and the point K had meanwhile is not the one to walk from.
 
 After a move, `prikk verify` fails for a ref whose history passes through an object K signed after the new point
 (`PRIKK-TRUST-SIGNED-AFTER-RETIREMENT`, naming the point and the transition that moved it). The way on is **in place**: `prikk branch create heads/<new> --from

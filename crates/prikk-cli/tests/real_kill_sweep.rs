@@ -217,6 +217,15 @@ fn trust_maintainer_retire() {
     sweep("trust_maintainer_retire", shapes::trust_maintainer_retire);
 }
 
+/// 0.69.0 Series 1d (ruling 5 of the 1c review): the move of a retired key's point is the same append, of a `MovePointEarlier` record, in a format-11 repository; every ordinal.
+#[test]
+fn trust_maintainer_move_earlier() {
+    sweep(
+        "trust_maintainer_move_earlier",
+        shapes::trust_maintainer_move_earlier,
+    );
+}
+
 #[test]
 fn trust_maintainer_rotate() {
     sweep("trust_maintainer_rotate", shapes::trust_maintainer_rotate);

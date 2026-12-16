@@ -921,6 +921,99 @@ pub fn trust_maintainer_retire(ctx: &Ctx) -> Shape {
     )
 }
 
+/// The number of transitions the chain holds, from `trust maintainer list`'s *trust chain, N transition(s)* line.
+fn chain_length(ctx: &Ctx, dir: &Path) -> usize {
+    text(&ctx.out(dir, &["trust", "maintainer", "list"]))
+        .lines()
+        .find_map(|line| line.strip_prefix("trust chain, "))
+        .and_then(|rest| rest.split_whitespace().next())
+        .and_then(|number| number.parse().ok())
+        .expect("the list names the chain's length")
+}
+
+/// **`trust maintainer retire --at` of a key that is retired already: one `MovePointEarlier` record (0.69.0 Series 1d, ruling 5 of the 1c review), in a format-11 repository.** The base
+/// holds three sealed blocks signed by the default key, a second key adopted, the default key retired at the tip, and format 11 (`format upgrade --to 11`). The swept command moves
+/// the default key's point to the second block, so its third block is behind the point. Killed before the append, nothing changed and the command is repeated; killed inside it, the
+/// tail is torn and a writer refuses naming `doctor --repair-tails` (which the sweep then follows); killed after it, the repeat finds the record at the trust tip and writes nothing.
+/// **Whatever the ordinal, `verify` agrees with the chain**: without the move it exits 0 (the key's work all lies within its point), with it it exits 1 and the finding names the
+/// transition that moved the point.
+pub fn trust_maintainer_move_earlier(ctx: &Ctx) -> Shape {
+    let base = ctx.repo("base-trust-move");
+    ctx.gens(&base, 3, false, 1);
+    let listed = text(&ctx.out(&base, &["trust", "maintainer", "list"]));
+    let default_key = listed
+        .lines()
+        .find_map(|line| line.trim_start().strip_prefix("1. "))
+        .and_then(|rest| rest.split_whitespace().next())
+        .expect("the setup's key is adopted first")
+        .to_string();
+    ctx.ok(
+        &base,
+        &[
+            "trust",
+            "maintainer",
+            "add",
+            "--key-id",
+            "swept-second",
+            "--public-key",
+            SWEPT_KEY,
+        ],
+    );
+    ctx.ok(
+        &base,
+        &["trust", "maintainer", "retire", "--key-id", &default_key],
+    );
+    ctx.ok(&base, &["format", "upgrade", "--to", "11"]);
+    let log = text(&ctx.out(&base, &["log", "--ref", "heads/main", "--format", "json"]));
+    let blocks: Vec<&str> = log
+        .split("\"block_id\": \"")
+        .skip(1)
+        .filter_map(|rest| rest.split('"').next())
+        .collect();
+    assert_eq!(blocks.len(), 3, "{log}");
+    let point = format!("heads/main={}", blocks[1]);
+    let before = chain_length(ctx, &base);
+    assert_eq!(
+        ctx.exit(&base, &["verify"]),
+        0,
+        "retired at the tip: all of its work counts"
+    );
+    // The move leaves a finding by design (the key's third block is behind the new point), so `verify` is not required to be 0 by the harness; the shape's own check
+    // requires it to agree with the chain: 0 without the record, 1 naming the move with it.
+    let mut swept = shape(
+        "trust maintainer retire --at (a move of a retired key's point)",
+        base,
+        args(&[
+            "trust",
+            "maintainer",
+            "retire",
+            "--key-id",
+            &default_key,
+            "--at",
+            &point,
+        ]),
+        move |ctx, d| {
+            let marker_is_11 =
+                std::fs::read(d.join(".prikk/FORMAT")).is_ok_and(|bytes| bytes == b"11\n");
+            let verify = ctx.out(d, &["verify"]);
+            let said = text(&verify);
+            let moved = match chain_length(ctx, d) {
+                length if length == before => false,
+                length if length == before + 1 => true,
+                _ => return false,
+            };
+            marker_is_11
+                && if moved {
+                    verify.status.code() == Some(1) && said.contains("moved earlier by transition")
+                } else {
+                    verify.status.code() == Some(0)
+                }
+        },
+    );
+    swept.verify_may_fail = true;
+    swept
+}
+
 /// `trust maintainer rotate`: one `Rotate` record, from one adopted key to another.
 pub fn trust_maintainer_rotate(ctx: &Ctx) -> Shape {
     let base = ctx.repo("base-trust-rotate");

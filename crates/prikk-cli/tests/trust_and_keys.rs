@@ -39,6 +39,8 @@ mod s1b_setup_names_what_works;
 mod s1c_a_the_record_and_format_11;
 #[path = "trust_and_keys/s1c_c_the_words_and_the_plan.rs"]
 mod s1c_c_the_words_and_the_plan;
+#[path = "trust_and_keys/s1d_a_move_is_not_blocked_by_the_finding_it_answers.rs"]
+mod s1d_a_move_is_not_blocked_by_the_finding_it_answers;
 #[path = "trust_and_keys/s1d_one_public_key_one_key_id.rs"]
 mod s1d_one_public_key_one_key_id;
 #[path = "trust_and_keys/s1e_a_key_already_under_two_ids_is_named.rs"]

@@ -540,16 +540,34 @@ fn run_format(args: Vec<String>) -> std::result::Result<(), CliError> {
     // The verdict is `prikk verify`'s own declaration, so an upgrade passes exactly when `prikk verify`
     // would exit 0 — not a second, hand-written reading of the report. Opened by the store, not here: a
     // populated repository whose marker is lost opens for this command alone (0.59.0 step K4).
-    let outcome = prikk_store::upgrade_repository_format_in_to(root, target, |report| {
-        match verify_verdict::first_true_condition(report) {
+    // **To 11 the verdict leaves out findings of what keys signed** (0.69.0 Series 1d, F1): the step only lets trust be removed, so it does not wait on the finding it answers.
+    let findings_of_what_keys_signed_remain = std::cell::Cell::new(false);
+    let outcome = prikk_store::upgrade_repository_format_in_to(
+        root,
+        target,
+        |report| match verify_verdict::first_true_condition(report) {
             Some(condition) => Err(condition.id.to_string()),
             None => Ok(()),
-        }
-    })
+        },
+        |report| match verify_verdict::first_true_condition_for_eleven(report) {
+            Some(condition) => Err(condition.id.to_string()),
+            None => {
+                findings_of_what_keys_signed_remain
+                    .set(verify_verdict::only_what_keys_signed_is_reported(report));
+                Ok(())
+            }
+        },
+    )
     .map_err(CliError::from)?;
     match outcome {
         prikk_store::FormatUpgradeOutcome::Upgraded { from, to: 11 } => {
-            println!("repository format: upgraded from {from} to 11");
+            if findings_of_what_keys_signed_remain.get() {
+                println!(
+                    "repository format: upgraded from {from} to 11; `prikk verify` still reports findings of what keys signed: the move you need is now possible (`prikk trust maintainer retire --key-id <id> --at <ref>=<block>`)"
+                );
+            } else {
+                println!("repository format: upgraded from {from} to 11");
+            }
             println!(
                 "note: it wrote {anchor}the marker and, through the verification it ran, the replay-verified cache (.prikk/cache/replay-verified-blocks.v1), and nothing else. \
                  **prikk older than 0.69.0 cannot open this repository any more**: it says `unsupported format version: 11` and nothing else, and there is no downgrade; what a format-11 chain adds is the record that moves a retired key's point earlier (`prikk trust maintainer retire --key-id <id> --at <ref>=<block>`)",

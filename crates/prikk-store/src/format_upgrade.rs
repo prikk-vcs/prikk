@@ -108,11 +108,15 @@ pub fn upgrade_repository_format(
     layout: &RepositoryLayout,
     verdict: impl FnOnce(&RepositoryVerification) -> std::result::Result<(), String>,
 ) -> Result<FormatUpgradeOutcome> {
-    upgrade_repository_format_to(layout, FormatTarget::Current, verdict)
+    upgrade_repository_format_to(layout, FormatTarget::Current, verdict, |_| Ok(()))
 }
 
 /// [`upgrade_repository_format`] to the asked target: **`--to 11` moves a repository of format 6 to 10 (and a format-10 one) to format 11**, by the same steps (the repository
 /// must verify; the anchor is seeded where there is none; the marker is written last). Format 11 is never left.
+///
+/// **`verdict_for_eleven` (0.69.0 Series 1d, F1) is the verdict for the move to 11** (`verdict` stays the one for 10 and for a lost marker's restore): a step whose only effect is to let
+/// trust be removed does not wait on findings about what keys signed, because such a finding cannot make a move unsafe. The caller declares which conditions it does not wait on;
+/// the chain's own checks (the derivation, the held anchor, the seeding) are not the caller's and stay.
 ///
 /// # Errors
 /// As [`upgrade_repository_format`].
@@ -120,6 +124,7 @@ pub fn upgrade_repository_format_to(
     layout: &RepositoryLayout,
     target: FormatTarget,
     verdict: impl FnOnce(&RepositoryVerification) -> std::result::Result<(), String>,
+    verdict_for_eleven: impl FnOnce(&RepositoryVerification) -> std::result::Result<(), String>,
 ) -> Result<FormatUpgradeOutcome> {
     let _lock = ActiveLock::acquire_for_write(layout, DEFAULT_ACTIVE_NAME)?;
     // The marker as it is now, under the lock — not as it was when `layout` was opened.
@@ -149,7 +154,12 @@ pub fn upgrade_repository_format_to(
     hold_an_existing_anchor_to_the_chain(&current)?;
 
     let report = verify_repository(&current)?;
-    verdict(&report).map_err(|reason| {
+    let judged = if target == FormatTarget::Eleven {
+        verdict_for_eleven(&report)
+    } else {
+        verdict(&report)
+    };
+    judged.map_err(|reason| {
         PrikkError::Precondition(format!(
             "refusing to upgrade the repository format: verification did not pass ({reason}); run \
              `prikk verify`, fix what it reports, then upgrade -- nothing was changed"
@@ -295,7 +305,7 @@ pub fn upgrade_repository_format_in(
     root: impl Into<PathBuf>,
     verdict: impl FnOnce(&RepositoryVerification) -> std::result::Result<(), String>,
 ) -> Result<FormatUpgradeOutcome> {
-    upgrade_repository_format_in_to(root, FormatTarget::Current, verdict)
+    upgrade_repository_format_in_to(root, FormatTarget::Current, verdict, |_| Ok(()))
 }
 
 /// [`upgrade_repository_format_in`] to the asked target.
@@ -307,9 +317,10 @@ pub fn upgrade_repository_format_in_to(
     root: impl Into<PathBuf>,
     target: FormatTarget,
     verdict: impl FnOnce(&RepositoryVerification) -> std::result::Result<(), String>,
+    verdict_for_eleven: impl FnOnce(&RepositoryVerification) -> std::result::Result<(), String>,
 ) -> Result<FormatUpgradeOutcome> {
     let layout = RepositoryLayout::open_allowing_lost_marker(root)?;
-    upgrade_repository_format_to(&layout, target, verdict)
+    upgrade_repository_format_to(&layout, target, verdict, verdict_for_eleven)
 }
 
 #[cfg(test)]

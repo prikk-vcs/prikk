@@ -146,6 +146,45 @@ pub(crate) fn first_true_condition(
         .find(|condition| (condition.check)(report))
 }
 
+/// The codes of the publication-trust findings that say **what a key signed** (0.69.0 Series 1d, F1): an object signed by a key that is not adopted or was removed
+/// (`PRIKK-TRUST-PUBLICATION-UNTRUSTED`, which includes an object with no maintainer signature), signed by a retired key after its point
+/// (`PRIKK-TRUST-SIGNED-AFTER-RETIREMENT`), or carrying a signature that does not verify against the key it names (`PRIKK-TRUST-PUBLICATION-INVALID-SIGNATURE`).
+/// Each depends on one object's envelope and the trust set, and on nothing the chain's soundness, the anchor, the marker or the refs rest on. **Every other code in the class
+/// (`PRIKK-TRUST-CHAIN-BROKEN`, `-TRANSITION-INVALID`, `-CHAIN-NEWER`, `-POLICY-INVALID`) is about the chain or the policy itself and keeps blocking.**
+const WHAT_A_KEY_SIGNED: [&str; 3] = [
+    "PRIKK-TRUST-PUBLICATION-UNTRUSTED",
+    "PRIKK-TRUST-SIGNED-AFTER-RETIREMENT",
+    "PRIKK-TRUST-PUBLICATION-INVALID-SIGNATURE",
+];
+
+/// Whether `report`'s publication-trust findings are all findings of what keys signed (and there is at least one).
+pub(crate) fn only_what_keys_signed_is_reported(report: &RepositoryVerification) -> bool {
+    report.has_publication_trust_issues()
+        && all_are_what_a_key_signed(
+            report
+                .publication_trust_issues
+                .iter()
+                .map(|issue| issue.code),
+        )
+}
+
+/// The class split, by code: true when every code says what a key signed.
+fn all_are_what_a_key_signed<'a>(mut codes: impl Iterator<Item = &'a str>) -> bool {
+    codes.all(|code| WHAT_A_KEY_SIGNED.contains(&code))
+}
+
+/// **The verdict of `format upgrade --to 11`** (0.69.0 Series 1d, F1): [`first_true_condition`], except that `publication-trust` does not block when every finding in it is
+/// one of what a key signed. A step whose only effect is to let trust be removed (the marker that admits a move of a retired key's point earlier) must not wait on a
+/// finding about what keys signed, because such a finding is what the move answers. Every other condition keeps blocking.
+pub(crate) fn first_true_condition_for_eleven(
+    report: &RepositoryVerification,
+) -> Option<&'static VerdictCondition> {
+    let class_is_signing_only = only_what_keys_signed_is_reported(report);
+    VERDICT_CONDITIONS.iter().find(|condition| {
+        (condition.check)(report) && !(class_is_signing_only && condition.id == "publication-trust")
+    })
+}
+
 /// Every currently-true condition that keeps the provisional-worktree marker set (RFC 136 §10.3b.1).
 pub(crate) fn provisional_clear_blockers(
     report: &RepositoryVerification,
@@ -165,4 +204,29 @@ pub(crate) fn all_true_conditions(
         .iter()
         .filter(|condition| (condition.check)(report))
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::all_are_what_a_key_signed;
+
+    /// **Only findings of what a key signed are left out of `--to 11`'s verdict:** one finding of the chain or the policy in the class keeps it blocking.
+    #[test]
+    fn only_findings_of_what_a_key_signed_are_left_out() {
+        let signing = [
+            "PRIKK-TRUST-PUBLICATION-UNTRUSTED",
+            "PRIKK-TRUST-SIGNED-AFTER-RETIREMENT",
+            "PRIKK-TRUST-PUBLICATION-INVALID-SIGNATURE",
+        ];
+        assert!(all_are_what_a_key_signed(signing.into_iter()));
+        for other in [
+            "PRIKK-TRUST-CHAIN-BROKEN",
+            "PRIKK-TRUST-TRANSITION-INVALID",
+            "PRIKK-TRUST-CHAIN-NEWER",
+            "PRIKK-TRUST-POLICY-INVALID",
+        ] {
+            let mixed = signing.into_iter().chain([other]);
+            assert!(!all_are_what_a_key_signed(mixed), "{other} keeps blocking");
+        }
+    }
 }
