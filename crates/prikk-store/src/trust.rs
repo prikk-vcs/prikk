@@ -25,11 +25,10 @@ mod retired;
 mod rules;
 mod signer;
 pub use self::retired::RetiredAdoption;
-pub(crate) use self::retired::{SIGNED_AFTER_RETIREMENT_CODE, SOUND_COPY_FROM_THE_POINT};
-pub(crate) use self::rules::ADOPT_CAVEAT;
+pub(crate) use self::retired::{SIGNED_AFTER_RETIREMENT_CODE, WAY_ON_IN_PLACE};
 pub use self::rules::Removal;
 pub(crate) use self::rules::{
-    ActionRefusal, check_action, check_adopted, check_key, check_key_not_held,
+    ADOPT_CAVEAT, ActionRefusal, check_action, check_adopted, check_key, check_key_not_held,
 };
 pub use self::rules::{
     MAINTAINER_KEY_ID_MALFORMED, MAINTAINER_PUBLIC_KEY_MALFORMED, key_id_argument_problem,
@@ -668,7 +667,6 @@ pub(crate) fn maintainer_trust_policy_of(
 
 /// The finding for a trust chain that holds a record kind this prikk does not know (0.69.0 Series 1c): **a newer prikk's chain, not a damaged one.**
 pub(crate) const TRUST_CHAIN_NEWER_CODE: &str = "PRIKK-TRUST-CHAIN-NEWER";
-
 /// Whether `code` is one of the two findings about the trust chain (0.61.0): `PRIKK-TRUST-CHAIN-BROKEN` and `PRIKK-TRUST-TRANSITION-INVALID`.
 #[must_use]
 pub(crate) fn is_trust_chain_code(code: &str) -> bool {

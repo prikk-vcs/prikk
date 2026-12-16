@@ -232,10 +232,39 @@ pub(crate) fn print_plan(plan: &DeparturePlan, verb: &str, default_point: bool) 
             );
         }
         if verb == "retire" {
+            // 0.69.0 Series 1c: what other keys' work sits after the point (a new branch from the point leaves it out), then the way on, in place.
+            if !plan.others_after_the_point.is_empty() {
+                let parts: Vec<String> = plan
+                    .others_after_the_point
+                    .iter()
+                    .map(|entry| {
+                        let keys: Vec<String> = entry
+                            .by_key
+                            .iter()
+                            .map(|(id, count)| format!("{id}: {count}"))
+                            .collect();
+                        format!(
+                            "{} block(s) on {} ({})",
+                            entry.blocks,
+                            entry.ref_name,
+                            keys.join(", ")
+                        )
+                    })
+                    .collect();
+                println!(
+                    "blocks of other keys after the point, which a new branch from the point leaves out: {}",
+                    parts.join(", ")
+                );
+            }
             println!(
-                "work {key} signed after the point stays in those refs' history and nothing re-signs it: the way out is the sound-copy sequence from the point (`prikk verify` names it)"
+                "work {key} signed after the point stays in those refs' history and nothing re-signs it. The way on is in place: `prikk branch create heads/<new> --from <point block>` (the block the point names: `prikk trust maintainer list` shows it); `prikk branch close <ref>` for each ref above; `prikk diff --from <point block> --to <old tip>` shows what came after the point, and you commit on the new branch only what you trust"
             );
         }
+    }
+    if plan.needs_format_11 {
+        println!(
+            "this move needs repository format 11: `prikk format upgrade --to 11` moves this repository there (a prikk older than 0.69.0 then cannot open it, and says `unsupported format version: 11`)"
+        );
     }
     if let Some(other) = &plan.retired_as {
         println!(

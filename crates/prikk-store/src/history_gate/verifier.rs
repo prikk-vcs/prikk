@@ -1,6 +1,5 @@
 //! Repository-local publication-trust verification.
 
-use crate::trust::ADOPT_CAVEAT as CAVEAT;
 use prikk_error::{PrikkError, Result};
 use prikk_object::{ObjectEnvelope, ObjectId};
 
@@ -25,6 +24,8 @@ pub(crate) struct OneDerivation {
     chain_defect: Option<(&'static str, String)>,
     /// The policy built from the same set as [`load_maintainer_trust_policy`] builds it, or its error's words.
     policy: std::result::Result<MaintainerTrustPolicy, String>,
+    /// What the set says of each key, so a sentence about adopting a key is of **this** set (0.69.0 Series 1c).
+    standings: Option<crate::trust_chain::key_pairs::Standings>,
 }
 
 impl OneDerivation {
@@ -32,20 +33,26 @@ impl OneDerivation {
     /// and no policy is read (the finding stands for the policy's check); a set that cannot be read is the policy's error, reported lazily.
     pub(crate) fn derive(layout: &RepositoryLayout) -> Self {
         match crate::trust_chain::derive::derive_detailed(layout) {
-            Ok(Ok(derived)) => Self {
-                trust_tip: Some(derived.trust_tip),
-                chain_defect: None,
-                policy: crate::trust::maintainer_trust_policy_of(layout, derived)
-                    .map_err(|err| err.to_string()),
-            },
+            Ok(Ok(derived)) => {
+                let standings = Some(crate::trust_chain::key_pairs::Standings::of(&derived));
+                Self {
+                    trust_tip: Some(derived.trust_tip),
+                    chain_defect: None,
+                    standings,
+                    policy: crate::trust::maintainer_trust_policy_of(layout, derived)
+                        .map_err(|err| err.to_string()),
+                }
+            }
             Ok(Err(defect)) => Self {
                 trust_tip: None,
                 chain_defect: Some((defect.code(), defect.sentence())),
+                standings: None,
                 policy: Err(PrikkError::Integrity(defect.sentence()).to_string()),
             },
             Err(err) => Self {
                 trust_tip: None,
                 chain_defect: None,
+                standings: None,
                 policy: Err(err.to_string()),
             },
         }
@@ -99,6 +106,17 @@ impl<'a> PublicationTrustVerifier<'a> {
         let mut verifier = Self::new(layout);
         verifier.given = Some(given);
         verifier
+    }
+
+    /// **What the trust set the verifier judged under says of each key** (0.69.0 Series 1c): the history gate's given derivation, or (for `verify`, which reads the set itself)
+    /// the set read now, at the moment a sentence needs it.
+    pub(crate) fn standings(&self) -> Option<crate::trust_chain::key_pairs::Standings> {
+        match self.given {
+            Some(given) => given.standings.clone(),
+            None => crate::trust_chain::derive::derive_trust_set(self.layout)
+                .ok()
+                .map(|derived| crate::trust_chain::key_pairs::Standings::of(&derived)),
+        }
     }
 
     /// The policy to judge with: the given one, or (for `verify`) the set read now. An error is its words.
@@ -201,13 +219,17 @@ impl<'a> PublicationTrustVerifier<'a> {
                 match reached {
                     Reached::Locally => {}
                     Reached::FromRemotes => {
-                        if let Some(found) = received_unadopted_of(&issue) {
+                        if let Some(found) =
+                            received_unadopted_of(&issue, self.standings().as_ref())
+                        {
                             self.received_unadopted.extend(found);
                             return Ok(None);
                         }
                     }
                     Reached::ByClosedBranches(branch) => {
-                        if let Some(found) = received_unadopted_of(&issue) {
+                        if let Some(found) =
+                            received_unadopted_of(&issue, self.standings().as_ref())
+                        {
                             self.set_aside.extend(
                                 found.into_iter().map(|item| {
                                     ClosedBranchSetAside::new(item, branch.to_string())
@@ -241,7 +263,10 @@ enum Reached<'a> {
 
 /// The `received_unadopted` findings of an `UNTRUSTED` verdict, one per signing key, **only** when every finding names a key (an `unsigned` object has
 /// none, and stays an issue).
-fn received_unadopted_of(issue: &PublicationTrustIssue) -> Option<Vec<ReceivedUnadopted>> {
+fn received_unadopted_of(
+    issue: &PublicationTrustIssue,
+    standings: Option<&crate::trust_chain::key_pairs::Standings>,
+) -> Option<Vec<ReceivedUnadopted>> {
     if issue.code != "PRIKK-TRUST-PUBLICATION-UNTRUSTED" {
         return None;
     }
@@ -252,10 +277,15 @@ fn received_unadopted_of(issue: &PublicationTrustIssue) -> Option<Vec<ReceivedUn
             return None;
         }
         let key_id = finding.key_id.clone()?;
+        let note = standings.map_or_else(
+            || "a public key is adopted under one key id only, and `add` says if this repository holds the key already".to_string(),
+            |standings| standings.words_for_id(&key_id),
+        );
         found.push(ReceivedUnadopted::new(
             subject.object_type,
             subject.object_id,
             key_id,
+            &note,
         ));
     }
     (!found.is_empty()).then_some(found)
@@ -284,10 +314,11 @@ impl ReceivedUnadopted {
         object_type: prikk_object::ObjectType,
         object_id: ObjectId,
         key_id: String,
+        note: &str,
     ) -> Self {
         let message = format!(
             "received history signed by {key_id}, which this repository has not adopted, is not verified ({object_type} {object_id}); to trust it, adopt the \
-             key with `prikk trust maintainer add --key-id {key_id} --public-key <hex>` ({CAVEAT}) and run `prikk verify` again, or forget it with `prikk received remove`"
+             key with `prikk trust maintainer add --key-id {key_id} --public-key <hex>` ({note}) and run `prikk verify` again, or forget it with `prikk received remove`"
         );
         Self {
             code: RECEIVED_UNADOPTED_CODE,

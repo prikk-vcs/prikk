@@ -9,7 +9,6 @@
 //! It reads each Block once, so it is linear in the history: 1.2 to 1.8 seconds for 10,000 blocks (measured, release build). A caller that
 //! has judged part of a history before says so (`known`), and the walk stops there.
 
-use crate::trust::ADOPT_CAVEAT as CAVEAT;
 use std::collections::{BTreeMap, BTreeSet};
 
 use prikk_error::{PrikkError, Result};
@@ -42,6 +41,9 @@ pub struct HistoryTrustFinding {
     /// **Whether the repository has a trust chain** (format 9 and up): where it has none, `retire` refuses (it records a transition in the chain), and the
     /// ways out say so and put `prikk format upgrade` before it (0.67.0 F8).
     pub has_a_trust_chain: bool,
+    /// **What this repository's trust record says of the key the first finding names** (0.69.0 Series 1c): its standing, from the set the judgement ran under, in the place of a
+    /// fixed clause about one key id and retired keys. `None` where the first finding names no key (an unsigned record).
+    pub key_note: Option<String>,
 }
 
 /// What the walk keeps of each Block it judges: whether the repository trusts it, and its parents (all of them, and the mainline one a merge names).
@@ -155,6 +157,9 @@ impl HistoryTrustFinding {
     #[must_use]
     pub fn ways_out(&self, building: Building<'_>, again: &str) -> String {
         let start_over = self.start_over(building);
+        let note = self.key_note.as_deref().unwrap_or(
+            "a public key is adopted under one key id only, and `add` says if this repository holds the key already",
+        );
         let unsigned = self.first.subject.as_ref().is_some_and(|subject| {
             subject
                 .findings
@@ -169,23 +174,24 @@ impl HistoryTrustFinding {
             "PRIKK-TRUST-PUBLICATION-UNTRUSTED" => match building {
                 Building::Received(name) => format!(
                     "if you trust whoever signed it, adopt that key (`prikk trust maintainer add --key-id <id> --public-key <hex>`, the \
-                     public key from the sender; {CAVEAT}), then {again}; if you do not, do not build on {name}"
+                     public key from the sender; {note}), then {again}; if you do not, do not build on {name}"
                 ),
                 _ if !self.has_a_trust_chain => format!(
                     "this repository has no trust chain (its format is older than 9), and `prikk trust maintainer retire` records a transition in \
                      one, so it needs `prikk format upgrade` first: if the key was removed by mistake, or its holder simply left, add it back \
-                     (`prikk trust maintainer add --key-id <id> --public-key <hex>`; {CAVEAT}), run `prikk format upgrade` (it refuses while `prikk verify` does not pass, so the key comes \
+                     (`prikk trust maintainer add --key-id <id> --public-key <hex>`; {note}), run `prikk format upgrade` (it refuses while `prikk verify` does not pass, so the key comes \
                      back first), then `prikk trust maintainer retire` it, which keeps what it signed and refuses what it signs next, then {again}; \
                      if the key was compromised, {start_over}"
                 ),
                 _ => format!(
-                    "if the key was removed by mistake, or its holder simply left, add it back (`prikk trust maintainer add --key-id <id> --public-key <hex>`; {CAVEAT}) and `prikk \
+                    "if the key was removed by mistake, or its holder simply left, add it back (`prikk trust maintainer add --key-id <id> --public-key <hex>`; {note}) and `prikk \
                      trust maintainer retire` it, which keeps what it signed and refuses what it signs next, then {again}; if the key was \
                      compromised, {start_over}"
                 ),
             },
             SIGNED_AFTER_RETIREMENT_CODE => format!(
-                "a retirement is not undone, so no change of keys makes that work count: {start_over}"
+                "a retirement is not undone, so no change of keys makes that work count: {start_over}{}",
+                self.then_close_and_review(building)
             ),
             "PRIKK-TRUST-PUBLICATION-INVALID-SIGNATURE" => format!(
                 "a signature that does not verify means the record was damaged or altered, and no change of keys mends it: restore \
@@ -193,6 +199,27 @@ impl HistoryTrustFinding {
             ),
             _ => "run `prikk verify`, which says what it found and the way out".to_string(),
         }
+    }
+
+    /// **What follows the new branch after a retirement (0.69.0 Series 1c): the old ref closed, and what came after the point read** before any of it is committed again. It is the
+    /// in-place route, and it never advises copying the old tip's files.
+    fn then_close_and_review(&self, building: Building<'_>) -> String {
+        let (name, closed) = match building {
+            Building::ClosedBranch(name) => (name, true),
+            Building::Branch(name) => (name, false),
+            Building::Received(_) | Building::Block(_) => return String::new(),
+        };
+        let Some(block) = self.newest_trusted_block else {
+            return String::new();
+        };
+        let close = if closed {
+            String::new()
+        } else {
+            format!("`prikk branch close {name}` (a closed branch still reads), then ")
+        };
+        format!(
+            "; {close}`prikk diff --from {block} --to {name}` shows what came after it, and you commit on the new branch only what you trust"
+        )
     }
 
     /// Leaving the untrusted work behind.
@@ -377,7 +404,8 @@ pub(super) fn judge(
 
     let checked_records = verifier.checked_records;
     let issue_count = verifier.issues.len();
-    match verifier.issues.into_iter().next() {
+    let issues = std::mem::take(&mut verifier.issues);
+    match issues.into_iter().next() {
         None => Ok(Ok(Clean {
             fresh: chain
                 .iter()
@@ -389,12 +417,28 @@ pub(super) fn judge(
         Some(first) => {
             let newest_trusted_block =
                 tip.and_then(|tip| newest_trusted_on_mainline(&judged, tip, known));
+            // The key the first finding names, and what the set this judgement ran under says of it.
+            let key_note = first
+                .subject
+                .as_ref()
+                .and_then(|subject| {
+                    subject
+                        .findings
+                        .iter()
+                        .find_map(|finding| finding.key_id.clone())
+                })
+                .and_then(|key_id| {
+                    verifier
+                        .standings()
+                        .map(|standings| standings.words_for_id(&key_id))
+                });
             Ok(Err(HistoryTrustFinding {
                 first,
                 issue_count,
                 checked_records,
                 newest_trusted_block,
                 has_a_trust_chain: layout.format().has_trust_chain(),
+                key_note,
             }))
         }
     }

@@ -122,24 +122,28 @@ impl RetiredAdoption {
 
     /// The point in words, for a finding: the transition and the refs it lists, each with the block it holds.
     pub(crate) fn describe_point(&self) -> String {
-        let refs: Vec<String> = self
-            .point
-            .refs
-            .iter()
-            .map(|entry| {
-                let block = entry.tip_block.to_hex();
-                format!("{}={}", entry.ref_name, block)
-            })
-            .collect();
-        format!(
-            "transition {} at {}",
-            self.seq,
+        let refs_of = |point: &TrustPoint| {
+            let refs: Vec<String> = point
+                .refs
+                .iter()
+                .map(|entry| format!("{}={}", entry.ref_name, entry.tip_block.to_hex()))
+                .collect();
             if refs.is_empty() {
                 "a point that lists no ref".to_string()
             } else {
                 refs.join(", ")
             }
-        )
+        };
+        // 0.69.0 Series 1c: **the point that counts is the last one a record moved it to**, and the finding names it and the transition that moved it (and the transition that
+        // retired the key), so a person who sees a block stopped knows which record to look at.
+        match self.tighter.last() {
+            Some((moved_by, point, _)) => format!(
+                "transition {} and moved earlier by transition {moved_by} to {}",
+                self.seq,
+                refs_of(point)
+            ),
+            None => format!("transition {} at {}", self.seq, refs_of(&self.point)),
+        }
     }
 }
 
@@ -183,15 +187,13 @@ pub(super) fn policy_of(layout: &RepositoryLayout, derived: DerivedTrust) -> Mai
     }
 }
 
-/// **The sound-copy sequence from a retirement's point** (RFC 172 §3C): the way out of a ref whose history passes through an object a retired key signed after the point.
-/// Nothing re-signs history, so the history up to the point is carried to a new repository and the later work is written again under a trusted key. **Every command in it
-/// is run end to end, to `verify` 0, by `trust_and_keys/s3p4_the_way_out_after_an_earlier_point.rs`.**
-pub(crate) const SOUND_COPY_FROM_THE_POINT: &str = "(1) here, under an adopted key, `prikk branch create heads/sound --from <point block>` (the block the retirement names: `prikk trust maintainer list` shows the point); \
-     (2) `prikk bundle export --ref heads/sound --output sound.bundle`; \
-     (3) in a new empty directory, `prikk init`, `prikk trust maintainer add --key-id <id> --public-key <hex>` for the retired key and for a key that stays adopted, \
-     `prikk bundle import --input sound.bundle --adopt`, then `prikk trust maintainer retire --key-id <the retired key>`; \
-     (4) the later work, written again under an adopted key: `prikk extract --ref <the old tip> <dir>` here, then in the new directory `prikk branch switch heads/sound`, \
-     copy the files in, `prikk commit` and `prikk seal`";
+/// **The way on after a retirement's point (or a move of it), in place** (RFC 172 §3C; 0.69.0 Series 1c): a ref whose history passes through an object a retired key signed
+/// after the point does not verify, and nothing re-signs history. The way on is **a new branch from the point, here**, with the old refs closed and what came after the point
+/// reviewed and committed again only where it is trusted. **No sentence advises copying the old tip's files** (`extract` of the old tip would bring the stopped work, a thief's
+/// included, into the new branch unread). Every command in it is run end to end, to `verify` 0, by `trust_and_keys/s3p4_the_way_out_after_an_earlier_point.rs` (with the thief's change held absent from the new branch) and `s1c_c_the_words_and_the_plan.rs`.
+pub(crate) const WAY_ON_IN_PLACE: &str = "(1) here, under an adopted key, `prikk branch create heads/<new> --from <point block>` (the block the point names: `prikk trust maintainer list` shows it); \
+     (2) `prikk branch close <ref>` for each ref that holds the stopped work (`prikk verify` names them, and so does `prikk trust maintainer retire --key-id <id> --at <ref>=<block> --plan-only`); \
+     (3) `prikk diff --from <point block> --to <old tip>` shows what came after the point: commit on the new branch only what you trust";
 
 /// The code of a finding about an object signed by a retired key that the retirement's point does not reach (RFC 172 §3C).
 pub(crate) const SIGNED_AFTER_RETIREMENT_CODE: &str = "PRIKK-TRUST-SIGNED-AFTER-RETIREMENT";
@@ -199,7 +201,7 @@ pub(crate) const SIGNED_AFTER_RETIREMENT_CODE: &str = "PRIKK-TRUST-SIGNED-AFTER-
 impl MaintainerTrustPolicy {
     /// **A signature by a retired key on an object the point does not reach is a signature by a key not adopted for that object** (the verdict says so:
     /// `PRIKK-TRUST-PUBLICATION-UNTRUSTED`, `unverifiable`). **For an object a local ref reaches, `verify` says it more exactly**: the same subject, with the key,
-    /// the point and the object named, and a way out that is the sound-copy sequence from the point. `None` when `issue` is not that case.
+    /// the point and the object named, and the way on in place. `None` when `issue` is not that case.
     pub(crate) fn after_retirement(
         &self,
         issue: &PublicationTrustIssue,
@@ -219,7 +221,7 @@ impl MaintainerTrustPolicy {
             SIGNED_AFTER_RETIREMENT_CODE,
             format!(
                 "{} {} is signed by {}, which {} retired at {}, and the point does not reach it, so the signature does not count{walked}; nothing re-signs history, \
-                 and the way out is the sound-copy sequence from the point: {SOUND_COPY_FROM_THE_POINT}",
+                 and the way on is in place: {WAY_ON_IN_PLACE}",
                 subject.object_type,
                 subject.object_id,
                 retired.key_id,

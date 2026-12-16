@@ -44,6 +44,24 @@ pub struct DeparturePlan {
     /// For a removal (0.68.0): **the other id under which this id's key was retired** (a pair an earlier prikk allowed). A retired key is not adopted again, so this id is
     /// not added back once removed, and what it signed stops verifying for good. `None` otherwise, and for a retirement.
     pub retired_as: Option<String>,
+    /// **The blocks of other keys that come after the point** (0.69.0 Series 1c), per ref that holds stopped work: they still verify, and a new branch from the point leaves
+    /// them out, so a person is told how much of other people's work is on the stopped refs before choosing the way on. Empty for a removal and when nothing stops.
+    pub others_after_the_point: Vec<OthersAfterThePoint>,
+    /// For a move of a retired key's point: **this repository's format cannot hold the record** (a format-9 or 10 repository), so the move needs `prikk format upgrade --to 11`
+    /// first. The plan says so, and writes nothing either way.
+    pub needs_format_11: bool,
+}
+
+/// The blocks signed by other adopted keys after the point, on one ref (see [`DeparturePlan::others_after_the_point`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct OthersAfterThePoint {
+    /// The ref.
+    pub ref_name: String,
+    /// How many such blocks its history holds after the point.
+    pub blocks: usize,
+    /// How many each signing key id signed, sorted by id.
+    pub by_key: Vec<(String, usize)>,
 }
 
 /// What asking for a plan came to (0.68.0 Series 3 W2): the plan, or **nothing to plan**, as the verb itself has it. `remove` of a key that is not adopted is a verb with nothing to
@@ -157,6 +175,7 @@ pub(crate) fn plan_departure_of(
             });
         }
     }
+    let needs_format_11 = tightening && !derived.admits_move_earlier;
     let still_adopted = crate::trust_chain::key_pairs::still_adopted(&derived, key_id);
     let retired_as = match departure {
         Departure::Remove => crate::trust_chain::key_pairs::retired_as(&derived, key_id).cloned(),
@@ -166,6 +185,7 @@ pub(crate) fn plan_departure_of(
     // derivation could read the state after a trust change that landed between them: this plan takes no lock.
     let now = crate::trust::maintainer_trust_policy_of(layout, derived)?;
     let mut statement_point = Vec::new();
+    let mut new_point: Option<crate::trust_chain::TrustPoint> = None;
     let mut after = MaintainerTrustPolicy {
         keys: now
             .keys
@@ -182,6 +202,7 @@ pub(crate) fn plan_departure_of(
     };
     if let Departure::Retire { at } = departure {
         let point = the_point(layout, at)?;
+        new_point = Some(point.clone());
         statement_point = point
             .refs
             .iter()
@@ -196,9 +217,9 @@ pub(crate) fn plan_departure_of(
                 )
             })
             .collect();
-        if let Some(index) = tightened_from {
-            let tighter = after.retired[index].tightened(point);
-            after.retired[index] = tighter;
+        if let Some(slot) = tightened_from.and_then(|index| after.retired.get_mut(index)) {
+            let tighter = slot.tightened(point);
+            *slot = tighter;
         } else {
             after
                 .retired
@@ -214,6 +235,10 @@ pub(crate) fn plan_departure_of(
     let ref_store = RefStore::new(layout.clone());
     let mut pointers = ref_store.list_ref_pointers()?;
     pointers.retain(|pointer| !pointer.ref_name.starts_with("remotes/"));
+    let tips: Vec<(String, ObjectId)> = pointers
+        .iter()
+        .map(|pointer| (pointer.ref_name.clone(), pointer.ref_state_id))
+        .collect();
     // The branches `verify` will count as closed: closed by a state that still counts afterwards.
     let mut closed = BTreeSet::new();
     for pointer in &pointers {
@@ -295,9 +320,17 @@ pub(crate) fn plan_departure_of(
             .flatten()
             .filter(|id| aside.contains_key(id))
             .count();
+    let others_after_the_point = match &new_point {
+        Some(point) if !stops.is_empty() => {
+            others_after_the_point(layout, &store, &after, point, &tips, &refs)?
+        }
+        _ => Vec::new(),
+    };
     Ok(Planned::Plan(DeparturePlan {
         key_id: key_id.to_string(),
         noted,
+        others_after_the_point,
+        needs_format_11,
         stops: stops
             .into_iter()
             .map(|(kind, ids)| (kind, ids.len()))
@@ -307,6 +340,56 @@ pub(crate) fn plan_departure_of(
         still_adopted,
         retired_as,
     }))
+}
+
+/// **The blocks other keys signed after `point`, on each of `refs`** (0.69.0 Series 1c): a block the point does not hold, that still verifies under the policy after the
+/// departure, counted by the key that signed it. The walk stops at what the point holds (it is closed under ancestors) and reads each block once per ref.
+fn others_after_the_point(
+    layout: &RepositoryLayout,
+    store: &ObjectReadSnapshot,
+    after: &MaintainerTrustPolicy,
+    point: &crate::trust_chain::TrustPoint,
+    tips: &[(String, ObjectId)],
+    refs: &BTreeSet<String>,
+) -> Result<Vec<OthersAfterThePoint>> {
+    let reach = crate::trust_chain::point_reach::PointReach::compute(layout, point)?;
+    let mut out = Vec::new();
+    for (ref_name, ref_state_id) in tips.iter().filter(|(name, _)| refs.contains(name)) {
+        let Some(state) = store.read_object(*ref_state_id)? else {
+            continue;
+        };
+        let Some(&tip) = next_of(&state).first() else {
+            continue;
+        };
+        let mut by_key: BTreeMap<String, usize> = BTreeMap::new();
+        let mut seen = BTreeSet::new();
+        let mut stack = vec![tip];
+        while let Some(id) = stack.pop() {
+            if reach.holds_block(&id) || !seen.insert(id) {
+                continue;
+            }
+            let Some(envelope) = store.read_object(id)? else {
+                continue;
+            };
+            if envelope.object_type != ObjectType::Block {
+                continue;
+            }
+            if let Ok(key_id) = verify_trusted_publication_envelope(after, &envelope) {
+                *by_key.entry(key_id).or_default() += 1;
+            }
+            stack.extend(next_of(&envelope));
+        }
+        let blocks: usize = by_key.values().sum();
+        if blocks > 0 {
+            out.push(OthersAfterThePoint {
+                ref_name: ref_name.clone(),
+                blocks,
+                by_key: by_key.into_iter().collect(),
+            });
+        }
+    }
+    out.sort_by(|left, right| left.ref_name.cmp(&right.ref_name));
+    Ok(out)
 }
 
 /// Whether the walk from `start` meets an object for which `read` says so. `read` gives an object's own answer and what it names; an object

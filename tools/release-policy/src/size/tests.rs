@@ -173,7 +173,8 @@ fn removing_a_declaration_names_its_file() {
         // 0.66.0 Series 4c: the trust verifier and `ReceivedUnadopted` moved to `history_gate`, 3,238 -> 3,200.
         // 0.66.0 Series 4d: `closed_branch_set_aside`, the closed names for the ref log's records and `ReachabilityClassifier::closed_only`, 3,200 -> 3,216.
         // 0.66.0 Series 4 fix H1: the closed branches asked once, with the trust of each close, 3,216 -> 3,222.
-        detail.contains("3222"),
+        // 0.69.0 Series 1c: format 11 is one more arm in each of the two format matches of `verify_block_payload`, 3,222 -> 3,224.
+        detail.contains("3224"),
         "the line count is in the message: {detail}"
     );
     assert!(

@@ -94,7 +94,7 @@ fn on_format_8_the_refusal_says_retire_needs_format_upgrade_and_its_sequence_rea
         said.contains(
             "Ways out: this repository has no trust chain (its format is older than 9), and `prikk trust maintainer retire` records a \
              transition in one, so it needs `prikk format upgrade` first: if the key was removed by mistake, or its holder simply left, add it \
-             back (`prikk trust maintainer add --key-id <id> --public-key <hex>`; a public key is adopted under one key id only, so a key already adopted under another id signs as that id, and a retired key is not adopted again (`prikk trust maintainer list` shows both)), run `prikk format upgrade` (it refuses while `prikk verify` does not pass, so the key comes \
+             back (`prikk trust maintainer add --key-id <id> --public-key <hex>`; the key of dc67-test-maintainer was removed here as dc67-test-maintainer and no other id holds it, so `add --key-id dc67-test-maintainer` works), run `prikk format upgrade` (it refuses while `prikk verify` does not pass, so the key comes \
              back first), then `prikk trust maintainer retire` it"
         ),
         "{said}"
@@ -184,7 +184,8 @@ fn past_a_retirement_point_the_way_out_in_place_comes_before_the_sound_copy_sequ
     assert_eq!(out.status.code(), Some(1), "{said}");
     let way_in_place = format!(
         "). Ways out: a retirement is not undone, so no change of keys makes that work count: leave heads/main as it is and start a new branch \
-         from {first}, the newest block of heads/main whose whole history this repository trusts: `prikk branch create heads/<new> --from {first}`. \
+         from {first}, the newest block of heads/main whose whole history this repository trusts: `prikk branch create heads/<new> --from {first}`; \
+         `prikk branch close heads/main` (a closed branch still reads), then `prikk diff --from {first} --to heads/main` shows what came after it, and you commit on the new branch only what you trust. \
          The first finding, PRIKK-TRUST-SIGNED-AFTER-RETIREMENT: ",
         first = log[1]
     );
@@ -193,8 +194,13 @@ fn past_a_retirement_point_the_way_out_in_place_comes_before_the_sound_copy_sequ
         said.find(needle)
             .unwrap_or_else(|| panic!("{needle}: {said}"))
     };
+    // The finding comes after the way on, and names the way on in place (no sound-copy sequence, and no copy of the old tip).
     assert!(
-        at(&way_in_place) < at("the way out is the sound-copy sequence from the point"),
+        at(&way_in_place) < at("and the way on is in place: (1) here, under an adopted key"),
+        "{said}"
+    );
+    assert!(
+        !said.contains("sound-copy") && !said.contains("`prikk extract --ref"),
         "{said}"
     );
     // The block it names is built on, here.
@@ -214,7 +220,8 @@ fn past_a_retirement_point_the_way_out_in_place_comes_before_the_sound_copy_sequ
         said.contains(
             "cannot reopen heads/main: its history holds records this repository does not trust (3 finding(s)). Ways out: a retirement is \
              not undone, so no change of keys makes that work count: leave heads/main closed and start a new branch"
-        ) && said.contains("`. The first finding, PRIKK-TRUST-SIGNED-AFTER-RETIREMENT: "),
+        ) && said.contains(". The first finding, PRIKK-TRUST-SIGNED-AFTER-RETIREMENT: ")
+            && said.contains("shows what came after it, and you commit on the new branch only what you trust"),
         "{said}"
     );
     let _ = std::fs::remove_dir_all(&repo);

@@ -201,46 +201,105 @@ pub fn key_standing(
     key_id: &str,
     public_key: &[u8; 32],
 ) -> Result<KeyStanding> {
-    let derived = derive_trust_set(layout)?;
-    if derived
-        .bindings
-        .get(key_id)
-        .is_some_and(|bound| bound != public_key)
-    {
-        return Ok(KeyStanding::IdBoundToAnotherKey);
+    Ok(Standings::of(&derive_trust_set(layout)?).standing(key_id, public_key))
+}
+
+/// **What a trust set says of each key, kept small** (0.69.0 Series 1c): the facts [`key_standing`] reads, taken from a derivation that is held by the code that prints a sentence
+/// (the history gate's one derivation), so the advice about a key in that sentence is of the set it judged against and not a fixed clause.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Standings {
+    bindings: std::collections::BTreeMap<String, [u8; 32]>,
+    adopted: Vec<(String, [u8; 32])>,
+    retired: Vec<(String, [u8; 32], u64)>,
+}
+
+impl Standings {
+    pub(crate) fn of(derived: &DerivedTrust) -> Self {
+        Self {
+            bindings: derived.bindings.clone(),
+            adopted: derived
+                .adopted
+                .iter()
+                .map(|key| (key.key_id.clone(), key.public_key))
+                .collect(),
+            retired: derived
+                .retired
+                .iter()
+                .map(|gone| (gone.key_id.clone(), gone.public_key, gone.seq))
+                .collect(),
+        }
     }
-    if let Some(gone) = derived
-        .retired
-        .iter()
-        .find(|gone| &gone.public_key == public_key)
-    {
-        return Ok(KeyStanding::Retired {
-            key_id: gone.key_id.clone(),
-            seq: gone.seq,
-        });
+
+    /// [`key_standing`], of the facts held.
+    pub(crate) fn standing(&self, key_id: &str, public_key: &[u8; 32]) -> KeyStanding {
+        if self
+            .bindings
+            .get(key_id)
+            .is_some_and(|bound| bound != public_key)
+        {
+            return KeyStanding::IdBoundToAnotherKey;
+        }
+        if let Some((gone_id, _, seq)) = self.retired.iter().find(|(_, key, _)| key == public_key) {
+            return KeyStanding::Retired {
+                key_id: gone_id.clone(),
+                seq: *seq,
+            };
+        }
+        let adopted: Vec<String> = self
+            .adopted
+            .iter()
+            .filter(|(_, key)| key == public_key)
+            .map(|(id, _)| id.clone())
+            .collect();
+        if adopted.iter().any(|id| id == key_id) {
+            return KeyStanding::AdoptedAsItself;
+        }
+        if !adopted.is_empty() {
+            return KeyStanding::AdoptedAs(adopted);
+        }
+        let removed: Vec<String> = self
+            .bindings
+            .iter()
+            .filter(|(_, bound)| *bound == public_key)
+            .map(|(id, _)| id.clone())
+            .collect();
+        if !removed.is_empty() && !removed.iter().any(|id| id == key_id) {
+            return KeyStanding::RemovedAs(removed);
+        }
+        KeyStanding::AddWorks
     }
-    let adopted: Vec<String> = derived
-        .adopted
-        .iter()
-        .filter(|key| &key.public_key == public_key)
-        .map(|key| key.key_id.clone())
-        .collect();
-    if adopted.iter().any(|id| id == key_id) {
-        return Ok(KeyStanding::AdoptedAsItself);
+
+    /// **What is true of adopting the key a signer id carried**, in one sentence of this repository's own trust record: where the id is bound here its key's standing is said
+    /// (what `add` does with it and why); where the record knows nothing of the id, the key is the sender's to give, and the sentence says what `add` then checks.
+    pub(crate) fn words_for_id(&self, key_id: &str) -> String {
+        let Some(public_key) = self.bindings.get(key_id) else {
+            return format!(
+                "this repository's trust record holds no key named {key_id}, so its public key comes from whoever signed it; `add` refuses a key this record already holds adopted under another id or retired, and says which"
+            );
+        };
+        match self.standing(key_id, public_key) {
+            KeyStanding::AdoptedAsItself => format!("{key_id} is adopted here already"),
+            KeyStanding::AdoptedAs(ids) => format!(
+                "the key of {key_id} is adopted here as {} and signs as {}, so `add --key-id {key_id}` is refused",
+                ids.join(", "),
+                ids.first().map_or("", String::as_str)
+            ),
+            KeyStanding::Retired { key_id: gone, seq } => format!(
+                "the key of {key_id} was retired here as {gone} by transition {seq}, and a retired key is not adopted again, under any id"
+            ),
+            KeyStanding::RemovedAs(ids) => format!(
+                "the key of {key_id} was removed here as {}: `add --key-id {} --public-key <hex>` adds it back (a public key is adopted under one key id only)",
+                ids.join(", "),
+                ids.first().map_or("", String::as_str)
+            ),
+            KeyStanding::IdBoundToAnotherKey => format!(
+                "{key_id} is bound here to another key, which an id keeps for good: adopt the key under a different id"
+            ),
+            KeyStanding::AddWorks => format!(
+                "the key of {key_id} was removed here as {key_id} and no other id holds it, so `add --key-id {key_id}` works"
+            ),
+        }
     }
-    if !adopted.is_empty() {
-        return Ok(KeyStanding::AdoptedAs(adopted));
-    }
-    let removed: Vec<String> = derived
-        .bindings
-        .iter()
-        .filter(|(_, bound)| *bound == public_key)
-        .map(|(id, _)| id.clone())
-        .collect();
-    if !removed.is_empty() && !removed.iter().any(|id| id == key_id) {
-        return Ok(KeyStanding::RemovedAs(removed));
-    }
-    Ok(KeyStanding::AddWorks)
 }
 
 /// **The harmful state**, each id of the record that is not adopted (retired or removed) whose key is adopted under another id.

@@ -302,7 +302,7 @@ fn reopen_refuses_where_a_middle_blocks_signer_was_removed() {
     // F3: the two cases apart. A key removed by mistake, or whose holder left, is added back and retired; a compromised key is never added back, and the
     // refusal names the block to start from (the block before the removed key's, here the root).
     assert!(
-        said.contains("if the key was removed by mistake, or its holder simply left, add it back (`prikk trust maintainer add --key-id <id> --public-key <hex>`; a public key is adopted under one key id only, so a key already adopted under another id signs as that id, and a retired key is not adopted again (`prikk trust maintainer list` shows both)) and `prikk trust maintainer retire` it"),
+        said.contains("if the key was removed by mistake, or its holder simply left, add it back (`prikk trust maintainer add --key-id <id> --public-key <hex>`; the key of key-two was removed here as key-two and no other id holds it, so `add --key-id key-two` works) and `prikk trust maintainer retire` it"),
         "{said}"
     );
     assert!(

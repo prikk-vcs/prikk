@@ -1,19 +1,16 @@
-//! 0.61.0 Series 3 part 4, through the compiled binary: **the way out after `retire --at` an earlier point**, run end to end to `verify` 0.
+//! 0.61.0 Series 3 part 4, rewritten by 0.69.0 Series 1c: **the way on after `retire --at` an earlier point**, run end to end to `verify` 0.
 //!
 //! After `retire --at <ref>=<block>` a ref whose history passes through an object K signed after the point fails `verify` **for good**: the object stays in that ref's
-//! history, and nothing re-signs history. The way out is **the sound-copy sequence from the point**, and this test **runs the exact commands the finding names**:
+//! history, and nothing re-signs history. The way on is **in place** (0.69.0; the sound-copy sequence of 0.61.0 is gone), and this test **runs the exact commands the finding names**:
 //!
-//! 1. in the repository, `prikk branch create heads/sound --from <the point's block>` (published under an adopted key);
-//! 2. `prikk bundle export --ref heads/sound --output sound.bundle`;
-//! 3. in a new directory: `prikk init`, `prikk trust maintainer add` for the retired key (its history up to the point must be adopted to import) and for an adopted
-//!    key, `prikk bundle import --input sound.bundle --adopt`, then `prikk trust maintainer retire --key-id <the retired key>` so it counts up to what the copy holds
-//!    and no further;
-//! 4. the later work, re-authored under an adopted key: `prikk extract --ref <the old tip> <dir>` in the repository, the files copied into the new worktree after
-//!    `prikk branch switch heads/sound`, then `prikk commit` and `prikk seal`.
+//! 1. `prikk branch create heads/<new> --from <the point's block>`, under an adopted key;
+//! 2. `prikk branch close <ref>` for each ref the plan and `verify` name;
+//! 3. `prikk diff --from <the point's block> --to <the old tip>` shows what came after the point, and **the user commits on the new branch only what they trust**.
 //!
-//! **The refusal of a command that meets the object names the same sequence**: `prikk merge` of a block K signed after the point refuses, and says so.
+//! **A thief's change, made only in a stopped block, is absent from the new branch** after the way on unless the user commits it (`the_thiefs_change_is_not_on_the_new_branch…`); and **no
+//! sentence advises copying the old tip's files** (`extract` of the old tip).
 //!
-//! **Red controls** (`.git-exclude/logs/0.61.0-series-3/red-control-part4-*.log`): the finding's way out without the sequence; the merge refusal without it.
+//! **The refusal of a command that meets the object names the way on too**: `prikk merge` of a block K signed after the point refuses, and says so.
 
 #![allow(clippy::expect_used, clippy::indexing_slicing, clippy::unwrap_used)]
 
@@ -109,149 +106,106 @@ fn damaged(tag: &str) -> (PathBuf, Vec<String>) {
     (repo, log)
 }
 
-/// **The way out the finding names, run to `verify` 0.**
+/// **The way on the finding names, in place, run to `verify` 0.** The thief's change (`c.txt`, in the stopped block only) is on the old tip and not on the new branch.
 #[test]
-fn the_sound_copy_sequence_reaches_verify_0() {
-    let (repo, log) = damaged("s3p4-sequence");
+fn the_way_on_in_place_reaches_verify_0_and_the_thiefs_change_is_not_on_the_new_branch() {
+    let (repo, log) = damaged("s1c-way-on");
     let point = log[2].clone();
-    // The repository does not verify, and says what to do.
+    // The repository does not verify, and says what to do: the way on in place, and nothing that copies the old tip.
     let broken = support::prikk(&repo).arg("verify").output().unwrap();
     assert_eq!(broken.status.code(), Some(1), "{}", text(&broken));
     let said = text(&broken);
     for step in [
-        "prikk branch create heads/sound --from <point block>",
-        "prikk bundle export --ref heads/sound --output sound.bundle",
-        "prikk bundle import --input sound.bundle --adopt",
-        "prikk trust maintainer retire --key-id",
-        "prikk extract --ref",
-        "prikk commit",
-        "prikk seal",
+        "prikk branch create heads/<new> --from <point block>",
+        "prikk branch close <ref>",
+        "prikk diff --from <point block> --to <old tip>",
     ] {
-        assert!(said.contains(step), "the way out names `{step}`: {said}");
+        assert!(said.contains(step), "the way on names `{step}`: {said}");
     }
-    // 1. A branch at the point's block, under an adopted key.
+    for banned in [
+        "sound-copy",
+        "prikk extract",
+        "bundle export",
+        "bundle import",
+    ] {
+        assert!(!said.contains(banned), "no `{banned}`: {said}");
+    }
+    // 1. A new branch at the point's block, under an adopted key.
     support::ok(
-        &as_ops(
-            &repo,
-            &["branch", "create", "heads/sound", "--from", &point],
-        ),
-        "1. branch create heads/sound --from <the point's block>",
+        &as_ops(&repo, &["branch", "create", "heads/new", "--from", &point]),
+        "1. branch create heads/new --from <the point's block>",
     );
-    // 2. Its history, as a bundle.
-    let bundle = repo.join("sound.bundle");
+    // 2. The stopped ref is closed.
     support::ok(
-        &as_ops(
-            &repo,
-            &[
-                "bundle",
-                "export",
-                "--ref",
-                "heads/sound",
-                "--output",
-                bundle.to_str().unwrap(),
-            ],
-        ),
-        "2. bundle export",
+        &as_ops(&repo, &["branch", "close", "heads/main"]),
+        "2. branch close heads/main",
     );
-    // The old tip's files, for the re-authoring.
-    let old_files = support::unique_repo("s3p4-sequence-files");
-    std::fs::remove_dir_all(&old_files).unwrap();
+    // 3. What came after the point is read: the diff shows the thief's files, and nothing was copied.
+    let diff = support::prikk(&repo)
+        .args(["diff", "--from", &point, "--to", &log[0]])
+        .output()
+        .unwrap();
+    support::ok(&diff, "3. diff --from <point> --to <old tip>");
+    for after_the_point in ["b.txt", "c.txt"] {
+        assert!(text(&diff).contains(after_the_point), "{}", text(&diff));
+    }
+    // Now `verify` agrees: the stopped work is only reached by a closed branch, which `verify` sets aside.
+    let after = support::prikk(&repo).arg("verify").output().unwrap();
+    assert_eq!(after.status.code(), Some(0), "{}", text(&after));
+    // The new branch holds what the point holds, and not the stopped block's change.
+    let files = support::unique_repo("s1c-way-on-files");
+    std::fs::remove_dir_all(&files).unwrap();
     support::ok(
         &support::prikk(&repo)
-            .args(["extract", "--ref", &log[0], old_files.to_str().unwrap()])
+            .args(["extract", "--ref", "heads/new", files.to_str().unwrap()])
             .output()
             .unwrap(),
-        "4. extract the old tip",
+        "extract the new branch",
     );
-    // 3. A new repository from the history up to the point.
-    let copy = support::unique_repo("s3p4-sequence-copy");
-    support::init(&copy);
-    for (id, public) in [
-        (K, support::maintainer_public_key_hex()),
-        ("ops", key_hex(0x22)),
-    ] {
-        support::ok(
-            &support::prikk(&copy)
-                .args([
-                    "trust",
-                    "maintainer",
-                    "add",
-                    "--key-id",
-                    id,
-                    "--public-key",
-                    &public,
-                ])
-                .output()
-                .unwrap(),
-            "3. adopt a key in the new repository",
+    assert!(
+        files.join("a.txt").exists(),
+        "what the point holds is there"
+    );
+    for thief in ["b.txt", "c.txt"] {
+        assert!(
+            !files.join(thief).exists(),
+            "the stopped block's {thief} is not on the new branch unless it is committed"
         );
     }
+    // The user commits only what they trust: b.txt, read in the diff. c.txt stays out.
+    std::fs::write(repo.join("b.txt"), b"b\n").unwrap();
+    support::ok(
+        &as_ops(&repo, &["branch", "switch", "heads/new"]),
+        "switch to the new branch",
+    );
+    std::fs::write(repo.join("b.txt"), b"b\n").unwrap();
     support::ok(
         &as_ops(
-            &copy,
-            &[
-                "bundle",
-                "import",
-                "--input",
-                bundle.to_str().unwrap(),
-                "--adopt",
-            ],
+            &repo,
+            &["commit", "--ref", "heads/new", "-m", "b, read in the diff"],
         ),
-        "3. bundle import --adopt",
+        "commit what is trusted",
     );
     support::ok(
-        &support::prikk(&copy)
-            .args(["trust", "maintainer", "retire", "--key-id", K])
+        &as_ops(&repo, &["seal", "--allow-no-audit", "--ref", "heads/new"]),
+        "seal under an adopted key",
+    );
+    let done = support::prikk(&repo).arg("verify").output().unwrap();
+    assert_eq!(done.status.code(), Some(0), "{}", text(&done));
+    let files = support::unique_repo("s1c-way-on-files-2");
+    std::fs::remove_dir_all(&files).unwrap();
+    support::ok(
+        &support::prikk(&repo)
+            .args(["extract", "--ref", "heads/new", files.to_str().unwrap()])
             .output()
             .unwrap(),
-        "3. retire the compromised key at what the copy holds",
+        "extract the new branch again",
     );
-    let copy_ok = support::prikk(&copy).arg("verify").output().unwrap();
-    assert_eq!(
-        copy_ok.status.code(),
-        Some(0),
-        "the history up to the point: {}",
-        text(&copy_ok)
+    assert!(files.join("b.txt").exists(), "committed on purpose");
+    assert!(
+        !files.join("c.txt").exists(),
+        "never committed: the thief's change stays out"
     );
-    // 4. The later work, re-authored under an adopted key.
-    support::ok(
-        &as_ops(&copy, &["branch", "switch", "heads/sound"]),
-        "4. branch switch heads/sound",
-    );
-    for name in ["a.txt", "b.txt", "c.txt"] {
-        std::fs::copy(old_files.join(name), copy.join(name)).unwrap();
-    }
-    support::ok(
-        &as_ops(
-            &copy,
-            &[
-                "commit",
-                "--ref",
-                "heads/sound",
-                "-m",
-                "the work after the point, re-authored",
-            ],
-        ),
-        "4. commit",
-    );
-    support::ok(
-        &as_ops(&copy, &["seal", "--allow-no-audit", "--ref", "heads/sound"]),
-        "4. seal under an adopted key",
-    );
-    let done = support::prikk(&copy).arg("verify").output().unwrap();
-    assert_eq!(
-        done.status.code(),
-        Some(0),
-        "verify 0 at the end: {}",
-        text(&done)
-    );
-    // The copy holds the old tip's files.
-    for name in ["a.txt", "b.txt", "c.txt"] {
-        assert_eq!(
-            std::fs::read(copy.join(name)).unwrap(),
-            std::fs::read(old_files.join(name)).unwrap()
-        );
-    }
 }
 
 /// A copy of the repository at `from`, as a second repository that starts from the same history.
@@ -268,10 +222,10 @@ fn copy_repository(from: &Path, to: &Path) {
     }
 }
 
-/// **The refusal of a command that meets the object names the sequence too**: `merge` will not adopt a received block K signed after the point (a received ref's
+/// **The refusal of a command that meets the object names the way on too**: `merge` will not adopt a received block K signed after the point (a received ref's
 /// blocks were never gated on entry, so the merge gates them: DC-85 §3A.1), and says why and what to do.
 #[test]
-fn a_merge_that_meets_the_object_names_the_sequence() {
+fn a_merge_that_meets_the_object_names_the_way_on() {
     let a = support::unique_repo("s3p4-merge-a");
     support::init(&a);
     support::generation(&a, "heads/main", "a.txt", b"a\n", "a one");
@@ -343,9 +297,10 @@ fn a_merge_that_meets_the_object_names_the_sequence() {
         said.contains("PRIKK-TRUST-SIGNED-AFTER-RETIREMENT"),
         "{said}"
     );
-    assert!(said.contains("sound-copy sequence"), "{said}");
+    assert!(said.contains("the way on is in place"), "{said}");
     assert!(
-        said.contains("prikk bundle import --input sound.bundle --adopt"),
+        said.contains("prikk branch create heads/<new> --from <point block>"),
         "{said}"
     );
+    assert!(!said.contains("sound-copy sequence"), "{said}");
 }

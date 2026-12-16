@@ -757,9 +757,37 @@ a long history with few.
 section's, by the first finding's kind:
 - `PRIKK-TRUST-PUBLICATION-UNTRUSTED`, from a removed key: add it back and retire it, or, for a compromised key, leave the branch closed and
   start a new one from the block the message names.
-- `PRIKK-TRUST-SIGNED-AFTER-RETIREMENT`: start a new branch.
+- `PRIKK-TRUST-SIGNED-AFTER-RETIREMENT`: start a new branch from the point's block and close the stopped one (the way on in place, above).
 - `PRIKK-TRUST-PUBLICATION-UNTRUSTED` on a record with no maintainer signature, or `PRIKK-TRUST-PUBLICATION-INVALID-SIGNATURE` (the
   record was damaged or altered): restore `.prikk/` from a sound copy, or start a new branch.
+
+### `moving a retired key's point earlier needs repository format 11`, and the other refusals of a retired key's point (0.69.0)
+
+`prikk trust maintainer retire --key-id K --at <ref>=<block>` of a key that is retired already **moves its point earlier**, and the record that does it
+exists in repository format 11 only. What each refusal means, and what to run (nothing was written by any of them):
+
+- ***moving a retired key's point earlier needs repository format 11: `prikk format upgrade --to 11` …***: the repository is at format 9 or 10. Run
+  `prikk format upgrade --to 11` (it verifies first, and writes the marker only). **A prikk older than 0.69.0 then cannot open the repository** and
+  says `unsupported format version: 11`: upgrade that prikk, do not restore a copy. `trust import` of a record that holds the move into a format 9 or 10
+  repository is refused the same way, before any write.
+- **`cannot move K's point to the place --at names: it is not before the point K has now`**: a point only moves earlier. `prikk trust maintainer list`
+  shows where it is now; name a block of the same ref before it, and only refs the present point names.
+- **`nothing to do: K's point is already where --at names it`** (exit `0`): there is nothing to move.
+- ***cannot retire K: K was already retired by transition N, and retire without --at …***: a retired key has a point already; `--at` names the earlier
+  one (with `prikk format upgrade --to 11` first where the repository is at format 10). `remove` of a retired key is refused for the same reason and
+  names `--at`.
+- **`cannot adopt K: this public key is adopted as <id>, and K was removed earlier`** (`add`, `rotate --to` and `trust apply` of either): one public key is
+  adopted under one key id, so the id that was removed cannot be added back while another id holds the key. `retire` or `remove` the id that holds it
+  first (what that id signed stops verifying, which the plan says), then add the removed one.
+- ***this repository was written by a newer prikk (record kind N / format version N); upgrade prikk before restoring or changing anything*** (`verify`
+  and `doctor`: `PRIKK-TRUST-CHAIN-NEWER`, exit `1`): the repository is not damaged. Use a prikk that knows the record or the format
+  ([release compatibility](../reference/release-compatibility.md)); a restore from a copy would throw away sound work.
+
+After a move, `prikk verify` fails for a ref whose history passes through an object K signed after the new point
+(`PRIKK-TRUST-SIGNED-AFTER-RETIREMENT`, naming the point and the transition that moved it). The way on is **in place**: `prikk branch create heads/<new> --from
+<the point's block>` under an adopted key, `prikk branch close <ref>` for each ref that holds the stopped work, and `prikk diff --from <the point's block>
+--to <the old tip>` to read what came after it. Commit on the new branch only what you trust: a change made in a stopped block (a thief's, if the key was
+stolen) is not on the new branch unless you commit it.
 
 ### `set-aside [PRIKK-TRUST-CLOSED-BRANCH-SET-ASIDE]: <kind> <id>, signed by <key id>, which does not count here, is reached only by closed branches (<ref>): set aside, still readable (…); writers refuse to build on it`
 

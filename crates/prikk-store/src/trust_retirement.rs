@@ -19,7 +19,7 @@ pub(crate) use self::transfer::{Journal, journal_ways_on, read_journal};
 
 pub use self::apply::{AppliedStatement, apply_statement};
 pub(crate) use self::plan::plan_departure_of;
-pub use self::plan::{Departure, DeparturePlan, Planned, plan_departure};
+pub use self::plan::{Departure, DeparturePlan, OthersAfterThePoint, Planned, plan_departure};
 use self::point::{current_point, point_at};
 pub use self::removal::{RemovalDone, remove_trusted_maintainer_planned};
 pub use self::transfer::{ImportedKey, ImportedTrust, export_trust_record, import_trust_record};
@@ -161,10 +161,11 @@ pub(crate) fn require_format_11_to_move(derived: &DerivedTrust) -> Result<()> {
     if derived.admits_move_earlier {
         return Ok(());
     }
-    Err(PrikkError::Precondition(format!(
+    Err(PrikkError::Precondition(
         "moving a retired key's point earlier needs repository format 11: `prikk format upgrade --to 11` moves this repository there (a prikk older than 0.69.0 then cannot open it, \
          and says `unsupported format version: 11`; every record already here stays as it is). Nothing was written"
-    )))
+            .to_string(),
+    ))
 }
 
 /// `trust maintainer rotate --from K1 --to K2 --public-key <hex> [--at …]`: one `Rotate` record. K1 is retired at the point and K2 adopted from the record on; K2

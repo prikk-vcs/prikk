@@ -187,7 +187,11 @@ fn a_block_after_the_point_fails_and_one_at_it_counts() {
     // Its way out is manual, and the text says it too.
     let plain = text(&support::prikk(&repo).arg("verify").output().unwrap());
     assert!(plain.contains(FINDING), "{plain}");
-    assert!(plain.contains("sound-copy sequence"), "{plain}");
+    assert!(plain.contains("The way on is in place: (1) here, under an adopted key, `prikk branch create heads/<new> --from <point block>`"), "{plain}");
+    assert!(
+        !plain.contains("sound-copy sequence") && !plain.contains("`prikk extract --ref"),
+        "{plain}"
+    );
 }
 
 /// **A fork from a point block does not count**: a branch made from a block the point holds, with a block of its own after the point.

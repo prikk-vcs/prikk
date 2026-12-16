@@ -155,7 +155,16 @@ fn an_earlier_points_plan_is_what_verify_says_afterwards() {
     assert_eq!(snapshot(&repo), before, "a plan writes nothing");
     assert!(said.contains("stops"), "{said}");
     assert!(said.contains("refs that hold them: heads/main"), "{said}");
-    assert!(said.contains("sound-copy sequence"), "{said}");
+    assert!(
+        said.contains(
+            "The way on is in place: `prikk branch create heads/<new> --from <point block>`"
+        ),
+        "{said}"
+    );
+    assert!(
+        !said.contains("sound-copy sequence") && !said.contains("extract"),
+        "{said}"
+    );
     assert!(
         said.contains("block: 2"),
         "two blocks are after the first: {said}"

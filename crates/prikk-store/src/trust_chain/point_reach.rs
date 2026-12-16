@@ -98,6 +98,11 @@ impl PointReach {
             && self.tags.is_subset(&other.tags)
     }
 
+    /// Whether the point holds block `id` (an ancestor-or-equal of a recorded tip).
+    pub(crate) fn holds_block(&self, id: &ObjectId) -> bool {
+        self.blocks.contains(id)
+    }
+
     /// Whether the point reaches `envelope`: a block, a ref-state, a ref-update or a tag it counts. **Any other object type is not reached** (no other object is
     /// judged by publication trust).
     pub(crate) fn reaches(&self, envelope: &ObjectEnvelope) -> bool {

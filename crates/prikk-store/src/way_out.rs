@@ -73,7 +73,7 @@ pub enum WayOut {
     /// The way out is to upgrade prikk. **No sound-copy sequence**: a copy from before the record, restored by it, would bring back whatever trust the record narrowed.
     TrustChainNewer,
     /// 0.61.0 Series 3: an object a local ref reaches is signed by a key that was retired, past the point the retirement counts from
-    /// (`PRIKK-TRUST-SIGNED-AFTER-RETIREMENT`). **Nothing re-signs history**: the sound-copy sequence from the point is the way out, and it is manual.
+    /// (`PRIKK-TRUST-SIGNED-AFTER-RETIREMENT`). **Nothing re-signs history**: the way on is a new branch from the point, here, and it is manual.
     SignedAfterRetirement,
     /// 0.59.0 step G2a: the signature verifies, but its key is not adopted here (`PRIKK-TRUST-PUBLICATION-UNTRUSTED`): a key never adopted, or
     /// one `trust maintainer remove` revoked. Adding it back with its original public key restores everything it signed (measured).
@@ -262,9 +262,9 @@ impl WayOut {
                  upgrade prikk before restoring or changing anything here (a copy restored from before that record would bring back whatever trust the record narrowed); until then every command that reads or writes the adopted set refuses"
                 .to_string(),
             Self::SignedAfterRetirement => format!(
-                "a key was retired from an earlier point, and a ref's history passes through an object it signed after that point; nothing re-signs history, and nothing here \
-                 repairs it. The way out is the sound-copy sequence from the point: {}",
-                crate::trust::SOUND_COPY_FROM_THE_POINT
+                "a key was retired from an earlier point (or its point was moved earlier), and a ref's history passes through an object it signed after that point; nothing re-signs history, \
+                 and nothing here repairs it. The way on is in place: {}",
+                crate::trust::WAY_ON_IN_PLACE
             ),
             Self::TrustChain => "the trust chain is damaged, and nothing repairs it automatically (that would change what is trusted); the way out is the sound-copy \
                  sequence: start from a copy of this repository's own `.prikk/` taken before the damage, run `prikk verify` on that copy, and re-apply the trust \

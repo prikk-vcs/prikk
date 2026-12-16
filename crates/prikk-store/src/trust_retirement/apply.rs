@@ -150,7 +150,7 @@ fn check_action(
         TransitionAction::MovePointEarlier { point, key_id } => {
             check_point(layout, point)?;
             match super::check_tightening(layout, derived, key_id, point)
-                .map_err(|err| refuse("statement-action-invalid", err.to_string()))?
+                .map_err(|err| refuse("statement-action-invalid", plain_words(&err)))?
             {
                 super::Tightening::AlreadyThere => {
                     return Err(refuse(
@@ -161,7 +161,7 @@ fn check_action(
                 super::Tightening::Moves => {}
             }
             super::require_format_11_to_move(derived)
-                .map_err(|err| refuse("chain-needs-upgrade", err.to_string()))?;
+                .map_err(|err| refuse("chain-needs-upgrade", plain_words(&err)))?;
         }
         TransitionAction::Rotate { point, .. } => {
             check_point(layout, point)?;
@@ -169,6 +169,14 @@ fn check_action(
         TransitionAction::Add { .. } | TransitionAction::Remove { .. } => {}
     }
     Ok(())
+}
+
+/// A refusal's own words, without the `precondition not met:` the error's display puts in front (a statement's refusal says it once).
+fn plain_words(err: &PrikkError) -> String {
+    match err {
+        PrikkError::Precondition(message) => message.clone(),
+        other => other.to_string(),
+    }
 }
 
 /// Apply the statement in `bytes`. See the module's comment for the order of the checks.

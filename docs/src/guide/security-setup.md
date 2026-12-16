@@ -42,7 +42,7 @@ paths, see [repository layout and authority](../reference/repository-layout.md).
   recorded for its key id.
 - MAINTAINER key revocation exists (`prikk trust maintainer remove`); **it is judged against all history**: everything the removed key signed
   stops verifying (`prikk verify` fails, naming it; what only closed branches reach is noted as set aside) until the key is added back with its original public key (`prikk trust maintainer add`),
-  which restores it (a key that was retired under another id is not added back). The commands that build on history (`seal`, `merge`, `branch create`, `tag create`, an adopting import) refuse
+  which restores it (a key that was retired under another id is not added back; `add`, `rotate --to` and `trust apply` of such a key are refused while another id holds it adopted, exit `1`). The commands that build on history (`seal`, `merge`, `branch create`, `tag create`, an adopting import) refuse
   to build on what the removed key signed. **A MAINTAINER key can also be retired from a recorded point, or rotated to a new key** (a format-9 or format-10 repository: `prikk trust maintainer retire` and `rotate`,
   each one record, `--plan-only` first): what the key signed up to the point keeps verifying and what it signs after does not
   (see [the trust threat model](../reference/trust-threat-model.md)). There is no AUTHOR key rotation, hardware
