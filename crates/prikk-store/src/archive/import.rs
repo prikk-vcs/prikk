@@ -497,6 +497,9 @@ pub struct ArchiveImportReport {
     pub materialized_deleted_files: usize,
     /// Temporaries a stopped run left beside the files materialized, removed by this one.
     pub materialized_removed_temporaries: usize,
+    /// 0.69.0 Series 3 Part 0: the stale temporary files in `.prikk` (a cache file's copy, written whole beside it before a rename) that the run this one
+    /// resumed was killed in the middle of writing, and whose writer is judged gone, removed by this resume. `0` for a fresh run.
+    pub removed_stale_temporaries: usize,
     /// The replay-verified snapshot the materialization could not anchor at, if any (RFC 136
     /// increment 2b).
     pub materialization_anchor_fallback: Option<SnapshotAnchorFallback>,
@@ -1436,6 +1439,14 @@ fn import_archive_stages<R: Read + Seek>(
         })
         .collect::<Result<Vec<_>>>()?;
 
+    // 0.69.0 Series 3 Part 0: a resume that ends with exit 0 leaves no warning of the run it finished: the temporary a killed cache write left (its
+    // writer judged gone) is removed before the commit point, so a kill here leaves the journal and the same resume does it again.
+    let removed_stale_temporaries = if resumed {
+        remove_temporaries_of_gone_writers(layout)?
+    } else {
+        0
+    };
+
     // The commit point: the journal is emptied, its name kept (RFC 168 §6's conservative choice on
     // Windows).
     empty_journal(layout)?;
@@ -1498,9 +1509,30 @@ fn import_archive_stages<R: Read + Seek>(
         materialized_unchanged_files,
         materialized_deleted_files,
         materialized_removed_temporaries,
+        removed_stale_temporaries,
         materialization_anchor_fallback,
         adopted_history_notes,
     })
+}
+
+/// 0.69.0 Series 3 Part 0: remove the temporaries under `.prikk` whose writer is **judged gone** (`doctor --remove-stale-temps`'s own scan and its own
+/// judgement, made again immediately before each removal; one whose writer cannot be judged, or is running, is kept). Each is a copy of a file whose
+/// destination holds the authoritative bytes, so removing it loses nothing and needs no recovery-log entry. The caller holds the active lock.
+fn remove_temporaries_of_gone_writers(layout: &RepositoryLayout) -> Result<usize> {
+    use crate::foundation::temp_files::{parse_temp_name, scan_temp_files};
+    use crate::lock_holder::{TempWriter, judge_temp_writer_here};
+    let root = layout.repository_mutation_root();
+    let mut removed = 0;
+    for file in scan_temp_files(layout)?.stale {
+        let name = file.relative.rsplit('/').next().unwrap_or(&file.relative);
+        let still_gone = parse_temp_name(name).is_some_and(|parsed| {
+            judge_temp_writer_here(parsed.pid, parsed.token.as_deref()) == TempWriter::Gone
+        });
+        if still_gone && remove_file_if_present_required(root, Path::new(&file.relative))? {
+            removed += 1;
+        }
+    }
+    Ok(removed)
 }
 
 /// One planned landing's real outcome at stage 3, and whether it actually changed anything (the

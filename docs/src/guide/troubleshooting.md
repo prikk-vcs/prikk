@@ -395,6 +395,7 @@ full, removes what the tip lacks and clears the marker.
   `archive import --adopt` that 0.68.0 or before cancelled, stopped). `commit`, `status` and `doctor` name `prikk branch
   switch <current branch>`. Where nothing was published, the switch says so, clears the marker and writes no file: run the stopped command
   again.
+- **`doctor --cancel-import` removes the files the import wrote, not the directories** it may have created for them. Where it leaves any, its last line names them (*left 2 empty directories the import may have created (it removes files, not directories): a, a/b*; `--plan-only` says *would leave*): remove them with `rmdir` if you do not want them.
 - A file `<name>.tmp.<number>.<32 hex digits>` beside a file the run was writing is prikk's own: see the next section.
 
 ### `error: precondition not met: refusing to commit: <path> is a temporary file … while writing <name>; delete it, or rename it if it is yours (nothing was written)`

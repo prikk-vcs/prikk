@@ -29,8 +29,9 @@ use prikk_object::{ObjectId, RefStatePayload};
 
 use super::{ImportJournal, LandingOrigin, PlanTimeRefState};
 use crate::file_mode::{mode_may_be_set, observed_file_mode};
+use crate::foundation::fsutil::MutationRoot;
 use crate::foundation::fsutil::{
-    EntryKind, inspect_entry, read_file_required, remove_file_if_present_required,
+    EntryKind, inspect_entry, list_directory, read_file_required, remove_file_if_present_required,
     remove_worktree_file_required,
 };
 use crate::foundation::layout::RepositoryLayout;
@@ -57,6 +58,9 @@ pub struct CancelWorktreeReport {
     pub files_kept_changed: Vec<String>,
     /// Files that were in the worktree **before the import**, with the tip's bytes: kept, as they were.
     pub files_kept_before: Vec<String>,
+    /// Directories that hold nothing once `files_removed` are gone (nested ones included), left in place: the import may have created them. Said, not
+    /// removed.
+    pub directories_left: Vec<String>,
     /// Temporaries a stopped write left beside the files, removed.
     pub temporaries_removed: usize,
     /// The switch marker this import set was cleared (or, under `--plan-only`, would be), and the worktree's record put back.
@@ -230,10 +234,41 @@ pub(super) fn plan(layout: &RepositoryLayout, journal: &ImportJournal) -> Result
                     Some(_) => cut.report.files_kept_changed.push(path.to_string()),
                 }
             }
+            cut.report.directories_left = directories_left(root, &cut.report.files_removed);
             cut.report.files_removed_may_have_been_there =
                 before.is_none() && !cut.report.files_removed.is_empty();
             cut.manifest = Some(replay.manifest);
         }
     }
     Ok(cut)
+}
+
+/// The directories that are empty once `removed` (paths relative to the worktree) are gone, the deepest first resolved so a directory holding only such
+/// directories counts. Read now, before the removal: a directory with any other entry is not listed.
+fn directories_left(root: &MutationRoot, removed: &[String]) -> Vec<String> {
+    let removed: BTreeSet<&str> = removed.iter().map(String::as_str).collect();
+    let mut candidates: BTreeSet<String> = BTreeSet::new();
+    for path in &removed {
+        let mut parent = Path::new(path).parent();
+        while let Some(dir) = parent.filter(|dir| !dir.as_os_str().is_empty()) {
+            candidates.insert(dir.to_string_lossy().replace('\\', "/"));
+            parent = dir.parent();
+        }
+    }
+    let mut by_depth: Vec<String> = candidates.into_iter().collect();
+    by_depth.sort_by_key(|dir| std::cmp::Reverse(dir.matches('/').count()));
+    let mut empty: BTreeSet<String> = BTreeSet::new();
+    for dir in by_depth {
+        let Ok(entries) = list_directory(root, Path::new(&dir)) else {
+            continue;
+        };
+        let all_go = entries.iter().all(|entry| {
+            let path = format!("{dir}/{}", entry.name.to_string_lossy());
+            removed.contains(path.as_str()) || empty.contains(&path)
+        });
+        if all_go {
+            empty.insert(dir);
+        }
+    }
+    empty.into_iter().collect()
 }

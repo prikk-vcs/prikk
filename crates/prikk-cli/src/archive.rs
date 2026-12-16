@@ -659,6 +659,7 @@ fn print_import_report(report: &prikk_store::ArchiveImportReport, key_adopted: b
         println!("note: {note}");
     }
     println!("already imported: {}", report.already_imported);
+    crate::say_removed_stale_temporaries(report.removed_stale_temporaries);
     // 0.56.0 step W3c-5 (R3): an adopted landing onto the current branch materializes it into the
     // worktree too -- the same shape `branch create --from`'s and `merge --into`'s own output
     // already use for their own written/unchanged/deleted counts.
@@ -862,6 +863,7 @@ fn print_import_report_json(report: &prikk_store::ArchiveImportReport, key_adopt
     // the current branch also materializes it into the worktree.
     crate::warn_anchor_fallbacks(report.materialization_anchor_fallback.iter());
     crate::say_removed_temporaries(report.materialized_removed_temporaries);
+    crate::say_removed_stale_temporaries(report.removed_stale_temporaries);
     json.push_str(&format!(
         "  \"materialized_into_worktree\": {},\n",
         report.materialized_into_worktree

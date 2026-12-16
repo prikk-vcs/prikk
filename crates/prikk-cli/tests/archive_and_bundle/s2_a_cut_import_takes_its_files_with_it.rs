@@ -642,11 +642,10 @@ fn at_every_state_the_honest_import_again_ends_sound_with_the_branch_and_no_remo
         );
         let doctor = text(&run(&work, &["doctor"]));
         assert!(
-            doctor.lines().all(|line| !line.starts_with("error")
-                && (!line.starts_with("warning")
-                    || line.contains("STALE-TEMP-FILES")
-                    || line.contains("stale temporary file"))),
-            "kill {n}: {doctor}"
+            doctor
+                .lines()
+                .all(|line| !line.starts_with("error") && !line.starts_with("warning")),
+            "kill {n}: a resume that ends with exit 0 leaves a warning: {doctor}"
         );
         let _ = std::fs::remove_dir_all(&work);
     }
@@ -802,4 +801,47 @@ fn the_honest_file_gone_and_edited_file_rows_with_a_file_that_was_there_before()
         std::fs::read(edited.join("f1.txt")).unwrap(),
         b"one one\nmine\n"
     );
+}
+
+/// 0.69.0 Series 3 Part 0: a cancel removes files, not directories, and says so on its last line where it leaves some it may have created.
+#[test]
+fn a_cancel_says_on_its_last_line_which_empty_directories_it_leaves() {
+    let sender = support::unique_repo("s2-dirs-sender");
+    support::init(&sender);
+    std::fs::create_dir_all(sender.join("a/b")).unwrap();
+    support::generation(&sender, "heads/main", "a/b/deep.txt", b"deep\n", "deep");
+    support::generation(&sender, "heads/main", "a/side.txt", b"side\n", "side");
+    support::generation(&sender, "heads/main", "top.txt", b"top\n", "top");
+    let archive =
+        std::env::temp_dir().join(format!("s2-dirs-{}.parchive", support::unique_suffix()));
+    support::ok(
+        &support::prikk(&sender)
+            .args(["archive", "export"])
+            .arg(&archive)
+            .output()
+            .unwrap(),
+        "archive export",
+    );
+    let base = receiver("s2-dirs-base");
+    let total = mutating_total(&base, &archive);
+    let (work, st) = find(&base, &archive, total, |st| {
+        st.marker && st.published && st.files.len() == 2
+    });
+    let id = st.id.clone().unwrap();
+    assert!(work.join("a/b/deep.txt").exists() && work.join("top.txt").exists());
+    let plan = text(&run(
+        &work,
+        &["doctor", "--cancel-import", &id, "--plan-only"],
+    ));
+    assert!(
+        plan.trim_end().ends_with("would leave 2 empty directories the import may have created (it removes files, not directories): a, a/b"),
+        "{plan}"
+    );
+    let said = text(&run(&work, &["doctor", "--cancel-import", &id]));
+    assert!(
+        said.trim_end().ends_with("left 2 empty directories the import may have created (it removes files, not directories): a, a/b"),
+        "{said}"
+    );
+    assert!(work.join("a/b").is_dir() && !work.join("top.txt").exists());
+    assert_eq!(run(&work, &["verify"]).status.code(), Some(0));
 }

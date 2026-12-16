@@ -1516,6 +1516,15 @@ pub(crate) fn warn_anchor_fallbacks<'a>(
 }
 
 /// 0.63.0 Series 3e F9 (a): one line when a run removed temporaries a stopped one left. On stderr, so a `--format json` document is unchanged.
+/// 0.69.0 Series 3 Part 0: one stderr line for the stale temporaries of a killed cache write that a resumed import removed.
+pub(crate) fn say_removed_stale_temporaries(removed: usize) {
+    if removed > 0 {
+        eprintln!(
+            "removed {removed} stale temporary file(s) the interrupted run left in .prikk (each was a copy of a file that holds the real bytes)"
+        );
+    }
+}
+
 pub(crate) fn say_removed_temporaries(removed: usize) {
     if removed > 0 {
         eprintln!(
@@ -2095,6 +2104,21 @@ fn run_doctor(args: Vec<String>) -> std::result::Result<(), CliError> {
             println!("plan only -- nothing written");
         } else {
             println!("import cancelled");
+        }
+        // 0.69.0 Series 3 Part 0: what a cancel does not remove is said last.
+        let left = &report.worktree.directories_left;
+        if !left.is_empty() {
+            println!(
+                "{} {} empty director{} the import may have created (it removes files, not directories): {}",
+                if report.plan_only {
+                    "would leave"
+                } else {
+                    "left"
+                },
+                left.len(),
+                if left.len() == 1 { "y" } else { "ies" },
+                left.join(", ")
+            );
         }
         return Ok(());
     }
