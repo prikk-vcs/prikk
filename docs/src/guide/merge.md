@@ -25,7 +25,7 @@ prikk merge --allow-no-audit \
   When the merge is proven from **none** of the N, it is refused as `merge-base-ambiguous`, which now says that: the merge is proven from none of the N newest
   blocks, naming **no block** as a way to merge, and the way on today (carry on from one branch and commit by hand what you want from the other: `prikk diff --from <this> --to <other>`
   shows how the two differ, `prikk extract --ref <other> <new directory>` writes its files out) (`refusal-v1` id `merge-base-ambiguous`; with one newest block a failing proof keeps its own id).
-  Where the other side holds nothing the first lacks, the merge has nothing to adopt and says so, as for a single base. Given, the block is used as it always was.
+  Where the other side holds nothing the first lacks, the merge has nothing to adopt and says so, as for a single base. **Each newest block tried is one whole proof, so a merge proven from none of N blocks costs N proofs before it refuses.** Given, the block is used as it always was.
 - `--into` is the ref the merge advances. It must currently be published and must be the branch
   the caller has maintainer signing authority to seal.
 - `--from` is the ref merged in. Its patches since the baseline are what get adopted. It may be a
