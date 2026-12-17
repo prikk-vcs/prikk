@@ -197,6 +197,13 @@ always the same order: `prikk doctor` to see what is true, `prikk unlock --lock 
 lock it (or `prikk unlock` on its own) lists, if any are present, and only then the same import
 again, or `--cancel-import`.
 
+What the two ways out do, and say:
+- **A resumed import that refuses** after it had published and written (a file changed under it, or a landing that would be refused) cuts the branch and its files back and says so (*the import had published and written before, and the cut removed it*). Where you changed one of the files it wrote, it does **not** cut: *the import was not cut back, and it is still unfinished*, exit `1`, the journal stays; run the same import again, or `--cancel-import` (it keeps what you changed).
+- **A resumed `--adopt` import of a branch left part-way published** ends *adopted as a local branch*, with the rest of the chain published, the files written and the switch marker cleared (it was *not adopted … a local branch already exists*, the whole history landing as `remotes/…`).
+- **Both ways out remove the stale temporary file of a killed cache write** under `.prikk` (its writer judged gone; a live or unjudgeable writer's is kept) and say how many.
+- **An import that starts while a `--cancel-import` of the same journal runs** writes nothing and exits `1`: *the import journal changed while this import was starting … run the same import again*.
+- **An import journal written since 0.69.0 is version 3**, and 0.68.0 and before cannot read it: finish or cancel with the prikk that began it, or upgrade. This prikk reads versions 1 and 2 and says what a version 1 or 2 journal cannot tell it (which files were there before the import).
+
 ## Check a backup later, without restoring it
 
 `bundle verify` reads a bundle file and reports whether it is structurally sound and internally
