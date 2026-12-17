@@ -129,8 +129,9 @@ sealed, and nothing is wrong when you run it: it is not a repair, and it shares 
 - **What it does.** The patch leaves the active WAL and is kept in the recovery log; the files in your worktree are not changed,
   so the next `commit` includes them; sealed history is never touched (for that, `rollback-draft`).
 - **Newest only, and only from a healthy queue.** The id is required. A patch with others queued after it is refused, naming
-  them (take those back first, newest first; committing them again gives them new patch ids, because a patch id covers the patch
-  before it). A sealed patch, a block, any other object and an unknown id are each refused by what the id is. A damaged or
+  them (take those back first, newest first; committing a change again gives it a new patch id only where the patch is new: a file created again is a node minted again, and
+  another message is another patch. An edit of the same file with the same message is the same patch and has the same id, because from schema 2 a patch id
+  covers the operations, the purpose and the message, and not the patch before it). A sealed patch, a block, any other object and an unknown id are each refused by what the id is. A damaged or
   lost-commit queue (the rows of RFC 166) refuses with that row's own sentence and its own `doctor` verb.
 - **The next `commit` authors the same operations.** The plan lists the patch's operations and, for each, whether the worktree
   still holds the change (so the next `commit` authors it again) or not (so it does not). A rename is put back into the rename

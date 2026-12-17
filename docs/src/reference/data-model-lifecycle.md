@@ -99,8 +99,8 @@ gitGraph
 
 `parent_block_ids` is stored **sorted** by object id, which is why a merge cannot express "which parent
 is mainline" positionally — `mainline_parent_id` names it explicitly instead. `merge_baseline_block_id`
-records the baseline confluence was proven against, and `verify` re-derives that it is a genuine common
-ancestor of both parents rather than trusting it.
+records **the block the proof started from**: the patches both parents hold since it were applied first, once, and the rest of each side was proven against that
+(0.69.0; before it, a block both sides reached with no patch in common since it). `verify` re-derives that it is a genuine common ancestor of both parents rather than trusting it.
 
 ## Patch and operations
 
@@ -308,7 +308,7 @@ Stated here so it is not inferred from silence:
 - **A ref's `required_attestation_ids` are cleared by every ordinary seal**, while branch closure
   preserves them.
 - **`RenamePath` and `CreateSymlink`** decode and validate but cannot be authored.
-- **The merge base is the newest block both branches reach.** `merge`, `merge-plan` and `merge-evidence` find it when `--baseline-block` is left out, and refuse a criss-cross history (more than one such block), naming each; no other search is made.
+- **The merge base is the newest block both branches reach.** `merge`, `merge-plan` and `merge-evidence` find it when `--baseline-block` is left out, and, for a criss-cross history (more than one such block), try each in block id order and use the first the merge is proven from (since 0.69.0; the patches both sides hold since it are applied once, as part of the baseline); no other search is made. Proven from none, the merge is refused as `merge-base-ambiguous`, naming no block.
 - **`0x0A` was `ProjectGenesis`, removed by the repository-identity settlement.** The code is
   permanently retired and must never be reassigned — see [Trust Roots and
   Roles](./trust-threat-model.md#trust-roots-and-roles) for why repositories carry no identity to

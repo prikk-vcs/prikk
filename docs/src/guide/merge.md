@@ -16,11 +16,16 @@ prikk merge --allow-no-audit \
 - `--baseline-block` is optional. It names the sealed baseline block confluence is proven against: the newest block both branches reach. Left
   out, `merge` finds that block and prints it (`baseline block: <block-id>, the newest block both branches reach`). For a first merge it is
   the block their histories share; for a later merge of the same branch, the tip the earlier merge took in. `merge` refuses, before it
-  writes anything, when the branches share no block, and when they share more than one newest block (two merges of the same lines, each
-  way: a criss-cross history). That refusal names each block, says either is accepted and that **no merge goes through yet for a history of this shape**
-  (each side already holds the other's work), and says the way on today: carry on from one branch and commit by hand what you want from the other
-  (`prikk diff --from <this> --to <other>` shows how the two differ, `prikk extract --ref <other> <new directory>` writes its files out) (`refusal-v1` id
-  `merge-base-ambiguous`). Given, the block is used as it always was.
+  writes anything, when the branches share no block.
+  **Several newest blocks (a criss-cross history: two merges of the same lines, each way).** Since 0.69.0 the merge is tried from each of them, in block id
+  order, and the first from which the proof goes through is used and named (`baseline block: <block-id>, one of N newest blocks both branches reach: the merge
+  is proven from this one (K tried, in block id order)`). The patches both branches hold since that block are not offered twice: they are part of the baseline
+  the proof starts from, applied once, and `shared patches: N, held by both branches since the baseline` says how many. That holds only where each branch's state is that
+  baseline plus the branch's own patches; where it does not (a patch that lands in another place on each side), the merge is judged from the block as before.
+  When the merge is proven from **none** of the N, it is refused as `merge-base-ambiguous`, which now says that: the merge is proven from none of the N newest
+  blocks, naming **no block** as a way to merge, and the way on today (carry on from one branch and commit by hand what you want from the other: `prikk diff --from <this> --to <other>`
+  shows how the two differ, `prikk extract --ref <other> <new directory>` writes its files out) (`refusal-v1` id `merge-base-ambiguous`; with one newest block a failing proof keeps its own id).
+  Where the other side holds nothing the first lacks, the merge has nothing to adopt and says so, as for a single base. Given, the block is used as it always was.
 - `--into` is the ref the merge advances. It must currently be published and must be the branch
   the caller has maintainer signing authority to seal.
 - `--from` is the ref merged in. Its patches since the baseline are what get adopted. It may be a
@@ -50,8 +55,8 @@ under their own ids, so a side whose history holds a merge reaches each of those
 block that sealed it and in the merge block. The proof counts each patch once, at the block that sealed
 it, so a second merge into the same branch from the same baseline (`b1` into `b0`, then `b2` into `b0`)
 is proven like the first. Merging a branch in **again** needs nothing more: the newest block both branches reach is the tip already merged in, and that is the
-baseline `merge` finds. Given the older baseline instead (the block the first merge started from), both sides carry the same patches, and
-that is refused as `pair_conflict`.
+baseline `merge` finds. Given the older baseline instead (the block the first merge started from), both sides carry the first merge's patch; since 0.69.0 that patch is shared, part of the
+baseline the proof starts from and applied once, so the merge goes through and adopts only what the branch lacks (before 0.69.0 it was refused as `pair_conflict`).
 
 **What cannot be merged.** The confluence proof judges each side's changes against the baseline.
 Several changes to one file on one side are judged together by their net effect: any mix of edits,
@@ -94,7 +99,7 @@ positional meaning. State derivation and replay follow the mainline parent only 
 an ordinary single-parent block — while the secondary parent's own chain is verified independently by
 the ordinary full-object-store scan every other block gets.
 
-**The baseline is recorded, and independently checked.** `merge_baseline_block_id` states the baseline used, given or found — a claim, not
+**The baseline is recorded, and independently checked.** `merge_baseline_block_id` states the block the proof started from, given or found — **the patches both branches hold since it were applied first, once, and what is left of each side was proven against that** (a criss-cross merge records the newest common block it was proven from, not a block the two branches reached by the same route) — a claim, not
 a trust boundary: ordinary `verify` re-checks it by a full-parent reachability walk and reports disagreement if it is not a common
 ancestor of both parents. Any common ancestor passes; `verify` does not look for the newest. Authorship is unaffected (the adopted patches still carry their original author's
 signature).
