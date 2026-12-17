@@ -3,6 +3,7 @@
 mod common_ancestors;
 mod merge_plan;
 mod one_read;
+mod shared_prefix;
 
 use prikk_error::Result;
 use prikk_object::{

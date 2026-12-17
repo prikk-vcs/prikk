@@ -403,8 +403,16 @@ fn run_merge(args: Vec<String>) -> std::result::Result<(), CliError> {
     println!("merged {} into {}", report.from_ref, report.into_ref);
     println!(
         "{}",
-        crate::output::baseline_line(report.baseline_block_id, report.baseline_computed)
+        crate::output::baseline_line(
+            report.baseline_block_id,
+            report.baseline_computed,
+            report.newest_common_blocks,
+            report.bases_tried
+        )
     );
+    if let Some(line) = crate::output::shared_patches_line(report.shared_patch_count) {
+        println!("{line}");
+    }
     println!("parent block: {}", report.parent_block_id);
     println!("adopted target block: {}", report.adopted_target_block_id);
     println!("adopted patches: {}", report.adopted_patch_ids.len());
@@ -2100,6 +2108,17 @@ fn run_doctor(args: Vec<String>) -> std::result::Result<(), CliError> {
             }
         }
         print_cancel_import_worktree(&report.worktree, report.plan_only);
+        if report.stale_temporaries_removed > 0 {
+            println!(
+                "  {} stale temporary file(s) of a killed write in .prikk (each a copy of a file that holds the real bytes) {}",
+                report.stale_temporaries_removed,
+                if report.plan_only {
+                    "would be removed"
+                } else {
+                    "removed"
+                }
+            );
+        }
         if report.plan_only {
             println!("plan only -- nothing written");
         } else {

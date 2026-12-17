@@ -42,10 +42,14 @@ pub enum MergeEvidenceTarget {
 
 /// Prepare a read-only merge evidence display report.
 ///
-/// `baseline_block_id` is the block the caller gave, or `None` for the newest block both targets reach (0.68.0, `merge_base_of`): the
+/// `baseline_block_id` is the block the caller gave, or `None` for the newest block both targets reach (0.68.0, `merge_bases_of`): the
 /// report says which in [`MergeEvidenceDisplay::baseline_computed`]. **Given, nothing is different from before**, the order of every
 /// refusal included: the baseline is judged before the targets are read. Omitted, the targets are read first, since the baseline is
 /// found from them.
+///
+/// **0.69.0 Series 3 (M1): a criss-cross is judged, not refused.** With several newest common blocks the proof is tried from each in id order,
+/// and the first from which it goes through is the baseline; the merge is the same from any of them (it is the right's patches the left lacks),
+/// so one proof is enough. When none proves it, the refusal is `merge-base-ambiguous`, narrowed to that case.
 pub fn prepare_merge_evidence(
     layout: &RepositoryLayout,
     baseline_block_id: Option<ObjectId>,
@@ -60,42 +64,109 @@ pub fn prepare_merge_evidence(
     // 0.59.0 RS2b: the targets' pointers are read after the snapshot opened (`resolve_point` below), so the Blocks they name are looked up through
     // the fresh-on-miss reader.
     let object_store = crate::refs::PointerFreshReader::over(layout, &snapshot);
-    let (baseline_block_id, selectors) = match baseline_block_id {
-        Some(given) => (given, None),
-        None => {
-            let left = resolve_target(layout, &object_store, left_target.clone())?;
-            let right = resolve_target(layout, &object_store, right_target.clone())?;
-            let found = merge_base_of(&object_store, &left, &right)?;
-            (found, Some((left, right)))
+    let Some(given) = baseline_block_id else {
+        let left = resolve_target(layout, &object_store, left_target)?;
+        let right = resolve_target(layout, &object_store, right_target)?;
+        let bases = merge_bases_of(&object_store, &left, &right)?;
+        for (tried, base) in bases.iter().enumerate() {
+            let mut display = evidence_from_base(layout, &object_store, *base, || {
+                Ok((left.clone(), right.clone()))
+            })?;
+            // One newest block: what it proves is what the merge is, as before. Several: the first from which the proof goes through.
+            if bases.len() == 1 || display.is_confluent() {
+                display.baseline_computed = true;
+                display.newest_common_blocks = bases.len();
+                display.bases_tried = tried + 1;
+                return Ok(display);
+            }
         }
+        return Err(base_unproven_refusal(&left, &right, bases.len()));
     };
-    let baseline_computed = selectors.is_some();
-    // Addendum 2: the baseline id the caller gave goes through the resolver's block check; blocks the walk
-    // below reaches by following parents keep `lineage_horizon`'s own `Integrity` reading.
-    crate::ref_resolution::require_block_given(&object_store, baseline_block_id)?;
-    let baseline_horizon = lineage_horizon(&object_store, baseline_block_id)?;
-    let replay = replay_derived_state(&object_store, baseline_block_id, baseline_horizon)?;
-    let evidence =
-        StorePatchAlgebraEvidence::from_replay_derived(&object_store, baseline_horizon, replay)
-            .map_err(|err| PrikkError::Integrity(format!("merge evidence baseline: {err:?}")))?
-            .with_layout(layout);
-    let (left_selector, right_selector) = match selectors {
-        Some(selectors) => selectors,
-        None => (
+    evidence_from_base(layout, &object_store, given, || {
+        Ok((
             resolve_target(layout, &object_store, left_target)?,
             resolve_target(layout, &object_store, right_target)?,
-        ),
-    };
-    let (left_operations, left_author_key_ids, _) = candidate_sequence(
-        &object_store,
+        ))
+    })
+}
+
+/// What the two targets make of one baseline block: the evidence report, with the patches both hold since the baseline taken once (0.69.0 Series 3).
+/// `targets` is asked after the baseline is judged, as it always was for a baseline the caller gave.
+fn evidence_from_base(
+    layout: &RepositoryLayout,
+    object_store: &impl ObjectReader,
+    baseline_block_id: ObjectId,
+    targets: impl FnOnce() -> Result<(MergeEvidenceDisplaySelector, MergeEvidenceDisplaySelector)>,
+) -> Result<MergeEvidenceDisplay> {
+    // Addendum 2: the baseline id the caller gave goes through the resolver's block check; blocks the walk
+    // below reaches by following parents keep `lineage_horizon`'s own `Integrity` reading.
+    crate::ref_resolution::require_block_given(object_store, baseline_block_id)?;
+    let baseline_horizon = lineage_horizon(object_store, baseline_block_id)?;
+    let replay = replay_derived_state(object_store, baseline_block_id, baseline_horizon)?;
+    let evidence =
+        StorePatchAlgebraEvidence::from_replay_derived(object_store, baseline_horizon, replay)
+            .map_err(|err| PrikkError::Integrity(format!("merge evidence baseline: {err:?}")))?
+            .with_layout(layout);
+    let (left_selector, right_selector) = targets()?;
+    let left_ids = candidate_patch_ids(
+        object_store,
         baseline_block_id,
         left_selector.target_block_id,
     )?;
-    let (right_operations, right_author_key_ids, right_patches) = candidate_sequence(
-        &object_store,
+    let right_ids = candidate_patch_ids(
+        object_store,
         baseline_block_id,
         right_selector.target_block_id,
     )?;
+    let shared: BTreeSet<ObjectId> = left_ids
+        .iter()
+        .filter(|id| right_ids.contains(id))
+        .copied()
+        .collect();
+    // **Nothing runs here that 0.68.0 did not run when the two sides share no patch since the baseline** (the whole of an ordinary history): no read, no
+    // derivation. A shared patch is a criss-cross's, or one two people made alike.
+    let prefix = if shared.is_empty() {
+        None
+    } else {
+        shared_patches_as_baseline(
+            layout,
+            object_store,
+            baseline_block_id,
+            &left_ids,
+            &right_ids,
+            &shared,
+            (
+                left_selector.target_block_id,
+                right_selector.target_block_id,
+            ),
+        )
+    };
+    let (left_ids, right_ids, evidence, shared_patch_count) = match prefix {
+        Some(prefix) => {
+            let virtual_evidence = StorePatchAlgebraEvidence::from_virtual_baseline(
+                object_store,
+                baseline_block_id,
+                baseline_horizon,
+                prefix.state,
+                prefix.text_cache,
+            )
+            .map_err(|err| PrikkError::Integrity(format!("merge evidence baseline: {err:?}")))?
+            .with_layout(layout);
+            let without_shared = |ids: Vec<ObjectId>| -> Vec<ObjectId> {
+                ids.into_iter().filter(|id| !shared.contains(id)).collect()
+            };
+            (
+                without_shared(left_ids),
+                without_shared(right_ids),
+                virtual_evidence,
+                shared.len(),
+            )
+        }
+        // The shared patches do not make a clean prefix of the baseline (or there are none): the proof from the block as it always was.
+        None => (left_ids, right_ids, evidence, 0),
+    };
+    let (left_operations, left_author_key_ids) = decode_sequence(object_store, &left_ids)?;
+    let (right_operations, right_author_key_ids) = decode_sequence(object_store, &right_ids)?;
     let report = analyze_merge_evidence(
         baseline_block_id,
         Some(baseline_horizon),
@@ -112,9 +183,102 @@ pub fn prepare_merge_evidence(
         &left_author_key_ids,
         &right_author_key_ids,
     );
-    display.baseline_computed = baseline_computed;
-    display.right_adopts_nothing = right_patches == 0;
+    // A shared patch is never in the adopted set, so a proof that left one in (shared patches that are not a clean prefix) must not stand: the merge would not be the
+    // one proven. Not reached by any shape the oracle found (each pairs a patch with itself as a conflict); it is here so that stays true.
+    if shared_patch_count == 0 && !shared.is_empty() && display.is_confluent() {
+        return Err(PrikkError::Precondition(format!(
+            "merge refused: the two sides hold {} patch(es) in common since baseline {baseline_block_id} that are not a clean part of it, and the proof from it does not stand for them",
+            shared.len()
+        )));
+    }
+    display.right_adopts_nothing = right_ids.is_empty();
+    display.adopted_patch_ids = right_ids;
+    display.shared_patch_count = shared_patch_count;
     Ok(display)
+}
+
+/// The baseline block with the patches both sides hold since it applied first, once -- **when that is a clean prefix of both sides** (0.69.0 Series 3, M1).
+///
+/// A patch's id says *the same operations on the same nodes, asserting the same of them*; it does not say the two sides' states around it are the same, so this is a
+/// comparison of states, never an inference from ids:
+/// 1. the shared patches apply on the baseline in the left's order and in the right's, and end in one state (the *virtual baseline*);
+/// 2. that state plus the left's other patches is the left target's state, and plus the right's other patches the right target's.
+///
+/// Anything else (a shared patch that depends on a patch of one side only, one that lands differently on a side, a patch that does not apply) is `None`:
+/// the proof from the block, as it always was. A derivation that fails for any reason is `None` too, so that nothing here can make a read-only command fail
+/// that did not before.
+fn shared_patches_as_baseline(
+    layout: &RepositoryLayout,
+    object_store: &impl ObjectReader,
+    baseline_block_id: ObjectId,
+    left_ids: &[ObjectId],
+    right_ids: &[ObjectId],
+    shared: &BTreeSet<ObjectId>,
+    targets: (ObjectId, ObjectId),
+) -> Option<SharedPrefix> {
+    use crate::block_state::{StateAnchoring, derive_candidate};
+    use crate::lifecycle_cache::replay::apply_candidate_patches;
+    use crate::state_root::entries_from_state;
+    let anchoring = StateAnchoring::Anchored(crate::anchor_trust::AnchorSite::Merge);
+    let split = |ids: &[ObjectId]| -> (Vec<ObjectId>, Vec<ObjectId>) {
+        ids.iter().copied().partition(|id| shared.contains(id))
+    };
+    let ((left_shared, left_own), (right_shared, right_own)) = (split(left_ids), split(right_ids));
+    let base = derive_candidate(
+        layout,
+        object_store,
+        Some(baseline_block_id),
+        &left_shared,
+        anchoring,
+    )
+    .ok()?;
+    if left_shared != right_shared {
+        let other = derive_candidate(
+            layout,
+            object_store,
+            Some(baseline_block_id),
+            &right_shared,
+            anchoring,
+        )
+        .ok()?;
+        if other.entries != base.entries {
+            return None;
+        }
+    }
+    for (own, target, shared_order) in [
+        (&left_own, targets.0, &left_shared),
+        (&right_own, targets.1, &right_shared),
+    ] {
+        // The side's own patches on top of the shared ones, in the side's own order of each; the shared ones in this side's order.
+        let (mut state, mut text) = if shared_order == &left_shared {
+            (base.state.clone(), base.text_cache.clone())
+        } else {
+            let again = derive_candidate(
+                layout,
+                object_store,
+                Some(baseline_block_id),
+                shared_order,
+                anchoring,
+            )
+            .ok()?;
+            (again.state, again.text_cache)
+        };
+        apply_candidate_patches(object_store, &mut state, &mut text, own).ok()?;
+        let tip = derive_candidate(layout, object_store, Some(target), &[], anchoring).ok()?;
+        if entries_from_state(&state).ok()? != tip.entries {
+            return None;
+        }
+    }
+    Some(SharedPrefix {
+        state: base.state,
+        text_cache: base.text_cache,
+    })
+}
+
+/// What [`shared_patches_as_baseline`] hands the proof: the virtual baseline's state and the text of the nodes the shared patches edited.
+struct SharedPrefix {
+    state: crate::node::node_lifecycle::NodeLifecycleState,
+    text_cache: crate::lifecycle_cache::replay::TextCache,
 }
 
 /// Prepare a read-only merge plan display report.
@@ -292,51 +456,55 @@ std::thread_local! {
 /// baseline is not left to prikk. Either block is accepted, so the refusal names each.
 pub(crate) const MERGE_BASE_AMBIGUOUS: &str = "merge-base-ambiguous";
 
-/// **The baseline a merge uses when `--baseline-block` is left out** (0.68.0): the newest block both targets reach, found by
+/// **The newest blocks both targets reach, when `--baseline-block` is left out** (0.68.0; several since 0.69.0 Series 3): found by
 /// [`find_lowest_common_ancestors`] over the two targets' whole ancestries (each read here, once; the reads the command makes
-/// afterwards, for the evidence, do not reuse them). `left` and `right` are the targets as the user selected them.
+/// afterwards, for the evidence, do not reuse them), in id order. `left` and `right` are the targets as the user selected them.
 ///
-/// **A refusal is made before anything is written** (this is read-only, and the merge calls it first):
-/// - the targets share no block: a [`PrikkError::Precondition`], the same kind a given baseline that is not an ancestor of a target
-///   raises (`candidate_blocks`), with the same sentence's fact;
-/// - the targets share more than one newest block: [`MERGE_BASE_AMBIGUOUS`], naming each. Any of them is accepted by `verify` (a
-///   baseline is only ever checked to be a common ancestor of both parents), so prikk does not pick one.
+/// **A refusal is made before anything is written** (this is read-only, and the merge calls it first): the targets share no block: a
+/// [`PrikkError::Precondition`], the same kind a given baseline that is not an ancestor of a target raises (`candidate_blocks`), with the same
+/// sentence's fact. **One block is the baseline, as before. Several are tried by the caller, in this order, until the proof goes through from one**
+/// (any of them is accepted by `verify`: a baseline is only ever checked to be a common ancestor of both parents).
 ///
 /// A target that reaches the other (a fast-forward, or nothing to merge) has that target as its newest shared block; it is the base,
 /// and the merge then does what it does with that baseline given.
-fn merge_base_of(
+fn merge_bases_of(
     object_store: &impl ObjectReader,
     left: &MergeEvidenceDisplaySelector,
     right: &MergeEvidenceDisplaySelector,
-) -> Result<ObjectId> {
+) -> Result<Vec<ObjectId>> {
     let left_ancestors = ancestors_inclusive(object_store, left.target_block_id)?;
     let right_ancestors = ancestors_inclusive(object_store, right.target_block_id)?;
     let found = find_lowest_common_ancestors(&left_ancestors, &right_ancestors);
-    match found.as_slice() {
-        [base] => Ok(*base),
-        [] => Err(PrikkError::Precondition(format!(
+    if found.is_empty() {
+        return Err(PrikkError::Precondition(format!(
             "{} (target Block {}) and {} (target Block {}) share no Block, so no baseline Block is an ancestor of both",
             left.selector, left.target_block_id, right.selector, right.target_block_id
-        ))),
-        several => Err(PrikkError::Refusal {
-            kind: prikk_error::RefusalKind::Named {
-                id: MERGE_BASE_AMBIGUOUS,
-            },
-            // 0.69.0 Series 1b T3: this sentence named `--baseline-block <block>` as the way to merge, and neither block merges (each side already holds the other's work,
-            // and the proof refuses it: *not confluent … pair_conflict*). It names no block as a way to merge. **Series 3 (M1) changes the proof and this sentence with it.**
-            message: format!(
-                "{} and {} have {} newest Blocks in common, {}; either is accepted as the baseline, so prikk does not pick one, and a merge from either is refused for a \
-                 history of this shape (each side already holds the other's work), so no merge goes through yet. To go on today, carry on from one branch and commit by hand \
-                 what you want from the other: `prikk diff --from {left_name} --to {right_name}` shows how the two differ, and `prikk extract --ref {right_name} <new directory>` \
-                 writes the other's files out to copy from",
-                left.selector,
-                right.selector,
-                several.len(),
-                naming_each(several),
-                left_name = selector_name(&left.selector),
-                right_name = selector_name(&right.selector),
-            ),
-        }),
+        )));
+    }
+    Ok(found)
+}
+
+/// **The refusal of a merge whose two targets have several newest blocks in common and whose proof goes through from none of them** (0.69.0 Series 3; the id
+/// is 0.68.0's, its meaning narrowed from *several newest blocks* to this). It names no block: the proof was tried from each and failed, so a block named as a way
+/// to merge would be a block that fails. It says so, and names the way on that works today (1b's sentence, run by a test).
+fn base_unproven_refusal(
+    left: &MergeEvidenceDisplaySelector,
+    right: &MergeEvidenceDisplaySelector,
+    tried: usize,
+) -> PrikkError {
+    PrikkError::Refusal {
+        kind: prikk_error::RefusalKind::Named {
+            id: MERGE_BASE_AMBIGUOUS,
+        },
+        message: format!(
+            "{} and {} have {tried} newest Blocks in common, and the merge is proven from none of them ({tried} tried), so no merge of these two goes through yet. To go on today, \
+             carry on from one branch and commit by hand what you want from the other: `prikk diff --from {left_name} --to {right_name}` shows how the two differ, and \
+             `prikk extract --ref {right_name} <new directory>` writes the other's files out to copy from",
+            left.selector,
+            right.selector,
+            left_name = selector_name(&left.selector),
+            right_name = selector_name(&right.selector),
+        ),
     }
 }
 
@@ -347,15 +515,6 @@ fn selector_name(selector: &str) -> &str {
         .or_else(|| selector.strip_prefix("ref "))
         .or_else(|| selector.strip_prefix("block "))
         .unwrap_or(selector)
-}
-
-/// `a`, `b` and `c`: every id, in the order given.
-fn naming_each(ids: &[ObjectId]) -> String {
-    let named: Vec<String> = ids.iter().map(ToString::to_string).collect();
-    match named.split_last() {
-        Some((last, first)) if !first.is_empty() => format!("{} and {last}", first.join(", ")),
-        _ => named.join(", "),
-    }
 }
 
 /// What `verify` has read of the parent graph, so that **each Block is read once however many merge Blocks ask about their parents**
@@ -545,16 +704,13 @@ fn baseline_reachable_patch_ids(
 /// `RenamePath` operand ever needs its asserting signer resolved, so only that arm pays
 /// `require_author_key_id`'s cost (and only that arm can fail the whole call on a missing AUTHOR
 /// signature -- a patch with no rename in it is never affected).
-fn candidate_sequence(
+fn decode_sequence(
     object_store: &impl ObjectReader,
-    baseline: ObjectId,
-    target: ObjectId,
-) -> Result<(Vec<DecodedPatchOperation>, Vec<Option<String>>, usize)> {
+    patch_ids: &[ObjectId],
+) -> Result<(Vec<DecodedPatchOperation>, Vec<Option<String>>)> {
     let mut operations = Vec::new();
     let mut author_key_ids = Vec::new();
-    let patch_ids = candidate_patch_ids(object_store, baseline, target)?;
-    let patches = patch_ids.len();
-    for patch_id in patch_ids {
+    for patch_id in patch_ids.iter().copied() {
         let envelope = object_store
             .read_typed(patch_id, ObjectType::Patch)?
             .ok_or_else(|| PrikkError::Integrity(format!("missing Patch {patch_id}")))?;
@@ -573,7 +729,7 @@ fn candidate_sequence(
             author_key_ids.push(author_key_id);
         }
     }
-    Ok((operations, author_key_ids, patches))
+    Ok((operations, author_key_ids))
 }
 
 /// Patch identities strictly between `baseline` (exclusive) and `target` (inclusive), in the order

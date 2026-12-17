@@ -22,6 +22,11 @@ pub(crate) struct StorePatchAlgebraEvidence<'a, R: ObjectReader> {
     // from the nearest verified anchor instead of a full replay. `None` (a test's in-memory store) means the
     // full replay, as before.
     layout: Option<crate::foundation::layout::RepositoryLayout>,
+    // 0.69.0 Series 3 (M1): the text a *virtual* baseline holds (the baseline block plus the patches both sides hold since it), for the nodes those patches edited. A node's
+    // content identity there is not a stored Blob, and the baseline block's own lineage does not hold it. Empty for a baseline that is a block.
+    virtual_text: crate::lifecycle_cache::replay::TextCache,
+    // `true` for a virtual baseline: a text taken from the baseline block's own lineage must then hash to the identity asked for, or it is not that baseline's text.
+    virtual_baseline: bool,
 }
 
 impl<'a, R: ObjectReader> StorePatchAlgebraEvidence<'a, R> {
@@ -63,6 +68,36 @@ impl<'a, R: ObjectReader> StorePatchAlgebraEvidence<'a, R> {
             lineage_horizon_id,
             baseline_state,
             layout: None,
+            virtual_text: crate::lifecycle_cache::replay::TextCache::new(),
+            virtual_baseline: false,
+        })
+    }
+
+    /// The baseline of a merge whose two sides hold patches in common since `baseline_block_id` (0.69.0 Series 3, M1): that block's state with those patches applied,
+    /// once. `state` and `text` are what a derivation from the block through those patches produced; the replay oracle and the pair classes read nothing else of it.
+    pub(crate) fn from_virtual_baseline(
+        reader: &'a R,
+        baseline_block_id: ObjectId,
+        lineage_horizon_id: ObjectId,
+        state: NodeLifecycleState,
+        text: crate::lifecycle_cache::replay::TextCache,
+    ) -> Result<Self, EvidenceError> {
+        state
+            .validate_internal_consistency()
+            .map_err(|err| EvidenceError::Malformed {
+                scope: EvidenceScope::SealedBaselineRequired,
+                fact: EvidenceFact::BaselineState,
+                object_id: Some(baseline_block_id),
+                reason: err.to_string(),
+            })?;
+        Ok(Self {
+            reader,
+            baseline_block_id,
+            lineage_horizon_id,
+            baseline_state: state,
+            layout: None,
+            virtual_text: text,
+            virtual_baseline: true,
         })
     }
 
@@ -188,6 +223,12 @@ impl<R: ObjectReader> PatchAlgebraEvidence for StorePatchAlgebraEvidence<'_, R> 
                 // DC-65: a `TextFile` node's `blob_id` after any `EditText` is a content identity,
                 // not necessarily a stored object — materialize it from the diff chain (the same
                 // pattern `patch_replay`/`lifecycle_cache::replay` already use) before giving up.
+                // 0.69.0 Series 3: a virtual baseline's own text first -- a node the shared patches edited.
+                if let Some(text) = self.virtual_text.get(&node_id) {
+                    if crate::text_span::text_blob_id(text).is_ok_and(|id| id == blob_id) {
+                        return Evidence::Known(text.clone());
+                    }
+                }
                 let materialized = match &self.layout {
                     Some(layout) => crate::lifecycle_cache::materialize_edited_text_anchored(
                         layout,
@@ -205,6 +246,19 @@ impl<R: ObjectReader> PatchAlgebraEvidence for StorePatchAlgebraEvidence<'_, R> 
                     ),
                 };
                 match materialized {
+                    // A virtual baseline's text from the block's lineage is the block's, not the baseline's, unless it hashes to the identity asked for.
+                    Ok(Some(text))
+                        if self.virtual_baseline
+                            && !crate::text_span::text_blob_id(&text).is_ok_and(|id| id == blob_id) =>
+                    {
+                        Evidence::Malformed {
+                            scope,
+                            fact,
+                            object_id,
+                            reason: "the text of the virtual baseline does not match its content identity"
+                                .to_string(),
+                        }
+                    }
                     Ok(Some(text)) => Evidence::Known(text),
                     Ok(None) => Evidence::Missing {
                         scope,

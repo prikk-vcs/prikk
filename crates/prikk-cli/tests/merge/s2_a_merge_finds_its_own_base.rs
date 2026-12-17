@@ -265,24 +265,28 @@ fn the_same_block_given_changes_nothing() {
     let _ = std::fs::remove_dir_all(&repo);
 }
 
-/// **Case 3.** *Merging a branch in again* (`arch-merge3.txt`): `b2` into `b0`, `b3` into `b2`, then `b2` into `b0` again. From the base that
-/// merged `b2` the first time the second merge is refused as a conflict; from the computed base, `b2`'s tip at the earlier merge, it seals, and
-/// `verify` passes.
-#[test]
-fn merging_a_branch_in_again_finds_the_tip_already_merged() {
-    let (repo, base) = lines("s2-case3", &["b0", "b1", "b2", "b3"]);
+/// The history of case 3: `b2` merged into `b0`, then `b3` merged into `b2`. Returns the repository, the base the branches were cut from, and `b2`'s tip at the
+/// first merge.
+fn case3_history(tag: &str) -> (PathBuf, String, String) {
+    let (repo, base) = lines(tag, &["b0", "b1", "b2", "b3"]);
     support::ok(&merge(&repo, None, "heads/b0", "heads/b2"), "b2 into b0");
     let earlier_b2 = tip(&repo, "heads/b2");
     support::ok(&merge(&repo, None, "heads/b2", "heads/b3"), "b3 into b2");
+    (repo, base, earlier_b2)
+}
 
-    let old_base = merge(&repo, Some(&base), "heads/b0", "heads/b2");
-    assert_eq!(old_base.status.code(), Some(1), "{}", err_of(&old_base));
-    assert!(
-        err_of(&old_base).contains("is not confluent with heads/b0"),
-        "{}",
-        err_of(&old_base)
-    );
+fn tree_has_each_once(repo: &Path, files: &[&str]) {
+    let tree = out_of(&ok(repo, &["tree", "--ref", "heads/b0"]));
+    for file in files {
+        assert_eq!(tree.matches(file).count(), 1, "{file}: {tree}");
+    }
+}
 
+/// **Case 3.** *Merging a branch in again* (`arch-merge3.txt`): `b2` into `b0`, `b3` into `b2`, then `b2` into `b0` again. From the computed base, `b2`'s tip at the
+/// earlier merge, it seals, and `verify` passes.
+#[test]
+fn merging_a_branch_in_again_finds_the_tip_already_merged() {
+    let (repo, _base, earlier_b2) = case3_history("s2-case3");
     let again = merge(&repo, None, "heads/b0", "heads/b2");
     support::ok(&again, "b2 into b0 again, from the computed base");
     assert!(
@@ -292,19 +296,37 @@ fn merging_a_branch_in_again_finds_the_tip_already_merged() {
     );
     assert_eq!(recorded_baseline(&repo, "heads/b0"), Some(earlier_b2));
     verify_clean(&repo);
-    let tree = out_of(&ok(&repo, &["tree", "--ref", "heads/b0"]));
-    for file in ["b2.txt", "b3.txt"] {
-        assert_eq!(tree.matches(file).count(), 1, "{file}: {tree}");
-    }
+    tree_has_each_once(&repo, &["b2.txt", "b3.txt"]);
     let _ = std::fs::remove_dir_all(&repo);
 }
 
-/// **Case 4.** A criss-cross history: `b1` merged into `b0`, and `b0`'s earlier tip merged into `b1`'s copy. The two tips share two newest blocks
-/// (each branch's own block before its merge): the three commands refuse naming both, and `merge` writes nothing. Each block named, given back,
-/// is judged as a given baseline always was: `merge-plan` prints its evidence, `merge` seals or refuses as today.
+/// **Case 3, from the base that merged `b2` the first time.** Before 0.69.0 Series 3 the second merge was refused as a conflict (`b2`'s first patch, which `b0` already holds, was
+/// offered again); **now that patch is shared, part of the baseline the proof starts from, and applied once**: the merge goes through, names the shared patch, adopts `b3`'s
+/// patch only, and records the base it was given.
 #[test]
-fn a_criss_cross_history_is_refused_naming_each_base() {
-    let (repo, _base) = lines("s2-case4", &["b0", "b1"]);
+fn merging_a_branch_in_again_from_the_old_base_applies_the_shared_patch_once() {
+    let (repo, base, _earlier_b2) = case3_history("s2-case3-old-base");
+    let old_base = merge(&repo, Some(&base), "heads/b0", "heads/b2");
+    support::ok(
+        &old_base,
+        "b2 into b0 again, from the base that merged it the first time",
+    );
+    let said = out_of(&old_base);
+    assert!(said.contains("adopted patches: 1\n"), "{said}");
+    assert!(
+        said.contains("shared patches: 1, held by both branches since the baseline"),
+        "{said}"
+    );
+    assert_eq!(recorded_baseline(&repo, "heads/b0"), Some(base));
+    verify_clean(&repo);
+    tree_has_each_once(&repo, &["b2.txt", "b3.txt"]);
+    let _ = std::fs::remove_dir_all(&repo);
+}
+
+/// The history of case 4: `b1` merged into `b0`, and `b0`'s earlier tip merged into `b1`'s copy. The two tips (`heads/b0`, `heads/b1c`) share two newest blocks, each
+/// branch's own block before its merge. Returns the repository and the two blocks, in the order `b0`, `b1`.
+fn criss_cross(tag: &str) -> (PathBuf, String, String) {
+    let (repo, _base) = lines(tag, &["b0", "b1"]);
     let b0_old = tip(&repo, "heads/b0");
     let b1_old = tip(&repo, "heads/b1");
     ok(
@@ -320,29 +342,147 @@ fn a_criss_cross_history_is_refused_naming_each_base() {
         &merge(&repo, None, "heads/b1c", "heads/b0c"),
         "b0c into b1c",
     );
+    (repo, b0_old, b1_old)
+}
+
+/// **Case 4.** A criss-cross history whose two tips hold the same work (each already holds what the other brought): since 0.69.0 Series 3 the three commands judge it
+/// instead of refusing it. The plan and the evidence say the merge has nothing to adopt and name the shared patch; `merge` refuses for that reason (a state of the two
+/// refs, not damage), in both directions, and writes nothing.
+#[test]
+fn a_criss_cross_that_holds_the_same_work_has_nothing_to_adopt() {
+    let (repo, b0_old, b1_old) = criss_cross("s2-case4");
+    let before = support::store_bytes(&repo);
+    for (into, from) in [("heads/b0", "heads/b1c"), ("heads/b1c", "heads/b0")] {
+        for command in ["merge-plan", "merge-evidence"] {
+            let judged = read_only(&repo, command, None, into, from);
+            support::ok(&judged, command);
+            let said = out_of(&judged);
+            assert!(
+                said.contains("one of 2 newest blocks both branches reach: the merge is proven from this one (1 tried, in block id order)")
+                    && said.contains("shared patches: 1, held by both branches since the baseline")
+                    && (said.contains(&b0_old) || said.contains(&b1_old)),
+                "{command} {into}: {said}"
+            );
+            if command == "merge-plan" {
+                assert!(
+                    said.contains("action: nothing to merge: the right side holds no patch the left lacks since the baseline"),
+                    "{said}"
+                );
+            }
+        }
+        let refused = merge(&repo, None, into, from);
+        assert_eq!(refused.status.code(), Some(1), "{}", err_of(&refused));
+        assert!(
+            err_of(&refused).contains("has no patches to adopt since baseline")
+                && err_of(&refused).contains("already holds the 1 patch(es)"),
+            "{}",
+            err_of(&refused)
+        );
+    }
+    assert_eq!(
+        support::store_bytes(&repo),
+        before,
+        "a read or a refusal wrote"
+    );
+    verify_clean(&repo);
+    let _ = std::fs::remove_dir_all(&repo);
+}
+
+/// **Case 4, with later work on both tips.** Each carries on (`x0.txt`, `x1.txt`) after the criss-cross: the merge goes through from the first newest block in id order,
+/// says which, adopts `x1`'s patch only (the patch both hold is applied once, never adopted again), and records that block as its baseline. Every file is in the tree once,
+/// and `verify` and `doctor` are clean.
+#[test]
+fn a_criss_cross_with_later_work_on_both_sides_merges_and_applies_the_shared_patch_once() {
+    let (repo, b0_old, b1_old) = criss_cross("s3-criss-cross-later-work");
+    ok(&repo, &["branch", "switch", "heads/b0"]);
+    seal_file(&repo, "x0.txt", "b0 goes on");
+    ok(&repo, &["branch", "switch", "heads/b1c"]);
+    seal_file(&repo, "x1.txt", "b1c goes on");
+    ok(&repo, &["branch", "switch", "heads/b0"]);
+
+    let mut ids = [b0_old, b1_old];
+    ids.sort();
+    let [first, _] = ids;
+    let plan = read_only(&repo, "merge-plan", None, "heads/b0", "heads/b1c");
+    support::ok(&plan, "merge-plan");
+    assert!(
+        out_of(&plan).contains(&format!(
+            "baseline block: {first}, one of 2 newest blocks both branches reach: the merge is proven from this one (1 tried, in block id order)\n"
+        )) && out_of(&plan).contains("shared patches: 1, held by both branches since the baseline")
+            && out_of(&plan).contains("action: review the evidence, then run 'prikk merge' to execute"),
+        "{}",
+        out_of(&plan)
+    );
+
+    let merged = merge(&repo, None, "heads/b0", "heads/b1c");
+    support::ok(&merged, "the criss-cross merge");
+    let said = out_of(&merged);
+    assert!(
+        said.contains("adopted patches: 1\n")
+            && said.contains("shared patches: 1, held by both branches since the baseline"),
+        "{said}"
+    );
+    assert_eq!(recorded_baseline(&repo, "heads/b0"), Some(first));
+    verify_clean(&repo);
+    let tree = out_of(&ok(&repo, &["tree", "--ref", "heads/b0"]));
+    for file in ["b0.txt", "b1.txt", "x0.txt", "x1.txt"] {
+        assert_eq!(tree.matches(file).count(), 1, "{file}: {tree}");
+    }
+    let doctor = run(&repo, &["doctor"]);
+    assert!(
+        !format!("{}{}", out_of(&doctor), err_of(&doctor)).contains("MERGE-BASELINE-DIVERGENCE"),
+        "{}",
+        out_of(&doctor)
+    );
+    // Merged again, there is nothing more to adopt.
+    let again = merge(&repo, None, "heads/b0", "heads/b1c");
+    assert_eq!(again.status.code(), Some(1), "{}", err_of(&again));
+    let _ = std::fs::remove_dir_all(&repo);
+}
+
+/// **Case 4, where the proof goes through from no newest block.** Each tip edits `base.txt` differently after the criss-cross: a real conflict from either block. The three
+/// commands refuse `merge-base-ambiguous`, which now says what is true (the merge is proven from none of the N tried), names **no block** as a way to merge, and names the way
+/// on that works today; `merge` writes nothing. That way on is run, end to end, in the same state: `diff` shows how the two tips differ, `extract` writes the other branch's
+/// files out, what is taken from them is committed by hand on the branch that carries on, and `verify` is clean at the end.
+#[test]
+fn a_criss_cross_the_proof_goes_through_from_none_is_refused_naming_no_block_and_the_way_on_is_walked()
+ {
+    let (repo, b0_old, b1_old) = criss_cross("s3-criss-cross-conflict");
+    ok(&repo, &["branch", "switch", "heads/b0"]);
+    std::fs::write(repo.join("base.txt"), "b0 rewrites the shared file\n").unwrap();
+    ok(&repo, &["commit", "-m", "b0 rewrites base"]);
+    ok(&repo, &["seal", "--allow-no-audit"]);
+    ok(&repo, &["branch", "switch", "heads/b1c"]);
+    std::fs::write(
+        repo.join("base.txt"),
+        "b1c rewrites the shared file otherwise\n",
+    )
+    .unwrap();
+    ok(&repo, &["commit", "-m", "b1c rewrites base"]);
+    ok(&repo, &["seal", "--allow-no-audit"]);
+    seal_file(&repo, "y1.txt", "b1c has more");
+    ok(&repo, &["branch", "switch", "heads/b0"]);
 
     let before = support::store_bytes(&repo);
     let refused = merge(&repo, None, "heads/b0", "heads/b1c");
     let said = err_of(&refused);
     assert_eq!(refused.status.code(), Some(1), "{said}");
-    for id in [&b0_old, &b1_old] {
-        assert!(said.contains(id.as_str()), "{id} is not named: {said}");
-    }
-    // 0.69.0 Series 1b T3: it names no block as a way to merge (neither merges: the loop below), and the way on it names today is run, end to end, further down.
     assert!(
-        said.contains("either is accepted as the baseline")
-            && said.contains("no merge goes through yet")
+        said.contains(
+            "have 2 newest Blocks in common, and the merge is proven from none of them (2 tried)"
+        ) && said.contains("no merge of these two goes through yet")
             && said.contains("`prikk diff --from heads/b0 --to heads/b1c`")
             && said.contains("`prikk extract --ref heads/b1c <new directory>`")
-            && !said.contains("`--baseline-block <block>` names the one to use"),
-        "{said}"
+            && !said.contains(b0_old.as_str())
+            && !said.contains(b1_old.as_str())
+            && !said.contains("--baseline-block"),
+        "it must name no block as a way to merge: {said}"
     );
     assert_eq!(
         support::store_bytes(&repo),
         before,
         "the refused merge wrote"
     );
-
     for command in ["merge-plan", "merge-evidence"] {
         let refused = read_only(&repo, command, None, "heads/b0", "heads/b1c");
         assert_eq!(
@@ -352,8 +492,9 @@ fn a_criss_cross_history_is_refused_naming_each_base() {
             err_of(&refused)
         );
         assert!(
-            err_of(&refused).contains(b0_old.as_str())
-                && err_of(&refused).contains(b1_old.as_str())
+            err_of(&refused).contains("proven from none of them (2 tried)"),
+            "{command}: {}",
+            err_of(&refused)
         );
     }
     let json = run(
@@ -376,39 +517,28 @@ fn a_criss_cross_history_is_refused_naming_each_base() {
         err_of(&json)
     );
     assert_eq!(support::store_bytes(&repo), before);
-
+    // Each block, given back, is judged as a given baseline always was: a conflict, from either.
     for id in [&b0_old, &b1_old] {
-        let plan = read_only(&repo, "merge-plan", Some(id), "heads/b0", "heads/b1c");
-        support::ok(&plan, "merge-plan with a named base");
-        assert!(out_of(&plan).contains(&given_line(id)), "{}", out_of(&plan));
         let given = merge(&repo, Some(id), "heads/b0", "heads/b1c");
         let words = format!("{}{}", out_of(&given), err_of(&given));
-        assert!(!words.contains("merge-base-ambiguous"), "{words}");
         assert!(
-            given.status.success()
-                || words.contains("is not confluent with heads/b0 from baseline"),
+            words.contains("is not confluent with heads/b0 from baseline"),
             "{id}: {words}"
         );
     }
 
-    // The way on the refusal names, run in the same state (0.69.0 Series 1b T3): the merge goes through nowhere, `diff` shows how the two tips differ, `extract` writes the
-    // other branch's files out, and what is taken from them is committed by hand on the branch that carries on. `verify` is clean at the end.
-    ok(&repo, &["branch", "switch", "heads/b0"]);
-    seal_file(&repo, "x0.txt", "b0 goes on");
-    ok(&repo, &["branch", "switch", "heads/b1c"]);
-    seal_file(&repo, "x1.txt", "b1c goes on");
-    ok(&repo, &["branch", "switch", "heads/b0"]);
+    // The way on the refusal names, run in the same state.
     let shown = ok(&repo, &["diff", "--from", "heads/b0", "--to", "heads/b1c"]);
-    assert!(out_of(&shown).contains("x1.txt"), "{}", out_of(&shown));
-    let theirs = support::unique_repo("s1b-criss-cross-extract").join("b1c");
+    assert!(out_of(&shown).contains("y1.txt"), "{}", out_of(&shown));
+    let theirs = support::unique_repo("s3-criss-cross-extract").join("b1c");
     ok(
         &repo,
         &["extract", "--ref", "heads/b1c", theirs.to_str().unwrap()],
     );
-    std::fs::copy(theirs.join("x1.txt"), repo.join("x1.txt")).unwrap();
-    ok(&repo, &["commit", "-m", "x1 from b1c, by hand"]);
+    std::fs::copy(theirs.join("y1.txt"), repo.join("y1.txt")).unwrap();
+    ok(&repo, &["commit", "-m", "y1 from b1c, by hand"]);
     ok(&repo, &["seal", "--allow-no-audit"]);
-    ok(&repo, &["verify"]);
+    verify_clean(&repo);
     let _ = std::fs::remove_dir_all(&repo);
 }
 
@@ -447,7 +577,7 @@ fn a_plan_names_a_merge_only_where_the_merge_goes_through() {
     );
     assert!(
         out_of(&plan)
-            .contains("action: nothing to merge: the right side holds no patch since the baseline")
+            .contains("action: nothing to merge: the right side holds no patch the left lacks since the baseline")
             && !out_of(&plan).contains("run 'prikk merge'"),
         "{}",
         out_of(&plan)

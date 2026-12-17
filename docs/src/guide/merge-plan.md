@@ -18,7 +18,7 @@ prikk merge-plan \
 
 Selector rules:
 
-- `--baseline-block` is optional. Left out, the command uses the newest block both sides reach and says so on the `baseline block:` line (`baseline block: <block-id>, the newest block both branches reach`). It refuses, before anything is written, when the two sides share no block, and when they share more than one newest block (two merges of the same lines, each way): the refusal names each, says either is accepted, and says to run `prikk merge-plan --baseline-block <block> …` for the one to compare, and `--baseline-block <block>` to name the one to use (`refusal-v1` id `merge-base-ambiguous`). Given, it names the sealed baseline block, and nothing is different.
+- `--baseline-block` is optional. Left out, the command uses the newest block both sides reach and says so on the `baseline block:` line (`baseline block: <block-id>, the newest block both branches reach`). It refuses, before anything is written, when the two sides share no block. When they share **more than one newest block** (two merges of the same lines, each way: a criss-cross history), since 0.69.0 it tries each in block id order and uses the first from which the proof goes through, saying so (`baseline block: <block-id>, one of N newest blocks both branches reach: the merge is proven from this one (K tried, in block id order)`); the patches both sides hold since that block are part of the baseline the proof starts from, applied once, and a `shared patches: N, held by both branches since the baseline` line says how many. When the proof goes through from none of the N it refuses as `merge-base-ambiguous` (`refusal-v1`), saying so with the count tried, naming no block, and naming the way on today (`prikk diff`, `prikk extract`); with one newest block a failing proof keeps its own id. Given, it names the sealed baseline block, and nothing is different.
 - Each side must choose exactly one selector: `--left-block` or `--left-ref`, and `--right-block`
   or `--right-ref`.
 - A ref selector resolves through the current local branch target block, or, for a `remotes/<name>`
@@ -82,7 +82,7 @@ Plan status maps the underlying evidence outcome to a non-executable classificat
   "outcome": "confluent",
   "reason": "proven_confluent",
   "action": "review-then-merge",
-  "action_message": "nothing to merge: the right side holds no patch since the baseline, so a merge of it into the left has nothing to adopt",
+  "action_message": "nothing to merge: the right side holds no patch the left lacks since the baseline, so a merge of it into the left has nothing to adopt",
   "items": [
     {"side": "report", "operation": null, "peer_operation": null, "outcome": "confluent", "reason_code": "proven_confluent", "proof_phase": "final-state-comparison", "evidence_scope": null, "witness_kind": null, "witness_path": null, "witness_node_id": null}
   ]

@@ -43,7 +43,9 @@ pub(crate) use doctor_json::{
 #[cfg(test)]
 pub(crate) use help::help_text;
 pub(crate) use help::{print_command_help, print_help};
-pub(crate) use merge_evidence::{baseline_line, print_merge_evidence, print_merge_plan};
+pub(crate) use merge_evidence::{
+    baseline_line, print_merge_evidence, print_merge_plan, shared_patches_line,
+};
 pub(crate) use merge_plan_json::print_merge_plan_json;
 pub(crate) use patch_plan::print_patch_plan_content_json;
 pub(crate) use ref_candidates::print_remove_ref_candidates_report;

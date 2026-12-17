@@ -169,6 +169,10 @@ fn display_with_outcome(outcome: &'static str) -> MergeEvidenceDisplay {
         left_operation_count: 0,
         right_operation_count: 0,
         right_adopts_nothing: false,
+        shared_patch_count: 0,
+        adopted_patch_ids: Vec::new(),
+        newest_common_blocks: 0,
+        bases_tried: 1,
         items: Vec::new(),
     }
 }

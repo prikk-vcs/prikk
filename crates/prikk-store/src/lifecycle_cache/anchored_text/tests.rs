@@ -185,8 +185,10 @@ fn the_queued_patch_fold_takes_its_text_from_an_anchor() {
     );
 }
 
-/// `merge-evidence` (`patch_algebra/evidence.rs` `baseline_text`): baseline block 6, the sides edit A. Its printed
+/// `merge-evidence` (`patch_algebra/evidence.rs` `baseline_text`): baseline block 5, the right edits A (blocks 6 and 7). Its printed
 /// evidence is identical with anchoring off. **Perturb:** drop `.with_layout(layout)` in `prepare_merge_evidence`.
+/// (0.69.0 Series 3: the left is the baseline itself. A left of block 6 would hold block 6's patch, as the right does, and that shared patch is part of the baseline
+/// the proof starts from -- its text then comes from the shared patches' own derivation, not from an anchor.)
 #[test]
 fn merge_evidence_takes_its_baseline_text_from_an_anchor_and_prints_the_same() {
     let history = AnchoredHistory::standard("anchored-site-evidence", 9);
@@ -194,7 +196,7 @@ fn merge_evidence_takes_its_baseline_text_from_an_anchor_and_prints_the_same() {
         prepare_merge_evidence(
             &history.layout,
             Some(history.blocks[5]),
-            MergeEvidenceTarget::Block(history.blocks[6]),
+            MergeEvidenceTarget::Block(history.blocks[5]),
             MergeEvidenceTarget::Block(history.blocks[7]),
         )
         .unwrap()
@@ -203,7 +205,7 @@ fn merge_evidence_takes_its_baseline_text_from_an_anchor_and_prints_the_same() {
     let anchored = run();
     assert!(
         uses() - before >= 1,
-        "the sides edit A, whose baseline text nobody stored"
+        "the right edits A, whose baseline text nobody stored"
     );
     let plain = without_anchoring_for_test(run);
     assert_eq!(anchored, plain, "the evidence is byte-identical");

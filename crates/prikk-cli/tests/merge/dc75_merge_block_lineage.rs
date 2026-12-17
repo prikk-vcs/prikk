@@ -206,14 +206,13 @@ fn repeated_merge_between_the_same_two_branches_succeeds() {
     );
 }
 
-/// The DC-74 refusal-diagnostic assertion addendum-5 §4 said §5 owes: attempting a *repeat* merge
-/// against the stale pre-first-merge baseline (`M1`, instead of the true merge base `T1`) refuses as
-/// a precise `pair_conflict` classification, not a generic or confusing error — the over-old-baseline
-/// degeneracy `prerequisite-investigation-v1.md` §5 characterized as a false positive at the
-/// operation-classification level (`T1`'s already-adopted patch re-offered against itself), reported
-/// as a finding rather than fixed, and unaffected by anything DC-75 changed.
+/// The DC-74 refusal-diagnostic assertion addendum-5 §4 said §5 owes: a *repeat* merge against the stale pre-first-merge baseline (`M1`, instead of the true merge
+/// base `T1`) was refused as a `pair_conflict` -- the over-old-baseline degeneracy of `prerequisite-investigation-v1.md` §5, `T1`'s already-adopted patch re-offered
+/// against itself, reported as a finding rather than fixed. **0.69.0 Series 3 (M1) fixes it:** the patch both sides hold since the baseline is part of the
+/// baseline the proof starts from and is applied once, so the stale base gives the merge the true base gives. It adopts only the patch `heads/main` lacks, and
+/// `heads/topic`'s earlier patch is in the chain once.
 #[test]
-fn repeated_merge_with_stale_baseline_refuses_as_pair_conflict() {
+fn repeated_merge_with_stale_baseline_adopts_the_new_patch_once() {
     let repo = unique_repo("dc75-repeated-merge-stale-baseline");
     init(&repo);
     std::fs::write(repo.join("a.txt"), b"hello").unwrap();
@@ -245,20 +244,33 @@ fn repeated_merge_with_stale_baseline_refuses_as_pair_conflict() {
     );
     ok(&seal(&repo, "heads/topic"), "seal topic 2");
 
-    // Wrong baseline: M1 instead of the true merge base T1.
+    // The stale baseline: M1 instead of the true merge base T1.
     let stale_attempt = merge(&repo, m1, "heads/main", "heads/topic");
+    ok(&stale_attempt, "stale-baseline repeat merge");
+    let said = String::from_utf8_lossy(&stale_attempt.stdout).to_string();
     assert!(
-        !stale_attempt.status.success(),
-        "stale-baseline repeat merge unexpectedly succeeded"
+        said.contains("adopted patches: 1\n")
+            && said.contains("shared patches: 1, held by both branches since the baseline"),
+        "{said}"
     );
-    let stderr = String::from_utf8_lossy(&stale_attempt.stderr);
-    assert!(
-        stderr.contains("pair_conflict"),
-        "expected a pair_conflict refusal, got: {stderr}"
-    );
-    assert_eq!(
+    assert_ne!(
         current_target_block_id(&repo, "heads/main"),
         m2,
-        "refused merge must leave heads/main exactly where it was"
+        "the merge moved heads/main"
+    );
+    let tree = String::from_utf8_lossy(
+        &prikk(&repo)
+            .args(["tree", "--ref", "heads/main"])
+            .output()
+            .unwrap()
+            .stdout,
+    )
+    .to_string();
+    for file in ["a.txt", "topic.txt", "topic2.txt"] {
+        assert_eq!(tree.matches(file).count(), 1, "{file}: {tree}");
+    }
+    ok(
+        &prikk(&repo).arg("verify").output().unwrap(),
+        "verify after the stale-baseline merge",
     );
 }

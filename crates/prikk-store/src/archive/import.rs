@@ -1519,6 +1519,12 @@ fn import_archive_stages<R: Read + Seek>(
 /// judgement, made again immediately before each removal; one whose writer cannot be judged, or is running, is kept). Each is a copy of a file whose
 /// destination holds the authoritative bytes, so removing it loses nothing and needs no recovery-log entry. The caller holds the active lock.
 fn remove_temporaries_of_gone_writers(layout: &RepositoryLayout) -> Result<usize> {
+    temporaries_of_gone_writers(layout, false)
+}
+
+/// [`remove_temporaries_of_gone_writers`], or with `count_only` the number it would remove (the cancel's `--plan-only`): the same scan and the same
+/// judgement, nothing removed. 0.69.0 Series 3 Part B ruling 1: the cancel removes them too.
+fn temporaries_of_gone_writers(layout: &RepositoryLayout, count_only: bool) -> Result<usize> {
     use crate::foundation::temp_files::{parse_temp_name, scan_temp_files};
     use crate::lock_holder::{TempWriter, judge_temp_writer_here};
     let root = layout.repository_mutation_root();
@@ -1528,7 +1534,10 @@ fn remove_temporaries_of_gone_writers(layout: &RepositoryLayout) -> Result<usize
         let still_gone = parse_temp_name(name).is_some_and(|parsed| {
             judge_temp_writer_here(parsed.pid, parsed.token.as_deref()) == TempWriter::Gone
         });
-        if still_gone && remove_file_if_present_required(root, Path::new(&file.relative))? {
+        if !still_gone {
+            continue;
+        }
+        if count_only || remove_file_if_present_required(root, Path::new(&file.relative))? {
             removed += 1;
         }
     }
@@ -3310,10 +3319,16 @@ pub fn cancel_import(
     }
     drop(run);
 
+    let stale_temporaries_removed;
     if !plan_only {
         // The derived lifecycle cache removed, and the journal emptied last: a kill before it leaves the journal, and the same cancel finishes.
         worktree_cut::remove_lifecycle_cache(layout)?;
+        // 0.69.0 Series 3 Part B ruling 1: the temporaries of a killed cache write under `.prikk`, whose writer is judged gone, go with the cut (a resume removes
+        // them too); one whose writer cannot be judged, or is running, is kept. Before the journal is emptied, so a kill leaves the same cancel to finish.
+        stale_temporaries_removed = temporaries_of_gone_writers(layout, false)?;
         empty_journal(layout)?;
+    } else {
+        stale_temporaries_removed = temporaries_of_gone_writers(layout, true)?;
     }
 
     Ok(CancelImportReport {
@@ -3321,6 +3336,7 @@ pub fn cancel_import(
         plan_only,
         steps,
         worktree,
+        stale_temporaries_removed,
     })
 }
 
@@ -3352,6 +3368,8 @@ pub struct CancelImportReport {
     pub steps: Vec<CancelImportStep>,
     /// 0.69.0 Series 2: the refs the cut unpublished and what it did to the worktree (files removed and kept, the marker).
     pub worktree: CancelWorktreeReport,
+    /// 0.69.0 Series 3 Part B: the temporaries under `.prikk` a killed cache write left, whose writer is judged gone, removed (or, under `--plan-only`, that would be).
+    pub stale_temporaries_removed: usize,
 }
 
 #[cfg(test)]

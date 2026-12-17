@@ -258,7 +258,7 @@ fn the_pages_mapping_is_the_one_table() {
             // 0.69.0 Series 1b T3: the Confluent row's line also says the sentence a plan gives where the right side holds nothing to adopt.
             let nothing = if r.outcome_text == "Confluent" {
                 format!(
-                    "; **0.69.0:** where the right side holds no patch since the baseline, so a `merge` of it has nothing to adopt and refuses, the id is the same and `action_message` says \"{}\"",
+                    "; **0.69.0:** where the right side holds no patch the left lacks since the baseline, so a `merge` of it has nothing to adopt and refuses, the id is the same and `action_message` says \"{}\"",
                     prikk_store::NOTHING_TO_ADOPT_ACTION
                 )
             } else {

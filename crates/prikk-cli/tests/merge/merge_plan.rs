@@ -44,7 +44,7 @@ fn merge_plan_ref_targets_are_confluent_subset_and_read_only() -> TestResult {
         // The two sides are one ref: a `merge` of it adopts nothing and refuses (0.69.0 Series 1b T3), so the plan says so instead of naming it. The plan that does name the
         // merge, and the merge that follows it, are `s2_a_merge_finds_its_own_base::a_plan_names_a_merge_only_where_the_merge_goes_through`.
         stdout
-            .contains("action: nothing to merge: the right side holds no patch since the baseline"),
+            .contains("action: nothing to merge: the right side holds no patch the left lacks since the baseline"),
         "stdout: {stdout}"
     );
     assert!(

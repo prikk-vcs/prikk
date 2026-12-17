@@ -25,8 +25,18 @@ pub struct MergeEvidenceDisplay {
     pub left_operation_count: usize,
     /// Right sequence operation count.
     pub right_operation_count: usize,
-    /// `true` when the right target holds no patch since the baseline: a `merge` of it adopts nothing and refuses (0.69.0 Series 1b T3).
+    /// `true` when a `merge` would adopt nothing and refuse: the right target holds no patch the left lacks since the baseline (0.69.0 Series 1b T3; Series 3 widened it from
+    /// *holds no patch since the baseline*, because a patch both sides hold is not adopted twice).
     pub right_adopts_nothing: bool,
+    /// The patches both targets hold since the baseline, which the proof starts from as part of the baseline and applies once (0.69.0 Series 3, M1). `0` is every history
+    /// whose two sides share nothing since the baseline, and then nothing here differs from 0.68.0.
+    pub shared_patch_count: usize,
+    /// The patches a `merge` adopts, in sealed order: the right's since the baseline, less the ones the left holds.
+    pub adopted_patch_ids: Vec<ObjectId>,
+    /// How many newest blocks both targets reach, when no baseline was given; `0` when one was given (0.69.0 Series 3).
+    pub newest_common_blocks: usize,
+    /// How many of them the proof was tried from, in id order, up to the first from which it goes through (`1` when a baseline was given).
+    pub bases_tried: usize,
     /// Deterministic display items.
     pub items: Vec<MergeEvidenceDisplayItem>,
 }
@@ -176,6 +186,10 @@ impl MergeEvidenceDisplay {
             baseline_block_id: report.baseline_block_id,
             baseline_computed: false,
             right_adopts_nothing: false,
+            shared_patch_count: 0,
+            adopted_patch_ids: Vec::new(),
+            newest_common_blocks: 0,
+            bases_tried: 1,
             left_selector,
             right_selector,
             outcome: outcome_name(report.outcome),

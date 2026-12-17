@@ -33,6 +33,8 @@ mod rfc144_increment1_rename_replay;
 mod rfc156_collaboration_merges;
 #[path = "merge/s2_a_merge_finds_its_own_base.rs"]
 mod s2_a_merge_finds_its_own_base;
+#[path = "merge/s3_shared_patches.rs"]
+mod s3_shared_patches;
 #[path = "support/mod.rs"]
 mod support;
 #[path = "merge/v067d_a_second_merge_counts_each_patch_once.rs"]

@@ -8,13 +8,33 @@ use prikk_store::{
 };
 
 /// The `baseline block:` line of `merge`, `merge-plan` and `merge-evidence`. A baseline the command was given prints as it always has; one the
-/// command found (0.68.0) says so, with what it is.
-pub(crate) fn baseline_line(baseline: prikk_object::ObjectId, computed: bool) -> String {
-    if computed {
-        format!("baseline block: {baseline}, the newest block both branches reach")
-    } else {
+/// command found (0.68.0) says so, with what it is. **With several newest blocks both branches reach (0.69.0 Series 3)** it says how many, and that the
+/// proof goes through from this one, with how many it tried: one is as good as another, since the merge is the same from any.
+pub(crate) fn baseline_line(
+    baseline: prikk_object::ObjectId,
+    computed: bool,
+    newest_common_blocks: usize,
+    bases_tried: usize,
+) -> String {
+    if !computed {
         format!("baseline block: {baseline}")
+    } else if newest_common_blocks > 1 {
+        format!(
+            "baseline block: {baseline}, one of {newest_common_blocks} newest blocks both branches reach: the merge is proven from this one ({bases_tried} tried, in block id order)"
+        )
+    } else {
+        format!("baseline block: {baseline}, the newest block both branches reach")
     }
+}
+
+/// The line after the baseline's when the two branches hold patches in common since it (0.69.0 Series 3): they are part of the baseline the proof starts from and
+/// are applied once, never adopted a second time. Nothing at all when there are none, so a history without any prints what it always did.
+pub(crate) fn shared_patches_line(shared_patch_count: usize) -> Option<String> {
+    (shared_patch_count > 0).then(|| {
+        format!(
+            "shared patches: {shared_patch_count}, held by both branches since the baseline: they are part of the baseline the proof starts from, and applied once"
+        )
+    })
 }
 
 /// Print a read-only merge evidence report.
@@ -22,8 +42,16 @@ pub(crate) fn print_merge_evidence(report: &MergeEvidenceDisplay) {
     println!("merge evidence");
     println!(
         "{}",
-        baseline_line(report.baseline_block_id, report.baseline_computed)
+        baseline_line(
+            report.baseline_block_id,
+            report.baseline_computed,
+            report.newest_common_blocks,
+            report.bases_tried
+        )
     );
+    if let Some(line) = shared_patches_line(report.shared_patch_count) {
+        println!("{line}");
+    }
     println!("left selector: {}", report.left_selector.selector);
     println!(
         "left target block: {}",
@@ -58,8 +86,16 @@ pub(crate) fn print_merge_plan(plan: &MergePlanDisplay) {
     println!("merge plan");
     println!(
         "{}",
-        baseline_line(report.baseline_block_id, report.baseline_computed)
+        baseline_line(
+            report.baseline_block_id,
+            report.baseline_computed,
+            report.newest_common_blocks,
+            report.bases_tried
+        )
     );
+    if let Some(line) = shared_patches_line(report.shared_patch_count) {
+        println!("{line}");
+    }
     println!("left selector: {}", report.left_selector.selector);
     println!(
         "left target block: {}",

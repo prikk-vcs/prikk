@@ -845,3 +845,82 @@ fn a_cancel_says_on_its_last_line_which_empty_directories_it_leaves() {
     assert!(work.join("a/b").is_dir() && !work.join("top.txt").exists());
     assert_eq!(run(&work, &["verify"]).status.code(), Some(0));
 }
+
+/// 0.69.0 Series 3 Part B ruling 1: a cancel removes the stale temporary of a killed cache write under `.prikk`, by the judgement a resume and `doctor --remove-stale-temps`
+/// use: a writer judged **gone** only. A live writer's temporary and one whose writer cannot be judged (an old-style name) are kept; `--plan-only` says what it would remove and
+/// removes nothing. Planted in a state the import left (a kill after the files), so the temporary is the one such a kill leaves.
+#[test]
+fn a_cancel_removes_the_stale_cache_temporary_of_a_gone_writer_and_keeps_the_rest() {
+    let sender = support::unique_repo("s3-cancel-temp-sender");
+    support::init(&sender);
+    support::generation(&sender, "heads/main", "a.txt", b"one\n", "one");
+    support::generation(&sender, "heads/main", "top.txt", b"top\n", "top");
+    let archive = std::env::temp_dir().join(format!(
+        "s3-cancel-temp-{}.parchive",
+        support::unique_suffix()
+    ));
+    support::ok(
+        &support::prikk(&sender)
+            .args(["archive", "export"])
+            .arg(&archive)
+            .output()
+            .unwrap(),
+        "archive export",
+    );
+    let base = receiver("s3-cancel-temp-base");
+    let total = mutating_total(&base, &archive);
+    let (work, st) = find(&base, &archive, total, |st| {
+        st.marker && st.published && !st.files.is_empty()
+    });
+    let id = st.id.clone().unwrap();
+
+    let token = prikk_store::writer_token_for_test_support().expect("this machine has an identity");
+    let mut gone_child = std::process::Command::new(env!("CARGO_BIN_EXE_prikk"))
+        .arg("--version")
+        .stdout(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+    let gone = gone_child.id();
+    gone_child.wait().unwrap();
+    let mut live = std::process::Command::new("sleep")
+        .arg("60")
+        .spawn()
+        .unwrap();
+    let random = "0123456789abcdef0123456789abcdef";
+    let cache = work.join(".prikk").join("cache");
+    std::fs::create_dir_all(&cache).unwrap();
+    let stale = cache.join(format!("commit-index.v1.tmp.{gone}.{token}.{random}"));
+    let alive = cache.join(format!(
+        "replay-verified-blocks.v1.tmp.{}.{token}.{random}",
+        live.id()
+    ));
+    let old_style = cache.join(format!("lifecycle-state.v1.tmp.{gone}.{random}"));
+    for path in [&stale, &alive, &old_style] {
+        std::fs::write(path, b"a copy written beside its destination\n").unwrap();
+    }
+
+    let plan = text(&run(
+        &work,
+        &["doctor", "--cancel-import", &id, "--plan-only"],
+    ));
+    assert!(
+        plan.contains("1 stale temporary file(s) of a killed write in .prikk")
+            && plan.contains("would be removed"),
+        "{plan}"
+    );
+    assert!(stale.exists(), "--plan-only removed it");
+    let said = text(&run(&work, &["doctor", "--cancel-import", &id]));
+    assert!(
+        said.contains("1 stale temporary file(s) of a killed write in .prikk")
+            && said.contains("removed\n"),
+        "{said}"
+    );
+    assert!(!stale.exists(), "the gone writer's temporary is left");
+    assert!(alive.exists(), "a live writer's temporary was removed");
+    assert!(
+        old_style.exists(),
+        "a temporary whose writer cannot be judged was removed"
+    );
+    live.kill().unwrap();
+    live.wait().unwrap();
+}

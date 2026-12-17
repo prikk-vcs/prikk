@@ -32,7 +32,7 @@ pub struct MergePlanRow {
 }
 
 /// The action sentence of a confluent plan whose right side holds no patch since the baseline (0.69.0 Series 1b T3): a `merge` of it has nothing to adopt and refuses.
-pub const NOTHING_TO_ADOPT_ACTION: &str = "nothing to merge: the right side holds no patch since the baseline, so a merge of it into the left has nothing to adopt";
+pub const NOTHING_TO_ADOPT_ACTION: &str = "nothing to merge: the right side holds no patch the left lacks since the baseline, so a merge of it into the left has nothing to adopt";
 
 /// The row an outcome the table does not name reads as (what the plan status has always done): `EvidenceFailure`, and the last row of [`MERGE_PLAN_ROWS`].
 const EVIDENCE_FAILURE_ROW: MergePlanRow = MergePlanRow {

@@ -31,8 +31,7 @@ use crate::foundation::layout::DEFAULT_ACTIVE_NAME;
 use crate::lifecycle_cache::replay::TextCache;
 use crate::lock::ActiveLock;
 use crate::merge::evidence::{
-    MergeEvidenceTarget, candidate_patch_ids, prepare_merge_evidence,
-    verify_candidate_blocks_trusted,
+    MergeEvidenceTarget, prepare_merge_evidence, verify_candidate_blocks_trusted,
 };
 use crate::patch_replay::ReplayManifest;
 use crate::patch_replay::apply::ReplayLiveNode;
@@ -62,6 +61,12 @@ pub struct MergeExecutionReport {
     pub baseline_block_id: ObjectId,
     /// `true` when no baseline was given and `baseline_block_id` is the newest block both refs reach (0.68.0).
     pub baseline_computed: bool,
+    /// How many newest blocks both refs reach, when no baseline was given (`0` when one was given), and how many the proof was tried from (0.69.0 Series 3).
+    pub newest_common_blocks: usize,
+    /// See [`Self::newest_common_blocks`].
+    pub bases_tried: usize,
+    /// The patches both refs hold since the baseline, which the proof took as part of it and the merge did not adopt a second time (0.69.0 Series 3).
+    pub shared_patch_count: usize,
     /// `into_ref`'s target block immediately before the merge (the new block's mainline parent).
     pub parent_block_id: ObjectId,
     /// `from_ref`'s target block the adopted patches were collected up to.
@@ -286,15 +291,21 @@ fn merge_under(
         )?;
     }
 
-    let adopted_patch_ids = candidate_patch_ids(
-        &object_store,
-        baseline_block_id,
-        evidence.right_selector.target_block_id,
-    )?;
+    // 0.69.0 Series 3 (M1): the patches adopted are the ones the proof judged (the right's since the baseline, less the ones the left holds), taken from the evidence
+    // gathered a moment ago under this lock; the ref was read unmoved below, so it is the set a second read would give.
+    let adopted_patch_ids = evidence.adopted_patch_ids.clone();
     // Nothing to adopt is the state of the two refs, not damage (DC-75 two-edits handoff §6).
     if adopted_patch_ids.is_empty() {
         return Err(PrikkError::Precondition(format!(
-            "{from_ref} has no patches to adopt since baseline {baseline_block_id}"
+            "{from_ref} has no patches to adopt since baseline {baseline_block_id}{}",
+            if evidence.shared_patch_count > 0 {
+                format!(
+                    " ({into_ref} already holds the {} patch(es) {from_ref} has since it)",
+                    evidence.shared_patch_count
+                )
+            } else {
+                String::new()
+            }
         )));
     }
 
@@ -540,6 +551,9 @@ fn merge_under(
         from_ref,
         baseline_block_id,
         baseline_computed,
+        newest_common_blocks: evidence.newest_common_blocks,
+        bases_tried: evidence.bases_tried,
+        shared_patch_count: evidence.shared_patch_count,
         parent_block_id,
         adopted_target_block_id,
         adopted_patch_ids,
