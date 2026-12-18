@@ -30,6 +30,7 @@ All notable changes to prikk are recorded here. From 0.69.0 this file follows [K
 
 ### Output changes
 
+- **JSON closed sets gain `move-earlier`:** `trust-list-v1` `chain[].action` and `trust-apply-v1` `action` (a format-11 record that moves a retired key's point earlier). See [JSON](https://prikk.org/docs/reference/json.html).
 - **`merge-base-ambiguous`** (exit `1`, `refusal-v1`, id unchanged) now means *several newest common blocks and the merge is proven from none (N tried)*; it names no block (it named each). A script matching it for *a criss-cross* now meets criss-crosses that merge.
 - **`merge`, `merge-plan`, `merge-evidence`** print `baseline block: <b>, one of N newest blocks both branches reach: the merge is proven from this one (K tried, in block id order)` and `shared patches: N, held by both branches since the baseline: …`. JSON `merge-plan-v1` is unchanged.
 - **`merge-plan`, right side holds no patch the left lacks:** `action: review the evidence, then run 'prikk merge'` → `action: nothing to merge: the right side holds no patch the left lacks since the baseline, …` (JSON `action` id unchanged); `merge` says `(<left> already holds the N patch(es) <right> has since it)`.
