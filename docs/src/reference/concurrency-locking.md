@@ -81,7 +81,7 @@ process already leaves and each of which ends in a command you can type:
 
 | after a power loss | `prikk unlock` says | the way out |
 |---|---|---|
-| no lock file (its name did not reach the disk) | no locks held | none needed |
+| no lock file (its name did not reach the disk) | no locks currently held | none needed |
 | a lock with its whole body (a lock the holder never removed, or whose removal did not reach the disk) | does not appear to be running: the machine has restarted since the lock was taken | `prikk unlock --lock <path> --yes` |
 | a lock with an empty or short body (the body did not reach the disk) | unknown: the lock body is incomplete | `prikk unlock --lock <path> --force`, after confirming no prikk process is running |
 
@@ -141,8 +141,7 @@ create` ended at once with exit 0 where `commit` beside the same switch refused 
 **After it has published, `tag create` and `sync adopt-tag` try the active lock once, to keep their history judgement:** they take it
 **only if it is free, without waiting**, so the next writer need not judge the history again. If it is taken, by anything, they keep
 nothing, wait for nothing and print nothing: the tag is made and the command ends at once with exit 0, and the cost is one judgement later.
-They hold it for a few milliseconds, measured on a release build, 15 runs each: about 4 ms in a repository of three blocks, and 6 to 8 ms
-(at most 20 ms) at 10,000 blocks. A writer that meets the lock in that moment is in the ordinary case of a lock whose holder is running: it
+They hold it only for the one write that keeps the judgement (`history_gate.rs`, `published_unlocked`). A writer that meets the lock in that moment is in the ordinary case of a lock whose holder is running: it
 waits (5 s by default) and goes on, or, with `PRIKK_LOCK_WAIT_SECONDS=0`, is refused on the active lock.
 
 **`branch reopen` takes none of it either:** it reads no current branch, writes no worktree, queues nothing, and takes only the ref's
@@ -482,7 +481,7 @@ come from this machine.
 
 Why those facts: since Linux 5.6, `/proc/<pid>/stat` field 22 is reported with the *reader's* time-namespace boot-time offset added, so a
 live holder in another time namespace reads a different start time (measured: 156423 inside a namespace made with `--boottime 1000`, 56423
-from outside), and is reported unknown, not "reused". A thread-group leader whose main thread has exited while other threads run shows state
+from outside; the 0.57.0 CHANGELOG entry), and is reported unknown, not "reused". A thread-group leader whose main thread has exited while other threads run shows state
 `Z` but is a live process, so a zombie is gone only when it has no other thread. The machine identity is read once per process; hostnames
 are not used, even as a fallback, because they repeat. An image cloned without regenerating `/etc/machine-id` shares an identity with its
 original; systemd documents that as a misconfiguration, and it matters here only for a repository shared between the clones.
@@ -535,7 +534,7 @@ tested is in [durability and crash recovery](./durability-recovery.md#which-test
 | Existing lock files fail closed as `LockConflict`, and current locks have no stale-lock stealing. | [`lock.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/lock.rs), [durability and crash recovery](./durability-recovery.md) |
 | Active-session append holds `active.lock` before appending to the active WAL. | [`active.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/commit_boundary/active.rs), [`wal.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/wal.rs) |
 | Worktree patch authoring holds `active.lock` across the active-WAL guard and final WAL append; a commit for another ref than the queue's owner is refused. | [`node_authoring.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/commit_boundary/worktree_patch/node_authoring.rs), [DC-15](https://github.com/prikk-vcs/prikk/blob/main/rfcs/done/DC-15-ACTIVE-SESSION-INTEGRITY-HARDENING.md) |
-| Rollback-draft append acquires `active.lock` before appending rollback-draft state. | [`rollback_draft.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/rollback/draft.rs), [DC-10](https://github.com/prikk-vcs/prikk/blob/main/rfcs/done/DC-10-ROLLBACK-DRAFT-SIGNING.md) |
+| Rollback-draft append acquires `active.lock` before appending rollback-draft state. | [`rollback/draft.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/rollback/draft.rs), [DC-10](https://github.com/prikk-vcs/prikk/blob/main/rfcs/done/DC-10-ROLLBACK-DRAFT-SIGNING.md) |
 | Seal acquires `active.lock`, validates active ref metadata, publishes through the ref store, then drains active state after successful publication. | [`seal.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-cli/src/seal.rs), [`refs.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/refs.rs), [durability and crash recovery](./durability-recovery.md) |
 | Non-empty active WALs require valid active ref metadata; missing or malformed metadata is an integrity issue. | [`active.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/commit_boundary/active.rs), [`verify.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/verify.rs), [integrity and recovery diagnostics](./integrity-recovery.md) |
 | Ref publication uses a per-ref lock, expected-current checks, signed RefState persistence, a durable pointer-index append as the commit point, then exactly one signed RefUpdate append to the shared log container. | [`refs/publication.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/refs/publication.rs), [`refs/pointer_index.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/refs/pointer_index.rs), [`refs/container.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/refs/container.rs), [DC-38](https://github.com/prikk-vcs/prikk/blob/main/rfcs/accepted/DC-38-REF-PUBLICATION-CRASH-RECOVERY.md) |

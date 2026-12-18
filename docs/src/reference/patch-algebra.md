@@ -108,7 +108,7 @@ Current public reason-code names include:
 | `unsupported_operation` | The operation or relation is outside the current supported subset: a symlink create or delete, the one operation kind the proof does not replay, or (rarely) a pair classified independent whose replay does not agree. |
 | `same_node_text_transform_deferred` | Same-node text operational transforms are intentionally deferred. |
 | `sequence_internal_dependency_deferred` | A sequence-internal dependency blocks flat confluence analysis: an operation does not replay alone against the baseline, and an earlier operation on its side either orders before it or acts on the same file. |
-| `pair_replay_failed` | An operation on one side does not replay against the baseline, and nothing earlier on its side explains why. No history `commit` can author is known to reach it: it signals a patch not authored against its side's history (crafted or damaged input) or a proof-engine fault. |
+| `pair_replay_failed` | An operation on one side does not replay against the baseline, and no earlier operation on its side acts on the same file or orders before it. Histories made with `prikk mv` and `commit` reach it: a rename onto a path that an earlier delete or rename on its own side freed, and a swap or chain of renames split across commits. A patch not authored against its side's history (crafted or damaged input) or a proof-engine fault reaches it too. |
 | `final_state_mismatch` | Final lifecycle states differed after composed replay. |
 | `missing_required_evidence` | Required sealed evidence was absent. |
 | `malformed_required_evidence` | Required sealed evidence was present but malformed. |
@@ -130,7 +130,7 @@ Current public proof phases include:
 
 ## Conflict Witness Kinds
 
-`reason_code: pair_conflict` names the outcome bucket, not the reason: all twelve conflict-witness
+`reason_code: pair_conflict` names the outcome bucket, not the reason: all thirteen conflict-witness
 kinds `patch_algebra` distinguishes internally reported as the same generic `pair_conflict` code,
 which told a reader nothing about *why* a specific pair conflicted (conflict-witness-presentation
 handoff v1). `MergeEvidenceDisplayItem` now additionally carries the specific kind, path, and node

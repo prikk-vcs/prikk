@@ -8,7 +8,7 @@ For the objects themselves and how they change over time, see
 
 ## Crate graph
 
-Seven published crates. Dependencies point strictly downward — there are no cycles, and each crate
+Eight published crates. Dependencies point strictly downward — there are no cycles, and each crate
 depends only on layers beneath it.
 
 ```mermaid
@@ -20,8 +20,10 @@ graph TD
     CRYPTO["<b>prikk-crypto</b><br/>Ed25519"]
     HASH["<b>prikk-hash</b><br/>SHA-256"]
     ERROR["<b>prikk-error</b><br/>error taxonomy"]
+    FFI["<b>prikk-ffi</b><br/>Windows and macOS system calls"]
 
     CLI --> STORE
+    CLI --> CRYPTO
     CLI --> OBJECT
     CLI --> HASH
     CLI --> ERROR
@@ -30,6 +32,7 @@ graph TD
     STORE --> OBJECT
     STORE --> HASH
     STORE --> ERROR
+    STORE -.->|"Windows, macOS"| FFI
     REPLAY --> OBJECT
     REPLAY --> HASH
     REPLAY --> ERROR
@@ -41,8 +44,9 @@ graph TD
 | Crate | Owns | Does **not** own |
 |---|---|---|
 | `prikk-error` | The error taxonomy every layer returns | Anything else — it has no dependencies |
-| `prikk-hash` | SHA-256, first-party since DC-55 | Object identity rules |
+| `prikk-hash` | SHA-256, over the audited `sha2` crate since DC-55 (the first-party implementation is kept test-only, as a reference) | Object identity rules |
 | `prikk-crypto` | Ed25519 signing and verification | Who is trusted, or when to sign |
+| `prikk-ffi` | The one crate that writes `unsafe`: a file's identity, change time and current path, process liveness and start time, and the machine's identity, on Windows and macOS (nothing on Linux) | Any decision; it has no `prikk` dependency |
 | `prikk-object` | Canonical encoding, `ObjectId` derivation, payload shapes and their validation | Storage, I/O, policy |
 | `prikk-replay` | Node lifecycle state — what exists, what is tombstoned | Where state is stored |
 | `prikk-store` | The repository: object store, WAL, refs, verify, patch algebra, merge, filesystem durability | Command-line parsing and presentation |
@@ -94,10 +98,13 @@ Under `.prikk/`:
 
 | Directory | Holds | Trust |
 |---|---|---|
-| `objects/` | Content-addressed objects, named by `ObjectId` | **Authoritative** |
+| `containers/` | Content-addressed objects, one framed record per object, in a container per object type | **Authoritative** |
 | `refs/containers/` | Every ref's own pointer entry and ref-log records, in shared append-only containers | **Authoritative** |
 | `trust/` | Maintainer trust store — which keys may seal | **Authoritative** |
 | `cache/` | Rebuildable derived state | **Never a root of trust** |
+
+Every other path (the active session, the format marker, the trust chain's anchor, the recovery log) is classified in [repository layout and
+authority](./repository-layout.md#authority-model).
 
 The last row is a requirement, not an observation: **NFR-PERF-04** states that caches are rebuildable
 and never roots of trust. `BlockSummaryCache` uses the canonical codec for reproducibility but is
@@ -126,13 +133,14 @@ weaker anchoring guarantee in one stated way.
 
 ## Where the unsafe-code boundary sits
 
-Every crate in the workspace carries `#![forbid(unsafe_code)]`, applied uniformly through the root
+Every crate in the workspace but one carries `#![forbid(unsafe_code)]`, applied through the root
 `Cargo.toml`'s `[workspace.lints.rust]` table (`unsafe_code = "forbid"`) and each member's own
 `[lints]` / `workspace = true`. The owner's ruling (DC-90) permits at most one workspace crate to be
-named as an exception — never inferred from what a crate happens to do — and no crate is named today:
-prikk writes no `unsafe` code of its own yet, even though it already *runs* some (`rustix`'s own
-internal FFI on Linux and macOS, which `forbid(unsafe_code)` governs code prikk writes, not code it
-depends on).
+named as an exception — never inferred from what a crate happens to do — and one is named:
+`prikk-ffi` (`UNSAFE_EXEMPT_CRATES`), which holds every call the operating system needs that safe Rust cannot make (Windows
+file identity and process liveness, macOS process start time and machine identity). It re-declares the rest of the workspace lint table
+itself, with `undocumented_unsafe_blocks` at `forbid`. Code prikk depends on runs `unsafe` too (`rustix`'s own
+internal FFI on Linux and macOS), which `forbid(unsafe_code)` does not govern: it governs code prikk writes.
 
 **The boundary is a gate, not a convention.** `release-policy boundary-check`
 (`tools/release-policy/src/boundary/unsafe_boundary.rs`) fails the build if a second crate is ever
@@ -177,7 +185,7 @@ Two limits are worth stating plainly, because they define what verification mean
 | DC-76's negative controls are only partly demonstrated on Windows, for the eight guarantees that remain (G5 retired in DC-98) — see [platform support](./platform-support.md) for the per-guarantee table | Reported per DC-76's own precedent, unowned |
 | Commit cost is not bounded independently of repository size (NFR-PERF-01) | Reduced, still missed |
 | Merge complexity scoped to active block size (NFR-PERF-03) is **argued, not benchmarked** | Unowned |
-| A text span's identity includes its position among textually- **and** anchor-identical occurrences, recomputed against the buffer in front of it. Correctness therefore rests on an **unstated, unchecked invariant**: that each `EditText` is authored against the state its predecessors produced. Every authoring path in this codebase upholds it — **no user-facing path reaches the failure** — but a sequence violating it is refused as malformed evidence rather than reported as what it is | Latent; found 2026-09-03 by the patch-algebra property tests; owned by RFC 134 |
+| A text span's identity in a patch written before 0.31.0 includes its position among textually- **and** anchor-identical occurrences, recomputed against the buffer in front of it, so those patches rest on an invariant: each `EditText` is authored against the state its predecessors produced. Every authoring path in this codebase upholds it — **no user-facing path reaches the failure** — and a sequence violating it is refused as *sequence operations do not compose against a shared baseline* | Contained by RFC 134 (closed 2026-09-04, shipped in 0.31.0): the invariant is stated in `text_span.rs`, and patches authored since 0.31.0 (`Patch` schema 3) carry a content-unique span identity that does not depend on it. Existing history keeps the old rule permanently |
 
 These are recorded rather than left implicit. The findings register they once pointed at was
 retired deliberately — reviews carry findings while they are live, and documentation and RFCs

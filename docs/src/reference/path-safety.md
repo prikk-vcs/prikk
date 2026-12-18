@@ -12,7 +12,7 @@ For physical repository layout and `.prikk/` authority boundaries, see
 ## Core Caveats
 
 - Prikk is early implementation software and is not a production Git replacement.
-- **Repository format 8 admits non-ASCII repository paths**, and so do 9 and 10. A new repository is format 10 (`init --repository-format 8` makes a format-8 one; [which release made which](release-compatibility.md#repository-format-transitions)); a format-6 or
+- **Repository format 8 admits non-ASCII repository paths**, and so do 9, 10 and 11. A new repository is format 10 (`init --repository-format 8` makes a format-8 one; [which release made which](release-compatibility.md#repository-format-transitions)); a format-6 or
   format-7 repository refuses to author one, naming `prikk format upgrade`. What a path may contain is decided by one
   explicit table in prikk's source, frozen at format 8 (see "The decode table" below), not by a Unicode property.
 - **`commit` records a name only if it is in Unicode normalization form C (NFC)**, and never rewrites a name for you. A
@@ -91,7 +91,7 @@ The current validator rejects:
 - a path component longer than 255 bytes;
 - a total path longer than 1024 bytes;
 - `.` and `..` components;
-- `.prikk` as the first component, case-insensitively;
+- `.prikk` as the first component, judged by the canonical caseless key (so `.PRIKK` too);
 - components ending in a space or dot;
 - Windows reserved component basenames: `CON`, `PRN`, `AUX`, `NUL`, `COM1` through `COM9`, `LPT1` through
   `LPT9`, and the superscript forms `COM¹ COM² COM³ LPT¹ LPT² LPT³` that Windows also reserves in every directory
@@ -156,7 +156,7 @@ revisited if a consumer asks; admitting them later is a format change that loose
 NFD `é` look identical on screen), and refuses an NFC and an NFD spelling of one name found side by side, naming both. On Linux
 and Windows those are two real files, and silently normalizing would drop one of them at every commit; on macOS (APFS
 preserves the form but compares canonically) the NFD name another tool made must be renamed to NFC first. `worktree-status`
-reports the same decision (`authoring: refused`).
+reports the same decision (`[refused: …]` after the entry in the text form, `"authoring": "refused"` in `--format json`).
 
 **Decoding does not ask for NFC.** Normalization tables grow with Unicode versions: a name containing a code point that is
 unassigned in one version can be NFC there and not in a later one. If decode also asked, a newer prikk could refuse history an
@@ -262,8 +262,8 @@ The current authoring path:
 - normalizes regular file modes into Prikk's supported mode representation; and
 - rejects snapshot-only published baselines as worktree-authoring identity authority.
 
-Worktree authoring does not infer renames. A move is represented as a deletion plus a creation in the
-current supported authoring model.
+Worktree authoring does not infer renames. A move is a deletion plus a creation, unless it was declared with
+`prikk mv`, which records a `RenamePath` ([declared move](../guide/patches/declared-move.md)).
 
 ## Ref and Tag Name Safety
 

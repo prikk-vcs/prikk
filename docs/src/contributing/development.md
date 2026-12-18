@@ -13,14 +13,14 @@ Release preparation follows the separate
 [release, versioning, and compatibility](../reference/release-compatibility.md) policy. A listed gate is
 not passing evidence unless it was observed for the exact commit or release under review.
 
-Run the standard checks before submitting a source drop, all 14 of them, with one script:
+Run the standard checks before submitting a source drop, all 15 of them, with one script:
 
 ```sh
 scripts/gates.py
 ```
 
 It prints one `<name> <exit>` line per gate as it finishes (and again as a summary), and exits 0
-only when every one of the 14 does. `scripts/gates.py --list` prints every gate's own name and
+only when every one of the 15 does. `scripts/gates.py --list` prints every gate's own name and
 exits 0 without running any of them; any other argument is refused at exit 2, naming the argument,
 rather than silently running the full suite. Each gate runs under an R1 (`systemd-run --user`)
 scope when that is on `PATH`; otherwise the script says plainly that it ran without one, rather

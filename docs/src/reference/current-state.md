@@ -22,9 +22,9 @@ What prikk does, what it does not do, and the limits worth knowing before you re
 - **Maintainer keys:** a maintainer key is adopted (`trust maintainer add`), removed, retired from a recorded point, or rotated. A trust
   change can be signed for one repository with no repository open (`trust statement`), and appended without a seed (`trust apply`).
   `trust export` and `trust import` carry a whole trust record to a fresh repository. See [Trust and Threat Model](trust-threat-model.md).
-- **The trust chain:** a format-9 or format-10 repository records each trust change as a hash-linked transition, and shows the chain and
+- **The trust chain:** a repository of format 9 or later (9, 10 or 11) records each trust change as a hash-linked transition, and shows the chain and
   its trust tip in `trust maintainer list`. `verify` finds a chain that is broken or carries a signature that does not verify, and names
-  a way out. A format-10 repository also keeps the chain's anchor, a second witness outside `trust/`, so a chain and witness lost or
+  a way out. A repository of format 10 or 11 also keeps the chain's anchor, a second witness outside `trust/`, so a chain and witness lost or
   restored together are refused.
 - **What `verify` checks of signatures:**
   - author signatures across the repository, as trust-on-first-use continuity: the same author signed as last time, not who that author
@@ -36,8 +36,8 @@ What prikk does, what it does not do, and the limits worth knowing before you re
 
 - **Replace Git in production.** There is no Git object compatibility and no transparent Git interoperability, and the repository format
   may still change (see [Release Compatibility](release-compatibility.md)).
-- **Move bytes over a network.** There is no network transport, no stored remote address, no discovery and no remote tracking, by design
-  ([Non-Goals](non-goals.md)). Confidentiality is a property of the channel you choose, not of prikk. A forge such as planeter does the
+- **Move bytes over a network.** There is no network transport, no stored remote address, no discovery and no remote tracking: prikk stays off the network, and an artifact moves over a channel you choose. That is
+  deferred, not refused ([RFC 116](https://github.com/prikk-vcs/prikk/blob/main/rfcs/accepted/116-sync-negotiation-and-transport.md); [Non-Goals](non-goals.md#what-is-not-on-this-page)). Confidentiality is a property of the channel you choose, not of prikk. A forge such as planeter does the
   hosting.
 - **Resolve a conflict.** A conflict is detected and refused, never resolved.
   There is no semantic merge.
@@ -143,7 +143,7 @@ Scale is a separate question from features: what happens as history gets deep, o
 
 **How these were measured.** A release build on Linux, on the RFC 139 corpus profile `prikk-self` (a real project's shape; 155 tracked
 files at depth 256); depth is the number of sealed blocks. The figures were taken when each mechanism below shipped (the sealing figures
-on 0.48.0's release build), not re-measured on every release. They describe shape and order of magnitude, not a guarantee for any
+on 0.48.0's release build, as its CHANGELOG entry gives them), not re-measured on every release. They describe shape and order of magnitude, not a guarantee for any
 repository.
 
 - **Sealing starts from a checkpoint.** `seal`, `merge` and `sync seal` start from the nearest checkpoint an adopted maintainer signed,

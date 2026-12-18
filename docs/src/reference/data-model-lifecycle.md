@@ -14,16 +14,16 @@ collide with another type's id.
 <!-- object-taxonomy-table:start -->
 | Code | Type | Role | Stored in |
 |---|---|---|---|
-| `0x01` | **Patch** | An authored change: an ordered list of operations | `objects/` |
-| `0x02` | **Block** | A sealed group of patches, linked into lineage | `objects/` |
-| `0x03` | **RefState** | A ref's state at one point: which block it names | `objects/` |
-| `0x04` | **RefUpdate** | The event advancing a ref from one state to the next | `refs/containers/` |
-| `0x05` | **Tag** | A named, signed pointer into history | `objects/` |
-| `0x06` | **Attestation** | A policy/plugin scan result about one block | `objects/` |
-| `0x07` | **Blob** | File content, addressed by hash | `objects/` |
-| `0x08` | **BlockSummaryCache** | Rebuildable derived summary — **never a root of trust** | `cache/` |
-| `0x09` | **RecoveryNote** | A signed doctor-repair note; never a `RefUpdate` substitute | `refs/recovery/` |
-| `0x0B` | **RecognitionClaim** | A signed claim: named patches were sealed into a named block, under the signer's key | `objects/` |
+| `0x01` | **Patch** | An authored change: an ordered list of operations | `containers/patch/` |
+| `0x02` | **Block** | A sealed group of patches, linked into lineage | `containers/block/` |
+| `0x03` | **RefState** | A ref's state at one point: which block it names | `containers/ref-state/` |
+| `0x04` | **RefUpdate** | The event advancing a ref from one state to the next | `refs/containers/` (the ref log) |
+| `0x05` | **Tag** | A named, signed pointer into history | `containers/tag/` |
+| `0x06` | **Attestation** | A policy/plugin scan result about one block | `containers/attestation/` |
+| `0x07` | **Blob** | File content, addressed by hash | `containers/blob/` |
+| `0x08` | **BlockSummaryCache** | Rebuildable derived summary — **never a root of trust** | nowhere: defined, and nothing writes one |
+| `0x09` | **RecoveryNote** | A signed doctor-repair note; never a `RefUpdate` substitute | nowhere: defined, and nothing writes one (`doctor`'s repair log is `recovery/log`) |
+| `0x0B` | **RecognitionClaim** | A signed claim: named patches were sealed into a named block, under the signer's key | `containers/recognition-claim/` |
 <!-- object-taxonomy-table:end -->
 
 ## How they relate
@@ -115,7 +115,7 @@ merge without transformation, keeping its bytes and its author's signature intac
 | `EditText` | `node_id` + `left_anchor_hash` / `right_anchor_hash` | Yes |
 | `ReplaceBinary` | `node_id` | Yes |
 | `ChangePerm` | `node_id` | Yes |
-| `RenamePath` | `node_id` | **No** — no authoring path |
+| `RenamePath` | `node_id` | Yes — only as declared with `prikk mv` (a move is otherwise a delete and a create) |
 | `CreateSymlink` | `node_id` | **No** — symlink authoring is out of scope |
 
 `EditText` also carries `presentation_hint_line`, which is explicitly **not part of algebraic identity**
@@ -166,8 +166,8 @@ invalidate the object's content-addressed identity and signature). Turning recei
 history is an ordinary `merge`, using machinery that already exists — receiving is never itself a "pull"
 that advances anything. The received-pointer index is its own small append-only container, and `verify_repository` reads it. The
 `ReceivedRefs` stage checks each received pointer's RefState, target, required attestations, and previous
-state (`verify.rs:1484-1489`, `verify.rs:1916-1960`), and the index file's own tail and interior damage are
-reported with the other appended files (`verify.rs:1273`). Every object a received pointer leads to (RefState,
+state (the `received-refs` stage of `verify`, `crates/prikk-store/src/verify.rs`), and the index file's own tail and interior damage are
+reported with the other appended files. Every object a received pointer leads to (RefState,
 Block, Patch, Blob, Attestation) is also an ordinary object-store entry, checked by the type-based object
 scan like any other. See [integrity and recovery diagnostics](./integrity-recovery.md#verify-scope).
 
@@ -242,9 +242,9 @@ still missing. This is tolerated only because an interrupted `init` has nothing 
 history exists yet.
 
 Every other command opens an existing repository through `RepositoryLayout::open`, which reads `FORMAT`
-and refuses outright if it names anything but a supported format: 10, which new repositories get, or 6 to 9, which
+and refuses outright if it names anything but a supported format: 10, which new repositories get, 11, which `prikk format upgrade --to 11` makes (0.69.0), or 6 to 9, which
 older releases made ([which](release-compatibility.md#repository-format-transitions); RFC 114 rules formats 1-5 out of scope). The one
-format-migration verb is `prikk format upgrade`, which moves format 6, 7, 8 or 9 to 10 in place after verification;
+format-migration verb is `prikk format upgrade`, which moves format 6, 7, 8 or 9 to 10 in place after verification (and, with `--to 11`, 6 to 10 to 11);
 any other marker is refused by every command, including `init` itself against an already-initialized
 directory (its own, terser refusal).
 
@@ -293,9 +293,9 @@ truncate/write/switch), excluding every other writer of that container for its d
 trust changes, and bundle/sync import cannot observe a torn state, because they cannot run at all while
 compaction holds the lock.
 
-**What it never touches.** The ref log (`refs/containers/`, DC-38/DC-69's audit trail) and the
-`RecoveryNote` container are never compaction targets — there is no function for either. Compaction never
-touches sealed objects (`objects/`) at all; only the three pointer/policy containers above ever
+**What it never touches.** The ref log (`refs/containers/`, DC-38/DC-69's audit trail) is never a
+compaction target — there is no function for it. Compaction never
+touches sealed objects (`containers/<type>/`) at all; only the three pointer/policy containers above ever
 accumulate reclaimable dead records.
 
 ## What the model does not currently record
@@ -307,7 +307,7 @@ Stated here so it is not inferred from silence:
   outright on import.
 - **A ref's `required_attestation_ids` are cleared by every ordinary seal**, while branch closure
   preserves them.
-- **`RenamePath` and `CreateSymlink`** decode and validate but cannot be authored.
+- **`CreateSymlink`** decodes and validates but cannot be authored; `RenamePath` is authored only by `prikk mv`.
 - **The merge base is the newest block both branches reach.** `merge`, `merge-plan` and `merge-evidence` find it when `--baseline-block` is left out, and, for a criss-cross history (more than one such block), try each in block id order and use the first the merge is proven from (since 0.69.0; the patches both sides hold since it are applied once, as part of the baseline); no other search is made. Proven from none, the merge is refused as `merge-base-ambiguous`, naming no block.
 - **`0x0A` was `ProjectGenesis`, removed by the repository-identity settlement.** The code is
   permanently retired and must never be reassigned — see [Trust Roots and

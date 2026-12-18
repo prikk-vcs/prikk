@@ -48,19 +48,18 @@ before `prikk` reaches 1.0.
 
 ## What is not on this page
 
-**Networked transport was considered and left off.** `ROADMAP.md`'s own Sync theme currently
-reads this as settled and by design, but RFC 116 — the ruling `ROADMAP.md` cites — states it in
-deferral terms of its own ("deferred," "in this increment," "if a protocol is later wanted"), not
-as a permanent refusal. Restating `ROADMAP.md`'s stronger framing here, without the owner
-confirming it narrows RFC 116's own words rather than merely summarizing them, would be exactly
-the kind of restatement this page exists to avoid. Not included until that is confirmed.
+**Networked transport is deferred, not refused.** RFC 116 states it in deferral terms ("deferred," "in this
+increment," "if a protocol is later wanted"), and `ROADMAP.md` now says the same: its Sync theme reads
+"deferred by RFC 116's accepted ruling, not settled shut", and its open-work table lists network transport
+as deferred, "in its own crate if ever". What is settled is narrower: today prikk moves no bytes itself, and
+an artifact travels over a channel you choose ([Current State](current-state.md)). A decision that the
+answer is permanently no does not exist, so it is not on this page.
 
 **A handful of other candidates were checked and did not hold up as citable refusals**: semantic
 merge (`ROADMAP.md` cites DC-16, but DC-16's own non-goals section scopes what *that RFC* builds,
 the same way every RFC scopes itself — it does not rule that semantic merge will never be built);
 DC-57's merge-scope bounding (the same self-scoping pattern); the Windows durability gap with no
 `openat` equivalent (a platform constraint, not a project decision); and symlink authoring
-(named as a gap in [Data Model Relationships and
-Lifecycle](data-model-lifecycle.md), but the one place that discusses its future,
-`ROADMAP.md`'s editor-integration theme, calls it deferred, not refused). None of these carry a
+(Data Model Relationships and Lifecycle says it is out of scope, and `ROADMAP.md` lists it under
+"Product gaps by design — unscheduled", since DC-32; neither says it will never be built). None of these carry a
 decision stating the answer is permanently no.

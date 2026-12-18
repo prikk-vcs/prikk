@@ -2,7 +2,7 @@
 
 This page is the authoritative current-state reference for Prikk's data model. It describes what has
 shipped on `main` — not necessarily the latest tagged release, see [`README.md`'s Current
-Status](https://github.com/prikk-vcs/prikk/blob/main/README.md#current-status) for that boundary — and
+State](https://github.com/prikk-vcs/prikk/blob/main/README.md#current-state) for that boundary — and
 is grounded in the code, released RFCs, and implementation status records listed in the anchor table at
 the foot of the page.
 
@@ -52,8 +52,11 @@ roots of trust.
 ## Patch and Operation Model
 
 A Patch is the identity-bearing unit of logical change. Its payload contains one or more ordered
-operations, sorted parent Patch ids, optional intent, optional preconditions, and an identity-bearing
-purpose. `PatchPurpose::Normal` is the default by omission. `PatchPurpose::RollbackDraft` is encoded
+operations, optional intent, optional preconditions, an identity-bearing purpose and, from schema 4, an
+optional commit message. It has no parent Patch ids: Patch schema 2 retired them, and what a Patch follows is
+carried by Block parentage ([no patch DAG](data-model-lifecycle.md#what-the-model-does-not-currently-record)).
+A Patch envelope is admitted at schema 1 to 4, a RefState at 1 or 2 (2 is closed), a Block at 2 only, and every
+other object type at 1 (`admitted_schemas` in `crates/prikk-store/src/format.rs`). `PatchPurpose::Normal` is the default by omission. `PatchPurpose::RollbackDraft` is encoded
 explicitly and survives WAL-to-object persistence for rollback classification.
 
 Current production authoring creates node-addressed patches from the worktree. It derives the baseline
@@ -108,7 +111,8 @@ reference is empty.
   snapshot whose Block this repository has itself confirmed by replay **and an adopted maintainer signed**, within
   63 blocks of the tip; otherwise they replay from genesis. `seal`, `merge` and `sync seal` derive the state they
   sign from the same kind of snapshot, under the same rule.
-  `rollback-preview`, `commit`'s baseline and `merge-evidence` always replay the whole chain.
+  `commit`'s baseline (a cold start; 0.53.0), `merge-evidence` (the text its edits need; 0.47.0), `show`
+  (0.60.0) and `extract` (0.54.0) start from a snapshot too (the admission rule of `seal`, `commit` and `show` is in [What Seal Checks](trust-threat-model.md#what-seal-checks)).
 - **The replay-verified record and the provisional marker.** Which Blocks count as confirmed is kept in
   `.prikk/cache/replay-verified-blocks.v1`, a cache that is always safe to delete. A worktree written
   directly from an unconfirmed snapshot is marked provisional until `prikk verify`. Both are described in
@@ -196,10 +200,11 @@ conflict rather than special-casing the check to allow it.
 
 **Import never advances a local ref.** A received pointer is discoverable by name and nothing more;
 turning received history into local history is an ordinary `merge`, using machinery that already
-exists. The received-pointer index is **never read by `verify_repository`** — every object a received
+exists. The received-pointer index is read by `verify` in its own `received-refs` stage (each received pointer's
+RefState, target and previous state), and every object a received
 pointer leads to (RefState, Block, Patch, Blob, Attestation) is an ordinary object-store entry, checked
 exactly like any other by the existing type-based object scan, so accepting received history adds no
-new verification path, only a new way to discover a receiver's own object graph by name.
+new way to trust an object, only a new way to discover a receiver's own object graph by name.
 
 ## Sync and Exchange Artifacts
 
@@ -241,8 +246,8 @@ The detailed persistence, seal-publication, and recovery framing lives in the
 The active session is a queue: each `commit` appends one Patch and its witness to the default active WAL
 (RFC 166), and the queue holds up to the `PRIKK_ACTIVE_PATCH_LIMIT` bound described in the
 [FAQ](../guide/faq.md). Active ref metadata records which branch ref owns a non-empty active WAL, and a
-commit for a different ref is refused while the queue is non-empty (`crates/prikk-store/src/commit_boundary/active.rs:118-131`,
-`:301-314`). Missing or malformed active ref metadata on a non-empty WAL is an integrity issue; stale
+commit for a different ref is refused while the queue is non-empty (`require_active_ref_for_non_empty_wal` in
+`crates/prikk-store/src/commit_boundary/active.rs`). Missing or malformed active ref metadata on a non-empty WAL is an integrity issue; stale
 metadata on an empty WAL is local debris.
 
 Doctor's repairs are opt-in, one flag each, and the full list is in the [command reference](./commands.md).
@@ -288,7 +293,7 @@ what is refused by design is in [non-goals](non-goals.md).
 | RecognitionClaim carries a block's own `patch_ids`/`parent_block_ids` verbatim and is never existence-checked against them at decode time. | [`payload/recognition_claim.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-object/src/payload/recognition_claim.rs), [RFC 115](https://github.com/prikk-vcs/prikk/blob/main/rfcs/accepted/115-sync-investigation.md) Stage 2 (D3), [RFC 116](https://github.com/prikk-vcs/prikk/blob/main/rfcs/accepted/116-sync-negotiation-and-transport.md) (N3) |
 | RefState is content-addressed state and ref pointers are mutable entries in a shared container. | [`refs.rs` payload](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-object/src/payload/refs.rs), [`refs/pointer_index.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/refs/pointer_index.rs), [DC-11](https://github.com/prikk-vcs/prikk/blob/main/rfcs/done/DC-11-MAINTAINER-TRUST-STORE.md) |
 | RefUpdate is append-only publication evidence stored inline in a shared ref-log container; schema-1 writes use zero as a no-clock sentinel. | [`refs.rs` payload](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-object/src/payload/refs.rs), [`refs/container.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/refs/container.rs), [`seal.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-cli/src/seal.rs), [DC-39](https://github.com/prikk-vcs/prikk/blob/main/rfcs/done/DC-39-SIGNATURE-ENVELOPE-AUTHORITY.md) |
-| Received refs are stored under `remotes/<name>` in their own index, never read by `verify_repository`; import never advances a local ref. | [`received.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/received.rs), [`received_index.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/received/received_index.rs), [DC-78](https://github.com/prikk-vcs/prikk/blob/main/rfcs/done/DC-78-HISTORY-EXCHANGE.md) §D4 |
+| Received refs are stored under `remotes/<name>` in their own index, which `verify` reads in its `received-refs` stage; import never advances a local ref. | [`received.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/received.rs), [`received_index.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/received/received_index.rs), [DC-78](https://github.com/prikk-vcs/prikk/blob/main/rfcs/done/DC-78-HISTORY-EXCHANGE.md) §D4 |
 | `PSYNCSU1`/`PSYNCHV1` negotiate; `PEXCH002` (formerly `PEXCH001`) carries patches, blobs, author keys, claims, and tags — representational, not frozen. | [`sync_negotiation/summary.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/sync_negotiation/summary.rs), [`sync_negotiation/have_list.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/sync_negotiation/have_list.rs), [`patch_exchange/artifact.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/patch_exchange/artifact.rs), [RFC 116](https://github.com/prikk-vcs/prikk/blob/main/rfcs/accepted/116-sync-negotiation-and-transport.md), [RFC 117](https://github.com/prikk-vcs/prikk/blob/main/rfcs/accepted/117-tag-sync.md) stage 3 |
 | Active WAL records exact signed Patch envelopes and detects trailing partial bytes. | [`wal.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/wal.rs), [`verify.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/verify.rs), [DC-15](https://github.com/prikk-vcs/prikk/blob/main/rfcs/done/DC-15-ACTIVE-SESSION-INTEGRITY-HARDENING.md) |
 | `prikk compact` reclaims dead records from the ref-pointer, received, and trust-policy containers only; never the ref log, the trust-key container, or sealed objects. | [`compact.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/compact.rs), [RFC 102](https://github.com/prikk-vcs/prikk/blob/main/rfcs/accepted/102-container-based-durability.md) Stage 6 Step 2 |

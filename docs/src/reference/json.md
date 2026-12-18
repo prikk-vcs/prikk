@@ -103,7 +103,7 @@ treats it as an ordinary refusal.
 | id | meaning |
 |---|---|
 | `not-a-repository` | the directory holds no `.prikk` |
-| `point-not-found` | this point names no block this command can read at: an absent ref, a block id the repository does not hold, a block id of another kind (`object <id> is a patch, not a block`), or a block id where the command needs a branch (`log`, `worktree-status`). The message says which |
+| `point-not-found` | this point names no block this command can read at: an absent ref, a block id the repository does not hold, a block id of another kind (`object <id> is a patch, not a block`), or a block id where the command needs a branch (`log`, `worktree-status`); also `cat` of a path on a branch that has no published history yet (`tree` and `log` answer such a branch with an empty listing, exit 0). The message says which |
 | `object-not-found` | `show` of an id the store does not hold |
 | `not-an-ancestor` | `log --after <block>`: the repository holds the block and the ref's own listing does not contain it (a block of another branch, or one that is in the history only as a merge's parent); the message names `prikk log --ref <ref> --paths`, which builds an index from the root |
 | `path-not-found` | `cat`: the point resolves and the path is not a file there |
@@ -112,6 +112,7 @@ treats it as an ordinary refusal.
 | `branch-closed` | a writer onto a closed branch (`seal`, `merge --into`, `sync seal`, `commit`, `rollback-draft --append-inverse`, `branch create` over the name): the message names `prikk branch reopen <ref>`. **Typed since 0.65.0, not yet printed:** none of those commands has a `--format json` form, so no document carries this id today; it is the id a JSON form of any of them will print, and the reason a consumer should not read the words |
 | `history-not-trusted` | 0.66.0: a command that would build on history the repository does not trust (`seal`, `sync seal`, `merge`, `branch create`, `tag create`, `sync adopt-tag`, `branch reopen`): the message gives the first finding (`PRIKK-TRUST-…`) and the ways out. As with `branch-closed`, **typed and not yet printed:** none of those commands has a `--format json` form. An adopting import does not refuse with it: it keeps the branch under `remotes/` and its report carries the reason |
 | `damaged-repository` | a missing or damaged object |
+| `concurrent-init` | `init` (0.60.0): another `prikk init` was creating the repository at the same moment, so this one met a name the other had just made or an entry the other had just renamed; the message says to run `prikk init` again, which finishes the repository |
 | `io-failure` | a real I/O or resource failure |
 | `input-not-found` | the named bundle or archive file is not there |
 | `input-undecodable` | the file is there and is not a valid artifact |
@@ -121,15 +122,15 @@ treats it as an ordinary refusal.
 | `case-collision`, `no-checkpoint-in-reach` (with `reason`), `outside-version-rule` | `extract` and `cat` |
 | `rollback`, `diverged`, `does-not-connect`, `forged-publication-signature`, `repository-format-too-old` | `bundle import`, `archive import` |
 | `signature-created-at-not-zero` | **retired (0.68.0): never printed.** It was printed by 0.67.0 alone (`bundle import`, `bundle preview`, `bundle verify`, `archive import`, `archive verify` and `sync accept`) for a received signature whose `created_at` was not 0, a field the signature does not sign; 0.68.0 writes 0 there and refuses nothing. The id stays here so a script written for 0.67.0 can read its meaning |
-| `repository-format-mismatch` | `init --repository-format N` (0.62.0) over an existing repository of another format: the message names the repository's format and, for 9 over 8, `prikk format upgrade`; for 8 over 9 it says no command moves a repository to an older format. **Nothing is written** |
+| `repository-format-mismatch` | `init --repository-format N` (0.62.0) over an existing repository of another format: the message names the repository's format, `prikk format upgrade` (which moves a repository of 6 to 9 to 10) and that no command moves one to another number. **Nothing is written**. Over a repository of format 11 every N is refused |
 | `maintainer-key-id-adopted-with-different-key`, `maintainer-key-id-bound-to-removed-key` | `trust maintainer add` |
 | `maintainer-key-bound-to-another-id` | 0.68.0: `trust maintainer add` and `trust apply` (and `rotate`, which has no JSON form): the public key is bound to another key id already, adopted, retired or removed now. The message names that id and the way out for its state (the key signs as that id; a new key made by `prikk key generate --out <path> --role maintainer`, or on Windows `prikk key generate`; add the key back as that id). **Nothing is written.** The two ids above say the opposite: an id held by a different key |
 | `maintainer-key-id-malformed`, `maintainer-public-key-malformed` | 0.67.0: `trust maintainer add` (`--key-id`, `--public-key`) and `trust maintainer rotate` (`--to`, `--public-key`): an argument that is not a key id (letters, digits, `-` and `_`, at most 128 bytes, not a Windows device name) or not a public key (64 lowercase hex characters); the message names the argument. Before 0.67.0 `add` printed `refused`; `rotate` has no JSON form |
 | `worktree-files-in-the-way` | 0.67.0: `bundle import --adopt` and `archive import --adopt` (`branch create`, `merge --into` and `sync seal` refuse in the same words and have no JSON form): files the current branch does not track are where the write would put its files; the message names them, and what was written (most often nothing). Before 0.67.0 the two imports printed `refused` |
 | `merge-base-ambiguous` | 0.68.0: `merge-plan` (`merge` and `merge-evidence` refuse in the same words and have no JSON form) without `--baseline-block`: the two sides share more than one newest block (two merges of the same lines, each way). **0.69.0 narrows the meaning, not the id:** several newest common blocks **and the merge is proven from none of them** (each is tried in block id order; a criss-cross that is proven from one is merged and named). The message says that with the count tried, names **no block**, and names the way on today (`prikk diff --from <left> --to <right>`, `prikk extract --ref <right> <new directory>`); with one newest block a failing proof keeps its own id. Before 0.69.0 it was refused whenever there were several, naming each. **Nothing is written.** Two sides that share no block are a precondition (`refused`), as a given baseline that is no ancestor of a side always was |
 | `maintainer-key-id-not-the-keys`, `maintainer-public-key-unusable` | `trust maintainer add` (0.61.0): a key id of the shape `ed25519-` and 16 hex digits that is not the key's own (the message names the id to type), and a public key that can verify nothing (not a point, or small order) |
-| `chain-needs-upgrade`, `statement-signer-not-adopted`, `statement-signature-invalid`, `statement-trust-tip-mismatch`, `block-not-in-history`, `statement-action-invalid` | `trust apply` (0.61.0): the repository is not format 9 or later; the statement's signer is not adopted at this repository's trust tip (unknown, removed or retired); its signature does not verify; it was made for another trust tip; no local branch or tag holds the block it names (a block only `remotes/` holds does not count); or its action is not valid now (the verbs' own ids, such as `maintainer-key-id-not-the-keys`, are used where they apply). **Nothing is written before any of them**; a file that is not a statement is `input-undecodable` |
-| `trust-record-exists`, `imported-chain-does-not-derive`, `no-trust-record` | `trust import` and `trust export` (0.61.0): the repository already has a trust record (a prefix of the file's included, unless an import of this very file started it: its journal says), or holds one that is not the file's; the file's chain does not derive (nothing was written); the source has no trust record to export. `trust import` also uses `chain-needs-upgrade` (a chain into a format-6, 7 or 8 stage) and `input-undecodable` (a file that is not a trust record) |
+| `chain-needs-upgrade`, `statement-signer-not-adopted`, `statement-signature-invalid`, `statement-trust-tip-mismatch`, `block-not-in-history`, `statement-action-invalid` | `trust apply` (0.61.0): the repository is not format 9 or later (or, for a `move-earlier` statement, not format 11, since 0.69.0); the statement's signer is not adopted at this repository's trust tip (unknown, removed or retired); its signature does not verify; it was made for another trust tip; no local branch or tag holds the block it names (a block only `remotes/` holds does not count); or its action is not valid now (the verbs' own ids, such as `maintainer-key-id-not-the-keys`, are used where they apply). **Nothing is written before any of them**; a file that is not a statement is `input-undecodable` |
+| `trust-record-exists`, `imported-chain-does-not-derive`, `no-trust-record` | `trust import` and `trust export` (0.61.0): the repository already has a trust record (a prefix of the file's included, unless an import of this very file started it: its journal says), or holds one that is not the file's; the file's chain does not derive (nothing was written); the source has no trust record to export. `trust import` also uses `chain-needs-upgrade` (a chain into a format-6, 7 or 8 stage, and, since 0.69.0, a chain that holds a `move-earlier` record into a repository below format 11) and `input-undecodable` (a file that is not a trust record) |
 | `last-maintainer-key` | `trust apply` (0.61.0) of a statement that would remove or retire the last adopted key: a repository must not be left adopting nobody. (`trust maintainer remove` and `retire` have no JSON form: they print the same sentence as text, which was `integrity error: cannot remove the last trusted maintainer key …` for `remove` before 0.61.0 and is `precondition not met: …` now, with the same words, since it is no damage) |
 | `refused` | the fallback for a refusal no raise site classified; see below |
 
@@ -250,8 +251,8 @@ One section per schema, in alphabetical order. A heading is the schema name; the
 | path | type | presence | since | notes |
 |---|---|---|---|---|
 | `bundle_ref` | string | P | 0.37.0 |  |
-| `class` | string | P | 0.56.0 | open: no-local-history, already-at-tip, rollback, fast-forward, diverged, does-not-connect |
-| `conflict` | string | N | 0.37.0 | closed: applies-cleanly, conflict, undetermined; `null` unless `connectivity` is `fast-forward` or `diverged` |
+| `class` | string | P | 0.56.0 | open: no-local-history, already-at-tip, rollback, fast-forward, diverged, does-not-connect; the delivery against `local_ref` (what `connectivity` says in fewer words) |
+| `conflict` | string | N | 0.37.0 | closed: applies-cleanly, conflict, undetermined; `null` when `connectivity` is `does-not-connect` or `already-included`; `applies-cleanly` for `no-local-history` (all of it arrives, there is no local state to conflict with), and the answer for `fast-forward` and `diverged` |
 | `conflict_detail` | string | N | 0.37.0 | the replay failure or the reason it cannot be told; `null` otherwise |
 | `connectivity` | string | P | 0.37.0 | closed: no-local-history, does-not-connect, already-included, fast-forward, diverged |
 | `effects` | array | P | 0.37.0 |  |
@@ -264,8 +265,8 @@ One section per schema, in alphabetical order. A heading is the schema name; the
 | `import_adoption.adopted` | boolean | P | 0.58.0 | [code] whether the delivery would land as a local branch |
 | `import_adoption.landed_as` | string | P | 0.58.0 | [code] where it would land |
 | `import_adoption.reason` | string | N | 0.58.0 | [code] why it would not be adopted; `null` when it would |
-| `import_class` | string | P | 0.56.0 | open: no-local-history, already-at-tip, rollback, fast-forward, diverged, does-not-connect |
-| `import_ref_state_chain` | string | N | 0.56.0 | open: extends, older, unrelated |
+| `import_class` | string | P | 0.56.0 | open: no-local-history, already-at-tip, rollback, fast-forward, diverged, does-not-connect; what `bundle import` of this delivery would classify as against the received pointer (`remotes/…`), not against `local_ref` (the text's `bundle import of this delivery would classify as:` line) |
+| `import_ref_state_chain` | string | N | 0.56.0 | open: extends, older, unrelated; the delivery's ref state against the received pointer; `null` when no pointer was compared |
 | `import_refusals` | array | P | 0.57.0 |  |
 | `import_refusals[]` | object | P | 0.57.0 | [code] `import_refusals[].id` as it is shipped: the ids are `refusal-v1` ids and `author-key-conflict`, `adoption-refused`, `admission-refused`, `store-refused` |
 | `import_refusals[].id` | string | P | 0.57.0 | [code] open |
@@ -274,9 +275,9 @@ One section per schema, in alphabetical order. A heading is the schema name; the
 | `import_refusals[].object_type` | string | N | 0.57.0 | [code] `null` when the refusal is about no object |
 | `local_ref` | string | P | 0.37.0 |  |
 | `manifest` | object | N | 0.37.0 | `null` when the bundle has no manifest |
-| `manifest.repository_format` | integer | P | 0.37.0 | the format number the bundle was written at |
+| `manifest.repository_format` | integer | P | 0.37.0 | the format number the bundle declares: the repository's own for 6, 7 and 8, and **8 for a repository of format 9, 10 or 11** (the trust chain and its anchor never travel) |
 | `manifest.tool_version` | string | P | 0.37.0 |  |
-| `ref_state_chain` | string | N | 0.56.0 | open: extends, older, unrelated |
+| `ref_state_chain` | string | N | 0.56.0 | open: extends, older, unrelated; the delivery's ref state against `local_ref`'s; `null` when no pointer was compared (for example `local_ref` holds no history) |
 | `rename_note` | string | P | 0.37.0 |  |
 | `schema_version` | string | P | 0.37.0 | closed: bundle-preview-v1 |
 | `sealed_by` | array | P | 0.37.0 |  |
@@ -295,7 +296,7 @@ One section per schema, in alphabetical order. A heading is the schema name; the
 |---|---|---|---|---|
 | `author_key_count` | integer | P | 0.60.0 | AUTHOR key entries in the bundle's author-key section: **recorded, never verified** (continuity only, not a trust decision) |
 | `manifest` | object | N | 0.60.0 | `bundle-preview-v1`'s `manifest`: `null` for a bundle that predates the manifest section (the text says `manifest: not present`) |
-| `manifest.repository_format` | integer | P | 0.60.0 | the format number the bundle was written at |
+| `manifest.repository_format` | integer | P | 0.60.0 | the format number the bundle declares, as in `bundle-preview-v1` (8 for a repository of format 9, 10 or 11) |
 | `manifest.tool_version` | string | P | 0.60.0 | the prikk that wrote it |
 | `note` | string | P | 0.60.0 | **prose, not promised in its wording:** that this checks structure and internal consistency only, that no signature is cryptographically verified, and that a verified bundle is not yet a trusted one |
 | `object_count` | integer | P | 0.60.0 | objects the bundle carries |
@@ -323,7 +324,7 @@ One section per schema, in alphabetical order. A heading is the schema name; the
 | `entries[].hunks[]` | string | P | 0.46.0 | a unified hunk; its text is not promised |
 | `entries[].minimal` | boolean | P | 0.46.0 | whether the hunks are a minimal edit |
 | `entries[].path` | string | P | 0.46.0 |  |
-| `entries[].status` | string | P | 0.46.0 | open: added, deleted, modified, renamed |
+| `entries[].status` | string | P | 0.46.0 | open: added, deleted, modified, renamed, mode, binary; `mode` is the same content with another mode (`hunks` is `[]`), `binary` a binary file whose content differs (ids and sizes, never bytes; `hunks` is `[]`); `symlink` is in the schema and no history reaches it today |
 | `entries[].to` | object | A | 0.46.0 | A: absent exactly when `status` is `deleted` |
 | `entries[].to.content_id` | string | A | 0.46.0 | [code] A: present exactly when `encoding` is `binary` |
 | `entries[].to.encoding` | string | P | 0.46.0 | open: text, binary |
@@ -345,7 +346,7 @@ One section per schema, in alphabetical order. A heading is the schema name; the
 
 ## `doctor-report-v1`
 
-**Command:** `prikk doctor --format json` (plain `doctor` only: the output of `doctor --repair-…` itself stays text, and `--format json` with a repair or recovery mode is a usage error). **Exit codes:** 0 healthy; 1 an error-severity issue (the report); a refusal is `refusal-v1`. **Since:** 0.60.0. What `doctor` found, with a typed `repair` beside each recommendation. **`verify` is a whole `verify-report-v1`** (the rows of that section; `null` when `doctor` did not run verification). **`repair` is typed where the recommendation is written, never read from its words:** the same object as `verify`'s `ways_out[].repair`. **`argv` is `prikk`'s arguments only and names no repository: run it in the repository whose report it is, the directory `doctor` ran in.** Adopting a key and `seal` are never an `argv`, and neither is anything that needs a value a person chooses. **`code` is open with no exception**; every `PRIKK-*` code `doctor` can print is listed below, and a test holds the list against the sources.
+**Command:** `prikk doctor --format json` (plain `doctor` only: the output of `doctor --repair-…` itself stays text, and `--format json` with a repair or recovery mode is a usage error). **Exit codes:** 0 healthy; 1 an error-severity issue (the report); a refusal is `refusal-v1`. **Since:** 0.60.0. What `doctor` found, with a typed `repair` beside each recommendation. **`verify` is a whole `verify-report-v1`** (the rows of that section; `null` when `doctor` did not run verification). **`repair` is typed where the recommendation is written, never read from its words:** the same object as `verify`'s `ways_out[].repair`. **`argv` is `prikk`'s arguments only and names no repository: run it in the repository whose report it is, the directory `doctor` ran in.** Adopting a key and `seal` are never an `argv`, and neither is anything that needs a value a person chooses. **`code` is open with no exception**; every `PRIKK-*` code `doctor` can print is listed below (two that the test does not read are named under the list), and a test holds the list against the sources.
 
 | path | type | presence | since | notes |
 |---|---|---|---|---|
@@ -472,6 +473,8 @@ Its own (`PRIKK-DOCTOR-*`) and the ones it passes through from `verify`. **Gener
 - `PRIKK-VERIFY-SIGNATURE-NONCANONICAL-ORDER`
 <!-- /doctor-codes -->
 
+**Two more codes `doctor` prints are not in the block**, because the test reads the sources of the block's codes from a fixed set of files that does not hold them: `PRIKK-TRUST-SIGNED-AFTER-RETIREMENT` (severity `error`, repair `manual`: a key was retired from a point and a ref's history passes through an object it signed after it; the same finding is an item of `verify`'s `publication_trust_issues[]`) and `PRIKK-VERIFY-REF-PUBLICATION-IN-FLIGHT` (severity `info`, repair `wait`: a publication still running; `verify`'s `ref_publication_issues[]` item has `blocking: false`).
+
 **One code, several cases.** A code names what a finding is about, and its `message` says which case it is. `PRIKK-DOCTOR-TRUSTED-HISTORY-CACHE-DAMAGED`
 (the cache of history already judged clean) covers three since 0.67.0, each in its own words: the file is **damaged** (*… is damaged: …*, the repair
 `doctor --rebuild-caches`); what is at its path is **not a file** (*… holds a directory, not the file prikk keeps there: …*, no repair); and what is at
@@ -518,7 +521,7 @@ its path **could not be inspected** (*… could not be inspected (<why>): …*, 
 | path | type | presence | since | notes |
 |---|---|---|---|---|
 | `current` | integer | P | 0.62.0 | the format this prikk makes (10), so a script can decide without knowing which prikk it runs |
-| `format` | integer | P | 0.62.0 | the repository's format: 6, 7, 8, 9 or 10 |
+| `format` | integer | P | 0.62.0 | the repository's format: 6, 7, 8, 9, 10 or 11 (11 only after `prikk format upgrade --to 11`, 0.69.0) |
 | `schema_version` | string | P | 0.62.0 | closed: format-show-v1 |
 
 ## `init-v1`
@@ -561,7 +564,7 @@ its path **could not be inspected** (*… could not be inspected (<why>): …*, 
 | `blocks[]` | object | P | 0.39.0 |  |
 | `blocks[].block_id` | string | P | 0.39.0 |  |
 | `blocks[].kind` | string | P | 0.39.0 | open: Root, Normal, Merge; these capitalised spellings are shipped |
-| `blocks[].operations` | array | A | 0.60.0 | A: **present exactly when `--paths` was given and the block has one starting state** (what `show` answers); **never `null`**. A block with none (more than one parent and no mainline) has no `operations` key: its `kind` says why, and `show` refuses it too. **Without `--paths` no block has it and the document is the one `log` printed before, plus `truncated`.** `--paths` reads a ref this repository published and refuses a received one (`prikk show <block>` per block there). One replay for the whole listing, not one per block: about 55 ms for the 2,000 blocks of 2,000 one-line edits (release build, tmpfs: 52 to 74 ms over eleven runs, against 37 ms without `--paths`) |
+| `blocks[].operations` | array | A | 0.60.0 | A: **present exactly when `--paths` was given and the block has one starting state** (what `show` answers); **never `null`**. A block with none (more than one parent and no mainline) has no `operations` key: its `kind` says why, and `show` refuses it too. **Without `--paths` no block has it and the document is the one `log` printed before, plus `truncated`.** `--paths` reads a ref this repository published and refuses a received one (`prikk show <block>` per block there). One replay for the whole listing, not one per block; what it costs is measured in [History Inspection](../guide/history.md) |
 | `blocks[].operations[]` | object | P | 0.60.0 | one per operation, in the block's patch order: **the `kind` and `paths` `show` prints for it, and no `content`**; a test holds the equality on a history with every kind and a merge |
 | `blocks[].operations[].kind` | string | P | 0.60.0 | open: create-file, edit-text, delete-node, replace-binary, rename-path, change-perm, create-symlink; as `show`'s `operations[].kind` |
 | `blocks[].operations[].patch_id` | string | P | 0.60.0 | the patch the operation is in |
@@ -579,7 +582,7 @@ its path **could not be inspected** (*… could not be inspected (<why>): …*, 
 | `blocks[].patch_messages[].message` | string | P | 0.39.0 |  |
 | `blocks[].patch_messages[].patch_id` | string | P | 0.39.0 |  |
 | `blocks[].previous_ref_state_id` | string | N | 0.39.0 | `null` for the first ref state |
-| `blocks[].recognized_by` | array | P | 0.60.0 | **who first sealed the block, from the claim container that already holds it** (RFC 172 E): one item per held claim that recognizes the block, in claim-id order; **empty when none does; always written**. An array serves one claim or several, so a consumer never meets a `null`: one claim on every honest path, several when the container holds more than one for the same block. **No claim-format change.** The text prints one `recognized by <key id> (<outcome>)` line per claim. About 60 ms for 2,000 claims on a 2,000-block listing (99 to 100 ms against 39 to 40 ms without claims: one Ed25519 verification per listed block's claim, and none for a block `--limit` leaves out) |
+| `blocks[].recognized_by` | array | P | 0.60.0 | **who first sealed the block, from the claim container that already holds it** (RFC 172 E): one item per held claim that recognizes the block, in claim-id order; **empty when none does; always written**. An array serves one claim or several, so a consumer never meets a `null`: one claim on every honest path, several when the container holds more than one for the same block. **No claim-format change.** The text prints one `recognized by <key id> (<outcome>)` line per claim. It costs one Ed25519 verification per listed block's claim, and none for a block `--limit` leaves out; measured in [History Inspection](../guide/history.md) |
 | `blocks[].recognized_by[]` | object | P | 0.60.0 | [code] here; held by `j2d_recognized_by`: `{claim_id, signature: {outcome, key_id}}`, the shape `extract`'s `chain[].other_candidates[]` ships |
 | `blocks[].recognized_by[].claim_id` | string | P | 0.60.0 | [code] here; held by `j2d_recognized_by` |
 | `blocks[].recognized_by[].signature` | object | P | 0.60.0 | [code] here; held by `j2d_recognized_by` |
@@ -722,7 +725,7 @@ What the text prints, and the ids the document carries. **Generated from the one
 | `refs.local_branches` | integer | P | 0.51.0 |  |
 | `refs.received` | integer | P | 0.51.0 |  |
 | `refs.tags` | integer | P | 0.51.0 |  |
-| `repository_format` | integer | P | 0.51.0 |  |
+| `repository_format` | integer | P | 0.51.0 | the format number the archive declares: the repository's own for 6, 7 and 8, and **8 for a repository of format 9, 10 or 11** ([archive format](archive-format.md)) |
 | `schema_version` | string | P | 0.51.0 | closed: prepo-export-report-v1 |
 | `tool_version` | string | P | 0.51.0 |  |
 | `total_bytes` | integer | P | 0.51.0 |  |
@@ -794,10 +797,10 @@ What the text prints, and the ids the document carries. **Generated from the one
 | `maintainer_keys[]` | object | P | 0.51.0 |  |
 | `maintainer_keys[].key_id` | string | P | 0.51.0 |  |
 | `maintainer_keys[].public_key` | string | P | 0.51.0 |  |
-| `maintainer_keys[].status` | string | P | 0.51.0 | open: adopted, not-adopted, removed |
+| `maintainer_keys[].status` | string | P | 0.51.0 | open, four shipped strings (the comma is part of them): `adopted`, `carried, not adopted`, `carried, conflicts with an adopted key`, `carried, not checked against a repository` (no repository here, or one that could not be read). **Judged against the repository `archive verify` is run from**, never against the archive's own record ([archive format](archive-format.md)) |
 | `note` | string | N | 0.51.0 | prose, not promised; `null` when there is none |
 | `ok` | boolean | P | 0.51.0 |  |
-| `repository_format` | integer | P | 0.51.0 |  |
+| `repository_format` | integer | P | 0.51.0 | the format number the archive declares (the sending repository's; 8 for a format 9, 10 or 11) |
 | `schema_version` | string | P | 0.51.0 | closed: prepo-verify-report-v1 |
 | `signatures` | object | P | 0.51.0 |  |
 | `signatures.checked` | integer | P | 0.51.0 | a count of signatures, since 0.68.0; the ref log's are counted too, since 0.67.0 ([archive format](archive-format.md)) |
@@ -936,6 +939,7 @@ What the text prints, and the ids the document carries. **Generated from the one
 | `queue.patches[].message` | string | N | 0.35.0 | `null` when the patch carries no message |
 | `queue.patches[].operations` | array | P | 0.35.0 |  |
 | `queue.patches[].operations[]` | object | P | 0.35.0 |  |
+| `queue.patches[].operations[].author_key_id` | string | A | 0.38.0 | [code] A: present exactly when `kind` is `rename-path`: the AUTHOR key id that asserted the rename (as `show`'s `content.author_key_id`) |
 | `queue.patches[].operations[].kind` | string | P | 0.35.0 | open: create-file, edit-text, delete-node, rename-path, change-perm, replace-binary; `rename-path` is a shipped spelling |
 | `queue.patches[].operations[].paths` | array | P | 0.35.0 |  |
 | `queue.patches[].operations[].paths[]` | object | P | 0.35.0 |  |
@@ -1064,7 +1068,7 @@ What the text prints, and the ids the document carries. **Generated from the one
 
 | path | type | presence | since | notes |
 |---|---|---|---|---|
-| `action` | string | P | 0.61.0 | closed: add, remove, retire, rotate |
+| `action` | string | P | 0.61.0 | closed: add, remove, retire, rotate, move-earlier; `move-earlier` (0.69.0) is a statement made with `prikk trust statement move-earlier`, applicable only in a format-11 repository |
 | `adopted_after` | array | P | 0.61.0 | the adopted key ids now |
 | `adopted_after[]` | string | P | 0.61.0 | a key id |
 | `adopted_before` | array | P | 0.61.0 | the adopted key ids at the tip the statement names, in adoption order |
@@ -1118,9 +1122,13 @@ What the text prints, and the ids the document carries. **Generated from the one
 |---|---|---|---|---|
 | `chain` | array | P | 0.61.0 | the chain's records, oldest first; **empty when there is none**, and always in a format-6, 7 or 8 repository (they record trust changes as snapshots and have no chain) |
 | `chain[]` | object | P | 0.61.0 |  |
-| `chain[].action` | string | P | 0.61.0 | closed: add, remove, retire, rotate; the one-step verbs write all four, unsigned |
+| `chain[].action` | string | P | 0.61.0 | closed: add, remove, retire, rotate, move-earlier; the one-step verbs write all five, unsigned. `move-earlier` (0.69.0, format 11 only) is the record that moves a retired key's point earlier |
 | `chain[].key_id` | string | P | 0.61.0 | the key the action is about (a `rotate`'s `from`) |
-| `chain[].point` | array | N | 0.61.0 | a `retire`'s or `rotate`'s snapshot of ref tips, each `{ref, tip_block, tip_ref_state}` (`tip_ref_state` is `null` for `--at <ref>=<block>`); `null` for an `add` and a `remove` |
+| `chain[].point` | array | N | 0.61.0 | a `retire`'s, `rotate`'s or `move-earlier`'s snapshot of ref tips, each `{ref, tip_block, tip_ref_state}` (`tip_ref_state` is `null` for `--at <ref>=<block>`); `null` for an `add` and a `remove` |
+| `chain[].point[]` | object | P | 0.61.0 | [code] one ref's tip |
+| `chain[].point[].ref` | string | P | 0.61.0 | [code] the ref |
+| `chain[].point[].tip_block` | string | P | 0.61.0 | [code] its tip block, 64 hex digits |
+| `chain[].point[].tip_ref_state` | string | N | 0.61.0 | [code] its RefState, 64 hex digits; `null` for a point given as `--at <ref>=<block>` |
 | `chain[].public_key` | string | N | 0.61.0 | the public key an `add` or a `rotate` adopts (64 hex digits); `null` for a `remove` and a `retire` |
 | `chain[].reason` | string | N | 0.61.0 | a `retire`'s reason, as the maintainer wrote it (1 to 1,024 bytes of UTF-8, no control character); `null` when none was given, and for every other action |
 | `chain[].seq` | integer | P | 0.61.0 | `1` for the first record, then `+1` |
@@ -1202,7 +1210,7 @@ What the text prints, and the ids the document carries. **Generated from the one
 | `object_items.scanned` | integer | P | 0.57.0 |  |
 | `publication_trust_issues` | array | P | 0.57.0 |  |
 | `publication_trust_issues[]` | object | P | 0.57.0 |  |
-| `publication_trust_issues[].code` | string | P | 0.57.0 | open: PRIKK-TRUST-PUBLICATION-UNTRUSTED, PRIKK-TRUST-SIGNED-AFTER-RETIREMENT |
+| `publication_trust_issues[].code` | string | P | 0.57.0 | open: PRIKK-TRUST-PUBLICATION-UNTRUSTED, PRIKK-TRUST-SIGNED-AFTER-RETIREMENT, PRIKK-TRUST-PUBLICATION-INVALID-SIGNATURE, PRIKK-TRUST-CHAIN-BROKEN, PRIKK-TRUST-TRANSITION-INVALID, PRIKK-TRUST-CHAIN-NEWER, PRIKK-TRUST-POLICY-INVALID; the first three say what a key signed, the other four are about the chain or the policy itself |
 | `publication_trust_issues[].key_id` | string | N | 0.57.0 | `null` when no key is named |
 | `publication_trust_issues[].message` | string | P | 0.60.0 | prose, not promised; **every item of this array blocks**: `verdict.ok` is false while it holds one |
 | `publication_trust_issues[].object_id` | string | N | 0.57.0 | `null` for an issue about no object |
@@ -1248,7 +1256,7 @@ What the text prints, and the ids the document carries. **Generated from the one
 | `trailing_partial_bytes` | array | P | 0.60.0 | the containers that end in a trailing partial record; empty when there is none |
 | `trailing_partial_bytes[]` | object | P | 0.60.0 |  |
 | `trailing_partial_bytes[].bytes` | integer | P | 0.60.0 | the bytes after the last sound record; never `0` (a container without a tail is not listed) |
-| `trailing_partial_bytes[].container` | string | P | 0.60.0 | open: active-wal, author-keys, object-index, pointer-index, received-index, ref-log, trust-anchor (0.63.0, format 10), trust-chain, trust-keys, trust-policy, trust-witness, <type>-objects |
+| `trailing_partial_bytes[].container` | string | P | 0.60.0 | open: active-wal, author-keys, object-index, pointer-index, received-index, ref-log, trust-anchor (0.63.0, format 10), trust-chain, trust-keys, trust-policy, trust-witness, pointer-index-generation-log, received-index-generation-log, trust-policy-generation-log, <type>-objects |
 | `unreached_objects` | array | P | 0.54.0 |  |
 | `unreached_objects[]` | object | P | 0.54.0 | [code] {object_id, object_type}: an object no ref reaches |
 | `unreached_objects[].object_id` | string | P | 0.54.0 | [code] the object |

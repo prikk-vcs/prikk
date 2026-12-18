@@ -52,7 +52,7 @@ string plus an identity value and refused on mismatch — detection, and wrong: 
 half of each acceptance test, since the tests require operations to keep working correctly against
 the *retained* directory after a replacement, not merely refuse
 (`.git-exclude/reviewed/DC-96-implementation-ruling-v1.md` §2-§4). **`WindowsAuthority`
-(`crates/prikk-store/src/fsutil/anchored/windows_authority.rs`) instead retains the directory handle
+(`crates/prikk-store/src/foundation/fsutil/anchored/windows_authority.rs`) instead retains the directory handle
 it was bound to.** Windows has no `openat`-equivalent to resolve a child by name against that handle,
 but a retained handle still follows its object across a rename — `GetFinalPathNameByHandle` returns
 its *current* path. Every walk re-derives that current path from the retained handle first, confirms
@@ -89,7 +89,7 @@ DC-90. Three residual properties, stated precisely rather than left to be inferr
 open on Windows, that repository's directory — and any directory containing it — cannot be renamed or
 moved by any process, prikk included.** NTFS refuses to rename a directory that contains an open
 handle anywhere within it, unconditionally, and prikk retains one on `.prikk` for the duration of a
-command (`RepositoryLayout::init`/`open`, `crates/prikk-store/src/fsutil/anchored/
+command (`RepositoryLayout::init`/`open`, `crates/prikk-store/src/foundation/fsutil/anchored/
 windows_authority.rs`). This is not a bug report waiting to happen; it is the mechanism above,
 observed from the other side. It is bounded to a single command's execution — `prikk` has no daemon —
 so the window is as long as one invocation takes, not a whole working session.
@@ -110,19 +110,23 @@ stronger per-filesystem guarantee would be its own design question.
 
 ### The `DurabilityContract` methods on Windows
 
-The trait has eleven methods (`crates/prikk-store/src/foundation/fsutil/contract.rs:89-172`); each has a row below.
+The trait has sixteen methods (`crates/prikk-store/src/foundation/fsutil/contract.rs`); each has a row below. Five of them (the four rows before `durable_directory_entry`) were added after the first eleven.
 
 | Method | Windows guarantee |
 |---|---|
 | `durable_append` | **Held.** Content durability on an existing name is what Windows provides. |
-| `durable_append_reporting_offset` | **Held**, as `durable_append`: the same open, validated the same way. The offset is the length read from that handle (`windows.rs:327-346`). |
-| `durable_overwrite` | **Held.** An in-place write to an existing regular file, synced on the same handle (`windows.rs:348-364`); it renames nothing, so the `atomic_replace` row does not apply (RFC 168 §3.3). |
+| `durable_append_reporting_offset` | **Held**, as `durable_append`: the same open, validated the same way. The offset is the length read from that handle (`windows.rs`, `durable_append_reporting_offset`). |
+| `durable_overwrite` | **Held.** An in-place write to an existing regular file, synced on the same handle (`windows.rs`, `durable_overwrite`); it renames nothing, so the `atomic_replace` row does not apply (RFC 168 §3.3). |
 | `durable_truncate` / `durable_truncate_to_empty` | **Held.** |
-| `create_exclusive` | **Held at `init` only.** The new directory entry it creates is not itself durably confirmed — see the `init`-time exemption below. |
-| `ensure_directory` | **Held at `init` only**, same caveat. |
+| `create_exclusive` | **Held for the content; the new name is not durably confirmed.** At `init` that is the exemption below. It is reached after `init` too (see below the table). |
+| `ensure_directory` | **Held for the directory; the new name is not durably confirmed**, as `create_exclusive`. |
 | `remove_if_present` | **Held**, conditional on every open in the Windows backend requesting `FILE_SHARE_DELETE` — enforced in one place ([`open_no_follow`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/foundation/fsutil/anchored/windows.rs)), not per call site. |
 | `atomic_replace` | **Weaker.** `std::fs::rename` over the destination, with no durability lever asserted for the rename itself (`MOVEFILE_WRITE_THROUGH`'s same-volume guarantee was investigated to three independent primary sources and found genuinely undeterminable). Its remaining callers are the four rebuildable caches and the worktree file writes. Repository state that cannot be rebuilt is written in place, not renamed (RFC 168 §3.3), so it does not depend on this row. |
 | `set_permission_bits` | **Vacuous — a documented no-op.** NTFS has no POSIX execute bit; prikk's own recorded mode is never derived from the filesystem, so a round-trip checkout on Linux restores the node's recorded mode faithfully regardless of what this method does on Windows. |
+| `remove_empty_directory_if_present` | **As `remove_if_present`:** `remove_dir`, so a directory that holds anything is an error and a symbolic link is not removed as a directory (`windows.rs`). |
+| `durable_append_pair_reporting_offset` | **Held**, as `durable_append`. Windows has no vectored append: the default concatenates head and body and appends them as one write (`contract.rs`). |
+| `append_without_sync` | **Held, and stronger than asked.** Windows has no override, so the default `durable_append` runs and syncs a file that a cache append would leave unsynced elsewhere. |
+| `create_exclusive_without_directory_sync` / `remove_if_present_without_sync` | **As `create_exclusive` / `remove_if_present`.** For a lock file; Windows never synced a directory for either, so the default is already what they ask (`contract.rs`). |
 | `durable_directory_entry` | **Vacuous — a documented no-op.** `FlushFileBuffers`'s own documentation covers file, communications-device, named-pipe, and volume handles and says nothing about a directory handle — there is no contract to implement against. The argument that a crash between this call and the entry becoming durable leaves the worktree marker dirty holds only for a crash before the marker clear. A power loss after a completed operation is residual (a) below, not covered by the marker. |
 
 **Windows residuals of RFC 168 (accepted by the owner), each by name.**
@@ -136,13 +140,19 @@ weakened. `promote` (no named guarantee of its own, orphaned by RFC 102 Stage 4'
 rewire) and `publish_immutable` (G5, race-safe no-clobber publication) both had zero production
 callers left; the ruling that had kept `publish_immutable` (design-v1.md §12.3) named its own
 discharge condition — Stages 4-5 shipping and showing no loose-file use remained — which DC-98's
-RFC confirmed. `DurabilityContract` has eleven methods today, all covered by the table above.
+RFC confirmed. `DurabilityContract` has sixteen methods today, all covered by the table above.
 
 **The `init`-time exemption.** `create_exclusive` and `ensure_directory` create names, and Windows
-cannot make a new directory entry durable. Both are reachable only during `init`. This is tolerated
+cannot make a new directory entry durable. Both are reached at `init`. This is tolerated
 because an interrupted `init` has nothing to lose — no user history exists yet, and `FORMAT` is written
 last — so an incomplete `init` is detectable and a re-run completes it idempotently. That argument
 depends on ordering, not on a durability primitive, so it holds on Windows unchanged.
+
+**Both are also reached after `init`**, where that argument does not apply, for example by the creation of a lock file (a name whose loss after a power
+loss is a state an error exit already leaves), of the archive import's journal, of the recovery log and of the commit witness in a repository
+made before 0.49.0 (residuals (b) and (c) above), and the directories `archive import` and `branch switch` create. The new name is not durably
+confirmed on Windows in any of them (`create_new_file_required`, `create_lock_file_required` and `ensure_directory_required` callers in
+`crates/prikk-store/src`).
 
 **DC-76's negative controls, per guarantee, on Windows (DC-97; G5 retired in DC-98).** Stage 2
 shipped with none of DC-76's original nine demonstrated there; DC-97 classified each individually
@@ -166,13 +176,11 @@ Reported rather than silently left implicit, per DC-76's own precedent (two of i
 could not be cleanly demonstrated on the platforms it shipped on, and were reported rather than
 dropped).
 
-**The same gap exists on the read path today, in the shipped read-only configuration.** All four non-Unix
-fallback read functions resolve a whole path in one operating-system call, so reparse points at
-intermediate components are followed — there is no component-by-component walk on that path at all. One
-of them, `read_file_if_exists`, additionally does not refuse a symlink at the *final* component, unlike
-its three siblings in the same module, which use a no-follow stat. That last one is an asymmetry inside
-one file rather than a platform limitation, and it is stated here rather than left implicit because the
-guarantee is otherwise described per-function.
+**On a platform other than Linux, macOS and Windows, the read path has no anchoring at all.** There, where mutation is refused (`PathOnlyReader`,
+`crates/prikk-store/src/foundation/fsutil/anchored/read.rs`), a read resolves a whole path in one operating-system call, so a symlink at an
+intermediate component is followed — there is no component-by-component walk. `read_file_if_exists` and `read_file_range_if_exists` also follow a symlink at the
+*final* component, where the stat and the entry-kind check use `symlink_metadata`. No prebuilt binary is for such a platform (see below). On
+Windows the reads are `WindowsReader`'s: the parent opened as for a write, the final component opened without following a reparse point.
 
 **`prikk unlock`'s liveness check has a real primitive on all three platforms (DC-99 Stage
 1), and asks about the holder, not just the pid** — the same shape as
@@ -204,12 +212,14 @@ no cache. Measured on Linux with `.prikk/cache` emptied before each run: those t
 `status`, `diff`, `cat`, `tree`, `show`, `doctor --recovery-list`, `checkout --plan-only`, `--patch-plan` and
 `--patch-delete-plan`, `merge-evidence`, `merge-plan`, `inverse-plan`, `rollback-preview`, `branch list`, `tag list`, `format
 show`, `trust maintainer list`, `sync pending`, `unlock` and `config get` wrote nothing under `.prikk/`. The mutation set in
-`crates/prikk-store/src/fsutil` is (`ensure_root`,
-`write_file_atomically`, `write_worktree_file_atomically`, `append_file_required`,
-`truncate_existing_file_required`, `truncate_file_empty_required`, `create_new_file_required`,
-`remove_file_required`/`remove_file_if_present_required`/`remove_worktree_file_required`,
-`promote_file_required`, `publish_immutable_file`, `ensure_directory_required`,
-`sync_directory_required`); a command's name suggesting it reads is not evidence.
+`crates/prikk-store/src/foundation/fsutil` is (`ensure_root`,
+`write_file_atomically`, `write_worktree_file_atomically`, `append_file_required`, `append_cache_file`,
+`append_file_reporting_offset_required`, `append_file_pair_reporting_offset_required`, `overwrite_in_place_required`,
+`rewrite_in_place_or_create_required`, `truncate_existing_file_required`, `truncate_file_empty_required`,
+`set_regular_file_mode_required`, `create_new_file_required`, `create_lock_file_required`,
+`remove_file_required`/`remove_file_if_present_required`/`remove_worktree_file_required`/`remove_lock_file_best_effort`,
+`remove_empty_directory_if_present_required`, `ensure_directory_required`, `sync_directory_required`; `promote_file_required` and
+`publish_immutable_file` were retired in DC-98); a command's name suggesting it reads is not evidence.
 
 ## The command set
 
@@ -230,7 +240,7 @@ test checks it.
 | `show` | Read-only |
 | `doctor` (no repair flags) | Read-only, except the replay-verified cache, written best effort (above) |
 | `doctor --recovery-list` | Read-only |
-| `doctor --repair-wal-tail`, `--repair-index`, `--repair-pointer-index-tail`, `--repair-tails`, `--rebuild-pointer-index`, `--discard-damaged-commits`, `--restore-queue-target`, `--recovery-restore`, `--recovery-clear` | **Mutation**, except with `--plan-only`, which writes nothing |
+| `doctor --repair-wal-tail`, `--repair-index`, `--repair-pointer-index-tail`, `--repair-tails`, `--rebuild-pointer-index`, `--rebuild-caches`, `--remove-stale-temps`, `--remove-ref-candidates`, `--discard-damaged-commits`, `--restore-queue-target`, `--recovery-restore`, `--recovery-clear`, `--cancel-import` | **Mutation**, except with `--plan-only` (every one but `--repair-wal-tail`, `--repair-index` and `--repair-pointer-index-tail` takes it), which writes nothing |
 | `doctor --repair-main-ref` | Recognized and always refused; writes nothing |
 | `checkout --plan-only` | Read-only |
 | `checkout --snapshot-plan` | Read-only |
@@ -248,7 +258,7 @@ test checks it.
 | `rollback-draft-verify` | Read-only |
 | `worktree-status` | Read-only, except the lifecycle-state cache, written best effort (above) |
 | `branch` / `branch list` | Read-only |
-| `branch create` / `branch close` / `branch switch` | **Mutation** (`switch` writes the worktree) |
+| `branch create` / `branch close` / `branch reopen` / `branch switch` | **Mutation** (`switch` writes the worktree) |
 | `tag` / `tag list` | Read-only |
 | `tag create` | **Mutation** |
 | `mv` | **Mutation** (moves the file and declares the rename) |
@@ -257,8 +267,17 @@ test checks it.
 | `bundle preview` / `bundle verify` | Read-only (writes nothing) |
 | `bundle export` | Read-only for the repository; writes only the file named by `--output` |
 | `bundle import` | **Mutation** |
-| `trust maintainer add` / `remove` | **Mutation** |
+| `archive verify` | Read-only |
+| `archive export` | Read-only for the repository; writes only the file it is given |
+| `archive import` | **Mutation** |
+| `received remove` | **Mutation**, except with `--plan-only` (writes nothing) |
+| `uncommit` | **Mutation**, except with `--plan-only` (writes nothing) |
+| `format show` | Read-only |
+| `trust maintainer add` / `remove` / `retire` / `rotate` | **Mutation**, except `remove` and `retire` with `--plan-only` (writes nothing) |
 | `trust maintainer list` / `check` | Read-only |
+| `trust statement` | Opens no repository; writes only the file named by `--out` |
+| `trust export` | Read-only for the repository; writes only the file it is given |
+| `trust import` / `trust apply` | **Mutation** |
 | `sync summary` / `sync have` / `sync build` | Read-only for the repository; writes only the file named by `--output` |
 | `sync compare` / `sync pending` / `sync tags` | Read-only |
 | `sync accept` / `sync seal` / `sync adopt-tag` | **Mutation** |
@@ -277,7 +296,8 @@ whichever of the mutation functions above it does or does not reach, including t
 through `Wal::append_patch`; that trace did not count the best-effort cache writes above. The rows classified 2026-10-07 (the `doctor` repair rows, `key`, `setup`, `diff`,
 `cat`, `tree`, `show`, `merge`, `mv`, `config`, `bundle`, `branch switch`, `trust maintainer`, `sync`,
 `unlock`, `ref complete`, `format upgrade`, `compact`) are classified from each command's help text in
-`crates/prikk-cli/src/commands.rs` and its module doc, and were not traced through call graphs.
+`crates/prikk-cli/src/commands.rs` and its module doc, and were not traced through call graphs. The rows added for 0.69.0 (`archive`, `received remove`, `uncommit`, `format show`, `branch reopen`, `trust` beyond `maintainer add`/`remove`, and the
+more `doctor` flags) are classified the same way; each read-only row was also run on Linux with `.prikk/cache` emptied, and wrote nothing under `.prikk/`.
 A name suggesting "plan" or "preview" is a hint, not proof.
 
 ## Non-Linux CI conformance
@@ -299,7 +319,7 @@ count is smaller than `stable`'s. The gates that remain, by name:
   UTF-8 cannot be created on macOS (APFS rejects it, `EILSEQ`), and Windows names are UTF-16, so the byte sequence
   cannot be constructed there. Tests: `wal/tests.rs` (`wal_for_layout_produces_byte_exact_paths_for_a_non_utf8_session_name`),
   `lock/tests.rs` (`active_lock_acquires_a_byte_exact_path_for_a_non_utf8_session_name`), and
-  `commit_boundary/worktree_patch/tests.rs` (`non_utf8_worktree_path_fails_closed`), and `unlock/tests.rs` at line 284
+  `commit_boundary/worktree_patch/tests.rs` (`non_utf8_worktree_path_fails_closed`), and `unlock/tests.rs`
   (`list_held_locks_reports_a_lock_under_a_non_utf8_session_name`).
 - **The `fsutil/tests/conformance.rs` suite is not Linux-only.** DC-81 (macOS) and
   DC-97 (Windows) already ported it: of the four conformance assertions, three (`create_exclusive_refuses_an_
@@ -333,7 +353,7 @@ count is smaller than `stable`'s. The gates that remain, by name:
   `a_rename_reports_a_mode_change` at 514, and the socket and FIFO fixture helpers at 721 and 746 (line 762 was
   not checked by name). Neither file records the reason for the gate at the gate itself.
 - **Linux only, and `#[ignore]`d: measurement units, run by hand.** `crates/prikk-cli/tests/append_length_io.rs`
-  (file-level `#![cfg(target_os = "linux")]`, line 22; its three `#[ignore]` units are measurements) and the G2
+  (file-level `#![cfg(target_os = "linux")]`, line 22; its two `#[ignore]` units, M1 and M2, are measurements) and the G2
   table in `crates/prikk-cli/tests/hostile_lengths.rs` (`hostile_lengths_g2_table`, lines 371-383, `#[ignore]`).
   They run only with `--ignored`, so they are not part of the platform gates above.
 
@@ -353,7 +373,7 @@ one where a different platform checks Windows' output.
 
 - **Other platforms have no prebuilt binary.** Prebuilt archives cover four targets: Linux `x86_64` and
   `aarch64`, macOS `aarch64` (`aarch64-apple-darwin`), and Windows `x86_64` (`x86_64-pc-windows-msvc`)
-  (`.github/workflows/release-build.yml:24-37`). Anywhere else, build from source (`cargo build`/`cargo install`);
+  (`.github/workflows/release-build.yml`, the `build` job's matrix). Anywhere else, build from source (`cargo build`/`cargo install`);
   see [install](../guide/install.md#build-from-source).
 - **DC-76's negative controls are only partly demonstrated on Windows, for the eight guarantees
   that remain (G5 retired in DC-98)** — see "The `DurabilityContract` methods on Windows"
@@ -362,7 +382,7 @@ one where a different platform checks Windows' output.
   all (Windows named pipes live in a separate `\\.\pipe\` namespace, not reachable the way a FIFO
   is on Linux/macOS), unrelated to the failpoint injection mechanism DC-98 wired for the other six.
 - **`macos-latest` is Apple Silicon (`aarch64-apple-darwin`), not x86_64** — GitHub's default since
-  the macOS 14 runner image. `windows-latest` is x86_64. Neither the x86_64 macOS nor the arm64
+  the macOS 14 runner image (GitHub's statement, not checked from this repository; `ci.yml` and `release-build.yml` say `macos-latest`). `windows-latest` is x86_64. Neither the x86_64 macOS nor the arm64
   Windows variant is separately CI-gated, and Windows arm64 is untested entirely; nothing in the
   Windows backend is architecture-specific (it is `#[cfg(target_os = ...)]`, not
   target-triple-specific), so this is a coverage gap in CI breadth, not a known or suspected

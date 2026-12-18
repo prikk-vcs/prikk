@@ -23,8 +23,8 @@ manifest
 end trailer (56 bytes, fixed)
 ```
 
-Nothing is random-accessed to write it: every section streams forward, in fixed-size chunks, from
-one on-disk source file to the output. A reader finds the manifest without scanning the whole file:
+Nothing is random-accessed to write it: every section streams forward, in fixed-size chunks (64 KiB), from
+one on-disk source file to the output. Every integer in the file is big-endian. A reader finds the manifest without scanning the whole file:
 seek to `length - 56`, read the end trailer, then seek to the manifest's own offset.
 
 ## One section per carried file
@@ -91,9 +91,10 @@ Written once, after every section, so every section's own checksum is already kn
 | `section_count` | 8 |
 | entries | `50 × section_count` |
 
-Each entry: `kind(2) ‖ offset(8) ‖ length(8) ‖ checksum(32)` — the section's own header-to-trailer
-span in the file, and its checksum, so a verifier can check every section's structural soundness
-without decoding the section headers itself.
+Each entry: `kind(2) ‖ offset(8) ‖ length(8) ‖ checksum(32)` — the offset of the section's magic, the
+section's `body_len` (not its whole span: a section occupies `18 + length + 32` bytes, and the next one
+starts there), and the section's own trailing checksum, so a verifier can check every section's
+structural soundness without decoding the section headers itself.
 
 ## The end trailer
 
@@ -173,7 +174,7 @@ before the journal or any write, naming `prikk format upgrade`, because a format
 a format-6 or format-7 one cannot. Otherwise `archive import` always writes the **receiving** repository's own real, current
 format, never the carried number. A format-6 archive
 built from format-7 bytes, or any other mismatch between the carried number and the carried
-content's own real shape, changes nothing about what import actually writes. **A format-9 or format-10 repository's archive declares 8** (formats 9 and 10 add only the trust chain and its anchor, which never travel), so a receiver that knows format 8 imports it. **The two trust sections** (`trust-policy`, `maintainer-keys`) are an inert record of the keys the source adopted and are never adopted on import; **from a repository with a trust chain they carry the adopted set the chain derives** (one policy snapshot and the key material of every key the repository bound), not the stale root epoch, and the chain itself is not carried.
+content's own real shape, changes nothing about what import actually writes. **A format-9, format-10 or format-11 repository's archive declares 8** (formats 9 to 11 add only the trust chain, its anchor and one more chain record kind, none of which travels), so a receiver that knows format 8 imports it. **The two trust sections** (`trust-policy`, `maintainer-keys`) are an inert record of the keys the source adopted and are never adopted on import; **from a repository with a trust chain they carry the adopted set the chain derives** (one policy snapshot and the key material of every key the repository bound), not the stale root epoch, and the chain itself is not carried.
 
 ## Carry-forward
 

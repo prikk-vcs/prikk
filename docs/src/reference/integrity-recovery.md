@@ -89,7 +89,8 @@ of these holds (`crates/prikk-cli/src/verify_verdict.rs`, `VERDICT_CONDITIONS`):
   pointer/log divergence;
 - `publication-trust`: publication-trust issues are present. For `PRIKK-TRUST-CHAIN-BROKEN` and `PRIKK-TRUST-TRANSITION-INVALID` the way out
   (`trust-chain`, `manual`) is the sound-copy sequence; for `PRIKK-TRUST-CHAIN-NEWER` it (`trust-chain-newer`, `manual`) is to upgrade prikk, and no sound-copy sequence (0.69.0: the chain holds a record kind this prikk does not know, written by a newer prikk, and the repository is not damaged); for `PRIKK-TRUST-SIGNED-AFTER-RETIREMENT` it (`signed-after-retirement`, `manual`)
-  is the way on in place from the retirement's point (`prikk branch create heads/<new> --from <point block>`, `prikk branch close <ref>`, `prikk diff --from <point block> --to <old tip>`; 0.69.0: not the sound-copy sequence, which copied the old tip);
+  is the way on in place from the retirement's point, not the sound-copy sequence (0.69.0; the steps are in
+  [Troubleshooting](../guide/troubleshooting.md#trust), why in [Trust and Threat Model](trust-threat-model.md#retiring-and-rotating-a-key-formats-9-and-10));
 - `commit-index-divergence`, `lifecycle-cache-divergence`, `merge-baseline-divergence` or `active-wal-ordering`: the named check fails.
   `commit-index-divergence` counts only an entry `commit` would trust, whose edit would be left out of the next commit; any other
   disagreeing entry is a warning.
@@ -134,7 +135,7 @@ Doctor severities are `info`, `warning` and `error`.
 |---|---|---|
 | `PRIKK-DOCTOR-VERIFY-OK` | `info` | The structural verification scan completed; later issue lines still decide health. |
 | `PRIKK-DOCTOR-WAL-TRAILING-PARTIAL` | `warning` | The default session's WAL has trailing bytes that are a prefix of one incomplete final record (a torn tail); `--repair-wal-tail` truncates exactly these. |
-| `PRIKK-DOCTOR-ACTIVE-SESSION-WAL-TRAILING-PARTIAL` | `warning` | The same for a non-default active session; `--repair-wal-tail` truncates that session's bytes. |
+| `PRIKK-DOCTOR-ACTIVE-SESSION-WAL-TRAILING-PARTIAL` | `warning` | The same for a non-default active session (a directory under `active/` that no prikk command makes); `--repair-wal-tail` truncates that session's bytes. |
 | `PRIKK-DOCTOR-VERIFY-WAL-RECORD-INCOMPLETE` | `error` | A WAL record failed verification, including a partial frame with a sound record behind it (damage, not a tail); the message says how many sound records follow. No repair switch touches it. |
 | `PRIKK-DOCTOR-OBJECT-CONNECTIVITY` | `error` | An object a sealed Block's state, a queued Patch, or a ref tip references cannot be read. Scoped to the active session whose queued Patch references it, when that is the source; no repair switch touches it. |
 | `PRIKK-DOCTOR-OBJECT-INTERRUPTED-APPEND` | `warning` | An object container has a frame that does not parse. If connectivity reports a missing object of this container's type, the message names it as possibly held by that frame and says not to treat it as a harmless remnant; the connectivity finding is what needs repair. Otherwise no repair is required: an interrupted append that nothing needs was never committed. |
@@ -210,7 +211,9 @@ publication-trust verification; [Trust and Threat Model](trust-threat-model.md) 
 (`PRIKK-TRUST-RECEIVED-UNADOPTED`): both are information. Ref-publication diagnostics use their verification codes: a pointer lead
 (`PRIKK-VERIFY-REF-POINTER-LEADS-LOG`), retained active cleanup (`PRIKK-VERIFY-REF-ACTIVE-CLEANUP-PENDING`) and an unproved divergence
 (`PRIKK-VERIFY-REF-DIVERGENCE`) are errors; candidate debris (`PRIKK-VERIFY-REF-CANDIDATE-DEBRIS`) is a warning whose recommendation names
-`prikk doctor --remove-ref-candidates`.
+`prikk doctor --remove-ref-candidates`. The source also holds `PRIKK-VERIFY-SIGNATURE-MALFORMED`, `-DUPLICATE` and `-NONCANONICAL-ORDER` (a signature
+envelope with a malformed algorithm, a repeated signature or signatures out of order; `warning`), but no verification reaches them: every format
+this build opens refuses such an envelope at read, before they could be raised, so no repository prints them.
 
 `MissingForEmptyWal` and `ValidForNonEmptyWal` are healthy metadata states and produce no doctor issue by themselves.
 
@@ -336,7 +339,7 @@ draft verification](../guide/rollback/rollback-draft-verify.md) guide.
 | Doctor is a diagnostic layer over verification with issue severities, issue codes, messages, recommendations, and an issue summary. | [`doctor.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/doctor.rs), [`output.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-cli/src/output.rs), [PR-011](https://github.com/prikk-vcs/prikk/blob/main/rfcs/done/PR-011-DOCTOR-HANDOFF.md) |
 | Doctor surfaces publication-trust and ref-publication issue codes in addition to doctor-owned diagnostics. | [`doctor.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/doctor.rs), [`trust.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/trust.rs), [`refs/verify.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/refs/verify.rs) |
 | Doctor mutation is opt-in and limited to the switches listed in the Doctor Repair Boundary; `--repair-main-ref` is recognized but performs no repair and is always refused. | [`doctor.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/doctor.rs), [`args.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-cli/src/args.rs), [DC-38](https://github.com/prikk-vcs/prikk/blob/main/rfcs/accepted/DC-38-REF-PUBLICATION-CRASH-RECOVERY.md), [durability and crash recovery](./durability-recovery.md) |
-| Repository verification classifies rollback draft WAL records and sealed rollback material, while `rollback-draft-verify` performs a stronger selected-ref check. | [`verify.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/verify.rs), [`rollback_verify.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/rollback/verify.rs), [PR-029](https://github.com/prikk-vcs/prikk/blob/main/rfcs/done/PR-029-ROLLBACK-DRAFT-VERIFY-HANDOFF.md), [PR-030](https://github.com/prikk-vcs/prikk/blob/main/rfcs/done/PR-030-SEALED-ROLLBACK-HISTORY-HANDOFF.md), [rollback draft verification guide](../guide/rollback/rollback-draft-verify.md) |
+| Repository verification classifies rollback draft WAL records and sealed rollback material, while `rollback-draft-verify` performs a stronger selected-ref check. | [`verify.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/verify.rs), [`rollback/verify.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/rollback/verify.rs), [PR-029](https://github.com/prikk-vcs/prikk/blob/main/rfcs/done/PR-029-ROLLBACK-DRAFT-VERIFY-HANDOFF.md), [PR-030](https://github.com/prikk-vcs/prikk/blob/main/rfcs/done/PR-030-SEALED-ROLLBACK-HISTORY-HANDOFF.md), [rollback draft verification guide](../guide/rollback/rollback-draft-verify.md) |
 | Verify/doctor **text** output is current CLI vocabulary, not a stable machine-readable schema (`verify --format json` and `doctor --format json` are: `verify-report-v1`, `doctor-report-v1`). | [`output.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-cli/src/output.rs), [DC-29](https://github.com/prikk-vcs/prikk/blob/main/rfcs/done/DC-29-VERIFY-DOCTOR-INTEGRITY-RECOVERY-REFERENCE.md) |
 
 ## Provenance

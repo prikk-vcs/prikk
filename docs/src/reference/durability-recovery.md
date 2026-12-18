@@ -51,8 +51,9 @@ from a crash.
 **The scan for a sound record has a work budget** (RFC 167): the bytes it hashes are at most 8 times the file's own size, shared across
 every candidate it checks and every ordinary record check in the same read. Without it, a file packed with fake frame headers, each
 claiming a body that reaches the end of the file, would cost time proportional to the square of its size. Once the budget runs out the
-scan stops and the file is damage, not a tail: ambiguity always resolves to damage. The same bound applies to the five other files with
-the identical scan: the object containers, the trust policy, the received index, the ref log container, and the pointer index.
+scan stops and the file is damage, not a tail: ambiguity always resolves to damage. The same bound (`SCAN_BUDGET_MULTIPLE`, `foundation/frame_resync.rs`)
+applies to every other file with the identical scan: the object containers, the ref log, the pointer index, the received index, the trust keys, the
+trust policy, the author keys, the generation logs, the trust chain and the recovery log.
 
 **An acknowledged commit is never removed as a tail.** A record whose own bytes are all present but whose checksum fails (bit rot, a
 partial write the storage layer reordered) is, by the position rule, indistinguishable from a crash-torn prefix once nothing sound follows
@@ -101,7 +102,7 @@ first write ([what older releases left](release-compatibility.md#what-older-rele
 call returning success first, so on a running system a repair never drops bytes silently on any platform.
 
 **What is written in place, and what is replaced whole** (RFC 168 §3.3, §3.4). State that cannot be rebuilt and that a writer changes is
-rewritten in place and flushed, never renamed: the `FORMAT` marker (a one-byte overwrite), the commit witness (overwritten from its first
+rewritten in place and flushed, never renamed: the `FORMAT` marker (one write at offset 0: `10\n` over `9\n`, which the file grows into), the commit witness (overwritten from its first
 byte, then its length set, never truncated first), the rename declarations, and a recovery restore (`overwrite_in_place_required`); the
 current-branch pointer, `ref-name` and the worktree record (truncated, then written, `rewrite_in_place_or_create_required`). A torn write of
 any of them is refused or rebuilt, never read as cleared. A file written whole for the first time, or one prikk can rebuild, is replaced
@@ -351,7 +352,7 @@ replay that `ensure_current_matches`'s compare-and-swap check already performs; 
 `check_author_key_conflict`'s replay; the generation-log guard rides `resolve_live_slot`'s. Only the received index's guard is a read of
 its own, in `bundle import`'s pre-write phase, because `write_received_pointer` reads nothing before appending (there is no
 compare-and-swap to enforce). It grows with every import that records a pointer, not only with the number of distinct remote refs
-(`compact` reclaims stale entries). Measured on a release build, a tail-only walk (no entry decoded) against a full decode: 1,000 entries
+(`compact` reclaims stale entries). Measured on a release build (the 0.48.0 CHANGELOG entry), a tail-only walk (no entry decoded) against a full decode: 1,000 entries
 (159 KB), 182 µs against 256 µs; 10,000 entries (1.6 MB), 1.65 ms against 2.01 ms. Both are linear in the file's size, since telling a
 sound record from damage means checksumming every byte.
 
@@ -485,7 +486,7 @@ reading of the test.
 | `init` killed at every mutating syscall; `init` run again finishes (the format marker is written last, through a temporary and a rename, so a kill leaves it absent, never empty) | `init` (`crates/prikk-cli/tests/real_kill_sweep.rs`) | real-kill | Linux (x86_64) | every ordinal, at syscall entry; x86_64 only (the driver reads `orig_rax`) |
 | `setup` killed at every mutating syscall (the repository, then the key-id and seed of each role, then the adoption); `setup` again finishes, or names the files to remove (a kill between a key's `.key-id` and its seed leaves the `.key-id`, which a person removes before `setup` again: prikk never deletes a key file), or the one command that adopts the keys; no key file is ever part-written (a temporary and a no-replace rename) | `setup` (`crates/prikk-cli/tests/real_kill_sweep.rs`) | real-kill | Linux (x86_64) | every ordinal, at syscall entry; x86_64 only (the driver reads `orig_rax`); test keys, in a temporary `HOME` |
 | `key generate --out` killed at every mutating syscall; no key file is ever part-written, and the file the refusal names is the one to remove | `key_generate` (`crates/prikk-cli/tests/real_kill_sweep.rs`) | real-kill | Linux (x86_64) | every ordinal, at syscall entry; x86_64 only (the driver reads `orig_rax`); test keys, in a temporary `HOME` |
-| `format upgrade` of a format-7 repository killed at every mutating syscall (the marker's one byte is overwritten in place) | `format_upgrade` (`crates/prikk-cli/tests/real_kill_sweep.rs`) | real-kill | Linux (x86_64) | every ordinal, at syscall entry; x86_64 only (the driver reads `orig_rax`) |
+| `format upgrade` of a format-7 repository killed at every mutating syscall (the marker is overwritten in place, one write at offset 0) | `format_upgrade` (`crates/prikk-cli/tests/real_kill_sweep.rs`) | real-kill | Linux (x86_64) | every ordinal, at syscall entry; x86_64 only (the driver reads `orig_rax`) |
 | `format upgrade` of a format-6 repository killed at every mutating syscall: no kill leaves a trust record under the old number | `format_upgrade_from_6` (`crates/prikk-cli/tests/real_kill_sweep.rs`) | real-kill | Linux (x86_64) | every ordinal, at syscall entry; x86_64 only (the driver reads `orig_rax`) |
 | `format upgrade` of a format-8 repository killed at every mutating syscall: no kill leaves a trust record under the old number | `format_upgrade_from_8` (`crates/prikk-cli/tests/real_kill_sweep.rs`) | real-kill | Linux (x86_64) | every ordinal, at syscall entry; x86_64 only (the driver reads `orig_rax`) |
 | `format upgrade` over a lost marker killed at every mutating syscall (the marker is written through a temporary and a rename; a killed run's lock is cleared by `unlock`) | `format_upgrade_lost_marker` (`crates/prikk-cli/tests/real_kill_sweep.rs`) | real-kill | Linux (x86_64) | every ordinal, at syscall entry; x86_64 only (the driver reads `orig_rax`) |
