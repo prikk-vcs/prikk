@@ -48,7 +48,7 @@ artifact carries — patches, blobs, claims, tags — and reports what it found;
 adopt anything by itself. **`pending`** lists patches accept has stored that are not yet reachable
 from any of B's own blocks. **`seal`** takes the claim ids `accept` wrote out and turns the accepted
 patches into B's own sealed blocks, under B's own maintainer key. **`tags`** lists every tag B has
-received but not adopted, with its current signature outcome and whether B's own history can resolve
+received (one B has adopted stays listed), with its current signature outcome and whether B's own history can resolve
 it yet. **`adopt-tag`** creates B's own local tag for one received tag, once B holds the same patch
 set locally.
 
@@ -164,9 +164,11 @@ ordinary, not corruption.
 - **Each exchange costs O(history), not O(change).** A have-list is 32 bytes per patch reachable from
   the ref — at 100,000 patches, roughly 3&nbsp;MB, sent on every exchange regardless of how small the
   actual delta turns out to be.
-- **Adopting a tag resolves by scanning local blocks, and that scan is superlinear.** Measured at
-  roughly 12.6&nbsp;ms over 500 blocks and 86&nbsp;ms over 2000 in a single long branch. Do not expect
-  it to stay fast as history grows.
+- **Adopting a tag resolves by scanning local blocks**, so its cost follows the length of the branch.
+  Measured on the 0.69.0 release build, one long branch of one-patch blocks, the whole `sync adopt-tag`
+  command, three runs each: about 7&nbsp;ms over 500 blocks and 30&nbsp;ms over 2000 (4.3 times the time
+  for 4 times the blocks). 0.23.0 measured 12.6 and 86 ms and called it superlinear; it no
+  longer is, on this shape.
 - **The summary covers `heads/*` only.** `remotes/*` never appears in it — received, unsealed
   history is a separate namespace. **Tags are not listed in the summary, but they do travel in the
   build artifact and are adopted separately** (RFC 117) — a repository can receive and adopt tags
@@ -196,8 +198,8 @@ forthcoming.
 | `accept` verifies and stores everything the artifact carries and reports signature outcomes; it adopts no key, advances no ref, and creates no local tag by itself. | [`accept.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/patch_exchange/accept.rs) |
 | `pending` lists accepted patches not yet reachable from any local block. | [`patch_exchange.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/patch_exchange.rs) |
 | `seal` turns accepted patches named by claim ids into sealed blocks under the receiver's own maintainer key, ordered by each claim's own signed parent relationships; it refuses a target ref whose history this repository does not trust; it judges "already sealed" against the target ref's own history and refuses, before writing, a claim whose parent block that ref's tip does not reach. | [`seal_from_accepted.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/seal_from_accepted.rs), [`recognition_claim.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/recognition_claim.rs) |
-| `tags` lists every received-but-unadopted tag with a live signature outcome and current resolution state (`Resolved`, `NotHeld`, or ambiguous); `adopt-tag` resolves one by patch set and creates a **local** tag under the receiver's own key, refusing when the patch set is not yet held or resolves ambiguously. | [`tag_travel.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/tag_travel.rs) |
-| Tag resolution by patch set is a full local-block scan, measured superlinear (~12.6 ms at 500 blocks, ~86 ms at 2000, one long branch). | [`patch_set_digest.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/patch_set_digest.rs), [RFC 117](https://github.com/prikk-vcs/prikk/blob/main/rfcs/accepted/117-tag-sync.md) |
+| `tags` lists every received tag (adopted or not) with a live signature outcome and current resolution state (`Resolved`, `NotHeld`, or ambiguous); `adopt-tag` resolves one by patch set and creates a **local** tag under the receiver's own key, refusing when the patch set is not yet held or resolves ambiguously. | [`tag_travel.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/tag_travel.rs) |
+| Tag resolution by patch set is a full local-block scan (measured on 0.69.0: ~7 ms at 500 blocks, ~30 ms at 2000, one long branch). | [`patch_set_digest.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/patch_set_digest.rs), [RFC 117](https://github.com/prikk-vcs/prikk/blob/main/rfcs/accepted/117-tag-sync.md) |
 | Negotiation is by artifacts; prikk stays off the network and `prikk-store` stays bytes-in/bytes-out by design. | [RFC 116](https://github.com/prikk-vcs/prikk/blob/main/rfcs/accepted/116-sync-negotiation-and-transport.md) |
 | A received Tag object is stored and reportable; sync never mints a local tag — adoption is a separate, explicit, receiver-signed act. | [RFC 117](https://github.com/prikk-vcs/prikk/blob/main/rfcs/accepted/117-tag-sync.md), [`tag_travel.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/tag_travel.rs) |
 | Transport, remote-tracking, and tag deletion are not implemented. | [`sync.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-cli/src/sync.rs), [RFC 116](https://github.com/prikk-vcs/prikk/blob/main/rfcs/accepted/116-sync-negotiation-and-transport.md) |

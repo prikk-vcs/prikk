@@ -22,6 +22,7 @@ It inverts every operation of the chain, newest first:
 - `CreateFile` → inverse `DeleteFile`
 - `DeleteFile` → inverse `CreateFile`
 - `EditText` → inverse `EditText`
+- `ReplaceBinary` → inverse `ReplaceBinary` (old and new blob swapped)
 - `ChangePerm` → inverse `ChangePerm`
 
 A `RenamePath` anywhere in the chain refuses the whole plan (exit `1`), with the sentence *"the inverse

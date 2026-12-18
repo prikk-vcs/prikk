@@ -25,7 +25,7 @@ prikk merge --allow-no-audit \
   When the merge is proven from **none** of the N, it is refused as `merge-base-ambiguous`, which now says that: the merge is proven from none of the N newest
   blocks, naming **no block** as a way to merge, and the way on today (carry on from one branch and commit by hand what you want from the other: `prikk diff --from <this> --to <other>`
   shows how the two differ, `prikk extract --ref <other> <new directory>` writes its files out) (`refusal-v1` id `merge-base-ambiguous`; with one newest block a failing proof keeps its own id).
-  Where the other side holds nothing the first lacks, the merge has nothing to adopt and says so, as for a single base. **Each newest block tried is one whole proof, so a merge proven from none of N blocks costs N proofs before it refuses.** Given, the block is used as it always was.
+  Where the other side holds nothing the first lacks, the merge has nothing to adopt and says so (exit `1`: `<from> has no patches to adopt since baseline <block-id>`, followed by `(<into> already holds the N patch(es) <from> has since it)` where `--into` holds them), as for a single base. **Each newest block tried is one whole proof, so a merge proven from none of N blocks costs N proofs before it refuses.** Given, the block is used as it always was.
 - `--into` is the ref the merge advances. It must currently be published and must be the branch
   the caller has maintainer signing authority to seal.
 - `--from` is the ref merged in. Its patches since the baseline are what get adopted. It may be a
@@ -70,7 +70,9 @@ claims what that replay could not do. Some ordinary histories still refuse:
   - **the same rename on both sides** — both sides changing the same thing is a conflict, as it is for
     the same edit on both sides;
   - **one file renamed to two different paths**, or **two files renamed onto one path**;
-  - **a rename on one side and a delete of that file on the other**;
+  - **a rename on one side and a delete of that file on the other**.
+
+  What refuses, but **not as a conflict** (outcome `NotConfluent`, reason `pair_replay_failed`):
   - **a rename onto a path the other side frees, or a swap or chain split across the two sides.** Each
     side's rename was made against that side's history, so one side's rename cannot rely on a path only
     the other side vacated.
@@ -80,7 +82,8 @@ claims what that replay could not do. Some ordinary histories still refuse:
   operation at a time, and half of a swap cannot be replayed alone. The same two renames in separate
   commits never merge, because between them both files would hold one path.
 - **A side containing a symlink** (created or deleted) is not merged. The proof cannot replay a
-  symlink, so it refuses as `unsupported_operation` rather than guess.
+  symlink, so it refuses as `unsupported_operation` rather than guess. (`prikk commit` refuses to author a
+  symlink, so a history made by `commit` holds none.)
 - **A side that creates a file and then deletes it, or changes its mode**, and **a side that deletes a
   file and creates another at the same path**, refuse as `sequence_internal_dependency_deferred`. A file
   created and deleted on one side held its path for part of that side's history, so treating it as

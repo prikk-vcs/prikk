@@ -8,8 +8,9 @@ The command is:
 prikk checkout --patch-plan [path] [--ref <ref|block-id>]
 ```
 
-It walks the single-parent block chain from oldest to newest, loads any snapshot Blob attached to a
-block, and applies supported Patch operations in block patch order.
+It walks the single-parent block chain from oldest to newest (past a `Merge` block it follows the
+mainline parent: the merge block carries the patches it adopted, so a merged history replays), loads any
+snapshot Blob attached to a block, and applies supported Patch operations in block patch order.
 
 Supported operations:
 
@@ -21,10 +22,10 @@ Supported operations:
 - `RenamePath`, authored by `commit` from a `prikk mv` declaration; one patch's consecutive renames
   replay as one batch
 
-Unsupported operations still fail the plan clearly:
+These still fail the plan clearly:
 
 - `CreateSymlink` — not a node-model gap: symlink authoring is refused outright
-- merge/conflict algebra
+- a chain the walk cannot follow: a block that is not a `Merge` and has several parents, or a `Merge` with no valid mainline parent
 
 This command does not write the worktree. It only proves that the current sealed history can be
 replayed into an in-memory snapshot manifest using the operations above.

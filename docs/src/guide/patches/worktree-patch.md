@@ -37,7 +37,8 @@ same command again. To undo it: `prikk doctor --recovery-restore <run>` (the run
 changed since.
 
 Taking a commit back also clears the refusal `sync seal --claim` gives while a commit is queued. The files stay in your
-worktree, and `sync seal` onto the current branch needs a clean worktree, so remove them (or keep them elsewhere) first.
+worktree, and `sync seal` onto the current branch refuses a file of yours that sits where one of the claim's files goes (it names
+the file, and nothing is written): move that one aside first. Your other files are left alone.
 
 ## Baseline
 
@@ -124,7 +125,8 @@ at the repository root is skipped by this scan entirely — never authored, neve
 ## What `commit` does not do
 
 - symlink authoring (fails closed on all symlinks)
-- text↔binary kind transitions (fail closed)
+- text↔binary kind transitions: a text file whose new bytes are not valid UTF-8 fails closed; a binary file stays a binary node and
+  authors `ReplaceBinary`, even when its new bytes read as text
 - rename detection: a move not declared with [`prikk mv`](declared-move.md) is a `DeleteNode` + `CreateFile`
   (with a `hint:` line when the content is identical)
 - per-ref active WALs: the queue belongs to one ref at a time

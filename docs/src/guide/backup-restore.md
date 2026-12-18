@@ -143,7 +143,7 @@ wrote ../backup.bundle
 
 `objects: 9` now (two RefStates, two blocks, two patches, two blobs, and the snapshot the first block carries as a checkpoint) — `--force` was necessary
 because `../backup.bundle` already existed from the first export. (`repository format: 8` is what a bundle
-declares for a repository of format 8, 9 or 10: the trust chain formats 9 and 10 add does not travel in a bundle.)
+declares for a repository of format 8, 9, 10 or 11: the trust chain that formats 9 to 11 add does not travel in a bundle.)
 
 ## A bundle is one ref
 
@@ -153,9 +153,13 @@ bundle you make, not only here.
 
 For every ref, every object, and the trust material in one file, see
 [The Archive Format](../reference/archive-format.md) instead: `prikk archive export <file>` carries
-the whole repository, verbatim. `prikk archive verify <file>` reads one back and reports whether it
-is internally consistent, needing no repository and writing nothing (run inside a repository, it also
-says whether each carried maintainer key is already adopted there). `prikk archive import <file>
+the whole repository, verbatim. `prikk archive verify <file>` reads one back and checks structure, reference closure and every
+signature against the archive's own carried key material, reporting *internally consistent*, never
+*trusted*; it needs no repository and writes nothing (run inside a repository, it also says whether each
+carried maintainer key is already adopted there, not adopted, or conflicting with an adopted key). A
+signature by a key the archive does not carry (for instance, a received branch the source repository itself
+never trusted) is named, not refused on: trust is always the receiving repository's own decision, never the
+archive's. `prikk archive import <file>
 [--adopt]` lands every ref the archive carries into a fresh (or existing) repository: by default
 under `remotes/<ref>`, the same received-pointer shape `bundle import` already produces, or as a
 real local branch under `--adopt`, when it is absent locally, signed by a key this repository has
@@ -199,7 +203,7 @@ again, or `--cancel-import`.
 
 What the two ways out do, and say:
 - **A resumed import that refuses** after it had published and written (a file changed under it, or a landing that would be refused) cuts the branch and its files back and says so (*the import had published and written before, and the cut removed it*). Where you changed one of the files it wrote, it does **not** cut: *the import was not cut back, and it is still unfinished*, exit `1`, the journal stays; run the same import again, or `--cancel-import` (it keeps what you changed).
-- **A resumed `--adopt` import of a branch left part-way published** ends *adopted as a local branch*, with the rest of the chain published, the files written and the switch marker cleared (it was *not adopted … a local branch already exists*, the whole history landing as `remotes/…`).
+- **A resumed `--adopt` import of a branch left part-way published** ends *adopted as a local branch*, with the rest of the chain published, the files written and the switch marker cleared (0.67.0 and 0.68.0 said *heads/main: landed as remotes/heads/main (not adopted -- a local branch heads/main already exists …)* and landed the whole history as `remotes/…`).
 - **Both ways out remove the stale temporary file of a killed cache write** under `.prikk` (its writer judged gone; a live or unjudgeable writer's is kept) and say how many.
 - **An import that starts while a `--cancel-import` of the same journal runs** writes nothing and exits `1`: *the import journal changed while this import was starting … run the same import again*.
 - **An import journal written since 0.69.0 is version 3**, and 0.68.0 and before cannot read it: finish or cancel with the prikk that began it, or upgrade. This prikk reads versions 1 and 2 and says what a version 1 or 2 journal cannot tell it (which files were there before the import).
@@ -297,7 +301,7 @@ sealed blocks: 2
 sealed-block ...: ed25519-…
 sealed-block ...: ed25519-…
 ...
-received refs: 1
+received refs: 1, 0 failed
 received-ref remotes/heads/main: ...
 ```
 
@@ -329,18 +333,7 @@ continue working in that way, **unless you ask for `prikk bundle import --input 
 the sealing key adopted here, and your own maintainer key adopted too, a delivered `heads/*` branch becomes a real
 local branch (you sign a `RefUpdate` over each RefState the bundle carried; no `remotes/` pointer is written; the
 current branch is materialized), under the conditions `archive import --adopt` holds. When it cannot be adopted the
-bundle still lands under `remotes/`, and the output says why in a sentence you can type. `prikk archive export <file>` writes a whole repository, verbatim, into
-one file (RFC 155) — see [The Archive Format](../reference/archive-format.md). `prikk archive verify
-<file>` reads one back and checks structure, reference closure, and every signature against the
-archive's own carried key material, reporting *internally consistent*, never *trusted* — it needs no
-repository and writes nothing (run inside a repository, it also reports each carried maintainer key as
-adopted, not adopted, or conflicting with an adopted key). A signature by a key the archive does not carry (for instance, a
-received branch the source repository itself never trusted) is named, not refused on: trust is
-always the receiving repository's own decision, never the archive's. `prikk archive import <file>
---adopt` is the landing step that turns a
-carried branch into a working one: absent locally, signed by an adopted key, and verified, it becomes
-a real local branch; every other ref still lands under `remotes/`, exactly like `bundle import`'s own
-received pointer, with the reason named.
+bundle still lands under `remotes/`, and the output says why in a sentence you can type. The whole repository in one file, with `archive import --adopt` as the same landing step, is [above](#a-bundle-is-one-ref).
 
 ## What this proves, stated precisely
 

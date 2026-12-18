@@ -25,7 +25,7 @@ resulting report.
 
 Selector rules:
 
-- `--baseline-block` is optional. Left out, the command uses the newest block both sides reach and says so on the `baseline block:` line (`baseline block: <block-id>, the newest block both branches reach`). It refuses, before anything is written, when the two sides share no block. When they share **more than one newest block** (two merges of the same lines, each way: a criss-cross history), since 0.69.0 it tries each in block id order and uses the first from which the proof goes through, saying so (`baseline block: <block-id>, one of N newest blocks both branches reach: the merge is proven from this one (K tried, in block id order)`); the patches both sides hold since that block are part of the baseline the proof starts from, applied once, and a `shared patches: N, held by both branches since the baseline` line says how many. When the proof goes through from none of the N it refuses as `merge-base-ambiguous` (`refusal-v1`), saying so with the count tried, naming no block, and naming the way on today (`prikk diff`, `prikk extract`); with one newest block a failing proof keeps its own id. Given, it names the sealed baseline block, and nothing is different.
+- `--baseline-block` is optional. Left out, the command uses the newest block both sides reach and says so on the `baseline block:` line (`baseline block: <block-id>, the newest block both branches reach`). It refuses, before anything is written, when the two sides share no block. When they share **more than one newest block** (a criss-cross history), since 0.69.0 it tries each in block id order and uses the first from which the proof goes through, saying so (`baseline block: <block-id>, one of N newest blocks both branches reach: the merge is proven from this one (K tried, in block id order)`), and a `shared patches: N, held by both branches since the baseline` line says how many patches both sides hold since it; from none of them it refuses as `merge-base-ambiguous`. [Merge](merge.md) explains the criss-cross rules once, with the way on. Given, it names the sealed baseline block, and nothing is different.
 - Each side must choose exactly one selector: `--left-block` or `--left-ref`, and `--right-block`
   or `--right-ref`.
 - A `--left-ref`/`--right-ref` value may name a received ref (`remotes/<name>`, DC-85), previewing
@@ -45,7 +45,7 @@ It is not a durable machine-readable schema; [`merge-plan --format json`](merge-
 
 ```text
 merge evidence
-baseline block: <block-id>
+baseline block: <block-id>, the newest block both branches reach
 left selector: ref heads/topic-a
 left target block: <block-id>
 left operations: 3
@@ -81,8 +81,8 @@ Reading the output:
   replacements, optionally ending in a delete, or a new text file followed by edits), the evidence judges
   that run by its net effect from the baseline, and uses it only when replaying it reproduces the side
   exactly. An operation line for such a run names its first operation and adds
-  `folded-through=left[N] op_seq=M` for its last; a run whose net effect is a mode change and an edit
-  shows both operations with the same range. Indices and counts are always those of the original
+  `folded-through=left[N] op_seq=M` for its last (a run of an edit and a mode change is named by whichever
+  came first). Indices and counts are always those of the original
   sequence;
 - report-level items render as `report:` without a fake operation label;
 - outcome and reason-code names are those of the [evidence vocabulary](../reference/patch-algebra.md), exactly;

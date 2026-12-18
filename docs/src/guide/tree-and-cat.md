@@ -48,7 +48,7 @@ the header reads `block: <id>` instead of `ref: <name>`.
 - **Size** is exact: a text file's content is reconstructed by replay, and its length is counted, not
   estimated.
 - **`--prefix <p>`** keeps the paths at or under `p`, by whole path components: `--prefix src/` (or `src`)
-  lists `src/main.rs` and never `srcx/a.txt` or `src.rs`. The point's state is whole-tree either way, but a file
+  lists `src/main.rs` and never `srcx/a.txt` or `src.rs` (the prose header gains a `prefix: <p>` line). The point's state is whole-tree either way, but a file
   is read only when it is listed (below), so a prefix shortens the reads as well as the output.
 - **Without `--ref`** it lists the current branch. In a fresh repository whose branch has never been
   sealed, that is an empty listing with exit `0` — and naming that same branch explicitly with `--ref`

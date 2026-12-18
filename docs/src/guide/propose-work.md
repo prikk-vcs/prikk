@@ -2,7 +2,7 @@
 
 This guide is for the case where **one person or process writes changes** and **another person decides what enters their repository**: an author on one machine, a maintainer on another. The author's repository is the author's own. The maintainer's repository is the maintainer's own. What moves between them is a file, and **the maintainer seals what they accept under their own key.**
 
-Every command below was run on a release build of the code this page describes, with test keys in two separate home directories. The output shown is that run's, with the machine's scratch path taken off. For what a seal is and what each key does, see [Security and Signing Setup](security-setup.md); for the commands used here, see [Sync](sync.md).
+Every command below was run on a release build of the code this page describes, with test keys in two separate home directories. The output shown is that run's, with the machine's scratch path taken off and each claim, patch and block id of 64 hex characters cut to its first eight followed by `…` (the commands print them whole; a `…` alone stands for lines left out). For what a seal is and what each key does, see [Security and Signing Setup](security-setup.md); for the commands used here, see [Sync](sync.md).
 
 ## The shape, in one paragraph
 

@@ -36,8 +36,8 @@ prikk mv old-name.txt new-name.txt   # records the declaration; touches no bytes
 so a `commit` running at the same moment sees the move and its declaration together or
 neither. If the lock stays held past the wait (5 seconds, `PRIKK_LOCK_WAIT_SECONDS`), the refusal ends
 ``nothing was moved or declared``. A `mv` killed after the rename and before the declaration leaves
-`active.lock`; clear it with `prikk unlock`, then run the same `mv` again, which declares the move
-without touching the file. Committing instead records a deletion and a creation.
+`active.lock`; `prikk unlock` lists it, and `prikk unlock --lock <path>` clears it once you have confirmed that process is gone. Then run
+the same `mv` again, which declares the move without touching the file. Committing instead records a deletion and a creation.
 
 ## Reviewing a live declaration before committing
 
@@ -77,7 +77,8 @@ top-level `refused_declaration_count`. See
   `commit` refuses over that path, as it does for any such entry in the worktree. `worktree-status`
   never opens it, so `content_changed` and `mode_changed` are `null` for it.
 - **Never tracked**: if the declared source was never a sealed node (an untracked file, moved with
-  `prikk mv` before its first commit), there is no node to rename.
+  `prikk mv` before its first commit), there is no node to rename: `commit` authors a creation at the destination and says
+  `source was never a tracked node; there was no node to rename`.
 - **Contradicted**: if the worktree disagrees with the declaration (the source path is back on disk),
   the whole commit is refused, naming the declaration. Nothing is silently dropped. The refusal names
   the way out for the state the worktree is actually in, and every route it names was measured:

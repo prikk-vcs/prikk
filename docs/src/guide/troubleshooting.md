@@ -41,7 +41,7 @@ per-user by the platform's own permissions.
 
 ### `error: <path> holds <n> bytes, not a whole seed (64 hex characters and a newline), as an interrupted setup or key generate leaves it; …`
 
-The seed file is shorter than a seed, or lacks its newline. prikk cannot tell a file a killed `setup` or `key generate` left from a seed
+The seed file holds fewer than 64 hex characters. prikk cannot tell a file a killed `setup` or `key generate` left from a seed
 that once signed and was damaged later, so the message gives both ways out:
 - **if this key never signed anything** (a new install), remove the seed and its `.key-id` file (both are named; prikk never deletes a
   key file), then run the command again;
@@ -63,7 +63,8 @@ restore it from your backup (the key id is in the `.key-id` file beside it). `pr
 ### `error: author signing refused: <key-id file> holds key id <id>, but the seed at <path> derives <other> -- the file does not belong to this seed. …`
 
 The key-id file beside the seed names another key: the seed was replaced, or the file was copied or edited. Restore the seed the file
-belongs to, or remove the file, and the id is derived from the seed again. To sign under an id of your choosing, set `PRIKK_AUTHOR_KEY_ID`
+belongs to, or restore the file from your backup. The message also offers removing the file, but a seed with no key-id file signs under the legacy
+id `author` or `maintainer`, not under the id the file held ([a seed with no key-id file](first-run.md#a-seed-with-no-key-id-file)). To sign under an id of your choosing, set `PRIKK_AUTHOR_KEY_ID`
 or `PRIKK_MAINTAINER_KEY_ID`; never edit the file. For the MAINTAINER key the message begins `maintainer signing refused:`.
 `prikk key status` reports `reason: key-id-file-mismatch`, with both ids.
 
@@ -136,7 +137,7 @@ anchor (`.prikk/anchor/trust.container`) is there, format 9 where it is not, and
 - **If it refuses**, nothing is written, and `prikk verify` cannot say why (it needs the marker too): restore a sound copy, as the message
   says ([integrity and recovery](../reference/integrity-recovery.md)). If a killed `format upgrade` left its lock, `prikk unlock` lists it.
 
-### `error: integrity error: the repository format marker .prikk/FORMAT holds "<bytes>", which is not a well-formed format marker (one of 6, 7, 8, 9 or 10 followed by a newline): …`
+### `error: integrity error: the repository format marker .prikk/FORMAT holds "<bytes>", which is not a well-formed format marker (one of 6, 7, 8, 9, 10 or 11 followed by a newline): …`
 
 `.prikk/FORMAT` is there and damaged: a number without its newline (`10`), more than one newline, a carriage return, or text that is not a
 number. The message quotes what it holds, escaped (at most 64 bytes). A damaged marker is a lost one whose number is not known, and the
@@ -145,14 +146,14 @@ or a sound copy. With `--format json` the refusal is `damaged-repository`.
 
 ### `error: integrity error: the repository format marker .prikk/FORMAT holds "<n>\n", and <files> hold what no format below 9 writes, so the marker is damaged: …`
 
-The marker says 6, 7 or 8, and the repository holds a trust chain, its witness or its anchor, which only format 9 and 10 write. The
+The marker says 6, 7 or 8, and the repository holds a trust chain, its witness or its anchor, which no format below 9 writes. The
 marker is the damaged part: it was edited, or restored from an older copy. Do not edit it again. **Run `prikk format upgrade`**, as
 [above](#error-integrity-error-the-format-marker-is-lost-prikkformat-is-absent-prikk-format-upgrade-verifies-the-repository-and-writes-format-9-or-10-where-the-chains-anchor--is-there-or-restore-a-sound-copy-);
 if it refuses, restore a sound copy. With `--format json` the refusal is `damaged-repository`.
 
 ### `error: unsupported format version: <n>`
 
-The marker names a format this prikk does not read, such as `11`: the repository may have been made by a newer prikk. prikk never
+The marker names a format this prikk does not read, such as `12`: the repository may have been made by a newer prikk. prikk never
 touches it, `format upgrade` included. Use the prikk that made it ([release compatibility](../reference/release-compatibility.md)).
 
 ### `error: integrity error: <path>: read target is not a regular file`
@@ -189,8 +190,8 @@ commit-index; follow that section.
 
 `commit` found a symbolic link where it records a regular file: an untracked link, or a tracked file replaced by one, a dangling link
 included. prikk does not record symbolic links. Replace the link with a regular file, move it out of the repository, or add it to
-`.prikkignore` ([Ignoring Worktree Paths](ignore.md)), then commit again. `prikk worktree-status` lists the same paths under
-`refused paths:`.
+`.prikkignore` ([Ignoring Worktree Paths](ignore.md)), then commit again. `prikk worktree-status` counts the same paths in
+`refused paths:` and marks each `[refused: …]`.
 
 ### `error: precondition not met: <path>: existing TextFile cannot accept non-UTF-8 content`
 
@@ -214,7 +215,7 @@ version is reported as outside what this version accepts, not as damage.
 ### `error: invalid name: backslashes are not allowed in repository paths`
 
 A file's name cannot be a repository path: here it holds a backslash. A name that is not UTF-8 reads `invalid name: worktree path is not
-valid UTF-8: <name>`. `commit` refuses the whole commit rather than skip the file; `prikk worktree-status` lists it under `unsupported
+valid UTF-8: <name>`. `commit` refuses the whole commit rather than skip the file; `prikk worktree-status` counts it in `unsupported
 paths:`. Rename the file, or exclude it in `.prikkignore` ([Ignoring Worktree Paths](ignore.md)).
 
 ### `error: invalid name: case-insensitive path collision involving: <path> and <path>; the two are one name once Unicode case folding and normalization are applied, …`
@@ -280,7 +281,7 @@ See [snapshot materialization](checkout/snapshot-materialization.md).
 ### ``error: precondition not met: <old> -> <new>: the source is present in the worktree again, so the declared move is not what the worktree holds. Run `prikk mv <new> <old>` to drop the declaration, or `prikk mv <old> <new>` to make the move again``
 
 A `prikk mv` declared that `<old>` became `<new>`, and the worktree says otherwise: most often the move was undone with a shell `mv`. Nothing is
-missing or modified, so `worktree-status` reports it under `refused declarations:`. Run one of the two commands the message names:
+missing or modified, so `worktree-status` counts it in `refused declarations:`. Run one of the two commands the message names:
 `prikk mv <new> <old>` drops the declaration (it nets to no move), and `prikk mv <old> <new>` makes the move again. A shell `mv` back is not
 a way out: it makes the state again. If both paths exist, `prikk mv` refuses either way until one copy is set aside.
 See [Declared Moves](patches/declared-move.md).
@@ -768,20 +769,22 @@ section's, by the first finding's kind:
 exists in repository format 11 only. What each refusal means, and what to run (nothing was written by any of them):
 
 - ***moving a retired key's point earlier needs repository format 11: `prikk format upgrade --to 11` …***: the repository is at format 9 or 10. Run
-  `prikk format upgrade --to 11` (it verifies first, and writes the marker only). **It is not refused for findings of what keys signed**, so the repository whose `verify` fails for the theft you are containing can be upgraded and the point moved; its line says `prikk verify` still reports those findings. It still refuses a damaged or newer chain, a lost marker, and damage in objects or refs: `prikk verify` says which. **A prikk older than 0.69.0 then cannot open the repository** and
+  `prikk format upgrade --to 11` (it verifies first, and writes the marker and the replay-verified cache its verify writes, nothing else). **It is not refused for findings of what keys signed**, so the repository whose `verify` fails for the theft you are containing can be upgraded and the point moved; its line says `prikk verify` still reports those findings. It still refuses a damaged or newer chain, a lost marker, and damage in objects or refs: `prikk verify` says which. **A prikk older than 0.69.0 then cannot open the repository** and
   says `unsupported format version: 11`: upgrade that prikk, do not restore a copy. `trust import` of a record that holds the move into a format 9 or 10
   repository is refused the same way, before any write.
 - **`cannot move K's point to the place --at names: it is not before the point K has now`**: a point only moves earlier. `prikk trust maintainer list`
   shows where it is now; name a block of the same ref before it, and only refs the present point names.
 - **`nothing to do: K's point is already where --at names it`** (exit `0`): there is nothing to move.
 - ***cannot retire K: K was already retired by transition N, and retire without --at …***: a retired key has a point already; `--at` names the earlier
-  one (with `prikk format upgrade --to 11` first where the repository is at format 10). `remove` of a retired key is refused for the same reason and
+  one (with `prikk format upgrade --to 11` first where the repository is at format 10). Only a repeat of the retirement that is the newest trust record
+  is not refused: it writes nothing and prints `retired maintainer key` again, with the same trust tip. `remove` of a retired key is refused for the same reason and
   names `--at`.
 - **`cannot adopt K: this public key is adopted as <id>, and K was removed earlier`** (`add`, `rotate --to` and `trust apply` of either): one public key is
   adopted under one key id, so the id that was removed cannot be added back while another id holds the key. `retire` or `remove` the id that holds it
   first (what that id signed stops verifying, which the plan says), then add the removed one.
-- ***this repository was written by a newer prikk (record kind N / format version N); upgrade prikk before restoring or changing anything*** (`verify`
-  and `doctor`: `PRIKK-TRUST-CHAIN-NEWER`, exit `1`): the repository is not damaged. Use a prikk that knows the record or the format
+- ***this repository's trust chain holds a record kind this prikk does not know (…): it was written by a newer prikk; upgrade prikk before restoring or changing anything here***
+  (`verify` and `doctor`: `PRIKK-TRUST-CHAIN-NEWER`, exit `1`; a marker above the newest format reads *unsupported format version: 12; this repository may have been written by a newer
+  prikk …*, with no code): the repository is not damaged. Use a prikk that knows the record or the format
   ([release compatibility](../reference/release-compatibility.md)); a restore from a copy would throw away sound work.
 
 **It is one walk:** retire at the earlier point (the upgrade first, if the repository is at 9 or 10), then the way on once, from the new point. The way on is not needed before the upgrade, and the point K had meanwhile is not the one to walk from.
@@ -863,7 +866,7 @@ wrong with your repository: the delivery does not extend what you have. If you w
 ### `error: precondition not met: this <bundle|archive> declares repository format <n>, and this repository is format <m>; …`
 
 The bundle or archive comes from a format-8 or later repository, which may hold non-ASCII paths, and this repository is format 6 or 7, which
-cannot. Every artifact from format 8, 9 or 10 declares 8, even with only ASCII paths. Nothing was written. Run `prikk format upgrade`, as the
+cannot. Every artifact from format 8 or later declares 8, even with only ASCII paths. Nothing was written. Run `prikk format upgrade`, as the
 message says, then import again. The upgrade verifies the repository first, and there is no downgrade: the message names the older prikk
 that cannot open the result. `bundle preview` refuses the same way; `bundle verify` and `archive verify` need no repository and pass. With
 `--format json` the `refusal` is `repository-format-too-old`.
