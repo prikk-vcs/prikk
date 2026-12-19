@@ -67,6 +67,49 @@ pub(crate) enum AdoptionStart {
     },
 }
 
+/// **The reason a delivered tag is kept as received because a local ref of its name exists** (0.69.0 fix 3, the external architect's reply 090 §5.2). [`begin_adoption`]'s own reason
+/// names a local *branch* and sends the reader to `merge`, which refuses every `tags/` ref; for a tag the sentence says what is true: a local **tag** is there, whether it names the
+/// archive's block (then it is already here: nothing to adopt) or another (a tag is not moved or replaced), and names only commands that read a received tag
+/// (`diff`, `log`, `extract`; each is run by `s5_fix3_a_tag_that_is_already_here_is_named_as_a_tag`). `Ok(None)` where either ref is not a tag: the caller keeps the branch sentence.
+pub(crate) fn tag_already_here_reason(
+    reader: &impl ObjectReader,
+    local_ref_state: ObjectId,
+    delivered_ref_state: ObjectId,
+    ref_name: &str,
+    destination: &str,
+) -> Result<Option<String>> {
+    let block_of = |ref_state: ObjectId| -> Result<Option<ObjectId>> {
+        let envelope = reader
+            .read_typed(ref_state, prikk_object::ObjectType::RefState)?
+            .ok_or_else(|| PrikkError::Integrity(format!("missing RefState {ref_state}")))?;
+        let payload = RefStatePayload::decode_canonical(
+            &envelope.canonical_payload,
+            envelope.schema_version,
+        )?;
+        if payload.kind != prikk_object::RefKind::Tag {
+            return Ok(None);
+        }
+        Ok(Some(
+            crate::refs::resolve_ref_tip_block(reader, &payload)?.0,
+        ))
+    };
+    let (Some(local), Some(delivered)) =
+        (block_of(local_ref_state)?, block_of(delivered_ref_state)?)
+    else {
+        return Ok(None);
+    };
+    Ok(Some(if local == delivered {
+        format!(
+            "a local tag {ref_name} already names this block ({local}), so the tag is already here and there is nothing to adopt; the archive's copy of it is kept as {destination}"
+        )
+    } else {
+        format!(
+            "a local tag {ref_name} already exists and names another block ({local}; the archive's names {delivered}), and a tag is not moved or replaced; the archive's is kept as {destination}. \
+             `prikk diff --from {ref_name} --to {destination}` shows what differs, and `prikk log --ref {destination}` and `prikk extract --ref {destination} <new directory>` read it"
+        )
+    }))
+}
+
 /// Everything [`begin_adoption`] reads.
 pub(crate) struct AdoptionInputs<'a> {
     pub(crate) layout: &'a RepositoryLayout,

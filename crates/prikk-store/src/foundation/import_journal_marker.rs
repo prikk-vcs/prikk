@@ -58,7 +58,7 @@ pub(crate) fn refuse_while_present(layout: &RepositoryLayout) -> Result<()> {
     };
     Err(PrikkError::lock_conflict(format!(
         "an archive import did not finish (id {id}); every repository writer refuses while its \
-         journal is present -- run the same import again (it resumes), or `prikk doctor \
-         --cancel-import {id}`"
+         journal is present -- run the same import again (it resumes; where a file it wrote \
+         has been changed it refuses and names what to do), or `prikk doctor --cancel-import {id}`"
     )))
 }

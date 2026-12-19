@@ -196,6 +196,17 @@ pub(crate) fn not_clean_refusal(
     // 0.63.0 Series 3f: under a set marker `commit` refuses, and a switch other than the marker's own does too, so neither is offered: the
     // marker's route is. A marker that cannot be read counts as set.
     if crate::worktree_marker::worktree_is_dirty(layout).unwrap_or(true) {
+        // **While an archive import is unfinished, `branch switch` refuses** (every writer does, until the import is finished or cancelled), so the marker's route is not named (0.69.0
+        // fix 3, the external architect's reply 090 §5.3): the three ways that work are.
+        if let Ok(Some(id)) = crate::foundation::import_journal_marker::short_id_if_present(layout)
+        {
+            return PrikkError::Precondition(format!(
+                "the worktree is not clean against {branch}: {dirty}; an archive import did not finish (id {id}), and `prikk branch switch` refuses while it is unfinished. \
+                 If you changed any of these files, put each back as the import wrote it and run the same import again (it resumes); or run `prikk doctor --cancel-import {id}` \
+                 (it removes what the import wrote, keeps what you changed and names it); or move the changed files aside and run the same import again, which cuts the import \
+                 back (that run exits 1 and keeps nothing of it) and is followed by a run that imports (nothing was written)"
+            ));
+        }
         let route = crate::worktree_marker::dirty_marker_route(layout)
             .unwrap_or_else(|_| crate::worktree_marker::DIRTY_MARKER_ROUTE.to_string());
         return PrikkError::Precondition(format!(

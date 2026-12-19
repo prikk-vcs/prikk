@@ -661,7 +661,7 @@ fn cut_back_after_refusal(
         map_words(error, |message| {
             let message = message.replace("; nothing was kept of this import", "");
             format!(
-                "{message}; the import was not cut back, and it is still unfinished: {why}; run the same import again (it resumes), or `prikk doctor --cancel-import {id}` (it removes what the import wrote and keeps what you changed)"
+                "{message}; the import was not cut back, and it is still unfinished: {why}; `prikk doctor --cancel-import {id}` removes what the import wrote and keeps what you changed; or put each changed file back as the import wrote it, and run the same import again (it resumes)"
             )
         })
     };
@@ -2038,7 +2038,24 @@ fn try_adopt_local_ref(
             )
         },
     )? {
-        AdoptionStart::FellThrough { reason } => return Ok(AdoptOutcome::FellThrough { reason }),
+        AdoptionStart::FellThrough { reason } => {
+            // A delivered tag over a local tag of its name is named as a tag, with commands that work (0.69.0 fix 3); a branch keeps `begin_adoption`'s sentence.
+            let tag_reason = match existing_ref_state_id {
+                Some(existing) if landing.ref_name.starts_with("tags/") => {
+                    crate::bundle::adopt_local_ref::tag_already_here_reason(
+                        &*object_store,
+                        existing,
+                        landing.ref_state_id,
+                        &landing.ref_name,
+                        &landing.destination,
+                    )?
+                }
+                _ => None,
+            };
+            return Ok(AdoptOutcome::FellThrough {
+                reason: tag_reason.unwrap_or(reason),
+            });
+        }
         AdoptionStart::Ready {
             remote_reason,
             class,

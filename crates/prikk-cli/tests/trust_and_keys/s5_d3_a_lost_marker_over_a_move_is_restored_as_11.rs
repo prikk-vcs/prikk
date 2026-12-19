@@ -20,7 +20,7 @@ use crate::support;
 const K: &str = support::MAINTAINER_KEY_ID;
 
 /// The measured state: K retired at the second of three blocks, `--to 11`, the point moved to the first block. Returns the repository and its blocks, newest first. `verify` is 1.
-fn moved_earlier(tag: &str) -> (PathBuf, Vec<String>) {
+pub(crate) fn moved_earlier(tag: &str) -> (PathBuf, Vec<String>) {
     let (repo, log) = retired_behind_the_third_block(tag, "10");
     support::ok(
         &run(&repo, &["format", "upgrade", "--to", "11"]),
@@ -40,7 +40,7 @@ fn moved_earlier(tag: &str) -> (PathBuf, Vec<String>) {
 }
 
 /// The way on, done: a branch from the new point, the stopped branch closed. `verify` exits 0.
-fn the_way_on(repo: &Path, log: &[String]) {
+pub(crate) fn the_way_on(repo: &Path, log: &[String]) {
     support::ok(
         &as_ops(repo, &["branch", "create", "heads/new", "--from", &log[2]]),
         "the way on, 1",
@@ -53,7 +53,7 @@ fn the_way_on(repo: &Path, log: &[String]) {
     assert_eq!(verify.status.code(), Some(0), "{}", text(&verify));
 }
 
-fn lose_the_marker(repo: &Path) {
+pub(crate) fn lose_the_marker(repo: &Path) {
     std::fs::remove_file(repo.join(".prikk/FORMAT")).unwrap();
 }
 

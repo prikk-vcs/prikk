@@ -924,3 +924,90 @@ fn a_cancel_removes_the_stale_cache_temporary_of_a_gone_writer_and_keeps_the_res
     live.kill().unwrap();
     live.wait().unwrap();
 }
+
+/// 0.69.0 fix 3 (the external architect's reply 090, §5.3): **while an import is unfinished, no sentence sends the reader to `branch switch`, and none loops.** With a file changed after the kill,
+/// the import again refused with *run `prikk branch switch heads/main` to finish it*, and `branch switch` refused with *run the same import again (it resumes)*. The refusals now name the ways that
+/// work, and each is walked to its end here: the file put back and the import again; `doctor --cancel-import` (keeps the changed file and names it); the file moved aside and the import again
+/// (it cuts the import back and exits 1, and the run after it imports).
+#[test]
+fn a_changed_file_in_the_way_of_a_resumed_import_names_ways_that_work_and_none_loops() {
+    let archive = archive_of_a_sender("fix3-cm-sender");
+    let base = receiver("fix3-cm-base");
+    let total = mutating_total(&base, &archive);
+    let (work, st) = find(
+        &base,
+        &archive,
+        total,
+        the_marker_is_set_and_the_files_are_written,
+    );
+    let id = st.id.clone().unwrap();
+    std::fs::write(work.join("f1.txt"), b"one one\nmine\n").unwrap();
+
+    // The two refusals, in the state: neither names `branch switch` as the way on, neither names the other as the way.
+    let again = import_command(&work, &archive).output().unwrap();
+    let said = text(&again);
+    assert_eq!(again.status.code(), Some(1), "{said}");
+    assert!(
+        said.contains("an archive import did not finish")
+            && said.contains("`prikk branch switch` refuses while it is unfinished"),
+        "{said}"
+    );
+    assert!(
+        !said.contains("run `prikk branch switch heads/main` to finish it"),
+        "{said}"
+    );
+    let switch = run(&work, &["branch", "switch", "heads/main"]);
+    let switch_said = text(&switch);
+    assert_eq!(switch.status.code(), Some(1), "{switch_said}");
+    assert!(
+        switch_said
+            .contains("where a file it wrote has been changed it refuses and names what to do")
+            && switch_said.contains(&format!("prikk doctor --cancel-import {id}")),
+        "{switch_said}"
+    );
+    assert!(state(&work).id.is_some(), "the journal stays");
+
+    // Way 1: the file put back as the import wrote it, the same import again: it resumes and ends sound.
+    let one = std::env::temp_dir().join(format!("fix3-cm-one-{}", support::unique_suffix()));
+    copy_tree(&work, &one);
+    std::fs::write(one.join("f1.txt"), b"one one\n").unwrap();
+    let resumed = import_command(&one, &archive).output().unwrap();
+    assert_eq!(resumed.status.code(), Some(0), "{}", text(&resumed));
+    assert_eq!(run(&one, &["verify"]).status.code(), Some(0));
+    assert!(state(&one).id.is_none());
+
+    // Way 2: the cancel keeps the changed file and names it.
+    let two = std::env::temp_dir().join(format!("fix3-cm-two-{}", support::unique_suffix()));
+    copy_tree(&work, &two);
+    let cancelled = text(&run(&two, &["doctor", "--cancel-import", &id]));
+    assert!(
+        cancelled.contains("kept f1.txt (changed since the import wrote it"),
+        "{cancelled}"
+    );
+    sound_and_empty(&two, "after the cancel");
+    assert_eq!(state(&two).files, vec!["f1.txt".to_string()]);
+
+    // Way 3: the changed file moved aside, the same import again: it cuts the import back (exit 1, nothing kept), and the run after it imports.
+    let three = std::env::temp_dir().join(format!("fix3-cm-three-{}", support::unique_suffix()));
+    copy_tree(&work, &three);
+    std::fs::rename(three.join("f1.txt"), three.join("f1.mine")).unwrap();
+    let cut = import_command(&three, &archive).output().unwrap();
+    let cut_said = text(&cut);
+    assert_eq!(cut.status.code(), Some(1), "{cut_said}");
+    assert!(
+        cut_said.contains("the import was then cut back: nothing of it was kept")
+            && cut_said.contains("there is nothing to resume"),
+        "{cut_said}"
+    );
+    assert!(
+        state(&three).id.is_none() && !state(&three).published,
+        "cut back"
+    );
+    let imports = import_command(&three, &archive).output().unwrap();
+    assert_eq!(imports.status.code(), Some(0), "{}", text(&imports));
+    assert_eq!(run(&three, &["verify"]).status.code(), Some(0));
+    assert_eq!(
+        std::fs::read(three.join("f1.mine")).unwrap(),
+        b"one one\nmine\n"
+    );
+}

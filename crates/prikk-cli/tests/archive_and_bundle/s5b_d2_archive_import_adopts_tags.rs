@@ -344,3 +344,180 @@ fn a_damaged_tag_object_is_refused_before_anything_is_written() {
         );
     }
 }
+
+/// 0.69.0 fix 3 (the external architect's reply 090, §5.2): **a tag kept as received because a local tag of its name exists says so as a tag, and names only commands that work.** The line called the local
+/// tag a *local branch* and named `prikk merge`, which refuses every `tags/` ref (*ref namespace is reserved*). Where the local tag names the archive's block it says the tag is already here; where it names
+/// another, that a tag is not moved or replaced. Every command the sentence names is run here, to its end.
+#[test]
+fn a_tag_kept_as_received_over_a_local_tag_is_named_as_a_tag_and_its_commands_work() {
+    let sender = tagged_sender("fix3-tag-sender");
+    let archive = archive_of(&sender, "fix3");
+
+    // 1. The same archive twice: the tag the first run adopted is the local tag of the second, and names the archive's block.
+    let receiver_a = receiver("fix3-tag-same");
+    assert_eq!(
+        import(&receiver_a, &archive, &["--adopt"]).status.code(),
+        Some(0)
+    );
+    let again = import(&receiver_a, &archive, &["--adopt"]);
+    let said = text(&again);
+    assert_eq!(again.status.code(), Some(0), "{said}");
+    let line = landing_line(&said, "tags/v1");
+    assert!(
+        line.contains("a local tag tags/v1 already names this block")
+            && line.contains("the tag is already here and there is nothing to adopt")
+            && line.contains("kept as remotes/tags/v1"),
+        "{line}"
+    );
+    for wrong in ["local branch", "prikk merge", "new repository", "setup"] {
+        assert!(!line.contains(wrong), "{wrong}: {line}");
+    }
+    // What it says is so: the local tag and the received copy name the same block, and `verify` is 0.
+    let local = text(&run(&receiver_a, &["tag", "list"]));
+    let local_block = local
+        .lines()
+        .find(|l| l.starts_with("tags/v1"))
+        .and_then(|l| l.split_whitespace().last())
+        .unwrap()
+        .to_string();
+    assert!(
+        line.contains(&local_block),
+        "the line names the block {local_block}: {line}"
+    );
+    let diff = run(
+        &receiver_a,
+        &["diff", "--from", "tags/v1", "--to", "remotes/tags/v1"],
+    );
+    assert_eq!(diff.status.code(), Some(0), "{}", text(&diff));
+    assert!(text(&diff).contains("no differences"), "{}", text(&diff));
+    assert_eq!(run(&receiver_a, &["verify"]).status.code(), Some(0));
+
+    // 2. The receiver's own tags/v1 at another block: the tag is not moved, and the commands the line names work.
+    let receiver_b = receiver("fix3-tag-other");
+    support::generation(&receiver_b, "heads/main", "mine.txt", b"mine\n", "mine");
+    support::ok(
+        &run(
+            &receiver_b,
+            &["tag", "create", "tags/v1", "--target", "heads/main"],
+        ),
+        "the receiver's own tag",
+    );
+    let other = import(&receiver_b, &archive, &["--adopt"]);
+    let said = text(&other);
+    assert_eq!(other.status.code(), Some(0), "{said}");
+    let line = landing_line(&said, "tags/v1");
+    assert!(
+        line.contains("a local tag tags/v1 already exists and names another block")
+            && line.contains("a tag is not moved or replaced")
+            && line.contains("landed as remotes/tags/v1"),
+        "{line}"
+    );
+    for wrong in ["local branch", "prikk merge", "new repository", "setup"] {
+        assert!(!line.contains(wrong), "{wrong}: {line}");
+    }
+    // Each command the line names, run as written.
+    let diff = run(
+        &receiver_b,
+        &["diff", "--from", "tags/v1", "--to", "remotes/tags/v1"],
+    );
+    assert_eq!(diff.status.code(), Some(0), "{}", text(&diff));
+    assert!(text(&diff).contains("remotes/tags/v1"), "{}", text(&diff));
+    let log = run(&receiver_b, &["log", "--ref", "remotes/tags/v1"]);
+    assert_eq!(log.status.code(), Some(0), "{}", text(&log));
+    let out_dir =
+        std::env::temp_dir().join(format!("fix3-tag-extract-{}", support::unique_suffix()));
+    let extracted = run(
+        &receiver_b,
+        &[
+            "extract",
+            "--ref",
+            "remotes/tags/v1",
+            out_dir.to_str().unwrap(),
+        ],
+    );
+    assert_eq!(extracted.status.code(), Some(0), "{}", text(&extracted));
+    assert_eq!(std::fs::read(out_dir.join("b.txt")).unwrap(), b"two\n");
+    // The branch's sentence is unchanged: a branch that exists still says branch and names `merge`.
+    let branch_line = landing_line(&said, "heads/main");
+    assert!(
+        branch_line.contains("a local branch heads/main already exists")
+            && branch_line.contains("prikk merge --allow-no-audit --into heads/main"),
+        "{branch_line}"
+    );
+    assert_eq!(run(&receiver_b, &["verify"]).status.code(), Some(0));
+    let _ = std::fs::remove_dir_all(&out_dir);
+}
+
+/// 0.69.0 fix 3 (the external architect's reply 090, §2 item 5): **the note an import prints about `verify` is true in every state that prints it.** Two sentences, chosen by whether a maintainer key is
+/// adopted here: with one, `verify` *still exits 0* (the received history is reported as not verified); with none, it *exits 1 while no maintainer key is adopted here*. Measured on both importers
+/// (`archive import`, `bundle import`) in both states, each sentence against the exit `verify` then gives.
+#[test]
+fn the_import_note_about_verify_is_true_with_a_key_adopted_and_with_none() {
+    let sender = tagged_sender("fix3-note-sender");
+    let archive = archive_of(&sender, "note");
+    let bundle =
+        std::env::temp_dir().join(format!("fix3-note-{}.bundle", support::unique_suffix()));
+    support::ok(
+        &run(
+            &sender,
+            &[
+                "bundle",
+                "export",
+                "--ref",
+                "heads/main",
+                "--output",
+                bundle.to_str().unwrap(),
+            ],
+        ),
+        "bundle export",
+    );
+    let own = support::unique_repo("fix3-note-own-key");
+    let key = support::new_key_by_route(
+        &|args| support::prikk(&own).args(args).output().unwrap(),
+        &own.join("own.seed"),
+        &own.join("own.seed.key-id"),
+        Some("maintainer"),
+    );
+    for keyed in [false, true] {
+        for via_bundle in [false, true] {
+            let receiver = support::unique_repo("fix3-note-receiver");
+            support::init(&receiver);
+            if keyed {
+                support::ok(
+                    &run(
+                        &receiver,
+                        &[
+                            "trust",
+                            "maintainer",
+                            "add",
+                            "--key-id",
+                            &key.id,
+                            "--public-key",
+                            &key.public,
+                        ],
+                    ),
+                    "adopt a key of its own",
+                );
+            }
+            let imported = if via_bundle {
+                run(
+                    &receiver,
+                    &["bundle", "import", "--input", bundle.to_str().unwrap()],
+                )
+            } else {
+                import(&receiver, &archive, &[])
+            };
+            let said = text(&imported);
+            assert_eq!(imported.status.code(), Some(0), "{said}");
+            let verify = run(&receiver, &["verify"]).status.code();
+            let says_zero = said.contains("and still exits 0");
+            let says_one =
+                said.contains("`prikk verify` exits 1 while no maintainer key is adopted here");
+            let which = format!("keyed={keyed} bundle={via_bundle}: verify {verify:?}: {said}");
+            assert!(says_zero != says_one, "exactly one sentence: {which}");
+            assert_eq!(says_zero, keyed, "{which}");
+            assert_eq!(verify, Some(if says_zero { 0 } else { 1 }), "{which}");
+            let _ = std::fs::remove_dir_all(&receiver);
+        }
+    }
+}

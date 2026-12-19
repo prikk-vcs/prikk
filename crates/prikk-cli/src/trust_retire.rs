@@ -32,7 +32,7 @@ fn describe_point(recorded: &RecordedTransition, at: &[(String, ObjectId)]) -> S
         )
     } else {
         format!(
-            "from the point you named, {refs} ref(s): what the key signed after it stops verifying, and no command re-signs history (`prikk trust maintainer list` shows the point)"
+            "from the point you named, {refs} ref(s): what the key signed after it stops verifying, and no command re-signs history (`prikk trust maintainer list --format json` holds the point, as `tip_block` under `point` of the key's `retire` or `move-earlier` entry in `chain`)"
         )
     }
 }
@@ -99,7 +99,7 @@ pub(crate) fn run_retire(args: &mut std::vec::IntoIter<String>) -> Result<(), Cl
         prikk_store::TransitionOutcome::MovedEarlier => {
             println!("moved the point of retired key {key_id} earlier");
             println!(
-                "what {key_id} signed after the new point stops verifying, and no command re-signs history: `prikk verify` names the way on (`prikk trust maintainer list` shows the point)"
+                "what {key_id} signed after the new point stops verifying, and no command re-signs history: `prikk verify` names the way on (`prikk trust maintainer list --format json` holds the point, as `tip_block` under `point` of the key's `retire` or `move-earlier` entry in `chain`)"
             );
         }
         _ => {
@@ -257,7 +257,7 @@ pub(crate) fn print_plan(plan: &DeparturePlan, verb: &str, default_point: bool) 
                 );
             }
             println!(
-                "work {key} signed after the point stays in those refs' history and nothing re-signs it. The way on is in place: `prikk branch create heads/<new> --from <point block>` (the block the point names: `prikk trust maintainer list` shows it); `prikk branch close <ref>` for each ref above; `prikk diff --from <point block> --to <old tip>` shows what came after the point, and you commit on the new branch only what you trust"
+                "work {key} signed after the point stays in those refs' history and nothing re-signs it. The way on is in place: `prikk branch create heads/<new> --from <point block>` (the block the point names: `prikk verify` names it as `<ref>=<block>`, and `prikk trust maintainer list --format json` holds the point, as `tip_block` under `point` of the key's `retire` or `move-earlier` entry in `chain`); `prikk branch close <ref>` for each ref above; `prikk diff --from <point block> --to <old tip>` shows what came after the point, and you commit on the new branch only what you trust"
             );
         }
     }

@@ -259,7 +259,7 @@ pub(crate) fn check_tightening(
     }
     if !present.iter().all(|reach| new.within(reach)) {
         return Err(PrikkError::Precondition(format!(
-            "cannot move {key_id}'s point to the place --at names: it is not before the point {key_id} has now, which is where transition {} put it, and a point only moves earlier, never later. Name a block that each --at ref's history holds before that point, on a ref that point names (`prikk trust maintainer list` shows it)",
+            "cannot move {key_id}'s point to the place --at names: it is not before the point {key_id} has now, which is where transition {} put it, and a point only moves earlier, never later. Name a block that each --at ref's history holds before that point, on a ref that point names (`prikk trust maintainer list --format json` holds it, as `tip_block` under `point` of the key's `retire` or `move-earlier` entry in `chain`)",
             gone.seq
         )));
     }

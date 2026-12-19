@@ -191,7 +191,7 @@ pub(super) fn policy_of(layout: &RepositoryLayout, derived: DerivedTrust) -> Mai
 /// after the point does not verify, and nothing re-signs history. The way on is **a new branch from the point, here**, with the old refs closed and what came after the point
 /// reviewed and committed again only where it is trusted. **No sentence advises copying the old tip's files** (`extract` of the old tip would bring the stopped work, a thief's
 /// included, into the new branch unread). Every command in it is run end to end, to `verify` 0, by `trust_and_keys/s3p4_the_way_out_after_an_earlier_point.rs` (with the thief's change held absent from the new branch) and `s1c_c_the_words_and_the_plan.rs`.
-pub(crate) const WAY_ON_IN_PLACE: &str = "(1) here, under an adopted key, `prikk branch create heads/<new> --from <point block>` (the block the point names: `prikk trust maintainer list` shows it); \
+pub(crate) const WAY_ON_IN_PLACE: &str = "(1) here, under an adopted key, `prikk branch create heads/<new> --from <point block>` (the block the point names: the findings name it as `<ref>=<block>`, and `prikk trust maintainer list --format json` holds the point, as `tip_block` under `point` of the key's `retire` or `move-earlier` entry in `chain`); \
      (2) `prikk branch close <ref>` for each ref that holds the stopped work (`prikk verify` names them, and so does `prikk trust maintainer retire --key-id <id> --at <ref>=<block> --plan-only`); \
      (3) `prikk diff --from <point block> --to <old tip>` shows what came after the point: commit on the new branch only what you trust";
 

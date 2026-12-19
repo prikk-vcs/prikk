@@ -743,7 +743,7 @@ fn apply(
                 return Err(ChainDefect::broken(
                     Some(seq),
                     format!(
-                        "it moves {key_id}'s point earlier, which only a format-11 repository's chain may hold"
+                        "it moves {key_id}'s point earlier, which only a format-11 repository's chain may hold (if the chain is sound and the marker is the damaged part, because it reads 9 or 10: move `.prikk/FORMAT` aside, do not delete it, and run `prikk format upgrade`, which verifies the repository and restores 11; where it refuses, the chain is what is damaged: put the file back)"
                     ),
                 ));
             }

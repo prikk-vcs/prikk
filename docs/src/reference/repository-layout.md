@@ -151,6 +151,8 @@ supported migration path; a number this build does not know (`0`, `12`, …) is 
 The format marker is a gate: a repository whose on-disk shape does not match what the code expects is
 refused rather than opened and left to fail later.
 
+A format-10 marker changed to `11` by hand is **not detected**: the two formats' files hold the same bytes, so nothing in the repository tells them apart. From then on a prikk older than 0.69.0 refuses the repository, as it does after `prikk format upgrade --to 11`; and a format-11 marker changed to `10` is read as damage where the chain holds a record that moves a retired key's point earlier (`verify` names it, and the way: move `.prikk/FORMAT` aside and run `prikk format upgrade`, which restores `11`).
+
 `cache/` holds rebuildable, non-authoritative state — a corrupt or absent cache file is never an error,
 and any operation's result is identical whether the cache is warm, cold, or missing.
 
