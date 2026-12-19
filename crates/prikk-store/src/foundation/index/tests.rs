@@ -293,7 +293,10 @@ fn a_format_6_repository_refuses_a_second_envelope_naming_the_upgrade() -> Resul
     let refused = decide_write_outcome(&layout, ObjectType::Patch, &second, existing.as_ref());
     assert!(
         matches!(refused, Err(prikk_error::PrikkError::Integrity(ref message))
-            if message.contains("differs from candidate") && message.contains("prikk format upgrade")),
+            if message.contains("differs from candidate") && message.contains("prikk format upgrade")
+                // 0.69.0 Series 5, D4: it said the upgrade moves the repository to format 8; it moves it to the current format, 10.
+                && message.contains("moves it to format 10, where another signer's copy merges")
+                && !message.contains("format 8")),
         "{refused:?}"
     );
 

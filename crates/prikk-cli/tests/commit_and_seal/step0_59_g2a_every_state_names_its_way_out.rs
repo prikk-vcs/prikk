@@ -926,9 +926,23 @@ fn debris_does_not_refuse_a_writer_and_the_verb_clears_the_warning_and_is_undone
         listing.contains("refs/tmp/1.tmp") && listing.contains("remove-ref-candidates"),
         "{listing}"
     );
-    ok(
-        &prikk(&repo, &["doctor", "--recovery-restore", &run_id]),
-        "the restore",
+    // 0.69.0 Series 5, D4: the plan and the restore said *damage included* for every run; for this one they say what the run took out.
+    let plan = text(&prikk(
+        &repo,
+        &["doctor", "--recovery-restore", &run_id, "--plan-only"],
+    ));
+    assert!(
+        plan.contains("ref pointer candidate file") && !plan.contains("damage included"),
+        "{plan}"
+    );
+    let restored = prikk(&repo, &["doctor", "--recovery-restore", &run_id]);
+    ok(&restored, "the restore");
+    let said = text(&restored);
+    assert!(
+        said.contains("The ref pointer candidate file(s) the repair removed are back as they were")
+            && said.contains("`prikk doctor --remove-ref-candidates` removes them again")
+            && !said.contains("damage included"),
+        "{said}"
     );
     assert_eq!(tmp_names(&repo), ["0.tmp", "1.tmp"]);
     assert_eq!(

@@ -173,3 +173,17 @@ fn extract_help_shows_ref_and_claim_as_optional() {
     );
     let _ = std::fs::remove_dir_all(&repo);
 }
+
+#[test]
+fn the_trust_list_help_says_format_9_or_later() {
+    let repo = support::unique_repo("s5d4-trust-help");
+    support::init(&repo);
+    let help = run(&repo, &["help", "trust"]);
+    let said = text(&help);
+    assert!(
+        said.contains("in a repository of format 9 or later also the trust chain"),
+        "{said}"
+    );
+    assert!(!said.contains("format-9 or format-10"), "{said}");
+    let _ = std::fs::remove_dir_all(&repo);
+}
