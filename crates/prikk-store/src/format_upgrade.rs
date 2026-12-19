@@ -78,7 +78,7 @@ pub enum FormatUpgradeOutcome {
         /// The format it is at.
         format: u32,
     },
-    /// The marker was lost (absent, empty or damaged) on a populated repository, and is written again: the repository verified, and it is format 10 now where the
+    /// The marker was lost (absent, empty or damaged) on a populated repository, and is written again: the repository verified, and it is format 11 now where the chain holds a record that moves a retired key's point earlier (0.69.0), format 10 where the
     /// chain's anchor (`anchor/trust.container`) is there, 9 where it is not (0.63.0). The number it held is not known, so none is claimed (0.59.0 step K4).
     MarkerRestored {
         /// The format it is at now.
@@ -294,6 +294,8 @@ fn seed_the_anchor(current: &RepositoryLayout) -> Result<()> {
 /// `prikk format upgrade` over a marker that is absent, empty or damaged on a **populated** repository (0.59.0 step K4; an unpopulated `.prikk` is an `init` that did
 /// not finish, and opening it refuses naming `prikk init`). The earlier number is lost, so none is claimed: the repository must verify, and the marker is written as
 ///
+/// - **format 11 where the chain holds a record that moves a retired key's point earlier** (0.69.0, D3): only format 11 holds it, so the chain proves the format, and the body
+///   checks this first, judging the repository as 11 and by the verdict for the move to 11;
 /// - **format 10 where the chain's anchor is there**, whatever it holds (0.63.0). Writing 9 over it would stop the anchor being read: the anchor is held to the chain at 10
 ///   only, so a lost marker and then this command would have turned it off, and an older copy of `trust/` restored after would adopt a removed key again without a word;
 /// - **format 9 where there is none**, which holds everything formats 6, 7 and 8 hold. A format-10 repository that lost its anchor as well reads this way, and nothing here

@@ -128,7 +128,7 @@ pub(crate) fn held_but_not_read(layout: &RepositoryLayout) -> bool {
         && require_held_anchor_is_a_prefix_of_the_chain(layout).is_ok()
 }
 
-/// **A held anchor that is more than one record behind the chain, brought level with it** (0.63.0, the lost-marker restore, which writes format 10 over it): what an upgrade
+/// **A held anchor that is more than one record behind the chain, brought level with it** (0.63.0, the lost-marker restore, which writes format 10, or 11 where the chain holds a move-earlier record, over it): what an upgrade
 /// stopped after the anchor's rename leaves once an older writer has appended. Format 10 would call that gap a loss. Written whole from the chain's records, **which hold every
 /// record the anchor held** ([`require_held_anchor_is_a_prefix_of_the_chain`], checked again here). An anchor within one record of the chain is left as it is, its torn tail
 /// included: `doctor --repair-tails` cuts that at format 10. The caller holds the writers' locks and has derived the trust set from the chain.
