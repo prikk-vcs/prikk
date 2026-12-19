@@ -40,7 +40,7 @@ their order. This restructure updated only their status cells, and only where it
   wrong sentences), D5 (docs), F1–F3 and G1.
 
 The last commit is `932d6ee2`. CI is 17/17 on `dff1398b`, the last code commit.
-**Next: the cut, on the owner's word.**
+**Release preparation LIVE 2026-12-19** (owner: *"Yes."*, preparation only): `rfcs/handoffs/119-release-policy-reset/release-0.69.0-prep-handoff-v1.md`. The candidate review letter, the tag and crates.io each need the owner's word.
 
 ### Next: 0.70.0, "work across machines and remotes" (authorized 2026-12-17; starts after the 0.69.0 cut)
 
