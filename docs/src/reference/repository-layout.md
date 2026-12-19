@@ -316,7 +316,7 @@ configurable). Seal checks the configured MAINTAINER signer against this reposit
 before publication, and verify checks publication envelopes against the same local trust boundary.
 
 This trust store is authority for current publication-trust checks. It is not remote trust, global
-identity, hosted forge policy, or a multi-maintainer threshold system; in a format-9 or format-10 repository keys are
+identity, hosted forge policy, or a multi-maintainer threshold system; in a format-9, 10 or 11 repository keys are
 retired and rotated through the trust chain (`trust maintainer retire`/`rotate`, [commands](commands.md)). Key revocation is
 supported (`prikk trust maintainer remove`): a removed key's material is retained internally (so a
 different key presented later under the same id is still refused), but it does not count toward the
@@ -418,7 +418,7 @@ persist across key removal, so it stays a single append-only file, never compact
 | `containers/<type>/a.container` | Content-addressed object authority | One checksum-framed record per object in format 6; in formats 7 to 10 an id may hold several, and the last is authoritative. Authority when the frame checksum verifies, the envelope validates, and its computed id/type match the requested object. `objects/` is a retired remnant `init` does not create; authority for nothing. |
 | `refs/containers/log-a.container` (`log-b.container` reserved) | Publication evidence | Shared, append-only signed RefUpdate records for every ref, interleaved; authoritative only with valid chain, object, signature, and trust checks. |
 | `trust/policy-{a,b}.container` and `trust/keys.container` | Repository-local trust authority | Current local MAINTAINER trust input for seal and verify publication-trust checks. `policy-{a,b}` is compacted by `prikk compact --trust-policy` (the live slot is named by its own generation log); `keys.container` has no slot pair and is never compacted — TOFU history must persist across key removal. |
-| `trust/transitions.container`, `trust/witness.container` | The trust chain and its witness | One record per change to the adopted set (format 9 and 10), and one record per chain record beside it. See [the threat model](trust-threat-model.md). |
+| `trust/transitions.container`, `trust/witness.container` | The trust chain and its witness | One record per change to the adopted set (format 9, 10 and 11), and one record per chain record beside it. See [the threat model](trust-threat-model.md). |
 | `anchor/trust.container` | The chain's anchor (format 10) | A second witness, outside `trust/`, so that losing that directory is refused: at format 10 an absent anchor is `PRIKK-TRUST-CHAIN-BROKEN`. It never travels in a bundle or an archive. |
 | `active/default/queue.wal` | Local active-session state | Pending signed Patch envelopes before seal; load-bearing for the active session, not sealed history. |
 | `active/default/ref-name` | Local active-session metadata | Identifies which ref owns a non-empty active WAL; not sealed history. |

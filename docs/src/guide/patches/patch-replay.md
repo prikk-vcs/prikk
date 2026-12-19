@@ -15,7 +15,7 @@ snapshot Blob attached to a block, and applies supported Patch operations in blo
 Supported operations:
 
 - `CreateFile`
-- `DeleteFile`
+- `DeleteNode`
 - `EditText` for deterministic content-anchored arbitrary spans
 - `ReplaceBinary` (DC-73)
 - `ChangePerm` (DC-73)

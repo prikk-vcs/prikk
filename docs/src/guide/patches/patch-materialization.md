@@ -21,7 +21,7 @@ prikk checkout --patch-materialize-delete [path] [--ref REF]
 Supported operation subset:
 
 - `CreateFile`
-- `DeleteFile`
+- `DeleteNode`
 - deterministic arbitrary-span `EditText`
 - `ReplaceBinary` (DC-73)
 - `ChangePerm` (DC-73) — the mode bit is written, not only the content
@@ -38,13 +38,13 @@ Safety boundaries:
   corrected keeps its other permission bits (`0600` becomes `0700` where the bit is added, and `0640` becomes `0750`; the bit is added only where
   the class can read the file).
 - `--patch-materialize` never deletes files.
-- `--patch-materialize-delete` deletes only files explicitly removed by replayed `DeleteFile` operations.
+- `--patch-materialize-delete` deletes only files explicitly removed by replayed `DeleteNode` operations.
 - Deletion is refused unless the current worktree bytes still match the old Blob precondition, and the executable bit the deletion's
   precondition names.
 - Extra untracked files are never deleted.
 - Symlinked parents, symlink targets, non-file targets, and `.prikk/` metadata paths remain refused.
 - Neither mode removes a renamed file's *old* path from the worktree: `--patch-materialize` never deletes,
-  and `--patch-materialize-delete` removes only files a `DeleteFile` removed.
+  and `--patch-materialize-delete` removes only files a `DeleteNode` removed.
 - Neither mode leaves behind a file of the worktree's recorded tree that the ref does not have, a renamed file's old path included: it
   [refuses before its first write](../checkout/checkout.md#a-checkout-leaves-no-file-of-another-tree-behind), naming the files and a way on.
 - Replay applies no symlink operation. `commit` refuses a symlink outright, so there is nothing in
@@ -53,3 +53,35 @@ Safety boundaries:
 For moving the worktree to another branch, [`prikk branch switch`](../../reference/commands.md) removes the
 files the branch does not have; `--patch-materialize` does not. For the shared write-safety boundary and its
 race caveats, see [path and worktree safety](../../reference/path-safety.md).
+
+## Deletion: the plan
+
+`prikk checkout --patch-delete-plan` is the deletion plan for the supported patch replay result (the plan, which writes nothing; `--patch-materialize-delete`, above, is what carries it out):
+
+```sh
+prikk checkout --patch-delete-plan [path] [--ref <ref|block-id>]
+```
+
+`--patch-materialize-delete` is the opt-in materialization mode that removes eligible files:
+
+```sh
+prikk checkout --patch-materialize-delete [path] [--ref REF]
+```
+
+Deletion is intentionally narrow. Prikk deletes only files that the replayed patch chain removed
+with a `DeleteNode` operation. Before removing a worktree file, Prikk checks that the current file
+bytes still match the operation's old Blob precondition, and that its executable bit is the one that precondition names. The
+plan lists a file that fails either as *refused* and exits `1`.
+
+Safety boundaries:
+
+- Arbitrary untracked files are never deleted.
+- Modified deleted files are refused.
+- Symlink targets and non-file targets are refused.
+- Nothing else is pruned: a file no `DeleteNode` removed stays.
+- The replay this plan reads applies text edits, renames and mode changes, as `--patch-materialize` does,
+  but only a `DeleteNode` makes a file eligible for deletion: a renamed file's old path is never deleted.
+- A history holding an operation replay does not apply (a symlink) fails the plan.
+
+For exact deletion and materialization safety boundaries, see
+[path and worktree safety](../../reference/path-safety.md).

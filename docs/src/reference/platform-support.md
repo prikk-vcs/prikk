@@ -38,7 +38,7 @@ while it is on Linux and macOS. A passive, already-planted reparse point is caug
 from, not each intermediate component of the walk itself.
 
 Prikk does not claim otherwise. This gap was accepted, once, on the condition that it be stated rather
-than elided (`prerequisite-ruling-v1.md` §4.1) — this section is that statement.
+than elided ([DC-87's prerequisite ruling](https://github.com/prikk-vcs/prikk/blob/main/rfcs/handoffs/DC-87-windows-mutation/prerequisite-ruling-v1.md), §4.1) — this section is that statement.
 
 **Anchor replacement (DC-96 Windows Anchor Identity).** DC-87 Stage 2's own CI job demonstrated a
 second, wider gap: renaming a repository's root (or `.prikk` specifically) aside and creating a fresh
@@ -51,7 +51,7 @@ reader to conclude it was already defended. It was not.
 string plus an identity value and refused on mismatch — detection, and wrong: it could satisfy only
 half of each acceptance test, since the tests require operations to keep working correctly against
 the *retained* directory after a replacement, not merely refuse
-(`.git-exclude/reviewed/DC-96-implementation-ruling-v1.md` §2-§4). **`WindowsAuthority`
+([DC-96](https://github.com/prikk-vcs/prikk/blob/main/rfcs/accepted/DC-96-WINDOWS-ANCHOR-IDENTITY.md), its *Corrected 2026-08-16* paragraph). **`WindowsAuthority`
 (`crates/prikk-store/src/foundation/fsutil/anchored/windows_authority.rs`) instead retains the directory handle
 it was bound to.** Windows has no `openat`-equivalent to resolve a child by name against that handle,
 but a retained handle still follows its object across a rename — `GetFinalPathNameByHandle` returns
@@ -138,7 +138,7 @@ The trait has sixteen methods (`crates/prikk-store/src/foundation/fsutil/contrac
 **`promote` and `publish_immutable` retired (DC-98 Stage 1).** Both rows above are gone, not merely
 weakened. `promote` (no named guarantee of its own, orphaned by RFC 102 Stage 4's ref-pointer
 rewire) and `publish_immutable` (G5, race-safe no-clobber publication) both had zero production
-callers left; the ruling that had kept `publish_immutable` (design-v1.md §12.3) named its own
+callers left; the ruling that had kept `publish_immutable` ([RFC 102's design](https://github.com/prikk-vcs/prikk/blob/main/rfcs/handoffs/102-container-based-durability/design-v1.md), §12.3) named its own
 discharge condition — Stages 4-5 shipping and showing no loose-file use remained — which DC-98's
 RFC confirmed. `DurabilityContract` has sixteen methods today, all covered by the table above.
 

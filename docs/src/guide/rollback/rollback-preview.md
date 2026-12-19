@@ -27,7 +27,7 @@ refs, or modify the worktree.
 Supported operation subset:
 
 - `CreateFile`
-- `DeleteFile`
+- `DeleteNode`
 - deterministic arbitrary-span `EditText`
 - `ReplaceBinary` (DC-73)
 - `ChangePerm` (DC-73)

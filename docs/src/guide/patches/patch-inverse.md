@@ -19,8 +19,8 @@ application order.
 
 It inverts every operation of the chain, newest first:
 
-- `CreateFile` → inverse `DeleteFile`
-- `DeleteFile` → inverse `CreateFile`
+- `CreateFile` → inverse `DeleteNode`
+- `DeleteNode` → inverse `CreateFile`
 - `EditText` → inverse `EditText`
 - `ReplaceBinary` → inverse `ReplaceBinary` (old and new blob swapped)
 - `ChangePerm` → inverse `ChangePerm`

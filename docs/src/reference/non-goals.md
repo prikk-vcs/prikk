@@ -20,7 +20,7 @@ Automation may not author a conflict resolution on a person's behalf. A resoluti
 signed patch, and signing on someone else's behalf is exactly what this project's signing model
 exists to prevent — not a feature gap that a future increment closes.
 
-**Decision:** DC-35 (signing authority), applied at the patch layer by DC-74 (merge execution).
+**Decision:** the signing-authority rule of DC-35 (automation cannot occupy an accountable approval identity), applied at the patch layer by DC-74 (merge execution). DC-35's release-governance design was archived on 2026-09-13 as not applicable to v0, under [RFC 152, how prikk releases](https://github.com/prikk-vcs/prikk/blob/main/rfcs/accepted/152-how-prikk-releases.md), which is the release-authority decision; the rule stated here is a statement about patches, not about releases.
 **Full statement:** [Conflict Resolution Is Refused By
 Design](patch-algebra.md#conflict-resolution-is-refused-by-design).
 

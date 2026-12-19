@@ -31,7 +31,7 @@ prikk uncommit <patch-id>
 Nothing is wrong when you do this. The patch leaves the queue (and is kept in the recovery log), the files in your worktree are
 not changed, and the next `prikk commit` includes them. Sealed history is never touched; to undo a sealed change, use
 [`prikk rollback-draft`](../rollback/rollback-draft.md). Only the newest queued commit can be taken back: if others were queued
-after the one you mean, take those back first (committing them again gives them new patch ids). `--plan-only` says what will
+after the one you mean, take those back first (committing a change again gives it a new patch id only where the patch is new: the id covers the operations, the purpose and the message). `--plan-only` says what will
 happen, including what the next `commit` does about each operation, and a run prints the same. If it is interrupted, type the
 same command again. To undo it: `prikk doctor --recovery-restore <run>` (the run id is printed), which refuses once anything has
 changed since.
@@ -115,6 +115,8 @@ Existing-node kind is authoritative:
 - modified text file → deterministic arbitrary-span `EditText`
 - modified binary file → `ReplaceBinary`
 - permission-only change → `ChangePerm`
+
+The operation that removes a file is **`DeleteNode`**: it is the word `checkout --patch-plan` prints, and `delete-node` is the spelling in `--format json`. The lines `prikk commit` and `inverse-plan` print for it say `delete-file`, and earlier pages called it `DeleteFile`: they are the same operation.
 
 Path handling is strict: non-UTF-8 worktree paths fail closed, and traversal/reserved-name/collision
 rules apply as elsewhere. For the exact repository path and worktree scanner boundary, see

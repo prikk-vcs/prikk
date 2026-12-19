@@ -1,10 +1,8 @@
 # Data Model
 
-This page is the authoritative current-state reference for Prikk's data model. It describes what has
-shipped on `main` — not necessarily the latest tagged release, see [`README.md`'s Current
-State](https://github.com/prikk-vcs/prikk/blob/main/README.md#current-state) for that boundary — and
-is grounded in the code, released RFCs, and implementation status records listed in the anchor table at
-the foot of the page.
+This page is the authoritative current-state reference for Prikk's data model. It describes the release
+it is published with (the site is built from the release tag), and is grounded in the code, released RFCs,
+and implementation status records listed in the anchor table at the foot of the page.
 
 ## Core Caveats
 

@@ -239,7 +239,7 @@ prikk checkout --patch-materialize-delete [path] [--ref REF]
 ```
 
 The command removes only files that the replayed supported patch chain explicitly removed with a
-`DeleteFile` operation. Before removal, Prikk checks the current worktree target with symlink-aware
+`DeleteNode` operation. Before removal, Prikk checks the current worktree target with symlink-aware
 metadata, refuses symlink targets, refuses non-regular targets, and requires the current bytes to match
 the deleted file's old Blob precondition bytes.
 
@@ -323,7 +323,7 @@ The checks are deliberately strict, so that any later path policy starts from a 
 | Patch materialization writes supported replay results through the shared safe materializer. | [`patch_checkout.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/patch_checkout.rs), [patch materialization guide](../guide/patches/patch-materialization.md) |
 | Materialization checks lexical root-containment and refuses symlink parents, symlink targets, non-file targets, and conflicting existing files. | [`worktree.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/worktree.rs), [`path.rs` store adapter](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/path.rs) |
 | Materialization writes use the current atomic file-write helper. | [`fsutil.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/foundation/fsutil.rs), [`worktree.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/worktree.rs) |
-| Patch deletion is opt-in, deletes only explicit replay deletions, and requires current bytes to match old Blob precondition bytes. | [`patch_checkout.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/patch_checkout.rs), [patch deletions guide](../guide/patches/patch-deletions.md) |
+| Patch deletion is opt-in, deletes only explicit replay deletions, and requires current bytes to match old Blob precondition bytes. | [`patch_checkout.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/patch_checkout.rs), [patch deletions guide](../guide/patches/patch-materialization.md#deletion-the-plan) |
 | Worktree authoring skips top-level `.prikk/`, rejects symlinks/non-regular entries, rejects non-UTF-8 paths, validates through `RepoPath`, and rejects snapshot-only baselines. | [`node_authoring.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/commit_boundary/worktree_patch/node_authoring.rs), [worktree patch guide](../guide/patches/worktree-patch.md) |
 | Current trust/threat docs treat `.prikk` private paths and absolute host paths as sensitive diagnostics material. | [trust and threat model](./trust-threat-model.md), [patch algebra reference](./patch-algebra.md) |
 | Repository-path collisions are rejected at `seal` (state-root derivation), not at `commit`. | [`state_root.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/state_root.rs), [`seal.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-cli/src/seal.rs) |

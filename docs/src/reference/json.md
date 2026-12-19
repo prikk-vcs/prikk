@@ -461,6 +461,7 @@ Its own (`PRIKK-DOCTOR-*`) and the ones it passes through from `verify`. **Gener
 - `PRIKK-TRUST-PUBLICATION-INVALID-SIGNATURE`
 - `PRIKK-TRUST-PUBLICATION-UNTRUSTED`
 - `PRIKK-TRUST-RECEIVED-UNADOPTED`
+- `PRIKK-TRUST-SIGNED-AFTER-RETIREMENT`
 - `PRIKK-TRUST-TRANSITION-INVALID`
 - `PRIKK-VERIFY-REF-ACTIVE-CLEANUP-PENDING`
 - `PRIKK-VERIFY-REF-CANDIDATE-DEBRIS`
@@ -468,12 +469,13 @@ Its own (`PRIKK-DOCTOR-*`) and the ones it passes through from `verify`. **Gener
 - `PRIKK-VERIFY-REF-LEGACY-LOG-LEADS`
 - `PRIKK-VERIFY-REF-POINTER-LEADS-LOG`
 - `PRIKK-VERIFY-REF-POINTER-MISSING`
+- `PRIKK-VERIFY-REF-PUBLICATION-IN-FLIGHT`
 - `PRIKK-VERIFY-SIGNATURE-DUPLICATE`
 - `PRIKK-VERIFY-SIGNATURE-MALFORMED`
 - `PRIKK-VERIFY-SIGNATURE-NONCANONICAL-ORDER`
 <!-- /doctor-codes -->
 
-**Two more codes `doctor` prints are not in the block**, because the test reads the sources of the block's codes from a fixed set of files that does not hold them: `PRIKK-TRUST-SIGNED-AFTER-RETIREMENT` (severity `error`, repair `manual`: a key was retired from a point and a ref's history passes through an object it signed after it; the same finding is an item of `verify`'s `publication_trust_issues[]`) and `PRIKK-VERIFY-REF-PUBLICATION-IN-FLIGHT` (severity `info`, repair `wait`: a publication still running; `verify`'s `ref_publication_issues[]` item has `blocking: false`).
+**Two of the codes are not `doctor`'s own finding lists but reach it from `verify`:** `PRIKK-TRUST-SIGNED-AFTER-RETIREMENT` (severity `error`, repair `manual`: a key was retired from a point and a ref's history passes through an object it signed after it; the same finding is an item of `verify`'s `publication_trust_issues[]`) and `PRIKK-VERIFY-REF-PUBLICATION-IN-FLIGHT` (severity `info`, repair `wait`: a publication still running; `verify`'s `ref_publication_issues[]` item has `blocking: false`). The block lists them since 0.69.0, held against `trust/retired.rs` and `refs/in_flight.rs` as the others are held against their files.
 
 **One code, several cases.** A code names what a finding is about, and its `message` says which case it is. `PRIKK-DOCTOR-TRUSTED-HISTORY-CACHE-DAMAGED`
 (the cache of history already judged clean) covers three since 0.67.0, each in its own words: the file is **damaged** (*… is damaged: …*, the repair

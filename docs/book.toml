@@ -16,6 +16,12 @@ additional-js = ["mermaid.min.js", "mermaid-init.js"]
 # Cargo.toml -- both changed in the same commit, since neither is correct without the other.
 site-url = "/docs/"
 
+# 0.69.0 Series 5b, D5: three pages were folded into others; the old addresses go to what holds their text.
+[output.html.redirect]
+"/guide/patches/patch-deletions.html" = "patch-materialization.html#deletion-the-plan"
+"/guide/rollback/rollback-draft-verify.html" = "rollback-draft.html#rollback-draft-verification"
+"/guide/rollback/sealed-rollback-history.html" = "rollback-draft.html#sealed-rollback-history"
+
 [preprocessor]
 
 [preprocessor.mermaid]
