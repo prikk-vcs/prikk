@@ -628,16 +628,22 @@ fn print_import_report(report: &prikk_store::ArchiveImportReport, key_adopted: b
             // situation -- see `LandingOutcome::completed_by_interrupted_run`'s own doc comment)
             // so a resumed import never reports a genuinely completed adoption as though this
             // call just performed it.
+            // 0.69.0 Series 5b, D2: a tag adopts too, and is named as one.
+            let noun = if landing.ref_name.starts_with("tags/") {
+                "tag"
+            } else {
+                "branch"
+            };
             if landing.completed_by_interrupted_run {
                 println!(
-                    "{}: adopted as a local branch (completed by an earlier, interrupted run of \
+                    "{}: adopted as a local {noun} (completed by an earlier, interrupted run of \
                      this import)",
                     landing.ref_name
                 );
             } else if let Some(reason) = &landing.remote_reason {
-                println!("{}: adopted as a local branch ({reason})", landing.ref_name);
+                println!("{}: adopted as a local {noun} ({reason})", landing.ref_name);
             } else {
-                println!("{}: adopted as a local branch", landing.ref_name);
+                println!("{}: adopted as a local {noun}", landing.ref_name);
             }
         } else if let Some(reason) = &landing.remote_reason {
             println!(

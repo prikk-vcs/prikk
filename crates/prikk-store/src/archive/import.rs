@@ -2071,11 +2071,16 @@ fn try_adopt_local_ref(
 
     // 0.66.0: nothing is adopted onto history this repository does not trust: not the RefUpdates alone, every RefState and Block
     // behind them too. Asked before this ref's first publication.
-    let judged = match crate::history_gate::judge_delivered(
-        layout,
-        &*object_store,
-        &[crate::history_gate::Behind::Branch(landing.ref_state_id)],
-    )? {
+    //
+    // 0.69.0 Series 5b, D2: **a tag is judged as a tag**, not refused as a branch that is not one. A branch is judged by its RefState chain and every block they reach; a tag by
+    // the same judgement of the block it names (the way `tag create --target <block id>` and `sync adopt-tag` judge it: `Behind::Block`), and its own RefState and Tag object must carry
+    // a signature of an adopted key as the RefUpdates above do. A tag that does not pass lands as a received pointer, with the reason, like a branch that does not.
+    let behind = match tag_target_to_judge(&*object_store, adopted_policy, landing.ref_state_id)? {
+        Ok(None) => crate::history_gate::Behind::Branch(landing.ref_state_id),
+        Ok(Some(target_block)) => crate::history_gate::Behind::Block(target_block),
+        Err(reason) => return Ok(AdoptOutcome::FellThrough { reason }),
+    };
+    let judged = match crate::history_gate::judge_delivered(layout, &*object_store, &[behind])? {
         Ok(judged) => judged,
         Err((_, finding)) => {
             return Ok(AdoptOutcome::FellThrough {
@@ -2190,6 +2195,41 @@ fn try_adopt_local_ref(
         class: adopt_class,
         chain: adopt_chain,
     })
+}
+
+/// What an adoption judges for the RefState `ref_state_id` it is about to publish (0.69.0 Series 5b, D2). `Ok(None)`: it is a branch's, judged by its chain. `Ok(Some(block))`: it is a
+/// **tag's**, and `block` is the block the tag names, whose history is judged on its own; the tag's RefState and its `Tag` object must each carry a signature by a key this repository has
+/// adopted, or `Err(reason)`: the tag is received instead, and the reason says why. A damaged object is not a reason but an error: it refuses as every damaged object does.
+fn tag_target_to_judge(
+    object_store: &impl ObjectReader,
+    adopted_policy: &crate::trust::MaintainerTrustPolicy,
+    ref_state_id: ObjectId,
+) -> Result<std::result::Result<Option<ObjectId>, String>> {
+    let envelope = object_store
+        .read_typed(ref_state_id, ObjectType::RefState)?
+        .ok_or_else(|| PrikkError::Integrity(format!("missing RefState {ref_state_id}")))?;
+    let payload =
+        RefStatePayload::decode_canonical(&envelope.canonical_payload, envelope.schema_version)?;
+    if payload.kind != RefKind::Tag {
+        return Ok(Ok(None));
+    }
+    if let Err(issue) = verify_trusted_publication_envelope(adopted_policy, &envelope) {
+        return Ok(Err(format!(
+            "the tag's RefState {ref_state_id}: {}",
+            issue.message
+        )));
+    }
+    let (target_block, tag_envelope) = crate::refs::resolve_ref_tip_block(object_store, &payload)?;
+    if let Some(tag_envelope) = tag_envelope {
+        if let Err(issue) = verify_trusted_publication_envelope(adopted_policy, &tag_envelope) {
+            return Ok(Err(format!(
+                "the Tag object {}: {}",
+                tag_envelope.object_id(),
+                issue.message
+            )));
+        }
+    }
+    Ok(Ok(Some(target_block)))
 }
 
 /// 0.69.0 Series 2 B2: publish step `position` of this ref's own chain again, **as the publication itself reads it**: the pointer already holds that

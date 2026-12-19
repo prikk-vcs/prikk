@@ -164,7 +164,11 @@ archive's. `prikk archive import <file>
 under `remotes/<ref>`, the same received-pointer shape `bundle import` already produces, or as a
 real local branch under `--adopt`, when it is absent locally, signed by a key this repository has
 adopted (`trust maintainer add`), and verified — every other ref still lands under `remotes/`, with
-the reason named.
+the reason named. **A tag is adopted the same way** (0.69.0): as a local tag, when its RefState and its Tag
+object are signed by an adopted key and the history of the block it names passes the judgement a
+branch's history does; a tag that does not pass lands under `remotes/tags/`, and the report names it and says
+why. A tag never makes the import refuse. (0.66.0 to 0.68.0 refused an archive that held a tag under
+`--adopt`, with *RefState … is not a branch's* and nothing kept; 0.51.0 to 0.65.0 adopted it, and said *a local branch*.)
 
 **An archive an older release wrote** may hold a shape this one refuses: see
 [what older releases left](../reference/release-compatibility.md#what-older-releases-left), and run `archive verify`
