@@ -318,3 +318,30 @@ fn format_show_refuses_what_every_reader_refuses() {
         assert_eq!(usage.status.code(), Some(2), "{args:?}: {}", text(&usage));
     }
 }
+
+/// **0.69.0 Series 5, D4:** `init --repository-format N` over a format-11 repository used to say that `format upgrade` moves it from 11 to 10. It moves nothing down: the refusal says the
+/// repository is format 11 and that no command moves a repository to an older format.
+#[test]
+fn init_over_a_format_11_repository_does_not_advise_a_move_to_10() {
+    let repo = support::unique_repo("s5-d4-init-11");
+    support::ok(&run(&repo, &["init"]), "init");
+    support::ok(
+        &run(&repo, &["format", "upgrade", "--to", "11"]),
+        "upgrade to 11",
+    );
+    for asked in ["8", "9", "10"] {
+        let before = support::store_bytes(&repo);
+        let refused = run(&repo, &["init", "--repository-format", asked]);
+        assert_eq!(refused.status.code(), Some(1), "{}", text(&refused));
+        let said = text(&refused);
+        assert!(said.contains("is format 11"), "{said}");
+        assert!(
+            said.contains("no command moves a repository to an older format"),
+            "{said}"
+        );
+        assert!(!said.contains("moves it to format 10"), "{said}");
+        assert!(!said.contains("to format 10, and"), "{said}");
+        assert!(support::store_bytes(&repo) == before);
+    }
+    let _ = std::fs::remove_dir_all(&repo);
+}

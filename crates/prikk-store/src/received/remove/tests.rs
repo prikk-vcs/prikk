@@ -295,6 +295,8 @@ fn recovery_restore_of_a_removal_refuses_after_a_sound_reimport_of_the_same_name
     );
 
     let plan = crate::recovery_log::recovery_restore(&layout, &run_id, true).unwrap();
+    // D4: the restore names the run, so it says what it puts back (a received pointer), not *damage included*.
+    assert_eq!(plan.label, "received remove");
     let can_restore =
         plan.refusal.is_none() && plan.conditions.iter().all(|condition| condition.holds);
     assert!(

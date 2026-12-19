@@ -146,7 +146,11 @@ pub(super) fn plan_adoption(
     }
     // The receiver signs the local ref log: its key must be adopted here, like every publisher's, and a refusal is before any write.
     crate::trust::verify_key_identity_trusted(layout, &adoption.key_id, adoption.public_key)
-        .map_err(|err| PrikkError::Precondition(err.to_string()))?;
+        // Already a `Precondition`, which prints its own *precondition not met:*; wrapping its text in another printed it twice (0.69.0 Series 5, D4).
+        .map_err(|err| match err {
+            precondition @ PrikkError::Precondition(_) => precondition,
+            other => PrikkError::Precondition(other.to_string()),
+        })?;
 
     let ref_store = RefStore::new(layout.clone());
     let start = begin_adoption(

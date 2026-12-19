@@ -578,7 +578,7 @@ fn run_format(args: Vec<String>) -> std::result::Result<(), CliError> {
             }
             println!(
                 "note: it wrote {anchor}the marker and, through the verification it ran, the replay-verified cache (.prikk/cache/replay-verified-blocks.v1), and nothing else. \
-                 **prikk older than 0.69.0 cannot open this repository any more**: it says `unsupported format version: 11` and nothing else, and there is no downgrade; what a format-11 chain adds is the record that moves a retired key's point earlier (`prikk trust maintainer retire --key-id <id> --at <ref>=<block>`)",
+                 prikk older than 0.69.0 cannot open this repository any more: it says `unsupported format version: 11` and nothing else, and there is no downgrade; what a format-11 chain adds is the record that moves a retired key's point earlier (`prikk trust maintainer retire --key-id <id> --at <ref>=<block>`)",
                 anchor = if from < 10 {
                     "the chain's anchor (.prikk/anchor/trust.container), the chain's witness when the repository had none, "
                 } else {
@@ -1650,6 +1650,34 @@ fn describe_commit_summary(summary: &prikk_store::CommitSummary) -> String {
     }
 }
 
+/// What a restore says it put back, by what the run was (0.69.0 Series 5, D4): a repair that cut or rewrote a file is undone to the bytes it held, **damage included**; a run that removed a ref
+/// pointer candidate or a received pointer puts that file back, and says so (it said *damage included* for these too, which they did not hold).
+fn what_the_restore_put_back(label: &str) -> String {
+    match label {
+        "remove-ref-candidates" => "The ref pointer candidate file(s) the repair removed are back as they were. `doctor` will report them again, and `prikk doctor --remove-ref-candidates` removes them again.".to_string(),
+        "received remove" => "The received pointer `prikk received remove` removed is back as it was. `verify` will report what it reported before the removal.".to_string(),
+        _ => "The file now holds what it held before the repair, damage included. `verify` will report that damage again, and commands that refused before the repair will refuse again.".to_string(),
+    }
+}
+
+/// The same, as the plan says it before anything is written.
+fn what_the_restore_will_put_back(label: &str, damage_included: &str) -> String {
+    match label {
+        "remove-ref-candidates" | "received remove" => format!(
+            "After this, {}",
+            lowercase_first(&what_the_restore_put_back(label))
+        ),
+        _ => damage_included.to_string(),
+    }
+}
+
+fn lowercase_first(text: &str) -> String {
+    let mut chars = text.chars();
+    chars.next().map_or_else(String::new, |first| {
+        first.to_lowercase().collect::<String>() + chars.as_str()
+    })
+}
+
 /// RFC 168 §3.2: `--recovery-list`, `--recovery-restore <id> [--plan-only]` and `--recovery-clear [--plan-only]`.
 fn run_recovery_command(
     layout: &prikk_store::RepositoryLayout,
@@ -1805,9 +1833,7 @@ fn run_recovery_command(
                         "The files now hold what they held before `prikk uncommit`: the commit is queued again."
                     );
                 } else {
-                    println!(
-                        "The file now holds what it held before the repair, damage included. `verify` will report that damage again, and commands that refused before the repair will refuse again."
-                    );
+                    println!("{}", what_the_restore_put_back(&plan.label));
                 }
             } else {
                 println!(
@@ -1819,7 +1845,7 @@ fn run_recovery_command(
                         "After this, the commit is queued again, and the files hold what they held before `prikk uncommit`."
                     );
                 } else {
-                    println!("{after}");
+                    println!("{}", what_the_restore_will_put_back(&plan.label, after));
                 }
             }
             Ok(())

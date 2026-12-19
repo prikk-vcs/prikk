@@ -50,7 +50,7 @@ prikk checkout --patch-materialize-delete [path] [--ref REF]
 prikk show <block-id|patch-id> [--format json]
 prikk tree [path] [--ref <ref|block-id>] [--prefix <p>] [--format json]
 prikk cat --path <p> [--ref <ref|block-id>] [--output <file> [--force]] [--max-bytes N] [--format json]
-prikk extract (--ref <ref|block-id>|--claim <claim-id>) <dir> [--allow-full-replay] [--plan-only] [--max-bytes N] [--max-files N] [--format json]
+prikk extract [--ref <ref|block-id>|--claim <claim-id>] <dir> [--allow-full-replay] [--plan-only] [--max-bytes N] [--max-files N] [--format json]
 prikk diff [path] [--from <ref|block-id>] [--to <ref|block-id>] [--path <p>]... [--format json]
 prikk merge-evidence [--baseline-block ID] (--left-block ID|--left-ref REF) (--right-block ID|--right-ref REF) [path]
 prikk merge-plan [--baseline-block ID] (--left-block ID|--left-ref REF) (--right-block ID|--right-ref REF) [--format json] [path]
@@ -997,8 +997,8 @@ and is written to a temporary sibling then renamed into place. **Binary content 
 `--output`; text is written. A path that is not a file at the point refuses with `path <p> does not exist at
 <point>`. `--format json` is `path-content-v1`: the same fields as one `tree-listing-v1` entry, and no bytes.
 
-**Writing a point into a new folder: `extract`.** `extract --ref <ref|block-id> <dir>` writes every file
-at a point into a new directory that does not exist yet, no repository history and no worktree state, the
+**Writing a point into a new folder: `extract`.** `extract [--ref <ref|block-id>] <dir>` writes every file
+at a point into a new directory that does not exist yet (without `--ref` and `--claim`, the tip of the current branch), no repository history and no worktree state, the
 same shape `git archive | tar -x` produces. `<dir>` must resolve outside this repository's own root
 (`.prikk/` included) — compared by identity, never by spelling, so a relative path, a `..` that lands back
 inside, a symlinked parent, or a differently-cased or short-name spelling of the root on Windows all refuse

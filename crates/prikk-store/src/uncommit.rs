@@ -4,8 +4,8 @@
 //! leaves the active WAL, the files in the worktree are not touched, and sealed history is never touched. It is **not** a
 //! `doctor` repair (it acts on a healthy queue, and says so), and it shares none of `--discard-damaged-commits`' words.
 //!
-//! **Newest only, healthy queue only.** A middle patch is refused, naming the patches queued after it (re-committing them gives
-//! them new patch ids: a patch id covers its parent). Every damaged or lost-commit shape of RFC 166 refuses with that row's own
+//! **Newest only, healthy queue only.** A middle patch is refused, naming the patches queued after it (re-committing a change gives it a new
+//! patch id only where the patch is new: the id covers the operations, the purpose and the message, not the patch before it). Every damaged or lost-commit shape of RFC 166 refuses with that row's own
 //! sentence and its own `doctor` verb, from [`write_refusal_reason`]; a sealed id, an unknown id and an id that is not a patch are
 //! refused by what the id is.
 //!
@@ -316,8 +316,8 @@ fn middle_refusal(patch_id: ObjectId, later: &[ObjectId]) -> String {
     let names: Vec<String> = later.iter().map(ToString::to_string).collect();
     format!(
         "{patch_id} is not the newest queued commit: {count} {patches} {are} queued after it ({}). `prikk uncommit` takes back \
-         the newest only; take those back first, newest first. Committing them again gives them new patch ids, because a \
-         patch id covers the patch before it",
+         the newest only; take those back first, newest first. Committing a change again gives it a new patch id only where the patch is new (a file created again is a node minted again, \
+         and another message is another patch); the same edit with the same message is the same patch, with the same id",
         names.join(", ")
     )
 }

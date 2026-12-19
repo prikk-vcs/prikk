@@ -186,7 +186,13 @@ fn resolve_target_block(
     if let Ok(block_id) = target.parse::<ObjectId>() {
         let block_id = object_store
             .read_typed(block_id, ObjectType::Block)
-            .map_err(|err| err.to_string())?
+            .map_err(|err| match err {
+                // A patch id typed for a block id is the usual slip: say what `--target` takes (0.69.0 Series 5, D4). The refusal class is the one it was.
+                PrikkError::ObjectTypeMismatch { actual, .. } => format!(
+                    "--target {block_id} names an object of type {actual}, not a block: `tag create --target` takes a block id that `prikk log` lists, or a ref name"
+                ),
+                other => other.to_string(),
+            })?
             .map(|_| block_id)
             .ok_or_else(|| format!("--target block {block_id} does not exist"))?;
         // 0.57.0 S1b (the owner's rule over every command that publishes a ref at a block): a bare block id is held to the same

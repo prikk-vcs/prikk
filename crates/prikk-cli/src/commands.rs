@@ -350,7 +350,7 @@ pub(crate) const COMMANDS: &[Command] = &[
         summary: "Write the files at a point into a new directory",
         run: crate::run_extract,
         help_lines: &[
-            "  prikk extract (--ref <ref|block-id>|--claim <claim-id>) <dir> [--allow-full-replay] [--plan-only] [--max-bytes N] [--max-files N] [--format json]  Write the files at a point into a new directory that does not exist yet; anchors only where a writer would (never cat/tree's own anchoring), refusing a point whose nearest admitted snapshot is unreachably far back unless --allow-full-replay is given; --plan-only reports the point's own size and writes nothing; --max-bytes/--max-files refuse the whole point by name before the first byte is written; --claim previews a pending RecognitionClaim instead of a ref or block id",
+            "  prikk extract [--ref <ref|block-id>|--claim <claim-id>] <dir> [--allow-full-replay] [--plan-only] [--max-bytes N] [--max-files N] [--format json]  Write the files at a point into a new directory that does not exist yet; anchors only where a writer would (never cat/tree's own anchoring), refusing a point whose nearest admitted snapshot is unreachably far back unless --allow-full-replay is given; --plan-only reports the point's own size and writes nothing; --max-bytes/--max-files refuse the whole point by name before the first byte is written; --claim previews a pending RecognitionClaim instead of a ref or block id; with neither --ref nor --claim it extracts the current branch's tip",
         ],
     },
     Command {
@@ -472,7 +472,7 @@ pub(crate) const COMMANDS: &[Command] = &[
             "  prikk trust export FILE  Write this repository's whole trust record (its root epoch, every key it binds, its chain) to a new file, for `trust import` into a fresh repository; reads no seed, carries no history",
             "  prikk trust import FILE [--format json]  Give a fresh repository (made by `init`, before any `trust maintainer add`) the trust record `trust export` wrote: every key, every transition and the trust tip, as the source has them; a deliberate adoption, never a side effect of another import; a repeat after a kill completes an import this file started (and only that)",
             "  prikk trust apply FILE [--format json]  Append a statement a maintainer signed beforehand, after checking its signer, its trust tip and its block; reads no seed",
-            "  prikk trust maintainer list [--format json]  List every currently adopted key (in a format-9 or format-10 repository also the trust chain, the trust tip, and the line a statement is made from)",
+            "  prikk trust maintainer list [--format json]  List every currently adopted key (in a repository of format 9 or later also the trust chain, the trust tip, and the line a statement is made from)",
             "  prikk trust maintainer check --key-id ID [--format json]  Whether that id is adopted",
         ],
     },

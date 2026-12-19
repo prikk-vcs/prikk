@@ -1189,6 +1189,8 @@ pub struct RestorePlanView {
     pub written: bool,
     /// The run is a `prikk uncommit`'s (its entries' recorded label), so undoing it removes no damage.
     pub undoes_uncommit: bool,
+    /// What the run was, by the label its entries recorded (`remove-ref-candidates`, `received remove`, `uncommit`, …; empty where it is not listed): what the restore says it puts back.
+    pub label: String,
 }
 
 /// One entry `--recovery-clear` removes, listed before it does (RFC 168 F9).
@@ -1306,8 +1308,10 @@ pub fn recovery_restore(
     let _locks = repair_locks(layout)?;
     let plan = restore(layout, id, plan_only)?;
     let undoes_uncommit = restore::run_is_uncommit(layout, &plan.id)?;
+    let label = restore::run_label(layout, &plan.id)?;
     Ok(RestorePlanView {
         undoes_uncommit,
+        label,
         steps: plan
             .steps
             .iter()

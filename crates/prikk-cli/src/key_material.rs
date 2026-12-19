@@ -780,10 +780,12 @@ fn refusal_for(status: &KeyStatus, reason: &Unusable) -> CliError {
         } => CliError::Failure(format!(
             "{} signing refused: {} holds key id {file_id}, but the seed at {shown} derives \
              {derived_id} -- the file does not belong to this seed. Restore the seed it belongs to, \
-             or remove the file; a custom key id is set with {}, never by editing the file",
+             or restore the key id file from your backup; removing the file would make this key sign as `{legacy}`, which is not the id it \
+             signed under; a custom key id is set with {}, never by editing the file",
             status.role.label(),
             path.display(),
-            status.role.key_id_var()
+            status.role.key_id_var(),
+            legacy = status.role.label().to_lowercase()
         )),
     }
 }

@@ -292,7 +292,17 @@ fn a_middle_commit_a_sealed_patch_a_block_and_an_unknown_id_are_each_refused_by_
         "names the later patch: {}",
         text(&middle)
     );
-    assert!(text(&middle).contains("new patch ids"), "{}", text(&middle));
+    // 0.69.0 Series 5, D4: it said *a patch id covers the patch before it*, which is wrong from schema 2; it says when a new id comes.
+    assert!(
+        text(&middle).contains("gives it a new patch id only where the patch is new"),
+        "{}",
+        text(&middle)
+    );
+    assert!(
+        !text(&middle).contains("covers the patch before it"),
+        "{}",
+        text(&middle)
+    );
 
     let sealed_text = text(&uncommit(&repo, &[&sealed]));
     assert!(sealed_text.contains("sealed into a block"), "{sealed_text}");

@@ -36,6 +36,17 @@ pub(super) fn run_is_uncommit(layout: &RepositoryLayout, id: &str) -> Result<boo
         .any(|listed| listed.id == id && listed.entry.label == UNCOMMIT_RUN_KIND))
 }
 
+/// The label run `id`'s entries recorded (`uncommit`, `remove-ref-candidates`, `received remove`, `wal`, …): what the run was, so the restore can say what it puts back. Empty where the run
+/// is not listed.
+pub(super) fn run_label(layout: &RepositoryLayout, id: &str) -> Result<String> {
+    Ok(list(layout.repository_mutation_root())?
+        .entries
+        .iter()
+        .find(|listed| listed.id == id)
+        .map(|listed| listed.entry.label.clone())
+        .unwrap_or_default())
+}
+
 /// One restore condition: the fact it found, in the words the plan prints, and whether it holds (RFC 168 F2).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Condition {

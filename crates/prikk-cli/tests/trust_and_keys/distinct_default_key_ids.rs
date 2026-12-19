@@ -371,6 +371,13 @@ fn control4_a_key_id_file_that_is_not_its_seeds_refuses_signing() {
             && message.contains(&file.display().to_string()),
         "{message}"
     );
+    // 0.69.0 Series 5, D4: removing the file is not offered as the way out; the message says what it would do (the legacy id, not the id the key signed under).
+    assert!(
+        message.contains("restore the key id file from your backup")
+            && message.contains("would make this key sign as `author`")
+            && !message.contains("or remove the file"),
+        "{message}"
+    );
 
     assert_eq!(
         installation.status_field(&repo, &[], "author", "usable"),

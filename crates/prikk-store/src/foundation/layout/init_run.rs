@@ -29,10 +29,11 @@ fn format_mismatch(root: &Path, held: &[u8], asked: &[u8]) -> PrikkError {
         marker_number(held).unwrap_or(0),
         marker_number(asked).unwrap_or(0),
     );
-    let way = if asked == 10 {
-        "`prikk format upgrade` moves it to format 10 (prikk 0.62.0 and earlier cannot open format 10)".to_string()
-    } else if held == 10 {
+    // From format 10 (and from 11, which `init` cannot ask for): no command moves a repository to an older format, and `format upgrade` moves nothing from 11 to 10 (0.69.0 Series 5, D4).
+    let way = if held >= 10 {
         "no command moves a repository to an older format".to_string()
+    } else if asked == 10 {
+        "`prikk format upgrade` moves it to format 10 (prikk 0.62.0 and earlier cannot open format 10)".to_string()
     } else {
         format!(
             "`prikk format upgrade` moves a format-{held} repository to format 10, and no command moves one to format {asked}"

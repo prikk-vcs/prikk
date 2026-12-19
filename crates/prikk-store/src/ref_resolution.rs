@@ -348,7 +348,18 @@ pub fn resolve_branch_source_block(
     new_branch: &str,
     block_id_text: &str,
 ) -> Result<ObjectId> {
-    let point = resolve_point(layout, block_id_text, ReceivedRefs::Refused)?;
+    // The id of another kind (a patch id typed for a block id: the usual slip) is refused as `resolve_point` refuses it, and this command says what it takes (0.69.0 Series 5, D4).
+    let point = resolve_point(layout, block_id_text, ReceivedRefs::Refused).map_err(|err| match err {
+        PrikkError::Refusal { kind, message } if message.ends_with(", not a block") => {
+            PrikkError::Refusal {
+                kind,
+                message: format!(
+                    "{message}: `branch create --from` takes a block id that `prikk log` lists, or a ref name"
+                ),
+            }
+        }
+        other => other,
+    })?;
     require_block_reached_locally(
         layout,
         point.block_id,

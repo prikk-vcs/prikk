@@ -63,7 +63,7 @@ restore it from your backup (the key id is in the `.key-id` file beside it). `pr
 ### `error: author signing refused: <key-id file> holds key id <id>, but the seed at <path> derives <other> -- the file does not belong to this seed. …`
 
 The key-id file beside the seed names another key: the seed was replaced, or the file was copied or edited. Restore the seed the file
-belongs to, or restore the file from your backup. The message also offers removing the file, but a seed with no key-id file signs under the legacy
+belongs to, or restore the file from your backup. The message says what removing the file would do: a seed with no key-id file signs under the legacy
 id `author` or `maintainer`, not under the id the file held ([a seed with no key-id file](first-run.md#a-seed-with-no-key-id-file)). To sign under an id of your choosing, set `PRIKK_AUTHOR_KEY_ID`
 or `PRIKK_MAINTAINER_KEY_ID`; never edit the file. For the MAINTAINER key the message begins `maintainer signing refused:`.
 `prikk key status` reports `reason: key-id-file-mismatch`, with both ids.

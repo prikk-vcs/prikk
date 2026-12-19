@@ -387,3 +387,17 @@ fn the_precondition_refuses_a_candidate_only_while_a_publisher_runs() {
     }
     let _ = std::fs::remove_dir_all(root);
 }
+
+/// 0.69.0 Series 5, D4: a restore of a removal says what the run was (its label), so it can say what it puts back; it said *damage included* for every run.
+#[test]
+fn a_restore_of_the_removal_names_the_run_by_its_label() {
+    let (layout, root) = repository("s5d4-label");
+    put(&layout, "a.tmp", &legacy("heads/main"));
+    remove_ref_candidates(&layout).unwrap();
+    let listing = crate::recovery_log::recovery_list(&layout).unwrap();
+    let run = listing.entries[0].id.clone();
+    let plan = crate::recovery_log::recovery_restore(&layout, &run, true).unwrap();
+    assert_eq!(plan.label, "remove-ref-candidates");
+    assert!(!plan.undoes_uncommit);
+    let _ = std::fs::remove_dir_all(root);
+}

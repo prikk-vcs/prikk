@@ -362,8 +362,8 @@ fn parse_extract_args(
     }
     let Some(target) = target else {
         return Err(CliError::Usage(
-            "extract requires an output directory: prikk extract (--ref <ref|block-id>|--claim \
-             <claim-id>) <dir>"
+            "extract requires an output directory: prikk extract [--ref <ref|block-id>|--claim \
+             <claim-id>] <dir>"
                 .to_string(),
         ));
     };
@@ -393,7 +393,7 @@ enum ExtractSource {
     Claim(ObjectId),
 }
 
-/// `prikk extract (--ref <ref|block-id>|--claim <claim-id>) <dir> [--allow-full-replay]
+/// `prikk extract [--ref <ref|block-id>|--claim <claim-id>] <dir> [--allow-full-replay]
 /// [--plan-only] [--max-bytes N] [--max-files N] [--format json]`.
 ///
 /// **The structural boundary catch (0.54.0 step 3 Part 5e, review C1).** The real work is

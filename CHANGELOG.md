@@ -30,6 +30,15 @@ All notable changes to prikk are recorded here. From 0.69.0 this file follows [K
 
 ### Output changes
 
+- **Wrong or confusing sentences corrected:**
+  - `uncommit` of a middle patch: *a patch id covers the patch before it* → *a change committed again gets a new patch id only where the patch is new*.
+  - `trust maintainer list --help`: *format-9 or format-10* → *format 9 or later*; `init --repository-format N` over a format-11 repository: *`format upgrade` moves it to format 10* → *no command moves a repository to an older format*.
+  - `format upgrade --to 11`'s note no longer prints literal `**`; `extract`'s help shows `--ref` and `--claim` as optional (without both it extracts the current branch's tip).
+  - `bundle import --adopt` with a maintainer key id that is not adopted: *precondition not met: precondition not met: …* → said once.
+  - `tag create --target` and `branch create --from` of a patch id: *object type mismatch: expected block, got patch* and *… is a patch, not a block* → each also says what it takes (a block id `prikk log` lists, or a ref name).
+  - The restore of a `--remove-ref-candidates` or `received remove` run ended *damage included* → it says the removed file or pointer is back.
+  - The key-id mismatch refusal: *or remove the file* → *restore the key id file from your backup*, and it says removing it would make the key sign as `author` or `maintainer`.
+  See [Commands](https://prikk.org/docs/reference/commands.html).
 - **JSON closed sets gain `move-earlier`:** `trust-list-v1` `chain[].action` and `trust-apply-v1` `action` (a format-11 record that moves a retired key's point earlier). See [JSON](https://prikk.org/docs/reference/json.html).
 - **`merge-base-ambiguous`** (exit `1`, `refusal-v1`, id unchanged) now means *several newest common blocks and the merge is proven from none (N tried)*; it names no block (it named each). A script matching it for *a criss-cross* now meets criss-crosses that merge.
 - **`merge`, `merge-plan`, `merge-evidence`** print `baseline block: <b>, one of N newest blocks both branches reach: the merge is proven from this one (K tried, in block id order)` and `shared patches: N, held by both branches since the baseline: …`. JSON `merge-plan-v1` is unchanged.

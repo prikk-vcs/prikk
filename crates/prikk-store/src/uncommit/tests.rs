@@ -179,7 +179,11 @@ fn a_middle_patch_is_refused_naming_the_later_patches_and_nothing_is_written() {
         "{text}"
     );
     assert!(text.contains("2 patches are queued after it"), "{text}");
-    assert!(text.contains("new patch ids"), "{text}");
+    assert!(
+        text.contains("gives it a new patch id only where the patch is new"),
+        "{text}"
+    );
+    assert!(!text.contains("covers the patch before it"), "{text}");
     assert_eq!(state(&layout), before, "a refusal writes nothing");
     assert!(plan_uncommit(&layout, first).is_err());
     std::fs::remove_dir_all(&root).ok();
