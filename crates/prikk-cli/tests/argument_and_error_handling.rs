@@ -42,5 +42,7 @@ mod s065f_a_symlinked_repository_dir;
 mod s066w4_a_prikk_that_is_not_a_directory;
 #[path = "argument_and_error_handling/s3c_the_binarys_own_words.rs"]
 mod s3c_the_binarys_own_words;
+#[path = "argument_and_error_handling/s5_d1_a_closed_stdout_never_stops_a_write.rs"]
+mod s5_d1_a_closed_stdout_never_stops_a_write;
 #[path = "support/mod.rs"]
 mod support;

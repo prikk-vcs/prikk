@@ -6,6 +6,9 @@
 //! `less` early, or `| grep -q .` -- the consumer asked for less output than there was and got it,
 //! which is success (`0`), not a panic and a backtrace hint.
 //!
+//! **A closed stdout never stops a write** (0.69.0 Series 5, D1; RFC 121 §2.1 *and never stops a write*): the printing stops, the command does not. It used to `exit(0)` in place, which
+//! ran no destructor and finished nothing, so a writer that printed while it held a lock or had begun a write left the lock and half the work, and said it had succeeded.
+//!
 //! Every `print!`/`println!` call site in this crate should route through the macros here instead
 //! of the standard library's own, via `use crate::stdout::{print, println};` at the top of the
 //! file: importing an item named `println`/`print` into scope shadows the language prelude's macros
@@ -14,6 +17,8 @@
 //! of every one of them.
 
 use std::io::{self, ErrorKind, Write as _};
+use std::sync::OnceLock;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 macro_rules! println {
     () => {
@@ -82,32 +87,49 @@ pub(crate) fn anything_written() -> bool {
     ANYTHING_WRITTEN.with(std::cell::Cell::get)
 }
 
+/// Set once a write found the reader gone (`EPIPE`): every later write is dropped, and the command goes on to its end.
+static READER_GONE: AtomicBool = AtomicBool::new(false);
+
+/// The first write failure that was not a closed pipe (`ENOSPC` and the like), kept for the end of the command.
+static PRINTING_FAILED: OnceLock<String> = OnceLock::new();
+
+/// **A closed or failing stdout stops the printing, never the work** (0.69.0 Series 5, D1). The first write that finds the reader gone, or that fails, is remembered and every later write is
+/// dropped; the command is not stopped. It runs to its end, **releases its locks, finishes what it had begun**, and the process leaves with the command's own exit code
+/// ([`exit_code_after_printing`]). This used to be `std::process::exit(0)` in place: a destructor never ran, so `sync seal heads/main --claims c.txt | head -1` left `active.lock` behind,
+/// two of five claims sealed and none of their files written, and reported success (measured on 0.67.0 and 0.68.0).
 fn write_and_handle(write: impl FnOnce(&mut io::StdoutLock<'_>) -> io::Result<()>) {
     ANYTHING_WRITTEN.with(|cell| cell.set(true));
+    if READER_GONE.load(Ordering::Relaxed) || PRINTING_FAILED.get().is_some() {
+        return;
+    }
     let stdout = io::stdout();
     let mut lock = stdout.lock();
     match classify(write(&mut lock)) {
         WriteOutcome::Ok => {}
-        // A closed reader is not this process's failure -- exit exactly as if the requested output
-        // had been produced in full and the process ended normally.
-        WriteOutcome::ClosedPipe => std::process::exit(0),
-        // Anything else (e.g. `ENOSPC` on a redirected stdout) is a genuine failure and must not be
-        // swallowed by the same arm that swallows `BrokenPipe`. RFC 121 §6a's exit-code contract
-        // rules 0/1/2 as the whole vocabulary -- a panic's exit 101 fell outside it, so this now
-        // reports and exits 1 like every other operational failure, instead of a panic banner and a
-        // backtrace hint. The result of the `writeln!` below is deliberately ignored, not just the
-        // write that failed above: when stdout and stderr fail together (e.g. both redirected to a
-        // full device), `eprintln!` itself panics on the write failure, which is the AUD-09 case --
-        // the two failures share a cause rather than being independent, so a working stderr cannot be
-        // assumed just because the stdout write failed for an unrelated reason. There is no third
-        // stream to report the failure of the failure report on, and the contract only requires the
-        // exit code stay inside 0/1/2 even when the message cannot be delivered. Deliberately
-        // `std::process::exit`, not a threaded `Result` -- this runs from macro expansions at ~400
-        // call sites, exactly why `ClosedPipe` already exits in place instead of propagating.
+        // A closed reader is not this process's failure: the output it did not read is dropped, and the command is what it would have been.
+        WriteOutcome::ClosedPipe => READER_GONE.store(true, Ordering::Relaxed),
+        // Anything else (e.g. `ENOSPC` on a redirected stdout) is a genuine failure and is not swallowed alongside a closed pipe: it is kept, and
+        // [`exit_code_after_printing`] reports it when the command has finished.
         WriteOutcome::Failed(err) => {
-            let _ = writeln!(io::stderr(), "error: failed printing to stdout: {err}");
-            std::process::exit(1);
+            let _ = PRINTING_FAILED.set(err.to_string());
         }
+    }
+}
+
+/// The exit code the process leaves with, given the command's own (0.69.0 Series 5, D1). A closed reader changes nothing: the code is the command's. A write that **failed** says so on
+/// stderr, once, with what ran to its end, and turns a success into exit `1` (RFC 121 §6a: 0, 1 and 2 are the whole vocabulary); a command that failed keeps its own code. The
+/// result of the `writeln!` is deliberately ignored: when stdout and stderr fail together (both redirected to a full device, AUD-09) `eprintln!` would panic on the write failure, and
+/// the contract only requires the exit code stay inside 0/1/2 even when the message cannot be delivered.
+pub(crate) fn exit_code_after_printing(code: u8) -> u8 {
+    match PRINTING_FAILED.get() {
+        Some(err) => {
+            let _ = writeln!(
+                io::stderr(),
+                "error: failed printing to stdout: {err}; the command itself ran to its end, and what it does to the repository was done"
+            );
+            if code == 0 { 1 } else { code }
+        }
+        None => code,
     }
 }
 

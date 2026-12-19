@@ -1439,3 +1439,9 @@ error. (`archive verify` already says *not checked: MAINTAINER key <id> is not c
 verification findings, an integrity failure, a refusal, a dirty worktree. `2` — usage error: an
 unknown argument, a missing required flag, a duplicate flag. Graded verification results are in
 `prikk verify --format json`, not in the exit code.
+
+**A closed or failing standard output stops the printing, never the work** (0.69.0). When the reader of `prikk`'s output goes away (`| head -1`, a pager quit early) the rest of the output is dropped and the
+command goes on to its end: a command that has taken a lock or begun a write finishes it, releases its locks, and leaves with **its own** exit code, so `prikk sync seal … | head -1` seals every claim, and a
+reader closed early is still `0` with nothing on stderr. When the output **fails** (a full disk behind a redirect, say) the work is finished in the same way, and the command then says
+`error: failed printing to stdout: …; the command itself ran to its end, and what it does to the repository was done` and exits `1` (or keeps its own non-zero code). Before 0.69.0 a closed standard output ended the process at the first
+write that found it closed, with a `0`, and a lock held or a write begun stayed as it was.

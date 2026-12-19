@@ -173,9 +173,9 @@ fn main() -> ExitCode {
     // gets it -- unlike the `std::process::exit` this seam replaced, which skipped the epilogue
     // entirely. `decide_main_outcome` then decides what the armed value (if any) actually means,
     // honoring it only when `outcome` is `Ok(())`.
-    match decide_main_outcome(outcome, take_silent_exit()) {
-        MainDecision::Success => ExitCode::SUCCESS,
-        MainDecision::SilentExit(code) => ExitCode::from(code),
+    let code = match decide_main_outcome(outcome, take_silent_exit()) {
+        MainDecision::Success => 0,
+        MainDecision::SilentExit(code) => code,
         MainDecision::Error(err) => {
             eprintln!("error: {}", err.message());
             // 0.60.0 J-1a: the one place `refusal-v1` is printed.
@@ -184,9 +184,11 @@ fn main() -> ExitCode {
             {
                 println!("{document}");
             }
-            ExitCode::from(err.exit_code())
+            err.exit_code()
         }
-    }
+    };
+    // 0.69.0 Series 5, D1: a closed stdout stopped the printing and nothing else; a failed one is reported here, when the command has finished.
+    ExitCode::from(stdout::exit_code_after_printing(code))
 }
 
 fn run() -> std::result::Result<(), CliError> {

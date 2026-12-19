@@ -58,6 +58,12 @@ Reproduced at `3a8d730` with stderr captured separately. Rust's default `SIGPIPE
 defect in this RFC to be met by a real user, and it presents as a crash in a tool whose entire pitch
 is trustworthiness.
 
+**Amendment, 0.69.0 Series 5 (D1): and never stops a write.** The fix of this section ended the process at the first write that found the pipe closed (`std::process::exit(0)`), which runs no destructor
+and finishes nothing. A command that prints while it holds a lock or has begun a write (`sync seal` printing after each claim; `setup` naming each step) was left with its lock held and part of its work
+done, and said `0`. The rule is now: **a closed stdout stops the printing, never the work.** The first closed write is remembered, every later write is dropped, the command runs to its end and
+releases what it holds, and the process leaves with the command's own code; a write that *fails* otherwise (`ENOSPC`) is finished the same way and then reported once, as exit `1`
+(`stdout::exit_code_after_printing`). Measured before the change on a history of 1,500 blocks and a 200 MB file: `log` and `cat` into `| head -1` cost the same (n=3).
+
 ### 2.2 Exit codes carry no information
 
 `0` and `1` are the whole vocabulary (`main.rs:70-78`). A flag typo, a dirty worktree, and a corrupt

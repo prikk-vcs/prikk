@@ -1,8 +1,8 @@
 //! `classify` is the part of RFC 121 §2.1's fix that decides whether a write error is silence or a
-//! real failure. It is deliberately pure (no stdout, no `std::process::exit`) so that decision is
-//! testable in-process -- `write_and_handle`'s own two divergent arms (`exit(0)`, `panic!`) cannot
-//! be observed the same way: one would end the test process, and the other would need
-//! `catch_unwind` to prove nothing more than what `classify` already proves directly.
+//! real failure. It is deliberately pure (no stdout, no process exit) so that decision is testable
+//! in-process. What `write_and_handle` does with each outcome (remember it, drop later writes, let the
+//! command finish) is a property of the whole process, and `tests/argument_and_error_handling/
+//! s5_d1_a_closed_stdout_never_stops_a_write.rs` drives it through a real pipe.
 
 use std::io::{self, ErrorKind};
 
