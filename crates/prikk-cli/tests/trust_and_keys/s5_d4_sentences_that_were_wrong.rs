@@ -187,3 +187,19 @@ fn the_trust_list_help_says_format_9_or_later() {
     assert!(!said.contains("format-9 or format-10"), "{said}");
     let _ = std::fs::remove_dir_all(&repo);
 }
+
+/// 0.69.0 preparation, P1: `retire --at` of a key that is already retired moves its point earlier (format 11), and the help said nothing of it.
+#[test]
+fn the_retire_help_says_at_moves_a_retired_keys_point_earlier() {
+    let repo = support::unique_repo("s5d4-retire-help");
+    support::init(&repo);
+    let help = run(&repo, &["help", "trust"]);
+    let said = text(&help);
+    assert!(
+        said.contains(
+            "of a key that is already retired, --at moves its point earlier, never later, in a format-11 repository (`prikk format upgrade --to 11`)"
+        ),
+        "{said}"
+    );
+    let _ = std::fs::remove_dir_all(&repo);
+}
