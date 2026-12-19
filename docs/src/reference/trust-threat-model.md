@@ -190,7 +190,7 @@ since both mean "do not proceed"; `2` is for a missing or malformed `--key-id`. 
 only for a trusted key, and `--format json` tells "not trusted" (an answer object with `"trusted": false`) from
 "cannot answer" (no answer object, an error on stderr).
 
-## The Trust Chain (formats 9 and 10)
+## The Trust Chain (formats 9, 10 and 11)
 
 **Every change to a repository's adopted keys is a record appended to `.prikk/trust/transitions.container`** (RFC 172 §3A). A format-9 repository keeps the adopted set it had
 when the chain began in the policy and key containers (the **root epoch**) and every later change in the chain; **the current set is the root epoch plus the chain, derived by one
@@ -258,11 +258,11 @@ function that every reader goes through** (by command, from the callers of that 
   found; and a later check against **what the checker already holds** (a trust tip a reader kept, a key it already trusts) can mean something.
 - **Nothing is adopted from an artifact.** The chain never travels: `bundle export`, `archive export` and `sync` carry no transition, and `archive import`, `bundle import`, `bundle import --adopt`,
   `sync accept` and `sync seal` never adopt a key, a transition or a retirement from one. An archive from a repository with a chain carries, in its trust sections, the adopted set the chain derives, as
-  the inert record it has always carried. Importing leaves the importer's adopted set and trust tip as they were (a test holds it). **A format-9 or format-10 repository's artifacts declare format 8.**
+  the inert record it has always carried. Importing leaves the importer's adopted set and trust tip as they were (a test holds it). **A format-9, format-10 or format-11 repository's artifacts declare format 8.**
 - **A repository that was never upgraded keeps today's behaviour:** `trust maintainer add` and `remove` write the snapshots they always wrote, and no chain exists. `prikk format upgrade` writes the
   marker (and the replay-verified cache its `verify` writes, nothing stored); the chain begins with the first trust change after it.
 
-## Retiring and Rotating a Key (formats 9 and 10)
+## Retiring and Rotating a Key (formats 9, 10 and 11)
 
 `trust maintainer remove` keeps its meaning: **this key's signatures never count**, so everything it signed stops verifying (`verify` lists it; what only closed branches reach is listed as set aside instead of failing). **This is about the id**: what was signed under it. A public key adopted under two ids (a pair an earlier prikk allowed, 0.68.0: new ones are refused) keeps sealing as the other id, which `remove`, `retire` and `rotate --from` say, and `doctor` names when the id that ended is the one that was retired or removed (`PRIKK-DOCTOR-ENDED-KEY-STILL-ADOPTED`). **A key that is retired is not removed:** `remove` of it is refused (exit `1`, nothing changes), because what it signed before its point still counts and `remove` does not change that; `remove` of a key that was removed or never adopted does nothing and exits `0`. Two verbs say something finer, each
 **one unsigned record in the trust chain** that never reads a seed (RFC 172 §3C). **In a format-6, 7 or 8 repository both refuse, naming `prikk format upgrade`, and write nothing.**
@@ -315,7 +315,7 @@ repository (planeter's forge) holds no seed.
   either moves, so a statement made for a copy is also a statement for the original**: that is by design, and why only an explicit command writes one. **Two unrelated repositories can share a trust tip**
   (two set up from one key directory, no transition since); the block is what tells them apart: it is in the history of one and not of the other, so the statement applies to the first and is
   refused by the second (`block-not-in-history`).
-- **`apply`'s checks, in order, all before the first write** (a refusal leaves `.prikk` byte for byte as it was; each has a `refusal-v1` id): format 9 or 10 (`chain-needs-upgrade`); the file decodes
+- **`apply`'s checks, in order, all before the first write** (a refusal leaves `.prikk` byte for byte as it was; each has a `refusal-v1` id): format 9, 10 or 11 (`chain-needs-upgrade`); the file decodes
   (`input-undecodable`); **the signer is adopted at this repository's current trust tip, not removed and not retired** (`statement-signer-not-adopted`) **and the signature verifies**
   (`statement-signature-invalid`: a changed file, or another key); **the statement's trust tip is this repository's** (`statement-trust-tip-mismatch`: a replay into a later state, or a reordering);
   **a local branch or tag holds the block** (`block-not-in-history`: a block only `remotes/` holds does not count); **the action is valid now**, by the one-step verbs' rules (`statement-action-invalid`,

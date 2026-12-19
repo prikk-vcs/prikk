@@ -240,4 +240,4 @@ Same-account separation is the weakest the guidance allows: a process of the acc
 
 ## Changing a repository's trust
 
-How a repository's adopted keys change — adding, removing, retiring a key from a recorded point, rotating one, and a change signed beforehand on another machine — is in [Trust and Threat Model](../reference/trust-threat-model.md#the-trust-chain-formats-9-and-10). Nothing on this page depends on it.
+How a repository's adopted keys change — adding, removing, retiring a key from a recorded point, rotating one, and a change signed beforehand on another machine — is in [Trust and Threat Model](../reference/trust-threat-model.md#the-trust-chain-formats-9-10-and-11). Nothing on this page depends on it.

@@ -90,7 +90,7 @@ of these holds (`crates/prikk-cli/src/verify_verdict.rs`, `VERDICT_CONDITIONS`):
 - `publication-trust`: publication-trust issues are present. For `PRIKK-TRUST-CHAIN-BROKEN` and `PRIKK-TRUST-TRANSITION-INVALID` the way out
   (`trust-chain`, `manual`) is the sound-copy sequence; for `PRIKK-TRUST-CHAIN-NEWER` it (`trust-chain-newer`, `manual`) is to upgrade prikk, and no sound-copy sequence (0.69.0: the chain holds a record kind this prikk does not know, written by a newer prikk, and the repository is not damaged); for `PRIKK-TRUST-SIGNED-AFTER-RETIREMENT` it (`signed-after-retirement`, `manual`)
   is the way on in place from the retirement's point, not the sound-copy sequence (0.69.0; the steps are in
-  [Troubleshooting](../guide/troubleshooting.md#trust), why in [Trust and Threat Model](trust-threat-model.md#retiring-and-rotating-a-key-formats-9-and-10));
+  [Troubleshooting](../guide/troubleshooting.md#trust), why in [Trust and Threat Model](trust-threat-model.md#retiring-and-rotating-a-key-formats-9-10-and-11));
 - `commit-index-divergence`, `lifecycle-cache-divergence`, `merge-baseline-divergence` or `active-wal-ordering`: the named check fails.
   `commit-index-divergence` counts only an entry `commit` would trust, whose edit would be left out of the next commit; any other
   disagreeing entry is a warning.
