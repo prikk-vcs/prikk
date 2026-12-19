@@ -255,7 +255,7 @@ fn every_command_that_opens_a_layout_prints_the_sentence_of_the_state() {
         "{sentence}"
     );
     assert!(
-        sentence.contains("writes format 9, or 10 where the chain's anchor"),
+        sentence.contains("writes format 9, format 10 where the chain's anchor"),
         "{sentence}"
     );
     assert!(sentence.contains(SOUND_COPY), "{sentence}");

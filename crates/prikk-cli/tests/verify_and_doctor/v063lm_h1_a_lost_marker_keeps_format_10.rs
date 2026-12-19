@@ -87,7 +87,7 @@ fn restore(repo: &Path, expected: &str) -> String {
     assert_eq!(refusal.status.code(), Some(1), "{}", text(&refusal));
     assert!(
         text(&refusal).contains(
-            "`prikk format upgrade` verifies the repository and writes format 9, or 10 where the chain's anchor (`.prikk/anchor/trust.container`) is there"
+            "`prikk format upgrade` verifies the repository and writes format 9, format 10 where the chain's anchor (`.prikk/anchor/trust.container`) is there, or format 11 where the chain holds a record that moves a retired key's point earlier"
         ),
         "{}",
         text(&refusal)

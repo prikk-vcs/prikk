@@ -185,7 +185,7 @@ pub(super) fn damaged_marker_error(marker: &[u8]) -> PrikkError {
     let held = quoted_marker(marker);
     PrikkError::Integrity(format!(
         "the repository format marker .prikk/FORMAT holds {held}, which is not a well-formed format marker (one of 6, 7, 8, 9, 10 or 11 followed by a newline): \
-         `prikk format upgrade` verifies the repository and writes format 9, or 10 where the chain's anchor (`.prikk/anchor/trust.container`) is there (the number it held is not known); or {SOUND_COPY}"
+         `prikk format upgrade` verifies the repository and writes format 9, format 10 where the chain's anchor (`.prikk/anchor/trust.container`) is there, or format 11 where the chain holds a record that moves a retired key's point earlier (the number it held is not known); or {SOUND_COPY}"
     ))
 }
 
@@ -197,7 +197,7 @@ pub(super) fn contradicted_marker_error(marker: &[u8], files: &[String]) -> Prik
     let hold = if files.len() == 1 { "holds" } else { "hold" };
     PrikkError::Integrity(format!(
         "the repository format marker .prikk/FORMAT holds {held}, and {named} {hold} what no format below 9 writes, so the marker is damaged: \
-         `prikk format upgrade` verifies the repository and writes format 9, or 10 where the chain's anchor (`.prikk/anchor/trust.container`) is there; or {SOUND_COPY}"
+         `prikk format upgrade` verifies the repository and writes format 9, format 10 where the chain's anchor (`.prikk/anchor/trust.container`) is there, or format 11 where the chain holds a record that moves a retired key's point earlier; or {SOUND_COPY}"
     ))
 }
 

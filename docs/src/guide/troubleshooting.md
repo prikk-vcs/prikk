@@ -126,7 +126,7 @@ Move it out of the way, then run the command again, or `prikk setup` to make a r
 writes the marker. Run here, `prikk init` itself begins its message with ``if another `prikk init` is creating this repository now, run
 `prikk init` again when it has finished; …``: it meets this state only where another `init` is still writing.
 
-### ``error: integrity error: the format marker is lost (.prikk/FORMAT is absent): `prikk format upgrade` verifies the repository and writes format 9, or 10 where the chain's anchor (…) is there; or restore a sound copy …``
+### ``error: integrity error: the format marker is lost (.prikk/FORMAT is absent): `prikk format upgrade` verifies the repository and writes format 9, format 10 where the chain's anchor (…) is there, or format 11 where the chain holds a record that moves a retired key's point earlier; or restore a sound copy …``
 
 The repository holds more than `init` makes, so the format number it had cannot be read back, and `init` refuses to guess it. Run
 **`prikk format upgrade`**. It runs `prikk verify`'s check and, only if that passes, writes the marker: format 10 where the trust chain's
@@ -141,14 +141,14 @@ anchor (`.prikk/anchor/trust.container`) is there, format 9 where it is not, and
 
 `.prikk/FORMAT` is there and damaged: a number without its newline (`10`), more than one newline, a carriage return, or text that is not a
 number. The message quotes what it holds, escaped (at most 64 bytes). A damaged marker is a lost one whose number is not known, and the
-way out is the same: **`prikk format upgrade`**, as [above](#error-integrity-error-the-format-marker-is-lost-prikkformat-is-absent-prikk-format-upgrade-verifies-the-repository-and-writes-format-9-or-10-where-the-chains-anchor--is-there-or-restore-a-sound-copy-),
+way out is the same: **`prikk format upgrade`**, as [above](#error-integrity-error-the-format-marker-is-lost-prikkformat-is-absent-prikk-format-upgrade-verifies-the-repository-and-writes-format-9-format-10-where-the-chains-anchor--is-there-or-format-11-where-the-chain-holds-a-record-that-moves-a-retired-keys-point-earlier-or-restore-a-sound-copy-),
 or a sound copy. With `--format json` the refusal is `damaged-repository`.
 
 ### `error: integrity error: the repository format marker .prikk/FORMAT holds "<n>\n", and <files> hold what no format below 9 writes, so the marker is damaged: …`
 
 The marker says 6, 7 or 8, and the repository holds a trust chain, its witness or its anchor, which no format below 9 writes. The
 marker is the damaged part: it was edited, or restored from an older copy. Do not edit it again. **Run `prikk format upgrade`**, as
-[above](#error-integrity-error-the-format-marker-is-lost-prikkformat-is-absent-prikk-format-upgrade-verifies-the-repository-and-writes-format-9-or-10-where-the-chains-anchor--is-there-or-restore-a-sound-copy-);
+[above](#error-integrity-error-the-format-marker-is-lost-prikkformat-is-absent-prikk-format-upgrade-verifies-the-repository-and-writes-format-9-format-10-where-the-chains-anchor--is-there-or-format-11-where-the-chain-holds-a-record-that-moves-a-retired-keys-point-earlier-or-restore-a-sound-copy-);
 if it refuses, restore a sound copy. With `--format json` the refusal is `damaged-repository`.
 
 ### `error: unsupported format version: <n>`

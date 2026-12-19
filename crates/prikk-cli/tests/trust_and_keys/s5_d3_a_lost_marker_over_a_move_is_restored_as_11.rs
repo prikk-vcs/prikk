@@ -144,3 +144,34 @@ fn what_is_not_a_move_is_restored_or_refused_as_before() {
     );
     let _ = std::fs::remove_dir_all(&repo);
 }
+
+/// Fix 1 of the 0.69.0 preparation review: the sentence `verify` and `doctor` give over a lost marker said `format upgrade` writes *9, or 10 where the chain's anchor is there*, and over a
+/// move it writes 11. It names all three, and the command it names then writes the third.
+#[test]
+fn the_lost_marker_sentence_names_11_and_the_upgrade_it_names_writes_it() {
+    let (repo, _) = moved_earlier("s5-d3-sentence");
+    lose_the_marker(&repo);
+    for command in [vec!["verify"], vec!["doctor"]] {
+        let refused = run(&repo, &command);
+        let said = text(&refused);
+        assert_eq!(refused.status.code(), Some(1), "{command:?}: {said}");
+        assert!(
+            said.contains(
+                "writes format 9, format 10 where the chain's anchor (`.prikk/anchor/trust.container`) is there, or format 11 where the chain holds a record that moves a retired key's point earlier"
+            ),
+            "{command:?}: {said}"
+        );
+        assert!(
+            !said.contains("writes format 9, or 10"),
+            "{command:?}: {said}"
+        );
+    }
+    let restored = run(&repo, &["format", "upgrade"]);
+    assert_eq!(restored.status.code(), Some(0), "{}", text(&restored));
+    assert_eq!(
+        marker(&repo),
+        b"11\n",
+        "the upgrade the sentence names writes 11"
+    );
+    let _ = std::fs::remove_dir_all(&repo);
+}

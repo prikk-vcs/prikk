@@ -93,7 +93,7 @@ fn a_damaged_marker_is_restored_by_format_upgrade() {
                 "{held:?}: {said}"
             );
             assert!(
-                said.contains("`prikk format upgrade` verifies the repository and writes format 9, or 10 where the chain's anchor"),
+                said.contains("`prikk format upgrade` verifies the repository and writes format 9, format 10 where the chain's anchor"),
                 "{held:?} names the way out: {said}"
             );
             assert!(
@@ -162,7 +162,7 @@ fn the_sentence_quotes_the_marker_untrimmed_and_escaped() {
         let said = text(&refused);
         assert!(
             said.contains(&format!(
-                "the repository format marker .prikk/FORMAT holds {shown}, which is not a well-formed format marker (one of 6, 7, 8, 9, 10 or 11 followed by a newline): `prikk format upgrade` verifies the repository and writes format 9, or 10"
+                "the repository format marker .prikk/FORMAT holds {shown}, which is not a well-formed format marker (one of 6, 7, 8, 9, 10 or 11 followed by a newline): `prikk format upgrade` verifies the repository and writes format 9, format 10"
             )),
             "{held:?}: {said}"
         );

@@ -121,7 +121,7 @@ fn every_state_names_a_command_that_works_and_verify_is_then_clean_at_format_10(
                 );
                 assert_eq!(named(&text), "format upgrade", "{state:?}: {text}");
                 assert!(
-                    text.contains("writes format 9, or 10 where the chain's anchor"),
+                    text.contains("writes format 9, format 10 where the chain's anchor"),
                     "{text}"
                 );
                 assert!(text.contains("restore a sound copy"), "{text}");
