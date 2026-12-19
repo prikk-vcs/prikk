@@ -2,7 +2,7 @@
 
 All notable changes to prikk are recorded here. From 0.69.0 this file follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/): one heading per kind (`Security`, `Upgrading`, `Added`, `Changed`, `Deprecated`, `Removed`, `Fixed`, `Output changes`), one short bullet per change, written for a user and linking to the page that explains it. Two kinds are this project's own promise to its consumers: **Upgrading** (what a user or a script must do) and **Output changes** (every changed sentence, before and after, for scripts that match on them). The reasoning and the measurements live in the pages and the RFCs, not here. Sections before 0.69.0 keep the older shape: they are what those releases published.
 
-## Unreleased
+## 0.69.0 — 2026-12-19
 
 ### Security
 
