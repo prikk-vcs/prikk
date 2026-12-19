@@ -201,10 +201,10 @@ pub(crate) fn not_clean_refusal(
         if let Ok(Some(id)) = crate::foundation::import_journal_marker::short_id_if_present(layout)
         {
             return PrikkError::Precondition(format!(
-                "the worktree is not clean against {branch}: {dirty}; an archive import did not finish (id {id}), and `prikk branch switch` refuses while it is unfinished. \
+                "the worktree is not clean against {branch}: {dirty}; an archive import did not finish (id {id}); nothing was written, and `prikk branch switch` refuses while it is unfinished. \
                  If you changed any of these files, put each back as the import wrote it and run the same import again (it resumes); or run `prikk doctor --cancel-import {id}` \
                  (it removes what the import wrote, keeps what you changed and names it); or move the changed files aside and run the same import again, which cuts the import \
-                 back (that run exits 1 and keeps nothing of it) and is followed by a run that imports (nothing was written)"
+                 back (that run exits 1 and keeps nothing of it) and is followed by a run that imports"
             ));
         }
         let route = crate::worktree_marker::dirty_marker_route(layout)

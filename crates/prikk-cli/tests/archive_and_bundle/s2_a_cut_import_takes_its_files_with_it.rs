@@ -949,7 +949,16 @@ fn a_changed_file_in_the_way_of_a_resumed_import_names_ways_that_work_and_none_l
     assert_eq!(again.status.code(), Some(1), "{said}");
     assert!(
         said.contains("an archive import did not finish")
-            && said.contains("`prikk branch switch` refuses while it is unfinished"),
+            && said.contains(
+                "; nothing was written, and `prikk branch switch` refuses while it is unfinished."
+            ),
+        "{said}"
+    );
+    // (nothing was written) is said once, about this refused command, and not at the end of the last way.
+    assert_eq!(said.matches("nothing was written").count(), 1, "{said}");
+    assert!(
+        said.contains("and is followed by a run that imports;")
+            && !said.contains("a run that imports (nothing was written)"),
         "{said}"
     );
     assert!(
