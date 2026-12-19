@@ -141,6 +141,6 @@ pub(crate) fn append_record(layout: &RepositoryLayout, record: &TransitionRecord
 /// The message a writer refuses with over an unusable chain container (shared by every call site, so the way out is said once).
 pub(crate) fn damaged_chain_error(detail: &str) -> PrikkError {
     PrikkError::Integrity(format!(
-        "the trust chain is damaged ({detail}); no writer trusts a damaged chain, and nothing repairs one automatically (that would change what is trusted). The way out is the sound-copy sequence: start from a copy of this repository's own `.prikk/` taken before the damage, run `prikk verify` on that copy, and re-apply the trust changes made since (`prikk trust maintainer add` and `remove`)"
+        "the trust chain is damaged ({detail}); no writer trusts a damaged chain, and nothing repairs one automatically (that would change what is trusted). The way out is the sound-copy sequence: start from a copy of this repository's own `.prikk/` taken before the damage, run `prikk verify` on that copy, and re-apply the trust changes made since (`prikk trust maintainer add --key-id <id> --public-key <hex>` and `prikk trust maintainer remove --key-id <id>`)"
     ))
 }

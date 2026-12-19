@@ -228,7 +228,7 @@ Same-account separation is the weakest the guidance allows: a process of the acc
 
   ```
   $ prikk seal --allow-no-audit
-  error: precondition not met: maintainer signer key id ed25519-9eac5f0e1caf5c6e is not trusted by policy; run `prikk trust maintainer add` for it, or export a key id this repository already trusts (adopted here: ed25519-7acc9f06da8228d9)
+  error: precondition not met: maintainer signer key id ed25519-9eac5f0e1caf5c6e is not trusted by policy; run `prikk trust maintainer add --key-id ed25519-9eac5f0e1caf5c6e --public-key <hex>` for it, or export a key id this repository already trusts (adopted here: ed25519-7acc9f06da8228d9)
   $ prikk key status --role maintainer
   source: key-directory
   key id: ed25519-9eac5f0e1caf5c6e (key-file home-receiver/.config/prikk/maintainer.key-id)

@@ -571,22 +571,7 @@ fn run_format(args: Vec<String>) -> std::result::Result<(), CliError> {
     .map_err(CliError::from)?;
     match outcome {
         prikk_store::FormatUpgradeOutcome::Upgraded { from, to: 11 } => {
-            if findings_of_what_keys_signed_remain.get() {
-                println!(
-                    "repository format: upgraded from {from} to 11; `prikk verify` still reports findings of what keys signed: the move you need is now possible (`prikk trust maintainer retire --key-id <id> --at <ref>=<block>`)"
-                );
-            } else {
-                println!("repository format: upgraded from {from} to 11");
-            }
-            println!(
-                "note: it wrote {anchor}the marker and, through the verification it ran, the replay-verified cache (.prikk/cache/replay-verified-blocks.v1), and nothing else. \
-                 prikk older than 0.69.0 cannot open this repository any more: it says `unsupported format version: 11` and nothing else, and there is no downgrade; what a format-11 chain adds is the record that moves a retired key's point earlier (`prikk trust maintainer retire --key-id <id> --at <ref>=<block>`)",
-                anchor = if from < 10 {
-                    "the chain's anchor (.prikk/anchor/trust.container), the chain's witness when the repository had none, "
-                } else {
-                    ""
-                }
-            );
+            print_upgraded_to_eleven(from, findings_of_what_keys_signed_remain.get());
         }
         prikk_store::FormatUpgradeOutcome::Upgraded { from, to } => {
             println!("repository format: upgraded from {from} to {to}");
@@ -595,11 +580,31 @@ fn run_format(args: Vec<String>) -> std::result::Result<(), CliError> {
                  prikk 0.62.0 and earlier refuse a format-{to} repository at open, and there is no downgrade"
             );
         }
-        // The format written says whether the chain's anchor was there (0.63.0): 10 where it was, 9 where it was not.
-        prikk_store::FormatUpgradeOutcome::MarkerRestored {
-            to: to @ 10,
+        prikk_store::FormatUpgradeOutcome::MarkerRestored { to, anchor } => {
+            print_marker_restored(to, anchor)
+        }
+        // `--to 11` over a lost marker (0.69.0 Series 5b, F1): the restore, then the move, each in its own words.
+        prikk_store::FormatUpgradeOutcome::MarkerRestoredThenUpgraded {
+            restored_to,
             anchor,
+            to,
         } => {
+            print_marker_restored(restored_to, anchor);
+            print_upgraded_to_eleven(restored_to, findings_of_what_keys_signed_remain.get());
+            debug_assert_eq!(to, 11);
+        }
+        prikk_store::FormatUpgradeOutcome::AlreadyCurrent { format } => {
+            println!("repository format: already {format}; nothing changed");
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
+/// What `format upgrade` prints for a restored marker (0.63.0, 0.69.0 Series 5): the three cases, and `--to 11`'s restore step (0.69.0 Series 5b, F1) says the same words.
+fn print_marker_restored(to: u32, anchor: Option<prikk_store::AnchorLevelled>) {
+    match (to, anchor) {
+        (10, anchor) => {
             println!(
                 "repository format: the format marker was lost or damaged, so the format it should name is not known. The chain's anchor (.prikk/anchor/trust.container) is here, so the repository is now format {to}"
             );
@@ -617,7 +622,7 @@ fn run_format(args: Vec<String>) -> std::result::Result<(), CliError> {
                 "note: {written}. prikk 0.62.0 and earlier refuse a format-{to} repository at open, and there is no downgrade"
             );
         }
-        prikk_store::FormatUpgradeOutcome::MarkerRestored { to: 11, .. } => {
+        (11, _) => {
             println!(
                 "repository format: the format marker was lost or damaged, so the format it should name is not known. The chain holds a record that moves a retired key's point earlier, which only format 11 holds, so the repository is now format 11"
             );
@@ -626,7 +631,7 @@ fn run_format(args: Vec<String>) -> std::result::Result<(), CliError> {
                  prikk older than 0.69.0 refuses a format-11 repository at open (`unsupported format version: 11`), and there is no downgrade"
             );
         }
-        prikk_store::FormatUpgradeOutcome::MarkerRestored { to, .. } => {
+        (to, _) => {
             println!(
                 "repository format: the format marker was lost or damaged, so the format it should name is not known. No chain anchor (.prikk/anchor/trust.container) is here, so the repository is now format {to}"
             );
@@ -639,12 +644,27 @@ fn run_format(args: Vec<String>) -> std::result::Result<(), CliError> {
                  `prikk format upgrade` moves it to format 10 and makes a new anchor from the chain as it is now"
             );
         }
-        prikk_store::FormatUpgradeOutcome::AlreadyCurrent { format } => {
-            println!("repository format: already {format}; nothing changed");
-        }
-        _ => {}
     }
-    Ok(())
+}
+
+/// What `format upgrade --to 11` prints for a move to 11 (`findings_remain`: `verify` still reports findings of what keys signed).
+fn print_upgraded_to_eleven(from: u32, findings_of_what_keys_signed_remain: bool) {
+    if findings_of_what_keys_signed_remain {
+        println!(
+            "repository format: upgraded from {from} to 11; `prikk verify` still reports findings of what keys signed: the move you need is now possible (`prikk trust maintainer retire --key-id <id> --at <ref>=<block>`)"
+        );
+    } else {
+        println!("repository format: upgraded from {from} to 11");
+    }
+    println!(
+        "note: it wrote {anchor}the marker and, through the verification it ran, the replay-verified cache (.prikk/cache/replay-verified-blocks.v1), and nothing else. \
+                 prikk older than 0.69.0 cannot open this repository any more: it says `unsupported format version: 11` and nothing else, and there is no downgrade; what a format-11 chain adds is the record that moves a retired key's point earlier (`prikk trust maintainer retire --key-id <id> --at <ref>=<block>`)",
+        anchor = if from < 10 {
+            "the chain's anchor (.prikk/anchor/trust.container), the chain's witness when the repository had none, "
+        } else {
+            ""
+        }
+    );
 }
 
 /// `1 record`, `3 records`.

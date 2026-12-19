@@ -87,6 +87,16 @@ pub enum FormatUpgradeOutcome {
         /// the restore did not write the anchor.
         anchor: Option<AnchorLevelled>,
     },
+    /// **`--to 11` over a lost marker (0.69.0 Series 5b, F1):** the marker was restored (as `restored_to`: 10 where the chain's anchor is there, 9 where it is not) and the repository then
+    /// moved to `to` in the same run.
+    MarkerRestoredThenUpgraded {
+        /// The format the restore wrote.
+        restored_to: u32,
+        /// What the restore wrote in the chain's anchor, as in [`FormatUpgradeOutcome::MarkerRestored`].
+        anchor: Option<AnchorLevelled>,
+        /// The format it is at now.
+        to: u32,
+    },
     /// The marker was changed.
     Upgraded {
         /// The format it was at.
@@ -138,8 +148,56 @@ pub fn upgrade_repository_format_to(
     // The marker as it is now, under the lock — not as it was when `layout` was opened.
     let current = RepositoryLayout::open_allowing_lost_marker(layout.root().to_path_buf())?;
     if current.marker_is_lost() {
-        return restore_lost_marker(&current, verdict, verdict_for_eleven);
+        // **`--to 11` over a lost marker ends at 11** (0.69.0 Series 5b, F1): the restore is right (a chain without a move-earlier record holds the same bytes in 10 and in 11), but the
+        // command was asked for 11, so it goes on in the same run, under the same lock, and the outcome says both. The verdict for 11 is shared: the restore uses it only where the chain
+        // already is format 11 (then there is nothing to go on to), and the move uses it otherwise.
+        let for_eleven = std::cell::RefCell::new(Some(verdict_for_eleven));
+        let shared = |report: &RepositoryVerification| {
+            for_eleven
+                .borrow_mut()
+                .take()
+                .map_or(Ok(()), |verdict| verdict(report))
+        };
+        let restored = restore_lost_marker(&current, verdict, shared)?;
+        let FormatUpgradeOutcome::MarkerRestored { to, anchor } = restored else {
+            return Ok(restored);
+        };
+        if target != FormatTarget::Eleven || to >= RepositoryFormat::V11.number() {
+            return Ok(restored);
+        }
+        let reopened = RepositoryLayout::open(layout.root().to_path_buf())?;
+        let moved = move_a_marked_repository(
+            &reopened,
+            target,
+            |_: &RepositoryVerification| Ok(()),
+            |report: &RepositoryVerification| {
+                for_eleven
+                    .borrow_mut()
+                    .take()
+                    .map_or(Ok(()), |verdict| verdict(report))
+            },
+        )?;
+        return Ok(match moved {
+            FormatUpgradeOutcome::Upgraded { from, to: moved_to } => {
+                FormatUpgradeOutcome::MarkerRestoredThenUpgraded {
+                    restored_to: from,
+                    anchor,
+                    to: moved_to,
+                }
+            }
+            other => other,
+        });
     }
+    move_a_marked_repository(&current, target, verdict, verdict_for_eleven)
+}
+
+/// The move of a repository whose marker is there (the body of [`upgrade_repository_format_to`] after its lost-marker branch), under the caller's active lock.
+fn move_a_marked_repository(
+    current: &RepositoryLayout,
+    target: FormatTarget,
+    verdict: impl FnOnce(&RepositoryVerification) -> std::result::Result<(), String>,
+    verdict_for_eleven: impl FnOnce(&RepositoryVerification) -> std::result::Result<(), String>,
+) -> Result<FormatUpgradeOutcome> {
     let from = match current.format() {
         RepositoryFormat::V11 => {
             return Ok(FormatUpgradeOutcome::AlreadyCurrent {
@@ -159,9 +217,9 @@ pub fn upgrade_repository_format_to(
     };
 
     // **Before anything is written** (0.63.0 Series 2b, review F1): an anchor file already there is held to the chain, because the seeding below replaces it whole.
-    hold_an_existing_anchor_to_the_chain(&current)?;
+    hold_an_existing_anchor_to_the_chain(current)?;
 
-    let report = verify_repository(&current)?;
+    let report = verify_repository(current)?;
     let judged = if target == FormatTarget::Eleven {
         verdict_for_eleven(&report)
     } else {
@@ -176,7 +234,7 @@ pub fn upgrade_repository_format_to(
 
     // **The anchor first, the marker last** (RFC 172 §11.3): a kill before the anchor's rename leaves the repository as it was, format 9 or below; after it and before the
     // marker, a format-9 repository that holds an anchor file (which 0.62.0 ignores: measured), and the run again completes it.
-    seed_the_anchor(&current)?;
+    seed_the_anchor(current)?;
 
     #[cfg(test)]
     if let Some(change) = BEFORE_MARKER_WRITE.with(|slot| slot.borrow_mut().take()) {
@@ -194,7 +252,7 @@ pub fn upgrade_repository_format_to(
         0,
         target.marker(),
     )?;
-    let upgraded = RepositoryLayout::open(layout.root().to_path_buf())?;
+    let upgraded = RepositoryLayout::open(current.root().to_path_buf())?;
     if upgraded.format() != target.format() {
         return Err(PrikkError::Integrity(format!(
             "the format marker was written but reads format {} afterwards",

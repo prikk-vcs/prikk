@@ -268,7 +268,7 @@ impl WayOut {
             ),
             Self::TrustChain => "the trust chain is damaged, and nothing repairs it automatically (that would change what is trusted); the way out is the sound-copy \
                  sequence: start from a copy of this repository's own `.prikk/` taken before the damage, run `prikk verify` on that copy, and re-apply the trust \
-                 changes made since with `prikk trust maintainer add` and `remove`; until then every command that reads or writes the adopted set refuses"
+                 changes made since with `prikk trust maintainer add --key-id <id> --public-key <hex>` and `prikk trust maintainer remove --key-id <id>`; until then every command that reads or writes the adopted set refuses"
                 .to_string(),
             Self::PublicationTrust => {
                 "configure trusted MAINTAINER keys with `prikk trust maintainer add --key-id <id> --public-key \

@@ -305,3 +305,43 @@ fn a_stdout_that_fails_finishes_the_work_and_then_exits_one_saying_so() {
         "verify",
     );
 }
+
+/// 0.69.0 Series 5b, F3: a command that itself failed (a dirty worktree is exit 1 and a report on stdout) into `/dev/full` keeps its own code and does not say what it *did* to the repository: that reads as
+/// success after a refusal. It says only that the command ran to its end.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_command_that_failed_into_a_failing_stdout_does_not_say_its_work_was_done() {
+    let repo = support::unique_repo("s5d1-failed-full");
+    support::init(&repo);
+    support::generation(&repo, "heads/main", "a.txt", b"a\n", "a");
+    std::fs::write(repo.join("a.txt"), b"changed\n").unwrap();
+    let open = support::prikk(&repo)
+        .arg("worktree-status")
+        .output()
+        .unwrap();
+    assert_eq!(
+        open.status.code(),
+        Some(1),
+        "fixture: a dirty worktree is exit 1: {}",
+        text(&open)
+    );
+    let full = std::fs::OpenOptions::new()
+        .write(true)
+        .open("/dev/full")
+        .expect("open /dev/full");
+    let output = support::prikk(&repo)
+        .arg("worktree-status")
+        .stdout(full)
+        .output()
+        .expect("spawn prikk");
+    assert_eq!(output.status.code(), Some(1), "{}", text(&output));
+    let said = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        said.contains("failed printing to stdout")
+            && said
+                .trim_end()
+                .ends_with("the command itself ran to its end"),
+        "{said}"
+    );
+    assert!(!said.contains("was done"), "{said}");
+}

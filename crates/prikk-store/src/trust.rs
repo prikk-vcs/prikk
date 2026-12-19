@@ -826,7 +826,7 @@ pub(crate) fn verify_key_identity_trusted(
         };
         return Err(PrikkError::Precondition(format!(
             "maintainer signer key id {key_id} is not trusted by policy; run `prikk trust maintainer \
-             add` for it, or export a key id this repository already trusts ({adopted})"
+             add --key-id {key_id} --public-key <hex>` for it, or export a key id this repository already trusts ({adopted})"
         )));
     };
     if let Some(signer_public_key) = public_key {

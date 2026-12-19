@@ -405,7 +405,9 @@ fn an_id_never_adopted_keeps_its_advice_and_it_works() {
     let said = text(&sealed);
     assert_eq!(sealed.status.code(), Some(1), "{said}");
     assert!(
-        said.contains("run `prikk trust maintainer add` for it"),
+        said.contains("run `prikk trust maintainer add --key-id ")
+            && said.contains(" --public-key <hex>` for it")
+            && !said.contains("add` for it"),
         "{said}"
     );
     support::ok(&add(&repo, &k.id, &k.public), "the advice, typed");

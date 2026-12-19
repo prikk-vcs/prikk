@@ -123,9 +123,15 @@ fn write_and_handle(write: impl FnOnce(&mut io::StdoutLock<'_>) -> io::Result<()
 pub(crate) fn exit_code_after_printing(code: u8) -> u8 {
     match PRINTING_FAILED.get() {
         Some(err) => {
+            // After a command that itself succeeded the sentence says what was done; after one that refused or failed it says no more than that the command ended (it read as success otherwise).
+            let ended = if code == 0 {
+                "the command itself ran to its end, and what it does to the repository was done"
+            } else {
+                "the command itself ran to its end"
+            };
             let _ = writeln!(
                 io::stderr(),
-                "error: failed printing to stdout: {err}; the command itself ran to its end, and what it does to the repository was done"
+                "error: failed printing to stdout: {err}; {ended}"
             );
             if code == 0 { 1 } else { code }
         }
