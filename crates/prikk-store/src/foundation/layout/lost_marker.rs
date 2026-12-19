@@ -181,3 +181,15 @@ impl RepositoryLayout {
         })
     }
 }
+
+impl RepositoryLayout {
+    /// This layout standing for `format` instead of the one it opened as: for **`prikk format upgrade` over a lost marker** (0.69.0 Series 5, D3), which opens as format 9 and must
+    /// judge a chain that holds a record only format 11 reads (a retired key's point moved earlier) as format 11, where it would read that record as damage. The marker is not
+    /// touched; `marker_is_lost` stays as it was, so nothing else reads the marker as written.
+    #[must_use]
+    pub(crate) fn standing_for(&self, format: super::RepositoryFormat) -> Self {
+        let mut standing = self.clone();
+        standing.format = format;
+        standing
+    }
+}

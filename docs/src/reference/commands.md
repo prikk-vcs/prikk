@@ -292,7 +292,7 @@ finish** (`.prikk` holds only what `init` creates, each file empty or with the b
 `prikk init`, which finishes it and writes the marker last. A **repository that lost its marker** (anything else, an unknown file included):
 `init` refuses and writes nothing, and the sentence names `prikk format upgrade`, which takes the writer lock, runs the same verification, and
 writes the marker through a temporary file and a rename: **format 10 where the chain's anchor (`.prikk/anchor/trust.container`) is there,
-whatever it holds, and format 9 where it is not**. **Two `init`s started at once** in one directory can leave a loser: when it met a
+whatever it holds, and format 9 where it is not; format 11 where the chain holds the record that moves a retired key's point earlier (0.69.0: only format 11 holds it, so the chain proves the format)**. **Two `init`s started at once** in one directory can leave a loser: when it met a
 name the other had just made, or an entry the other had just renamed, it exits `1` and says so (`another `prikk init` was creating <path> at the same moment; run `prikk init`
 again, which finishes the repository (if it fails the same way with no other `prikk init` running, something else is changing <path>)`; under `init --format json` it is a `refusal-v1` document with `"command": "init"` and `"refusal": "concurrent-init"`,
 as every `init` refusal is); a rerun of `init` finishes the repository. A loser that finds no marker over a state that is not a killed `init`'s says both branches:

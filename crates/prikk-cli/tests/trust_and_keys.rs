@@ -73,6 +73,8 @@ mod s4p2_trust_apply;
 mod s4p3_what_a_person_reads;
 #[path = "trust_and_keys/s4p5_the_forge.rs"]
 mod s4p5_the_forge;
+#[path = "trust_and_keys/s5_d3_a_lost_marker_over_a_move_is_restored_as_11.rs"]
+mod s5_d3_a_lost_marker_over_a_move_is_restored_as_11;
 #[path = "trust_and_keys/s5p0_trust_export.rs"]
 mod s5p0_trust_export;
 #[path = "trust_and_keys/s5p1_trust_import.rs"]

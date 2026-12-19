@@ -108,7 +108,15 @@ pub fn upgrade_repository_format(
     layout: &RepositoryLayout,
     verdict: impl FnOnce(&RepositoryVerification) -> std::result::Result<(), String>,
 ) -> Result<FormatUpgradeOutcome> {
-    upgrade_repository_format_to(layout, FormatTarget::Current, verdict, |_| Ok(()))
+    // One verdict for every path: a lost marker over a chain that holds a format-11 record is judged by the verdict for 11 (D3), and a caller of this entry gave only the one.
+    let verdict = std::cell::RefCell::new(Some(verdict));
+    let once = |report: &RepositoryVerification| {
+        verdict
+            .borrow_mut()
+            .take()
+            .map_or(Ok(()), |verdict| verdict(report))
+    };
+    upgrade_repository_format_to(layout, FormatTarget::Current, once, once)
 }
 
 /// [`upgrade_repository_format`] to the asked target: **`--to 11` moves a repository of format 6 to 10 (and a format-10 one) to format 11**, by the same steps (the repository
@@ -130,7 +138,7 @@ pub fn upgrade_repository_format_to(
     // The marker as it is now, under the lock — not as it was when `layout` was opened.
     let current = RepositoryLayout::open_allowing_lost_marker(layout.root().to_path_buf())?;
     if current.marker_is_lost() {
-        return restore_lost_marker(&current, verdict);
+        return restore_lost_marker(&current, verdict, verdict_for_eleven);
     }
     let from = match current.format() {
         RepositoryFormat::V11 => {
@@ -239,20 +247,36 @@ fn seed_the_anchor(current: &RepositoryLayout) -> Result<()> {
 fn restore_lost_marker(
     current: &RepositoryLayout,
     verdict: impl FnOnce(&RepositoryVerification) -> std::result::Result<(), String>,
+    verdict_for_eleven: impl FnOnce(&RepositoryVerification) -> std::result::Result<(), String>,
 ) -> Result<FormatUpgradeOutcome> {
+    let anchored = anchor_file_exists(current)?;
+    // **A chain that holds a record only format 11 reads (a retired key's point moved earlier) is format 11, whatever the lost marker held** (0.69.0 Series 5, D3): the chain proves it. A
+    // lost marker opens as format 9, where that record reads as damage, so the repository is **judged as format 11** from here on, and by the verdict for the move to 11: the state a
+    // move leaves often holds findings of what keys signed after the new point, and a restore that waited on them could never run (no other command clears a lost marker).
+    let holds_eleven = anchored && crate::trust_chain::chain_holds_move_earlier(current)?;
+    let judged_as = if holds_eleven {
+        current.standing_for(RepositoryFormat::V11)
+    } else {
+        current.clone()
+    };
+    let current = &judged_as;
+
     // **Before anything is written** (review F1): the lost marker is one `prikk`-named command from a format-10 repository whose anchor had caught a loss; the way out must not
     // erase it, nor stop reading it.
     hold_an_existing_anchor_to_the_chain(current)?;
-    let anchored = anchor_file_exists(current)?;
     if anchored && !witness_file_exists(current)? {
         return Err(damaged_chain_error(&witness_absent_detail()));
     }
 
     let report = verify_repository(current)?;
-    verdict(&report).map_err(|reason| {
+    let judged = if holds_eleven {
+        verdict_for_eleven(&report)
+    } else {
+        verdict(&report)
+    };
+    judged.map_err(|reason| {
         PrikkError::Precondition(format!(
-            "refusing to restore the format marker: verification did not pass ({reason}), and `prikk verify` cannot run without the marker; nothing \
-             was changed; {SOUND_COPY}"
+            "refusing to restore the format marker: verification did not pass ({reason}), and `prikk verify` cannot run without the marker; nothing was changed; {SOUND_COPY}"
         ))
     })?;
 
@@ -271,7 +295,7 @@ fn restore_lost_marker(
 
     // A chain that holds a record only format 11 reads (a retired key's point moved earlier) is format 11, **whatever the lost marker held**: written as 10 it would read that record
     // as damage, and it must be held to the anchor, which a repository with such a record always has.
-    let (marker, format) = if anchored && crate::trust_chain::chain_holds_move_earlier(current)? {
+    let (marker, format) = if holds_eleven {
         (FORMAT_11_VERSION, RepositoryFormat::V11)
     } else if anchored {
         (CURRENT_FORMAT_VERSION, RepositoryFormat::V10)
@@ -305,7 +329,8 @@ pub fn upgrade_repository_format_in(
     root: impl Into<PathBuf>,
     verdict: impl FnOnce(&RepositoryVerification) -> std::result::Result<(), String>,
 ) -> Result<FormatUpgradeOutcome> {
-    upgrade_repository_format_in_to(root, FormatTarget::Current, verdict, |_| Ok(()))
+    let layout = RepositoryLayout::open_allowing_lost_marker(root)?;
+    upgrade_repository_format(&layout, verdict)
 }
 
 /// [`upgrade_repository_format_in`] to the asked target.

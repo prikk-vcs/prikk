@@ -19,7 +19,7 @@ use crate::support::json::parse;
 
 const K: &str = support::MAINTAINER_KEY_ID;
 
-fn text(output: &Output) -> String {
+pub(crate) fn text(output: &Output) -> String {
     format!(
         "{}{}",
         String::from_utf8_lossy(&output.stdout),
@@ -31,11 +31,11 @@ fn key_hex(seed: u8) -> String {
     support::hex(&prikk_crypto::Ed25519KeyPair::from_seed(&[seed; 32]).public_key_bytes())
 }
 
-fn run(repo: &Path, args: &[&str]) -> Output {
+pub(crate) fn run(repo: &Path, args: &[&str]) -> Output {
     support::prikk(repo).args(args).output().unwrap()
 }
 
-fn as_ops(repo: &Path, args: &[&str]) -> Output {
+pub(crate) fn as_ops(repo: &Path, args: &[&str]) -> Output {
     support::prikk(repo)
         .env("PRIKK_MAINTAINER_KEY_ID", "ops")
         .env(
@@ -52,11 +52,11 @@ fn as_ops(repo: &Path, args: &[&str]) -> Output {
         .unwrap()
 }
 
-fn marker(repo: &Path) -> Vec<u8> {
+pub(crate) fn marker(repo: &Path) -> Vec<u8> {
     std::fs::read(repo.join(".prikk/FORMAT")).unwrap_or_default()
 }
 
-fn blocks(repo: &Path) -> Vec<String> {
+pub(crate) fn blocks(repo: &Path) -> Vec<String> {
     let log = run(repo, &["log", "--ref", "heads/main", "--format", "json"]);
     parse(&String::from_utf8_lossy(&log.stdout))
         .get("blocks")
@@ -86,7 +86,7 @@ fn adopt_ops(repo: &Path) {
 
 /// **The measured state** (the 1c review's `arch-1c-move-after-findings`): K signs three blocks, `ops` is adopted, K is retired at the **second** block, so K's third is behind the
 /// point and `verify` exits 1. Returns the repository and its blocks, newest first. `format` is the repository format asked of `init`.
-fn retired_behind_the_third_block(tag: &str, format: &str) -> (PathBuf, Vec<String>) {
+pub(crate) fn retired_behind_the_third_block(tag: &str, format: &str) -> (PathBuf, Vec<String>) {
     let repo = support::unique_repo(tag);
     support::ok(
         &run(&repo, &["init", "--repository-format", format]),

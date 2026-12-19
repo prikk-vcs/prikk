@@ -130,7 +130,7 @@ writes the marker. Run here, `prikk init` itself begins its message with ``if an
 
 The repository holds more than `init` makes, so the format number it had cannot be read back, and `init` refuses to guess it. Run
 **`prikk format upgrade`**. It runs `prikk verify`'s check and, only if that passes, writes the marker: format 10 where the trust chain's
-anchor (`.prikk/anchor/trust.container`) is there, format 9 where it is not, and says which. It changes no history and no keys.
+anchor (`.prikk/anchor/trust.container`) is there, format 9 where it is not, and format 11 where the chain holds the record that moves a retired key's point earlier (0.69.0), and says which. It changes no history and no keys.
 - **At format 9, read its `limit:` line.** A format-10 repository that lost its anchor as well as its marker also reads as format 9, and
   the anchor no longer protects it. A second `prikk format upgrade` moves it to format 10 and makes a new anchor from the chain as it is
   then, so check the adopted keys first (`prikk trust maintainer list`).
