@@ -24,6 +24,19 @@ use crate::signature_diagnostics::{
 };
 use crate::wal::WalReplay;
 
+/// **The way out of a damaged small container**, each walked to `verify` exit 0 (0.70.0 1a-fix; `.git-exclude/logs/0.70.0-series-1a-fix/`). `doctor` runs this same stage and
+/// prints this same sentence, so the sentence cannot send the reader to `doctor` (0.48.0 to 0.69.0 it said *run doctor for diagnosis*, and `doctor` said it back). No command
+/// repairs a damaged entry in place: the container is history that is neither compacted nor pruned.
+///
+/// The author key container: the copy of this repository's own `.prikk/`, or an earlier archive imported into a new repository that trusts the same maintainer keys (the archive
+/// carries the author keys, `archive import` records them).
+const AUTHOR_KEY_CONTAINER_WAY_OUT: &str = "a copy of this repository's own `.prikk/` directory from a backup taken before the damage, or an earlier archive imported into a new repository that trusts the same maintainer keys (`prikk archive import`)";
+
+/// The two trust containers: the copy of `.prikk/`, or a new repository (`prikk init`) given the trust record by `prikk trust import` of a `prikk trust export` file taken before the
+/// damage, and then the history by `prikk archive import` of an earlier archive (**an archive carries no trust record, so it cannot bring the trust back alone**). Either way, every
+/// trust change made since that backup is re-applied.
+const TRUST_CONTAINER_WAY_OUT: &str = "a copy of this repository's own `.prikk/` directory from a backup taken before the damage, or a new repository (`prikk init`) given the trust record by `prikk trust import` of a `prikk trust export` file taken before the damage and then the history by `prikk archive import` of an earlier archive (an archive carries no trust record); either way, re-apply every trust change made since that backup";
+
 /// Outcome of attempting to verify one persisted object record (DC-95 Stage 2 Level 2, Phase A). No
 /// `NotEvaluated` variant: Phase A's per-object checks (decode, schema, signature, trust, reference
 /// existence) have no real dependency on any *other* object's own outcome (Step 0 §1.1) -- every
@@ -245,23 +258,26 @@ pub(super) fn verify_objects(
     // repository needs neither -- so a damaged entry in either (a header whose length no record could have, a snapshot whose body will
     // not decode) was reported by nobody unless some other check happened to read it. Each is reported here, on the same footing as
     // the object index above: a stage failure naming the container, before anything is classified against it.
-    for (name, damaged) in [
+    for (name, damaged, way_out) in [
         (
             "author key container",
             crate::author::author_key_index::replay_author_keys(layout)?.has_item_failure(),
+            AUTHOR_KEY_CONTAINER_WAY_OUT,
         ),
         (
             "trust key container",
             crate::trust_index::replay_trust_keys(layout)?.has_item_failure(),
+            TRUST_CONTAINER_WAY_OUT,
         ),
         (
             "trust policy container",
             crate::trust_index::replay_trust_policy(layout)?.has_item_failure(),
+            TRUST_CONTAINER_WAY_OUT,
         ),
     ] {
         if damaged {
             return Err(PrikkError::Integrity(format!(
-                "{name} has a damaged entry; run doctor for diagnosis (nothing is repaired automatically)"
+                "{name} has a damaged entry; no repair exists -- preserve the repository; the way out is {way_out}"
             )));
         }
     }

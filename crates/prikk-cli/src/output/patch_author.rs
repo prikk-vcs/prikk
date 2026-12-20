@@ -38,11 +38,14 @@ pub(crate) fn text(author: &PatchAuthor) -> String {
         (_, Some(key)) => format!("{head}, key {key}"),
         (PatchAuthorOutcome::Unverifiable, None) => format!("{head}, key not recorded here"),
         (PatchAuthorOutcome::Unreadable, None) => format!(
-            "{head}, the author keys recorded here cannot be read; `prikk verify` names the damage"
+            "{head}, the author keys recorded here cannot be read (a damaged entry); restore this repository's `.prikk/` from a backup taken before the damage, or import an earlier archive into a new repository that trusts the same maintainers"
         ),
         // `invalid` with no key: two different keys are recorded for the id.
-        (_, None) => format!(
+        (PatchAuthorOutcome::Invalid, None) => format!(
             "{head}, two different keys are recorded for this id: compare each with `prikk key public --role author` on the author's machine (`prikk trust author list` shows both)"
         ),
+        // `sound` is judged only against a recorded key, so it always has one; and `PatchAuthorOutcome` is `non_exhaustive`, so an outcome added later lands here and **says nothing
+        // about a key** until it is given its own arm and sentence: it must not inherit another outcome's (this arm used to be the two-keys sentence for every outcome without a key).
+        (_, None) => head,
     }
 }

@@ -86,7 +86,7 @@ fixture yet**: the test requires such a row *not* to be emitted by its corpus, s
 | `unverifiable` | `null` | nothing is recorded for the id (says nothing against the patch) |
 | `invalid` | the key | one key is recorded for the id, and the signature does not verify against it: compare this key |
 | `invalid` | `null` | two different keys are recorded for the id (a legacy state): compare each, with `prikk trust author list` |
-| `unreadable` | `null` | the recorded keys cannot be read, so the signature was not checked: run `prikk verify`, which names the damage |
+| `unreadable` | `null` | the recorded keys cannot be read, so the signature was not checked: restore this repository's `.prikk/` from a backup taken before the damage, or import an earlier archive into a new repository that trusts the same maintainers (`prikk verify` fails over the same damage) |
 
 `sync accept` refuses a signature that does not verify and a damaged store, so it prints only the first two rows. With several AUTHOR signatures on one patch, the object is about the one that failed, and where none failed, the first without a recorded key, else the first.
 
@@ -1108,7 +1108,7 @@ What the text prints, and the ids the document carries. **Generated from the one
 
 **Command:** `prikk trust author list --format json`. **Exit codes:** 0 (an empty list too, in every repository format); 1 where the author-key container has a damaged entry (a refusal, `refusal-v1`: **the same refusal a patch's `unreadable` author names**; a trailing partial tail is not refused, the entries before it are whole). **Since:** 0.70.0. Every author key id this repository has recorded, with its public key(s): **recorded on first sight, bound to the id for this repository, and conferring no authority.** It adopts nothing and writes nothing. Compare a key with `prikk key public --role author` on the author's machine.
 
-**One entry per key id:** the ids are unique, in key id order. `public_keys` is an array so that no reader loses a key by keying the list by id: it holds one key, and **two only in the legacy state** the [trust model](./trust-threat-model.md) describes (one id bound to two keys, which `verify` also fails on); the keys are sorted, and the same key recorded twice is one entry.
+**One entry per key id:** the ids are unique, in key id order. `public_keys` is an array so that no reader loses a key by keying the list by id: it holds one key, and **two only in the legacy state** the [trust model](./trust-threat-model.md) describes (one id bound to two keys, which `verify` fails on once a patch under that id is sealed); the keys are sorted, and the same key recorded twice is one entry.
 
 | path | type | presence | since | notes |
 |---|---|---|---|---|

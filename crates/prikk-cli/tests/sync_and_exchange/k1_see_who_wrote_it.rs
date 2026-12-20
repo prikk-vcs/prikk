@@ -502,7 +502,7 @@ fn trust_author_takes_list_and_nothing_else() {
     }
     let help = text(&run(&repo, &["help"]));
     assert!(
-        help.contains("Choose whose maintainer keys it trusts; see author keys"),
+        help.contains("Choose trusted maintainer keys; list author keys"),
         "{help}"
     );
     let trust_help = text(&run(&repo, &["trust", "--help"]));
@@ -511,6 +511,9 @@ fn trust_author_takes_list_and_nothing_else() {
         "{trust_help}"
     );
 }
+
+/// What the `unreadable` author text says to do: the way out walked in `verify_and_doctor/k1fix_a_damaged_small_container_names_a_way_out_that_works.rs`.
+const UNREADABLE_WAY_OUT: &str = "the author keys recorded here cannot be read (a damaged entry); restore this repository's `.prikk/` from a backup taken before the damage, or import an earlier archive into a new repository that trusts the same maintainers";
 
 /// The container of `repo`'s author keys.
 fn container(repo: &Path) -> PathBuf {
@@ -673,7 +676,7 @@ fn a_damaged_store_is_unreadable_and_a_torn_tail_is_neither() {
     for id in [&patch_id, &queued_id] {
         assert_eq!(
             show_line(&receiver, id),
-            "author k1-damaged (unreadable), the author keys recorded here cannot be read; `prikk verify` names the damage"
+            format!("author k1-damaged (unreadable), {UNREADABLE_WAY_OUT}")
         );
     }
     let refused = list_text(&receiver);
@@ -683,7 +686,7 @@ fn a_damaged_store_is_unreadable_and_a_torn_tail_is_neither() {
         "{}",
         text(&refused)
     );
-    // `verify` is what names the damage, as the sentence says.
+    // `verify` fails over the same damage (its own sentence names the same way out, and not `doctor`).
     let verified = run(&receiver, &["verify"]);
     assert_eq!(verified.status.code(), Some(1));
     // A delivery is refused here: it prints no `unreadable` outcome, before or after K1.

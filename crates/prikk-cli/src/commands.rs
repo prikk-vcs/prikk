@@ -461,7 +461,7 @@ pub(crate) const COMMANDS: &[Command] = &[
     Command {
         name: "trust",
         group: Group::Trust,
-        summary: "Choose whose maintainer keys it trusts; see author keys",
+        summary: "Choose trusted maintainer keys; list author keys",
         run: crate::run_trust,
         help_lines: &[
             "  prikk trust maintainer add --key-id ID --public-key HEX [--format json]  Trust one MAINTAINER key",
