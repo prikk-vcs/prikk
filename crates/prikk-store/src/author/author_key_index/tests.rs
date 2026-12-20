@@ -205,3 +205,169 @@ fn lookup_only_returns_entries_for_the_requested_key_id() -> Result<()> {
     let _ = std::fs::remove_dir_all(root);
     Ok(())
 }
+
+// ---- 0.70.0 Series 1a (K1): the public key an author block carries, the signature it names, and the listing ----
+
+use super::{
+    PatchAuthorOutcome, force_conflicting_author_key_entry_for_test, patch_author,
+    recorded_author_keys,
+};
+use crate::{AuthorSigner, Ed25519AuthorSigner, author_signature};
+use prikk_error::PrikkError;
+use prikk_object::{ObjectEnvelope, ObjectType, Signature};
+
+/// `patch_author`'s answer for an envelope that carries an AUTHOR signature.
+fn author_block(
+    layout: &RepositoryLayout,
+    envelope: &ObjectEnvelope,
+) -> Result<super::PatchAuthor> {
+    patch_author(layout, envelope)?.ok_or_else(|| {
+        PrikkError::MalformedData("the envelope carries no AUTHOR signature".to_string())
+    })
+}
+
+fn hex_of(key: [u8; 32]) -> String {
+    prikk_hash::to_hex(&key)
+}
+
+fn corrupted_signature(mut signature: Signature) -> Signature {
+    if let Some(byte) = signature.signature_bytes.first_mut() {
+        *byte ^= 0x01;
+    }
+    signature
+}
+
+/// A patch envelope signed by `first` and then by `second` (`corrupt_second`: its signature bytes are changed).
+fn two_author_envelope(
+    first: &Ed25519AuthorSigner,
+    second: &Ed25519AuthorSigner,
+    corrupt_second: bool,
+) -> Result<ObjectEnvelope> {
+    let mut envelope = ObjectEnvelope::unsigned(ObjectType::Patch, 1, b"k1 two authors".to_vec());
+    let id = envelope.object_id();
+    envelope.add_signature(author_signature(first, id)?)?;
+    let signature = author_signature(second, id)?;
+    envelope.add_signature(if corrupt_second {
+        corrupted_signature(signature)
+    } else {
+        signature
+    })?;
+    Ok(envelope)
+}
+
+/// **The author block names the signature that failed, not the first** (0.60.0 to 0.69.0 named the first), with that signature's own recorded key. The twin, both valid,
+/// names the first. **Red control** (`.git-exclude/logs/0.70.0-series-1a/red-control-failing-signature.txt`): `find(first)` restored in `patch_author`.
+#[test]
+fn the_author_block_names_the_signature_that_failed_and_its_key() -> Result<()> {
+    let root = unique_temp_dir("k1-names-the-failing-signature");
+    let layout = RepositoryLayout::init(root.clone())?;
+    let first = Ed25519AuthorSigner::from_seed("a-first-author", &[0x51; 32])?;
+    let second = Ed25519AuthorSigner::from_seed("b-second-author", &[0x52; 32])?;
+    let lock = ActiveLock::acquire(&layout, DEFAULT_ACTIVE_NAME)?;
+    record_author_key_material(&layout, first.key_id(), first.public_key_bytes(), &lock)?;
+    record_author_key_material(&layout, second.key_id(), second.public_key_bytes(), &lock)?;
+    drop(lock);
+
+    let twin = author_block(&layout, &two_author_envelope(&first, &second, false)?)?;
+    assert_eq!(twin.key_id, "a-first-author");
+    assert_eq!(twin.outcome, PatchAuthorOutcome::Sound);
+    assert_eq!(twin.public_key, Some(hex_of(first.public_key_bytes())));
+
+    let failed = author_block(&layout, &two_author_envelope(&first, &second, true)?)?;
+    assert_eq!(
+        failed.key_id, "b-second-author",
+        "the signature that failed, not the first"
+    );
+    assert_eq!(failed.outcome, PatchAuthorOutcome::Invalid);
+    assert_eq!(
+        failed.public_key,
+        Some(hex_of(second.public_key_bytes())),
+        "one key is recorded for the id: it is the one to compare"
+    );
+    let _ = std::fs::remove_dir_all(root);
+    Ok(())
+}
+
+/// Each `(outcome, public_key)` row of the table, once: sound, unverifiable, invalid with the key, invalid with two keys, and unreadable. The two-keys row names the id
+/// that holds them even where the first signature is sound.
+#[test]
+fn every_row_of_the_author_table_is_what_patch_author_gives() -> Result<()> {
+    let root = unique_temp_dir("k1-every-row-of-the-table");
+    let layout = RepositoryLayout::init(root.clone())?;
+    let alice = Ed25519AuthorSigner::from_seed("alice", &[0x61; 32])?;
+    let stranger = Ed25519AuthorSigner::from_seed("stranger", &[0x62; 32])?;
+    let lock = ActiveLock::acquire(&layout, DEFAULT_ACTIVE_NAME)?;
+    record_author_key_material(&layout, alice.key_id(), alice.public_key_bytes(), &lock)?;
+    drop(lock);
+    let signed_by = |signer: &Ed25519AuthorSigner| -> Result<ObjectEnvelope> {
+        let mut envelope = ObjectEnvelope::unsigned(ObjectType::Patch, 1, b"k1 table".to_vec());
+        let id = envelope.object_id();
+        envelope.add_signature(author_signature(signer, id)?)?;
+        Ok(envelope)
+    };
+
+    // sound: the key.
+    let sound = author_block(&layout, &signed_by(&alice)?)?;
+    assert_eq!(
+        (sound.outcome, sound.public_key),
+        (
+            PatchAuthorOutcome::Sound,
+            Some(hex_of(alice.public_key_bytes()))
+        )
+    );
+    // unverifiable: nothing recorded for the id.
+    let unrecorded = author_block(&layout, &signed_by(&stranger)?)?;
+    assert_eq!(
+        (unrecorded.outcome, unrecorded.public_key),
+        (PatchAuthorOutcome::Unverifiable, None)
+    );
+    // invalid with the key: one key recorded for the id, and the signature does not verify against it.
+    let impostor = Ed25519AuthorSigner::from_seed("alice", &[0x63; 32])?;
+    let invalid = author_block(&layout, &signed_by(&impostor)?)?;
+    assert_eq!(
+        (invalid.outcome, invalid.public_key),
+        (
+            PatchAuthorOutcome::Invalid,
+            Some(hex_of(alice.public_key_bytes()))
+        )
+    );
+    // invalid with no key: two different keys recorded for the id.
+    force_conflicting_author_key_entry_for_test(&layout, "alice", impostor.public_key_bytes())?;
+    let two = author_block(&layout, &signed_by(&alice)?)?;
+    assert_eq!(
+        (two.key_id.as_str(), two.outcome, two.public_key),
+        ("alice", PatchAuthorOutcome::Invalid, None)
+    );
+    // The listing: one entry for the id, both keys, sorted.
+    let listed = recorded_author_keys(&layout)?;
+    assert_eq!(listed.len(), 1);
+    let mut both = vec![
+        hex_of(alice.public_key_bytes()),
+        hex_of(impostor.public_key_bytes()),
+    ];
+    both.sort();
+    assert_eq!(listed[0].public_keys, both);
+
+    // unreadable: a damaged entry. The signature was never checked, so it is not `invalid`; the listing refuses with the same sentence.
+    let path = layout.author_key_container_path();
+    let mut bytes = std::fs::read(&path)?;
+    let last = bytes.len() - 1;
+    bytes[last] ^= 0xff;
+    std::fs::write(&path, &bytes)?;
+    let unreadable = author_block(&layout, &signed_by(&alice)?)?;
+    assert_eq!(
+        (
+            unreadable.key_id.as_str(),
+            unreadable.outcome,
+            unreadable.public_key
+        ),
+        ("alice", PatchAuthorOutcome::Unreadable, None)
+    );
+    let refused = recorded_author_keys(&layout);
+    assert!(
+        matches!(refused, Err(PrikkError::Integrity(ref message)) if message.contains("author key container has a damaged entry")),
+        "{refused:?}"
+    );
+    let _ = std::fs::remove_dir_all(root);
+    Ok(())
+}

@@ -62,7 +62,7 @@ the same `key_id` is checked against the key recorded at first contact, and one 
 bound to one public key for the life of that repository. **What this proves is "the same `key_id` has
 always signed under this name here" — not "this author's claimed identity is genuine."** A reader must
 be able to tell *"prikk verified this author"* apart from *"prikk verified this author is the same one
-as last time"*, because only the second is true.
+as last time"*, because only the second is true. **Since 0.70.0 the recorded public key is shown** (`prikk trust author list`, and `public_key` beside the key id in `show`, `status --format json`, `sync pending` and `sync accept`), so that the first sighting can be checked out of band: compare it with `prikk key public --role author` on the author's machine, over a channel you trust. Showing it adds no authority: what *sound* proves is as stated above.
 
 When AUTHOR key material travels in a bundle (`prikk bundle export`/`import`, DC-53 Stage 2), the same
 limit applies with one further step: a transported key is supplied by the sender. A signature that

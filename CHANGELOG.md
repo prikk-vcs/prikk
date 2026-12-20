@@ -2,6 +2,34 @@
 
 All notable changes to prikk are recorded here. From 0.69.0 this file follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/): one heading per kind (`Security`, `Upgrading`, `Added`, `Changed`, `Deprecated`, `Removed`, `Fixed`, `Output changes`), one short bullet per change, written for a user and linking to the page that explains it. Two kinds are this project's own promise to its consumers: **Upgrading** (what a user or a script must do) and **Output changes** (every changed sentence, before and after, for scripts that match on them). The reasoning and the measurements live in the pages and the RFCs, not here. Sections before 0.69.0 keep the older shape: they are what those releases published.
 
+## Unreleased
+
+### Upgrading
+
+- **If you use `prikk-store` as a library:** `PatchAuthor.outcome` is a new `PatchAuthorOutcome` (it gains `unreadable`; it was `ChainSignatureOutcomeKind`), `PatchAuthor` gains `public_key`, and `AcceptReport.author_signature_outcomes` holds `AcceptedAuthorSignature` (the outcome and the public key) where it held `AuthorSignatureVerification`. The new types are `#[non_exhaustive]`.
+
+### Added
+
+- **`prikk trust author list [--format json]`** lists every author key id this repository has recorded, with its public key: recorded on first sight, bound to the id for this repository, conferring no authority. It reads only. `--format json` is `trust-author-list-v1`, one entry per id with `public_keys`. See [Commands](https://prikk.org/docs/reference/commands.html) and [JSON](https://prikk.org/docs/reference/json.html).
+- **The public key beside the author key id**, to compare with `prikk key public --role author` on the author's machine: `show`, `status --format json`, `sync pending --format json` (`author.public_key`) and `sync accept --format json` (`author_signatures[].signature.public_key`), `null` where none is recorded or two are. See [JSON](https://prikk.org/docs/reference/json.html#the-author-key-a-patch-names).
+
+### Changed
+
+- **`prikk trust`'s summary** in `prikk help`: *Choose whose maintainer keys this repository trusts* → *Choose whose maintainer keys it trusts; see author keys*.
+
+### Fixed
+
+- **With several AUTHOR signatures on one patch, an `invalid` author named the first one, not the one that failed** (`show`, `status --format json`, `sync pending`; 0.60.0 to 0.69.0). It names the one that failed.
+- **A damaged author-key container was reported as an `invalid` author signature** (0.60.0 to 0.69.0), which reads as a forgery. The signature was never checked: the outcome is now `unreadable`.
+
+### Output changes
+
+- **`show`'s author line:** *author <id> (sound)* → *author <id> (sound), key <64 hex digits>*; *(unverifiable)* → *(unverifiable), key not recorded here*; *(invalid)* with one key recorded → *(invalid), key <64 hex digits>*; with two different keys recorded for the id → *(invalid), two different keys are recorded for this id: compare each with `prikk key public --role author` on the author's machine (`prikk trust author list` shows both)*.
+- **`author.outcome` is `unreadable`, where it was `invalid`,** in a repository whose author-key container has a damaged entry (`show`, `status --format json`, `sync pending`): *the author keys recorded here cannot be read; `prikk verify` names the damage*. `sync accept` refuses there, as before.
+- **`author.key_id` of an `invalid` author** with several AUTHOR signatures is the one that failed, where it was the first.
+- **JSON, additive:** `author.public_key` in `show-report-v1`, `status-report-v1` and `sync-pending-v1`, and `author_signatures[].signature.public_key` in `sync-accept-v1` (always written; `null` per the table). The open set `author.outcome` gains `unreadable`.
+- **`prikk trust author <anything but list>`:** a usage error (exit `2`) naming `list`; the `trust maintainer` usage lists `trust author list`.
+
 ## 0.69.0 — 2026-12-20
 
 ### Security

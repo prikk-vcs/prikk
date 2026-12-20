@@ -170,7 +170,8 @@ pub use archive::{
     clear_object_over_bound_threshold_for_test, lower_object_over_bound_threshold_for_test,
 };
 pub use author::author_key_index::{
-    AuthorKeyBinding, PatchAuthor, author_key_binding, patch_author,
+    AuthorKeyBinding, PatchAuthor, PatchAuthorOutcome, RecordedAuthorKeys, author_key_binding,
+    patch_author, recorded_author_keys,
 };
 pub use author::author_signing::{AuthorSigner, Ed25519AuthorSigner, author_signature};
 #[cfg(feature = "test-support")]
@@ -313,7 +314,7 @@ pub use patch_checkout::{
     plan_patch_checkout_deletions_reporting_anchor,
 };
 pub use patch_exchange::{
-    AcceptOptions, AcceptReport, ClaimSignatureVerification,
+    AcceptOptions, AcceptReport, AcceptedAuthorSignature, ClaimSignatureVerification,
     DEFAULT_EXCHANGE_ARTIFACT_MAX_OBJECT_BYTES, DEFAULT_EXCHANGE_ARTIFACT_MAX_OBJECT_COUNT,
     DEFAULT_EXCHANGE_ARTIFACT_MAX_TOTAL_BYTES, ExchangeExportReport, PendingClaimSignatureOutcome,
     PendingPatchClaim, PendingPatchEntry, accept_exchange_artifact,

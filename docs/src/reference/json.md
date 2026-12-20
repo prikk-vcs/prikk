@@ -76,6 +76,20 @@ fixture yet**: the test requires such a row *not* to be emitted by its corpus, s
   The test checks that every `since` is a release no later than the next one, and that no row is earlier than its parent row.
 - **Where a path is not listed, it is not emitted.** An object whose keys depend on data is listed key by key (`objects.<type>` below).
 
+## The AUTHOR key a patch names
+
+`show`, `status` and `sync pending` give each patch an `author` object (`outcome`, `key_id`, `public_key`), and `sync accept` gives each carried patch an `author_signatures[].signature` object of the same three fields, **since 0.70.0 with `public_key`: the key recorded for the id, as 64 hex digits, to compare with `prikk key public --role author` on the author's machine** (and `prikk trust author list` shows every recorded key). **A recorded key is continuity, never a trust decision**: the first sighting of an id binds it, and checks it against nothing. Each `(outcome, public_key)` pair has one meaning:
+
+| `outcome` | `public_key` | meaning |
+|---|---|---|
+| `sound` | the key | the signature verifies against the key recorded for the id |
+| `unverifiable` | `null` | nothing is recorded for the id (says nothing against the patch) |
+| `invalid` | the key | one key is recorded for the id, and the signature does not verify against it: compare this key |
+| `invalid` | `null` | two different keys are recorded for the id (a legacy state): compare each, with `prikk trust author list` |
+| `unreadable` | `null` | the recorded keys cannot be read, so the signature was not checked: run `prikk verify`, which names the damage |
+
+`sync accept` refuses a signature that does not verify and a damaged store, so it prints only the first two rows. With several AUTHOR signatures on one patch, the object is about the one that failed, and where none failed, the first without a recorded key, else the first.
+
 ## Exit codes
 
 The whole promise, and nothing else is promised:
@@ -854,9 +868,10 @@ What the text prints, and the ids the document carries. **Generated from the one
 |---|---|---|---|---|
 | `patches` | array | P | 0.36.0 |  |
 | `patches[]` | object | P | 0.36.0 |  |
-| `patches[].author` | object | N | 0.60.0 | **the AUTHOR key id the patch's signature names, and what this repository can say about it** (RFC 172 §2): `null` when the patch carries no AUTHOR signature. **`sound` means the signature verifies against the key material recorded for that id, and for a patch that arrived in a delivery that material came with it, so it is not a verified identity** (an author key is continuity, never a trust decision); `unverifiable` is the ordinary state of a patch whose key this repository holds no material for, and says nothing against it; `invalid` is an alarm |
+| `patches[].author` | object | N | 0.60.0 | **the AUTHOR key id the patch's signature names, and what this repository can say about it** (RFC 172 §2): `null` when the patch carries no AUTHOR signature. **`sound` means the signature verifies against the key material recorded for that id, and for a patch that arrived in a delivery that material came with it, so it is not a verified identity** (an author key is continuity, never a trust decision); `unverifiable` is the ordinary state of a patch whose key this repository holds no material for, and says nothing against it; `invalid` is an alarm; `unreadable` is not one about the patch: the recorded keys cannot be read, so the signature was not checked (`prikk verify` names the damage). With several AUTHOR signatures the object is about the one that failed |
 | `patches[].author.key_id` | string | P | 0.60.0 | the AUTHOR key id the signature names |
-| `patches[].author.outcome` | string | P | 0.60.0 | open: sound, unverifiable, invalid |
+| `patches[].author.outcome` | string | P | 0.60.0 | open: sound, unverifiable, invalid, unreadable |
+| `patches[].author.public_key` | string | N | 0.70.0 | the key recorded for the id, 64 hex digits; `null` where [the table above](#the-author-key-a-patch-names) says so |
 | `patches[].operations` | array | P | 0.36.0 |  |
 | `patches[].operations[]` | object | P | 0.36.0 |  |
 | `patches[].operations[].content` | object | P | 0.36.0 |  |
@@ -935,9 +950,10 @@ What the text prints, and the ids the document carries. **Generated from the one
 | `queue.hard_limit` | integer | N | 0.35.0 | `null` when nothing is queued |
 | `queue.patches` | array | P | 0.35.0 |  |
 | `queue.patches[]` | object | P | 0.35.0 |  |
-| `queue.patches[].author` | object | N | 0.60.0 | **the AUTHOR key id the patch's signature names, and what this repository can say about it** (RFC 172 §2): `null` when the patch carries no AUTHOR signature. **`sound` means the signature verifies against the key material recorded for that id, and for a patch that arrived in a delivery that material came with it, so it is not a verified identity** (an author key is continuity, never a trust decision); `unverifiable` is the ordinary state of a patch whose key this repository holds no material for, and says nothing against it; `invalid` is an alarm |
+| `queue.patches[].author` | object | N | 0.60.0 | **the AUTHOR key id the patch's signature names, and what this repository can say about it** (RFC 172 §2): `null` when the patch carries no AUTHOR signature. **`sound` means the signature verifies against the key material recorded for that id, and for a patch that arrived in a delivery that material came with it, so it is not a verified identity** (an author key is continuity, never a trust decision); `unverifiable` is the ordinary state of a patch whose key this repository holds no material for, and says nothing against it; `invalid` is an alarm; `unreadable` is not one about the patch: the recorded keys cannot be read, so the signature was not checked (`prikk verify` names the damage). With several AUTHOR signatures the object is about the one that failed |
 | `queue.patches[].author.key_id` | string | P | 0.60.0 | the AUTHOR key id the signature names |
-| `queue.patches[].author.outcome` | string | P | 0.60.0 | open: sound, unverifiable, invalid |
+| `queue.patches[].author.outcome` | string | P | 0.60.0 | open: sound, unverifiable, invalid, unreadable |
+| `queue.patches[].author.public_key` | string | N | 0.70.0 | the key recorded for the id, 64 hex digits; `null` where [the table above](#the-author-key-a-patch-names) says so |
 | `queue.patches[].message` | string | N | 0.35.0 | `null` when the patch carries no message |
 | `queue.patches[].operations` | array | P | 0.35.0 |  |
 | `queue.patches[].operations[]` | object | P | 0.35.0 |  |
@@ -968,6 +984,7 @@ What the text prints, and the ids the document carries. **Generated from the one
 | `author_signatures[].signature` | object | P | 0.60.0 |  |
 | `author_signatures[].signature.key_id` | string | P | 0.60.0 | the AUTHOR key id the signature names |
 | `author_signatures[].signature.outcome` | string | P | 0.60.0 | open: sound, unverifiable |
+| `author_signatures[].signature.public_key` | string | N | 0.70.0 | the key recorded for the id, which the signature verified against; `null` for `unverifiable`: none is recorded ([the table above](#the-author-key-a-patch-names)) |
 | `blob_count` | integer | P | 0.60.0 | blobs the artifact carried |
 | `claim_count` | integer | P | 0.60.0 | recognition claims the artifact carried |
 | `claim_signatures` | array | P | 0.60.0 | one item per carried claim: its MAINTAINER signature against this repository's adopted keys, `sync-pending-v1`'s signature object. **The ids are what `sync seal` takes** (`claims_file` lists the same ids) |
@@ -1005,9 +1022,10 @@ What the text prints, and the ids the document carries. **Generated from the one
 |---|---|---|---|---|
 | `patches` | array | P | 0.56.0 |  |
 | `patches[]` | object | P | 0.56.0 |  |
-| `patches[].author` | object | N | 0.60.0 | **the AUTHOR key id the patch's signature names, and what this repository can say about it** (RFC 172 §2): `null` when the patch carries no AUTHOR signature. **`sound` means the signature verifies against the key material recorded for that id, and for a patch that arrived in a delivery that material came with it, so it is not a verified identity** (an author key is continuity, never a trust decision); `unverifiable` is the ordinary state of a patch whose key this repository holds no material for, and says nothing against it; `invalid` is an alarm |
+| `patches[].author` | object | N | 0.60.0 | **the AUTHOR key id the patch's signature names, and what this repository can say about it** (RFC 172 §2): `null` when the patch carries no AUTHOR signature. **`sound` means the signature verifies against the key material recorded for that id, and for a patch that arrived in a delivery that material came with it, so it is not a verified identity** (an author key is continuity, never a trust decision); `unverifiable` is the ordinary state of a patch whose key this repository holds no material for, and says nothing against it; `invalid` is an alarm; `unreadable` is not one about the patch: the recorded keys cannot be read, so the signature was not checked (`prikk verify` names the damage). With several AUTHOR signatures the object is about the one that failed |
 | `patches[].author.key_id` | string | P | 0.60.0 | the AUTHOR key id the signature names |
-| `patches[].author.outcome` | string | P | 0.60.0 | open: sound, unverifiable, invalid |
+| `patches[].author.outcome` | string | P | 0.60.0 | open: sound, unverifiable, invalid, unreadable |
+| `patches[].author.public_key` | string | N | 0.70.0 | the key recorded for the id, 64 hex digits; `null` where [the table above](#the-author-key-a-patch-names) says so |
 | `patches[].claims` | array | P | 0.56.0 |  |
 | `patches[].claims[]` | object | P | 0.56.0 |  |
 | `patches[].claims[].claim_id` | string | P | 0.56.0 |  |
@@ -1085,6 +1103,21 @@ What the text prints, and the ids the document carries. **Generated from the one
 | `transitions_before` | integer | P | 0.61.0 | how many transitions were under the trust tip the statement names |
 | `trust_tip_after` | string | P | 0.61.0 | the trust tip after the record (equal to `trust_tip_before` for a repeat) |
 | `trust_tip_before` | string | P | 0.61.0 | the trust tip the statement names, 64 hex digits |
+
+## `trust-author-list-v1`
+
+**Command:** `prikk trust author list --format json`. **Exit codes:** 0 (an empty list too, in every repository format); 1 where the author-key container has a damaged entry (a refusal, `refusal-v1`: **the same refusal a patch's `unreadable` author names**; a trailing partial tail is not refused, the entries before it are whole). **Since:** 0.70.0. Every author key id this repository has recorded, with its public key(s): **recorded on first sight, bound to the id for this repository, and conferring no authority.** It adopts nothing and writes nothing. Compare a key with `prikk key public --role author` on the author's machine.
+
+**One entry per key id:** the ids are unique, in key id order. `public_keys` is an array so that no reader loses a key by keying the list by id: it holds one key, and **two only in the legacy state** the [trust model](./trust-threat-model.md) describes (one id bound to two keys, which `verify` also fails on); the keys are sorted, and the same key recorded twice is one entry.
+
+| path | type | presence | since | notes |
+|---|---|---|---|---|
+| `keys` | array | P | 0.70.0 | empty when no author key is recorded |
+| `keys[]` | object | P | 0.70.0 |  |
+| `keys[].key_id` | string | P | 0.70.0 | the AUTHOR key id; unique in the list |
+| `keys[].public_keys` | array | P | 0.70.0 | the public keys recorded for the id, sorted; never empty; two only in the legacy state above |
+| `keys[].public_keys[]` | string | P | 0.70.0 | 64 hex digits |
+| `schema_version` | string | P | 0.70.0 | closed: trust-author-list-v1 |
 
 ## `trust-check-v1`
 

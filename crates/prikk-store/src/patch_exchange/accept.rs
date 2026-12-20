@@ -121,12 +121,23 @@ pub struct AcceptReport {
     /// One outcome per carried patch that has an AUTHOR-role signature at all; a patch with none is
     /// simply absent from this list, mirroring `RepositoryVerification`'s own
     /// `author_verification: Option<..>` precedent.
-    pub author_signature_outcomes: Vec<(ObjectId, AuthorSignatureVerification)>,
+    pub author_signature_outcomes: Vec<(ObjectId, AcceptedAuthorSignature)>,
     /// One outcome per carried claim's own MAINTAINER signature.
     pub claim_signature_outcomes: Vec<(ObjectId, ClaimSignatureVerification)>,
     /// One outcome per carried tag's own MAINTAINER signature (RFC 117 stage 3 §3) -- reported,
     /// never gating, the same treatment `claim_signature_outcomes` gets.
     pub tag_signature_outcomes: Vec<(ObjectId, TagSignatureVerification)>,
+}
+
+/// One carried patch's AUTHOR outcome, and **the public key recorded for the id it names** (0.70.0 K1): `Some` for `Sound`, which verified against it; `None` for
+/// `Unverifiable`, where no key is recorded for the id. A signature that does not verify refuses the accept, so there is no value for it here.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct AcceptedAuthorSignature {
+    /// `Sound` or `Unverifiable`, with the key id the signature names.
+    pub outcome: AuthorSignatureVerification,
+    /// The public key (64 hex digits) the signature verified against; `None` with `Unverifiable`.
+    pub public_key: Option<String>,
 }
 
 /// Accept a `PEXCH002` exchange artifact held in memory (handoff §4). A thin wrapper over [`accept_exchange_artifact_streaming`] for a caller
@@ -141,8 +152,8 @@ pub fn accept_exchange_artifact(
     accept_exchange_artifact_streaming(layout, &mut source, options)
 }
 
-/// What checking one patch's AUTHOR signatures found: the first signer's key id and whether it verified, or `None` for a patch with none.
-type AuthorSignatureResult = Result<Option<(String, bool)>>;
+/// What checking one patch's AUTHOR signatures found: the first signer's key id, whether it verified and the one public key recorded for it, or `None` for a patch with none.
+type AuthorSignatureResult = Result<Option<(String, bool, Option<String>)>>;
 
 /// Which of the artifact's four frame sections a frame came from.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -445,7 +456,7 @@ pub fn accept_exchange_artifact_streaming(
     // Phase C item 7: every carried patch's AUTHOR signature (RFC 156 Stage 1: every AUTHOR signature on each patch, not only the first).
     let mut author_signature_outcomes = Vec::with_capacity(patch_signatures.len());
     for (patch_id, signature) in patch_signatures {
-        let Some((key_id, verifies)) = signature? else {
+        let Some((key_id, verifies, public_key)) = signature? else {
             continue;
         };
         let outcome = if verifies {
@@ -453,7 +464,13 @@ pub fn accept_exchange_artifact_streaming(
         } else {
             AuthorSignatureVerification::Unverifiable { key_id }
         };
-        author_signature_outcomes.push((patch_id, outcome));
+        author_signature_outcomes.push((
+            patch_id,
+            AcceptedAuthorSignature {
+                outcome,
+                public_key,
+            },
+        ));
     }
 
     // Phase C items 8-9: every claim's own MAINTAINER signature, then every claim against blocks

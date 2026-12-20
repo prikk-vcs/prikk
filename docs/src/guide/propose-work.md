@@ -117,7 +117,7 @@ pending (accepted, unsealed) patches: 2
   d822cd37dea32c47c95cfb93ea3a111220ef567c6dd698b0faf76ede6a4dfba4
 ```
 
-The text is the header and one patch id per line, and nothing else: **the author key a patch's signature names is in `show <patch>` (an `author` line) and in `sync pending --format json` (`patches[].author`).** Read it with care: **`sound` means the signature verifies against the key material recorded for that key id** — and for a patch that arrived in a delivery, that material came with the delivery (`author key material: 1 recorded (continuity only, not a trust decision)`), so `sound` says the patch is consistently signed by *that key*, not that the key belongs to the person you expect. **`unverifiable` is the ordinary state of a patch whose key this repository holds no material for**, and says nothing against it; `invalid` would be an alarm. The same object is `author` in `sync pending --format json`, `show --format json` and, for a queued commit, `status --format json`; `show <patch>` prints it as a line.
+The text is the header and one patch id per line, and nothing else: **the author key a patch's signature names is in `show <patch>` (an `author` line, which also gives the public key recorded for that id) and in `sync pending --format json` (`patches[].author`, with `public_key`).** Read it with care: **`sound` means the signature verifies against the key material recorded for that key id** — and for a patch that arrived in a delivery, that material came with the delivery (`author key material: 1 recorded (continuity only, not a trust decision)`), so `sound` says the patch is consistently signed by *that key*, not that the key belongs to the person you expect. **`unverifiable` is the ordinary state of a patch whose key this repository holds no material for** (the line says *key not recorded here*), and says nothing against it; `invalid` would be an alarm. **To check an author out of band, compare the printed key, all 64 digits, with `prikk key public --role author` on the author's machine**; `prikk trust author list` shows every key this repository has recorded. The same object is `author` in `sync pending --format json`, `show --format json` and, for a queued commit, `status --format json`; `show <patch>` prints it as a line.
 
 `sync pending --format json` carries, for each patch, the claims that name it and **each claim's own signature outcome** (`unverifiable` here). **`invalid` would be an alarm** (a claim whose signature does not verify), not the expected answer.
 
@@ -126,7 +126,7 @@ maintainer$ prikk show b7ab0df9d0a9bd5d7c15e4499067064b19c5f22963173117c5e85929a
 patches: 1
 
 patch b7ab0df9…
-author ed25519-163897bbdd6be6f9 (sound)
+author ed25519-163897bbdd6be6f9 (sound), key 163897bbdd6be6f9…
 resolved through claim: 188780f2…
   operation 1: edit-text
     path: a.txt
@@ -156,7 +156,7 @@ largest file: 2 bytes
 
 And `prikk verify` on the maintainer's repository, which at this point still holds only what `sync accept` stored: `object items: 6 scanned, 0 failed`, **`unverifiable author signatures: 0`** (no patch signature was left unchecked), exit 0.
 
-**Which author key signed a patch** is printed by `show` (above), and in `sync pending --format json` and `status --format json` for a queued commit. `sync accept` also prints a **count** (`author key material: 1 recorded (continuity only, not a trust decision)`), and `log` does not print the key id. **An author key is continuity, never a trust decision:** the maintainer decides what to seal by reading the patch, not by the key's word.
+**Which author key signed a patch** is printed by `show` (above), with the public key recorded for it, and in `sync pending --format json` and `status --format json` for a queued commit; `sync accept --format json` gives it for each carried patch (`author_signatures[].signature.public_key`). `sync accept` also prints a **count** (`author key material: 1 recorded (continuity only, not a trust decision)`), and `log` does not print the key id. **An author key is continuity, never a trust decision:** the maintainer decides what to seal by reading the patch, not by the key's word.
 
 ## 4. The seal
 

@@ -389,6 +389,12 @@ fn build_corpus() -> Corpus {
         Corpus::cmd(&r, &["trust", "maintainer", "list", "--format", "json"]),
         &[0],
     );
+    // 0.70.0 K1: the author keys this repository has recorded (`r` has authored: one id, one key).
+    c.keep(
+        "trust-author-list",
+        Corpus::cmd(&r, &["trust", "author", "list", "--format", "json"]),
+        &[0],
+    );
     let key_status = parse(&stdout_of(
         &p(&r)
             .args(["key", "status", "--format", "json"])

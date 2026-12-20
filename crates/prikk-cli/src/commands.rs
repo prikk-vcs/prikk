@@ -461,7 +461,7 @@ pub(crate) const COMMANDS: &[Command] = &[
     Command {
         name: "trust",
         group: Group::Trust,
-        summary: "Choose whose maintainer keys this repository trusts",
+        summary: "Choose whose maintainer keys it trusts; see author keys",
         run: crate::run_trust,
         help_lines: &[
             "  prikk trust maintainer add --key-id ID --public-key HEX [--format json]  Trust one MAINTAINER key",
@@ -474,6 +474,7 @@ pub(crate) const COMMANDS: &[Command] = &[
             "  prikk trust apply FILE [--format json]  Append a statement a maintainer signed beforehand, after checking its signer, its trust tip and its block; reads no seed",
             "  prikk trust maintainer list [--format json]  List every currently adopted key (in a repository of format 9 or later also the trust chain, the trust tip, and the line a statement is made from)",
             "  prikk trust maintainer check --key-id ID [--format json]  Whether that id is adopted",
+            "  prikk trust author list [--format json]  List every author key id this repository has recorded, with its public key: recorded on first sight, bound to the id for this repository, conferring no authority; compare a key with `prikk key public --role author` on the author's machine; reads only",
         ],
     },
     Command {

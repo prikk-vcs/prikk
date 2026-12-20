@@ -99,6 +99,16 @@ fn signature_object(outcome: &str, key_id: &str) -> String {
     )
 }
 
+/// `sync accept`'s `author_signatures[].signature`: [`signature_object`] and the recorded public key (0.70.0 K1).
+fn author_signature_object(outcome: &str, key_id: &str, public_key: Option<&str>) -> String {
+    format!(
+        "{{\"outcome\": {}, \"key_id\": {}, \"public_key\": {}}}",
+        escape_json_string(outcome),
+        escape_json_string(key_id),
+        super::patch_author::public_key_json(public_key)
+    )
+}
+
 fn push_signature_list<T>(
     json: &mut String,
     key: &str,
@@ -202,15 +212,20 @@ pub(crate) fn print_sync_accept_json(
         report
             .author_signature_outcomes
             .iter()
-            .map(|(id, outcome)| {
+            .map(|(id, accepted)| {
                 (
                     *id,
-                    match outcome {
+                    // 0.70.0 K1: the key the signature verified against (`null` for `unverifiable`: none is recorded for the id).
+                    match &accepted.outcome {
                         prikk_store::AuthorSignatureVerification::Sound { key_id } => {
-                            signature_object("sound", key_id)
+                            author_signature_object("sound", key_id, accepted.public_key.as_deref())
                         }
                         prikk_store::AuthorSignatureVerification::Unverifiable { key_id } => {
-                            signature_object("unverifiable", key_id)
+                            author_signature_object(
+                                "unverifiable",
+                                key_id,
+                                accepted.public_key.as_deref(),
+                            )
                         }
                     },
                 )

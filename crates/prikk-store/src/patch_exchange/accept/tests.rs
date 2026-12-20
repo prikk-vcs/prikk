@@ -8,7 +8,9 @@
 use prikk_error::Result;
 use prikk_object::{BlockKind, ObjectId, ObjectType};
 
-use super::{AcceptOptions, ClaimSignatureVerification, accept_exchange_artifact};
+use super::{
+    AcceptOptions, AcceptedAuthorSignature, ClaimSignatureVerification, accept_exchange_artifact,
+};
 use crate::author::author_key_index::{lookup_author_key_entries, record_author_key_material};
 use crate::author::author_signing::AuthorSigner as _;
 use crate::foundation::layout::DEFAULT_ACTIVE_NAME;
@@ -119,8 +121,12 @@ fn a_healthy_artifact_is_accepted_and_writes_everything_it_carries() -> Result<(
         report.author_signature_outcomes,
         vec![(
             patch_id,
-            AuthorSignatureVerification::Sound {
-                key_id: signer.key_id().to_string()
+            AcceptedAuthorSignature {
+                outcome: AuthorSignatureVerification::Sound {
+                    key_id: signer.key_id().to_string()
+                },
+                // 0.70.0 K1: the key the signature verified against, which is the signer's.
+                public_key: Some(prikk_hash::to_hex(&signer.public_key_bytes())),
             }
         )]
     );
@@ -446,8 +452,12 @@ fn row6_a_patch_with_no_material_anywhere_reads_unverifiable_not_sound() -> Resu
         report.author_signature_outcomes,
         vec![(
             patch_id,
-            AuthorSignatureVerification::Unverifiable {
-                key_id: signer.key_id().to_string()
+            AcceptedAuthorSignature {
+                outcome: AuthorSignatureVerification::Unverifiable {
+                    key_id: signer.key_id().to_string()
+                },
+                // No key is recorded for the id: nothing to print (0.70.0 K1).
+                public_key: None,
             }
         )]
     );

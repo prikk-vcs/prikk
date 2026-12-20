@@ -50,6 +50,7 @@ mod stdout;
 mod sync;
 mod tag;
 mod tree;
+mod trust_author;
 mod trust_record;
 mod trust_retire;
 mod trust_statement;
@@ -886,6 +887,9 @@ fn run_trust(args: Vec<String>) -> std::result::Result<(), CliError> {
         (Some("import"), Some(file)) => crate::trust_record::run_import(file, &mut args),
         (Some("export"), Some(file)) => crate::trust_record::run_export(file, &mut args),
         (Some("apply"), Some(file)) => crate::trust_statement::run_apply(file, &mut args),
+        // 0.70.0 K1: the author keys this repository has recorded; read only. `trust author` with anything else is a usage error naming `list`.
+        (Some("author"), Some("list")) => crate::trust_author::run_list(&mut args),
+        (Some("author"), _) => Err(crate::trust_author::usage()),
         (Some("maintainer"), Some("retire")) => crate::trust_retire::run_retire(&mut args),
         (Some("maintainer"), Some("rotate")) => crate::trust_retire::run_rotate(&mut args),
         // RFC 138: a read surface over a policy already loaded on every seal -- no new read, no
@@ -984,7 +988,8 @@ fn run_trust(args: Vec<String>) -> std::result::Result<(), CliError> {
             "usage: prikk trust maintainer add --key-id <key-id> --public-key <64-hex> [--format json]\n       \
              prikk trust maintainer remove --key-id <key-id>\n       \
              prikk trust maintainer list [--format json]\n       \
-             prikk trust maintainer check --key-id <key-id> [--format json]"
+             prikk trust maintainer check --key-id <key-id> [--format json]\n       \
+             prikk trust author list [--format json]"
                 .to_string(),
         )),
     }

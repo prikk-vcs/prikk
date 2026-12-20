@@ -451,6 +451,19 @@ fn lookup_author_key_entries_with_tail(
     layout: &RepositoryLayout,
     key_id: &str,
 ) -> Result<(Vec<AuthorKeyEntry>, usize, usize)> {
+    let replay = replay_author_keys_checked(layout)?;
+    let entries = replay
+        .entries
+        .into_iter()
+        .filter(|entry| entry.key_id == key_id)
+        .collect();
+    Ok((entries, replay.trailing_partial_bytes, replay.tail_offset))
+}
+
+/// **The one reader of the recorded author keys** ([`replay_author_keys`], and the refusal for a container with a damaged entry): `lookup_author_key_entries` and the
+/// listing `trust author list` read through it, so what a patch's author block says about the store and what the listing says cannot differ (0.70.0 Series 1a, K1).
+/// A trailing partial tail is not refused here: the entries before it are whole.
+fn replay_author_keys_checked(layout: &RepositoryLayout) -> Result<AuthorKeyReplay> {
     let replay = replay_author_keys(layout)?;
     if replay.has_item_failure() {
         // Q1b item 4: `doctor`'s own generic `PRIKK-DOCTOR-APPENDED-FILE-INTERIOR-DAMAGE` names no
@@ -463,12 +476,7 @@ fn lookup_author_key_entries_with_tail(
                 .to_string(),
         ));
     }
-    let entries = replay
-        .entries
-        .into_iter()
-        .filter(|entry| entry.key_id == key_id)
-        .collect();
-    Ok((entries, replay.trailing_partial_bytes, replay.tail_offset))
+    Ok(replay)
 }
 
 /// Whether `key_id`/`public_key` is already on file, or would be a fresh append -- the read half of
@@ -662,7 +670,12 @@ pub(crate) fn verify_author_signature(
     layout: &RepositoryLayout,
     envelope: &ObjectEnvelope,
 ) -> Result<Option<(String, bool)>> {
-    verify_author_signatures_with(envelope, |key_id| lookup_author_key_entries(layout, key_id))
+    Ok(
+        verify_author_signatures_with(envelope, |key_id| {
+            lookup_author_key_entries(layout, key_id)
+        })?
+        .map(|(key_id, sound, _public_key)| (key_id, sound)),
+    )
 }
 
 /// **Every** AUTHOR signature on `envelope`, each checked against the material `material_for`
@@ -674,37 +687,110 @@ pub(crate) fn verify_author_signature(
 /// has. Otherwise the answer keeps its one-signer shape until attribution reports every signer (RFC 156
 /// Stage 4): `(key id, true)` when **every** AUTHOR signature is sound, naming the first in canonical
 /// order; `(key id, false)` naming the first signature with no recorded material, when any has none.
-/// `None` when there is no AUTHOR signature at all.
+/// `None` when there is no AUTHOR signature at all. The third value is **the one public key recorded for
+/// that id** (0.70.0 K1), `None` for no recorded key.
 ///
 /// `material_for` is the one parameter the two callers differ in: `verify` passes this repository's
 /// recorded entries; the exchange accept path passes those plus the artifact's transported entries.
 pub(crate) fn verify_author_signatures_with(
     envelope: &ObjectEnvelope,
+    material_for: impl FnMut(&str) -> Result<Vec<AuthorKeyEntry>>,
+) -> Result<Option<(String, bool, Option<String>)>> {
+    Ok(
+        match judge_author_signatures_with(envelope, material_for)? {
+            None => None,
+            Some(judgement) => match judgement.verdict {
+                AuthorVerdict::Sound => Some((
+                    judgement.key_id,
+                    true,
+                    single_recorded_key(&judgement.entries),
+                )),
+                AuthorVerdict::Unverifiable => Some((
+                    judgement.key_id,
+                    false,
+                    single_recorded_key(&judgement.entries),
+                )),
+                AuthorVerdict::Failed(error) => return Err(error),
+            },
+        },
+    )
+}
+
+/// What one AUTHOR signature of an envelope came to.
+pub(crate) enum AuthorVerdict {
+    /// Verifies against the material recorded for its id.
+    Sound,
+    /// Nothing is recorded for its id (not a failure).
+    Unverifiable,
+    /// Does not verify, or the id is bound to two keys: the error `verify` reports.
+    Failed(PrikkError),
+}
+
+/// The signature an envelope's AUTHOR verdict is about, **named by the signature itself**, and the entries recorded for its id.
+pub(crate) struct AuthorJudgement {
+    /// The key id of the signature the verdict is about: for `Failed`, the signature that failed, not the first one.
+    pub(crate) key_id: String,
+    pub(crate) verdict: AuthorVerdict,
+    /// What `material_for` returned for `key_id`.
+    pub(crate) entries: Vec<AuthorKeyEntry>,
+}
+
+/// [`verify_author_signatures_with`]'s one rule, with the verdict kept as a value so a caller that reports a failure can name the signature that failed (0.70.0 K1:
+/// `patch_author` named the first AUTHOR signature whatever failed). `Err` only where `material_for` cannot answer.
+pub(crate) fn judge_author_signatures_with(
+    envelope: &ObjectEnvelope,
     mut material_for: impl FnMut(&str) -> Result<Vec<AuthorKeyEntry>>,
-) -> Result<Option<(String, bool)>> {
-    let mut first_sound: Option<String> = None;
-    let mut first_unverifiable: Option<String> = None;
+) -> Result<Option<AuthorJudgement>> {
+    let mut first_sound: Option<(String, Vec<AuthorKeyEntry>)> = None;
+    let mut first_unverifiable: Option<(String, Vec<AuthorKeyEntry>)> = None;
     for signature in envelope
         .signatures
         .iter()
         .filter(|signature| signature.signer_role == SignerRole::Author)
     {
         let entries = material_for(&signature.key_id)?;
-        let (key_id, sound) = verify_one_author_signature(envelope, signature, &entries)?;
-        let slot = if sound {
-            &mut first_sound
-        } else {
-            &mut first_unverifiable
-        };
-        if slot.is_none() {
-            *slot = Some(key_id);
+        match verify_one_author_signature(envelope, signature, &entries) {
+            Ok((key_id, sound)) => {
+                let slot = if sound {
+                    &mut first_sound
+                } else {
+                    &mut first_unverifiable
+                };
+                if slot.is_none() {
+                    *slot = Some((key_id, entries));
+                }
+            }
+            Err(error) => {
+                return Ok(Some(AuthorJudgement {
+                    key_id: signature.key_id.clone(),
+                    verdict: AuthorVerdict::Failed(error),
+                    entries,
+                }));
+            }
         }
     }
     Ok(match (first_unverifiable, first_sound) {
-        (Some(key_id), _) => Some((key_id, false)),
-        (None, Some(key_id)) => Some((key_id, true)),
+        (Some((key_id, entries)), _) => Some(AuthorJudgement {
+            key_id,
+            verdict: AuthorVerdict::Unverifiable,
+            entries,
+        }),
+        (None, Some((key_id, entries))) => Some(AuthorJudgement {
+            key_id,
+            verdict: AuthorVerdict::Sound,
+            entries,
+        }),
         (None, None) => None,
     })
+}
+
+/// The one public key (64 hex digits) `entries` hold, or `None` for none or for two different ones. The same pair recorded twice is one key.
+fn single_recorded_key(entries: &[AuthorKeyEntry]) -> Option<String> {
+    let first = entries.first()?;
+    entries
+        .iter()
+        .all(|entry| entry.public_key == first.public_key)
+        .then(|| prikk_hash::to_hex(&first.public_key))
 }
 
 /// One AUTHOR signature against the entries recorded for its key id. `candidate_entries` must already
@@ -771,50 +857,135 @@ pub(crate) fn verify_one_author_signature(
     Ok((signature.key_id.clone(), true))
 }
 
-/// **The author key a patch names, and what this repository can say about it** (0.60.0 J-3d; RFC 172 §2 item 5): `show`, `status --format json` and `sync pending`
-/// print it, so a reviewer of a delivery sees whose key signed each patch. The mechanism is `verify_author_signature`'s, unchanged: `sound` when key material
-/// recorded for the key id verifies the signature, `unverifiable` when none was ever recorded (**not a failure**, and **not a verified author**: the id is the one the
-/// signature names), `invalid` when material is recorded and the signature does not verify, or one key id binds to two keys. `None` when the patch carries no AUTHOR
-/// signature. With several AUTHOR signatures the answer is the mechanism's one-signer shape (the first with no recorded material, else the first).
+/// **The author key a patch names, and what this repository can say about it** (0.60.0 J-3d; RFC 172 §2 item 5; 0.70.0 K1 adds the public key): `show`, `status
+/// --format json` and `sync pending` print it, so a reviewer of a delivery sees whose key signed each patch, and, since K1, **the key itself**, to compare with `prikk key
+/// public --role author` on the author's machine. The mechanism is `verify_author_signature`'s, unchanged: `sound` when key material recorded for the key id verifies the
+/// signature, `unverifiable` when none was ever recorded (**not a failure**, and **not a verified author**: the id is the one the signature names), `invalid` when material is
+/// recorded and the signature does not verify, or one key id binds to two keys, and **`unreadable`** when the recorded keys cannot be read at all (the signature was never
+/// checked, so it is not `invalid`). `None` when the patch carries no AUTHOR signature. With several AUTHOR signatures the answer is the mechanism's one-signer shape (the
+/// first with no recorded material, else the first), **and on a failure the signature that failed**, not the first.
 ///
 /// # Errors
-/// Returns an error only when the recorded key material cannot be read at all.
+/// Returns an error only when the recorded key material cannot be read for a reason other than a damaged entry.
 pub fn patch_author(
     layout: &RepositoryLayout,
     envelope: &ObjectEnvelope,
 ) -> Result<Option<PatchAuthor>> {
-    use crate::extract_refusal::ChainSignatureOutcomeKind;
-    match verify_author_signature(layout, envelope) {
-        Ok(Some((key_id, true))) => Ok(Some(PatchAuthor {
-            key_id,
-            outcome: ChainSignatureOutcomeKind::Sound,
-        })),
-        Ok(Some((key_id, false))) => Ok(Some(PatchAuthor {
-            key_id,
-            outcome: ChainSignatureOutcomeKind::Unverifiable,
-        })),
+    match judge_author_signatures_with(envelope, |key_id| lookup_author_key_entries(layout, key_id))
+    {
         Ok(None) => Ok(None),
-        // A signature that does not verify, or a key id bound to two keys: the patch still names its author's key id.
-        Err(PrikkError::InvalidSignature(_) | PrikkError::Integrity(_)) => Ok(envelope
+        Ok(Some(judgement)) => {
+            let outcome = match judgement.verdict {
+                AuthorVerdict::Sound => PatchAuthorOutcome::Sound,
+                AuthorVerdict::Unverifiable => PatchAuthorOutcome::Unverifiable,
+                // A signature that does not verify, or a key id bound to two keys: the patch still names its author's key id.
+                AuthorVerdict::Failed(
+                    PrikkError::InvalidSignature(_) | PrikkError::Integrity(_),
+                ) => PatchAuthorOutcome::Invalid,
+                AuthorVerdict::Failed(other) => return Err(other),
+            };
+            Ok(Some(PatchAuthor {
+                key_id: judgement.key_id,
+                outcome,
+                public_key: single_recorded_key(&judgement.entries),
+            }))
+        }
+        // The recorded keys cannot be read (a damaged entry): the signature was never checked, so it is not `invalid`; the patch still names its key id.
+        Err(PrikkError::Integrity(_)) => Ok(envelope
             .signatures
             .iter()
             .find(|signature| signature.signer_role == SignerRole::Author)
             .map(|signature| PatchAuthor {
                 key_id: signature.key_id.clone(),
-                outcome: ChainSignatureOutcomeKind::Invalid,
+                outcome: PatchAuthorOutcome::Unreadable,
+                public_key: None,
             })),
         Err(other) => Err(other),
     }
 }
 
-/// The author key id a patch names and its outcome ([`patch_author`]).
+/// The author key id a patch names, its outcome ([`patch_author`]), and the one public key recorded for the id.
+///
+/// | `outcome` | `public_key` | meaning |
+/// |---|---|---|
+/// | `sound` | the key | verified against the key recorded for the id |
+/// | `unverifiable` | `None` | nothing recorded for the id |
+/// | `invalid` | the key | one key recorded, and the signature does not verify against it |
+/// | `invalid` | `None` | two different keys recorded for the id |
+/// | `unreadable` | `None` | the recorded keys cannot be read |
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct PatchAuthor {
     /// The AUTHOR key id the patch's signature names: **the id it names, not a verified author** unless `outcome` is `sound`.
     pub key_id: String,
-    /// `sound`, `unverifiable` or `invalid` ([`patch_author`]).
-    pub outcome: crate::extract_refusal::ChainSignatureOutcomeKind,
+    /// `sound`, `unverifiable`, `invalid` or `unreadable` ([`patch_author`]).
+    pub outcome: PatchAuthorOutcome,
+    /// The public key recorded for `key_id`, as 64 hex digits; `None` where the table above says so.
+    pub public_key: Option<String>,
+}
+
+/// What this repository can say about the author key a patch names. **Its own type, not `ChainSignatureOutcomeKind`**: that one is shared with claim, chain and tag
+/// outcomes, and none of those can be `unreadable`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum PatchAuthorOutcome {
+    /// Verifies against the key recorded for the id.
+    Sound,
+    /// No key is recorded for the id.
+    Unverifiable,
+    /// A key is recorded and the signature does not verify against it, or two different keys are recorded for the id.
+    Invalid,
+    /// The recorded keys cannot be read; the signature was not checked.
+    Unreadable,
+}
+
+impl PatchAuthorOutcome {
+    /// The word `show`, `status` and `sync pending` print.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Sound => "sound",
+            Self::Unverifiable => "unverifiable",
+            Self::Invalid => "invalid",
+            Self::Unreadable => "unreadable",
+        }
+    }
+}
+
+/// One recorded author key id with **every** public key recorded for it (`prikk trust author list`): one entry per id, the keys sorted and each listed once. Two keys
+/// only in the legacy state the module doc describes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct RecordedAuthorKeys {
+    /// The AUTHOR key id.
+    pub key_id: String,
+    /// The public keys recorded for the id, 64 hex digits each, sorted; never empty.
+    pub public_keys: Vec<String>,
+}
+
+/// Every author key id this repository has recorded with its public key(s), ordered by key id (`prikk trust author list`). **Reads through the one reader** every
+/// author block does (`replay_author_keys_checked`): a container with a damaged entry is refused with its own sentence, and a trailing partial tail is not (the
+/// entries before it are whole). Writes nothing.
+///
+/// # Errors
+/// As `lookup_author_key_entries`: the container cannot be read, or has a damaged entry.
+pub fn recorded_author_keys(layout: &RepositoryLayout) -> Result<Vec<RecordedAuthorKeys>> {
+    let replay = replay_author_keys_checked(layout)?;
+    let mut by_id: std::collections::BTreeMap<String, std::collections::BTreeSet<String>> =
+        std::collections::BTreeMap::new();
+    for entry in replay.entries {
+        by_id
+            .entry(entry.key_id)
+            .or_default()
+            .insert(prikk_hash::to_hex(&entry.public_key));
+    }
+    Ok(by_id
+        .into_iter()
+        .map(|(key_id, keys)| RecordedAuthorKeys {
+            key_id,
+            public_keys: keys.into_iter().collect(),
+        })
+        .collect())
 }
 
 #[cfg(test)]

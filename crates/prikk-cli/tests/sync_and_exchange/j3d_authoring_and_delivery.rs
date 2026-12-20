@@ -318,7 +318,7 @@ fn the_author_key_is_printed_per_patch_in_show_status_and_sync_pending() {
     assert!(
         shown
             .lines()
-            .any(|l| l.starts_with("author ") && l.ends_with("(sound)")),
+            .any(|l| l.starts_with("author ") && l.contains("(sound), key ")),
         "{shown}"
     );
     let shown_json = parse(&out(&run(&repo, &["show", &block, "--format", "json"])));
