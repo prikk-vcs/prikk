@@ -52,6 +52,7 @@ their order. This restructure updated only their status cells, and only where it
 - **Series 3:** one RFC for K2, K3 and R2, read by the owner before any code.
 - **Series 4:** standard error (before any R2 code); the first-run restore; a tag already here; `sub/.prikk/`; the Windows journal; `nothing-to-adopt` only on stikk's word.
 - **Deferred, rows kept:** the 9/10 marker over format 11; `doctor`'s pair warning (no change).
+- **The CHANGELOG split** (owner, 2026-12-20: *"Yes. Accepted."*): `changelog/0.N0-0.N9.md` per finished block of ten, the current block in `CHANGELOG.md`, the history gate over all of them. Queued after Series 1's review: `rfcs/handoffs/127-release-notes-history-coverage/0.70.0-changelog-split-handoff-v1.md`.
 
 **A secret never travels. Continuity is a signed public statement.** The order:
 1. **K1:** the AUTHOR public key shown wherever an author is named, with a read-only listing, and the
