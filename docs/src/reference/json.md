@@ -86,7 +86,7 @@ fixture yet**: the test requires such a row *not* to be emitted by its corpus, s
 | `unverifiable` | `null` | nothing is recorded for the id (says nothing against the patch) |
 | `invalid` | the key | one key is recorded for the id, and the signature does not verify against it: compare this key |
 | `invalid` | `null` | two different keys are recorded for the id (a legacy state): compare each, with `prikk trust author list` |
-| `unreadable` | `null` | the recorded keys cannot be read, so the signature was not checked: restore this repository's `.prikk/` from a backup taken before the damage, or import an earlier archive into a new repository that trusts the same maintainers (`prikk verify` fails over the same damage) |
+| `unreadable` | `null` | the recorded keys cannot be read, so the signature was not checked: restore this repository's `.prikk/` from a backup taken before the damage, or, in a new repository that trusts the same maintainers (`prikk trust maintainer add`, or `prikk trust import`), run `prikk archive import <archive> --adopt` on an earlier archive (`prikk verify` fails over the same damage) |
 
 `sync accept` refuses a signature that does not verify and a damaged store, so it prints only the first two rows. With several AUTHOR signatures on one patch, the object is about the one that failed, and where none failed, the first without a recorded key, else the first.
 

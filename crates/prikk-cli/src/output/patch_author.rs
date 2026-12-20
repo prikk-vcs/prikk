@@ -38,7 +38,7 @@ pub(crate) fn text(author: &PatchAuthor) -> String {
         (_, Some(key)) => format!("{head}, key {key}"),
         (PatchAuthorOutcome::Unverifiable, None) => format!("{head}, key not recorded here"),
         (PatchAuthorOutcome::Unreadable, None) => format!(
-            "{head}, the author keys recorded here cannot be read (a damaged entry); restore this repository's `.prikk/` from a backup taken before the damage, or import an earlier archive into a new repository that trusts the same maintainers"
+            "{head}, the author keys recorded here cannot be read (a damaged entry); restore this repository's `.prikk/` from a backup taken before the damage, or, in a new repository that trusts the same maintainers (`prikk trust maintainer add`, or `prikk trust import`), run `prikk archive import <archive> --adopt` on an earlier archive"
         ),
         // `invalid` with no key: two different keys are recorded for the id.
         (PatchAuthorOutcome::Invalid, None) => format!(

@@ -44,7 +44,9 @@ impl Author {
         author
     }
 
-    /// The id `key generate` derives (`ed25519-<the first digits of the key>`), written beside the seed.
+    /// The id `key generate` derives (`ed25519-<the first digits of the key>`), written beside the seed. `#[cfg(unix)]`: it runs `key generate --role author --out`, which refuses on
+    /// Windows (*`--out` does not write a seed to a file on Windows*; without `--out`, `--role` is refused too).
+    #[cfg(unix)]
     fn generated() -> Author {
         let dir = support::unique_repo("k1-generated");
         let seed = dir.join("author.seed");
@@ -243,6 +245,9 @@ fn the_key_the_author_prints_is_the_key_the_receiver_prints_with_an_id_chosen_by
     walk_the_out_of_band_check(&Author::hand_chosen("k1-hand-chosen-id", 0x5b), "k1-hand");
 }
 
+/// `#[cfg(unix)]`: the id comes from `key generate --role author --out`, which refuses on Windows (*`--out` does not write a seed to a file on Windows*), as in `j3d_authoring_and_delivery.rs`'s
+/// `key_generate_prints_the_next_steps…`. **The out-of-band walk still runs on Windows,** through the hand-chosen-id test above, which writes its seed itself.
+#[cfg(unix)]
 #[test]
 fn the_key_the_author_prints_is_the_key_the_receiver_prints_with_the_id_key_generate_derives() {
     walk_the_out_of_band_check(&Author::generated(), "k1-derived");
@@ -513,7 +518,7 @@ fn trust_author_takes_list_and_nothing_else() {
 }
 
 /// What the `unreadable` author text says to do: the way out walked in `verify_and_doctor/k1fix_a_damaged_small_container_names_a_way_out_that_works.rs`.
-const UNREADABLE_WAY_OUT: &str = "the author keys recorded here cannot be read (a damaged entry); restore this repository's `.prikk/` from a backup taken before the damage, or import an earlier archive into a new repository that trusts the same maintainers";
+const UNREADABLE_WAY_OUT: &str = "the author keys recorded here cannot be read (a damaged entry); restore this repository's `.prikk/` from a backup taken before the damage, or, in a new repository that trusts the same maintainers (`prikk trust maintainer add`, or `prikk trust import`), run `prikk archive import <archive> --adopt` on an earlier archive";
 
 /// The container of `repo`'s author keys.
 fn container(repo: &Path) -> PathBuf {

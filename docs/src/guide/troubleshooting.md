@@ -648,11 +648,13 @@ names: the rebuild derives the index from the ref log and reads neither slot. Th
 A record inside the author key container (`author key container`), the trust key container (`trust key container`), the trust policy container
 (`trust policy container`) or the received-ref index (`received-ref index`) is damaged. For the trust policy container a read of the policy itself
 says `trust policy container has a damaged snapshot; …`, and ends `then re-apply every trust change made since that backup`. `verify` and
-`doctor` print the same sentence, and **it names the ways out that were walked to `verify` exit `0`**: the author key container, a copy of
-`.prikk/` or an earlier archive imported into a new repository that trusts the same maintainers (`prikk archive import`); the two trust
-containers, a copy of `.prikk/`, or a new repository (`prikk init`) given the trust record by `prikk trust import` of a `prikk trust export` file
-taken before the damage, and then the history by `prikk archive import` (an archive carries no trust record, so it cannot bring the trust back
-alone). Older releases (0.48.0 to 0.69.0) said `run doctor for diagnosis` here, and `doctor` said it back. These files cannot be derived from anything else in the repository, so no command repairs them, and `--repair-tails` refuses
+`doctor` print the same sentence, and **it names the ways out that were walked to `verify` exit `0` with the branch and its files back**: for the author key
+container, a copy of `.prikk/`, or a new repository that trusts the same maintainers (`prikk trust maintainer add`, or `prikk trust import`) and then
+`prikk archive import <archive> --adopt` of an earlier archive; for the two trust containers, a copy of `.prikk/`, or a new repository (`prikk init`) given
+the trust record by `prikk trust import` of a `prikk trust export` file taken before the damage, and then `prikk archive import <archive> --adopt` (an
+archive carries no trust record, so it cannot bring the trust back alone). **Trust first, then `--adopt`, and not a plain `archive import`:** a plain import
+puts the history beside the branch (`remotes/heads/main`) and leaves `heads/main` empty, and `--adopt` into a repository that trusts no maintainer ends at
+`verify` exit `1`. Older releases (0.48.0 to 0.69.0) said `run doctor for diagnosis` here, and `doctor` said it back. These files cannot be derived from anything else in the repository, so no command repairs them, and `--repair-tails` refuses
 interior damage. Keep the repository as it is, and copy the whole `.prikk/` directory back from a backup taken before the damage; for the
 trust policy, re-apply every trust change made since. Restore the whole directory, not one file: the two slots and their generation log are
 one set.

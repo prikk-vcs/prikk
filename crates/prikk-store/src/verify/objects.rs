@@ -24,18 +24,21 @@ use crate::signature_diagnostics::{
 };
 use crate::wal::WalReplay;
 
-/// **The way out of a damaged small container**, each walked to `verify` exit 0 (0.70.0 1a-fix; `.git-exclude/logs/0.70.0-series-1a-fix/`). `doctor` runs this same stage and
-/// prints this same sentence, so the sentence cannot send the reader to `doctor` (0.48.0 to 0.69.0 it said *run doctor for diagnosis*, and `doctor` said it back). No command
-/// repairs a damaged entry in place: the container is history that is neither compacted nor pruned.
+/// **The way out of a damaged small container**, each walked to `verify` exit 0 **and to the user's branch and files back** (0.70.0 1a-fix, 1a-fix-2; `.git-exclude/logs/0.70.0-series-1a-fix/`).
+/// `doctor` runs this same stage and prints this same sentence, so the sentence cannot send the reader to `doctor` (0.48.0 to 0.69.0 it said *run doctor for diagnosis*, and `doctor`
+/// said it back). No command repairs a damaged entry in place: the container is history that is neither compacted nor pruned.
 ///
-/// The author key container: the copy of this repository's own `.prikk/`, or an earlier archive imported into a new repository that trusts the same maintainer keys (the archive
-/// carries the author keys, `archive import` records them).
-const AUTHOR_KEY_CONTAINER_WAY_OUT: &str = "a copy of this repository's own `.prikk/` directory from a backup taken before the damage, or an earlier archive imported into a new repository that trusts the same maintainer keys (`prikk archive import`)";
+/// **A plain `archive import` puts the history beside the branch (`remotes/heads/main`), not on it: `verify` exits 0 and `heads/main` is empty.** The way out names `archive import
+/// <archive> --adopt`, which lands the branch and its files; and **the order is trust first, then `--adopt`** (`--adopt` into a repository that trusts no maintainer ends at `verify` 1).
+///
+/// The author key container: the copy of this repository's own `.prikk/`, or a new repository that trusts the same maintainer keys (`trust maintainer add` of each, or `trust import` of an
+/// export) given an earlier archive (the archive carries the author keys, and `archive import` records them).
+const AUTHOR_KEY_CONTAINER_WAY_OUT: &str = "a copy of this repository's own `.prikk/` directory from a backup taken before the damage, or a new repository that trusts the same maintainer keys (`prikk trust maintainer add` of each key, or `prikk trust import` of a `prikk trust export` file) given an earlier archive by `prikk archive import <archive> --adopt`";
 
 /// The two trust containers: the copy of `.prikk/`, or a new repository (`prikk init`) given the trust record by `prikk trust import` of a `prikk trust export` file taken before the
-/// damage, and then the history by `prikk archive import` of an earlier archive (**an archive carries no trust record, so it cannot bring the trust back alone**). Either way, every
-/// trust change made since that backup is re-applied.
-const TRUST_CONTAINER_WAY_OUT: &str = "a copy of this repository's own `.prikk/` directory from a backup taken before the damage, or a new repository (`prikk init`) given the trust record by `prikk trust import` of a `prikk trust export` file taken before the damage and then the history by `prikk archive import` of an earlier archive (an archive carries no trust record); either way, re-apply every trust change made since that backup";
+/// damage, and then the history by `prikk archive import <archive> --adopt` of an earlier archive (**an archive carries no trust record, so it cannot bring the trust back alone**).
+/// Either way, every trust change made since that backup is re-applied.
+const TRUST_CONTAINER_WAY_OUT: &str = "a copy of this repository's own `.prikk/` directory from a backup taken before the damage, or a new repository (`prikk init`) given the trust record by `prikk trust import` of a `prikk trust export` file taken before the damage and then the history by `prikk archive import <archive> --adopt` of an earlier archive (an archive carries no trust record); either way, re-apply every trust change made since that backup";
 
 /// Outcome of attempting to verify one persisted object record (DC-95 Stage 2 Level 2, Phase A). No
 /// `NotEvaluated` variant: Phase A's per-object checks (decode, schema, signature, trust, reference
