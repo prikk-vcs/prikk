@@ -1879,7 +1879,7 @@ fn show_resolves_every_block_in_a_chain_of_five_consecutive_text_edits() {
 /// (`materialize_wanted_text_forward`): the wanted node's text is carried forward by node id through
 /// every block after the anchor, a `RenamePath` among them, which has no content effect and is
 /// simply passed over -- the same "tracked by node identity rather than path" property `extract`'s own
-/// anchor-first read already relies on (0.54.0 step 3's own CHANGELOG entry).
+/// anchor-first read already relies on (0.54.0 step 3's own CHANGELOG entry, in `changelog/0.50-0.59.md`).
 #[test]
 fn show_resolves_a_text_edit_across_a_replay_verified_checkpoint_and_a_rename() {
     let root = unique_temp_dir("show-edit-chain-checkpoint");

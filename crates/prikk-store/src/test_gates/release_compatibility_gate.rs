@@ -25,7 +25,7 @@
 //! rejects elsewhere. Declining rests on one verified fact: the failure mode is fail-closed.
 //! `format.rs::validate_format2_schema` refuses an unadmitted schema with a specific `Integrity`
 //! error naming the object type, the schema found, and the accepted set -- an old binary *refuses*
-//! unrecognized data, it does not misread it. `CHANGELOG.md`'s per-release reverse-break statement
+//! unrecognized data, it does not misread it. The changelog's per-release reverse-break statement (`CHANGELOG.md`, and `changelog/` for a finished block)
 //! already tells a downgrading user what changed; building and caching an old binary per platform,
 //! in CI, for the direction that matters least, is not worth that cost. **What this gives up**: an
 //! *accidental* reverse break goes undetected until someone downgrades, surfacing then as a clear,
@@ -93,7 +93,7 @@ const LAST_RELEASE_FIXTURE_VERSION: &str = "0.27.0";
 /// module's own report). A **reverse** break -- `0.24.0`'s own `Patch` schema 2 is exactly one: it
 /// reads `0.23.0` fine, but `0.23.0` cannot read `0.24.0` -- must **not** be added here: doing so
 /// would assert a forward break that does not exist, and this gate would then look for a failure
-/// its own fixture can never produce. Reverse breaks are recorded in `CHANGELOG.md`'s own "Breaking
+/// its own fixture can never produce. Reverse breaks are recorded in the changelog's own (`CHANGELOG.md`, and `changelog/` for a finished block) "Breaking
 /// change" section instead, where every one to date already is.
 ///
 /// **Version-scoped, not just object-type-scoped** (RFC 119 `g1-declared-break-version-scope`
@@ -113,7 +113,7 @@ struct DeclaredBreak {
     newer_version: &'static str,
     /// Which persisted object type stops decoding.
     object_type: ObjectType,
-    /// Quoted from `CHANGELOG.md`, not re-derived -- the wording is the record.
+    /// Quoted from the changelog (`changelog/0.20-0.29.md`, the 0.23.0 section), not re-derived -- the wording is the record.
     reason: &'static str,
     /// A remedy, or an explicit statement that none exists. An entry with an empty remedy is a
     /// documentation defect, not a passing gate (handoff §5) -- there is no way to express "empty"
@@ -136,7 +136,7 @@ impl DeclaredBreak {
 /// longer equals [`LAST_RELEASE_FIXTURE_VERSION`], so it can no longer apply to anything this gate
 /// checks. Keeping it as a second, gate-adjacent historical record -- rather than retiring it --
 /// would be exactly the "system reasoning about itself" duplication RFC 119 exists to remove:
-/// `CHANGELOG.md`'s own `0.23.0` "Breaking change" section is already the complete, load-bearing
+/// `changelog/0.20-0.29.md`'s own `0.23.0` "Breaking change" section is already the complete, load-bearing
 /// record of that break (this entry's own `reason`/`remedy` text was quoted from it verbatim, not
 /// independently derived), so nothing is lost by not also carrying it here. **Empty-but-ready**,
 /// the same shape `format_stability_gate.rs`'s own `FORMATS_WITH_MIGRATION_COVERAGE` starts in --

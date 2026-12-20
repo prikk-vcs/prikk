@@ -217,7 +217,7 @@ Some things an older release made outlive it, and the current binary meets them:
   ([repository layout](repository-layout.md#object-store)).
 - **A tag written before 0.23.0.** `Tag` gained `patch_set_digest` and `patch_count` at schema 1 without a new schema version, so a
   tag an older release wrote does not decode under the current reader, and a current tag does not decode under that release. It
-  reaches `prikk verify`, not only `prikk tag list` (the 0.23.0 CHANGELOG entry).
+  reaches `prikk verify`, not only `prikk tag list` (the 0.23.0 CHANGELOG entry, in `changelog/0.20-0.29.md`).
 - **A lock an older prikk wrote.** A lock written by 0.56.0 or earlier records no start time, so `prikk unlock` and `prikk doctor` list
   its holder as *unknown*: `--yes` refuses it, and `--force` clears it once you have confirmed no prikk process is using the repository
   ([the three liveness words](concurrency-locking.md#what-the-three-liveness-words-mean)).
@@ -317,7 +317,9 @@ CI. The procedure ([RFC 152 §3](https://github.com/prikk-vcs/prikk/blob/main/rf
    diff, the package footprint and the memory ratio, and writes a smoke script covering every shipped
    feature that runs against any `prikk` binary. Findings are fixed as their own commits. The release
    commit is exactly three files: the version and its pins, the lockfile's member versions, and the
-   CHANGELOG heading dated the day it is prepared.
+   CHANGELOG heading dated the day it is prepared. **The release that opens a block of ten (0.70.0, 0.80.0, …) also moves the finished block**
+   from `CHANGELOG.md` into `changelog/0.N0-0.N9.md`, unchanged, in that same commit: `CHANGELOG.md` holds one block, and the changelog-history
+   gate fails if a second one is there.
 2. **Review.** The architect reviews the sweep and the commit, runs the fifteen gates on that exact
    commit, and runs the smoke script against a release build of it.
 3. **Push, then CI green** on every job, including the Windows and macOS suites — the only place
@@ -415,7 +417,7 @@ passed unless it was observed for that exact release.
 | Identity changes require new explicit version/domain authority | [DC-34](https://github.com/prikk-vcs/prikk/blob/main/rfcs/accepted/DC-34-PUBLICATION-IDENTITY-AUTHORITY.md) |
 | Format-1/format-2 compatibility and refusal boundary | [DC-40](https://github.com/prikk-vcs/prikk/blob/main/rfcs/done/DC-40-STATE-MERKLE-FORMAT-TRANSITION.md) |
 | RFC lifecycle and same-release transition | [RFC-000](https://github.com/prikk-vcs/prikk/blob/main/rfcs/done/000-rfc-lifecycle-policy.md) |
-| Released change history | [CHANGELOG](https://github.com/prikk-vcs/prikk/blob/main/CHANGELOG.md) |
+| Released change history | [CHANGELOG](https://github.com/prikk-vcs/prikk/blob/main/CHANGELOG.md) (the current block of ten releases); earlier releases: [`changelog/`](https://github.com/prikk-vcs/prikk/tree/main/changelog) |
 
 ## Provenance
 

@@ -3,7 +3,7 @@
 use std::path::Path;
 use std::process::Command;
 
-use super::{LEGACY_TAGS_WITHOUT_DATED_HEADINGS, changelog_headings, check, is_release_tag};
+use super::{Block, LEGACY_TAGS_WITHOUT_DATED_HEADINGS, changelog_headings, check, is_release_tag};
 use crate::boundary::BoundaryError;
 
 #[test]
@@ -220,6 +220,221 @@ fn check_passes_when_every_tagged_version_has_exactly_one_heading() {
     let mut errors: Vec<BoundaryError> = Vec::new();
     check(temporary.path(), &mut errors).unwrap();
     assert!(errors.is_empty(), "{errors:?}");
+}
+
+// ---- 0.70.0: the changelog is `CHANGELOG.md` (the current block of ten) and `changelog/` (each finished block) ----
+
+fn write(root: &Path, relative: &str, text: &str) {
+    let path = root.join(relative);
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, text).unwrap();
+}
+
+fn errors_of(temporary: &tempfile::TempDir) -> Vec<BoundaryError> {
+    let mut errors: Vec<BoundaryError> = Vec::new();
+    check(temporary.path(), &mut errors).unwrap();
+    errors
+}
+
+/// The current block, as the file is after the split: its preamble, `Unreleased`, the releases of one block of ten, and the list.
+const CURRENT: &str = "# Changelog\n\n## Unreleased\n\n## 0.61.0 — 2026-12-02\n\nSecond.\n\n## 0.60.0 — 2026-11-30\n\nFirst.\n\n\
+                       ## Earlier releases\n\n- [0.50 to 0.59](changelog/0.50-0.59.md)\n";
+/// A finished block, as a file in `changelog/`.
+const FINISHED: &str = "# Changelog: 0.50 to 0.59\n\nThese sections are what those releases published.\n\n## 0.59.0 — 2026-11-28\n\nx\n";
+
+/// The split layout passes when every tag has exactly one heading, wherever it is (each rule's own tests below are red against it).
+#[test]
+fn check_passes_when_the_headings_are_split_across_changelog_and_the_history_files() {
+    let temporary = scratch_repo(&["0.59.0", "0.60.0", "0.61.0", "0.1.0"]);
+    write(temporary.path(), "CHANGELOG.md", CURRENT);
+    write(temporary.path(), "changelog/0.50-0.59.md", FINISHED);
+    // The first block holds the pre-convention shapes, and the sections of the 0.0 to 0.9 releases.
+    write(
+        temporary.path(),
+        "changelog/0.0-0.9.md",
+        "# Changelog: 0.0 to 0.9\n\nMoved.\n\n## 0.1.0 — 2026-07-01\n\nx\n\n## 0.1.1 Housekeeping\n\ny\n\n## 0.1.0 PR-030\n\nz\n\n## Earlier PRs\n\nw\n",
+    );
+    let errors = errors_of(&temporary);
+    assert!(errors.is_empty(), "{errors:?}");
+}
+
+/// The rule the split exists to keep: **a heading found twice across the files** is refused, and the error names the files.
+#[test]
+fn check_fails_on_a_heading_duplicated_across_changelog_and_a_history_file() {
+    let temporary = scratch_repo(&["0.59.0", "0.60.0", "0.61.0"]);
+    write(temporary.path(), "CHANGELOG.md", CURRENT);
+    write(temporary.path(), "changelog/0.50-0.59.md", FINISHED);
+    write(
+        temporary.path(),
+        "changelog/0.60-0.69.md",
+        "# x\n\n## 0.60.0 — 2026-11-30\n\nagain\n",
+    );
+    let errors = errors_of(&temporary);
+    assert_eq!(errors.len(), 1, "{errors:?}");
+    let detail = format!("{errors:?}");
+    assert!(detail.contains("2 `## 0.60.0"), "{detail}");
+    assert!(
+        detail.contains("CHANGELOG.md, changelog/0.60-0.69.md"),
+        "the error names both files: {detail}"
+    );
+}
+
+/// A released tag whose heading is in **no** file is refused, even though the other files are sound.
+#[test]
+fn check_fails_on_a_tag_whose_heading_is_in_no_file() {
+    let temporary = scratch_repo(&["0.55.0", "0.59.0", "0.60.0", "0.61.0"]);
+    write(temporary.path(), "CHANGELOG.md", CURRENT);
+    write(temporary.path(), "changelog/0.50-0.59.md", FINISHED);
+    let errors = errors_of(&temporary);
+    assert_eq!(errors.len(), 1, "{errors:?}");
+    assert!(
+        format!("{errors:?}").contains("0.55.0: 0 `## 0.55.0"),
+        "{errors:?}"
+    );
+}
+
+/// **A section in the wrong file.** `## 0.45.0` in `0.50-0.59.md`: it is found once, so rule 1 is satisfied, and only the placement rule can refuse it.
+#[test]
+fn check_fails_on_a_section_in_the_wrong_file() {
+    let temporary = scratch_repo(&["0.45.0", "0.59.0", "0.60.0", "0.61.0"]);
+    write(temporary.path(), "CHANGELOG.md", CURRENT);
+    write(
+        temporary.path(),
+        "changelog/0.50-0.59.md",
+        &format!("{FINISHED}\n## 0.45.0 — 2026-09-17\n\nmisplaced\n"),
+    );
+    let errors = errors_of(&temporary);
+    assert_eq!(errors.len(), 1, "{errors:?}");
+    let detail = format!("{errors:?}");
+    assert!(detail.contains("changelog/0.50-0.59.md"), "{detail}");
+    assert!(detail.contains("## 0.45.0 — 2026-09-17"), "{detail}");
+    assert!(detail.contains("wrong file"), "{detail}");
+}
+
+/// **Two blocks in `CHANGELOG.md`** (`## 0.70.0` beside 0.69.0, 0.6x not moved): the rule that makes "the release that opens a block moves the finished one" hold by itself.
+#[test]
+fn check_fails_on_two_blocks_in_the_changelog() {
+    let temporary = scratch_repo(&["0.69.0", "0.70.0"]);
+    write(
+        temporary.path(),
+        "CHANGELOG.md",
+        "# Changelog\n\n## 0.70.0 — 2026-12-30\n\nnew\n\n## 0.69.0 — 2026-12-20\n\nold\n",
+    );
+    let errors = errors_of(&temporary);
+    assert_eq!(errors.len(), 1, "{errors:?}");
+    let detail = format!("{errors:?}");
+    assert!(detail.contains("more than one block of ten"), "{detail}");
+    assert!(
+        detail.contains("0.70 to 0.79") && detail.contains("0.60 to 0.69"),
+        "{detail}"
+    );
+    assert!(
+        detail.contains("changelog/0.60-0.69.md"),
+        "the error names the file to move it to: {detail}"
+    );
+}
+
+/// **A stray name in `changelog/`** is an error, and so is a directory there: a gate that reads a folder must not skip what it does not recognise.
+#[test]
+fn check_fails_on_a_stray_file_name_in_the_history_directory() {
+    let temporary = scratch_repo(&["0.59.0", "0.60.0", "0.61.0"]);
+    write(temporary.path(), "CHANGELOG.md", CURRENT);
+    write(temporary.path(), "changelog/0.50-0.59.md", FINISHED);
+    write(temporary.path(), "changelog/notes.md", "# notes\n");
+    write(temporary.path(), "changelog/0.5-0.14.md", "# not a block\n");
+    std::fs::create_dir_all(temporary.path().join("changelog/0.60-0.69.md")).unwrap();
+    let errors = errors_of(&temporary);
+    assert_eq!(errors.len(), 3, "{errors:?}");
+    let detail = format!("{errors:?}");
+    for name in [
+        "changelog/notes.md",
+        "changelog/0.5-0.14.md",
+        "changelog/0.60-0.69.md",
+    ] {
+        assert!(detail.contains(name), "{name} is named: {detail}");
+    }
+}
+
+/// **An exempt tag that gains a heading in a `changelog/` file** is refused (the self-guard reads every file, not only `CHANGELOG.md`).
+#[test]
+fn check_fails_when_an_exempt_tag_gains_a_heading_in_a_history_file() {
+    let exempt_tag = LEGACY_TAGS_WITHOUT_DATED_HEADINGS
+        .first()
+        .expect("exemption list is non-empty");
+    let temporary = scratch_repo(&["0.59.0", "0.60.0", "0.61.0", exempt_tag]);
+    write(temporary.path(), "CHANGELOG.md", CURRENT);
+    write(temporary.path(), "changelog/0.50-0.59.md", FINISHED);
+    write(
+        temporary.path(),
+        "changelog/0.0-0.9.md",
+        &format!(
+            "# Changelog: 0.0 to 0.9\n\nMoved.\n\n## {exempt_tag} — 2026-07-01\n\nnow dated\n"
+        ),
+    );
+    let errors = errors_of(&temporary);
+    assert_eq!(errors.len(), 1, "{errors:?}");
+    let detail = format!("{errors:?}");
+    assert!(
+        detail.contains("stale") && detail.contains(exempt_tag),
+        "{detail}"
+    );
+    assert!(
+        detail.contains("changelog/0.0-0.9.md"),
+        "the error names the file: {detail}"
+    );
+}
+
+/// A heading of another shape (`## Earlier PRs`) belongs to the first block's file only: red in `0.50-0.59.md`, green in `0.0-0.9.md`.
+#[test]
+fn check_allows_a_non_release_heading_only_in_the_first_blocks_file() {
+    let temporary = scratch_repo(&["0.59.0", "0.60.0", "0.61.0"]);
+    write(temporary.path(), "CHANGELOG.md", CURRENT);
+    write(
+        temporary.path(),
+        "changelog/0.50-0.59.md",
+        &format!("{FINISHED}\n## Earlier PRs\n\nnot here\n"),
+    );
+    let errors = errors_of(&temporary);
+    assert_eq!(errors.len(), 1, "{errors:?}");
+    let detail = format!("{errors:?}");
+    assert!(
+        detail.contains("## Earlier PRs") && detail.contains("not a release heading"),
+        "{detail}"
+    );
+
+    write(temporary.path(), "changelog/0.50-0.59.md", FINISHED);
+    write(
+        temporary.path(),
+        "changelog/0.0-0.9.md",
+        "# Changelog: 0.0 to 0.9\n\nMoved.\n\n## Earlier PRs\n\nhere\n",
+    );
+    let errors = errors_of(&temporary);
+    assert!(errors.is_empty(), "{errors:?}");
+}
+
+/// A block's file name is spelled exactly one way, so two names cannot mean one block.
+#[test]
+fn a_block_is_named_0_n0_to_0_n9() {
+    for name in ["0.0-0.9.md", "0.10-0.19.md", "0.60-0.69.md", "1.0-1.9.md"] {
+        assert!(Block::from_file_name(name).is_some(), "{name}");
+    }
+    for name in [
+        "0.5-0.14.md",
+        "0.10-0.20.md",
+        "0.10-0.19.txt",
+        "0.10-0.19.md.bak",
+        "00.10-00.19.md",
+        "0.010-0.019.md",
+        "0.10-1.19.md",
+        "notes.md",
+        "",
+    ] {
+        assert!(Block::from_file_name(name).is_none(), "{name:?}");
+    }
+    assert_eq!(
+        Block::from_file_name("0.60-0.69.md").unwrap().file_name(),
+        "0.60-0.69.md"
+    );
 }
 
 /// Control 1/2's own evidence, automated: the real repository's own tags, checked against its own

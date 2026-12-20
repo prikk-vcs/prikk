@@ -481,7 +481,7 @@ come from this machine.
 
 Why those facts: since Linux 5.6, `/proc/<pid>/stat` field 22 is reported with the *reader's* time-namespace boot-time offset added, so a
 live holder in another time namespace reads a different start time (measured: 156423 inside a namespace made with `--boottime 1000`, 56423
-from outside; the 0.57.0 CHANGELOG entry), and is reported unknown, not "reused". A thread-group leader whose main thread has exited while other threads run shows state
+from outside; the 0.57.0 CHANGELOG entry, in `changelog/0.50-0.59.md`), and is reported unknown, not "reused". A thread-group leader whose main thread has exited while other threads run shows state
 `Z` but is a live process, so a zombie is gone only when it has no other thread. The machine identity is read once per process; hostnames
 are not used, even as a fallback, because they repeat. An image cloned without regenerating `/etc/machine-id` shares an identity with its
 original; systemd documents that as a misconfiguration, and it matters here only for a repository shared between the clones.

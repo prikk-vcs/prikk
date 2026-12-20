@@ -107,7 +107,7 @@ fn creates_the_output_directory_if_missing() {
 
 // 0.56.0 step U: uninstall.sh never read its own arguments at all before this round -- `--prefix`
 // was silently ignored and the default-location binary was removed instead (found by an external
-// consumer, "stikk"; see CHANGELOG.md's own 0.56.0 "Fixed" entry). Unlike every test above, which
+// consumer, "stikk"; see `changelog/0.50-0.59.md`'s own 0.56.0 "Fixed" entry). Unlike every test above, which
 // only checks the generated *text*, this measures it the way a user meets it: generate the real
 // uninstall.sh, run it with `sh` against real scratch directories standing in for "installed"
 // locations, and check which files survive. Unix-only, like `generated_scripts_are_executable`

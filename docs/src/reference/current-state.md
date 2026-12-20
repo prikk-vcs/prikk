@@ -143,7 +143,7 @@ Scale is a separate question from features: what happens as history gets deep, o
 
 **How these were measured.** A release build on Linux, on the RFC 139 corpus profile `prikk-self` (a real project's shape; 155 tracked
 files at depth 256); depth is the number of sealed blocks. The figures were taken when each mechanism below shipped (the sealing figures
-on 0.48.0's release build, as its CHANGELOG entry gives them), not re-measured on every release. They describe shape and order of magnitude, not a guarantee for any
+on 0.48.0's release build, as its CHANGELOG entry, in `changelog/0.40-0.49.md`, gives them), not re-measured on every release. They describe shape and order of magnitude, not a guarantee for any
 repository.
 
 - **Sealing starts from a checkpoint.** `seal`, `merge` and `sync seal` start from the nearest checkpoint an adopted maintainer signed,

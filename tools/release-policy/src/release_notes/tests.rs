@@ -260,6 +260,22 @@ fn assemble_joins_the_changelog_section_platforms_and_release_authority() {
     assert!(!notes.contains("fail-closed"), "{notes}");
 }
 
+/// The newest release `CHANGELOG.md` holds today: the first `## X.Y.Z — DATE` heading. **Not a fixed tag** (0.70.0): `CHANGELOG.md` holds only the
+/// current block of ten releases, so a tag named here would stop being found at the cut that opens the next block, when the finished block moves to
+/// `changelog/`. The newest one is always there.
+fn newest_release_in_the_changelog(root: &Path) -> String {
+    let changelog =
+        std::fs::read_to_string(root.join("CHANGELOG.md")).expect("CHANGELOG.md is readable");
+    changelog
+        .lines()
+        .filter_map(|line| line.strip_prefix("## "))
+        .filter_map(|rest| rest.split_once(" — "))
+        .map(|(version, _date)| version)
+        .find(|version| version.split('.').count() == 3)
+        .expect("CHANGELOG.md holds a release heading")
+        .to_string()
+}
+
 /// Runs the real assembly against the live repository's own `CHANGELOG.md` for the most recent
 /// released tag, against a synthetic `dist/` shaped like today's actual two-target Linux matrix --
 /// proof the derivation works end to end against real content, not only synthetic fixtures.
@@ -273,7 +289,9 @@ fn real_changelog_produces_notes_for_the_current_release() {
     write_target(temporary.path(), "x86_64-unknown-linux-gnu");
     write_target(temporary.path(), "aarch64-unknown-linux-gnu");
 
-    let notes = assemble(root, "0.22.0", temporary.path()).expect("0.22.0 has a changelog entry");
+    let tag = newest_release_in_the_changelog(root);
+    let notes =
+        assemble(root, &tag, temporary.path()).expect("the newest release has a changelog entry");
     assert!(notes.contains("## Prebuilt binaries"), "{notes}");
     assert!(
         notes.contains("Linux only (`aarch64`/`x86_64`)."),
@@ -297,7 +315,9 @@ fn real_changelog_produces_notes_for_the_stage_2_matrix() {
     write_target(temporary.path(), "aarch64-apple-darwin");
     write_target(temporary.path(), "x86_64-pc-windows-msvc");
 
-    let notes = assemble(root, "0.22.0", temporary.path()).expect("0.22.0 has a changelog entry");
+    let tag = newest_release_in_the_changelog(root);
+    let notes =
+        assemble(root, &tag, temporary.path()).expect("the newest release has a changelog entry");
     assert!(
         notes.contains("Linux (`aarch64`/`x86_64`), Windows (`x86_64`), macOS (`aarch64`)."),
         "{notes}"

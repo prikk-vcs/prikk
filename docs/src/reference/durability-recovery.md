@@ -352,7 +352,7 @@ replay that `ensure_current_matches`'s compare-and-swap check already performs; 
 `check_author_key_conflict`'s replay; the generation-log guard rides `resolve_live_slot`'s. Only the received index's guard is a read of
 its own, in `bundle import`'s pre-write phase, because `write_received_pointer` reads nothing before appending (there is no
 compare-and-swap to enforce). It grows with every import that records a pointer, not only with the number of distinct remote refs
-(`compact` reclaims stale entries). Measured on a release build (the 0.48.0 CHANGELOG entry), a tail-only walk (no entry decoded) against a full decode: 1,000 entries
+(`compact` reclaims stale entries). Measured on a release build (the 0.48.0 CHANGELOG entry, in `changelog/0.40-0.49.md`), a tail-only walk (no entry decoded) against a full decode: 1,000 entries
 (159 KB), 182 µs against 256 µs; 10,000 entries (1.6 MB), 1.65 ms against 2.01 ms. Both are linear in the file's size, since telling a
 sound record from damage means checksumming every byte.
 

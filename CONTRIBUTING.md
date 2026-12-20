@@ -100,7 +100,8 @@ TMPDIR="$PWD/target/tmp" cargo test --workspace --locked
 - `rfcs/` — design records and lifecycle state. `rfcs/done/000-rfc-lifecycle-policy.md` defines how
   `proposed/`, `accepted/`, `done/`, `archive/`, and `handoffs/` are used.
 - `ROADMAP.md` — current release and upcoming theme summary.
-- `CHANGELOG.md` — released changes.
+- `CHANGELOG.md` — released changes: the current block of ten releases. `changelog/` holds each finished block, one file per ten releases
+  (`0.50-0.59.md`, …), moved there unchanged by the release that opens the next block.
 
 ## Reporting a security vulnerability
 
