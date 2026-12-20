@@ -47,9 +47,9 @@ paths, see [repository layout and authority](../reference/repository-layout.md).
   to build on what the removed key signed. **A MAINTAINER key can also be retired from a recorded point, or rotated to a new key** (a repository of format 9, 10 or 11: `prikk trust maintainer retire` and `rotate`,
   each one record; `retire` and `remove` take `--plan-only`, to print what would stop verifying first): what the key signed up to the point keeps verifying and what it signs after does not
   (see [the trust threat model](../reference/trust-threat-model.md)). There is no AUTHOR key rotation, hardware
-  signing, remote trust, sync trust, hosted identity, or multi-maintainer threshold policy. **Moving to another machine, and losing one, are steps rather than a policy, and they are in
-  [Working on More Than One Machine](more-than-one-machine.md):** a key per machine, adopting the second machine's MAINTAINER key, retiring or rotating a lost one, and what an
-  AUTHOR key that is lost can and cannot do.
+  signing, remote trust, sync trust, hosted identity, multi-maintainer threshold policy, or a stable migration policy for the repository format or the trust policy (there is no stability
+  guarantee before 1.0). **Moving to another machine, and losing one, are in [Working on More Than One Machine](more-than-one-machine.md):** a key per machine, adopting the second machine's
+  MAINTAINER key, retiring or rotating a lost one, and what an AUTHOR key that is lost can and cannot do.
 
 ## Current Signing Roles
 
