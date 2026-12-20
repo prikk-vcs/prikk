@@ -17,6 +17,8 @@ prikk sync tags
 prikk sync adopt-tag <name>
 ```
 
+**One person on two machines** (a key per machine, adopting the second machine's key, checking an author out of band, and a lost machine) is its own guide: [Working on More Than One Machine](more-than-one-machine.md).
+
 **Taking another person's work into your own repository** (an author proposes, you review and seal it under your key) is its own guide, with every command run: [An Author Proposes, the Receiving Maintainer Seals](propose-work.md). **Never open someone else's repository with a command that reads your maintainer seed.**
 
 ## The loop, as a person actually runs it

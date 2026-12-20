@@ -14,7 +14,7 @@ status records listed in the anchor table at the foot of the page.
   add` a key of its own, with no signature from an adopted maintainer, and seal under it.
 - `verify` is not a global trust proof.
 - A MAINTAINER key can be removed, retired from a recorded point, or rotated. There is no hardware signing, remote trust, distinct
-  peer or sync trust framework, stable migration policy, or AUTHOR-identity revocation. Sync and tag adoption make no new trust decision of their own — every
+  peer or sync trust framework, or AUTHOR-identity revocation. (Moving to a second machine, and losing one, are steps in [Working on More Than One Machine](../guide/more-than-one-machine.md), not a trust framework.) Sync and tag adoption make no new trust decision of their own — every
   trust check either resolves against locally-held history or the receiver's own already-adopted keys;
   see [Trust Roots and Roles](#trust-roots-and-roles) below for the tag-adoption specifics.
   For AUTHOR keys specifically (DC-53 Stage 2): one `key_id` is permanently bound to the first public
