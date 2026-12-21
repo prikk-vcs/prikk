@@ -206,3 +206,109 @@ pub fn advance(ctx: &Ctx, current: bool) -> Shape {
     }
     shape
 }
+
+/// **The archive route** (0.70.0 Part 5, the Part 4 fix review §3): `archive import <archive> --adopt` into a new repository with no maintainer key of its
+/// own (`init`, the sender's key adopted). It republishes the archive's ref-log records unchanged and signs nothing, so the question is the bundle's:
+/// can a cut leave the pointer ahead of the log, and does the same import again finish it?
+///
+/// The receiver for the archive route and the archive: `init`, the sender's key adopted, an author key for the sweep's own probe commits.
+fn archive_base(ctx: &Ctx) -> (PathBuf, PathBuf) {
+    let sender_ctx = Ctx::new("p5-archive-s");
+    let source = sender_ctx.repo("src");
+    sender_ctx.gens(&source, 3, false, 1);
+    let archive = ctx.root.join("p5.archive");
+    sender_ctx.ok(&source, &["archive", "export", archive.to_str().unwrap()]);
+    let base = keyless_receiver(ctx, "base-archive-adopt", &sender_ctx, &source);
+    let _ = std::fs::remove_dir_all(&sender_ctx.root);
+    let seed = ctx.config.join("prikk/author.seed");
+    ctx.ok(
+        &base,
+        &[
+            "key",
+            "generate",
+            "--out",
+            seed.to_str().unwrap(),
+            "--role",
+            "author",
+        ],
+    );
+    (base, archive)
+}
+
+/// What the scan found: the mutating ordinals traced, the ones that leave the pointer ahead of the log, and for each such ordinal what `verify` said, what
+/// the same import again did, and whether the result is a clean adoption's (the tree, `verify` 0, the files, a commit that works).
+pub struct ArchiveLeads {
+    pub total: u64,
+    pub leads: Vec<u64>,
+    pub problems: Vec<String>,
+}
+
+/// **Is a lead reachable, and does the same import again finish it?** `archive import --adopt` killed at every mutating syscall on a receiver with no
+/// maintainer key; after each kill (the dead holder's locks cleared) `verify` is read for a pointer that leads the ref log. At such an ordinal:
+/// `verify`'s sentence must name `archive import --adopt` among the ways for a repository without a key, and **the same archive import again** (what the
+/// import's own journal says: *run the same import again (it resumes)*) must exit 0 and end as a clean adoption does.
+pub fn archive_adopt_leads(ctx: &Ctx) -> ArchiveLeads {
+    use prikk_test_support::ptrace_sweep::{self, When};
+    const WAY: &str = "(or `prikk archive import --adopt`) again";
+    let (base, archive) = archive_base(ctx);
+    let sink = ctx.root.join("archive-lead-out.txt");
+    let argv = args(&["archive", "import", archive.to_str().unwrap(), "--adopt"]);
+    let words: Vec<&str> = argv.iter().map(String::as_str).collect();
+    let clean_dir = ctx.root.join("archive-lead-clean");
+    copy_tree(&base, &clean_dir);
+    ctx.ok(&clean_dir, &words);
+    let clean = left_by_an_adoption(ctx, &clean_dir);
+    let dry = ctx.root.join("archive-lead-dry");
+    copy_tree(&base, &dry);
+    let total = ptrace_sweep::trace(&ctx.prikk(&dry, &words), &sink, None, When::Entry)
+        .unwrap()
+        .mutating
+        .len() as u64;
+    let _ = std::fs::remove_dir_all(&dry);
+    let state = ctx.root.join("archive-lead-state");
+    let (mut leads, mut problems) = (Vec::new(), Vec::new());
+    for n in 1..=total {
+        let _ = std::fs::remove_dir_all(&state);
+        copy_tree(&base, &state);
+        ptrace_sweep::trace(&ctx.prikk(&state, &words), &sink, Some(n), When::Entry).unwrap();
+        for lock in super::harness::lock_files(&state) {
+            let _ = ctx.out(
+                &state,
+                &["unlock", "--lock", lock.to_str().unwrap(), "--force"],
+            );
+        }
+        let said = super::harness::text(&ctx.out(&state, &["verify"]));
+        if !said.contains("POINTER-LEADS-LOG") {
+            continue;
+        }
+        leads.push(n);
+        if !said.contains(WAY) {
+            problems.push(format!("ordinal {n}: verify names no archive way: {said}"));
+        }
+        let rerun = ctx.out(&state, &words);
+        if !rerun.status.success() {
+            problems.push(format!(
+                "ordinal {n}: the same import again did not exit 0: {}",
+                super::harness::text(&rerun)
+            ));
+            continue;
+        }
+        let left = left_by_an_adoption(ctx, &state);
+        if ctx.exit(&state, &["verify"]) != 0
+            || left != clean
+            || std::fs::read(state.join("g3.txt")).is_err_and(|_| true)
+            || !a_commit_succeeds(ctx, &state)
+        {
+            problems.push(format!(
+                "ordinal {n}: the same import again did not end as a clean adoption does"
+            ));
+        }
+    }
+    let _ = std::fs::remove_dir_all(&state);
+    let _ = std::fs::remove_dir_all(&clean_dir);
+    ArchiveLeads {
+        total,
+        leads,
+        problems,
+    }
+}

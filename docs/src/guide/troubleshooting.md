@@ -870,6 +870,30 @@ complete the import with the file whose hash is named (`prikk trust import <file
 wrong with your repository: the delivery does not extend what you have. If you want it anyway (restoring an older backup, say), pass
 `--allow-non-fast-forward`.
 
+### ``not adopted: heads/main (RefState …) and this bundle (RefState …) both advanced from RefState …, so neither holds the other; the history is kept as remotes/heads/main …``
+
+`prikk bundle import --adopt` did not move the branch (exit `0`): the bundle and your branch each added states after one shared state, so neither extends the other. The delivery is kept under `remotes/heads/main` and nothing else was written.
+**With a maintainer key here,** the sentence names `prikk merge --allow-no-audit --into heads/main --from remotes/heads/main`; the merged branch is then one chain that the *other* maintainer follows from a new repository
+(`prikk bundle import --adopt` of your `--with-ref-log` bundle). **Without one,** the sentence says the other maintainer does the merge, in a new repository, and sends you a `--with-ref-log` bundle that this repository adopts.
+Why the order matters is in [Following One Branch From a Shared Place](shared-branch.md#why-a-diverged-branch-does-not-simply-follow-the-other).
+
+### ``not adopted: … sealing it signs, which needs a maintainer key this repository does not have: whoever holds one runs `prikk seal …` here before adopting …``
+
+The same import, on a repository with no maintainer key that can sign (made by `prikk init`, or its seed is not here), found **unsealed work** for the branch, a **dirty worktree**, or a **closed branch**. A sentence that named `seal`, `commit` or `branch reopen`
+as your way would name a command that signs and refuses here, so it says who runs it: whoever holds a maintainer key, in this repository. For a dirty worktree the way is to restore those files (`prikk worktree-status` lists them). Nothing was written.
+[The table](shared-branch.md#when-an-import-does-not-move-the-branch) lists each case with and without a key.
+
+### `error: precondition not met: this bundle carries no ref-log records and this repository has no usable maintainer key of its own: …`
+
+Adopting a bundle with **no ref-log records** (a plain `bundle export`) means signing one record per new state with your own key, and this repository has no key that can sign. Nothing was written. Either ask the sender to
+export again with `prikk bundle export --ref heads/main --with-ref-log --output <file>` (then no key of yours is needed), or create and adopt one (`prikk setup`; `prikk key status --role maintainer` says what is missing).
+
+### `ref-publication [PRIKK-VERIFY-REF-POINTER-LEADS-LOG] … a repository without one runs the cut `prikk bundle import --adopt` (or `prikk archive import --adopt`) again …`
+
+An adopting import was stopped after the branch's pointer moved and before its log did. **With a maintainer key,** `prikk ref complete heads/main` finishes it. **Without one it cannot** (it signs), and the sentence names the way: **run the same import again,
+with the same bundle or archive**; it finishes the publication from the bundle's record, signing nothing, and goes on. A stopped import leaves locks, and the rerun is then refused with *lock conflict*: clear them
+(see *lock conflict* under [Locks and crashes](#locks-and-crashes); a killed import can leave several, each cleared on its own) and run the import again. The whole order is in [Following One Branch From a Shared Place](shared-branch.md#an-import-that-was-stopped).
+
 ### `error: precondition not met: this <bundle|archive> declares repository format <n>, and this repository is format <m>; …`
 
 The bundle or archive comes from a format-8 or later repository, which may hold non-ASCII paths, and this repository is format 6 or 7, which
@@ -932,6 +956,7 @@ have confirmed its process is gone:
   creating its lock leaves): `--yes` refuses, naming `--force`. `prikk unlock --lock <path> --force` clears it, and can corrupt what a
   live process is writing.
 
+A killed `bundle import --adopt` or `archive import --adopt` can leave **several** (six were measured for one killed import); clear each, then run the same import again.
 Then run what the stopped command left due: the same command again, or what `prikk status` or `prikk doctor` names (for a stopped
 checkout). The three liveness words are defined in [Concurrency and
 Locking](../reference/concurrency-locking.md#what-the-three-liveness-words-mean).
@@ -982,8 +1007,9 @@ refuses while any ref has a lead `ref complete` can finish, and names it.
 
 The same interrupted publication, from a command that would write (`commit`, `seal`, `branch create`, `merge --into`, `trust maintainer
 add` and the rest). Nothing was written. The message ends with the command that clears it, as `verify`'s line does: `prikk ref complete
-<ref>`, or, where the queued patches are already sealed in the block the pointer names, `prikk seal --allow-no-audit`. Then run the command
-again.
+<ref>` (which signs: it needs a maintainer key adopted here), or, where the queued patches are already sealed in the block the pointer names, `prikk seal --allow-no-audit`.
+**A repository with no maintainer key** is told the other way, in the same sentence: run the cut `prikk bundle import --adopt` (or `prikk archive import --adopt`) again, which finishes the publication from the bundle's record
+([Following One Branch From a Shared Place](shared-branch.md#an-import-that-was-stopped)). Then run the command again.
 
 ### `error: precondition not met: repository mutation is blocked by incomplete ref publication: <state>; …`
 

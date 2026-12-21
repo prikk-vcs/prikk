@@ -103,9 +103,13 @@ checked against the id the deletion names.
 treats the artifact as untrusted input from an unknown origin; adding a transport would add attack
 surface without adding verification strength, so RFC 116 ruled network code out of scope.
 
-**The receiver seals and adopts under its own key, always.** Accepting an artifact never adopts a
+**The receiver seals and adopts under its own key, always — with one exception, since 0.70.0.** Accepting an artifact never adopts a
 maintainer key, never advances a ref, and never creates a local tag by itself — those are separate,
-explicit acts (`seal`, `adopt-tag`), each signed locally.
+explicit acts (`seal`, `adopt-tag`), each signed locally. The exception is
+`prikk bundle import --adopt` of a bundle made with `--with-ref-log`: it publishes the **sender's own signed records, unchanged**, so a
+repository with no key of its own can follow a branch, and the import still never adopts a key and never advances a branch unless you
+ask for `--adopt`. It is one explicit act, for one case, and it is described in
+[Following One Branch From a Shared Place](shared-branch.md).
 
 **An object's id is the hash of its payload, and signatures are not part of the payload.** So a receiver
 that seals the same patches, in the same grouping, onto the same parent produces the sender's block id

@@ -337,7 +337,7 @@ A `bundle import` restore is therefore an intact, checkable copy of the history,
 continue working in that way, **unless you ask for `prikk bundle import --input <file> --adopt`**: with
 the sealing key adopted here, and your own maintainer key adopted too, a delivered `heads/*` branch becomes a real
 local branch (you sign a `RefUpdate` over each RefState the bundle carried; no `remotes/` pointer is written; the
-current branch is materialized), under the conditions `archive import --adopt` holds. When it cannot be adopted the
+current branch is materialized), under the conditions `archive import --adopt` holds. **Since 0.70.0 it also advances a branch you already have**, when the delivery extends it, and a bundle made with `--with-ref-log` is published with the sender's own records, so a repository with no key of its own can follow a branch: [Following One Branch From a Shared Place](shared-branch.md). When it cannot be adopted the
 bundle still lands under `remotes/`, and the output says why in a sentence you can type. The whole repository in one file, with `archive import --adopt` as the same landing step, is [above](#a-bundle-is-one-ref).
 
 ## What this proves, stated precisely

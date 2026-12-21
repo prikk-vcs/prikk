@@ -106,6 +106,7 @@ pub const VERBS: &[(&str, Status)] = &[
                 "cancel_import",
                 "cancel_import_of_a_published_tip",
                 "w3_archive_adopt_refusal",
+                "archive_adopt_into_a_new_repository_cut_inside_its_publication_is_finished_by_the_same_import",
             ],
             "`archive import` end to end has its own real-kill row; `archive export` is an output file",
         ),

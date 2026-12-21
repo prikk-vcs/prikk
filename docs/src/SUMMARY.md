@@ -33,6 +33,7 @@
 - [Merge](guide/merge.md)
 - [Sync](guide/sync.md)
 - [Working on More Than One Machine](guide/more-than-one-machine.md)
+- [Following One Branch From a Shared Place](guide/shared-branch.md)
 - [An Author Proposes, the Receiving Maintainer Seals](guide/propose-work.md)
 - [Backup and Restore](guide/backup-restore.md)
 

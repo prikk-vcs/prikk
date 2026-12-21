@@ -125,6 +125,14 @@ prikk key status --role author --format json
 `--format json` emits a `key-status-v1` document and is the form front-ends should read; it carries
 public material only.
 
+### A repository that has no maintainer key
+
+A repository made by `prikk init` (not `prikk setup`) has no maintainer key of its own, and that is a supported state, not a fault: it is how a forge, a mirror or a build
+machine follows a branch. Since 0.70.0 it can do that with `prikk bundle import --adopt` of a bundle the sender made with `--with-ref-log`, which publishes the sender's own signed
+records and **signs nothing here** ([Following One Branch From a Shared Place](shared-branch.md)). What it cannot do is anything that signs: `seal`, `merge`,
+`ref complete`, `branch reopen`, `tag create`, and an adopting import of a bundle **without** records. When one of those is the way on, the sentence you are given says who runs it
+(someone who holds a maintainer key) or, where nothing here can, says so. To be told which side of this you are on, `prikk key status --role maintainer` reports whether a key is usable here, and `prikk trust maintainer list` which keys are adopted.
+
 ## Maintainer Trust Store Setup
 
 The current commands for repository-local MAINTAINER trust are:

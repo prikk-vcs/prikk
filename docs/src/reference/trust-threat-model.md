@@ -524,6 +524,15 @@ finishes such an interrupted publication as it was written. `branch reopen` refu
 the branch's history was sealed by a signer the repository has since removed, and accepts a signer that was
 retired; the writers that carry history forward refuse the same way ([above](#nothing-is-built-on-distrusted-history)).
 
+**What following a shared branch trusts (0.70.0).** `prikk bundle import --adopt` of a bundle made with `--with-ref-log` advances a branch the repository holds by
+republishing the sender's own signed records, unchanged ([guide](../guide/shared-branch.md)). What it checks, before it writes anything: every new state, and every carried record, is signed by a key
+this repository has adopted (a key retired *before* it signed counts for nothing, and no command makes it count); the new states extend the local tip as a fast-forward; and the history
+replays. **The adopted set is an admission filter for what this repository keeps, never a trust anchor for anyone else; each client verifies against its own set.** Nothing is re-signed, so
+the original signers stay on the states and on the records. **What it does not cover:** *freshness* (a shared place that withholds the newest state, or serves an older one) and *split view* (two
+holders shown two different branches, seen only when they compare) belong to the transport and are not detected here; and a forge that is compromised can withhold or delay, but cannot make a
+state that no adopted key signed count. A repository with no key of its own follows a branch without ever holding a signing seed; the commands that sign are named, with who runs them, in
+[Security and Signing Setup](../guide/security-setup.md#a-repository-that-has-no-maintainer-key).
+
 **What prikk does not have:** global identity trust, remote trust, hardware signing, AUTHOR key lifecycle
 management (rotating an AUTHOR key under its *own* `key_id` is refused, indistinguishably from impersonation,
 per Core Caveats above; a new `key_id` is not restricted), stable repository-format migration, multi-maintainer

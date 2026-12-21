@@ -400,7 +400,7 @@ fn sanity_the_support_harness_still_produces_a_sealed_main() {
 fn every_surface_naming_ref_complete_says_what_it_needs_and_the_way_without_a_key() {
     const NEEDS: &str =
         "run `prikk ref complete heads/broken` (it signs: it needs a maintainer key adopted here)";
-    const KEYLESS: &str = "a repository without one runs the cut `prikk bundle import --adopt` again, with that bundle or any `--with-ref-log` bundle";
+    const KEYLESS: &str = "a repository without one runs the cut `prikk bundle import --adopt` (or `prikk archive import --adopt`) again, with that bundle or archive or any `--with-ref-log` bundle";
     let repo = unique_repo("p4fix-one-text");
     std::fs::create_dir_all(&repo).unwrap();
     setup_with_main(&repo);
@@ -484,7 +484,7 @@ fn close_and_reopen_over_their_own_cut_publication_say_the_one_text_too() {
             .set_len(before)
             .unwrap();
     };
-    let step = "run `prikk ref complete heads/x` (it signs: it needs a maintainer key adopted here); a repository without one runs the cut `prikk bundle import --adopt` again";
+    let step = "run `prikk ref complete heads/x` (it signs: it needs a maintainer key adopted here); a repository without one runs the cut `prikk bundle import --adopt` (or `prikk archive import --adopt`) again";
     cut(&|| branch_close(&repo, "heads/x"), "close x (to cut)");
     let again = branch_close(&repo, "heads/x");
     let text = String::from_utf8_lossy(&again.stderr)
@@ -539,7 +539,7 @@ fn tag_create_and_merge_over_their_own_cut_publication_say_the_one_text_too() {
     setup_with_main(&repo);
     let step = |name: &str| {
         format!(
-            "run `prikk ref complete {name}` (it signs: it needs a maintainer key adopted here); a repository without one runs the cut `prikk bundle import --adopt` again"
+            "run `prikk ref complete {name}` (it signs: it needs a maintainer key adopted here); a repository without one runs the cut `prikk bundle import --adopt` (or `prikk archive import --adopt`) again"
         )
     };
     let flat = |out: &std::process::Output| {

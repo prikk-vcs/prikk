@@ -315,6 +315,29 @@ fn bundle_advance_of_the_current_branch_on_a_keyless_receiver() {
     );
 }
 
+/// **The archive route on a receiver with no key** (0.70.0 Part 5): a cut inside the publication leaves the pointer ahead of the log at some ordinals; `verify`
+/// names `archive import --adopt` among the ways, and the same import again (the import's own journal says it) ends as a clean adoption does.
+#[test]
+fn archive_adopt_into_a_new_repository_cut_inside_its_publication_is_finished_by_the_same_import() {
+    let ctx = Ctx::new("archive-adopt-leads");
+    let found = advance::archive_adopt_leads(&ctx);
+    eprintln!(
+        "ARCHIVE-ADOPT: {} ordinals, pointer ahead of the log at {:?}",
+        found.total, found.leads
+    );
+    let _ = std::fs::remove_dir_all(&ctx.root);
+    assert!(
+        found.total > 100,
+        "the trace is too short to mean anything: {}",
+        found.total
+    );
+    assert!(
+        !found.leads.is_empty(),
+        "no ordinal leaves a lead: the sentence's archive clause would be unreachable"
+    );
+    assert!(found.problems.is_empty(), "{:#?}", found.problems);
+}
+
 /// The same, for a branch that is not the current one: the publication alone.
 #[test]
 fn bundle_advance_of_another_branch_on_a_keyless_receiver() {

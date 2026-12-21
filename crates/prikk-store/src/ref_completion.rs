@@ -245,9 +245,9 @@ pub(crate) fn seal_then_complete_steps(ref_name: &str) -> String {
 /// key. `ref complete` signs, so it needs a maintainer key adopted here; a repository that follows a branch by `bundle import --adopt` of a bundle with
 /// the sender's records (a forge) has none, and its way is the cut import again, which finishes the publication from the bundle's record (RFC 154,
 /// Part 4 review v1 §2). **One text, no key detection** (the store cannot see the seed, and a keyed reader is not misled by a clause addressed
-/// to a repository without one). `leading` names the state whose record the bundle must carry, where the surface knows it. The archive route is not
-/// named: the ruling names it only where a test shows an archive adoption on a repository without a key can be cut inside a publication and its rerun
-/// finishes it, and no test shows that yet.
+/// to a repository without one). `leading` names the state whose record the bundle must carry, where the surface knows it. The archive route is named
+/// too (Part 5): a keyless `archive import --adopt` can be cut inside its publication, and the same import again finishes it (the sweep in
+/// `real_kill_sweep/advance.rs` shows both).
 pub fn complete_publication_step(ref_name: &str, leading: Option<ObjectId>) -> String {
     let record = match leading {
         Some(id) => format!("RefState {id}'s record"),
@@ -255,7 +255,7 @@ pub fn complete_publication_step(ref_name: &str, leading: Option<ObjectId>) -> S
     };
     format!(
         "run `prikk ref complete {ref_name}` (it signs: it needs a maintainer key adopted here); a repository without one runs the cut `prikk bundle import \
-         --adopt` again, with that bundle or any `--with-ref-log` bundle that carries {record}"
+         --adopt` (or `prikk archive import --adopt`) again, with that bundle or archive or any `--with-ref-log` bundle that carries {record}"
     )
 }
 

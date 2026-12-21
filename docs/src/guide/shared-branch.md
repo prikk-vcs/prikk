@@ -1,0 +1,123 @@
+# Following One Branch From a Shared Place
+
+Several people (or several machines) can work from **one branch** that lives in a shared place: a shared drive, a forge
+such as [planeter](https://github.com/prikk-vcs/planeter), a directory that gets copied. prikk has no network
+transport, so the branch travels as a **bundle**, a file, and a repository **adopts** it with `prikk bundle import --adopt`.
+Since 0.70.0 that works for a branch the repository **already has**: the new states are added to it, as a fast-forward.
+
+This page says what the two ways are, who needs a key, what is and is not trusted, when an import will not move the branch and
+what to do then, and what to do when an import is stopped half-way.
+
+## Two ways to publish an adopted state
+
+An adopting import of a branch the repository holds adds the bundle's new states to the branch. It publishes each of them in one of two
+ways, and **never mixes the two in one import**.
+
+| the bundle | published | the receiver needs |
+|---|---|---|
+| carries the sender's own signed ref-log records (`prikk bundle export --ref heads/main --with-ref-log --output <file>`) | **unchanged**: the sender's records become the receiver's log, and the output says *published with the sender's records* | **no key of its own**; only the sender's maintainer key adopted |
+| carries no records (a plain `bundle export`) | one record per new state, **signed by the receiver's own maintainer key**; the output says *published under your own key* | a maintainer key that can sign here |
+
+The first is how a repository that holds no key (a forge, a mirror, a build machine) follows a branch. The second is
+how a maintainer fast-forwards their own repository from a colleague's bundle.
+
+A plain `bundle import` **without** `--adopt` never moves an existing branch: the history lands under `remotes/<ref>`, as it always did.
+That is [DC-78 §D4](https://github.com/prikk-vcs/prikk/blob/main/rfcs/done/DC-78-HISTORY-EXCHANGE.md)'s rule and it has not
+changed; adoption is a separate, explicit act you ask for with `--adopt`.
+
+## A repository that follows without a key
+
+```sh
+# the sender (a maintainer, with a key)
+prikk bundle export --ref heads/main --with-ref-log --output ../exchange/main.bundle
+prikk key public --role maintainer                      # prints the key id and public key; the sender gives you both, out of band
+
+# the follower (no maintainer key of its own)
+prikk init follower && cd follower
+prikk trust maintainer add --key-id <id> --public-key <hex>
+prikk bundle import --input ../exchange/main.bundle --adopt      # heads/main: adopted as a local branch
+```
+
+Later, a bundle with the sender's newer states, made the same way, is imported with the same command; the branch advances:
+
+```text
+heads/main: advanced by 2 states, published with the sender's records
+```
+
+For the current branch the files are written in the same act. A branch that already holds the bundle's tip says *nothing to adopt*.
+
+Every state and every record must be signed by a key **this repository has adopted**, and the history must replay.
+If one is not, nothing moves; the next section says what you see.
+
+## What this trusts, and what it does not
+
+- **Nothing is re-signed.** Each state and each carried record keeps the maintainer who signed it, and the import says so (*the original signers stay on
+  those RefStates and records, and no MAINTAINER key was trusted by this import*). `verify` on the follower names those keys.
+- **The follower's adopted set is an admission filter:** it decides what this repository will keep. It is never a trust anchor for anyone else;
+  each client checks against its own set. Adopting the sender's key (`trust maintainer add`) is the one trust decision, and it is yours.
+- **What a follower cannot know is whether it has the newest state.** A shared place can withhold a newer state or serve an older one
+  (freshness), and two followers can be shown two different branches (split view); a repository sees that only when two holders compare. This is
+  the transport's to detect, and prikk makes no claim about it. See the [Trust and Threat Model](../reference/trust-threat-model.md).
+- **A key that was removed or retired.** If a state was signed by a key that was retired *before* the state, so its retirement point does not reach
+  it, it does not count, and the import says so and moves nothing. There is no command that makes it count.
+
+## When an import does not move the branch
+
+An adopting import that cannot advance the branch does **not fail**: it keeps the history under `remotes/<ref>`, moves nothing, and prints the reason and the way on.
+The way on depends on whether **this repository has a maintainer key that can sign here** (a key configured, its seed present, and adopted). The commands `prikk merge`, `prikk ref complete`,
+`prikk seal` and `prikk branch reopen` sign, so a repository without one is told who does it instead, or plainly that nothing here can.
+
+| what the import says | why | with a key | without a key |
+|---|---|---|---|
+| *… both advanced from RefState …, so neither holds the other* | both repositories added states after a shared one; a branch cannot follow a chain it is not a prefix of | `prikk merge --allow-no-audit --into heads/main --from remotes/heads/main`, then send a `--with-ref-log` bundle of the result | the maintainer who did the work imports your bundle in a **new** repository, merges there, and sends a `--with-ref-log` bundle, which this repository adopts |
+| *… is signed by K and this repository has not adopted that key* | the sender's key is not in this repository's set | `prikk trust maintainer add --key-id <id> --public-key <hex>`, then the same import | the same (adopting a key is a trust decision, not a signature) |
+| *… the record for RefState … is signed by …* | a carried record's signer is judged like a state's | as above | as above |
+| *… which … retired …, and the point does not reach it* | the key was retired before it signed this | nothing makes it count; read it (`prikk log --ref remotes/heads/main`) and merge, or ask the sender | the same |
+| *the worktree is not clean* | the adoption would write files over your changes | `prikk worktree-status`; restore or commit those files, then import again | restore those files (`commit` signs); then import again |
+| *the active WAL holds unsealed work for heads/main* | queued work for the branch would be left behind | `prikk seal --allow-no-audit --ref heads/main`, then import again (the tip moved, so a merge may follow) | whoever holds a maintainer key seals it here, then import again |
+| *heads/main is closed here* | a closed branch is not built on | `prikk branch reopen heads/main`, then import | whoever holds a key reopens it |
+| *… do not share a state* | unrelated histories | `prikk setup <new-dir>`, add the sender's key, import there | `prikk init <new-dir>`, add the sender's key, import there |
+
+Two answers are not refusals. A branch that **already holds the bundle's tip, or a state that contains it**, says *nothing to adopt* and writes no `remotes/` pointer, because
+nothing in the bundle is new. And an adoption that succeeds removes `remotes/<ref>` when the adopted chain contains its state (it would say nothing the branch does not);
+a received pointer the chain does not contain stays, and the output names it.
+
+### Why a diverged branch does not simply follow the other
+
+Each repository's branch is a chain of states, and a state names the one before it. When two repositories each add a state after the same one,
+there are two chains that share a start. **A merge adds a state to the chain of the repository where it is made**; the other repository's tip is not on that chain.
+So the repository that did not merge cannot follow the merged one again: its tip is not a state of the chain it would be fast-forwarded along.
+That is why the way on always runs through *a repository that builds on one chain*: with a key, you merge here and the *other* maintainer adopts your
+`--with-ref-log` bundle in a new repository and works from it; without one, the other maintainer does the merge in a new repository and sends you the result.
+Nothing is lost on the way: both histories are kept, one under `remotes/`.
+
+## An import that was stopped
+
+An adopting import can be stopped (a crash, a killed process, a closed terminal) part-way through publishing. If it was stopped after the branch's pointer moved and before
+the log caught up, `prikk verify` says so:
+
+```text
+ref-publication [PRIKK-VERIFY-REF-POINTER-LEADS-LOG]: authoritative pointer leads committed ref log by one transition; run `prikk ref complete heads/main` (it signs: it needs a maintainer key adopted here); a repository without one runs the cut `prikk bundle import --adopt` (or `prikk archive import --adopt`) again, with that bundle or archive or any `--with-ref-log` bundle that carries the record of the state heads/main's pointer leads the log by
+```
+
+- **With a key:** `prikk ref complete heads/main` signs what is missing and finishes it.
+- **Without a key:** `ref complete` refuses (it signs and there is no seed). Run **the same import again**, with the same bundle or archive. It finishes the
+  publication **from the bundle's record, signing nothing**, then goes on with the rest of the import. (A `prikk archive import --adopt` of an archive
+  into a new repository behaves the same way, and its own journal says so: *run the same import again (it resumes)*.)
+
+A real crash adds one step that a test that only kills the process does not show. The killed process leaves **locks**, and the rerun is refused with
+
+```text
+error: lock conflict: … lock already exists: <path> -- run `prikk unlock` to list held locks, or `prikk unlock --lock <path>` to clear one …
+```
+
+`prikk unlock` lists them. A killed import can leave several (measured: six for one killed import), and each is cleared separately:
+`prikk unlock --lock <path> --yes` for each one whose holder `does not appear to be running`, after you have checked that nothing of yours is still running.
+Then run the same import again. The order is: **`verify` → `unlock` each → the same import again → `verify`**. When the current branch was
+being advanced, the files are written by that rerun too; if only the files are missing, the next `commit` names `prikk branch switch heads/main`, which writes them and signs nothing.
+
+## Cost
+
+The **first** adoption of a long branch takes longer than its length would suggest: about three times as long for each doubling, at 500, 1,000 and 2,000 states
+(measured on 0.69.0 and on 0.70.0, so it is not new, and it is on the ROADMAP). Advancing a branch that already holds many states is not where the time goes: in a release build,
+advancing a branch of 10,000 states by one state took 1.8 s in all, of which the check that the receiver's log agrees with the carried records took 5 ms.

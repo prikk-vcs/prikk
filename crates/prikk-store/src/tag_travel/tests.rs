@@ -577,7 +577,7 @@ fn create_local_tag_names_ref_complete_for_another_refs_genuine_lead() -> Result
     assert!(error.contains("ref complete heads/other"), "{error}");
     // 0.70.0 Part 4 fix: the one text, with the way for a repository without a key.
     assert!(
-        error.contains("a repository without one runs the cut `prikk bundle import --adopt` again"),
+        error.contains("a repository without one runs the cut `prikk bundle import --adopt` (or `prikk archive import --adopt`) again"),
         "{error}"
     );
 
