@@ -27,7 +27,7 @@ use prikk_object::{
 
 use super::adopt_local_ref::{
     AdoptionInputs, AdoptionStart, CurrentBranchMaterializeReport, Importer, begin_adoption,
-    capture_for_current_branch, classify_against_received, finish_current_branch_materialization,
+    capture_for_current_branch, finish_current_branch_materialization,
     refuse_current_branch_obstacles, require_queue_does_not_own,
 };
 use super::carried_records::CarriedRecord;
@@ -183,6 +183,20 @@ pub(super) struct AdoptedOutcome {
 
 /// An error's own sentence, without the prefix its variant prints (`precondition not met:`), for a reason that is printed after
 /// `not adopted:`.
+/// `merge`'s dirty-worktree sentence, for a repository that cannot sign (Part 3 review, §5): *commit it* signs, so a keyless forge is told only
+/// what it can do, *restore those files*; `prikk worktree-status` (already in the sentence) lists them.
+fn for_the_key_holder_or_not(message: String, has_own_key: bool) -> String {
+    if has_own_key {
+        message
+    } else {
+        message.replacen(
+            "commit it, or restore those files,",
+            "restore those files",
+            1,
+        )
+    }
+}
+
 fn plain_message(error: &PrikkError) -> String {
     match error {
         PrikkError::Precondition(message) | PrikkError::Refusal { message, .. } => message.clone(),
@@ -306,9 +320,8 @@ fn closed_sentence(
 ) -> String {
     if has_own_key {
         format!(
-            "{origin_ref_name} is closed here (RefState {local}); `prikk branch reopen {origin_ref_name}` opens it, then bring the history \
-             in with {}. The history is kept as {received_ref_name}",
-            crate::ref_resolution::merge_received_command(origin_ref_name, received_ref_name)
+            "{origin_ref_name} is closed here (RefState {local}); `prikk branch reopen {origin_ref_name}` opens it, then run this import \
+             again, which says how to join the two. The history is kept as {received_ref_name}"
         )
     } else {
         format!(
@@ -326,18 +339,27 @@ fn bring_in_sentence(
     has_own_key: bool,
     origin_ref_name: &str,
     received_ref_name: &str,
-    local: ObjectId,
+    _local: ObjectId,
 ) -> String {
+    // **Two chains of one branch are reconciled in a repository whose `heads/main` is one of them** (Part 3 review, finding 3, measured): a
+    // merge adds a state to the chain of the repository it is made in, and the other repository's tip is not on that chain, so no merge made
+    // there ever extends the other. The sentence gives the commands and their order; the guide says why.
     if has_own_key {
         format!(
-            "Bring it in with {}",
+            "Merge it here, where {origin_ref_name} is the chain to keep: {}; then the other maintainer makes a new repository (`prikk init \
+             <new-dir>`, `prikk trust maintainer add` for both keys), adopts this repository's `prikk bundle export --with-ref-log \
+             --ref {origin_ref_name}` bundle there with `prikk bundle import --adopt`, and works from it from then on; their original \
+             repository cannot follow this one again and stays as it is",
             crate::ref_resolution::merge_received_command(origin_ref_name, received_ref_name)
         )
     } else {
         format!(
-            "This repository has no maintainer key of its own, so it cannot merge: the sender takes {origin_ref_name}'s RefState \
-             {local} into theirs (`prikk bundle export --with-ref-log --ref {origin_ref_name}` here, `prikk bundle import --adopt` \
-             there, then `prikk merge` there) and sends a bundle made with `prikk bundle export --with-ref-log`"
+            "This repository has no maintainer key of its own, so it cannot merge. To join the two, the other maintainer, in a new \
+             repository: `prikk init <new-dir>`, `prikk trust maintainer add` for both keys, `prikk bundle import --adopt` of this \
+             repository's `prikk bundle export --with-ref-log --ref {origin_ref_name}` bundle, `prikk bundle import` of their own \
+             bundle, {} there, and a bundle made with `prikk bundle export --with-ref-log`, which this repository adopts. Their \
+             original repository cannot follow this one again, stays as it is, and the new repository is where they work from then on",
+            crate::ref_resolution::merge_received_command(origin_ref_name, received_ref_name)
         )
     }
 }
@@ -476,10 +498,10 @@ pub(super) fn plan_adoption(
                     plain_message(&error)
                 )));
             }
-            match classify_against_received(&inputs, classify)? {
-                AdoptionStart::FellThrough { reason } => return Ok(kept(reason)),
-                AdoptionStart::Ready { remote_reason, .. } => remote_reason,
-            }
+            // Not judged against the received pointer (Part 3 review, finding 4): what `--adopt` asks about an existing branch is whether
+            // the delivery extends **the branch**. The pointer is neither rewritten nor refused for it; when the delivery lands as
+            // received, the import's own class refusal judges it, and when it is adopted E1 decides what becomes of the pointer.
+            None
         }
     };
 
@@ -792,7 +814,7 @@ pub(super) fn plan_adoption(
             ) {
                 return Ok(kept(format!(
                     "{}; the history is kept as {received_ref_name}",
-                    plain_message(&error)
+                    for_the_key_holder_or_not(plain_message(&error), adoption.has_own_key)
                 )));
             }
         }

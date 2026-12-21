@@ -696,7 +696,12 @@ reason and the way out, and moves nothing. **Every way out is chosen by whether 
 configured, with its seed, and adopted here): `prikk merge`, `ref complete` and `branch reopen` sign, and a repository with none is told what the
 sender does, or plainly that nothing here can. A branch that already holds the bundle's tip, or a state that contains it, has **nothing to adopt**, and no
 `remotes/` pointer is written. **An adoption removes the received pointer `remotes/<ref>` when the adopted chain contains its state** (it then says nothing the
-branch does not); one it does not contain stays and is named.
+branch does not); one it does not contain stays and is named. **An adoption that extends the branch is not judged against a received pointer** (it writes none), so
+a stale `remotes/<ref>` does not make it need `--allow-non-fast-forward`. **A delivery that both advanced from a shared state is joined in a repository whose
+branch is one of the two chains**: a merge adds a state to the chain of the repository it is made in, and the other repository's tip is not on that chain, so the repository that
+did not merge cannot follow the merged one again. The sentence names the order: with a key, merge here, then the other maintainer adopts this repository's
+`--with-ref-log` bundle in a new repository and works from it; without one, the other maintainer does that in a new repository, merges there, and sends a
+`--with-ref-log` bundle, which this repository adopts. A dirty worktree names *restore those files* only, where this repository cannot sign.
 `bundle preview --adopt` says the same, in one line: where the delivery lands, and how many states it advances and by what it is published
 (`import_adoption.advanced_states`, `import_adoption.published_with`); the received-pointer class line is printed only when it lands as received.
 

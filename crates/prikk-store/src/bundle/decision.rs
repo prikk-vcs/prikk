@@ -646,6 +646,19 @@ pub(super) fn decide(
             }
         }
     };
+    // Part 3 review, finding 4: an adopting import that **extends the local branch** (or finds it already holding the tip) writes no received
+    // pointer, so it is not judged against one: the class refusal above is for the landings that replace the pointer. `--allow-non-fast-forward`
+    // keeps its one meaning for those.
+    if matches!(
+        &adoption_decision,
+        adopt::AdoptionDecision::NothingToAdopt { .. }
+    ) || matches!(
+        &adoption_decision,
+        adopt::AdoptionDecision::Adopt(plan) if plan.base.is_some()
+    ) {
+        refusals
+            .retain(|refusal| !matches!(refusal.error, PrikkError::BundleNonFastForward { .. }));
+    }
     let ref_state_count = membership
         .values()
         .filter(|object_type| **object_type == ObjectType::RefState)

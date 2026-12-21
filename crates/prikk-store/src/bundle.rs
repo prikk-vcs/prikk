@@ -390,6 +390,9 @@ pub struct BundleImportReport {
     /// 0.70.0 (E1): the RefState a received pointer held, **removed** because the adopted chain contains it (`None` when there was none or
     /// nothing was adopted).
     pub removed_received_pointer: Option<ObjectId>,
+    /// 0.70.0: an adoption advanced a branch this repository already held (rather than creating it). Not in the JSON: `advanced_states` and
+    /// `adopted` say what a reader of the JSON needs; the text says *advanced* or *adopted as a local branch* by it.
+    pub extended_existing_branch: bool,
     /// 0.70.0 (E1): the RefState a received pointer holds that the adopted chain does **not** contain, which stays and is named.
     pub kept_received_pointer: Option<ObjectId>,
 }
@@ -2453,6 +2456,7 @@ fn import_bundle_adopting_locked(
     // (including one `--adopt` could not land, with its reason) writes the pointer exactly as before.
     let mut adopted = false;
     let mut advanced_states = 0_usize;
+    let mut extended_existing_branch = false;
     let mut published_with: Option<adopt::PublishedWith> = None;
     let mut landed_as = received_ref_name.clone();
     let mut adopt_reason: Option<String> = None;
@@ -2472,6 +2476,7 @@ fn import_bundle_adopting_locked(
             plan.judged.published(layout, &active_lock, &[]);
             adopted = true;
             advanced_states = plan.states.len();
+            extended_existing_branch = plan.base.is_some();
             published_with = Some(plan.published_with);
             pointer_updated = false;
             landed_as.clone_from(&origin_ref_name);
@@ -2524,6 +2529,7 @@ fn import_bundle_adopting_locked(
         advanced_states,
         published_with,
         removed_received_pointer: None,
+        extended_existing_branch,
         kept_received_pointer: None,
     })
 }

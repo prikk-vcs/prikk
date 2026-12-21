@@ -187,6 +187,18 @@ fn print_bundle_import_plain(report: &prikk_store::BundleImportReport, key_adopt
     let nothing_to_adopt = !report.adopted && report.landed_as != report.ref_name;
     if nothing_to_adopt {
         println!("{}: nothing to adopt", report.landed_as);
+    } else if report.adopted && report.extended_existing_branch {
+        // 0.70.0 (Part 3 review, finding 5): an advance of a branch this repository held says so, not the line for a branch it created.
+        println!(
+            "{}: advanced by {} state{}, published with {}",
+            report.landed_as,
+            report.advanced_states,
+            if report.advanced_states == 1 { "" } else { "s" },
+            match report.published_with {
+                Some(prikk_store::PublishedWith::CarriedRecords) => "the sender's records",
+                _ => "your own key",
+            }
+        );
     } else if report.adopted {
         // 0.57.0 S1b: the same sentence shape `archive import --adopt` prints for an adopted landing.
         println!("{}: adopted as a local branch", report.landed_as);
@@ -204,7 +216,8 @@ fn print_bundle_import_plain(report: &prikk_store::BundleImportReport, key_adopt
     println!("objects: {}", report.object_count);
     println!("new objects: {}", report.written_object_count);
     // RFC 154 §6: shown only when the bundle carries records, so an ordinary import reads exactly as before.
-    if report.ref_log_record_count > 0 {
+    // Only where nothing was adopted: an adopting import that moved the branch published them (Part 3 review, finding 5).
+    if report.ref_log_record_count > 0 && !report.adopted {
         println!(
             "ref-log records: {} carried, none stored (a plain import keeps the history as received and moves no branch)",
             report.ref_log_record_count

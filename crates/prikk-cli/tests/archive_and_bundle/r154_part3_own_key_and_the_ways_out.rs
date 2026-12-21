@@ -213,7 +213,7 @@ fn a_configured_key_this_repository_has_not_adopted_gets_the_keyless_way_out() {
         .unwrap();
     let said = text(&adopted);
     assert!(
-        said.contains("Bring it in with `prikk merge --allow-no-audit --into heads/main --from remotes/heads/main`"),
+        said.contains("Merge it here, where heads/main is the chain to keep: `prikk merge --allow-no-audit --into heads/main --from remotes/heads/main`"),
         "{said}"
     );
 }
@@ -419,7 +419,7 @@ fn an_advance_that_closes_a_branch_that_is_not_current_is_adopted_close_included
     support::ok(&closed, "adopt the close");
     let said = text(&closed);
     assert!(
-        said.contains("heads/main: adopted as a local branch"),
+        said.contains("heads/main: advanced by 1 state, published with the sender's records"),
         "{said}"
     );
     let all = text(
@@ -471,7 +471,8 @@ fn an_advance_that_closes_the_current_branch_lands_as_received_naming_how_to_sto
     );
     let adopted = import_as(&receiver, &second, &["--adopt"]);
     assert!(
-        text(&adopted).contains("heads/main: adopted as a local branch"),
+        text(&adopted)
+            .contains("heads/main: advanced by 1 state, published with the sender's records"),
         "{}",
         text(&adopted)
     );
@@ -503,7 +504,8 @@ fn an_advance_that_closes_the_current_branch_lands_as_received_naming_how_to_sto
     );
     let adopted = import_as(&alone, &second, &["--adopt"]);
     assert!(
-        text(&adopted).contains("heads/main: adopted as a local branch"),
+        text(&adopted)
+            .contains("heads/main: advanced by 1 state, published with the sender's records"),
         "{}",
         text(&adopted)
     );

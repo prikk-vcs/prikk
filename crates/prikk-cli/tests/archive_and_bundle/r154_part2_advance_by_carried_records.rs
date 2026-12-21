@@ -292,8 +292,11 @@ fn a_delivery_that_does_not_extend_the_branch_lands_as_received_and_moves_nothin
     let said = text(&diverged);
     assert!(said.contains("both advanced from RefState"), "{said}");
     assert!(
-        said.contains("no maintainer key of its own") && said.contains("`prikk merge` there"),
-        "a forge cannot merge, so it names the sender's side: {said}"
+        said.contains("no maintainer key of its own")
+            && said.contains("in a new repository")
+            && said.contains("`prikk bundle import --adopt` of this repository's")
+            && !said.contains("Bring it in with"),
+        "a forge cannot merge, so it names the other maintainer's new repository: {said}"
     );
     assert_eq!(branch_bytes(&sibling), sibling_before);
 
