@@ -96,6 +96,7 @@ Row: *SCHEDULE for 0.70.0*.
 - *`sync tags` reads the history once per received tag*;
 - *`diff` reads what it compares*;
 - *a `commit` and `seal` grow with the length of the ref log* (dev team, 2026-12-21, building a 10,000-state ref for R1 Part 1's export measurement: one `commit` + `seal` grew from about 10 ms to 0.32 s, 1,682 s for all 10,000; the publication reads the whole ref-log container; not re-measured by the architect).
+- *a first `bundle import --adopt` of an N-state branch grows faster than N* (dev team R1 Part 4, one run: 0.905 s at 1,000 states, 49.3 s at 10,000; architect 2026-12-21, `.git-exclude/logs/0.70.0-series-2-arch/arch-a1-cost.txt`, two runs each, machine not idle: 0.35 / 0.95 / 2.9 s at 500 / 1,000 / 2,000 states, the same for R1's carried records on a keyless receiver, for a receiver signing its own records, and for 0.69.0 signing its own, so not introduced by R1). Find the cause before the next release that sells R1 to large histories;
 
 ### Open, unscheduled
 
