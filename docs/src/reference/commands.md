@@ -679,11 +679,21 @@ manifest then names the scope `single-ref-with-ref-log`, and the records travel 
 bundle is byte for byte what it was. A branch only: a tag is refused. A state whose record this repository does not hold (an interrupted
 publication) refuses the export before anything is written, naming `prikk ref complete <ref>`, which the sender runs, since it holds the
 key. `bundle verify`, `bundle preview` and `bundle import` say how many records the bundle carries (`ref-log records:` in the text,
-`ref_log_record_count` and `manifest.scope` in the JSON), and **a plain `bundle import` stores none of them and moves no branch**: the
+`ref_log_record_count` and `manifest.scope` in the JSON), (`object_count` counts objects, not the records, which `ref_log_record_count` counts beside it; `ref_state_count` says how many states the bundle carries, and `ref-log records: K carried, for K of N states` says when a bundle has records for some only), and **a plain `bundle import` stores none of them and moves no branch**: the
 history lands under `remotes/` as it always did. A bundle whose records contradict their own RefStates (a record for another ref or for a
 state the bundle does not carry, two records for one state, an unsigned record, a field that disagrees), or that carries records under the
 scope that does not declare them, is refused whole by all three commands. **prikk 0.69.0 and older refuse a `--with-ref-log` bundle outright**
 (`bundle manifest declares unknown scope tag 1`) and write nothing; that refusal reads like damage and is not.
+
+**`bundle import --adopt` of a bundle that carries those records advances a branch the receiver already holds (0.70.0).** The delivery must extend the
+local tip: the tip is a state of the delivered chain, every state after it is signed by an adopted maintainer key, and so is the record for each of them,
+and the history replays. The records are then published **unchanged**, so no seed of the receiver's is read and a repository with no key of its own
+(a forge) can follow a branch. A bundle with no records is published under the receiver's own key, as before, and the two are never mixed in one import.
+A delivery that does not extend the branch (the branch is ahead, both moved on, nothing in common), is signed by a key not adopted here, has a record
+signed by one, meets unsealed work for the branch, a dirty worktree, a closed branch, or would close the current branch, **lands under `remotes/`** with the
+reason and the command, and moves nothing. A branch that already holds the bundle's tip has nothing to adopt, and no `remotes/` pointer is written.
+`bundle preview --adopt` says the same, in one line: where the delivery lands, and how many states it advances and by what it is published
+(`import_adoption.advanced_states`, `import_adoption.published_with`); the received-pointer class line is printed only when it lands as received.
 
 **`bundle import --adopt` lands a delivered branch as a real local branch, under the same conditions
 `archive import --adopt` holds.** A bundle carries RefStates but no RefUpdates, so adoption is by the receiver's

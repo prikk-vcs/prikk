@@ -88,6 +88,13 @@ pub(crate) fn print_bundle_preview_json(report: &BundlePreviewReport) {
                 Some(reason) => json.push_str(&escape_json_string(reason)),
                 None => json.push_str("null"),
             }
+            json.push_str(", \"advanced_states\": ");
+            json.push_str(&adoption.advanced_states.to_string());
+            json.push_str(", \"published_with\": ");
+            match adoption.published_with {
+                Some(how) => json.push_str(&escape_json_string(how.as_str())),
+                None => json.push_str("null"),
+            }
             json.push('}');
         }
         None => json.push_str("null"),
@@ -175,6 +182,8 @@ pub(crate) fn print_bundle_preview_json(report: &BundlePreviewReport) {
     }
     json.push_str(",\n  \"ref_log_record_count\": ");
     json.push_str(&report.ref_log_record_count.to_string());
+    json.push_str(",\n  \"ref_state_count\": ");
+    json.push_str(&report.ref_state_count.to_string());
 
     json.push_str("\n}");
     println!("{json}");
@@ -200,17 +209,26 @@ pub(crate) fn print_bundle_preview_plain(report: &BundlePreviewReport) {
     }
     println!(
         "{}",
-        crate::bundle::ref_log_records_line(report.ref_log_record_count)
+        crate::bundle::ref_log_records_line(report.ref_log_record_count, report.ref_state_count)
     );
     // 0.56.0 step 3c2 (R3): what `bundle import` of this exact delivery would actually do --
     // against the received pointer at `remotes/<bundle_ref>`, independent of what "class" above
     // just answered against the `--ref` comparison.
-    println!(
-        "bundle import of this delivery would classify as: {}",
-        report.import_class.as_str()
-    );
-    if let Some(chain) = report.import_ref_state_chain {
-        println!("  ref state chain: {}", chain.as_str());
+    // 0.70.0 (RFC 154 H1): with `--adopt` the preview says one thing about where the delivery lands. When it would become a local branch
+    // the received-pointer class (what a plain import would say) is not what happens, so it is not printed; when it lands as received the
+    // line stays, since that is what happens.
+    let lands_as_branch = report
+        .import_adoption
+        .as_ref()
+        .is_some_and(|adoption| adoption.adopted);
+    if !lands_as_branch {
+        println!(
+            "bundle import of this delivery would classify as: {}",
+            report.import_class.as_str()
+        );
+        if let Some(chain) = report.import_ref_state_chain {
+            println!("  ref state chain: {}", chain.as_str());
+        }
     }
     // 0.57.0 step 1b2: one labelled line per refusal `bundle import` would raise without flags, in
     // the import's order, with the import's own sentence indented. Nothing when it would admit it.
@@ -224,8 +242,20 @@ pub(crate) fn print_bundle_preview_plain(report: &BundlePreviewReport) {
     // 0.58.0 B′b: with `--adopt`, where the import would land the delivery.
     if let Some(adoption) = &report.import_adoption {
         if adoption.adopted {
+            let how = match (adoption.advanced_states, adoption.published_with) {
+                (0, _) => "a local branch that already holds it".to_string(),
+                (states, Some(published)) => format!(
+                    "a local branch, advanced by {states} state{}, published with {}",
+                    if states == 1 { "" } else { "s" },
+                    match published {
+                        prikk_store::PublishedWith::CarriedRecords => "the sender's own records",
+                        prikk_store::PublishedWith::OwnKey => "your own key",
+                    }
+                ),
+                (_, None) => "a local branch".to_string(),
+            };
             println!(
-                "bundle import --adopt of this delivery would land: {} (a local branch)",
+                "bundle import --adopt of this delivery would land: {} ({how})",
                 adoption.landed_as
             );
         } else {

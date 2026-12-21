@@ -76,6 +76,13 @@ pub(crate) fn print_bundle_import_json(report: &BundleImportReport) {
     json.push_str(&escape_json_string(&report.landed_as));
     json.push_str(",\n  \"adopted\": ");
     json.push_str(if report.adopted { "true" } else { "false" });
+    json.push_str(",\n  \"advanced_states\": ");
+    json.push_str(&report.advanced_states.to_string());
+    json.push_str(",\n  \"published_with\": ");
+    match report.published_with {
+        Some(how) => json.push_str(&escape_json_string(how.as_str())),
+        None => json.push_str("null"),
+    }
     json.push_str(",\n  \"remote_reason\": ");
     match &report.adopt_reason {
         Some(reason) => json.push_str(&escape_json_string(reason)),

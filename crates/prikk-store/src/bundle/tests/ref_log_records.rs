@@ -78,7 +78,8 @@ fn the_export_carries_one_record_per_state_and_the_manifest_says_so() {
     assert_eq!(plain_report.manifest.scope, BundleScope::SingleRef);
     assert_eq!(report.manifest.scope, BundleScope::SingleRefWithRefLog);
     assert_eq!(report.ref_log_record_count, 3);
-    assert_eq!(report.object_count, plain_report.object_count + 3);
+    // Fix 1 (Part 1 review): `object_count` counts objects. The records are frames, not objects, and are reported beside it.
+    assert_eq!(report.object_count, plain_report.object_count);
     // The records go after every object, so the RefState stays first and nothing a reader of 0.69.0 would meet changes order.
     let (records, others, _) = records_of(&with);
     assert_eq!(records.len(), 3);
@@ -86,6 +87,8 @@ fn the_export_carries_one_record_per_state_and_the_manifest_says_so() {
     // Verify reports the same count and the same scope, with no repository.
     let verified = verify_bundle_from_bytes(&with, &options()).unwrap();
     assert_eq!(verified.ref_log_record_count, 3);
+    assert_eq!(verified.ref_state_count, 3);
+    assert_eq!(verified.object_count, plain_report.object_count);
     assert_eq!(
         verified.manifest.unwrap().scope,
         BundleScope::SingleRefWithRefLog
@@ -147,7 +150,7 @@ fn a_plain_import_of_a_records_bundle_lands_received_and_moves_nothing() {
         plain_report.written_object_count
     );
     assert_eq!(plain_report.ref_log_record_count, 0);
-    assert_eq!(report.object_count, plain_report.object_count + 3);
+    assert_eq!(report.object_count, plain_report.object_count);
 }
 
 #[test]
@@ -408,4 +411,20 @@ fn record_with_clock(
         .add_signature(crate::test_gates::test_support::dummy_signature())
         .unwrap();
     envelope
+}
+
+#[test]
+fn a_bundle_with_records_for_some_states_verifies_and_reports_both_counts() {
+    // Perturbation (Part 1 review, fix 3): report only `ref_log_record_count`; a reader then cannot tell two records for three states from
+    // two records for two. `verify` passes the bundle (a plain import needs no record); `--adopt` is what needs one per state.
+    let (sender, _states) = three_states("r154p2-some-records");
+    let bytes = with_records_changed(&sender, |records| {
+        records.pop();
+    });
+    let verified = verify_bundle_from_bytes(&bytes, &options()).unwrap();
+    assert_eq!(verified.ref_log_record_count, 2);
+    assert_eq!(verified.ref_state_count, 3);
+    // And the object count is the plain bundle's, however many records ride along.
+    let (plain_report, _) = export_bundle(&sender, "heads/main").unwrap();
+    assert_eq!(verified.object_count, plain_report.object_count);
 }

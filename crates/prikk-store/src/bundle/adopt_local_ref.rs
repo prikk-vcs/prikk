@@ -127,27 +127,37 @@ pub(crate) struct AdoptionInputs<'a> {
 
 /// Shared half 1 (see the module doc). `classify` is called only when a received pointer already exists at
 /// `inputs.destination`, and gives (class, chain) of the delivery against it.
+///
+/// **Three steps, in this order, and the archive calls all three through this one function.** 0.70.0 (RFC 154 §6) split it so that the
+/// bundle importer can run steps 2 and 3 for a branch that already exists, without a parameter on this function that the archive could
+/// reach by accident: [`require_ref_absent`], [`require_queue_does_not_own`], [`classify_against_received`].
 pub(crate) fn begin_adoption(
     inputs: &AdoptionInputs<'_>,
     classify: impl FnOnce() -> Result<(BundleConnectivityClass, RefStateChainRelation)>,
 ) -> Result<AdoptionStart> {
+    if let Some(start) = require_ref_absent(inputs)? {
+        return Ok(start);
+    }
+    require_queue_does_not_own(inputs)?;
+    classify_against_received(inputs, classify)
+}
+
+/// Step 1: the ref is absent locally. A name that exists is not overwritten, and the way forward depends on whether the two histories are
+/// related, which this function does not decide; it names both. `Some` is the fall-through to report; `None` means go on.
+pub(crate) fn require_ref_absent(inputs: &AdoptionInputs<'_>) -> Result<Option<AdoptionStart>> {
     let AdoptionInputs {
-        layout,
         ref_store,
         importer,
         ref_name,
         destination,
-        allow_non_fast_forward,
         may_hold,
+        ..
     } = inputs;
-
-    // Condition: the ref is absent locally. A name that exists is not overwritten, and the way forward depends on whether the
-    // two histories are related, which this function does not decide; it names both.
     if let Some(existing) = ref_store
         .read_current_ref_state_id(ref_name)?
         .filter(|existing| Some(*existing) != *may_hold)
     {
-        return Ok(AdoptionStart::FellThrough {
+        return Ok(Some(AdoptionStart::FellThrough {
             reason: format!(
                 "a local branch {ref_name} already exists (at RefState {existing}), and adopting onto an existing ref is not \
                  done; the history is kept as {destination}. If the two histories share a root, bring it in with {merge}; if they are \
@@ -155,17 +165,33 @@ pub(crate) fn begin_adoption(
                 verb = importer.verb,
                 merge = crate::ref_resolution::merge_received_command(ref_name, destination),
             ),
-        });
+        }));
     }
+    Ok(None)
+}
 
-    // 0.56.0 step W3 (R4): never adopt a name the active WAL already holds queued, unsealed work for. `seal` first.
+/// Step 2: 0.56.0 step W3 (R4): never adopt a name the active WAL already holds queued, unsealed work for. `seal` first.
+pub(crate) fn require_queue_does_not_own(inputs: &AdoptionInputs<'_>) -> Result<()> {
     crate::commit_boundary::active::refuse_if_active_queue_owns_ref(
-        layout,
-        ref_name,
-        &format!("adopting {ref_name}"),
-    )?;
+        inputs.layout,
+        inputs.ref_name,
+        &format!("adopting {}", inputs.ref_name),
+    )
+}
 
-    // The received pointer at the destination: adopting must not silently erase what this repository already received there.
+/// Step 3: the received pointer at the destination: adopting must not silently erase what this repository already received there.
+pub(crate) fn classify_against_received(
+    inputs: &AdoptionInputs<'_>,
+    classify: impl FnOnce() -> Result<(BundleConnectivityClass, RefStateChainRelation)>,
+) -> Result<AdoptionStart> {
+    let AdoptionInputs {
+        layout,
+        importer,
+        ref_name,
+        destination,
+        allow_non_fast_forward,
+        ..
+    } = inputs;
     let mut remote_reason = None;
     let mut class = BundleConnectivityClass::NoLocalHistory;
     let mut chain = None;

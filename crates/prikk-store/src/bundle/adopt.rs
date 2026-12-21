@@ -27,8 +27,10 @@ use prikk_object::{
 
 use super::adopt_local_ref::{
     AdoptionInputs, AdoptionStart, CurrentBranchMaterializeReport, Importer, begin_adoption,
-    capture_for_current_branch, finish_current_branch_materialization,
+    capture_for_current_branch, classify_against_received, finish_current_branch_materialization,
+    refuse_current_branch_obstacles, require_queue_does_not_own, require_ref_absent,
 };
+use super::carried_records::CarriedRecord;
 use super::{BundleConnectivityClass, RefStateChainRelation};
 use crate::RepositoryLayout;
 use crate::maintainer_signing::{MaintainerSigner, maintainer_signature};
@@ -46,11 +48,19 @@ pub(super) const BUNDLE_IMPORTER: Importer = Importer {
 /// is only good while no `branch switch` can run, so the importer calls this **after it holds the active lock** (0.64.0 Series 2d C1).
 pub type CurrentBranchReader = fn(&RepositoryLayout) -> Option<String>;
 
-/// What the caller supplies to make `--adopt` possible: the receiver's own maintainer key (it signs the `RefUpdate`s) and the
+/// What the caller supplies to make `--adopt` possible: the receiver's own maintainer key, **when the bundle needs one**, and the
 /// current branch (adopting it also materializes it).
+///
+/// 0.70.0 (RFC 154 §6): a bundle that carries the sender's own ref-log records (`bundle export --with-ref-log`) is republished with
+/// them and **no seed is read**, so `signer` is `None` for it; a bundle that carries none is published under the receiver's own key
+/// (`Some`), as it always was. **Never a mix, per import**: the bundle's manifest scope decides, and the caller chooses by it.
 pub struct BundleAdoption<'a> {
-    /// The receiver's maintainer signer. Its key must be adopted here (`verify_signer_trusted`), as for every publisher.
-    pub signer: &'a dyn MaintainerSigner,
+    /// The receiver's maintainer signer, for a bundle that carries no records. Its key must be adopted here
+    /// (`verify_signer_trusted`), as for every publisher. `None` for a bundle that carries records.
+    pub signer: Option<&'a dyn MaintainerSigner>,
+    /// Whether this repository has a usable maintainer key, **even when this import does not use it**: a refusal's way out depends on
+    /// it (a key holder can `ref complete` or `merge`; a forge with none cannot). The caller says so without opening the seed.
+    pub has_own_key: bool,
     /// Reads the repository's current branch, if it has one; called once, under the import's locks.
     pub current_branch: CurrentBranchReader,
 }
@@ -59,10 +69,14 @@ pub struct BundleAdoption<'a> {
 /// the caller can vouch for it (the import, which holds the signer, can; the preview, which does not open the seed, cannot), and the
 /// current branch. No signer: nothing here can sign.
 pub struct AdoptionRequest {
-    /// The key id the receiver would publish under.
-    pub key_id: String,
+    /// The key id the receiver would publish under, **for a bundle that carries no records**; `None` when the caller has none (a
+    /// bundle that carries records needs none).
+    pub key_id: Option<String>,
     /// That key's public key as the signer reports it; `None` when the caller has not opened the seed.
     pub public_key: Option<[u8; 32]>,
+    /// Whether this repository has a usable maintainer key of its own, which decides the way out a refusal names (a key holder can
+    /// `ref complete` or `merge`; a forge with none cannot).
+    pub has_own_key: bool,
     /// The repository's current branch, if it has one.
     pub current_branch: Option<String>,
 }
@@ -71,8 +85,9 @@ impl BundleAdoption<'_> {
     /// The decision's view of this adoption: the signer's identity, never the signer.
     pub(super) fn request(&self, current_branch: Option<String>) -> AdoptionRequest {
         AdoptionRequest {
-            key_id: self.signer.key_id().to_string(),
-            public_key: Some(self.signer.public_key_bytes()),
+            key_id: self.signer.map(|signer| signer.key_id().to_string()),
+            public_key: self.signer.map(MaintainerSigner::public_key_bytes),
+            has_own_key: self.has_own_key,
             current_branch,
         }
     }
@@ -93,20 +108,54 @@ impl MaintainerSigner for DynSigner<'_> {
     }
 }
 
+/// How an adopted branch was published (0.70.0, RFC 154 §6): the sender's own signed ref-log records, republished unchanged and with
+/// no seed read, or one `RefUpdate` per state signed by the receiver's own key. **Never a mix, per import**: the bundle's manifest
+/// scope decides.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PublishedWith {
+    /// The bundle's own records (`bundle export --with-ref-log`).
+    CarriedRecords,
+    /// The receiver's own maintainer key.
+    OwnKey,
+}
+
+impl PublishedWith {
+    /// The name in JSON and text (open: `carried-records`, `own-key`).
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::CarriedRecords => "carried-records",
+            Self::OwnKey => "own-key",
+        }
+    }
+}
+
 /// The decision [`plan_adoption`] reached, before any write.
 pub(super) enum AdoptionDecision {
     /// `--adopt` was not asked for.
     NotRequested,
     /// `--adopt` was asked for and cannot land the branch: it lands under `remotes/` and this is why (typeable).
     FellThrough { reason: String },
-    /// Adopt: the chain to publish, oldest first, and what the report says.
-    Adopt(AdoptionPlan),
+    /// The branch already holds the delivered tip (A3): nothing is adopted and, unlike a fall-through, **no received pointer is
+    /// written**: there is nothing received that the branch does not already hold.
+    NothingToAdopt { reason: String },
+    /// Adopt: the states to publish, oldest first, and what the report says.
+    Adopt(Box<AdoptionPlan>),
 }
 
-/// A trusted, complete RefState chain ready to publish.
+/// A trusted, complete advance ready to publish: the whole chain for a branch that is absent, the states after the local tip for one
+/// that exists.
 pub(super) struct AdoptionPlan {
-    /// The chain, oldest first: (RefState id, its payload).
+    /// The local tip the advance extends; `None` when the ref is absent.
+    pub(super) base: Option<ObjectId>,
+    /// The states to publish, oldest first: (RefState id, its payload). Empty when the branch already holds the delivered tip.
     pub(super) states: Vec<(ObjectId, RefStatePayload)>,
+    /// The carried record of each of `states`, in the same order; empty when published under the receiver's own key.
+    pub(super) records: Vec<ObjectEnvelope>,
+    /// Finding 1 (RFC 154 design review v2): the local tip's own record, missing from the ref log of an interrupted publication, which
+    /// the bundle carries. Written first, so a receiver with no key finishes what only a key holder could (`ref complete`).
+    pub(super) finish_first: Option<(ObjectId, ObjectEnvelope)>,
+    pub(super) published_with: PublishedWith,
     pub(super) remote_reason: Option<String>,
     /// The delivered history, judged clean: kept once the branch is published.
     pub(super) judged: crate::history_gate::Judged,
@@ -117,13 +166,160 @@ pub(super) struct AdoptedOutcome {
     pub(super) materialization: Option<CurrentBranchMaterializeReport>,
 }
 
+/// An error's own sentence, without the prefix its variant prints (`precondition not met:`), for a reason that is printed after
+/// `not adopted:`.
+fn plain_message(error: &PrikkError) -> String {
+    match error {
+        PrikkError::Precondition(message) | PrikkError::Refusal { message, .. } => message.clone(),
+        other => other.to_string(),
+    }
+}
+
+/// The RefStates of one chain, newest first, as far as the walk went.
+struct Walked {
+    newest_first: Vec<(ObjectId, ObjectEnvelope, RefStatePayload)>,
+    /// The walk stopped at `stop` (a held state of the same ref) rather than at the first state.
+    reached_stop: bool,
+}
+
+/// Walk `tip`'s chain through `reader` (the bundle's objects, then this repository's), newest first, until `stop` or the first state.
+/// `Err(reason)` is a fall-through: the chain is incomplete, or a step is not a RefState of this branch. `judge` runs on each state's
+/// envelope before its payload is read, and may stop the walk with a reason of its own.
+fn walk_chain(
+    reader: &impl ObjectReader,
+    tip: ObjectId,
+    stop: Option<ObjectId>,
+    origin_ref_name: &str,
+    received_ref_name: &str,
+    mut judge: impl FnMut(ObjectId, &ObjectEnvelope) -> Option<String>,
+) -> Result<std::result::Result<Walked, String>> {
+    let mut newest_first = Vec::new();
+    let mut reached_stop = false;
+    let mut next = Some(tip);
+    while let Some(id) = next {
+        if Some(id) == stop {
+            reached_stop = true;
+            break;
+        }
+        let Some(envelope) = reader.read_object(id)? else {
+            return Ok(Err(format!(
+                "the delivered RefState chain is incomplete: RefState {id} is neither carried by the bundle nor held here, so \
+                 {origin_ref_name} cannot be published from its first state; it is kept as {received_ref_name}"
+            )));
+        };
+        if envelope.object_type != ObjectType::RefState {
+            return Ok(Err(format!(
+                "{id} is a {}, not a RefState, so the chain cannot be adopted",
+                envelope.object_type
+            )));
+        }
+        if let Some(reason) = judge(id, &envelope) {
+            return Ok(Err(reason));
+        }
+        let payload = RefStatePayload::decode_canonical(
+            &envelope.canonical_payload,
+            envelope.schema_version,
+        )?;
+        if payload.ref_name != origin_ref_name || payload.kind != RefKind::Branch {
+            return Ok(Err(format!(
+                "RefState {id} is for {} ({:?}), not for the branch {origin_ref_name}; it is kept as {received_ref_name}",
+                payload.ref_name, payload.kind
+            )));
+        }
+        next = payload.previous_ref_state_id;
+        newest_first.push((id, envelope, payload));
+        if newest_first.len() > 1_000_000 {
+            return Err(PrikkError::Integrity(
+                "bundle import --adopt: the RefState chain is implausibly long".to_string(),
+            ));
+        }
+    }
+    Ok(Ok(Walked {
+        newest_first,
+        reached_stop,
+    }))
+}
+
+/// The first RefState of the local chain from `local` that `bundle_ids` also holds, or `None` when the two share none.
+fn common_state(
+    reader: &impl ObjectReader,
+    local: ObjectId,
+    bundle_ids: &std::collections::BTreeSet<ObjectId>,
+) -> Result<Option<ObjectId>> {
+    let mut next = Some(local);
+    let mut seen = std::collections::BTreeSet::new();
+    while let Some(id) = next {
+        if bundle_ids.contains(&id) {
+            return Ok(Some(id));
+        }
+        if !seen.insert(id) {
+            return Err(PrikkError::Integrity(format!(
+                "RefState chain contains a cycle at {id}"
+            )));
+        }
+        let envelope = reader
+            .read_typed(id, ObjectType::RefState)?
+            .ok_or_else(|| {
+                PrikkError::Integrity(format!("missing RefState {id} in the local chain"))
+            })?;
+        next = RefStatePayload::decode_canonical(
+            &envelope.canonical_payload,
+            envelope.schema_version,
+        )?
+        .previous_ref_state_id;
+    }
+    Ok(None)
+}
+
+/// The typeable reason a carried record is not trusted: the record's own signer, and what to do.
+fn untrusted_record_reason(
+    issue: &crate::trust::PublicationTrustIssue,
+    record: &CarriedRecord,
+    received_ref_name: &str,
+) -> String {
+    let state = record.update.new_ref_state_id;
+    let keys: Vec<&str> = record
+        .envelope
+        .signatures
+        .iter()
+        .filter(|signature| signature.signer_role == SignerRole::Maintainer)
+        .map(|signature| signature.key_id.as_str())
+        .collect();
+    if issue.code == "PRIKK-TRUST-PUBLICATION-INVALID-SIGNATURE" {
+        format!(
+            "the bundle's ref-log record for RefState {state} carries a MAINTAINER signature by an adopted key that does not verify; \
+             run `prikk verify` for the finding. The history is kept as {received_ref_name}"
+        )
+    } else if keys.is_empty() {
+        format!(
+            "the bundle's ref-log record for RefState {state} carries no MAINTAINER signature, so no adopted key vouches for it; the \
+             history is kept as {received_ref_name}"
+        )
+    } else {
+        format!(
+            "the bundle's ref-log record for RefState {state} is signed by {} and this repository has not adopted that key; adopt it \
+             with `prikk trust maintainer add --key-id <id> --public-key <hex>` (the sender gives you the public key out of band; \
+             {CAVEAT}), then run the import again with --adopt. The history is kept as {received_ref_name}",
+            keys.join(", ")
+        )
+    }
+}
+
 /// Decide, before the first write, whether the delivered branch is adopted (see the module doc). Hard refusals (the queue owns
-/// the name; a non-fast-forward without `--allow-non-fast-forward`; a signer this repository has not adopted) are `Err`;
-/// everything else that stops adoption is a [`AdoptionDecision::FellThrough`] with a reason.
-#[allow(clippy::too_many_arguments)]
+/// the name for an absent branch; a non-fast-forward without `--allow-non-fast-forward`; a signer this repository has not adopted; a
+/// ref whose pointer and log disagree) are `Err`; everything else that stops adoption is a [`AdoptionDecision::FellThrough`] with a
+/// reason.
+///
+/// **An existing branch (0.70.0, RFC 154 §6)** is advanced when the delivery extends it: the local tip is a state of the delivered
+/// chain, every state after it is signed by an adopted key, the delivered history is judged, and the advance is published by the
+/// bundle's own carried records (one per state, each judged separately) or, for a bundle that carries none, by the receiver's key
+/// (that second route for an existing branch is the next part's: today it keeps the sentence it always had).
+#[allow(clippy::too_many_arguments, clippy::too_many_lines)]
 pub(super) fn plan_adoption(
     layout: &RepositoryLayout,
     adoption: Option<&AdoptionRequest>,
+    scope_carries: bool,
+    carried: &[CarriedRecord],
     origin_ref_name: &str,
     received_ref_name: &str,
     tip_ref_state_id: ObjectId,
@@ -144,91 +340,224 @@ pub(super) fn plan_adoption(
             ),
         });
     }
-    // The receiver signs the local ref log: its key must be adopted here, like every publisher's, and a refusal is before any write.
-    crate::trust::verify_key_identity_trusted(layout, &adoption.key_id, adoption.public_key)
-        // Already a `Precondition`, which prints its own *precondition not met:*; wrapping its text in another printed it twice (0.69.0 Series 5, D4).
-        .map_err(|err| match err {
-            precondition @ PrikkError::Precondition(_) => precondition,
-            other => PrikkError::Precondition(other.to_string()),
-        })?;
+    let published_with = if scope_carries {
+        PublishedWith::CarriedRecords
+    } else {
+        PublishedWith::OwnKey
+    };
+    if published_with == PublishedWith::OwnKey {
+        // The receiver signs the local ref log: its key must be adopted here, like every publisher's, and a refusal is before any write.
+        let Some(key_id) = adoption.key_id.as_deref() else {
+            return Err(PrikkError::Precondition(
+                "bundle import --adopt publishes the branch under your own maintainer key, and none is usable: no key was given. \
+                 Check with `prikk key status --role maintainer`, or create one with `prikk setup`"
+                    .to_string(),
+            ));
+        };
+        crate::trust::verify_key_identity_trusted(layout, key_id, adoption.public_key)
+            // Already a `Precondition`, which prints its own *precondition not met:*; wrapping its text in another printed it twice (0.69.0 Series 5, D4).
+            .map_err(|err| match err {
+                precondition @ PrikkError::Precondition(_) => precondition,
+                other => PrikkError::Precondition(other.to_string()),
+            })?;
+    }
 
     let ref_store = RefStore::new(layout.clone());
-    let start = begin_adoption(
-        &AdoptionInputs {
-            layout,
-            ref_store: &ref_store,
-            importer: BUNDLE_IMPORTER,
-            ref_name: origin_ref_name,
-            destination: received_ref_name,
-            allow_non_fast_forward,
-            may_hold: None,
+    let local_tip = ref_store.read_current_ref_state_id(origin_ref_name)?;
+    let inputs = AdoptionInputs {
+        layout,
+        ref_store: &ref_store,
+        importer: BUNDLE_IMPORTER,
+        ref_name: origin_ref_name,
+        destination: received_ref_name,
+        allow_non_fast_forward,
+        may_hold: None,
+    };
+    // Over the metadata pass 1 already computed (the bundle importer's own classifier); the *decision* is shared.
+    let classify = || {
+        Ok((
+            class,
+            chain.ok_or_else(|| {
+                PrikkError::Integrity(
+                    "bundle import --adopt: a received pointer exists but the delivery's chain relation was not computed"
+                        .to_string(),
+                )
+            })?,
+        ))
+    };
+    let kept = |reason: String| AdoptionDecision::FellThrough { reason };
+    let remote_reason = match local_tip {
+        None => match begin_adoption(&inputs, classify)? {
+            AdoptionStart::FellThrough { reason } => return Ok(kept(reason)),
+            AdoptionStart::Ready { remote_reason, .. } => remote_reason,
         },
-        || {
-            // Over the metadata pass 1 already computed (the bundle importer's own classifier); the *decision* is shared.
-            Ok((
-                class,
-                chain.ok_or_else(|| {
-                    PrikkError::Integrity(
-                        "bundle import --adopt: a received pointer exists but the delivery's chain relation was not computed"
-                            .to_string(),
-                    )
-                })?,
-            ))
-        },
-    )?;
-    let remote_reason = match start {
-        AdoptionStart::FellThrough { reason } => {
-            return Ok(AdoptionDecision::FellThrough { reason });
+        // A bundle that carries no records is published under the receiver's key; advancing an existing branch that way is the next part's.
+        Some(_) if published_with == PublishedWith::OwnKey => {
+            return match require_ref_absent(&inputs)? {
+                Some(AdoptionStart::FellThrough { reason }) => Ok(kept(reason)),
+                _ => Err(PrikkError::Integrity(
+                    "bundle import --adopt: an existing branch was not found where it was read"
+                        .to_string(),
+                )),
+            };
         }
-        AdoptionStart::Ready { remote_reason, .. } => remote_reason,
+        Some(_) => {
+            // Queued, unsealed work for the ref: a seal built on it would undo what is adopted (RFC 154 §6). Not a refusal: the
+            // history is wanted, and `seal` first is the way.
+            if let Err(error) = require_queue_does_not_own(&inputs) {
+                return Ok(kept(format!(
+                    "{}; the history is kept as {received_ref_name}",
+                    plain_message(&error)
+                )));
+            }
+            match classify_against_received(&inputs, classify)? {
+                AdoptionStart::FellThrough { reason } => return Ok(kept(reason)),
+                AdoptionStart::Ready { remote_reason, .. } => remote_reason,
+            }
+        }
     };
 
-    // The chain, newest to oldest, from the delivered tip: every step must be a held-or-carried RefState of this ref, signed by an
-    // adopted key through the predicate `verify` uses; the oldest must have no predecessor (a ref is published from nothing).
-    let mut newest_first: Vec<(ObjectId, RefStatePayload)> = Vec::new();
-    let mut next = Some(tip_ref_state_id);
-    while let Some(id) = next {
-        let Some(envelope) = reader.read_object(id)? else {
-            return Ok(AdoptionDecision::FellThrough {
-                reason: format!(
-                    "the delivered RefState chain is incomplete: RefState {id} is neither carried by the bundle nor held here, so \
-                     {origin_ref_name} cannot be published from its first state; it is kept as {received_ref_name}"
+    // The delivered chain, newest first. For an absent branch every step must be a held-or-carried RefState of this ref, signed by an
+    // adopted key through the predicate `verify` uses, down to the first state (a ref is published from nothing). For an existing
+    // branch the walk first finds the relation (it stops at the local tip), and only the states after it are judged.
+    let walked = match local_tip {
+        None => walk_chain(
+            reader,
+            tip_ref_state_id,
+            None,
+            origin_ref_name,
+            received_ref_name,
+            |id, envelope| {
+                verify_trusted_publication_envelope(adopted_policy, envelope)
+                    .err()
+                    .map(|issue| untrusted_reason(&issue, envelope, id, received_ref_name))
+            },
+        )?,
+        Some(local) => walk_chain(
+            reader,
+            tip_ref_state_id,
+            Some(local),
+            origin_ref_name,
+            received_ref_name,
+            |_, _| None,
+        )?,
+    };
+    let walked = match walked {
+        Ok(walked) => walked,
+        Err(reason) => return Ok(kept(reason)),
+    };
+    let mut local_payload: Option<RefStatePayload> = None;
+    if let Some(local) = local_tip {
+        let merge =
+            crate::ref_resolution::merge_received_command(origin_ref_name, received_ref_name);
+        if !walked.reached_stop {
+            // The delivery does not extend the local branch: it lands as received, naming which of the three it is.
+            if super::ref_state_chain_contains(reader, local, tip_ref_state_id)? {
+                return Ok(kept(format!(
+                    "{origin_ref_name} is already ahead of this bundle (it holds RefState {local}, which contains the bundle's tip \
+                     {tip_ref_state_id}), so there is nothing to adopt; the history is kept as {received_ref_name}, and \
+                     `prikk received remove {received_ref_name}` drops that pointer (its objects stay)"
+                )));
+            }
+            let bundle_ids: std::collections::BTreeSet<ObjectId> =
+                walked.newest_first.iter().map(|(id, _, _)| *id).collect();
+            return Ok(kept(match common_state(reader, local, &bundle_ids)? {
+                Some(common) => format!(
+                    "{origin_ref_name} (RefState {local}) and this bundle (RefState {tip_ref_state_id}) both advanced from RefState \
+                     {common}, so neither holds the other; the history is kept as {received_ref_name}. Bring it in with {merge}"
                 ),
-            });
-        };
-        if envelope.object_type != ObjectType::RefState {
-            return Ok(AdoptionDecision::FellThrough {
-                reason: format!(
-                    "{id} is a {}, not a RefState, so the chain cannot be adopted",
-                    envelope.object_type
+                None => format!(
+                    "this bundle's history for {origin_ref_name} shares no RefState with the local {origin_ref_name} (RefState \
+                     {local}); the history is kept as {received_ref_name}. If they are unrelated, the only route today is a new \
+                     repository: `prikk setup <new-dir>`, then `prikk trust maintainer add` for the sender's key and `prikk bundle \
+                     import --adopt` there"
                 ),
-            });
+            }));
         }
-        if let Err(issue) = verify_trusted_publication_envelope(adopted_policy, &envelope) {
-            return Ok(AdoptionDecision::FellThrough {
-                reason: untrusted_reason(&issue, &envelope, id, received_ref_name),
-            });
-        }
+        let local_envelope = reader
+            .read_typed(local, ObjectType::RefState)?
+            .ok_or_else(|| {
+                PrikkError::Integrity(format!(
+                    "missing RefState {local}, the local tip of {origin_ref_name}"
+                ))
+            })?;
         let payload = RefStatePayload::decode_canonical(
-            &envelope.canonical_payload,
-            envelope.schema_version,
+            &local_envelope.canonical_payload,
+            local_envelope.schema_version,
         )?;
-        if payload.ref_name != origin_ref_name || payload.kind != RefKind::Branch {
-            return Ok(AdoptionDecision::FellThrough {
-                reason: format!(
-                    "RefState {id} is for {} ({:?}), not for the branch {origin_ref_name}; it is kept as {received_ref_name}",
-                    payload.ref_name, payload.kind
-                ),
-            });
+        // Each new state continues the sequence of the one before it: a chain that does not is not one this branch can have grown into.
+        let mut previous_seq = payload.update_seq;
+        for (id, _, state) in walked.newest_first.iter().rev() {
+            if state.update_seq != previous_seq.saturating_add(1) {
+                return Ok(kept(format!(
+                    "RefState {id} has update_seq {} where {origin_ref_name}'s chain needs {}; the history is kept as \
+                     {received_ref_name}. Read it with `prikk log --ref {received_ref_name}`, then bring it in with {merge}",
+                    state.update_seq,
+                    previous_seq.saturating_add(1)
+                )));
+            }
+            previous_seq = state.update_seq;
         }
-        next = payload.previous_ref_state_id;
-        newest_first.push((id, payload));
-        if newest_first.len() > 1_000_000 {
-            return Err(PrikkError::Integrity(
-                "bundle import --adopt: the RefState chain is implausibly long".to_string(),
-            ));
+        local_payload = Some(payload);
+    }
+    // Only the states after the local tip are judged: the ones before it were adopted here already.
+    for (id, envelope, _) in &walked.newest_first {
+        if local_tip.is_some() {
+            if let Err(issue) = verify_trusted_publication_envelope(adopted_policy, envelope) {
+                return Ok(kept(untrusted_reason(
+                    &issue,
+                    envelope,
+                    *id,
+                    received_ref_name,
+                )));
+            }
         }
     }
+    let advance: Vec<(ObjectId, ObjectEnvelope, RefStatePayload)> =
+        walked.newest_first.into_iter().rev().collect();
+
+    // A bundle that carries records publishes by them: one per state of the advance, each judged by the same predicate as the state
+    // (`verify` judges a record's signer apart from its state's), and never a gap filled by the receiver's key.
+    let mut records: Vec<ObjectEnvelope> = Vec::new();
+    if published_with == PublishedWith::CarriedRecords {
+        let by_state: std::collections::BTreeMap<ObjectId, &CarriedRecord> = carried
+            .iter()
+            .map(|record| (record.update.new_ref_state_id, record))
+            .collect();
+        let missing: Vec<ObjectId> = advance
+            .iter()
+            .map(|(id, _, _)| *id)
+            .filter(|id| !by_state.contains_key(id))
+            .collect();
+        if let Some(first_missing) = missing.first() {
+            return Ok(kept(format!(
+                "the bundle carries ref-log records for {} of the {} states of the advance (none for RefState {}); ask the sender for a \
+                 bundle made with `prikk bundle export --with-ref-log` from a repository that holds all of them. The history is kept \
+                 as {received_ref_name}",
+                advance.len() - missing.len(),
+                advance.len(),
+                first_missing
+            )));
+        }
+        for (id, _, _) in &advance {
+            let Some(&record) = by_state.get(id) else {
+                return Err(PrikkError::Integrity(format!(
+                    "bundle import --adopt: the record for RefState {id} was found and then was not"
+                )));
+            };
+            if let Err(issue) =
+                verify_trusted_publication_envelope(adopted_policy, &record.envelope)
+            {
+                return Ok(kept(untrusted_record_reason(
+                    &issue,
+                    record,
+                    received_ref_name,
+                )));
+            }
+            records.push(record.envelope.clone());
+        }
+    }
+
     // 0.66.0: nothing is adopted onto history this repository does not trust: not the RefStates alone, every Block behind them too.
     let judged = match crate::history_gate::judge_delivered(
         layout,
@@ -237,17 +566,149 @@ pub(super) fn plan_adoption(
     )? {
         Ok(judged) => judged,
         Err((_, finding)) => {
-            return Ok(AdoptionDecision::FellThrough {
-                reason: crate::history_gate::not_adopted_reason(&finding, received_ref_name),
-            });
+            return Ok(kept(crate::history_gate::not_adopted_reason(
+                &finding,
+                received_ref_name,
+            )));
         }
     };
-    newest_first.reverse();
-    Ok(AdoptionDecision::Adopt(AdoptionPlan {
+
+    let mut note = remote_reason;
+    let mut finish_first = None;
+    if let (Some(local), Some(local_payload)) = (local_tip, local_payload.as_ref()) {
+        let merge =
+            crate::ref_resolution::merge_received_command(origin_ref_name, received_ref_name);
+        // A closed branch is not built on; reopening it is a state of its own, so a delivery that extends it no longer is.
+        if local_payload.closed {
+            return Ok(kept(format!(
+                "{origin_ref_name} is closed here (RefState {local}); `prikk branch reopen {origin_ref_name}` opens it, then bring the \
+                 history in with {merge}. The history is kept as {received_ref_name}"
+            )));
+        }
+        let is_current = adoption.current_branch.as_deref() == Some(origin_ref_name);
+        if is_current && advance.last().is_some_and(|(_, _, state)| state.closed) {
+            let others: Vec<String> = ref_store
+                .list_ref_pointers()?
+                .into_iter()
+                .map(|pointer| pointer.ref_name)
+                .filter(|name| name.starts_with("heads/") && name != origin_ref_name)
+                .collect();
+            let way = match others.first() {
+                Some(other) => format!(
+                    "stop it being the current branch with `prikk branch switch {other}`, then run the import again"
+                ),
+                None => format!(
+                    "this repository has no other branch: create one with `prikk branch create heads/<name> --from {origin_ref_name}` \
+                     and switch to it with `prikk branch switch heads/<name>`, then run the import again"
+                ),
+            };
+            return Ok(kept(format!(
+                "this delivery closes {origin_ref_name}, which is the current branch here; {way}. The history is kept as {received_ref_name}"
+            )));
+        }
+        // The interrupted publication of the local tip (Finding 1): the pointer leads the log by this state, and the bundle carries its record.
+        if published_with == PublishedWith::CarriedRecords {
+            let replay = ref_store.replay_log(origin_ref_name)?;
+            if replay.has_item_failure() {
+                return Err(PrikkError::Precondition(format!(
+                    "{origin_ref_name}'s ref log has a damaged record; run `prikk doctor` before adopting onto it"
+                )));
+            }
+            let mut log_tip = None;
+            for record in &replay.records {
+                log_tip = Some(
+                    prikk_object::RefUpdatePayload::decode_canonical(
+                        &record.envelope.canonical_payload,
+                    )?
+                    .new_ref_state_id,
+                );
+            }
+            if log_tip != Some(local) {
+                let leads_by_one = log_tip == local_payload.previous_ref_state_id;
+                let record = carried
+                    .iter()
+                    .find(|record| record.update.new_ref_state_id == local);
+                match (leads_by_one, record) {
+                    (true, Some(record)) => {
+                        if let Err(issue) =
+                            verify_trusted_publication_envelope(adopted_policy, &record.envelope)
+                        {
+                            return Ok(kept(untrusted_record_reason(
+                                &issue,
+                                record,
+                                received_ref_name,
+                            )));
+                        }
+                        finish_first = Some((local, record.envelope.clone()));
+                        note = Some(match note {
+                            Some(existing) => format!(
+                                "{existing}; finished the interrupted publication of RefState {local} from the bundle's record"
+                            ),
+                            None => format!(
+                                "finished the interrupted publication of RefState {local} from the bundle's record"
+                            ),
+                        });
+                    }
+                    _ => {
+                        return Err(PrikkError::Precondition(if adoption.has_own_key {
+                            format!(
+                                "{origin_ref_name}'s pointer and ref log disagree (an interrupted publication): `prikk ref complete \
+                                 {origin_ref_name}` finishes it, then run the import again"
+                            )
+                        } else {
+                            format!(
+                                "{origin_ref_name}'s pointer and ref log disagree (an interrupted publication), and this bundle cannot \
+                                 finish it: run this import again with a bundle made by `prikk bundle export --with-ref-log` that \
+                                 carries RefState {local}'s record (the sender's own repository has it)"
+                            )
+                        }));
+                    }
+                }
+            }
+        }
+        if advance.is_empty() && finish_first.is_none() {
+            return Ok(AdoptionDecision::NothingToAdopt {
+                reason: format!(
+                    "{origin_ref_name} already holds RefState {local}, the bundle's tip, so there is nothing to adopt; no pointer under \
+                     {received_ref_name} is written"
+                ),
+            });
+        }
+        // The current branch also writes its worktree, by `merge`'s own rule: a clean worktree and nothing in the way. Not met: nothing
+        // is adopted, and the sentence is the one `merge` gives.
+        if is_current && !advance.is_empty() {
+            let target = advance
+                .last()
+                .map_or(local_payload.target_object_id, |(_, _, state)| {
+                    state.target_object_id
+                });
+            if let Err(error) = refuse_current_branch_obstacles(
+                layout,
+                adoption.current_branch.as_deref(),
+                origin_ref_name,
+                reader,
+                target,
+            ) {
+                return Ok(kept(format!(
+                    "{}; the history is kept as {received_ref_name}",
+                    plain_message(&error)
+                )));
+            }
+        }
+    }
+
+    Ok(AdoptionDecision::Adopt(Box::new(AdoptionPlan {
+        base: local_tip,
+        states: advance
+            .into_iter()
+            .map(|(id, _, state)| (id, state))
+            .collect(),
+        records,
+        finish_first,
+        published_with,
+        remote_reason: note,
         judged,
-        states: newest_first,
-        remote_reason,
-    }))
+    })))
 }
 
 /// The typeable reason a delivered RefState is not trusted: which key signed it, and what to do.
@@ -282,58 +743,98 @@ fn untrusted_reason(
     }
 }
 
-/// Publish the planned chain as the local branch, after the importer has written every carried object. The receiver signs one
-/// `RefUpdate` per RefState, oldest first, over the delivered RefState (never re-signed). When the branch is the current branch it
-/// is materialized into the worktree afterwards, by the shared capture and `materialize_after_publish`.
+/// Publish the planned advance as the local branch, after the importer has written every carried object. Each state is published with
+/// the bundle's own record for it, unchanged, or with a `RefUpdate` the receiver signs (oldest first, over the delivered RefState,
+/// never re-signed). A record the interrupted publication of the local tip lacks is written first. When the branch is the current
+/// branch it is materialized into the worktree afterwards, by the shared capture and `materialize_after_publish`.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn publish_adoption(
     layout: &RepositoryLayout,
     object_store: &mut crate::object_store::ObjectWriteSession,
     container_locks: &crate::lock::ContainerLockGuard,
-    adoption: &BundleAdoption<'_>,
+    signer: Option<&dyn MaintainerSigner>,
     plan: &AdoptionPlan,
     origin_ref_name: &str,
     current_branch: Option<&str>,
 ) -> Result<AdoptedOutcome> {
     let ref_store = RefStore::new(layout.clone());
-    let final_state = plan.states.last().map(|(id, _)| *id).ok_or_else(|| {
-        PrikkError::Integrity("bundle import --adopt: an empty RefState chain".to_string())
-    })?;
-    let pending = capture_for_current_branch(
-        layout,
-        current_branch,
-        origin_ref_name,
-        &*object_store,
-        final_state,
-        Some(
-            "this bundle's own objects are already written; run the same import again to resume, picking up from here",
-        ),
-    )?;
-    let signer = DynSigner(adoption.signer);
-    let mut expected_previous: Option<ObjectId> = None;
-    for (state_id, state) in &plan.states {
+    // Nothing moves when there is nothing to publish, so no worktree is captured or written for it.
+    let pending = match plan.states.last() {
+        Some((final_state, _)) => capture_for_current_branch(
+            layout,
+            current_branch,
+            origin_ref_name,
+            &*object_store,
+            *final_state,
+            Some(
+                "this bundle's own objects are already written; run the same import again to resume, picking up from here",
+            ),
+        )?,
+        None => None,
+    };
+    if let Some((state_id, record)) = &plan.finish_first {
+        let ref_state = object_store.read_object(*state_id)?.ok_or_else(|| {
+            PrikkError::Integrity(format!(
+                "bundle import --adopt: RefState {state_id} is not held here"
+            ))
+        })?;
+        let payload = RefStatePayload::decode_canonical(
+            &ref_state.canonical_payload,
+            ref_state.schema_version,
+        )?;
+        ref_store.publish_with_object_store_under_held_lock(
+            object_store,
+            &RefPublication {
+                ref_name: origin_ref_name.to_string(),
+                expected_previous_ref_state_id: payload.previous_ref_state_id,
+                ref_state,
+                ref_update: record.clone(),
+            },
+            container_locks,
+        )?;
+    }
+    let mut expected_previous: Option<ObjectId> = plan.base;
+    for (index, (state_id, state)) in plan.states.iter().enumerate() {
         let ref_state = object_store.read_object(*state_id)?.ok_or_else(|| {
             PrikkError::Integrity(format!(
                 "bundle import --adopt: RefState {state_id} was not written by the import"
             ))
         })?;
-        let update = RefUpdatePayload {
-            ref_name: origin_ref_name.to_string(),
-            old_ref_state_id: expected_previous,
-            new_ref_state_id: *state_id,
-            new_target_object_id: state.target_object_id,
-            update_seq: state.update_seq,
-            created_at: 0,
-            author_key_id: signer.key_id().to_string(),
+        let update_envelope = match plan.published_with {
+            PublishedWith::CarriedRecords => plan.records.get(index).cloned().ok_or_else(|| {
+                PrikkError::Integrity(format!(
+                    "bundle import --adopt: no carried record for RefState {state_id}"
+                ))
+            })?,
+            PublishedWith::OwnKey => {
+                let signer = DynSigner(signer.ok_or_else(|| {
+                    PrikkError::Integrity(
+                        "bundle import --adopt: a bundle with no records needs the receiver's key, and none was given".to_string(),
+                    )
+                })?);
+                let update = RefUpdatePayload {
+                    ref_name: origin_ref_name.to_string(),
+                    old_ref_state_id: expected_previous,
+                    new_ref_state_id: *state_id,
+                    new_target_object_id: state.target_object_id,
+                    update_seq: state.update_seq,
+                    created_at: 0,
+                    author_key_id: signer.key_id().to_string(),
+                };
+                let mut envelope = ObjectEnvelope::unsigned(
+                    ObjectType::RefUpdate,
+                    1,
+                    update.to_canonical_bytes()?,
+                );
+                let update_id = envelope.object_id();
+                envelope.add_signature(maintainer_signature(
+                    &signer,
+                    ObjectType::RefUpdate,
+                    update_id,
+                )?)?;
+                envelope
+            }
         };
-        let mut update_envelope =
-            ObjectEnvelope::unsigned(ObjectType::RefUpdate, 1, update.to_canonical_bytes()?);
-        let update_id = update_envelope.object_id();
-        update_envelope.add_signature(maintainer_signature(
-            &signer,
-            ObjectType::RefUpdate,
-            update_id,
-        )?)?;
         ref_store.publish_with_object_store_under_held_lock(
             object_store,
             &RefPublication {

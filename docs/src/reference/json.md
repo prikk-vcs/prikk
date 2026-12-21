@@ -242,16 +242,18 @@ One section per schema, in alphabetical order. A heading is the schema name; the
 | `dropped_signatures[].object_id` | string | P | 0.56.0 | [code] a signature not stored |
 | `dropped_signatures[].object_type` | string | P | 0.56.0 | [code] a signature not stored |
 | `dropped_signatures[].reason` | string | P | 0.56.0 | [code] a signature not stored |
+| `advanced_states` | integer | P | 0.70.0 | the states `--adopt` published: for an existing branch, the ones after its tip; `0` when nothing was adopted |
 | `landed_as` | string | P | 0.56.0 |  |
 | `materialized_deleted_files` | integer | P | 0.56.0 |  |
 | `materialized_into_worktree` | boolean | P | 0.56.0 |  |
 | `materialized_unchanged_files` | integer | P | 0.56.0 | since 0.64.0 a file that already holds its bytes and its executable bit counts here whatever its other permission bits (0.63.0 counted a `0600` file as written) |
 | `materialized_written_files` | integer | P | 0.56.0 |  |
 | `merged_object_count` | integer | P | 0.56.0 |  |
-| `object_count` | integer | P | 0.56.0 |  |
+| `object_count` | integer | P | 0.56.0 | since 0.70.0 not counting the ref-log records of a `single-ref-with-ref-log` bundle |
 | `pointer_updated` | boolean | P | 0.56.0 |  |
 | `recorded_author_key_count` | integer | P | 0.56.0 |  |
-| `ref_log_record_count` | integer | P | 0.70.0 | the sender's signed ref-log records the bundle carried, counted among `object_count`; **none is stored**: a plain import keeps the history as received and moves no branch |
+| `published_with` | string | N | 0.70.0 | open: carried-records, own-key; how an adopted branch was published (the sender's own records, unchanged, or the receiver's key); `null` when nothing was adopted |
+| `ref_log_record_count` | integer | P | 0.70.0 | the sender's signed ref-log records the bundle carried; **not** counted in `object_count`; **none is stored** by a plain import: a plain import keeps the history as received and moves no branch |
 | `ref_name` | string | P | 0.56.0 |  |
 | `ref_state_chain` | string | N | 0.56.0 | open: extends, older, unrelated; `null` when no pointer was compared |
 | `ref_state_id` | string | P | 0.56.0 |  |
@@ -278,7 +280,9 @@ One section per schema, in alphabetical order. A heading is the schema name; the
 | `effects[].path` | string | P | 0.37.0 |  |
 | `import_adoption` | object | N | 0.58.0 | `null` unless `--adopt` was given |
 | `import_adoption.adopted` | boolean | P | 0.58.0 | [code] whether the delivery would land as a local branch |
+| `import_adoption.advanced_states` | integer | P | 0.70.0 | [code] the states it would publish; `0` when it would not adopt |
 | `import_adoption.landed_as` | string | P | 0.58.0 | [code] where it would land |
+| `import_adoption.published_with` | string | N | 0.70.0 | [code] open: carried-records, own-key; `null` when it would not adopt |
 | `import_adoption.reason` | string | N | 0.58.0 | [code] why it would not be adopted; `null` when it would |
 | `import_class` | string | P | 0.56.0 | open: no-local-history, already-at-tip, rollback, fast-forward, diverged, does-not-connect; what `bundle import` of this delivery would classify as against the received pointer (`remotes/…`), not against `local_ref` (the text's `bundle import of this delivery would classify as:` line) |
 | `import_ref_state_chain` | string | N | 0.56.0 | open: extends, older, unrelated; the delivery's ref state against the received pointer; `null` when no pointer was compared |
@@ -293,7 +297,8 @@ One section per schema, in alphabetical order. A heading is the schema name; the
 | `manifest.repository_format` | integer | P | 0.37.0 | the format number the bundle declares: the repository's own for 6, 7 and 8, and **8 for a repository of format 9, 10 or 11** (the trust chain and its anchor never travel) |
 | `manifest.scope` | string | P | 0.70.0 | open: single-ref, single-ref-with-ref-log; the second means the bundle carries the sender's signed ref-log records (`bundle export --with-ref-log`), which prikk 0.69.0 and older refuse with `bundle manifest declares unknown scope tag 1` |
 | `manifest.tool_version` | string | P | 0.37.0 |  |
-| `ref_log_record_count` | integer | P | 0.70.0 | the sender's signed ref-log records the bundle carries, `0` unless its scope is `single-ref-with-ref-log`; counted among `object_count` |
+| `ref_log_record_count` | integer | P | 0.70.0 | the sender's signed ref-log records the bundle carries, `0` unless its scope is `single-ref-with-ref-log`; not counted in `object_count` |
+| `ref_state_count` | integer | P | 0.70.0 | the RefStates the bundle carries, so records for every state read apart from records for some (`bundle import --adopt` needs one per state) |
 | `ref_state_chain` | string | N | 0.56.0 | open: extends, older, unrelated; the delivery's ref state against `local_ref`'s; `null` when no pointer was compared (for example `local_ref` holds no history) |
 | `rename_note` | string | P | 0.37.0 |  |
 | `schema_version` | string | P | 0.37.0 | closed: bundle-preview-v1 |
@@ -317,8 +322,9 @@ One section per schema, in alphabetical order. A heading is the schema name; the
 | `manifest.scope` | string | P | 0.70.0 | open: single-ref, single-ref-with-ref-log; the second means the bundle carries the sender's signed ref-log records (`bundle export --with-ref-log`), which prikk 0.69.0 and older refuse with `bundle manifest declares unknown scope tag 1` |
 | `manifest.tool_version` | string | P | 0.60.0 | the prikk that wrote it |
 | `note` | string | P | 0.60.0 | **prose, not promised in its wording:** that this checks structure and internal consistency only, that no signature is cryptographically verified, and that a verified bundle is not yet a trusted one |
-| `object_count` | integer | P | 0.60.0 | objects the bundle carries |
-| `ref_log_record_count` | integer | P | 0.70.0 | the sender's signed ref-log records the bundle carries, `0` unless its scope is `single-ref-with-ref-log`; counted among `object_count` |
+| `object_count` | integer | P | 0.60.0 | objects the bundle carries; since 0.70.0 **not** counting the ref-log records of a `single-ref-with-ref-log` bundle (`ref_log_record_count` beside it) |
+| `ref_log_record_count` | integer | P | 0.70.0 | the sender's signed ref-log records the bundle carries, `0` unless its scope is `single-ref-with-ref-log`; not counted in `object_count` |
+| `ref_state_count` | integer | P | 0.70.0 | the RefStates the bundle carries, so records for every state read apart from records for some (`bundle import --adopt` needs one per state) |
 | `ref_name` | string | P | 0.60.0 | the exported ref's own name in the source repository |
 | `ref_state_id` | string | P | 0.60.0 | the exported ref's RefState object |
 | `schema_version` | string | P | 0.60.0 | closed: bundle-verify-v1 |

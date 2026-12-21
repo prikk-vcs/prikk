@@ -104,6 +104,8 @@ pub(super) struct ImportDecision {
     pub(super) refusals: Vec<ImportRefusal>,
     /// RFC 154 §6: the ref-log records a `single-ref-with-ref-log` bundle carries (checked, never stored); empty for any other.
     pub(super) carried_records: Vec<carried_records::CarriedRecord>,
+    /// 0.70.0: the RefStates the bundle carries.
+    pub(super) ref_state_count: usize,
 }
 
 /// Read the bundle's header (the magic, the declared size and count, the ref name): the checks that need no repository and no lock.
@@ -163,6 +165,43 @@ pub(super) fn read_header(
         has_author_key_section,
         has_manifest_section,
     })
+}
+
+/// The scope the bundle's manifest declares, read without a repository (0.70.0): the header, a skip past the object frames, the author-key
+/// section, then the manifest's scope. `None` for a bundle with no manifest (`PBNDL001`/`002`). The caller chooses by it **before** it
+/// asks for a seed: a bundle that carries the sender's records needs none. Leaves `source` rewound.
+pub(super) fn read_scope(
+    source: &mut BundleSource,
+    options: &BundleImportOptions,
+) -> Result<Option<BundleScope>> {
+    let header = read_header(source, options)?;
+    skip_object_frames(source, header.count, options.max_object_bytes)?;
+    if header.has_author_key_section {
+        let author_key_count = read_u64_from(source)?;
+        if author_key_count > len_to_u64(options.max_object_count)? {
+            return Err(PrikkError::MalformedData(format!(
+                "bundle declares {author_key_count} author key entries, over the configured limit of {}",
+                options.max_object_count
+            )));
+        }
+        for _ in 0..author_key_count {
+            read_bytes_u64_from(source, options.max_total_bytes)?;
+            read_array_from::<32>(source)?;
+        }
+    }
+    let scope = if header.has_manifest_section {
+        read_u64_from(source)?;
+        read_bytes_u64_from(source, options.max_total_bytes)?;
+        read_bytes_u64_from(source, options.max_total_bytes)?;
+        read_u64_from(source)?;
+        Some(BundleScope::from_wire_tag(read_u64_from(source)?)?)
+    } else {
+        None
+    };
+    source.seek(SeekFrom::Start(0)).map_err(|err| {
+        PrikkError::Integrity(format!("bundle import: failed to rewind the input: {err}"))
+    })?;
+    Ok(scope)
 }
 
 /// Decide what `bundle import` of this delivery does, against this repository, reading only. See the module doc. `Err` is a walk that
@@ -562,6 +601,10 @@ pub(super) fn decide(
         let planned = adopt::plan_adoption(
             layout,
             adoption,
+            manifest
+                .as_ref()
+                .is_some_and(|declared| declared.scope.carries_ref_log_records()),
+            &carried_records,
             &origin_ref_name,
             &received_ref_name,
             ref_state_id,
@@ -573,7 +616,9 @@ pub(super) fn decide(
         );
         match planned {
             Ok(decision) => match (&decision, adoption) {
-                (adopt::AdoptionDecision::Adopt(_), Some(adoption)) => {
+                // An existing branch's current-branch rule is part of the plan itself (it lands as received, in `merge`'s own words);
+                // only a branch that is absent refuses here, as it always did.
+                (adopt::AdoptionDecision::Adopt(plan), Some(adoption)) if plan.base.is_none() => {
                     match adopt_local_ref::refuse_current_branch_obstacles(
                         layout,
                         adoption.current_branch.as_deref(),
@@ -601,6 +646,10 @@ pub(super) fn decide(
             }
         }
     };
+    let ref_state_count = membership
+        .values()
+        .filter(|object_type| **object_type == ObjectType::RefState)
+        .count();
     // 0.49.0 step 0, finding 3 / 0.55.0 step 3 Part 3b-i (R1): dependency order, computed purely
     // over `prepared`'s own cheap `(id, type, dependency ids)` metadata.
     let write_order = dependency_order_indices(&prepared)?;
@@ -621,5 +670,6 @@ pub(super) fn decide(
         write_order,
         refusals,
         carried_records,
+        ref_state_count,
     })
 }

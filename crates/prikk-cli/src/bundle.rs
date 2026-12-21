@@ -46,7 +46,7 @@ use prikk_store::{
     BundleAdoption, BundleImportOptions, BundleManifest, BundleScope,
     DEFAULT_BUNDLE_MAX_OBJECT_BYTES, DEFAULT_BUNDLE_MAX_OBJECT_COUNT,
     DEFAULT_BUNDLE_MAX_TOTAL_BYTES, export_bundle, export_bundle_with_ref_log,
-    import_bundle_adopting, verify_bundle,
+    import_bundle_adopting, read_bundle_scope, verify_bundle,
 };
 
 /// Dispatch `prikk bundle [export|import|preview|verify]`.
@@ -100,7 +100,10 @@ fn run_export(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliEr
     );
     // Only when asked for: an export without the flag prints exactly what it always did.
     if parsed.with_ref_log {
-        println!("{}", ref_log_records_line(report.ref_log_record_count));
+        println!(
+            "{}",
+            ref_log_records_line(report.ref_log_record_count, report.ref_log_record_count)
+        );
     }
     print_manifest(&report.manifest);
     println!("wrote {}", parsed.output.display());
@@ -124,7 +127,13 @@ fn run_import(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliEr
         .with_allow_non_fast_forward(parsed.allow_non_fast_forward);
     // 0.57.0 S1b: `--adopt` publishes the delivered branch under the receiver's own maintainer key, so a missing key refuses here,
     // before the bundle is opened for writing, naming how to set one up.
-    let adopt_signer = if parsed.adopt {
+    // 0.70.0 (RFC 154 §6): a bundle that carries the sender's own ref-log records is published by them, so the seed is not read for it;
+    // the manifest's scope is read first, and only a bundle with none asks for the receiver's key.
+    let carries_records = parsed.adopt
+        && read_bundle_scope(&mut source, &options)
+            .map_err(|err| importer_error(err, &object_bound, "bundle-import"))?
+            .is_some_and(BundleScope::carries_ref_log_records);
+    let adopt_signer = if parsed.adopt && !carries_records {
         Some(crate::maintainer_signer_from_env().map_err(|err| {
             CliError::Failure(format!(
                 "bundle import --adopt publishes the branch under your own maintainer key, and none is usable: {}. Check with \
@@ -135,8 +144,17 @@ fn run_import(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliEr
     } else {
         None
     };
-    let adoption = adopt_signer.as_ref().map(|signer| BundleAdoption {
-        signer,
+    // Whether a maintainer key is usable decides which way out a refusal names; read without opening the seed.
+    let has_own_key = parsed.adopt
+        && crate::key_material::configured_key_id_without_the_seed(
+            crate::key_material::Role::Maintainer,
+        )
+        .is_ok_and(|(_, missing)| missing.is_none());
+    let adoption = parsed.adopt.then(|| BundleAdoption {
+        has_own_key,
+        signer: adopt_signer
+            .as_ref()
+            .map(|signer| signer as &dyn prikk_store::MaintainerSigner),
         current_branch: crate::current_branch::defaulted_current_branch,
     });
     let report = import_bundle_adopting(&layout, &mut source, &options, adoption.as_ref())
@@ -176,7 +194,7 @@ fn print_bundle_import_plain(report: &prikk_store::BundleImportReport, key_adopt
     // RFC 154 §6: shown only when the bundle carries records, so an ordinary import reads exactly as before.
     if report.ref_log_record_count > 0 {
         println!(
-            "ref-log records: {} carried in the bundle's object list, none stored (a plain import keeps the history as received and moves no branch)",
+            "ref-log records: {} carried, none stored (a plain import keeps the history as received and moves no branch)",
             report.ref_log_record_count
         );
     }
@@ -205,11 +223,20 @@ fn print_bundle_import_plain(report: &prikk_store::BundleImportReport, key_adopt
         println!("ref state chain: {}", chain.as_str());
     }
     if report.adopted {
-        println!(
-            "note: {ref_name} is now a local branch, published by your own maintainer key over the RefStates the bundle carried; \
-             the original signers stay on those RefStates, and no MAINTAINER key was trusted by this import",
-            ref_name = report.landed_as
-        );
+        match report.published_with {
+            Some(prikk_store::PublishedWith::CarriedRecords) => println!(
+                "note: {ref_name} is now a local branch, advanced by {states} state{plural} and published with the sender's own ref-log \
+                 records, unchanged; the original signers stay on those RefStates and records, and no MAINTAINER key was trusted by this import",
+                ref_name = report.landed_as,
+                states = report.advanced_states,
+                plural = if report.advanced_states == 1 { "" } else { "s" },
+            ),
+            _ => println!(
+                "note: {ref_name} is now a local branch, published by your own maintainer key over the RefStates the bundle carried; \
+                 the original signers stay on those RefStates, and no MAINTAINER key was trusted by this import",
+                ref_name = report.landed_as
+            ),
+        }
         if let Some(materialized) = &report.materialization {
             crate::warn_anchor_fallbacks(materialized.anchor_fallback.iter());
             crate::say_removed_temporaries(materialized.removed_temporaries);
@@ -332,10 +359,15 @@ fn run_preview(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliE
     // (the key-id file or the variable) and judges its standing from the trust policy; `bundle import`, which signs, is what proves the
     // id is the seed's. A seed file that is absent is the import's own refusal, in the import's own sentence.
     let adoption = if parsed.adopt {
+        // 0.70.0: a bundle that carries the sender's records is published by them, and needs no key of the receiver's.
+        let carries_records = read_bundle_scope(&mut source, &options)
+            .map_err(|err| importer_error(err, &object_bound, "bundle-preview"))?
+            .is_some_and(BundleScope::carries_ref_log_records);
         let (key_id, missing_seed) = crate::key_material::configured_key_id_without_the_seed(
             crate::key_material::Role::Maintainer,
         )?;
-        if let Some(err) = missing_seed {
+        let has_own_key = missing_seed.is_none();
+        if let Some(err) = missing_seed.filter(|_| !carries_records) {
             return Err(CliError::Failure(format!(
                 "bundle import --adopt publishes the branch under your own maintainer key, and none is usable: {}. Check with \
                  `prikk key status --role maintainer`, or create one with `prikk setup`",
@@ -343,8 +375,9 @@ fn run_preview(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliE
             )));
         }
         Some(prikk_store::AdoptionRequest {
-            key_id,
+            key_id: (has_own_key && !carries_records).then_some(key_id),
             public_key: None,
+            has_own_key,
             current_branch: crate::current_branch::defaulted_current_branch(&layout),
         })
     } else {
@@ -464,7 +497,10 @@ fn run_verify(args: Vec<String>) -> std::result::Result<(), CliError> {
         "author key material: {} present (continuity only, not a trust decision)",
         report.author_key_count
     );
-    println!("{}", ref_log_records_line(report.ref_log_record_count));
+    println!(
+        "{}",
+        ref_log_records_line(report.ref_log_record_count, report.ref_state_count)
+    );
     match &report.manifest {
         Some(manifest) => print_manifest(manifest),
         None => println!(
@@ -497,13 +533,17 @@ fn print_manifest(manifest: &BundleManifest) {
 }
 
 /// The one line `bundle export --with-ref-log`, `bundle verify` and `bundle preview` print about the records a bundle carries.
-pub(crate) fn ref_log_records_line(count: usize) -> String {
+///
+/// `states` is how many RefStates the bundle carries. Records for every state read `3 carried, one per state`; fewer read `K carried,
+/// for K of N states`, and say what `--adopt` needs, since an advance is published only by a record for each of its states.
+pub(crate) fn ref_log_records_line(count: usize, states: usize) -> String {
     if count == 0 {
         "ref-log records: none carried".to_string()
+    } else if count >= states {
+        format!("ref-log records: {count} carried, one per state")
     } else {
         format!(
-            "ref-log records: {count} carried (the sender's signed records, one per state of the ref; a receiver with no key of its \
-             own can adopt the branch from them once it has adopted the sender's maintainer key)"
+            "ref-log records: {count} carried, for {count} of {states} states (bundle import --adopt needs one per state)"
         )
     }
 }
@@ -698,8 +738,24 @@ fn parse_import_args(args: Vec<String>) -> std::result::Result<ImportArgs, CliEr
 #[cfg(test)]
 #[allow(clippy::expect_used, clippy::unwrap_used)]
 mod tests {
-    use super::run_export;
+    use super::{ref_log_records_line, run_export};
     use prikk_store::{MaintainerSigner, ObjectWriter};
+
+    /// Part 1 review, fixes 2 and 3: the shortened line, and the line for records for some states only. Perturbation: print the old
+    /// sentence, or the count alone for a partial bundle.
+    #[test]
+    fn the_ref_log_records_line_says_one_per_state_or_k_of_n() {
+        assert_eq!(ref_log_records_line(0, 3), "ref-log records: none carried");
+        assert_eq!(ref_log_records_line(0, 0), "ref-log records: none carried");
+        assert_eq!(
+            ref_log_records_line(3, 3),
+            "ref-log records: 3 carried, one per state"
+        );
+        assert_eq!(
+            ref_log_records_line(2, 3),
+            "ref-log records: 2 carried, for 2 of 3 states (bundle import --adopt needs one per state)"
+        );
+    }
 
     /// 0.52.0 step 1 Part A round 2 (A-2): through the real `run_export` path, including the real
     /// `durable_output::write_new_file_durably` call -- not the library-level `export_bundle`,

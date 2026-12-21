@@ -15,6 +15,7 @@ All notable changes to prikk are recorded here, and for releases before the curr
 
 ### Changed
 
+- **`bundle import --adopt` advances a branch the receiver already holds, when the bundle carries the sender's own ref-log records (`bundle export --with-ref-log`).** The new states are published by those records, unchanged, so no key of the receiver's is read; it lands under `remotes/` when the delivery does not extend the branch, is signed by a key not adopted here, or meets unsealed work or a dirty worktree. A bundle with no records keeps its old route and sentence for an existing branch. `archive import --adopt` is unchanged.
 - **`prikk trust`'s summary** in `prikk help`: *Choose whose maintainer keys this repository trusts* → *Choose trusted maintainer keys; list author keys*.
 
 ### Fixed
@@ -26,6 +27,9 @@ All notable changes to prikk are recorded here, and for releases before the curr
 
 ### Output changes
 
+- **`bundle preview --adopt` (H1):** one class and one landing. When the delivery would become a local branch, the line *bundle import of this delivery would classify as: <class>* (and its *ref state chain*) is **not printed**; it was printed beside *would land: <ref> (a local branch)*, two answers to one question. It is printed when the delivery would land as received. *would land: heads/main (a local branch)* → *would land: heads/main (a local branch, advanced by N states, published with the sender's own records)* (or *your own key*).
+- **`object_count` counts objects, not ref-log records** in `bundle verify`, `bundle preview`, `bundle import` and `bundle export`, text and JSON: a `--with-ref-log` bundle reports the object count of the plain bundle of the same ref, and `ref_log_record_count` beside it. The line is *ref-log records: 3 carried, one per state* (it was a sentence of two clauses), and *ref-log records: K carried, for K of N states (bundle import --adopt needs one per state)* when a bundle has records for some states only. Both are new in 0.70.0, so nothing released changes.
+- **JSON, additive:** `ref_state_count` in `bundle-verify-v1` and `bundle-preview-v1`; `advanced_states` and `published_with` in `bundle-import-report-v1` and in `import_adoption` of `bundle-preview-v1`.
 - **`show`'s author line:** *author <id> (sound)* → *author <id> (sound), key <64 hex digits>*; *(unverifiable)* → *(unverifiable), key not recorded here*; *(invalid)* with one key recorded → *(invalid), key <64 hex digits>*; with two different keys recorded for the id → *(invalid), two different keys are recorded for this id: compare each with `prikk key public --role author` on the author's machine (`prikk trust author list` shows both)*.
 - **`author.outcome` is `unreadable`, where it was `invalid`,** in a repository whose author-key container has a damaged entry (`show`, `status --format json`, `sync pending`): *the author keys recorded here cannot be read (a damaged entry); restore this repository's `.prikk/` from a backup taken before the damage, or, in a new repository that trusts the same maintainers (`prikk trust maintainer add`, or `prikk trust import`), run `prikk archive import <archive> --adopt` on an earlier archive*. `sync accept` refuses there, as before.
 - **`author.key_id` of an `invalid` author** with several AUTHOR signatures is the one that failed, where it was the first.

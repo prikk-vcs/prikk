@@ -76,6 +76,7 @@ use std::ops::Range;
 
 mod adopt;
 pub(crate) mod adopt_local_ref;
+pub use adopt::PublishedWith;
 pub(crate) mod carried_records;
 mod decision;
 mod preview;
@@ -285,14 +286,14 @@ pub struct BundleExportReport {
     pub ref_name: String,
     /// The exported ref's target Block at export time.
     pub tip_block_id: ObjectId,
-    /// Total objects carried in the bundle (the RefState plus its full genesis-complete closure).
+    /// Total objects carried in the bundle (the RefState plus its full genesis-complete closure), **not counting the ref-log records** (0.70.0).
     pub object_count: usize,
     /// DC-53 Stage 2, D6: AUTHOR key entries carried in the bundle's author-key section -- one per
     /// distinct `key_id` among the bundle's Patches for which this repository has local material,
     /// never a count of the Patches themselves.
     pub author_key_count: usize,
     /// RFC 154 §6 (0.70.0): the sender's signed ref-log records the export carries, one per state of the ref (`0` without
-    /// `with_ref_log`). Counted among `object_count`.
+    /// `with_ref_log`). Not counted in `object_count`.
     pub ref_log_record_count: usize,
     /// DC-44 increment 3: this export's own self-describing manifest. Always present -- export
     /// always emits `PBNDL003`.
@@ -310,13 +311,16 @@ pub struct BundleVerifyReport {
     /// The ref's resolved tip Block id (one hop for a Branch, two for a Tag — the same resolution
     /// `export_bundle` performs).
     pub tip_block_id: ObjectId,
-    /// Total objects carried in the bundle.
+    /// Total objects carried in the bundle, **not counting the ref-log records** of a `single-ref-with-ref-log` bundle (0.70.0).
     pub object_count: usize,
     /// AUTHOR key entries carried in the bundle's author-key section.
     pub author_key_count: usize,
     /// RFC 154 §6 (0.70.0): the sender's signed ref-log records the bundle carries (`0` unless its scope is `single-ref-with-ref-log`).
-    /// Counted among `object_count`: they are frames of the bundle's list, though never objects of a store.
+    /// **Not** counted in `object_count`: they are frames of the bundle's list, though never objects of a store.
     pub ref_log_record_count: usize,
+    /// 0.70.0: the RefStates the bundle carries (one per state of the ref), so a reader can tell records for every state from records
+    /// for some of them.
+    pub ref_state_count: usize,
     /// DC-44 increment 3: this bundle's own self-describing manifest, if it carries one.
     /// `None` for a `PBNDL001`/`PBNDL002` bundle -- both predate the manifest section, and the
     /// absence itself is meaningful, not a decode failure (§4.2: their decode path is unchanged).
@@ -334,7 +338,7 @@ pub struct BundleImportReport {
     /// The imported RefState's object id, now the received pointer's target.
     pub ref_state_id: ObjectId,
     /// RFC 154 §6 (0.70.0): ref-log records the bundle carried. **None is stored**: a plain import keeps the history as received and
-    /// moves nothing; only `--adopt` (a later part of 0.70.0) republishes them. Counted among `object_count`.
+    /// moves nothing; only `--adopt` republishes them. **Not** counted in `object_count`.
     pub ref_log_record_count: usize,
     /// Total objects the bundle carried.
     pub object_count: usize,
@@ -375,6 +379,11 @@ pub struct BundleImportReport {
     /// 0.58.0 R2: set when an adopted branch's history did not replay cleanly (the Blocks before it are recorded as verified, it and the
     /// rest are not). The import still succeeded. `None` when nothing was adopted or the history replayed cleanly.
     pub adopted_history_note: Option<crate::AdoptedHistoryNote>,
+    /// 0.70.0 (RFC 154 §6): how many states the adoption published (`0` when nothing was adopted, or when the branch already held the
+    /// delivered tip). For an existing branch, the states after its tip.
+    pub advanced_states: usize,
+    /// 0.70.0: how an adopted branch was published (`carried-records`, the sender's own, or `own-key`); `None` when nothing was adopted.
+    pub published_with: Option<PublishedWith>,
 }
 
 /// The six block-content connectivity classes (0.56.0 step 3a, design review v2 ruling A2), from
@@ -604,6 +613,10 @@ pub struct BundleImportAdoption {
     pub landed_as: String,
     /// Why it would not be adopted (or the import's note when it would be, despite a rollback).
     pub reason: Option<String>,
+    /// 0.70.0: how many states it would publish (`0` when it would not adopt, or the branch already holds the tip).
+    pub advanced_states: usize,
+    /// 0.70.0: how it would be published (`carried-records` or `own-key`); `None` when it would not be adopted.
+    pub published_with: Option<PublishedWith>,
 }
 
 /// Full report of previewing a bundle's impact on a local ref (RFC 144 §4m), never mutating
@@ -643,6 +656,8 @@ pub struct BundlePreviewReport {
     pub manifest: Option<BundleManifest>,
     /// RFC 154 §6 (0.70.0): the ref-log records the bundle carries (`0` unless its scope says so). Never stored by a preview.
     pub ref_log_record_count: usize,
+    /// 0.70.0: the RefStates the bundle carries, beside `ref_log_record_count`.
+    pub ref_state_count: usize,
     /// 0.56.0 step 3a (A2): the finer six-value class -- see [`BundleConnectivityClass`] for how
     /// it relates to `connectivity` above.
     pub class: BundleConnectivityClass,
@@ -764,6 +779,7 @@ pub fn preview_bundle_adopting(
         adoption: adoption_decision,
         refusals,
         carried_records,
+        ref_state_count,
         ..
     } = decided;
     let ref_log_record_count = carried_records.len();
@@ -904,11 +920,22 @@ pub fn preview_bundle_adopting(
             adopted: true,
             landed_as: origin_ref_name.clone(),
             reason: plan.remote_reason.clone(),
+            advanced_states: plan.states.len(),
+            published_with: Some(plan.published_with),
+        }),
+        adopt::AdoptionDecision::NothingToAdopt { reason } => Some(BundleImportAdoption {
+            adopted: false,
+            landed_as: origin_ref_name.clone(),
+            reason: Some(reason.clone()),
+            advanced_states: 0,
+            published_with: None,
         }),
         adopt::AdoptionDecision::FellThrough { reason } => Some(BundleImportAdoption {
             adopted: false,
             landed_as: import_received_ref_name.clone(),
             reason: Some(reason.clone()),
+            advanced_states: 0,
+            published_with: None,
         }),
         // A hard adoption refusal: `import_refusals` says which.
         adopt::AdoptionDecision::NotRequested => None,
@@ -976,6 +1003,7 @@ pub fn preview_bundle_adopting(
             import_refusals,
             import_adoption,
             ref_log_record_count,
+            ref_state_count,
         },
         anchor_fallbacks,
     ))
@@ -1312,7 +1340,7 @@ fn export_bundle_choosing(
         });
     }
 
-    let object_count = objects.len();
+    let object_count = objects.len().saturating_sub(ref_log_record_count);
     let author_key_count = author_keys.len();
     let manifest = BundleManifest {
         repository_format: repository_format_number(layout.format()),
@@ -2112,6 +2140,20 @@ pub fn import_bundle(
     import_bundle_adopting(layout, source, options, None)
 }
 
+/// The scope a bundle's manifest declares, or `None` for a bundle with no manifest. Reads no repository and writes nothing (0.70.0): the
+/// caller reads it **before** it asks for a signing seed, since a bundle that carries the sender's own ref-log records
+/// (`single-ref-with-ref-log`) is published by them and needs none.
+///
+/// # Errors
+///
+/// A bundle whose header, sections or scope tag cannot be read.
+pub fn read_bundle_scope(
+    source: &mut BundleSource,
+    options: &BundleImportOptions,
+) -> Result<Option<BundleScope>> {
+    decision::read_scope(source, options)
+}
+
 /// [`import_bundle`], optionally **adopting** the delivered branch as a real local branch (`bundle import --adopt`, 0.57.0 S1b;
 /// see `bundle/adopt.rs`). With `None` this is exactly [`import_bundle`]. With `Some`, a delivered `heads/` ref that is absent
 /// locally and signed by an adopted key throughout its RefState chain is published as a local branch (the receiver signs the
@@ -2358,6 +2400,8 @@ pub fn import_bundle_adopting(
     // 0.57.0 S1b: an adopted branch is published as a real local branch and gets no received pointer; every other delivery
     // (including one `--adopt` could not land, with its reason) writes the pointer exactly as before.
     let mut adopted = false;
+    let mut advanced_states = 0_usize;
+    let mut published_with: Option<adopt::PublishedWith> = None;
     let mut landed_as = received_ref_name.clone();
     let mut adopt_reason: Option<String> = None;
     let mut materialization = None;
@@ -2368,13 +2412,15 @@ pub fn import_bundle_adopting(
                 layout,
                 &mut object_store,
                 &_container_locks,
-                adoption,
+                adoption.signer,
                 plan,
                 &origin_ref_name,
                 current_branch.as_deref(),
             )?;
             plan.judged.published(layout, &active_lock, &[]);
             adopted = true;
+            advanced_states = plan.states.len();
+            published_with = Some(plan.published_with);
             pointer_updated = false;
             landed_as.clone_from(&origin_ref_name);
             adopt_reason.clone_from(&plan.remote_reason);
@@ -2387,6 +2433,11 @@ pub fn import_bundle_adopting(
                     *final_state_id,
                 );
             }
+        }
+        (adopt::AdoptionDecision::NothingToAdopt { reason }, _) => {
+            adopt_reason = Some(reason.clone());
+            pointer_updated = false;
+            landed_as.clone_from(&origin_ref_name);
         }
         (adopt::AdoptionDecision::FellThrough { reason }, _) => {
             adopt_reason = Some(reason.clone());
@@ -2405,7 +2456,7 @@ pub fn import_bundle_adopting(
         ref_name: received_ref_name,
         ref_state_id,
         ref_log_record_count,
-        object_count,
+        object_count: object_count.saturating_sub(ref_log_record_count),
         written_object_count,
         merged_object_count,
         dropped_signatures,
@@ -2418,6 +2469,8 @@ pub fn import_bundle_adopting(
         adopt_reason,
         materialization,
         adopted_history_note,
+        advanced_states,
+        published_with,
     })
 }
 
@@ -2954,9 +3007,15 @@ pub fn verify_bundle(
         ref_name: metadata.origin_ref_name,
         ref_state_id,
         tip_block_id,
-        object_count: u64_to_usize(metadata.object_count)?,
+        object_count: u64_to_usize(metadata.object_count)?
+            .saturating_sub(metadata.carried_records.len()),
         author_key_count: metadata.author_keys.len(),
         ref_log_record_count: metadata.carried_records.len(),
+        ref_state_count: metadata
+            .membership
+            .values()
+            .filter(|object_type| **object_type == ObjectType::RefState)
+            .count(),
         manifest: metadata.manifest.map(|raw| BundleManifest {
             repository_format: raw.repository_format,
             tool_version: raw.tool_version,

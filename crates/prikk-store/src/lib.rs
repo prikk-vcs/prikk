@@ -190,9 +190,10 @@ pub use bundle::{
     BundleManifest, BundlePreviewConflict, BundlePreviewConnectivity, BundlePreviewEffect,
     BundlePreviewEffectKind, BundlePreviewReport, BundlePreviewSealerSignature, BundleScope,
     BundleSource, BundleVerifyReport, CurrentBranchReader, DEFAULT_BUNDLE_MAX_OBJECT_BYTES,
-    DEFAULT_BUNDLE_MAX_OBJECT_COUNT, DEFAULT_BUNDLE_MAX_TOTAL_BYTES, RefStateChainRelation,
-    export_bundle, export_bundle_with_ref_log, import_bundle, import_bundle_adopting,
-    preview_bundle, preview_bundle_adopting, preview_bundle_reporting_anchor, verify_bundle,
+    DEFAULT_BUNDLE_MAX_OBJECT_COUNT, DEFAULT_BUNDLE_MAX_TOTAL_BYTES, PublishedWith,
+    RefStateChainRelation, export_bundle, export_bundle_with_ref_log, import_bundle,
+    import_bundle_adopting, preview_bundle, preview_bundle_adopting,
+    preview_bundle_reporting_anchor, read_bundle_scope, verify_bundle,
 };
 #[cfg(feature = "test-support")]
 pub use bundle::{
