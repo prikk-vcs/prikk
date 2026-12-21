@@ -1270,8 +1270,13 @@ fn import_archive_stages<R: Read + Seek>(
         Vec::new()
     };
     let ref_store = RefStore::new(layout.clone());
-    // `adopted_policy` is loaded once, early (0.56.0 step F, moved up from here) -- see that call
-    // site's own doc comment.
+    // 0.70.0 Series 4b (4.2): **stage 3 judges with a policy made after stage 1**. The policy loaded early (above) serves the two refusals that run before any write
+    // (`refuse_forged_publication_signatures_before_admission`, `refuse_ref_log_above_signature_bound_before_admission`), and it keeps, for the whole run, the one walk of a
+    // retired key's point that the first signature of that key made: **made while the archive's blocks were not yet in the store**, it reached the point's tip block and
+    // nothing below it. Stage 3 asked that policy whether the retired key's signature counts on the RefUpdates it adopts, and the answer was *no* for the whole run: the
+    // first run landed `remotes/<ref>` (*has no trusted MAINTAINER signature*) and the second, with the blocks stored by the first, adopted. A policy loaded here holds no
+    // walk yet, so each walk is made after stage 1 has stored every block (a resume loads it here too).
+    let adopted_policy = load_maintainer_trust_policy_or_empty(layout)?;
     // Test seam, unreachable from production: run once, right before stage 3's own first landing,
     // while the four container locks above are genuinely held -- IB1(a)'s own test (a concurrent,
     // ordinary `publish` must refuse with `LockConflict`).
@@ -2080,9 +2085,12 @@ fn try_adopt_local_ref(
     for (_, ref_update_envelope) in &chain {
         if let Err(issue) = verify_trusted_publication_envelope(adopted_policy, ref_update_envelope)
         {
-            return Ok(AdoptOutcome::FellThrough {
-                reason: issue.message,
-            });
+            // 0.70.0 Series 4b (B4, as `bundle import --adopt` says it): a signature by a key this repository retired, on an object its point does not reach, is named
+            // as that and with the way on in place, not as a key that was never adopted: no trust command makes it count.
+            let reason = adopted_policy
+                .after_retirement(&issue)
+                .map_or(issue.message, |retired| retired.message);
+            return Ok(AdoptOutcome::FellThrough { reason });
         }
     }
 

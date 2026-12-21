@@ -61,6 +61,10 @@ mod s3b_received_signature_time;
 mod s3f1_merge_advice;
 #[path = "archive_and_bundle/s3f1_ref_log_signatures.rs"]
 mod s3f1_ref_log_signatures;
+#[path = "archive_and_bundle/s4b_a_lost_import_journal_creation.rs"]
+mod s4b_a_lost_import_journal_creation;
+#[path = "archive_and_bundle/s4b_a_restore_adopts_on_the_first_run.rs"]
+mod s4b_a_restore_adopts_on_the_first_run;
 #[path = "archive_and_bundle/s5b_d2_archive_import_adopts_tags.rs"]
 mod s5b_d2_archive_import_adopts_tags;
 #[path = "archive_and_bundle/step0_c1_closure_shapes.rs"]
