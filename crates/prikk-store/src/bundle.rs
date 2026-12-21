@@ -82,7 +82,10 @@ mod decision;
 mod preview;
 mod write_order;
 
-pub use adopt::{AdoptionRequest, BundleAdoption, CurrentBranchReader};
+pub use adopt::{
+    AdoptionRequest, BundleAdoption, CurrentBranchReader, NO_RECORDS_NO_KEY,
+    maintainer_key_is_adopted,
+};
 
 use prikk_error::{PrikkError, Result};
 use prikk_object::{
@@ -384,6 +387,11 @@ pub struct BundleImportReport {
     pub advanced_states: usize,
     /// 0.70.0: how an adopted branch was published (`carried-records`, the sender's own, or `own-key`); `None` when nothing was adopted.
     pub published_with: Option<PublishedWith>,
+    /// 0.70.0 (E1): the RefState a received pointer held, **removed** because the adopted chain contains it (`None` when there was none or
+    /// nothing was adopted).
+    pub removed_received_pointer: Option<ObjectId>,
+    /// 0.70.0 (E1): the RefState a received pointer holds that the adopted chain does **not** contain, which stays and is named.
+    pub kept_received_pointer: Option<ObjectId>,
 }
 
 /// The six block-content connectivity classes (0.56.0 step 3a, design review v2 ruling A2), from
@@ -2159,8 +2167,52 @@ pub fn read_bundle_scope(
 /// locally and signed by an adopted key throughout its RefState chain is published as a local branch (the receiver signs the
 /// `RefUpdate`s) and no received pointer is written for it; otherwise the delivery lands under `remotes/` as ever, and the
 /// report says why it was not adopted.
-#[allow(clippy::too_many_lines)]
 pub fn import_bundle_adopting(
+    layout: &RepositoryLayout,
+    source: &mut BundleSource,
+    options: &BundleImportOptions,
+    adoption: Option<&BundleAdoption<'_>>,
+) -> Result<BundleImportReport> {
+    let mut report = import_bundle_adopting_locked(layout, source, options, adoption)?;
+    // E1 (0.70.0): after the locks are released, a received pointer the adopted chain contains is removed.
+    if report.adopted {
+        settle_received_pointer(layout, &mut report)?;
+    }
+    Ok(report)
+}
+
+/// E1 (RFC 154 design review v2, ruling 2): a pointer reading *received, not adopted* beside a branch that holds the same state says
+/// something false, so an adopting import removes `remotes/<R>` **when the adopted chain contains its state**, and keeps it otherwise,
+/// naming it in the report. Done after the import's locks are released, so a kill between the publication and the removal leaves the
+/// pointer (harmless; `prikk received remove` clears it), and **only if the pointer still names the state that was judged**.
+fn settle_received_pointer(
+    layout: &RepositoryLayout,
+    report: &mut BundleImportReport,
+) -> Result<()> {
+    let Some(pointer) = crate::received::read_received_pointer(layout, &report.ref_name)? else {
+        return Ok(());
+    };
+    let Some(tip) = RefStore::new(layout.clone()).read_current_ref_state_id(&report.landed_as)?
+    else {
+        return Ok(());
+    };
+    let reader = crate::FileObjectStore::new(layout.clone());
+    if ref_state_chain_contains(&reader, tip, pointer.ref_state_id)? {
+        if crate::received::remove::remove_received_pointer_if_unchanged(
+            layout,
+            &report.ref_name,
+            pointer.ref_state_id,
+        )? {
+            report.removed_received_pointer = Some(pointer.ref_state_id);
+        }
+    } else {
+        report.kept_received_pointer = Some(pointer.ref_state_id);
+    }
+    Ok(())
+}
+
+#[allow(clippy::too_many_lines)]
+fn import_bundle_adopting_locked(
     layout: &RepositoryLayout,
     source: &mut BundleSource,
     options: &BundleImportOptions,
@@ -2471,6 +2523,8 @@ pub fn import_bundle_adopting(
         adopted_history_note,
         advanced_states,
         published_with,
+        removed_received_pointer: None,
+        kept_received_pointer: None,
     })
 }
 

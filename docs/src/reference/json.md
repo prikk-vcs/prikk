@@ -243,21 +243,23 @@ One section per schema, in alphabetical order. A heading is the schema name; the
 | `dropped_signatures[].object_type` | string | P | 0.56.0 | [code] a signature not stored |
 | `dropped_signatures[].reason` | string | P | 0.56.0 | [code] a signature not stored |
 | `advanced_states` | integer | P | 0.70.0 | the states `--adopt` published: for an existing branch, the ones after its tip; `0` when nothing was adopted |
-| `landed_as` | string | P | 0.56.0 |  |
+| `landed_as` | string | P | 0.56.0 | where the delivery landed; **since 0.70.0, with `adopted` false and `landed_as` the local ref (`heads/main`), the ref already held the bundle's tip, or a state that contains it, and nothing was written** (`remote_reason` says which) |
 | `materialized_deleted_files` | integer | P | 0.56.0 |  |
 | `materialized_into_worktree` | boolean | P | 0.56.0 |  |
 | `materialized_unchanged_files` | integer | P | 0.56.0 | since 0.64.0 a file that already holds its bytes and its executable bit counts here whatever its other permission bits (0.63.0 counted a `0600` file as written) |
 | `materialized_written_files` | integer | P | 0.56.0 |  |
 | `merged_object_count` | integer | P | 0.56.0 |  |
 | `object_count` | integer | P | 0.56.0 | since 0.70.0 not counting the ref-log records of a `single-ref-with-ref-log` bundle |
+| `kept_received_pointer` | string | N | 0.70.0 | the RefState a received pointer holds that the adopted chain does **not** contain, which an adopting import leaves and names; `null` otherwise |
 | `pointer_updated` | boolean | P | 0.56.0 |  |
 | `recorded_author_key_count` | integer | P | 0.56.0 |  |
 | `published_with` | string | N | 0.70.0 | open: carried-records, own-key; how an adopted branch was published (the sender's own records, unchanged, or the receiver's key); `null` when nothing was adopted |
+| `removed_received_pointer` | string | N | 0.70.0 | the RefState a received pointer held, **removed** by an adopting import because the adopted chain contains it; `null` otherwise |
 | `ref_log_record_count` | integer | P | 0.70.0 | the sender's signed ref-log records the bundle carried; **not** counted in `object_count`; **none is stored** by a plain import: a plain import keeps the history as received and moves no branch |
 | `ref_name` | string | P | 0.56.0 |  |
 | `ref_state_chain` | string | N | 0.56.0 | open: extends, older, unrelated; `null` when no pointer was compared |
 | `ref_state_id` | string | P | 0.56.0 |  |
-| `remote_reason` | string | N | 0.56.0 | why a delivery was not adopted; `null` otherwise |
+| `remote_reason` | string | N | 0.56.0 | why a delivery was not adopted; `null` otherwise. **Since 0.70.0, with `adopted` false and `landed_as` the local ref: the ref already held the bundle's tip (or a state containing it), so there was nothing to adopt and no pointer was written** |
 | `schema_version` | string | P | 0.56.0 | closed: bundle-import-report-v1 |
 | `written_object_count` | integer | P | 0.56.0 |  |
 

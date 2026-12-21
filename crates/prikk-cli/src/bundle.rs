@@ -45,7 +45,7 @@ use prikk_error::PrikkError;
 use prikk_store::{
     BundleAdoption, BundleImportOptions, BundleManifest, BundleScope,
     DEFAULT_BUNDLE_MAX_OBJECT_BYTES, DEFAULT_BUNDLE_MAX_OBJECT_COUNT,
-    DEFAULT_BUNDLE_MAX_TOTAL_BYTES, export_bundle, export_bundle_with_ref_log,
+    DEFAULT_BUNDLE_MAX_TOTAL_BYTES, NO_RECORDS_NO_KEY, export_bundle, export_bundle_with_ref_log,
     import_bundle_adopting, read_bundle_scope, verify_bundle,
 };
 
@@ -110,6 +110,19 @@ fn run_export(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliEr
     Ok(())
 }
 
+/// Whether this repository has a maintainer key that can **sign here**: one configured, whose seed file exists (the seed is not opened),
+/// and that this repository has adopted. The way out a refusal names (`ref complete`, `merge`, `branch reopen`) signs and refuses a key
+/// that is configured and not adopted, so the sentence is chosen by this, not by the configuration alone (RFC 154 design review v2,
+/// Finding 2; Part 2 review, ruling 3).
+fn own_key_can_sign(layout: &prikk_store::RepositoryLayout) -> bool {
+    match crate::key_material::configured_key_id_without_the_seed(
+        crate::key_material::Role::Maintainer,
+    ) {
+        Ok((key_id, None)) => prikk_store::maintainer_key_is_adopted(layout, &key_id),
+        _ => false,
+    }
+}
+
 fn run_import(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliError> {
     let parsed = parse_import_args(args)?;
     let format_json = parsed.format_json;
@@ -134,22 +147,16 @@ fn run_import(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliEr
             .map_err(|err| importer_error(err, &object_bound, "bundle-import"))?
             .is_some_and(BundleScope::carries_ref_log_records);
     let adopt_signer = if parsed.adopt && !carries_records {
-        Some(crate::maintainer_signer_from_env().map_err(|err| {
-            CliError::Failure(format!(
-                "bundle import --adopt publishes the branch under your own maintainer key, and none is usable: {}. Check with \
-                 `prikk key status --role maintainer`, or create one with `prikk setup`",
-                err.message()
-            ))
+        // D1 (0.70.0): a bundle with no records is published under the receiver's own key, so none usable is a refusal before anything is
+        // written, naming the way meant for a forge (ask for records) first and the way for a personal repository second.
+        Some(crate::maintainer_signer_from_env().map_err(|_| {
+            CliError::Failure(format!("bundle import --adopt: {NO_RECORDS_NO_KEY}"))
         })?)
     } else {
         None
     };
     // Whether a maintainer key is usable decides which way out a refusal names; read without opening the seed.
-    let has_own_key = parsed.adopt
-        && crate::key_material::configured_key_id_without_the_seed(
-            crate::key_material::Role::Maintainer,
-        )
-        .is_ok_and(|(_, missing)| missing.is_none());
+    let has_own_key = parsed.adopt && own_key_can_sign(&layout);
     let adoption = parsed.adopt.then(|| BundleAdoption {
         has_own_key,
         signer: adopt_signer
@@ -175,14 +182,19 @@ fn run_import(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliEr
 /// `bundle import`'s plain-text form. `key_adopted` says whether this repository has adopted any maintainer key, which
 /// decides what the received-history note says `verify` does.
 fn print_bundle_import_plain(report: &prikk_store::BundleImportReport, key_adopted: bool) {
-    if report.adopted {
+    // 0.70.0 (RFC 154 A3, A4): the branch already holds the bundle's tip, so nothing is adopted and **nothing is received**: the report
+    // says the local ref, not a `remotes/` pointer that was never written.
+    let nothing_to_adopt = !report.adopted && report.landed_as != report.ref_name;
+    if nothing_to_adopt {
+        println!("{}: nothing to adopt", report.landed_as);
+    } else if report.adopted {
         // 0.57.0 S1b: the same sentence shape `archive import --adopt` prints for an adopted landing.
         println!("{}: adopted as a local branch", report.landed_as);
     } else {
         println!("received {}", report.ref_name);
     }
     if let Some(reason) = &report.adopt_reason {
-        if report.adopted {
+        if report.adopted || nothing_to_adopt {
             println!("note: {reason}");
         } else {
             println!("not adopted: {reason}");
@@ -237,6 +249,19 @@ fn print_bundle_import_plain(report: &prikk_store::BundleImportReport, key_adopt
                 ref_name = report.landed_as
             ),
         }
+        // E1: what became of a received pointer this adoption made redundant, or did not.
+        if let Some(removed) = report.removed_received_pointer {
+            println!(
+                "removed the received pointer {}: {} now holds its state (RefState {removed})",
+                report.ref_name, report.landed_as
+            );
+        }
+        if let Some(kept) = report.kept_received_pointer {
+            println!(
+                "kept the received pointer {} (RefState {kept}): {} does not hold that state; `prikk received remove {}` drops it (its objects stay)",
+                report.ref_name, report.landed_as, report.ref_name
+            );
+        }
         if let Some(materialized) = &report.materialization {
             crate::warn_anchor_fallbacks(materialized.anchor_fallback.iter());
             crate::say_removed_temporaries(materialized.removed_temporaries);
@@ -263,7 +288,7 @@ fn print_bundle_import_plain(report: &prikk_store::BundleImportReport, key_adopt
              {ref_name}` and `prikk show` read; {verify_says}",
             ref_name = report.ref_name
         );
-    } else {
+    } else if !nothing_to_adopt {
         println!(
             "note: every object was written, but the pointer at {ref_name} was left unchanged -- \
              it already names history at least as recent as this delivery, and advancing it would \
@@ -366,12 +391,11 @@ fn run_preview(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliE
         let (key_id, missing_seed) = crate::key_material::configured_key_id_without_the_seed(
             crate::key_material::Role::Maintainer,
         )?;
-        let has_own_key = missing_seed.is_none();
-        if let Some(err) = missing_seed.filter(|_| !carries_records) {
+        let has_own_key =
+            missing_seed.is_none() && prikk_store::maintainer_key_is_adopted(&layout, &key_id);
+        if missing_seed.is_some() && !carries_records {
             return Err(CliError::Failure(format!(
-                "bundle import --adopt publishes the branch under your own maintainer key, and none is usable: {}. Check with \
-                 `prikk key status --role maintainer`, or create one with `prikk setup`",
-                err.message()
+                "bundle import --adopt: {NO_RECORDS_NO_KEY}"
             )));
         }
         Some(prikk_store::AdoptionRequest {

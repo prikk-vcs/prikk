@@ -364,7 +364,13 @@ fn a_preview_with_adopt_and_no_maintainer_key_says_what_the_import_says() {
         refusal_sentence(&imported),
         "the same sentence"
     );
-    assert!(refusal_sentence(&previewed).contains("none is usable"));
+    // D1 (0.70.0): the bundle carries no records and the receiver has no key, so the sentence names the way meant for a forge first.
+    assert!(
+        refusal_sentence(&previewed).contains("no usable maintainer key of its own")
+            && refusal_sentence(&previewed).contains("bundle export --with-ref-log"),
+        "{}",
+        refusal_sentence(&previewed)
+    );
 }
 
 /// The primary witness (ruling 1): the preview, which calls the same `decide`, leaves the whole `.prikk` tree byte-identical for the

@@ -688,10 +688,15 @@ scope that does not declare them, is refused whole by all three commands. **prik
 **`bundle import --adopt` of a bundle that carries those records advances a branch the receiver already holds (0.70.0).** The delivery must extend the
 local tip: the tip is a state of the delivered chain, every state after it is signed by an adopted maintainer key, and so is the record for each of them,
 and the history replays. The records are then published **unchanged**, so no seed of the receiver's is read and a repository with no key of its own
-(a forge) can follow a branch. A bundle with no records is published under the receiver's own key, as before, and the two are never mixed in one import.
-A delivery that does not extend the branch (the branch is ahead, both moved on, nothing in common), is signed by a key not adopted here, has a record
-signed by one, meets unsealed work for the branch, a dirty worktree, a closed branch, or would close the current branch, **lands under `remotes/`** with the
-reason and the command, and moves nothing. A branch that already holds the bundle's tip has nothing to adopt, and no `remotes/` pointer is written.
+(a forge) can follow a branch. A bundle with no records is published under the receiver's own key, **for an existing branch as for an absent one**, and the two are never mixed in one
+import; a receiver with no key that can sign is refused before anything is written, with a sentence that names asking the sender for `--with-ref-log` first
+and `prikk setup` second. A delivery that both advanced from a shared state, shares no state, is signed by a key not adopted here, has a record signed by
+one, meets unsealed work for the branch, a dirty worktree, a closed branch, or would close the current branch, **lands under `remotes/`** with the
+reason and the way out, and moves nothing. **Every way out is chosen by whether this repository has a maintainer key that can sign here** (one
+configured, with its seed, and adopted here): `prikk merge`, `ref complete` and `branch reopen` sign, and a repository with none is told what the
+sender does, or plainly that nothing here can. A branch that already holds the bundle's tip, or a state that contains it, has **nothing to adopt**, and no
+`remotes/` pointer is written. **An adoption removes the received pointer `remotes/<ref>` when the adopted chain contains its state** (it then says nothing the
+branch does not); one it does not contain stays and is named.
 `bundle preview --adopt` says the same, in one line: where the delivery lands, and how many states it advances and by what it is published
 (`import_adoption.advanced_states`, `import_adoption.published_with`); the received-pointer class line is printed only when it lands as received.
 

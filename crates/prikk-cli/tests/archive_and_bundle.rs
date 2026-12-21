@@ -29,6 +29,8 @@ mod j4b_bundle_verify_json;
 mod r154_part1_with_ref_log;
 #[path = "archive_and_bundle/r154_part2_advance_by_carried_records.rs"]
 mod r154_part2_advance_by_carried_records;
+#[path = "archive_and_bundle/r154_part3_own_key_and_the_ways_out.rs"]
+mod r154_part3_own_key_and_the_ways_out;
 #[path = "archive_and_bundle/r2_adopting_import_records.rs"]
 mod r2_adopting_import_records;
 #[path = "archive_and_bundle/rfc144_bundle_preview.rs"]

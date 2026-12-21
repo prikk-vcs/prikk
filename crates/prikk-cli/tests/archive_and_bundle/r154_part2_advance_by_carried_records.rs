@@ -24,10 +24,10 @@ use prikk_store::MaintainerSigner as _;
 use std::path::{Path, PathBuf};
 use std::process::Output;
 
-const POINTER: &str = ".prikk/refs/containers/pointer-index-a.container";
-const LOG: &str = ".prikk/refs/containers/log-a.container";
+pub(super) const POINTER: &str = ".prikk/refs/containers/pointer-index-a.container";
+pub(super) const LOG: &str = ".prikk/refs/containers/log-a.container";
 
-fn text(output: &Output) -> String {
+pub(super) fn text(output: &Output) -> String {
     format!(
         "{}{}",
         String::from_utf8_lossy(&output.stdout),
@@ -35,7 +35,7 @@ fn text(output: &Output) -> String {
     )
 }
 
-fn copy_tree(from: &Path, to: &Path) {
+pub(super) fn copy_tree(from: &Path, to: &Path) {
     std::fs::create_dir_all(to).unwrap();
     for entry in std::fs::read_dir(from).unwrap().flatten() {
         let (src, dst) = (entry.path(), to.join(entry.file_name()));
@@ -56,7 +56,7 @@ const FILES: [(&str, &[u8]); 5] = [
 ];
 
 /// A sender whose `heads/main` holds `generations` sealed states, one new file each.
-fn sender(tag: &str, generations: usize) -> PathBuf {
+pub(super) fn sender(tag: &str, generations: usize) -> PathBuf {
     let repo = support::unique_repo(tag);
     support::init(&repo);
     for (path, content) in FILES.iter().take(generations) {
@@ -66,12 +66,12 @@ fn sender(tag: &str, generations: usize) -> PathBuf {
 }
 
 /// One more generation on the sender's `heads/main`, by file number `index` (0-based).
-fn grow(repo: &Path, index: usize) {
+pub(super) fn grow(repo: &Path, index: usize) {
     let (path, content) = FILES[index];
     support::generation(repo, "heads/main", path, content, path);
 }
 
-fn export_records(repo: &Path, tag: &str) -> PathBuf {
+pub(super) fn export_records(repo: &Path, tag: &str) -> PathBuf {
     let out = std::env::temp_dir().join(format!("r154p2-{tag}-{}.pbndl", support::unique_suffix()));
     support::ok(
         &support::prikk(repo)
@@ -92,7 +92,7 @@ fn export_records(repo: &Path, tag: &str) -> PathBuf {
 }
 
 /// The sender adopts a second maintainer key (`key_id`, from `seed`), so it can seal or complete under it; the receivers do not.
-fn sender_adopts(repo: &Path, key_id: &str, seed: &[u8; 32]) {
+pub(super) fn sender_adopts(repo: &Path, key_id: &str, seed: &[u8; 32]) {
     let signer = prikk_store::Ed25519MaintainerSigner::from_seed(key_id, seed).unwrap();
     support::ok(
         &support::prikk(repo)
@@ -112,20 +112,20 @@ fn sender_adopts(repo: &Path, key_id: &str, seed: &[u8; 32]) {
 }
 
 /// A receiver with **no key of its own**: the sender's maintainer key is adopted, and nothing else is configured.
-fn keyless_receiver(tag: &str) -> PathBuf {
+pub(super) fn keyless_receiver(tag: &str) -> PathBuf {
     let repo = support::unique_repo(tag);
     support::init(&repo);
     support::trust_maintainer(&repo);
     repo
 }
 
-fn import(repo: &Path, bundle: &Path, extra: &[&str]) -> Output {
+pub(super) fn import(repo: &Path, bundle: &Path, extra: &[&str]) -> Output {
     let mut args = vec!["bundle", "import", "--input", bundle.to_str().unwrap()];
     args.extend_from_slice(extra);
     support::prikk(repo).args(args).output().unwrap()
 }
 
-fn preview(repo: &Path, bundle: &Path, json: bool) -> Output {
+pub(super) fn preview(repo: &Path, bundle: &Path, json: bool) -> Output {
     let mut args = vec![
         "bundle",
         "preview",
@@ -139,12 +139,12 @@ fn preview(repo: &Path, bundle: &Path, json: bool) -> Output {
     support::prikk(repo).args(args).output().unwrap()
 }
 
-fn verify(repo: &Path) -> Output {
+pub(super) fn verify(repo: &Path) -> Output {
     support::prikk(repo).arg("verify").output().unwrap()
 }
 
 /// How many blocks `log` shows for the current branch.
-fn blocks(repo: &Path) -> usize {
+pub(super) fn blocks(repo: &Path) -> usize {
     let said = text(
         &support::prikk(repo)
             .args(["log", "--format", "json"])
@@ -155,14 +155,14 @@ fn blocks(repo: &Path) -> usize {
 }
 
 /// The local branch's pointer and ref log, as bytes: "the branch did not move" is these two being equal.
-fn branch_bytes(repo: &Path) -> (Vec<u8>, Vec<u8>) {
+pub(super) fn branch_bytes(repo: &Path) -> (Vec<u8>, Vec<u8>) {
     (
         std::fs::read(repo.join(POINTER)).unwrap(),
         std::fs::read(repo.join(LOG)).unwrap(),
     )
 }
 
-fn has_received_pointer(repo: &Path) -> bool {
+pub(super) fn has_received_pointer(repo: &Path) -> bool {
     text(
         &support::prikk(repo)
             .args(["branch", "list"])
@@ -269,12 +269,16 @@ fn a_delivery_that_does_not_extend_the_branch_lands_as_received_and_moves_nothin
     let before = branch_bytes(&receiver);
 
     // A4: the local branch is ahead of the bundle.
+    // Part 3 (review ruling 2): it does what A3 does. Nothing in it is new, so nothing is written, and no `remotes/` pointer says a state the
+    // branch already holds is merely received.
     let behind = import(&receiver, &older, &["--adopt"]);
     support::ok(&behind, "older bundle");
     let said = text(&behind);
-    assert!(said.contains("not adopted:"), "{said}");
-    assert!(said.contains("is already ahead of this bundle"), "{said}");
+    assert!(said.contains("nothing to adopt"), "{said}");
+    assert!(said.contains("which contains this bundle's tip"), "{said}");
+    assert!(!said.contains("not adopted:"), "{said}");
     assert_eq!(branch_bytes(&receiver), before);
+    assert!(!has_received_pointer(&receiver), "{said}");
 
     // A5: both advanced from the same state. The receiver is a copy of the sender at three states, and each grows by one of its own.
     let sibling = support::unique_repo("r154p2-shape-sibling");
@@ -288,8 +292,8 @@ fn a_delivery_that_does_not_extend_the_branch_lands_as_received_and_moves_nothin
     let said = text(&diverged);
     assert!(said.contains("both advanced from RefState"), "{said}");
     assert!(
-        said.contains("prikk merge"),
-        "it names the merge that brings it in: {said}"
+        said.contains("no maintainer key of its own") && said.contains("`prikk merge` there"),
+        "a forge cannot merge, so it names the sender's side: {said}"
     );
     assert_eq!(branch_bytes(&sibling), sibling_before);
 
@@ -480,48 +484,8 @@ fn a_pointer_two_ahead_of_the_log_refuses_before_any_write_naming_a_way_out() {
     assert_eq!(refused.status.code(), Some(1), "{said}");
     assert!(said.contains("pointer and ref log disagree"), "{said}");
     assert!(
-        said.contains("bundle export --with-ref-log"),
-        "a keyless receiver is told to ask the sender, not to run `ref complete`: {said}"
-    );
-    assert_eq!(branch_bytes(&receiver), before);
-}
-
-#[test]
-fn a_bundle_without_records_still_lands_as_received_for_an_existing_branch_with_the_old_sentence() {
-    // Perturbation: let a plain bundle take the carried-records path: it has no records, so this would publish nothing or refuse.
-    // The own-key route for an existing branch is the next part's; today's sentence is byte for byte what it was.
-    let source = sender("r154p2-plain-sender", 2);
-    let plain =
-        std::env::temp_dir().join(format!("r154p2-plain-{}.pbndl", support::unique_suffix()));
-    support::ok(
-        &support::prikk(&source)
-            .args(["bundle", "export", "--ref", "heads/main", "--output"])
-            .arg(&plain)
-            .output()
-            .unwrap(),
-        "plain export",
-    );
-    // The receiver is a copy of the sender: `heads/main` exists and holds the same tip.
-    let receiver = support::unique_repo("r154p2-plain-receiver");
-    copy_tree(&source, &receiver);
-    let before = branch_bytes(&receiver);
-    let refused = support::prikk(&receiver)
-        .env("PRIKK_MAINTAINER_KEY_ID", support::MAINTAINER_KEY_ID)
-        .env(
-            "PRIKK_MAINTAINER_SEED_FILE",
-            support::seed_file(&support::hex(&support::MAINTAINER_SEED)),
-        )
-        .args(["bundle", "import", "--input"])
-        .arg(&plain)
-        .arg("--adopt")
-        .output()
-        .unwrap();
-    let said = text(&refused);
-    assert_eq!(refused.status.code(), Some(0), "{said}");
-    assert!(
-        said.contains("a local branch heads/main already exists")
-            && said.contains("adopting onto an existing ref is not done"),
-        "{said}"
+        said.contains("run `prikk verify`") && !said.contains("ref complete"),
+        "two states apart is not what `ref complete` finishes, so it is not named: {said}"
     );
     assert_eq!(branch_bytes(&receiver), before);
 }

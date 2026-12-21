@@ -70,6 +70,16 @@ fn run_received_remove(
     ref_name: &str,
     mode: RemoveMode,
 ) -> Result<ReceivedRemoveReport> {
+    run_received_remove_if(layout, ref_name, mode, None).map(|(report, _)| report)
+}
+
+/// [`run_received_remove`], removing the pointer only when it still names `only_if` (checked under the lock); the flag says whether it did.
+fn run_received_remove_if(
+    layout: &RepositoryLayout,
+    ref_name: &str,
+    mode: RemoveMode,
+    only_if: Option<prikk_object::ObjectId>,
+) -> Result<(ReceivedRemoveReport, bool)> {
     layout.require_current_format()?;
     validate_received_ref(ref_name)?;
     let key = ref_name_key_bytes(ref_name);
@@ -86,6 +96,22 @@ fn run_received_remove(
         return Err(PrikkError::Precondition(format!(
             "no received pointer named {ref_name} -- nothing to remove"
         )));
+    }
+    if matches!(
+        (only_if, removed.as_ref()),
+        (Some(expected), Some(found)) if found.ref_state_id != expected
+    ) {
+        // A concurrent import moved it between the judgment and the lock: it is not the pointer that was judged, and it stays.
+        return Ok((
+            ReceivedRemoveReport {
+                ref_name: ref_name.to_string(),
+                removed: None,
+                entries_before: 0,
+                entries_after: 0,
+                run_id: None,
+            },
+            false,
+        ));
     }
 
     let generation_log_path = layout.received_index_generation_log_path();
@@ -197,13 +223,31 @@ fn run_received_remove(
         )?;
     }
 
-    Ok(ReceivedRemoveReport {
-        ref_name: ref_name.to_string(),
-        removed,
-        entries_before,
-        entries_after,
-        run_id,
-    })
+    Ok((
+        ReceivedRemoveReport {
+            ref_name: ref_name.to_string(),
+            removed,
+            entries_before,
+            entries_after,
+            run_id,
+        },
+        true,
+    ))
+}
+
+/// Remove `ref_name`'s received pointer **only if it still names `expected`**, and say whether it did (0.70.0, RFC 154 E1: an adopting
+/// import removes the pointer its adopted chain contains, judged before this lock is taken).
+///
+/// # Errors
+///
+/// As [`remove_received_pointer`].
+pub(crate) fn remove_received_pointer_if_unchanged(
+    layout: &RepositoryLayout,
+    ref_name: &str,
+    expected: prikk_object::ObjectId,
+) -> Result<bool> {
+    run_received_remove_if(layout, ref_name, RemoveMode::Execute, Some(expected))
+        .map(|(_, done)| done)
 }
 
 /// Remove `ref_name`'s own received pointer. The objects it reached are not removed -- only the

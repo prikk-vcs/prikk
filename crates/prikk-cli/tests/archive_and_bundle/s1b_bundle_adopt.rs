@@ -248,12 +248,11 @@ fn an_existing_local_branch_is_not_overwritten_and_the_reason_names_the_two_rout
     let output = bundle_import(&receiver, &bundle, &["--adopt"]);
     let said = text(&output);
     assert_eq!(output.status.code(), Some(0), "{said}");
+    // 0.70.0 (RFC 154 A7): the receiver's own history shares no state with the bundle's, so the sentence is the unrelated-histories one
+    // and names the new-repository route; it names no merge, which has no shared state to start from. A related history is A5, and the
+    // archive keeps the sentence it always had (`archive import --adopt` over an existing branch).
     assert!(
-        said.contains("not adopted: a local branch heads/main already exists"),
-        "{said}"
-    );
-    assert!(
-        said.contains("prikk merge --allow-no-audit --into heads/main --from remotes/heads/main"),
+        said.contains("not adopted: this bundle's history for heads/main shares no RefState with the local heads/main"),
         "{said}"
     );
     assert!(said.contains("prikk setup <new-dir>"), "{said}");
@@ -286,7 +285,9 @@ fn a_receiver_with_no_maintainer_key_is_refused_before_any_write() {
     let said = text(&output);
     assert_eq!(output.status.code(), Some(1), "{said}");
     assert!(
-        said.contains("prikk key status --role maintainer") && said.contains("prikk setup"),
+        said.contains("prikk key status --role maintainer")
+            && said.contains("prikk setup")
+            && said.contains("bundle export --with-ref-log"),
         "{said}"
     );
     assert_eq!(store_bytes(&receiver), before, "nothing was written");

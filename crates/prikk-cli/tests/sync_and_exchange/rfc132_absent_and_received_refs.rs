@@ -403,6 +403,25 @@ fn control2_every_command_a_refusal_names_runs() {
     );
     ok(&f.dst, &["log", "--ref", "heads/main"]);
     ok(&f.dst, &["verify"]);
+    // 0.70.0 (RFC 154 E1): the adoption removed the received pointer, whose state the branch now holds; a plain import of the same
+    // bundle brings it back, which is what the refusal below is about.
+    assert!(
+        String::from_utf8_lossy(&adopted.stdout)
+            .contains("removed the received pointer remotes/heads/main"),
+        "{}",
+        text(&adopted)
+    );
+    assert_ne!(
+        run(&f.dst, &["log", "--ref", "remotes/heads/main"])
+            .status
+            .code(),
+        Some(0),
+        "the pointer is gone"
+    );
+    ok(
+        &f.dst,
+        &["bundle", "import", "--input", f.bundle.to_str().unwrap()],
+    );
     // With `heads/main` here, the refusal names the merge into it instead.
     assert_refusal(
         &f.dst,

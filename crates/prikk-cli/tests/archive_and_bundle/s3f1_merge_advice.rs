@@ -168,9 +168,14 @@ fn the_not_adopted_reason_names_a_merge_that_runs_for_a_bundle_and_an_archive() 
             )
         };
         // The bundle prints `not adopted: <reason>`, the archive `(not adopted -- <reason>)`; the reason is the one function's.
+        // The bundle (0.70.0, RFC 154 A5) says both tips and the state they both advanced from; the archive keeps its sentence.
+        let sentence = if route == "bundle" {
+            "both advanced from RefState"
+        } else {
+            "a local branch heads/main already exists"
+        };
         assert!(
-            said.contains("not adopted")
-                && said.contains("a local branch heads/main already exists"),
+            said.contains("not adopted") && said.contains(sentence),
             "{route}: {said}"
         );
         let merged = follow(&dst, &said, "heads/main", "remotes/heads/main");

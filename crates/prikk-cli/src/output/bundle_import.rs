@@ -83,6 +83,16 @@ pub(crate) fn print_bundle_import_json(report: &BundleImportReport) {
         Some(how) => json.push_str(&escape_json_string(how.as_str())),
         None => json.push_str("null"),
     }
+    for (name, value) in [
+        ("removed_received_pointer", report.removed_received_pointer),
+        ("kept_received_pointer", report.kept_received_pointer),
+    ] {
+        json.push_str(&format!(",\n  \"{name}\": "));
+        match value {
+            Some(id) => json.push_str(&escape_json_string(&id.to_string())),
+            None => json.push_str("null"),
+        }
+    }
     json.push_str(",\n  \"remote_reason\": ");
     match &report.adopt_reason {
         Some(reason) => json.push_str(&escape_json_string(reason)),

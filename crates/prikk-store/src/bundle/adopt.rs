@@ -28,7 +28,7 @@ use prikk_object::{
 use super::adopt_local_ref::{
     AdoptionInputs, AdoptionStart, CurrentBranchMaterializeReport, Importer, begin_adoption,
     capture_for_current_branch, classify_against_received, finish_current_branch_materialization,
-    refuse_current_branch_obstacles, require_queue_does_not_own, require_ref_absent,
+    refuse_current_branch_obstacles, require_queue_does_not_own,
 };
 use super::carried_records::CarriedRecord;
 use super::{BundleConnectivityClass, RefStateChainRelation};
@@ -107,6 +107,21 @@ impl MaintainerSigner for DynSigner<'_> {
         self.0.public_key_bytes()
     }
 }
+
+/// Whether `key_id` is adopted in this repository's maintainer trust policy (read-only; `false` when the policy cannot be read).
+///
+/// 0.70.0 (RFC 154 design review v2, Finding 2): "this repository has a usable maintainer key" means a key that can **sign here**: a
+/// configured key whose seed exists **and** that this repository has adopted. The way out a refusal names (`ref complete`, `merge`,
+/// `branch reopen`) signs, and refuses a key that is configured and not adopted.
+#[must_use]
+pub fn maintainer_key_is_adopted(layout: &RepositoryLayout, key_id: &str) -> bool {
+    crate::trust::load_maintainer_trust_policy(layout)
+        .is_ok_and(|policy| policy.find(key_id).is_some())
+}
+
+/// D1 (RFC 154 §6): a bundle that carries no records is published under the receiver's own key, and the receiver has none that can sign
+/// here. Refused before anything is written, naming both ways on, the flag first (it is the way meant for a forge).
+pub const NO_RECORDS_NO_KEY: &str = "this bundle carries no ref-log records and this repository has no usable maintainer key of its own: ask the sender for a bundle made with `prikk bundle export --with-ref-log`, or create a key with `prikk setup` (`prikk key status --role maintainer` says what is missing)";
 
 /// How an adopted branch was published (0.70.0, RFC 154 §6): the sender's own signed ref-log records, republished unchanged and with
 /// no seed read, or one `RefUpdate` per state signed by the receiver's own key. **Never a mix, per import**: the bundle's manifest
@@ -271,13 +286,77 @@ fn common_state(
     Ok(None)
 }
 
+/// Whether the local tip `local` is a closing state.
+fn local_is_closed(reader: &impl ObjectReader, local: ObjectId) -> Result<bool> {
+    let envelope = reader
+        .read_typed(local, ObjectType::RefState)?
+        .ok_or_else(|| PrikkError::Integrity(format!("missing RefState {local}, the local tip")))?;
+    Ok(
+        RefStatePayload::decode_canonical(&envelope.canonical_payload, envelope.schema_version)?
+            .closed,
+    )
+}
+
+/// C5: the sentence for a closed local branch, by whether this repository has a key that can sign (reopening signs).
+fn closed_sentence(
+    has_own_key: bool,
+    origin_ref_name: &str,
+    received_ref_name: &str,
+    local: ObjectId,
+) -> String {
+    if has_own_key {
+        format!(
+            "{origin_ref_name} is closed here (RefState {local}); `prikk branch reopen {origin_ref_name}` opens it, then bring the history \
+             in with {}. The history is kept as {received_ref_name}",
+            crate::ref_resolution::merge_received_command(origin_ref_name, received_ref_name)
+        )
+    } else {
+        format!(
+            "{origin_ref_name} is closed here (RefState {local}), and reopening it signs a state, which needs a maintainer key this \
+             repository does not have; whoever holds one runs `prikk branch reopen {origin_ref_name}` here. The history is kept as \
+             {received_ref_name}"
+        )
+    }
+}
+
+/// The way to bring a delivery that does not extend the branch in (A5, A6), by whether this repository has a maintainer key that can sign:
+/// `merge` signs, so a repository with none cannot run it, and the sentence names the sender's side instead (RFC 154 design review v2,
+/// Finding 2).
+fn bring_in_sentence(
+    has_own_key: bool,
+    origin_ref_name: &str,
+    received_ref_name: &str,
+    local: ObjectId,
+) -> String {
+    if has_own_key {
+        format!(
+            "Bring it in with {}",
+            crate::ref_resolution::merge_received_command(origin_ref_name, received_ref_name)
+        )
+    } else {
+        format!(
+            "This repository has no maintainer key of its own, so it cannot merge: the sender takes {origin_ref_name}'s RefState \
+             {local} into theirs (`prikk bundle export --with-ref-log --ref {origin_ref_name}` here, `prikk bundle import --adopt` \
+             there, then `prikk merge` there) and sends a bundle made with `prikk bundle export --with-ref-log`"
+        )
+    }
+}
+
 /// The typeable reason a carried record is not trusted: the record's own signer, and what to do.
 fn untrusted_record_reason(
+    policy: &MaintainerTrustPolicy,
     issue: &crate::trust::PublicationTrustIssue,
     record: &CarriedRecord,
     received_ref_name: &str,
 ) -> String {
     let state = record.update.new_ref_state_id;
+    // B4: a key that was retired, and a point that does not reach the object: no trust command makes that count.
+    if let Some(retired) = policy.after_retirement(issue) {
+        return format!(
+            "the bundle's ref-log record for RefState {state}: {}. The history is kept as {received_ref_name}",
+            retired.message
+        );
+    }
     let keys: Vec<&str> = record
         .envelope
         .signatures
@@ -348,11 +427,7 @@ pub(super) fn plan_adoption(
     if published_with == PublishedWith::OwnKey {
         // The receiver signs the local ref log: its key must be adopted here, like every publisher's, and a refusal is before any write.
         let Some(key_id) = adoption.key_id.as_deref() else {
-            return Err(PrikkError::Precondition(
-                "bundle import --adopt publishes the branch under your own maintainer key, and none is usable: no key was given. \
-                 Check with `prikk key status --role maintainer`, or create one with `prikk setup`"
-                    .to_string(),
-            ));
+            return Err(PrikkError::Precondition(NO_RECORDS_NO_KEY.to_string()));
         };
         crate::trust::verify_key_identity_trusted(layout, key_id, adoption.public_key)
             // Already a `Precondition`, which prints its own *precondition not met:*; wrapping its text in another printed it twice (0.69.0 Series 5, D4).
@@ -391,17 +466,8 @@ pub(super) fn plan_adoption(
             AdoptionStart::FellThrough { reason } => return Ok(kept(reason)),
             AdoptionStart::Ready { remote_reason, .. } => remote_reason,
         },
-        // A bundle that carries no records is published under the receiver's key; advancing an existing branch that way is the next part's.
-        Some(_) if published_with == PublishedWith::OwnKey => {
-            return match require_ref_absent(&inputs)? {
-                Some(AdoptionStart::FellThrough { reason }) => Ok(kept(reason)),
-                _ => Err(PrikkError::Integrity(
-                    "bundle import --adopt: an existing branch was not found where it was read"
-                        .to_string(),
-                )),
-            };
-        }
         Some(_) => {
+            // (D3) a bundle with no records advances an existing branch under the receiver's own key, by the same rule.
             // Queued, unsealed work for the ref: a seal built on it would undo what is adopted (RFC 154 §6). Not a refusal: the
             // history is wanted, and `seal` first is the way.
             if let Err(error) = require_queue_does_not_own(&inputs) {
@@ -430,7 +496,9 @@ pub(super) fn plan_adoption(
             |id, envelope| {
                 verify_trusted_publication_envelope(adopted_policy, envelope)
                     .err()
-                    .map(|issue| untrusted_reason(&issue, envelope, id, received_ref_name))
+                    .map(|issue| {
+                        untrusted_reason(adopted_policy, &issue, envelope, id, received_ref_name)
+                    })
             },
         )?,
         Some(local) => walk_chain(
@@ -448,29 +516,51 @@ pub(super) fn plan_adoption(
     };
     let mut local_payload: Option<RefStatePayload> = None;
     if let Some(local) = local_tip {
-        let merge =
-            crate::ref_resolution::merge_received_command(origin_ref_name, received_ref_name);
+        let bring_in = bring_in_sentence(
+            adoption.has_own_key,
+            origin_ref_name,
+            received_ref_name,
+            local,
+        );
         if !walked.reached_stop {
             // The delivery does not extend the local branch: it lands as received, naming which of the three it is.
             if super::ref_state_chain_contains(reader, local, tip_ref_state_id)? {
-                return Ok(kept(format!(
-                    "{origin_ref_name} is already ahead of this bundle (it holds RefState {local}, which contains the bundle's tip \
-                     {tip_ref_state_id}), so there is nothing to adopt; the history is kept as {received_ref_name}, and \
-                     `prikk received remove {received_ref_name}` drops that pointer (its objects stay)"
-                )));
+                // Nothing in it is new, and a pointer under `remotes/` for a state the branch already holds says something false (E1): none is written.
+                return Ok(AdoptionDecision::NothingToAdopt {
+                    reason: format!(
+                        "{origin_ref_name} already holds RefState {local}, which contains this bundle's tip {tip_ref_state_id}; there is \
+                         nothing to adopt, and no pointer under {received_ref_name} is written"
+                    ),
+                });
             }
             let bundle_ids: std::collections::BTreeSet<ObjectId> =
                 walked.newest_first.iter().map(|(id, _, _)| *id).collect();
-            return Ok(kept(match common_state(reader, local, &bundle_ids)? {
+            let common = common_state(reader, local, &bundle_ids)?;
+            // C5: a **closed** local branch is not built on, and what closed it is a state of its own, so a related delivery never extends
+            // it; the sentence says it is closed, not only that both moved on (the merge it would name refuses a closed branch).
+            if common.is_some() && local_is_closed(reader, local)? {
+                return Ok(kept(closed_sentence(
+                    adoption.has_own_key,
+                    origin_ref_name,
+                    received_ref_name,
+                    local,
+                )));
+            }
+            return Ok(kept(match common {
                 Some(common) => format!(
                     "{origin_ref_name} (RefState {local}) and this bundle (RefState {tip_ref_state_id}) both advanced from RefState \
-                     {common}, so neither holds the other; the history is kept as {received_ref_name}. Bring it in with {merge}"
+                     {common}, so neither holds the other; the history is kept as {received_ref_name}. {bring_in}"
                 ),
                 None => format!(
                     "this bundle's history for {origin_ref_name} shares no RefState with the local {origin_ref_name} (RefState \
                      {local}); the history is kept as {received_ref_name}. If they are unrelated, the only route today is a new \
-                     repository: `prikk setup <new-dir>`, then `prikk trust maintainer add` for the sender's key and `prikk bundle \
-                     import --adopt` there"
+                     repository: `prikk {new_repository} <new-dir>`, then `prikk trust maintainer add` for the sender's key and `prikk \
+                     bundle import --adopt` there",
+                    new_repository = if adoption.has_own_key {
+                        "setup"
+                    } else {
+                        "init"
+                    }
                 ),
             }));
         }
@@ -491,7 +581,7 @@ pub(super) fn plan_adoption(
             if state.update_seq != previous_seq.saturating_add(1) {
                 return Ok(kept(format!(
                     "RefState {id} has update_seq {} where {origin_ref_name}'s chain needs {}; the history is kept as \
-                     {received_ref_name}. Read it with `prikk log --ref {received_ref_name}`, then bring it in with {merge}",
+                     {received_ref_name}. Read it with `prikk log --ref {received_ref_name}`. {bring_in}",
                     state.update_seq,
                     previous_seq.saturating_add(1)
                 )));
@@ -505,6 +595,7 @@ pub(super) fn plan_adoption(
         if local_tip.is_some() {
             if let Err(issue) = verify_trusted_publication_envelope(adopted_policy, envelope) {
                 return Ok(kept(untrusted_reason(
+                    adopted_policy,
                     &issue,
                     envelope,
                     *id,
@@ -549,6 +640,7 @@ pub(super) fn plan_adoption(
                 verify_trusted_publication_envelope(adopted_policy, &record.envelope)
             {
                 return Ok(kept(untrusted_record_reason(
+                    adopted_policy,
                     &issue,
                     record,
                     received_ref_name,
@@ -576,13 +668,13 @@ pub(super) fn plan_adoption(
     let mut note = remote_reason;
     let mut finish_first = None;
     if let (Some(local), Some(local_payload)) = (local_tip, local_payload.as_ref()) {
-        let merge =
-            crate::ref_resolution::merge_received_command(origin_ref_name, received_ref_name);
-        // A closed branch is not built on; reopening it is a state of its own, so a delivery that extends it no longer is.
+        // A closed branch is not built on; reopening it is a state of its own, so a delivery that extends it no longer is. Reopening signs.
         if local_payload.closed {
-            return Ok(kept(format!(
-                "{origin_ref_name} is closed here (RefState {local}); `prikk branch reopen {origin_ref_name}` opens it, then bring the \
-                 history in with {merge}. The history is kept as {received_ref_name}"
+            return Ok(kept(closed_sentence(
+                adoption.has_own_key,
+                origin_ref_name,
+                received_ref_name,
+                local,
             )));
         }
         let is_current = adoption.current_branch.as_deref() == Some(origin_ref_name);
@@ -606,8 +698,10 @@ pub(super) fn plan_adoption(
                 "this delivery closes {origin_ref_name}, which is the current branch here; {way}. The history is kept as {received_ref_name}"
             )));
         }
-        // The interrupted publication of the local tip (Finding 1): the pointer leads the log by this state, and the bundle carries its record.
-        if published_with == PublishedWith::CarriedRecords {
+        // The ref's pointer and log must agree before anything is written (D7). The one disagreement that is finished here is the
+        // interrupted publication of the local tip (Finding 1): the pointer leads the log by exactly that state, and the bundle carries
+        // its record (a bundle with no records cannot, and a key holder runs `ref complete`).
+        {
             let replay = ref_store.replay_log(origin_ref_name)?;
             if replay.has_item_failure() {
                 return Err(PrikkError::Precondition(format!(
@@ -628,12 +722,13 @@ pub(super) fn plan_adoption(
                 let record = carried
                     .iter()
                     .find(|record| record.update.new_ref_state_id == local);
-                match (leads_by_one, record) {
-                    (true, Some(record)) => {
+                match (leads_by_one, record, published_with) {
+                    (true, Some(record), PublishedWith::CarriedRecords) => {
                         if let Err(issue) =
                             verify_trusted_publication_envelope(adopted_policy, &record.envelope)
                         {
                             return Ok(kept(untrusted_record_reason(
+                                adopted_policy,
                                 &issue,
                                 record,
                                 received_ref_name,
@@ -649,19 +744,25 @@ pub(super) fn plan_adoption(
                             ),
                         });
                     }
-                    _ => {
-                        return Err(PrikkError::Precondition(if adoption.has_own_key {
-                            format!(
-                                "{origin_ref_name}'s pointer and ref log disagree (an interrupted publication): `prikk ref complete \
-                                 {origin_ref_name}` finishes it, then run the import again"
-                            )
-                        } else {
-                            format!(
-                                "{origin_ref_name}'s pointer and ref log disagree (an interrupted publication), and this bundle cannot \
-                                 finish it: run this import again with a bundle made by `prikk bundle export --with-ref-log` that \
-                                 carries RefState {local}'s record (the sender's own repository has it)"
-                            )
-                        }));
+                    (true, _, _) if adoption.has_own_key => {
+                        return Err(PrikkError::Precondition(format!(
+                            "{origin_ref_name}'s pointer and ref log disagree (an interrupted publication): `prikk ref complete \
+                             {origin_ref_name}` finishes it, then run the import again"
+                        )));
+                    }
+                    (true, _, _) => {
+                        return Err(PrikkError::Precondition(format!(
+                            "{origin_ref_name}'s pointer and ref log disagree (an interrupted publication), and this bundle cannot \
+                             finish it: run this import again with a bundle made by `prikk bundle export --with-ref-log` that \
+                             carries RefState {local}'s record (the sender's own repository has it)"
+                        )));
+                    }
+                    // Not by exactly one state: `ref complete` refuses that, so it is not named; `verify` names the way out.
+                    (false, _, _) => {
+                        return Err(PrikkError::Precondition(format!(
+                            "{origin_ref_name}'s pointer and ref log disagree by more than one state: run `prikk verify`, which names \
+                             the way out of this state"
+                        )));
                     }
                 }
             }
@@ -713,11 +814,19 @@ pub(super) fn plan_adoption(
 
 /// The typeable reason a delivered RefState is not trusted: which key signed it, and what to do.
 fn untrusted_reason(
+    policy: &MaintainerTrustPolicy,
     issue: &crate::trust::PublicationTrustIssue,
     envelope: &ObjectEnvelope,
     id: ObjectId,
     received_ref_name: &str,
 ) -> String {
+    // B4: a key that was retired, and a point that does not reach the object: no trust command makes that count.
+    if let Some(retired) = policy.after_retirement(issue) {
+        return format!(
+            "{}. The history is kept as {received_ref_name}",
+            retired.message
+        );
+    }
     let keys: Vec<&str> = envelope
         .signatures
         .iter()
