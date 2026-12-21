@@ -100,6 +100,7 @@ Row: *SCHEDULE for 0.70.0*.
 
 ### Open, unscheduled
 
+- *clear every lock of one gone holder at once* (architect, 2026-12-21, measured on `16f569fe`, `.git-exclude/logs/0.70.0-series-2-arch/arch-p4fix-cut.txt`): a `SIGKILL` during a `bundle import --adopt` left six locks, all with the same gone pid, and each needs its own `prikk unlock --lock <path> --yes` before the rerun that finishes the publication. Sound and named, but six commands for one crash;
 - *a repository whose branch diverged from a shared chain cannot follow it again* (architect, 2026-12-21, measured on R1 Part 3 `f39c2c3d`, `.git-exclude/logs/0.70.0-series-2-arch/arch-a5-wayout.txt`): a branch's RefState chain is linear, so once two maintainers both advance one branch, the one whose chain the shared repository does not hold can never adopt from it again in that repository; 0.70.0's way out is to merge in a new repository built on the shared chain (`init`, `trust maintainer add`, `bundle import --adopt` of a `--with-ref-log` bundle, plain `bundle import` of one's own work, `merge`, `bundle export --with-ref-log`). A command that lets a diverged repository follow again needs a design of its own (what happens to the old chain, and what `verify` then reads);
 - *setting aside a branch a compromised key closed*;
 - *`cat` and `extract` answer `not-a-repository`*;
