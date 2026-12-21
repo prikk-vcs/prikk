@@ -828,11 +828,11 @@ impl Waiting {
         }
         if self.waited().is_some_and(|waited| waited >= ANNOUNCE_AFTER) {
             self.announced = true;
-            eprintln!(
+            crate::stderr::write_stderr_line(&format!(
                 "waiting for {}; giving up after {} ({LOCK_WAIT_ENV} sets this)",
                 what(),
                 seconds(bound)
-            );
+            ));
         }
     }
 

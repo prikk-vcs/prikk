@@ -467,7 +467,8 @@ fn a_cfg_test_subtree_is_never_walked() {
     // 0.69.0 Series 1b added `trust_retirement/removal.rs` (`remove` with the plan of the derivation it acted on, in the upper layer): 249 -> 250.
     // 0.69.0 Series 2 added `archive/import/worktree_cut.rs` (what a cancel does to the worktree an import wrote): 250 -> 251.
     // 0.70.0 R1 Part 1 added `bundle/carried_records.rs` (the ref-log records a `--with-ref-log` bundle carries): 251 -> 252.
-    assert_eq!(store.production_files, 252);
+    // 0.70.0 Series 4a added `stderr.rs` (the one writer for standard error): 252 -> 253.
+    assert_eq!(store.production_files, 253);
 }
 
 /// Control 4: the report serialises, and its verdict is the one the exit code is taken from.

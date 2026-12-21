@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
+#![cfg_attr(not(test), deny(clippy::print_stderr))]
 
 //! Workspace-internal replay and lifecycle semantics for Prikk.
 //!

@@ -78,9 +78,13 @@ pub fn directory_accepts_new_entries(_directory: &std::path::Path) -> std::io::R
 pub fn report_sync_calls_if_requested() {
     if std::env::var_os("PRIKK_TEST_REPORT_SYNC_CALLS").is_some() {
         let (files, directories) = anchored::process_sync_calls();
-        eprintln!(
-            "sync-calls: {} (files {files}, directories {directories})",
-            files + directories
+        // Written directly, as a failure to write is ignored (never a panic): `fsutil` has no production edge into another module, and this line is a test instrument's.
+        let _ = std::io::Write::write_fmt(
+            &mut std::io::stderr(),
+            format_args!(
+                "sync-calls: {} (files {files}, directories {directories})\n",
+                files + directories
+            ),
         );
     }
 }

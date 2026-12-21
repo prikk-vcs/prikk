@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use crate::arg_scan::{SetOnce, flag_value, mark_seen, unknown_argument};
 use crate::commands::CliError;
 use crate::output::verification::{display_bounded, escape_json_string, remnant_warning};
+use crate::stderr::eprintln;
 use crate::stdout::{print, println};
 use prikk_store::{ArchiveImportOptions, export_archive};
 

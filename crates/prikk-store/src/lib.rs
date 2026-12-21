@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
+#![cfg_attr(not(test), deny(clippy::print_stderr))]
 
 //! Storage crate for Prikk repositories.
 //!
@@ -103,6 +104,8 @@ mod recognition_claim;
 mod ref_completion;
 mod ref_extension;
 mod ref_resolution;
+mod stderr;
+pub use stderr::{write_stderr, write_stderr_line};
 mod refs;
 mod rename_declaration;
 mod rfc111_seal_simulation;

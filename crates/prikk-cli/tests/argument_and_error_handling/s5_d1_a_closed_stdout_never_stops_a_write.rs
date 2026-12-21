@@ -13,7 +13,7 @@ use std::process::{Command, Output, Stdio};
 
 use crate::support;
 
-fn text(output: &Output) -> String {
+pub(super) fn text(output: &Output) -> String {
     format!(
         "{}{}",
         String::from_utf8_lossy(&output.stdout),
@@ -44,7 +44,7 @@ fn with_a_closed_stdout(mut command: Command) -> Output {
     }
 }
 
-fn maintainer(command: &mut Command) -> &mut Command {
+pub(super) fn maintainer(command: &mut Command) -> &mut Command {
     command
         .env("PRIKK_MAINTAINER_KEY_ID", support::MAINTAINER_KEY_ID)
         .env(
@@ -54,7 +54,7 @@ fn maintainer(command: &mut Command) -> &mut Command {
 }
 
 /// Every lock file under `.prikk` that is not empty: what a run that stopped at its first print would have left held.
-fn held_locks(repo: &Path) -> Vec<PathBuf> {
+pub(super) fn held_locks(repo: &Path) -> Vec<PathBuf> {
     let mut held = Vec::new();
     let mut stack = vec![repo.join(".prikk")];
     while let Some(dir) = stack.pop() {
@@ -122,7 +122,7 @@ fn receiver_with_claims(tag: &str, blocks: usize) -> (PathBuf, PathBuf, PathBuf)
     (sender, receiver, claims)
 }
 
-fn sync_seal(receiver: &Path, claims: &Path) -> Command {
+pub(super) fn sync_seal(receiver: &Path, claims: &Path) -> Command {
     let mut command = support::prikk(receiver);
     maintainer(&mut command)
         .args(["sync", "seal", "heads/main", "--claims"])
@@ -130,7 +130,7 @@ fn sync_seal(receiver: &Path, claims: &Path) -> Command {
     command
 }
 
-fn block_count(repo: &Path) -> usize {
+pub(super) fn block_count(repo: &Path) -> usize {
     let log = support::prikk(repo)
         .args(["log", "--limit", "1000"])
         .output()

@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
+#![cfg_attr(not(test), deny(clippy::print_stderr))]
 
 //! Object identity and canonical payload definitions for Prikk.
 //!

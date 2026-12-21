@@ -101,7 +101,7 @@ pub(super) const UPPER_LAYER: [&str; 37] = [
 /// A new top-level module appears on neither list and fails the gate until someone decides which
 /// side it belongs on. That decision is the growth-direction control: without it, a new module lands
 /// on whichever side a default puts it and the rule silently stops describing the store.
-pub(super) const LOWER_LAYER: [&str; 47] = [
+pub(super) const LOWER_LAYER: [&str; 48] = [
     // The core: the five modules of the declared cycles.
     "commit_boundary",
     "lifecycle_cache",
@@ -133,6 +133,8 @@ pub(super) const LOWER_LAYER: [&str; 47] = [
     // RFC 168 §3.1: the recovery log. Its own dependencies are the foundation and the locks; the repairs (`wal`, `refs`,
     // `doctor`) and the object index reach it, and it reaches nothing above them.
     "recovery_log",
+    // 0.70.0 Series 4a: the one writer for standard error, which drops what it cannot deliver. A leaf over std; `lock` (lower) and the CLI reach it.
+    "stderr",
     "maintainer_signing",
     // 0.68.0 Series 1f: the command that makes a new key, as a person types it on the platform where the message is printed. A leaf over std; `trust`, `trust_chain`
     // and `author` (all lower) and the CLI name it in their messages, and it reaches nothing.

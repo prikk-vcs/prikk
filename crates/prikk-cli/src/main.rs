@@ -1,4 +1,5 @@
 #![forbid(unsafe_code)]
+#![cfg_attr(not(test), deny(clippy::print_stderr))]
 
 //! Prikk command-line entry point.
 //!
@@ -18,6 +19,7 @@ use std::process::ExitCode;
 
 // RFC 121 §2.1: shadows the prelude's `println!`/`print!` with the closed-pipe-safe versions in
 // `stdout.rs` -- see that module's own doc comment.
+use stderr::eprintln;
 use stdout::println;
 
 mod archive;
@@ -46,6 +48,7 @@ mod ref_complete;
 mod refusal;
 mod seal;
 mod setup;
+mod stderr;
 mod stdout;
 mod sync;
 mod tag;

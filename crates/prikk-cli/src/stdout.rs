@@ -118,8 +118,8 @@ fn write_and_handle(write: impl FnOnce(&mut io::StdoutLock<'_>) -> io::Result<()
 
 /// The exit code the process leaves with, given the command's own (0.69.0 Series 5, D1). A closed reader changes nothing: the code is the command's. A write that **failed** says so on
 /// stderr, once, with what ran to its end, and turns a success into exit `1` (RFC 121 §6a: 0, 1 and 2 are the whole vocabulary); a command that failed keeps its own code. The
-/// result of the `writeln!` is deliberately ignored: when stdout and stderr fail together (both redirected to a full device, AUD-09) `eprintln!` would panic on the write failure, and
-/// the contract only requires the exit code stay inside 0/1/2 even when the message cannot be delivered.
+/// message goes through the one stderr writer ([`prikk_store::write_stderr_line`], 0.70.0 Series 4a), which drops what it cannot deliver: when stdout and stderr fail together (both redirected to a full device, AUD-09) the
+/// outcome is the exit code and nothing is printed, and the exit code stays inside 0/1/2.
 pub(crate) fn exit_code_after_printing(code: u8) -> u8 {
     match PRINTING_FAILED.get() {
         Some(err) => {
@@ -129,10 +129,9 @@ pub(crate) fn exit_code_after_printing(code: u8) -> u8 {
             } else {
                 "the command itself ran to its end"
             };
-            let _ = writeln!(
-                io::stderr(),
+            prikk_store::write_stderr_line(&format!(
                 "error: failed printing to stdout: {err}; {ended}"
-            );
+            ));
             if code == 0 { 1 } else { code }
         }
         None => code,
