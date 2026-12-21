@@ -387,3 +387,219 @@ fn sanity_the_support_harness_still_produces_a_sealed_main() {
     assert!(output.status.success());
     let _ = std::fs::remove_dir_all(&repo);
 }
+
+// ---------------------------------------------------------------------------------------------
+// 0.70.0 Part 4 fix (design review v1 §2): one text for the step, on every surface that names it
+// ---------------------------------------------------------------------------------------------
+
+/// `prikk ref complete` signs, so a repository with no maintainer key (a forge that follows a branch by `bundle import --adopt`) cannot run it. Every
+/// surface that names it for a lead says what it needs and the way without a key, from one function. **How many times** each says it is pinned:
+/// `verify` prints the finding and its way out (twice), `doctor` prints both again for its own findings (four times), so a surface that goes back
+/// to the old step loses an occurrence and the count turns red.
+#[test]
+fn every_surface_naming_ref_complete_says_what_it_needs_and_the_way_without_a_key() {
+    const NEEDS: &str =
+        "run `prikk ref complete heads/broken` (it signs: it needs a maintainer key adopted here)";
+    const KEYLESS: &str = "a repository without one runs the cut `prikk bundle import --adopt` again, with that bundle or any `--with-ref-log` bundle";
+    let repo = unique_repo("p4fix-one-text");
+    std::fs::create_dir_all(&repo).unwrap();
+    setup_with_main(&repo);
+    std::fs::write(repo.join("b.txt"), "two\n").unwrap();
+    ok(&commit(&repo, "heads/main", "two"), "commit two");
+    crash_branch_create(&repo, "heads/broken", "heads/main");
+
+    let both = |out: std::process::Output| {
+        format!(
+            "{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        )
+    };
+    // (surface, text, how many times the step is said)
+    let surfaces: Vec<(&str, String, usize)> = vec![
+        ("seal", both(seal(&repo, "heads/main")), 1),
+        (
+            "branch create (another name)",
+            both(branch_create(&repo, "heads/topic", "heads/main")),
+            1,
+        ),
+        (
+            "branch create (this ref's own name)",
+            both(branch_create(&repo, "heads/broken", "heads/main")),
+            1,
+        ),
+        ("verify", both(verify(&repo)), 2),
+        (
+            "doctor",
+            both(prikk(&repo).arg("doctor").output().unwrap()),
+            4,
+        ),
+        (
+            "doctor --rebuild-pointer-index",
+            both(
+                prikk(&repo)
+                    .args(["doctor", "--rebuild-pointer-index", "--plan-only"])
+                    .output()
+                    .unwrap(),
+            ),
+            1,
+        ),
+    ];
+    for (surface, text, times) in &surfaces {
+        let one_line = text.split_whitespace().collect::<Vec<_>>().join(" ");
+        // The rebuild's sentence names the placeholder, every other surface the ref.
+        let (needs, keyless) = if *surface == "doctor --rebuild-pointer-index" {
+            (NEEDS.replace("heads/broken", "<ref>"), KEYLESS.to_string())
+        } else {
+            (NEEDS.to_string(), KEYLESS.to_string())
+        };
+        assert_eq!(
+            (
+                one_line.matches(&needs).count(),
+                one_line.matches(&keyless).count()
+            ),
+            (*times, *times),
+            "{surface} does not say what the command needs and the way without a key {times} time(s): {text}"
+        );
+    }
+    let _ = std::fs::remove_dir_all(&repo);
+}
+
+/// The sites that read a ref's own name as already present: `branch close` and `branch reopen` of a ref whose own close or reopen was cut between
+/// its pointer and its log say the same text.
+#[test]
+fn close_and_reopen_over_their_own_cut_publication_say_the_one_text_too() {
+    let repo = unique_repo("p4fix-own-ref-sites");
+    std::fs::create_dir_all(&repo).unwrap();
+    setup_with_main(&repo);
+    ok(&branch_create(&repo, "heads/x", "heads/main"), "create x");
+    let container = log_container_path(&repo);
+    let cut = |run: &dyn Fn() -> std::process::Output, what: &str| {
+        let before = std::fs::metadata(&container).map(|m| m.len()).unwrap();
+        ok(&run(), what);
+        std::fs::OpenOptions::new()
+            .write(true)
+            .open(&container)
+            .unwrap()
+            .set_len(before)
+            .unwrap();
+    };
+    let step = "run `prikk ref complete heads/x` (it signs: it needs a maintainer key adopted here); a repository without one runs the cut `prikk bundle import --adopt` again";
+    cut(&|| branch_close(&repo, "heads/x"), "close x (to cut)");
+    let again = branch_close(&repo, "heads/x");
+    let text = String::from_utf8_lossy(&again.stderr)
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    assert!(
+        !again.status.success() && text.contains(step),
+        "close: {text}"
+    );
+    // Complete it, then cut a reopen the same way.
+    let complete = prikk(&repo)
+        .env("PRIKK_MAINTAINER_KEY_ID", support::MAINTAINER_KEY_ID)
+        .env(
+            "PRIKK_MAINTAINER_SEED_FILE",
+            support::seed_file(&support::hex(&support::MAINTAINER_SEED)),
+        )
+        .args(["ref", "complete", "heads/x"])
+        .output()
+        .unwrap();
+    ok(&complete, "complete the close");
+    let reopen = || {
+        prikk(&repo)
+            .env("PRIKK_MAINTAINER_KEY_ID", support::MAINTAINER_KEY_ID)
+            .env(
+                "PRIKK_MAINTAINER_SEED_FILE",
+                support::seed_file(&support::hex(&support::MAINTAINER_SEED)),
+            )
+            .args(["branch", "reopen", "heads/x"])
+            .output()
+            .unwrap()
+    };
+    cut(&reopen, "reopen x (to cut)");
+    let again = reopen();
+    let text = String::from_utf8_lossy(&again.stderr)
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    assert!(
+        !again.status.success() && text.contains(step),
+        "reopen: {text}"
+    );
+    let _ = std::fs::remove_dir_all(&repo);
+}
+
+/// The sites that read **this exact ref's** name as already present, for a tag and a merge: a `tag create` of a tag whose own creation was cut, and a
+/// `merge --into` a ref whose own creation was cut. The same text, from the same function.
+#[test]
+fn tag_create_and_merge_over_their_own_cut_publication_say_the_one_text_too() {
+    let repo = unique_repo("p4fix-own-ref-tag-merge");
+    std::fs::create_dir_all(&repo).unwrap();
+    setup_with_main(&repo);
+    let step = |name: &str| {
+        format!(
+            "run `prikk ref complete {name}` (it signs: it needs a maintainer key adopted here); a repository without one runs the cut `prikk bundle import --adopt` again"
+        )
+    };
+    let flat = |out: &std::process::Output| {
+        String::from_utf8_lossy(&out.stderr)
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+    let container = log_container_path(&repo);
+    let before = std::fs::metadata(&container).map(|m| m.len()).unwrap();
+    ok(
+        &support::tag_create(&repo, "tags/t1", "heads/main"),
+        "tag create (to cut)",
+    );
+    std::fs::OpenOptions::new()
+        .write(true)
+        .open(&container)
+        .unwrap()
+        .set_len(before)
+        .unwrap();
+    let again = support::tag_create(&repo, "tags/t1", "heads/main");
+    let text = flat(&again);
+    assert!(
+        !again.status.success() && text.contains(&step("tags/t1")),
+        "tag: {text}"
+    );
+    let complete = prikk(&repo)
+        .env("PRIKK_MAINTAINER_KEY_ID", support::MAINTAINER_KEY_ID)
+        .env(
+            "PRIKK_MAINTAINER_SEED_FILE",
+            support::seed_file(&support::hex(&support::MAINTAINER_SEED)),
+        )
+        .args(["ref", "complete", "tags/t1"])
+        .output()
+        .unwrap();
+    ok(&complete, "complete the tag");
+
+    crash_branch_create(&repo, "heads/broken", "heads/main");
+    let merged = prikk(&repo)
+        .env("PRIKK_MAINTAINER_KEY_ID", support::MAINTAINER_KEY_ID)
+        .env(
+            "PRIKK_MAINTAINER_SEED_FILE",
+            support::seed_file(&support::hex(&support::MAINTAINER_SEED)),
+        )
+        .args([
+            "merge",
+            "--allow-no-audit",
+            "--baseline-block",
+            &"0".repeat(64),
+            "--into",
+            "heads/broken",
+            "--from",
+            "heads/main",
+        ])
+        .output()
+        .unwrap();
+    let text = flat(&merged);
+    assert!(
+        !merged.status.success() && text.contains(&step("heads/broken")),
+        "merge: {text}"
+    );
+    let _ = std::fs::remove_dir_all(&repo);
+}

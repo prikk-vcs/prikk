@@ -175,6 +175,12 @@ fn an_export_refuses_a_state_without_a_record_naming_ref_complete() {
         "{error}"
     );
     assert!(error.contains("prikk ref complete heads/main"), "{error}");
+    // 0.70.0 Part 4 fix: the keyless way names the record this bundle lacks.
+    assert!(
+        error.contains("a repository without one runs the cut `prikk bundle import --adopt` again, with that bundle or any `--with-ref-log` bundle that carries RefState")
+            && error.contains(&format!("carries RefState {}'s record", states[0])),
+        "{error}"
+    );
     // The plain export does not depend on the log's tail and is unchanged.
     export_bundle(&sender, "heads/main").unwrap();
 }

@@ -199,8 +199,9 @@ fn merge_under(
                 )));
             }
             return Err(PrikkError::Precondition(format!(
-                "ref {into_ref} has an interrupted publication; run `prikk ref complete {into_ref}` \
-                 before merging into it"
+                "ref {into_ref} has an interrupted publication; {} \
+                 before merging into it",
+                crate::ref_completion::complete_publication_step(&into_ref, None)
             )));
         }
         // 0.58.0 F2: the publisher is running; neither interrupted nor a ref to merge into yet.

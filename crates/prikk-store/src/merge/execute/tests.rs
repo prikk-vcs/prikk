@@ -216,6 +216,11 @@ fn execute_merge_names_ref_complete_for_another_refs_genuine_lead() -> prikk_err
         error.contains("run `prikk ref complete heads/other`"),
         "{error}"
     );
+    // 0.70.0 Part 4 fix: the one text, with the way for a repository without a key.
+    assert!(
+        error.contains("a repository without one runs the cut `prikk bundle import --adopt` again"),
+        "{error}"
+    );
 
     let plan = match crate::ref_completion::plan_ref_completion(&layout, "heads/other")? {
         Ok(plan) => plan,

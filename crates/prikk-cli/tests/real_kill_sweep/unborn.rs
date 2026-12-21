@@ -36,6 +36,22 @@ fn marker_is_set(dir: &Path) -> bool {
 /// **What the user does under a set marker:** `commit` refuses and names a command; it is run, and must work; and again while the marker stays
 /// set (a kill inside the publish names `ref complete` first, and the switch after it). `Ok("")` where the marker is clear.
 pub(super) fn follow_what_commit_names(ctx: &Ctx, dir: &Path) -> Result<String, String> {
+    follow_named(ctx, dir, |said| {
+        said.split('`')
+            .nth(1)
+            .filter(|command| command.starts_with("prikk "))
+            .map(|command| command.to_string())
+            .ok_or_else(|| format!("commit named no command: {said}"))
+    })
+}
+
+/// [`follow_what_commit_names`] with the choice of the named command left to `pick`, which reads the refusal's text (never knows the command
+/// beforehand) and returns the command line to run, `prikk` first.
+pub(super) fn follow_named(
+    ctx: &Ctx,
+    dir: &Path,
+    pick: impl Fn(&str) -> Result<String, String>,
+) -> Result<String, String> {
     let mut followed: Vec<String> = Vec::new();
     while marker_is_set(dir) {
         let probe = dir.join("named-probe.txt");
@@ -47,13 +63,7 @@ pub(super) fn follow_what_commit_names(ctx: &Ctx, dir: &Path) -> Result<String, 
         if refused.status.success() {
             return Err(format!("commit succeeded under a set marker: {said}"));
         }
-        let Some(command) = said
-            .split('`')
-            .nth(1)
-            .filter(|command| command.starts_with("prikk "))
-        else {
-            return Err(format!("commit named no command: {said}"));
-        };
+        let command = pick(&said)?;
         if followed.len() == 2 {
             return Err(format!(
                 "the marker is still set after {followed:?}: {said}"

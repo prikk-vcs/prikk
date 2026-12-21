@@ -109,8 +109,11 @@ pub(crate) fn require_retained_evidence(
                         crate::ref_completion::seal_then_complete_steps(ref_name)
                     );
                 } else {
-                    issue.message =
-                        format!("{}; run `prikk ref complete {ref_name}`", issue.message);
+                    issue.message = format!(
+                        "{}; {}",
+                        issue.message,
+                        crate::ref_completion::complete_publication_step(ref_name, None)
+                    );
                 }
             }
             Err(crate::ref_completion::CompletionRefusal::PublicationInFlight(pid)) => {

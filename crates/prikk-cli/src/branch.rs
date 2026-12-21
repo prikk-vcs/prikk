@@ -248,8 +248,8 @@ fn run_create(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliEr
         {
             Ok(_) => {
                 return Err(format!(
-                    "branch {canonical} has an interrupted publication; run `prikk ref complete \
-                     {canonical}` to finish it"
+                    "branch {canonical} has an interrupted publication; {}",
+                    prikk_store::complete_publication_step(&canonical, None)
                 )
                 .into());
             }
@@ -645,8 +645,8 @@ fn run_close(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliErr
         {
             Ok(_) => {
                 return Err(format!(
-                    "branch {canonical} has an interrupted publication; run `prikk ref complete \
-                     {canonical}` to finish it"
+                    "branch {canonical} has an interrupted publication; {}",
+                    prikk_store::complete_publication_step(&canonical, None)
                 )
                 .into());
             }
@@ -828,8 +828,8 @@ fn run_reopen(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliEr
         {
             Ok(_) => {
                 return Err(format!(
-                    "branch {canonical} has an interrupted publication; run `prikk ref complete \
-                     {canonical}` to finish it"
+                    "branch {canonical} has an interrupted publication; {}",
+                    prikk_store::complete_publication_step(&canonical, None)
                 )
                 .into());
             }

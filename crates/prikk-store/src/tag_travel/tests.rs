@@ -575,6 +575,11 @@ fn create_local_tag_names_ref_complete_for_another_refs_genuine_lead() -> Result
     .unwrap_err()
     .to_string();
     assert!(error.contains("ref complete heads/other"), "{error}");
+    // 0.70.0 Part 4 fix: the one text, with the way for a repository without a key.
+    assert!(
+        error.contains("a repository without one runs the cut `prikk bundle import --adopt` again"),
+        "{error}"
+    );
 
     let plan = crate::ref_completion::plan_ref_completion(&layout, "heads/other")?
         .expect("heads/other must be a completable lead");

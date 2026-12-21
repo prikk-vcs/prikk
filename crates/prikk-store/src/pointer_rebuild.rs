@@ -393,7 +393,7 @@ fn run_pointer_index_rebuild(layout: &RepositoryLayout, mode: RebuildMode) -> Re
             }
         }
         let first_step = match &sealed {
-            None => "run `prikk ref complete <ref>` first".to_string(),
+            None => crate::ref_completion::complete_publication_step("<ref>", None),
             Some(sealed) => {
                 let others = completable_leads
                     .iter()
@@ -404,8 +404,9 @@ fn run_pointer_index_rebuild(layout: &RepositoryLayout, mode: RebuildMode) -> Re
                     String::new()
                 } else {
                     format!(
-                        "; for {}: run `prikk ref complete <ref>` first",
-                        others.join(", ")
+                        "; for {}: {}",
+                        others.join(", "),
+                        crate::ref_completion::complete_publication_step("<ref>", None)
                     )
                 };
                 format!(

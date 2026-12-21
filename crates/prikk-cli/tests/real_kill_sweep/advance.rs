@@ -16,7 +16,7 @@
 
 use super::harness::{Ctx, Shape, args, copy_tree};
 use super::shapes::{a_commit_succeeds, shape};
-use super::unborn::{follow_what_commit_names, left_by_an_adoption};
+use super::unborn::{follow_named, left_by_an_adoption};
 use std::path::{Path, PathBuf};
 
 fn value_after(said: &str, label: &str) -> String {
@@ -167,21 +167,39 @@ pub fn advance(ctx: &Ctx, current: bool) -> Shape {
                     && a_commit_succeeds(ctx, d)))
     });
     if current {
-        // **The way a person has after a cut** (the design review's §4): the same import again, which finishes a publication from the bundle's
-        // record and needs no key; where the cut left the worktree's switch marker set, the command the next `commit` names (`prikk branch
-        // switch heads/main`, which writes the files and signs nothing). A cut inside the publication makes `commit` name `prikk ref complete`
-        // first, which signs, and this receiver cannot: the import again comes first (Part 4 report, finding 1).
-        let again: Vec<String> = shape.argv.clone();
+        // **The way a person has after a cut** (the design review's §4, the 4-fix): the command the next `commit` names, read from its refusal.
+        // After a cut inside the publication that is `prikk ref complete`, which signs; the sentence's clause for a repository without a key names
+        // the cut import again, which finishes the publication from the bundle's record and signs nothing. The receiver has no key, so the sweep
+        // takes the command from that clause (the sentence is read, not known), supplies the bundle the clause says to use, and where the cut
+        // left only the switch marker, takes the command `commit` names (`prikk branch switch heads/main`).
+        let bundle = second.to_str().unwrap().to_string();
         shape.before_the_rerun = Some(Box::new(move |ctx, d| {
-            let words: Vec<&str> = again.iter().map(String::as_str).collect();
-            let ran = ctx.out(d, &words);
-            if !ran.status.success() {
-                return Err(format!(
-                    "the same import again did not exit 0: {}",
-                    super::harness::text(&ran)
-                ));
-            }
-            follow_what_commit_names(ctx, d)
+            follow_named(ctx, d, |said| {
+                const KEYLESS: &str = "a repository without one runs the cut `";
+                let named = match said.find(KEYLESS) {
+                    Some(at) => {
+                        let rest = said.get(at + KEYLESS.len()..).unwrap_or("");
+                        let command = rest.split('`').next().unwrap_or("");
+                        if !command.starts_with("prikk bundle import --adopt") {
+                            return Err(format!("the keyless clause named `{command}`: {said}"));
+                        }
+                        format!("{command} --input {bundle}")
+                    }
+                    None => said
+                        .split('`')
+                        .nth(1)
+                        .filter(|command| command.starts_with("prikk "))
+                        .map(str::to_string)
+                        .ok_or_else(|| format!("commit named no command: {said}"))?,
+                };
+                // A refusal that names `ref complete` must also say the way without a key; one that does not need it names no `ref complete`.
+                if said.contains("prikk ref complete") && !said.contains(KEYLESS) {
+                    return Err(format!(
+                        "commit names `ref complete` and no way for a repository without a key: {said}"
+                    ));
+                }
+                Ok(named)
+            })
         }));
         shape.commit_records_nothing = true;
         shape.routes = Some(Vec::new());

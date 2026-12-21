@@ -162,8 +162,8 @@ pub(super) fn collect_for_export(
             None => {
                 return Err(PrikkError::Precondition(format!(
                     "{ref_name}'s ref log holds no record for RefState {state_id}, so a bundle with its records cannot be made: \
-                     `prikk ref complete {ref_name}` finishes the interrupted publication (it signs with a maintainer key of this \
-                     repository), then export again"
+                     the interrupted publication is finished this way: {}; then export again",
+                    crate::ref_completion::complete_publication_step(ref_name, Some(*state_id))
                 )));
             }
         }

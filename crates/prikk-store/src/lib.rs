@@ -378,7 +378,7 @@ pub use recovery_log::{
     recovery_restore, recovery_verify_line,
 };
 pub use ref_completion::{
-    CompletionPlan, CompletionRefusal, complete_ref_publication,
+    CompletionPlan, CompletionRefusal, complete_publication_step, complete_ref_publication,
     incomplete_publication_refusal_naming_any_lead, plan_ref_completion,
     refine_incomplete_publication,
 };

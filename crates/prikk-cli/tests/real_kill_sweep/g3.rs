@@ -328,7 +328,7 @@ fn a_lead_with_no_matching_queue_still_names_ref_complete() {
         let rebuild = text(&ctx.out(dir, &["doctor", "--rebuild-pointer-index", "--plan-only"]));
         assert!(
             rebuild.contains("a completable lead")
-                && rebuild.contains("run `prikk ref complete <ref>` first")
+                && rebuild.contains("run `prikk ref complete <ref>` (it signs")
                 && !rebuild.contains(SEAL),
             "ordinal {n}: the rebuild's refusal for a plain lead:\n{rebuild}"
         );

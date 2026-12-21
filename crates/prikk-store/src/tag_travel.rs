@@ -378,8 +378,8 @@ pub fn create_local_tag_from(
         match crate::ref_completion::plan_ref_completion(layout, &canonical)? {
             Ok(_) => {
                 return Err(PrikkError::Precondition(format!(
-                    "tag {canonical} has an interrupted publication; run `prikk ref complete \
-                     {canonical}` to finish it"
+                    "tag {canonical} has an interrupted publication; {}",
+                    crate::ref_completion::complete_publication_step(&canonical, None)
                 )));
             }
             // 0.58.0 F2: the publisher is running; this is neither "already exists" nor an interrupted publication.

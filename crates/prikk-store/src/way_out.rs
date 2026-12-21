@@ -190,10 +190,13 @@ impl WayOut {
             Self::RefPublication { code, ref_name } => match code.as_str() {
                 "PRIKK-VERIFY-REF-POINTER-LEADS-LOG" => match ref_name.as_deref() {
                     Some(ref_name) => format!(
-                        "run `prikk ref complete {ref_name}`; doctor does not sign or append"
+                        "{}; doctor does not sign or append",
+                        crate::ref_completion::complete_publication_step(ref_name, None)
                     ),
-                    None => "run `prikk ref complete <ref>` for the affected ref; doctor does not sign or append"
-                        .to_string(),
+                    None => format!(
+                        "for the affected ref, {}; doctor does not sign or append",
+                        crate::ref_completion::complete_publication_step("<ref>", None)
+                    ),
                 },
                 "PRIKK-VERIFY-REF-LEGACY-LOG-LEADS" | "PRIKK-VERIFY-REF-ACTIVE-CLEANUP-PENDING" => {
                     "run `prikk seal --allow-no-audit` for the affected ref, with the maintainer key that seals here: it signs \

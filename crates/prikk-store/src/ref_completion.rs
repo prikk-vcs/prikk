@@ -241,6 +241,24 @@ pub(crate) fn seal_then_complete_steps(ref_name: &str) -> String {
     )
 }
 
+/// **The step for a completable lead, as every surface says it** (0.70.0 Part 4 fix): the command, what it needs, and the way for a repository without a
+/// key. `ref complete` signs, so it needs a maintainer key adopted here; a repository that follows a branch by `bundle import --adopt` of a bundle with
+/// the sender's records (a forge) has none, and its way is the cut import again, which finishes the publication from the bundle's record (RFC 154,
+/// Part 4 review v1 §2). **One text, no key detection** (the store cannot see the seed, and a keyed reader is not misled by a clause addressed
+/// to a repository without one). `leading` names the state whose record the bundle must carry, where the surface knows it. The archive route is not
+/// named: the ruling names it only where a test shows an archive adoption on a repository without a key can be cut inside a publication and its rerun
+/// finishes it, and no test shows that yet.
+pub fn complete_publication_step(ref_name: &str, leading: Option<ObjectId>) -> String {
+    let record = match leading {
+        Some(id) => format!("RefState {id}'s record"),
+        None => format!("the record of the state {ref_name}'s pointer leads the log by"),
+    };
+    format!(
+        "run `prikk ref complete {ref_name}` (it signs: it needs a maintainer key adopted here); a repository without one runs the cut `prikk bundle import \
+         --adopt` again, with that bundle or any `--with-ref-log` bundle that carries {record}"
+    )
+}
+
 /// 019 §5.2: the message a caller gives when [`crate::refs::ensure_may_publish`] or
 /// [`crate::refs::ensure_no_incomplete_publication_except`] refuses -- names `prikk ref complete
 /// <ref>` only when the refusal is a genuine N3 lead (one coherent transition, every RFC 165 R4
@@ -301,7 +319,8 @@ pub fn incomplete_publication_refusal_naming_any_lead(
                 &ref_name,
                 format!(
                     "repository mutation is blocked by an interrupted publication for {ref_name}: its \
-                     pointer leads the ref log by one sound transition; run `prikk ref complete {ref_name}`{lock_note}"
+                     pointer leads the ref log by one sound transition; {}{lock_note}",
+                    complete_publication_step(&ref_name, Some(leading_id))
                 ),
             ))
         }
