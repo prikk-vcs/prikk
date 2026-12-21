@@ -524,8 +524,9 @@ finishes such an interrupted publication as it was written. `branch reopen` refu
 the branch's history was sealed by a signer the repository has since removed, and accepts a signer that was
 retired; the writers that carry history forward refuse the same way ([above](#nothing-is-built-on-distrusted-history)).
 
-**What following a shared branch trusts (0.70.0).** `prikk bundle import --adopt` of a bundle made with `--with-ref-log` advances a branch the repository holds by
-republishing the sender's own signed records, unchanged ([guide](../guide/shared-branch.md)). What it checks, before it writes anything: every new state, and every carried record, is signed by a key
+**What following a shared branch trusts (0.70.0).** `prikk archive import --adopt` already republished the sender's own signed records into a branch the repository lacks (since 0.68.0);
+`prikk bundle import --adopt` of a bundle made with `--with-ref-log` now does the same, for a branch the repository lacks **or holds**, advancing it by
+republishing them unchanged ([guide](../guide/shared-branch.md)). What it checks, before it writes anything: every new state, and every carried record, is signed by a key
 this repository has adopted (a key retired *before* it signed counts for nothing, and no command makes it count); the new states extend the local tip as a fast-forward; and the history
 replays. **The adopted set is an admission filter for what this repository keeps, never a trust anchor for anyone else; each client verifies against its own set.** Nothing is re-signed, so
 the original signers stay on the states and on the records. **What it does not cover:** *freshness* (a shared place that withholds the newest state, or serves an older one) and *split view* (two

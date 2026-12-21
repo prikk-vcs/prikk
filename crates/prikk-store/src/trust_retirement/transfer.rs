@@ -199,14 +199,14 @@ fn remove_journal(layout: &RepositoryLayout) -> Result<()> {
 /// names, when it reads.
 ///
 /// * **the same file again:** `prikk trust import <that file>` completes the import, or, with everything written, removes the journal;
-/// * **or a new stage:** `prikk init <new-dir>`. The stage was fresh, and nothing else was written to it. **There is no repair of the journal itself**: removing it by hand over a
+/// * **or a new stage:** in a new, empty directory you have created, `prikk init` (`init` does not create the directory). The stage was fresh, and nothing else was written to it. **There is no repair of the journal itself**: removing it by hand over a
 ///   prefix leaves a stage that refuses every file.
 pub(crate) fn journal_ways_on(hash: Option<&str>) -> String {
     match hash {
         Some(hash) => format!(
-            "two ways on: run `prikk trust import <the file whose sha256 is {hash}>` (it completes the import, or, with everything written, removes the journal), or make a new stage with `prikk init <new-dir>` (the stage was fresh, and nothing else was written to it)"
+            "two ways on: run `prikk trust import <the file whose sha256 is {hash}>` (it completes the import, or, with everything written, removes the journal), or make a new stage (in a new, empty directory you have created, run `prikk init`; the stage was fresh, and nothing else was written to it)"
         ),
-        None => "the journal does not read, so no file can be named to complete it: make a new stage with `prikk init <new-dir>` (the stage was fresh, and nothing else was written to it)".to_string(),
+        None => "the journal does not read, so no file can be named to complete it: make a new stage (in a new, empty directory you have created, run `prikk init`; the stage was fresh, and nothing else was written to it)".to_string(),
     }
 }
 

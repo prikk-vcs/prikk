@@ -4,6 +4,8 @@ Several people (or several machines) can work from **one branch** that lives in 
 such as [planeter](https://github.com/prikk-vcs/planeter), a directory that gets copied. prikk has no network
 transport, so the branch travels as a **bundle**, a file, and a repository **adopts** it with `prikk bundle import --adopt`.
 Since 0.70.0 that works for a branch the repository **already has**: the new states are added to it, as a fast-forward.
+(`prikk archive import --adopt` already published the sender's own records, with no key here, for a branch the repository **lacks**; the bundle route now does the same,
+for a branch it lacks and for one it holds.)
 
 This page says what the two ways are, who needs a key, what is and is not trusted, when an import will not move the branch and
 what to do then, and what to do when an import is stopped half-way.
@@ -30,10 +32,12 @@ changed; adoption is a separate, explicit act you ask for with `--adopt`.
 ```sh
 # the sender (a maintainer, with a key)
 prikk bundle export --ref heads/main --with-ref-log --output ../exchange/main.bundle
-prikk key public --role maintainer                      # prints the key id and public key; the sender gives you both, out of band
+prikk key status --role maintainer                      # the key id (the line "key id")
+prikk key public --role maintainer                      # the public key (the line "public key"); the sender gives you both, out of band
 
 # the follower (no maintainer key of its own)
-prikk init follower && cd follower
+# create the directory "follower" first (`prikk init` does not create it), go into it, then:
+prikk init
 prikk trust maintainer add --key-id <id> --public-key <hex>
 prikk bundle import --input ../exchange/main.bundle --adopt      # heads/main: adopted as a local branch
 ```
@@ -69,14 +73,14 @@ The way on depends on whether **this repository has a maintainer key that can si
 
 | what the import says | why | with a key | without a key |
 |---|---|---|---|
-| *… both advanced from RefState …, so neither holds the other* | both repositories added states after a shared one; a branch cannot follow a chain it is not a prefix of | `prikk merge --allow-no-audit --into heads/main --from remotes/heads/main`, then send a `--with-ref-log` bundle of the result | the maintainer who did the work imports your bundle in a **new** repository, merges there, and sends a `--with-ref-log` bundle, which this repository adopts |
+| *… both advanced from RefState …, so neither holds the other* | both repositories added states after a shared one; a branch cannot follow a chain it is not a prefix of | `prikk merge --allow-no-audit --into heads/main --from remotes/heads/main` here, then `prikk bundle export --with-ref-log --ref heads/main`. **The other maintainer**, in a new, empty directory they have created, runs `prikk init`, adopts both keys (`prikk trust maintainer add`), adopts that bundle (`prikk bundle import --adopt`) and works from that repository from then on; their original one cannot follow this one again | **The other maintainer**, in a new, empty directory they have created: `prikk init`, adopts both keys, adopts **this repository's** `--with-ref-log` bundle (`prikk bundle import --adopt`), imports **their own** bundle (`prikk bundle import`), merges there, and sends a `--with-ref-log` bundle, which this repository adopts. Their original repository stays as it is |
 | *… is signed by K and this repository has not adopted that key* | the sender's key is not in this repository's set | `prikk trust maintainer add --key-id <id> --public-key <hex>`, then the same import | the same (adopting a key is a trust decision, not a signature) |
 | *… the record for RefState … is signed by …* | a carried record's signer is judged like a state's | as above | as above |
-| *… which … retired …, and the point does not reach it* | the key was retired before it signed this | nothing makes it count; read it (`prikk log --ref remotes/heads/main`) and merge, or ask the sender | the same |
+| *… which … retired …, and the point does not reach it* | the key was retired before it signed this | nothing makes it count, and a `merge` of it refuses (`PRIKK-TRUST-SIGNED-AFTER-RETIREMENT`). The import's own sentence gives the way: (1) `prikk branch create heads/<new> --from <point block>`, (2) `prikk branch close` for each ref that holds the stopped work, (3) `prikk diff --from <point block> --to <old tip>`, then commit on the new branch only what you trust | all three of those sign, so **nothing here can**: ask the sender to publish the work again under a key this repository has adopted (for example after `prikk trust maintainer rotate`) |
 | *the worktree is not clean* | the adoption would write files over your changes | `prikk worktree-status`; restore or commit those files, then import again | restore those files (`commit` signs); then import again |
 | *the active WAL holds unsealed work for heads/main* | queued work for the branch would be left behind | `prikk seal --allow-no-audit --ref heads/main`, then import again (the tip moved, so a merge may follow) | whoever holds a maintainer key seals it here, then import again |
 | *heads/main is closed here* | a closed branch is not built on | `prikk branch reopen heads/main`, then import | whoever holds a key reopens it |
-| *… do not share a state* | unrelated histories | `prikk setup <new-dir>`, add the sender's key, import there | `prikk init <new-dir>`, add the sender's key, import there |
+| *… do not share a state* | unrelated histories | `prikk setup <new-dir>` (it creates the directory), add the sender's key, import there | create a new, empty directory, run `prikk init` in it, add the sender's key, import there (`prikk init <dir>` refuses a directory that does not exist) |
 
 Two answers are not refusals. A branch that **already holds the bundle's tip, or a state that contains it**, says *nothing to adopt* and writes no `remotes/` pointer, because
 nothing in the bundle is new. And an adoption that succeeds removes `remotes/<ref>` when the adopted chain contains its state (it would say nothing the branch does not);

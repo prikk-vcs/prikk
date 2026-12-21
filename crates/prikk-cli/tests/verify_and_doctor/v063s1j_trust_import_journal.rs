@@ -3,7 +3,7 @@
 //! and which another file's import refused without a way out.
 //!
 //! * **`doctor` reports it** (`PRIKK-DOCTOR-TRUST-IMPORT-JOURNAL`, a warning) with the hash the journal records and **the two ways on, each typeable**: `prikk trust import <the file>`
-//!   (completes it, or with everything written removes the journal) or a new stage, `prikk init <new-dir>`. **`verify` is as it was** (nothing is at risk).
+//!   (completes it, or with everything written removes the journal) or a new stage (in a new, empty directory you have created, `prikk init`). **`verify` is as it was** (nothing is at risk).
 //! * **The refusal of a different file over a journal names the same two ways** (`trust-record-exists`, unchanged).
 //! * **A journal placed by hand beside a whole record is reported the same way**: `doctor` does not judge how it got there.
 //! * **`doctor` repairs nothing here**, and there is no new command.
@@ -158,9 +158,11 @@ fn assert_reported(stage: &Path, hash: &str, what: &str) {
         "{what}: the same file again, typeable: {recommendation}"
     );
     assert!(
-        recommendation.contains("prikk init <new-dir>"),
+        recommendation.contains("in a new, empty directory you have created, run `prikk init`"),
         "{what}: a new stage, typeable: {recommendation}"
     );
+    // The command, run as the sentence names it (the directory is made first only where it says so).
+    support::run_new_repository_commands_as_named(&recommendation, "p5fix-journal");
     assert_eq!(
         repair, "manual",
         "{what}: no repair is typed, doctor decides nothing"
@@ -260,7 +262,7 @@ fn an_unreadable_journal_is_reported_and_names_the_stage() {
     assert_eq!(severity, "warning");
     assert!(message.contains("does not read"), "{message}");
     assert!(
-        recommendation.contains("prikk init <new-dir>"),
+        recommendation.contains("in a new, empty directory you have created, run `prikk init`"),
         "{recommendation}"
     );
     assert!(
@@ -303,7 +305,10 @@ fn another_files_refusal_names_both_ways() {
         )),
         "{message}"
     );
-    assert!(message.contains("prikk init <new-dir>"), "{message}");
+    assert!(
+        message.contains("in a new, empty directory you have created, run `prikk init`"),
+        "{message}"
+    );
     assert!(
         support::store_bytes(&stage) == before,
         "a refusal writes nothing"

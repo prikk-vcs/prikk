@@ -283,6 +283,55 @@ pub fn unique_repo(tag: &str) -> PathBuf {
     dir
 }
 
+/// **Runs, as named, every command a sentence gives for making a new repository** (0.70.0 Part 5 fix): each backticked `prikk init ...` and `prikk setup ...`.
+///
+/// A sentence that says *in a new, empty directory you have created, `prikk init`* is run as it says: the directory is created first, and `prikk init` runs in it with
+/// no path. Any other form is run **with its `<new-dir>` placeholder replaced by a path that does not exist yet**: `prikk setup <new-dir>` creates it and succeeds,
+/// `prikk init <new-dir>` is refused (`init` does not create the directory) and this panics, naming the sentence. That is the reader's own experience: every earlier
+/// walk and test made the directory first, and so never met the refusal. Returns the commands it ran; a sentence naming none panics too.
+pub fn run_new_repository_commands_as_named(said: &str, tag: &str) -> Vec<String> {
+    let mut ran = Vec::new();
+    for (index, span) in said.split('`').enumerate() {
+        if index % 2 == 0 || !(span.starts_with("prikk init") || span.starts_with("prikk setup")) {
+            continue;
+        }
+        let parent = unique_repo(&format!("{tag}-{index}"));
+        let words: Vec<&str> = span.split_whitespace().skip(1).collect();
+        let output = if words == ["init"] {
+            // The sentence says the directory exists: make it, and run `prikk init` in it.
+            let created = parent.join("created");
+            std::fs::create_dir_all(&created).unwrap();
+            prikk(&created).arg("init").output().unwrap()
+        } else {
+            let path = parent.join("not-there-yet");
+            let argv: Vec<String> = words
+                .iter()
+                .map(|word| {
+                    if *word == "<new-dir>" {
+                        path.to_string_lossy().into_owned()
+                    } else {
+                        (*word).to_string()
+                    }
+                })
+                .collect();
+            prikk(&parent).args(&argv).output().unwrap()
+        };
+        assert!(
+            output.status.success(),
+            "`{span}`, run as the sentence names it, failed: {}{}\nthe sentence: {said}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        ran.push(span.to_string());
+        let _ = std::fs::remove_dir_all(&parent);
+    }
+    assert!(
+        !ran.is_empty(),
+        "the sentence names no command that makes a new repository: {said}"
+    );
+    ran
+}
+
 /// The fixed, test-only author key id every DC-67-style test commits under.
 pub const AUTHOR_KEY_ID: &str = "dc67-test-author";
 /// The fixed, test-only author seed, hex-encoded, for [`AUTHOR_KEY_ID`].

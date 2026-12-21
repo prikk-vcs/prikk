@@ -365,8 +365,8 @@ fn bring_in_sentence(
     // there ever extends the other. The sentence gives the commands and their order; the guide says why.
     if has_own_key {
         format!(
-            "Merge it here, where {origin_ref_name} is the chain to keep: {}; then the other maintainer makes a new repository (`prikk init \
-             <new-dir>`, `prikk trust maintainer add` for both keys), adopts this repository's `prikk bundle export --with-ref-log \
+            "Merge it here, where {origin_ref_name} is the chain to keep: {}; then the other maintainer makes a new repository (in a new, empty \
+             directory they have created: `prikk init`, then `prikk trust maintainer add` for both keys), adopts this repository's `prikk bundle export --with-ref-log \
              --ref {origin_ref_name}` bundle there with `prikk bundle import --adopt`, and works from it from then on; their original \
              repository cannot follow this one again and stays as it is",
             crate::ref_resolution::merge_received_command(origin_ref_name, received_ref_name)
@@ -374,7 +374,7 @@ fn bring_in_sentence(
     } else {
         format!(
             "This repository has no maintainer key of its own, so it cannot merge. To join the two, the other maintainer, in a new \
-             repository: `prikk init <new-dir>`, `prikk trust maintainer add` for both keys, `prikk bundle import --adopt` of this \
+             repository (in a new, empty directory they have created: `prikk init`), `prikk trust maintainer add` for both keys, `prikk bundle import --adopt` of this \
              repository's `prikk bundle export --with-ref-log --ref {origin_ref_name}` bundle, `prikk bundle import` of their own \
              bundle, {} there, and a bundle made with `prikk bundle export --with-ref-log`, which this repository adopts. Their \
              original repository cannot follow this one again, stays as it is, and the new repository is where they work from then on",
@@ -595,12 +595,12 @@ pub(super) fn plan_adoption(
                 None => format!(
                     "this bundle's history for {origin_ref_name} shares no RefState with the local {origin_ref_name} (RefState \
                      {local}); the history is kept as {received_ref_name}. If they are unrelated, the only route today is a new \
-                     repository: `prikk {new_repository} <new-dir>`, then `prikk trust maintainer add` for the sender's key and `prikk \
+                     repository: {new_repository}, then `prikk trust maintainer add` for the sender's key and `prikk \
                      bundle import --adopt` there",
                     new_repository = if adoption.has_own_key {
-                        "setup"
+                        "`prikk setup <new-dir>`"
                     } else {
-                        "init"
+                        "in a new, empty directory you have created, `prikk init`"
                     }
                 ),
             }));

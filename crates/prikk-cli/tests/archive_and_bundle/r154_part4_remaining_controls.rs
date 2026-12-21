@@ -482,12 +482,13 @@ fn the_worktree_and_new_repository_ways_out_end_at_a_branch_that_verifies_with_a
         );
         assert!(
             said.contains(if keyed {
-                "prikk setup <new-dir>"
+                "`prikk setup <new-dir>`"
             } else {
-                "prikk init <new-dir>"
+                "in a new, empty directory you have created, `prikk init`"
             }),
             "{said}"
         );
+        support::run_new_repository_commands_as_named(&said, &format!("p5fix-a7-{tag}"));
         let fresh = receiver_form(&format!("r154p4-a7-new-{tag}"), keyed);
         let adopted = import_form(&fresh, &theirs, keyed, &["--adopt"]);
         support::ok(&adopted, "the new repository adopts it");

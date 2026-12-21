@@ -101,7 +101,7 @@ fn a_keyless_forges_way_out_of_a_diverged_delivery_ends_with_the_forge_advanced(
     assert!(
         said.contains("no maintainer key of its own, so it cannot merge")
             && said.contains("in a new repository")
-            && said.contains("`prikk init <new-dir>`")
+            && said.contains("in a new, empty directory they have created: `prikk init`")
             && said.contains("`prikk bundle import --adopt` of this repository's `prikk bundle export --with-ref-log --ref heads/main` bundle")
             && said.contains("`prikk merge --allow-no-audit --into heads/main --from remotes/heads/main`")
             && said.contains(" there, and a bundle made with `prikk bundle export --with-ref-log`")
@@ -110,6 +110,8 @@ fn a_keyless_forges_way_out_of_a_diverged_delivery_ends_with_the_forge_advanced(
         "{said}"
     );
     assert!(!said.contains("Bring it in with"), "{said}");
+    // The commands that make the new repository, run as the sentence names them (the directory is made first only where it says so).
+    support::run_new_repository_commands_as_named(&said, "p5fix-a5-keyless");
     assert_eq!(branch_bytes(&f), f_before, "nothing moved");
 
     // T does not wait: it advances once more and sends again before the new repository exists. That is A5 again, and the received pointer now
@@ -226,7 +228,7 @@ fn a_key_holders_way_out_of_a_diverged_delivery_ends_with_the_other_maintainer_f
     assert!(said.contains("both advanced from RefState"), "{said}");
     assert!(
         said.contains("Merge it here, where heads/main is the chain to keep: `prikk merge --allow-no-audit --into heads/main --from remotes/heads/main`")
-            && said.contains("then the other maintainer makes a new repository (`prikk init <new-dir>`")
+            && said.contains("then the other maintainer makes a new repository (in a new, empty directory they have created: `prikk init`")
             && said.contains("`prikk bundle import --adopt`")
             && said.contains("their original repository cannot follow this one again and stays as it is"),
         "{said}"
@@ -235,6 +237,7 @@ fn a_key_holders_way_out_of_a_diverged_delivery_ends_with_the_other_maintainer_f
         !said.contains("which the other side adopts"),
         "no claim that a merge made here extends the other repository: {said}"
     );
+    support::run_new_repository_commands_as_named(&said, "p5fix-a5-keyed");
 
     // The sentence, followed: merge here, then the other maintainer adopts F's bundle in a new repository.
     support::ok(&as_second(&f, &MERGE), "F merges");
