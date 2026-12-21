@@ -243,9 +243,14 @@ fn print_bundle_import_plain(report: &prikk_store::BundleImportReport, key_adopt
     );
     // 0.56.0 step 3a: class and ref_state_chain, shown so a plain-text import reads the same
     // classification `--format json` carries (0.56.0 step 3b).
-    println!("class: {}", report.class.as_str());
-    if let Some(chain) = report.ref_state_chain {
-        println!("ref state chain: {}", chain.as_str());
+    // Not printed where the branch advanced or had nothing to adopt (Part 3 fix review, §2.1): they describe the delivery against a received
+    // pointer, which that import did not write, and *class: diverged* beside a successful advance reads as a failure. A pointer that is kept
+    // names itself below. The JSON keeps `import_class` and the rest.
+    if !(report.adopted && report.extended_existing_branch) && !nothing_to_adopt {
+        println!("class: {}", report.class.as_str());
+        if let Some(chain) = report.ref_state_chain {
+            println!("ref state chain: {}", chain.as_str());
+        }
     }
     if report.adopted {
         match report.published_with {

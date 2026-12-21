@@ -17,7 +17,7 @@ use std::path::{Path, PathBuf};
 /// worktree's record and marker, the format, trust and the queue), byte for byte, and the published tree as `prikk tree` prints it. **The append
 /// containers are left out**: a kill between two appends leaves a remnant there that the rerun appends past (and a rerun after the adoption
 /// landed records a received pointer), so no two histories of this command hold the same container bytes.
-fn left_by_an_adoption(ctx: &Ctx, dir: &Path) -> (BTreeMap<PathBuf, Vec<u8>>, String) {
+pub(super) fn left_by_an_adoption(ctx: &Ctx, dir: &Path) -> (BTreeMap<PathBuf, Vec<u8>>, String) {
     let mut files = snapshot(dir);
     files.retain(|path, _| !path.starts_with("containers") && !path.starts_with("refs/containers"));
     // `tree` names the repository it read, which differs between two copies.
@@ -35,7 +35,7 @@ fn marker_is_set(dir: &Path) -> bool {
 
 /// **What the user does under a set marker:** `commit` refuses and names a command; it is run, and must work; and again while the marker stays
 /// set (a kill inside the publish names `ref complete` first, and the switch after it). `Ok("")` where the marker is clear.
-fn follow_what_commit_names(ctx: &Ctx, dir: &Path) -> Result<String, String> {
+pub(super) fn follow_what_commit_names(ctx: &Ctx, dir: &Path) -> Result<String, String> {
     let mut followed: Vec<String> = Vec::new();
     while marker_is_set(dir) {
         let probe = dir.join("named-probe.txt");

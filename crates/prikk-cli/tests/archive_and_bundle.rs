@@ -33,6 +33,8 @@ mod r154_part2_advance_by_carried_records;
 mod r154_part3_fix_the_way_out_that_ends;
 #[path = "archive_and_bundle/r154_part3_own_key_and_the_ways_out.rs"]
 mod r154_part3_own_key_and_the_ways_out;
+#[path = "archive_and_bundle/r154_part4_remaining_controls.rs"]
+mod r154_part4_remaining_controls;
 #[path = "archive_and_bundle/r2_adopting_import_records.rs"]
 mod r2_adopting_import_records;
 #[path = "archive_and_bundle/rfc144_bundle_preview.rs"]

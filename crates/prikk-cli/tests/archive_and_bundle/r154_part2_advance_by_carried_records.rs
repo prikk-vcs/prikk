@@ -253,8 +253,19 @@ fn a_branch_that_already_holds_the_tip_has_nothing_to_adopt_and_gets_no_received
     let said = text(&again);
     assert!(said.contains("nothing to adopt"), "{said}");
     assert!(!said.contains("adopted as a local branch"), "{said}");
+    assert!(
+        !said.contains("class:") && !said.contains("ref state chain:"),
+        "nothing was received, so no class against a pointer: {said}"
+    );
     assert_eq!(branch_bytes(&receiver), before);
     assert!(!has_received_pointer(&receiver), "{said}");
+    // The JSON keeps its fields.
+    let json = text(&import(
+        &receiver,
+        &bundle,
+        &["--adopt", "--format", "json"],
+    ));
+    assert!(json.contains("\"class\":"), "{json}");
 }
 
 #[test]

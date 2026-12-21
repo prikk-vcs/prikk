@@ -92,6 +92,8 @@ pub const VERBS: &[(&str, Status)] = &[
         Partly(
             &[
                 "bundle_adopt_onto_the_unborn_current_branch",
+                "bundle_advance_of_the_current_branch_on_a_keyless_receiver",
+                "bundle_advance_of_another_branch_on_a_keyless_receiver",
                 "w3_bundle_adopt_refusal",
             ],
             "`bundle import` killed mid-import has its own real-kill row; `bundle export` is an output file",

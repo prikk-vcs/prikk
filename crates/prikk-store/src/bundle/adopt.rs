@@ -189,11 +189,30 @@ fn for_the_key_holder_or_not(message: String, has_own_key: bool) -> String {
     if has_own_key {
         message
     } else {
-        message.replacen(
+        // Two rewrites of `merge`'s own text, both pinned by tests: the first sentence's *commit it*, and the clause a stale worktree record
+        // adds (*; or commit it where the worktree was last written, `prikk commit --ref X`, then `prikk seal …`*), which ends that part of the
+        // message. Commit-and-seal sign, and so does the switch it names.
+        let message = message.replacen(
             "commit it, or restore those files,",
             "restore those files",
             1,
-        )
+        );
+        // And the queue's *seal it (`prikk seal …`) before adopting …*: sealing signs, so a forge is told who runs it.
+        let message = message
+            .replacen(
+                "seal it (`",
+                "sealing it signs, which needs a maintainer key this repository does not have: whoever holds one runs `",
+                1,
+            )
+            .replacen("`) before adopting", "` here before adopting", 1);
+        let Some(at) = message.find("; or commit it where the worktree was last written") else {
+            return message;
+        };
+        let (head, rest) = message.split_at(at);
+        let tail = rest
+            .find("; the history is kept as")
+            .map_or("", |end| rest.get(end..).unwrap_or_default());
+        format!("{head}{tail}")
     }
 }
 
@@ -495,7 +514,7 @@ pub(super) fn plan_adoption(
             if let Err(error) = require_queue_does_not_own(&inputs) {
                 return Ok(kept(format!(
                     "{}; the history is kept as {received_ref_name}",
-                    plain_message(&error)
+                    for_the_key_holder_or_not(plain_message(&error), adoption.has_own_key)
                 )));
             }
             // Not judged against the received pointer (Part 3 review, finding 4): what `--adopt` asks about an existing branch is whether

@@ -14,6 +14,8 @@
     clippy::unwrap_used
 )]
 
+#[path = "real_kill_sweep/advance.rs"]
+mod advance;
 #[path = "real_kill_sweep/checked_out.rs"]
 mod checked_out;
 #[path = "real_kill_sweep/g3.rs"]
@@ -299,6 +301,26 @@ fn bundle_adopt_onto_the_unborn_current_branch() {
     sweep(
         "bundle_adopt_onto_the_unborn_current_branch",
         unborn::bundle_adopt,
+    );
+}
+
+/// RFC 154 (0.70.0 Part 4): `bundle import --adopt` of a bundle that carries the sender's records, onto a branch the receiver already holds, on a
+/// receiver with **no maintainer key**, killed at every ordinal. The same import again ends complete, `verify` 0, and the repository works. The
+/// current branch: the publication, the files, and the switch marker between them.
+#[test]
+fn bundle_advance_of_the_current_branch_on_a_keyless_receiver() {
+    sweep(
+        "bundle_advance_of_the_current_branch_on_a_keyless_receiver",
+        |ctx| advance::advance(ctx, true),
+    );
+}
+
+/// The same, for a branch that is not the current one: the publication alone.
+#[test]
+fn bundle_advance_of_another_branch_on_a_keyless_receiver() {
+    sweep(
+        "bundle_advance_of_another_branch_on_a_keyless_receiver",
+        |ctx| advance::advance(ctx, false),
     );
 }
 

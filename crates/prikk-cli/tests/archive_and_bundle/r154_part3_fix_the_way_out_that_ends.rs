@@ -169,6 +169,11 @@ fn a_keyless_forges_way_out_of_a_diverged_delivery_ends_with_the_forge_advanced(
         "{said}"
     );
     assert!(!said.contains("--allow-non-fast-forward"), "{said}");
+    // The class of the delivery against a pointer this import did not write is not printed beside a successful advance (§2.1).
+    assert!(
+        !said.contains("class:") && !said.contains("ref state chain:"),
+        "{said}"
+    );
     assert!(
         has_file(&f, "b.txt"),
         "T's work reached the forge's worktree"
@@ -295,6 +300,10 @@ fn an_advance_says_how_far_and_with_what_and_stored_records_are_not_called_unsto
     assert!(
         said.contains("ref-log records:") && said.contains("none stored"),
         "{said}"
+    );
+    assert!(
+        said.contains("class:"),
+        "a plain import still prints its class: {said}"
     );
 
     // D3: a bundle with no records, under the receiver's own key.

@@ -200,6 +200,49 @@ fn plan_only_reports_without_writing() {
     let _ = std::fs::remove_dir_all(root);
 }
 
+/// 0.70.0 (E1): an adopting import removes the received pointer **only if it still names the state it judged**. A concurrent import that moved
+/// it between the judgment and the removal is not undone; the pointer stays, and the report says nothing was removed.
+#[test]
+fn a_guarded_removal_keeps_a_pointer_that_moved_since_it_was_judged() {
+    // Perturbation: `remove_received_pointer_if_unchanged` ignores `expected` (the guard in `run_received_remove_if`): the moved pointer goes.
+    let (layout, root, _block) = repo_with_one_received_pointer("received-remove-guarded-moved");
+    let judged = crate::received::read_received_pointer(&layout, "remotes/heads/main")
+        .unwrap()
+        .unwrap()
+        .ref_state_id;
+    // Another state, as a concurrent import would leave the pointer.
+    let trusted = signer(0x51);
+    let mut store = FileObjectStore::new(layout.clone());
+    let other_block = write_root_block(&mut store, &trusted, 0x62);
+    let moved_to = write_received_fixture_pointer(
+        &layout,
+        &mut store,
+        "remotes/heads/main",
+        Some(judged),
+        other_block,
+        &trusted,
+    );
+    assert_ne!(judged, moved_to);
+    let done = remove_received_pointer_if_unchanged(&layout, "remotes/heads/main", judged).unwrap();
+    assert!(!done, "a pointer that is not the judged one is not removed");
+    assert_eq!(
+        crate::received::read_received_pointer(&layout, "remotes/heads/main")
+            .unwrap()
+            .unwrap()
+            .ref_state_id,
+        moved_to,
+        "the pointer is as the concurrent import left it"
+    );
+    // And the one it still names is removed.
+    assert!(remove_received_pointer_if_unchanged(&layout, "remotes/heads/main", moved_to).unwrap());
+    assert!(
+        crate::received::read_received_pointer(&layout, "remotes/heads/main")
+            .unwrap()
+            .is_none()
+    );
+    let _ = std::fs::remove_dir_all(root);
+}
+
 #[test]
 fn refuses_a_non_remotes_name() {
     let (layout, root, _block) = repo_with_one_received_pointer("received-remove-non-remotes");
