@@ -72,7 +72,7 @@ prikk config get <key>
 prikk config set <key> <value>
 prikk config unset <key>
 prikk config list
-prikk bundle export --ref REF --output <file> [--force]
+prikk bundle export --ref REF --output <file> [--force] [--with-ref-log]
 prikk bundle import --input <file> [--adopt] [--max-object-bytes N] [--allow-non-fast-forward] [--format json]
 prikk bundle preview --input <file> [--ref REF] [--adopt] [--max-object-bytes N] [--allow-non-fast-forward] [--format json]
 prikk bundle verify --input <file> [--max-object-bytes N] [--format json]
@@ -673,6 +673,17 @@ described, which writes every object but leaves the pointer itself untouched).
   `"does-not-connect"`; the two described further below are `"forged-publication-signature"` and `"outside-version-rule"`; a format the
   receiver is too old for is `"repository-format-too-old"`; a damaged or cut bundle is `"input-undecodable"`, and the other ids are those
   every command shares (*Every command with a JSON form prints `refusal-v1`*, below). `"reason"` is always `null`.
+
+**`bundle export --with-ref-log` (0.70.0) carries the sender's own signed ref-log records, one for each state of the branch.** The bundle's
+manifest then names the scope `single-ref-with-ref-log`, and the records travel after the objects in the same list. Without the flag the
+bundle is byte for byte what it was. A branch only: a tag is refused. A state whose record this repository does not hold (an interrupted
+publication) refuses the export before anything is written, naming `prikk ref complete <ref>`, which the sender runs, since it holds the
+key. `bundle verify`, `bundle preview` and `bundle import` say how many records the bundle carries (`ref-log records:` in the text,
+`ref_log_record_count` and `manifest.scope` in the JSON), and **a plain `bundle import` stores none of them and moves no branch**: the
+history lands under `remotes/` as it always did. A bundle whose records contradict their own RefStates (a record for another ref or for a
+state the bundle does not carry, two records for one state, an unsigned record, a field that disagrees), or that carries records under the
+scope that does not declare them, is refused whole by all three commands. **prikk 0.69.0 and older refuse a `--with-ref-log` bundle outright**
+(`bundle manifest declares unknown scope tag 1`) and write nothing; that refusal reads like damage and is not.
 
 **`bundle import --adopt` lands a delivered branch as a real local branch, under the same conditions
 `archive import --adopt` holds.** A bundle carries RefStates but no RefUpdates, so adoption is by the receiver's

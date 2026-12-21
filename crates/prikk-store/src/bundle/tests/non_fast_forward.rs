@@ -55,7 +55,7 @@ fn fork_repo(source: &Path, tag: &str) -> (RepositoryLayout, PathBuf) {
 /// (rather than made `pub(crate)` there) since it is this file's own narrow need, not a second
 /// public contract. Returns the new tip block id and its own RefState id.
 #[allow(clippy::too_many_arguments)]
-fn seal_create_file_block(
+pub(super) fn seal_create_file_block(
     layout: &RepositoryLayout,
     parent: Option<ObjectId>,
     path: &str,
@@ -107,7 +107,7 @@ fn seal_create_file_block(
 /// new block) and directly by the `already-at-tip`/`older` fixture below (the *same* block,
 /// republished at a later `update_seq` to produce a second, distinct RefState with no block-content
 /// change at all).
-fn republish(
+pub(super) fn republish(
     layout: &RepositoryLayout,
     target_block_id: ObjectId,
     seq: u64,

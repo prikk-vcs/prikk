@@ -25,6 +25,8 @@ mod dc78_bundle_exchange;
 mod dc78_export_after_deleting_an_edited_file;
 #[path = "archive_and_bundle/j4b_bundle_verify_json.rs"]
 mod j4b_bundle_verify_json;
+#[path = "archive_and_bundle/r154_part1_with_ref_log.rs"]
+mod r154_part1_with_ref_log;
 #[path = "archive_and_bundle/r2_adopting_import_records.rs"]
 mod r2_adopting_import_records;
 #[path = "archive_and_bundle/rfc144_bundle_preview.rs"]

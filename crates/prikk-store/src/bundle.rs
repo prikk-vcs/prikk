@@ -76,6 +76,7 @@ use std::ops::Range;
 
 mod adopt;
 pub(crate) mod adopt_local_ref;
+pub(crate) mod carried_records;
 mod decision;
 mod preview;
 mod write_order;
@@ -214,18 +215,40 @@ pub enum BundleScope {
     /// exist in the exporting repository at export time, are not included, and this bundle makes
     /// no claim about them -- silence about a ref is not evidence it does not exist.
     SingleRef,
+    /// 0.70.0 (RFC 154 §6): this bundle carries exactly one ref's closure **and the sender's own signed ref-log records** (`RefUpdate`s)
+    /// for every state of that ref, as objects in the bundle's list, so a receiver that holds no maintainer key of its own can adopt
+    /// the branch by republishing them unchanged (`bundle import --adopt`). Written only by `bundle export --with-ref-log`; a build
+    /// before 0.70.0 refuses the tag (`from_wire_tag`), and a plain `bundle import` of such a bundle stores no record and moves nothing.
+    SingleRefWithRefLog,
 }
 
 impl BundleScope {
     const fn wire_tag(self) -> u64 {
         match self {
             Self::SingleRef => 0,
+            Self::SingleRefWithRefLog => 1,
         }
+    }
+
+    /// The scope's name in JSON and text: open (`single-ref`, `single-ref-with-ref-log`).
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::SingleRef => "single-ref",
+            Self::SingleRefWithRefLog => "single-ref-with-ref-log",
+        }
+    }
+
+    /// Whether the bundle's object list carries ref-log records.
+    #[must_use]
+    pub const fn carries_ref_log_records(self) -> bool {
+        matches!(self, Self::SingleRefWithRefLog)
     }
 
     fn from_wire_tag(tag: u64) -> Result<Self> {
         match tag {
             0 => Ok(Self::SingleRef),
+            1 => Ok(Self::SingleRefWithRefLog),
             other => Err(PrikkError::MalformedData(format!(
                 "bundle manifest declares unknown scope tag {other}"
             ))),
@@ -268,6 +291,9 @@ pub struct BundleExportReport {
     /// distinct `key_id` among the bundle's Patches for which this repository has local material,
     /// never a count of the Patches themselves.
     pub author_key_count: usize,
+    /// RFC 154 §6 (0.70.0): the sender's signed ref-log records the export carries, one per state of the ref (`0` without
+    /// `with_ref_log`). Counted among `object_count`.
+    pub ref_log_record_count: usize,
     /// DC-44 increment 3: this export's own self-describing manifest. Always present -- export
     /// always emits `PBNDL003`.
     pub manifest: BundleManifest,
@@ -288,6 +314,9 @@ pub struct BundleVerifyReport {
     pub object_count: usize,
     /// AUTHOR key entries carried in the bundle's author-key section.
     pub author_key_count: usize,
+    /// RFC 154 §6 (0.70.0): the sender's signed ref-log records the bundle carries (`0` unless its scope is `single-ref-with-ref-log`).
+    /// Counted among `object_count`: they are frames of the bundle's list, though never objects of a store.
+    pub ref_log_record_count: usize,
     /// DC-44 increment 3: this bundle's own self-describing manifest, if it carries one.
     /// `None` for a `PBNDL001`/`PBNDL002` bundle -- both predate the manifest section, and the
     /// absence itself is meaningful, not a decode failure (§4.2: their decode path is unchanged).
@@ -304,6 +333,9 @@ pub struct BundleImportReport {
     pub ref_name: String,
     /// The imported RefState's object id, now the received pointer's target.
     pub ref_state_id: ObjectId,
+    /// RFC 154 §6 (0.70.0): ref-log records the bundle carried. **None is stored**: a plain import keeps the history as received and
+    /// moves nothing; only `--adopt` (a later part of 0.70.0) republishes them. Counted among `object_count`.
+    pub ref_log_record_count: usize,
     /// Total objects the bundle carried.
     pub object_count: usize,
     /// Objects that did not already exist in this repository's object store before this import.
@@ -609,6 +641,8 @@ pub struct BundlePreviewReport {
     /// This bundle's own self-describing manifest, if it carries one -- same semantics as
     /// [`BundleVerifyReport::manifest`].
     pub manifest: Option<BundleManifest>,
+    /// RFC 154 §6 (0.70.0): the ref-log records the bundle carries (`0` unless its scope says so). Never stored by a preview.
+    pub ref_log_record_count: usize,
     /// 0.56.0 step 3a (A2): the finer six-value class -- see [`BundleConnectivityClass`] for how
     /// it relates to `connectivity` above.
     pub class: BundleConnectivityClass,
@@ -729,8 +763,11 @@ pub fn preview_bundle_adopting(
         ref_state_chain: import_ref_state_chain,
         adoption: adoption_decision,
         refusals,
+        carried_records,
         ..
     } = decided;
+    let ref_log_record_count = carried_records.len();
+    drop(carried_records);
     // 0.55.0 step 3 Part 3b-iv: one shared seekable source and one shared decode cache behind
     // both readers built from it below -- a read through either reuses a decode the other
     // already paid for, and `source` is borrowed, never duplicated (there is only one real
@@ -938,6 +975,7 @@ pub fn preview_bundle_adopting(
             import_ref_state_chain,
             import_refusals,
             import_adoption,
+            ref_log_record_count,
         },
         anchor_fallbacks,
     ))
@@ -1006,6 +1044,27 @@ pub fn export_bundle(
     layout: &RepositoryLayout,
     ref_name: &str,
 ) -> Result<(BundleExportReport, Vec<u8>)> {
+    export_bundle_choosing(layout, ref_name, false)
+}
+
+/// [`export_bundle`] that **also carries this repository's own signed ref-log records** for the ref, one per state of its chain
+/// (`bundle export --with-ref-log`, RFC 154 §6, 0.70.0), so a receiver that holds no maintainer key of its own can adopt the branch by
+/// republishing them. The manifest's scope is then `single-ref-with-ref-log`, which a build before 0.70.0 refuses outright. Without the
+/// flag the bytes are exactly [`export_bundle`]'s. A branch only; a state with no record (an interrupted publication here) refuses,
+/// naming `prikk ref complete`, before anything is encoded.
+pub fn export_bundle_with_ref_log(
+    layout: &RepositoryLayout,
+    ref_name: &str,
+) -> Result<(BundleExportReport, Vec<u8>)> {
+    export_bundle_choosing(layout, ref_name, true)
+}
+
+#[allow(clippy::too_many_lines)]
+fn export_bundle_choosing(
+    layout: &RepositoryLayout,
+    ref_name: &str,
+    with_ref_log: bool,
+) -> Result<(BundleExportReport, Vec<u8>)> {
     let ref_store = RefStore::new(layout.clone());
     crate::ref_resolution::require_existing_ref(
         layout,
@@ -1029,6 +1088,11 @@ pub fn export_bundle(
         &ref_state_envelope.canonical_payload,
         ref_state_envelope.schema_version,
     )?;
+    if with_ref_log && ref_state_payload.kind != RefKind::Branch {
+        return Err(PrikkError::Precondition(format!(
+            "--with-ref-log is for a branch (heads/...): bundle import --adopt adopts branches only, and {ref_name} is not one"
+        )));
+    }
     let mut tag_envelopes: Vec<ObjectEnvelope> = Vec::new();
     let tip_block_id =
         resolve_ref_target_block(&object_store, &ref_state_payload, &mut tag_envelopes)?;
@@ -1102,6 +1166,17 @@ pub fn export_bundle(
         }
     }
 
+    // RFC 154 §6: the sender's own record for every state of the chain, read before anything is encoded so a state without one refuses
+    // the whole export. They go last in the list (after every object), so the RefState stays first.
+    let ref_log_records: Vec<ObjectEnvelope> = if with_ref_log {
+        let state_ids: Vec<ObjectId> = ref_state_chain
+            .iter()
+            .map(ObjectEnvelope::object_id)
+            .collect();
+        carried_records::collect_for_export(&ref_store, ref_name, &state_ids)?
+    } else {
+        Vec::new()
+    };
     let mut objects: Vec<ObjectEnvelope> = ref_state_chain;
     objects.append(&mut tag_envelopes);
     objects.extend(block_envelopes.into_values());
@@ -1177,6 +1252,8 @@ pub fn export_bundle(
             ObjectType::Attestation,
         )?);
     }
+    let ref_log_record_count = ref_log_records.len();
+    objects.extend(ref_log_records);
 
     // DC-53 Stage 2, D6: the author-key section's scope is exactly the AUTHOR key_ids of the
     // Patches this bundle carries -- derived from `objects` itself, never the whole local
@@ -1240,7 +1317,11 @@ pub fn export_bundle(
     let manifest = BundleManifest {
         repository_format: repository_format_number(layout.format()),
         tool_version: env!("CARGO_PKG_VERSION").to_string(),
-        scope: BundleScope::SingleRef,
+        scope: if with_ref_log {
+            BundleScope::SingleRefWithRefLog
+        } else {
+            BundleScope::SingleRef
+        },
     };
     let bytes = encode_bundle(ref_name, &objects, &author_keys, &manifest)?;
     Ok((
@@ -1249,6 +1330,7 @@ pub fn export_bundle(
             tip_block_id,
             object_count,
             author_key_count,
+            ref_log_record_count,
             manifest,
         },
         bytes,
@@ -1267,6 +1349,8 @@ struct ClosureMetadata {
     kind: Option<RefKind>,
     /// RefState only.
     target_object_id: Option<ObjectId>,
+    /// RefState only.
+    update_seq: Option<u64>,
     /// RefState only.
     previous_ref_state_id: Option<ObjectId>,
     /// RefState only.
@@ -1309,6 +1393,7 @@ fn closure_metadata_for(
             closure.ref_name = Some(payload.ref_name);
             closure.kind = Some(payload.kind);
             closure.target_object_id = Some(payload.target_object_id);
+            closure.update_seq = Some(payload.update_seq);
             closure.previous_ref_state_id = payload.previous_ref_state_id;
             closure.required_attestation_ids = payload.required_attestation_ids;
             deps
@@ -1515,6 +1600,7 @@ fn validate_bundle_closure(
     author_keys: &[AuthorKeyEntry],
     manifest: Option<&DecodedManifest>,
     object_count: u64,
+    carried: &[carried_records::CarriedRecord],
 ) -> Result<(ObjectId, BTreeMap<String, [u8; 32]>, ObjectId)> {
     let Some(ref_state_object) = prepared.first() else {
         return Err(PrikkError::MalformedData(
@@ -1713,6 +1799,9 @@ fn validate_bundle_closure(
         }
     }
 
+    // RFC 154 §6: each carried ref-log record against this bundle's own RefStates (structural; no signer is judged here).
+    carried_records::validate(carried, origin_ref_name, membership, closure_by_id)?;
+
     // Items 2 and 3: every blob a carried patch's operations reference, and every patch a carried
     // block names, must be present.
     for (id, closure) in closure_by_id {
@@ -1788,6 +1877,8 @@ struct BundleClosureMetadata {
     author_keys: Vec<AuthorKeyEntry>,
     manifest: Option<DecodedManifest>,
     object_count: u64,
+    /// RFC 154 §6: the ref-log records of a `single-ref-with-ref-log` bundle; empty for any other. Not in `prepared`.
+    carried_records: Vec<carried_records::CarriedRecord>,
 }
 
 /// 0.55.0 step 3 Part 3b-iv (P1): the lean sibling [`verify_bundle`]/[`preview_bundle_reporting_
@@ -1921,6 +2012,7 @@ fn decode_bundle_closure_metadata(
     let mut index_by_id: BTreeMap<ObjectId, usize> = BTreeMap::new();
     let mut membership: BTreeMap<ObjectId, ObjectType> = BTreeMap::new();
     let mut closure_by_id: BTreeMap<ObjectId, ClosureMetadata> = BTreeMap::new();
+    let mut carried_records: Vec<carried_records::CarriedRecord> = Vec::new();
     for _ in 0..count {
         let start = stream_position_usize(source)?;
         let (declared_bytes, body) = read_frame_body_from(source, options.max_object_bytes)?;
@@ -1933,6 +2025,15 @@ fn decode_bundle_closure_metadata(
         let real_frame_digest = prikk_hash::sha256_parts(&[&declared_bytes.to_be_bytes(), &body]);
         let envelope = decode_envelope_file(&body)?;
         drop(body);
+        if envelope.object_type == ObjectType::RefUpdate {
+            // RFC 154 §6: a ref-log record is collected, never admitted or written (a `RefUpdate` is not an object of the store).
+            carried_records::collect(
+                envelope,
+                manifest.as_ref().map(|declared| declared.scope),
+                &mut carried_records,
+            )?;
+            continue;
+        }
         let object_id = envelope.object_id();
 
         // Same ordering as `import_bundle`'s own pass 1 (0.55.0 step 3 Part 3b-i): a harmless,
@@ -1984,6 +2085,7 @@ fn decode_bundle_closure_metadata(
         author_keys,
         manifest,
         object_count: count,
+        carried_records,
     })
 }
 
@@ -2080,8 +2182,11 @@ pub fn import_bundle_adopting(
         adoption: adoption_decision,
         write_order,
         refusals,
+        carried_records,
         ..
     } = decided;
+    let ref_log_record_count = carried_records.len();
+    drop(carried_records);
     if let Some(refusal) = refusals.into_iter().next() {
         return Err(refusal.error);
     }
@@ -2299,6 +2404,7 @@ pub fn import_bundle_adopting(
     Ok(BundleImportReport {
         ref_name: received_ref_name,
         ref_state_id,
+        ref_log_record_count,
         object_count,
         written_object_count,
         merged_object_count,
@@ -2842,6 +2948,7 @@ pub fn verify_bundle(
         &metadata.author_keys,
         metadata.manifest.as_ref(),
         metadata.object_count,
+        &metadata.carried_records,
     )?;
     Ok(BundleVerifyReport {
         ref_name: metadata.origin_ref_name,
@@ -2849,6 +2956,7 @@ pub fn verify_bundle(
         tip_block_id,
         object_count: u64_to_usize(metadata.object_count)?,
         author_key_count: metadata.author_keys.len(),
+        ref_log_record_count: metadata.carried_records.len(),
         manifest: metadata.manifest.map(|raw| BundleManifest {
             repository_format: raw.repository_format,
             tool_version: raw.tool_version,

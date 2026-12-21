@@ -167,10 +167,14 @@ pub(crate) fn print_bundle_preview_json(report: &BundlePreviewReport) {
             json.push_str(&manifest.repository_format.to_string());
             json.push_str(", \"tool_version\": ");
             json.push_str(&escape_json_string(&manifest.tool_version));
+            json.push_str(", \"scope\": ");
+            json.push_str(&escape_json_string(manifest.scope.name()));
             json.push('}');
         }
         None => json.push_str("null"),
     }
+    json.push_str(",\n  \"ref_log_record_count\": ");
+    json.push_str(&report.ref_log_record_count.to_string());
 
     json.push_str("\n}");
     println!("{json}");
@@ -194,6 +198,10 @@ pub(crate) fn print_bundle_preview_plain(report: &BundlePreviewReport) {
     if let Some(chain) = report.ref_state_chain {
         println!("ref state chain: {}", chain.as_str());
     }
+    println!(
+        "{}",
+        crate::bundle::ref_log_records_line(report.ref_log_record_count)
+    );
     // 0.56.0 step 3c2 (R3): what `bundle import` of this exact delivery would actually do --
     // against the received pointer at `remotes/<bundle_ref>`, independent of what "class" above
     // just answered against the `--ref` comparison.

@@ -251,6 +251,7 @@ One section per schema, in alphabetical order. A heading is the schema name; the
 | `object_count` | integer | P | 0.56.0 |  |
 | `pointer_updated` | boolean | P | 0.56.0 |  |
 | `recorded_author_key_count` | integer | P | 0.56.0 |  |
+| `ref_log_record_count` | integer | P | 0.70.0 | the sender's signed ref-log records the bundle carried, counted among `object_count`; **none is stored**: a plain import keeps the history as received and moves no branch |
 | `ref_name` | string | P | 0.56.0 |  |
 | `ref_state_chain` | string | N | 0.56.0 | open: extends, older, unrelated; `null` when no pointer was compared |
 | `ref_state_id` | string | P | 0.56.0 |  |
@@ -290,7 +291,9 @@ One section per schema, in alphabetical order. A heading is the schema name; the
 | `local_ref` | string | P | 0.37.0 |  |
 | `manifest` | object | N | 0.37.0 | `null` when the bundle has no manifest |
 | `manifest.repository_format` | integer | P | 0.37.0 | the format number the bundle declares: the repository's own for 6, 7 and 8, and **8 for a repository of format 9, 10 or 11** (the trust chain and its anchor never travel) |
+| `manifest.scope` | string | P | 0.70.0 | open: single-ref, single-ref-with-ref-log; the second means the bundle carries the sender's signed ref-log records (`bundle export --with-ref-log`), which prikk 0.69.0 and older refuse with `bundle manifest declares unknown scope tag 1` |
 | `manifest.tool_version` | string | P | 0.37.0 |  |
+| `ref_log_record_count` | integer | P | 0.70.0 | the sender's signed ref-log records the bundle carries, `0` unless its scope is `single-ref-with-ref-log`; counted among `object_count` |
 | `ref_state_chain` | string | N | 0.56.0 | open: extends, older, unrelated; the delivery's ref state against `local_ref`'s; `null` when no pointer was compared (for example `local_ref` holds no history) |
 | `rename_note` | string | P | 0.37.0 |  |
 | `schema_version` | string | P | 0.37.0 | closed: bundle-preview-v1 |
@@ -311,9 +314,11 @@ One section per schema, in alphabetical order. A heading is the schema name; the
 | `author_key_count` | integer | P | 0.60.0 | AUTHOR key entries in the bundle's author-key section: **recorded, never verified** (continuity only, not a trust decision) |
 | `manifest` | object | N | 0.60.0 | `bundle-preview-v1`'s `manifest`: `null` for a bundle that predates the manifest section (the text says `manifest: not present`) |
 | `manifest.repository_format` | integer | P | 0.60.0 | the format number the bundle declares, as in `bundle-preview-v1` (8 for a repository of format 9, 10 or 11) |
+| `manifest.scope` | string | P | 0.70.0 | open: single-ref, single-ref-with-ref-log; the second means the bundle carries the sender's signed ref-log records (`bundle export --with-ref-log`), which prikk 0.69.0 and older refuse with `bundle manifest declares unknown scope tag 1` |
 | `manifest.tool_version` | string | P | 0.60.0 | the prikk that wrote it |
 | `note` | string | P | 0.60.0 | **prose, not promised in its wording:** that this checks structure and internal consistency only, that no signature is cryptographically verified, and that a verified bundle is not yet a trusted one |
 | `object_count` | integer | P | 0.60.0 | objects the bundle carries |
+| `ref_log_record_count` | integer | P | 0.70.0 | the sender's signed ref-log records the bundle carries, `0` unless its scope is `single-ref-with-ref-log`; counted among `object_count` |
 | `ref_name` | string | P | 0.60.0 | the exported ref's own name in the source repository |
 | `ref_state_id` | string | P | 0.60.0 | the exported ref's RefState object |
 | `schema_version` | string | P | 0.60.0 | closed: bundle-verify-v1 |

@@ -4,6 +4,7 @@ mod decision_scan;
 mod non_fast_forward;
 mod preview;
 mod proptest_decode_bundle;
+mod ref_log_records;
 
 use prikk_object::{
     BlockKind, CanonicalEncode, CreateFile, NodeId, ObjectEnvelope, ObjectId, ObjectType,
@@ -2072,6 +2073,17 @@ fn export_of_a_tag_ref_succeeds_and_the_imported_bundle_verifies() -> prikk_erro
         &maintainer,
     )?;
 
+    // RFC 154 §6: a tag's bundle never carries records (`bundle import --adopt` adopts branches only); the refusal names why.
+    let refused = crate::bundle::export_bundle_with_ref_log(&source, "tags/v1")
+        .err()
+        .ok_or_else(|| {
+            prikk_error::PrikkError::Integrity("a tag export with records was accepted".to_string())
+        })?
+        .to_string();
+    assert!(
+        refused.contains("--with-ref-log is for a branch"),
+        "{refused}"
+    );
     let (_, bytes) = export_bundle(&source, "tags/v1")?;
 
     let target_root = unique_temp_dir("dc78-tag-export-target");

@@ -28,6 +28,7 @@ use prikk_object::{ObjectEnvelope, ObjectId, ObjectType, Signature};
 
 use super::adopt::{self, AdoptionRequest};
 use super::adopt_local_ref;
+use super::carried_records;
 use super::{
     AdmissionOutcomeKind, BUNDLE_MAGIC, BundleAndLocalReader, BundleConnectivityClass,
     BundleImportOptions, BundleScope, BundleSource, CarriedSignatureAdmitter, ClosureMetadata,
@@ -101,6 +102,8 @@ pub(super) struct ImportDecision {
     pub(super) adoption: adopt::AdoptionDecision,
     pub(super) write_order: Vec<usize>,
     pub(super) refusals: Vec<ImportRefusal>,
+    /// RFC 154 §6: the ref-log records a `single-ref-with-ref-log` bundle carries (checked, never stored); empty for any other.
+    pub(super) carried_records: Vec<carried_records::CarriedRecord>,
 }
 
 /// Read the bundle's header (the magic, the declared size and count, the ref name): the checks that need no repository and no lock.
@@ -295,6 +298,7 @@ pub(super) fn decide(
     let mut index_by_id: BTreeMap<ObjectId, usize> = BTreeMap::new();
     let mut membership: BTreeMap<ObjectId, ObjectType> = BTreeMap::new();
     let mut closure_by_id: BTreeMap<ObjectId, ClosureMetadata> = BTreeMap::new();
+    let mut carried_records: Vec<carried_records::CarriedRecord> = Vec::new();
     for _ in 0..count {
         let start = stream_position_usize(source)?;
         let (declared_bytes, body) = read_frame_body_from(source, options.max_object_bytes)?;
@@ -311,6 +315,15 @@ pub(super) fn decide(
         // Dropped here rather than left to the end of this loop's own scope, so it is not still
         // resident while `admit_one`/`closure_metadata_for` run their own allocations below.
         drop(body);
+        if envelope.object_type == ObjectType::RefUpdate {
+            // RFC 154 §6: a ref-log record is collected, never admitted or written (a `RefUpdate` is not an object of the store).
+            carried_records::collect(
+                envelope,
+                manifest.as_ref().map(|declared| declared.scope),
+                &mut carried_records,
+            )?;
+            continue;
+        }
         let object_id = envelope.object_id();
 
         // 0.55.0 step 3 Part 3b-i's own fix, restated for the streaming walk: a bundle may carry
@@ -421,6 +434,7 @@ pub(super) fn decide(
         &author_keys,
         manifest.as_ref(),
         count,
+        &carried_records,
     );
     let (ref_state_id, bundle_key_ids, tip_block_id) = match closure {
         Ok(resolved) => resolved,
@@ -606,5 +620,6 @@ pub(super) fn decide(
         adoption: adoption_decision,
         write_order,
         refusals,
+        carried_records,
     })
 }

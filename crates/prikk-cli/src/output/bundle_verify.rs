@@ -26,15 +26,16 @@ pub(crate) fn print_bundle_verify_json(report: &BundleVerifyReport) {
         escape_json_string(&report.tip_block_id.to_string())
     ));
     json.push_str(&format!(
-        "  \"object_count\": {},\n  \"author_key_count\": {},\n",
-        report.object_count, report.author_key_count
+        "  \"object_count\": {},\n  \"author_key_count\": {},\n  \"ref_log_record_count\": {},\n",
+        report.object_count, report.author_key_count, report.ref_log_record_count
     ));
     json.push_str("  \"manifest\": ");
     match &report.manifest {
         Some(manifest) => json.push_str(&format!(
-            "{{\"repository_format\": {}, \"tool_version\": {}}}",
+            "{{\"repository_format\": {}, \"tool_version\": {}, \"scope\": {}}}",
             manifest.repository_format,
-            escape_json_string(&manifest.tool_version)
+            escape_json_string(&manifest.tool_version),
+            escape_json_string(manifest.scope.name())
         )),
         None => json.push_str("null"),
     }

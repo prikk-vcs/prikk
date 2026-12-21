@@ -45,7 +45,8 @@ use prikk_error::PrikkError;
 use prikk_store::{
     BundleAdoption, BundleImportOptions, BundleManifest, BundleScope,
     DEFAULT_BUNDLE_MAX_OBJECT_BYTES, DEFAULT_BUNDLE_MAX_OBJECT_COUNT,
-    DEFAULT_BUNDLE_MAX_TOTAL_BYTES, export_bundle, import_bundle_adopting, verify_bundle,
+    DEFAULT_BUNDLE_MAX_TOTAL_BYTES, export_bundle, export_bundle_with_ref_log,
+    import_bundle_adopting, verify_bundle,
 };
 
 /// Dispatch `prikk bundle [export|import|preview|verify]`.
@@ -80,7 +81,12 @@ fn run_export(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliEr
         .into());
     }
     let layout = crate::open_repository(root)?;
-    let (report, bytes) = export_bundle(&layout, &parsed.ref_name).map_err(CliError::from)?;
+    let (report, bytes) = if parsed.with_ref_log {
+        export_bundle_with_ref_log(&layout, &parsed.ref_name)
+    } else {
+        export_bundle(&layout, &parsed.ref_name)
+    }
+    .map_err(CliError::from)?;
     // DC-44 increment 2 §3.2: atomic and durable -- a failure here leaves whatever was previously
     // at `parsed.output` untouched, never a partial file. See `durable_output`'s own doc comment
     // for exactly what this does and does not guarantee.
@@ -92,6 +98,10 @@ fn run_export(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliEr
         "author key material: {} included (continuity only, not a trust decision)",
         report.author_key_count
     );
+    // Only when asked for: an export without the flag prints exactly what it always did.
+    if parsed.with_ref_log {
+        println!("{}", ref_log_records_line(report.ref_log_record_count));
+    }
     print_manifest(&report.manifest);
     println!("wrote {}", parsed.output.display());
     Ok(())
@@ -163,6 +173,13 @@ fn print_bundle_import_plain(report: &prikk_store::BundleImportReport, key_adopt
     println!("RefState: {}", report.ref_state_id);
     println!("objects: {}", report.object_count);
     println!("new objects: {}", report.written_object_count);
+    // RFC 154 §6: shown only when the bundle carries records, so an ordinary import reads exactly as before.
+    if report.ref_log_record_count > 0 {
+        println!(
+            "ref-log records: {} carried in the bundle's object list, none stored (a plain import keeps the history as received and moves no branch)",
+            report.ref_log_record_count
+        );
+    }
     // RFC 156: shown only when it happened, so an ordinary import reads exactly as before.
     if report.merged_object_count > 0 {
         println!("objects gaining signatures: {}", report.merged_object_count);
@@ -447,6 +464,7 @@ fn run_verify(args: Vec<String>) -> std::result::Result<(), CliError> {
         "author key material: {} present (continuity only, not a trust decision)",
         report.author_key_count
     );
+    println!("{}", ref_log_records_line(report.ref_log_record_count));
     match &report.manifest {
         Some(manifest) => print_manifest(manifest),
         None => println!(
@@ -470,6 +488,23 @@ fn print_manifest(manifest: &BundleManifest) {
             "note: this bundle contains one ref's closure only -- other refs in the source \
              repository, if any, are not included, and this bundle makes no claim about them"
         ),
+        BundleScope::SingleRefWithRefLog => println!(
+            "note: this bundle contains one ref's closure only, and the sender's own signed ref-log records for that ref -- other refs \
+             in the source repository, if any, are not included, and this bundle makes no claim about them. prikk 0.69.0 and older \
+             refuse it outright"
+        ),
+    }
+}
+
+/// The one line `bundle export --with-ref-log`, `bundle verify` and `bundle preview` print about the records a bundle carries.
+pub(crate) fn ref_log_records_line(count: usize) -> String {
+    if count == 0 {
+        "ref-log records: none carried".to_string()
+    } else {
+        format!(
+            "ref-log records: {count} carried (the sender's signed records, one per state of the ref; a receiver with no key of its \
+             own can adopt the branch from them once it has adopted the sender's maintainer key)"
+        )
     }
 }
 
@@ -563,12 +598,15 @@ struct ExportArgs {
     ref_name: String,
     output: PathBuf,
     force: bool,
+    /// RFC 154 §6 (0.70.0): carry this repository's own signed ref-log records, so a receiver with no key of its own can adopt.
+    with_ref_log: bool,
 }
 
 fn parse_export_args(args: Vec<String>) -> std::result::Result<ExportArgs, CliError> {
     let mut ref_name = None;
     let mut output = None;
     let mut force = false;
+    let mut with_ref_log = false;
     let mut iter = args.into_iter();
     while let Some(arg) = iter.next() {
         match arg.as_str() {
@@ -586,6 +624,7 @@ fn parse_export_args(args: Vec<String>) -> std::result::Result<ExportArgs, CliEr
                 output.set_once("--output", PathBuf::from(value))?;
             }
             "--force" => mark_seen(&mut force, "--force")?,
+            "--with-ref-log" => mark_seen(&mut with_ref_log, "--with-ref-log")?,
             other => return Err(unknown_argument("bundle export", other)),
         }
     }
@@ -597,6 +636,7 @@ fn parse_export_args(args: Vec<String>) -> std::result::Result<ExportArgs, CliEr
         ref_name,
         output,
         force,
+        with_ref_log,
     })
 }
 

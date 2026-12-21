@@ -19,6 +19,8 @@ pub(crate) fn print_bundle_import_json(report: &BundleImportReport) {
     json.push_str(&escape_json_string(&report.ref_state_id.to_string()));
     json.push_str(",\n  \"object_count\": ");
     json.push_str(&report.object_count.to_string());
+    json.push_str(",\n  \"ref_log_record_count\": ");
+    json.push_str(&report.ref_log_record_count.to_string());
     json.push_str(",\n  \"written_object_count\": ");
     json.push_str(&report.written_object_count.to_string());
     json.push_str(",\n  \"merged_object_count\": ");
