@@ -13,6 +13,9 @@
 //! - **Linux and other targets:** nothing. A holder's start time is a plain file read (`/proc/<pid>/stat`), done
 //!   by `prikk-store` without FFI.
 
+// 0.70.0 Series 4a: every crate that ships holds the lint (a failed write to standard error must never panic a command); the one writer is `prikk-store`'s `stderr`.
+#![cfg_attr(not(test), deny(clippy::print_stderr))]
+
 /// Identity of an open filesystem object on Windows -- the value that confirms an anchor handle
 /// still refers to the object it was bound to (DC-96). Meaningful only within one boot on one
 /// volume -- never derive an object id, a container path, or any on-disk artifact from it, and

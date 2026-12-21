@@ -2,7 +2,9 @@
 //! `eprintln!` panics when its write fails, and the panic is exit `101` **after** the command had taken its locks or begun to write: `sync seal heads/main --claims c.txt 2>/dev/full`
 //! sealed none of five claims, left `PRIKK-DOCTOR-INTERRUPTED-MATERIALIZATION` and made `commit` refuse (measured, 10 of 10 runs; external 092: 24 of 228 runs).
 //!
-//! **Three conditions, each a standard error that cannot take a write** (Unix; on Windows a closed pipe is the one that applies, and `2>&-` and `/dev/full` do not exist there):
+//! **Three conditions, each a standard error that cannot take a write.** On Windows a closed pipe is the one that applies (`2>&-` and `/dev/full` do not exist there), and the rows that need only it
+//! run there: the `error:` line, the measured `sync seal` case and `archive`'s lines. **Unix only, and why:** the lock wait (it holds a lock with a real `sleep` process and a body the liveness judge reads from `/proc`
+//! or `ps`), `doctor`'s lost ids (the report compares repository paths, which I cannot check on Windows paths), and the both-streams row (`/dev/full`):
 //! - `ClosedPipe`: the parent drops the read end of the pipe before the command's first write, as `s5_d1` does for standard output (`2>&1 | head -c0`, a dropped `ssh`);
 //! - `DevFull`: `2>/dev/full`, every write fails with `ENOSPC`;
 //! - `ClosedDescriptor`: `2>&-`. **A control, not a failure:** Rust's start-up gives a closed descriptor 2 to `/dev/null`, so on 0.68.0 and 0.69.0 too nothing failed and the command ended `0` (measured, 3 runs of 3). It stays so that a change which made it fail would be seen.
@@ -11,11 +13,11 @@
 //! three things the rule asks: **the exit code is the command's own** (the same as with an open standard error), **the work is done** (or the refusal's own code with nothing written), and **no lock is left**.
 
 #![allow(clippy::expect_used, clippy::indexing_slicing, clippy::unwrap_used)]
-#![cfg(unix)]
 
 use std::io::Read as _;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
+#[cfg(unix)]
 use std::time::Duration;
 
 use super::s5_d1_a_closed_stdout_never_stops_a_write::{
@@ -26,15 +28,20 @@ use crate::support;
 #[derive(Clone, Copy, Debug)]
 enum Condition {
     ClosedPipe,
+    #[cfg(unix)]
     DevFull,
+    #[cfg(unix)]
     ClosedDescriptor,
 }
 
+#[cfg(unix)]
 const CONDITIONS: [Condition; 3] = [
     Condition::ClosedPipe,
     Condition::DevFull,
     Condition::ClosedDescriptor,
 ];
+#[cfg(not(unix))]
+const CONDITIONS: [Condition; 1] = [Condition::ClosedPipe];
 
 /// `command` started with its standard error in `how`, and its standard output piped to the caller.
 fn spawn_under(mut command: Command, how: Condition) -> Child {
@@ -48,6 +55,7 @@ fn spawn_under(mut command: Command, how: Condition) -> Child {
             drop(child.stderr.take().expect("stderr was piped"));
             child
         }
+        #[cfg(unix)]
         Condition::DevFull => {
             let full = std::fs::OpenOptions::new()
                 .write(true)
@@ -59,6 +67,7 @@ fn spawn_under(mut command: Command, how: Condition) -> Child {
                 .spawn()
                 .expect("spawn prikk")
         }
+        #[cfg(unix)]
         Condition::ClosedDescriptor => {
             // `sh -c 'exec "$0" "$@" 2>&-' prikk args...`, with the same directory and environment.
             let mut shell = Command::new("sh");
@@ -276,6 +285,7 @@ fn a_refusal_with_a_closed_stderr_keeps_its_own_exit_code_and_writes_nothing() {
 /// **The lock wait announcement** (`waiting for …`, printed once after a second): a command that waits for a live holder, with standard error closed, still waits, takes the lock when it
 /// is released, does its work and exits 0. (It used to panic on the announcement, with the lock wait half done.)
 #[test]
+#[cfg(unix)]
 fn a_lock_wait_announcement_into_a_closed_stderr_still_waits_and_does_the_work() {
     for how in CONDITIONS {
         let repo = support::unique_repo(&format!("s4a-wait-{how:?}"));
@@ -411,6 +421,7 @@ fn archive_verify_with_an_unreadable_trust_policy_and_a_closed_stderr_reports_th
 /// **`doctor`'s lost-ids block** (RFC 162 rule 2: *`--repair-index` never forgets silently*): the ids the repair could not re-derive are named on standard error. With it closed the repair is
 /// done as it is with an open one, the command exits with its own code (1: the repository is still damaged) and `verify` still fails.
 #[test]
+#[cfg(unix)]
 fn doctor_repair_index_with_a_closed_stderr_repairs_and_exits_with_its_own_code() {
     let damaged = |tag: &str| -> PathBuf {
         let repo = support::unique_repo(tag);
@@ -480,6 +491,7 @@ fn doctor_repair_index_with_a_closed_stderr_repairs_and_exits_with_its_own_code(
 /// **The same block when nothing references the lost id:** a blob whose only commit was taken back (`uncommit`), then damaged. The line says *not referenced by anything this scan can see*, and with
 /// standard error closed the repair is finished and the command leaves with its own code.
 #[test]
+#[cfg(unix)]
 fn doctor_repair_index_with_an_unreferenced_lost_id_and_a_closed_stderr_finishes() {
     let damaged = |tag: &str| -> PathBuf {
         let repo = support::unique_repo(tag);
@@ -538,6 +550,7 @@ fn doctor_repair_index_with_an_unreferenced_lost_id_and_a_closed_stderr_finishes
 /// **Both streams failing** (`>/dev/full 2>/dev/full`): the outcome is the exit code and nothing is printed. A command that succeeded and could not print leaves with `1` (D1 of 0.69.0: it did
 /// its work, and the report of it was lost); one that refused keeps its own code. Neither is `101`, and the repository is as an open run leaves it.
 #[test]
+#[cfg(unix)]
 fn a_command_whose_stdout_and_stderr_both_fail_leaves_with_its_exit_code() {
     let repo = support::unique_repo("s4a-both");
     support::init(&repo);
