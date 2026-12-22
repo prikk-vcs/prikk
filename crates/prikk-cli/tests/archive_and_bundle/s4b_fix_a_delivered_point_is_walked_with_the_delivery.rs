@@ -259,6 +259,11 @@ fn an_archive_with_a_forged_signature_under_a_retired_key_is_refused_before_the_
             said.contains("forgery"),
             "adopt={adopt}: the refusal names a forgery: {said}"
         );
+        // 0.70.0 Series 4b-fix2: the key is a retired one, and the message says so, not *adopted key*. Perturb: `key_kind` answers `adopted` for every key: red.
+        assert!(
+            said.contains("signature by retired key ") && !said.contains("by adopted key"),
+            "adopt={adopt}: the key is named as retired: {said}"
+        );
         assert_eq!(
             support::store_bytes(&repo),
             before,
@@ -300,6 +305,10 @@ fn a_bundle_with_a_forged_signature_under_a_retired_key_is_refused_before_the_fi
     let said = text(&out);
     assert_eq!(out.status.code(), Some(1), "{said}");
     assert!(said.contains("forgery"), "{said}");
+    assert!(
+        said.contains("signature by retired key ") && !said.contains("by adopted key"),
+        "the key is named as retired: {said}"
+    );
     assert_eq!(support::store_bytes(&repo), before, "nothing is written");
     assert_eq!(support::verify(&repo).status.code(), Some(0));
 }

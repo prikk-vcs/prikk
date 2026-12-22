@@ -64,8 +64,13 @@ pub enum WayOut {
     CommitIndex,
     /// The lifecycle-state cache disagrees with a replay.
     LifecycleCache,
-    /// An adopted key's signature on a publication object does not verify, or no trusted key signed.
+    /// The trust policy itself could not be read (`PRIKK-TRUST-POLICY-INVALID`), or a finding of this class that has no way out of its own.
+    /// **0.70.0 Series 4b-fix2: no longer the way out of a signature that does not verify** ([`Self::PublicationSignatureInvalid`]), which it sent to `trust maintainer add`,
+    /// a command that cannot change it.
     PublicationTrust,
+    /// 0.70.0 Series 4b-fix2: a MAINTAINER signature that does not verify against the key it names (`PRIKK-TRUST-PUBLICATION-INVALID-SIGNATURE`), by an adopted key or a retired one.
+    /// **No trust command changes it**: the record was altered, or another maintainer signed under the same key id. The ways out are by what reaches the object.
+    PublicationSignatureInvalid,
     /// 0.61.0 Series 2 part 4: the trust chain is damaged (`PRIKK-TRUST-CHAIN-BROKEN`) or a transition's signature does not verify (`PRIKK-TRUST-TRANSITION-INVALID`).
     /// **No automatic repair: it would change what is trusted.** The sentence names the sound-copy sequence.
     TrustChain,
@@ -278,6 +283,15 @@ impl WayOut {
                  <hex>` and run `prikk verify` again; doctor will not auto-trust keys or repair signatures"
                     .to_string()
             }
+            Self::PublicationSignatureInvalid => format!(
+                "a signature that does not verify cannot be answered by a key: no `prikk trust` command changes it, for an adopted key or a retired one (the record was altered, \
+                 or another maintainer signed under the same key id), and doctor will not repair signatures. What to do depends on what reaches the object: \
+                 (1) where only a `remotes/…` ref reaches it, `prikk received remove <ref>` ends the finding here; the object stays stored, so a later import of the same \
+                 history brings its sound signature to an object that keeps this one, and this repository still cannot take that history; \
+                 (2) to hold the real history, make a new repository (`prikk init` in a new, empty directory), give it this repository's trust record (`prikk trust export <file>` here, \
+                 `prikk trust import <file>` there), and bring a sound archive or bundle into it with `--adopt`; \
+                 (3) where a local branch or tag reaches it, restore `.prikk/` from a sound copy taken before the delivery ({SOUND_COPY})"
+            ),
         }
     }
 }
@@ -409,6 +423,7 @@ impl WayOut {
             Self::CommitIndex => "commit-index",
             Self::LifecycleCache => "lifecycle-cache",
             Self::PublicationTrust => "publication-trust",
+            Self::PublicationSignatureInvalid => "publication-signature-invalid",
             Self::TrustChain => "trust-chain",
             Self::TrustChainNewer => "trust-chain-newer",
             Self::SignedAfterRetirement => "signed-after-retirement",
@@ -497,6 +512,7 @@ impl WayOut {
             // A trust decision, never an argv.
             Self::PublicationKeyNotAdopted
             | Self::PublicationTrust
+            | Self::PublicationSignatureInvalid
             | Self::TrustChain
             | Self::TrustChainNewer
             | Self::SignedAfterRetirement => WayOutRepair::of(Manual),
@@ -719,14 +735,26 @@ pub fn ways_out(report: &RepositoryVerification) -> Vec<(&'static str, WayOut)> 
             WayOut::SignedAfterRetirement,
         ));
     }
+    // 0.70.0 Series 4b-fix2: a signature that does not verify is not answered by adopting a key; its own heading and its own ways out.
+    if report
+        .publication_trust_issues
+        .iter()
+        .any(|issue| issue.code == crate::trust::INVALID_SIGNATURE_CODE)
+    {
+        out.push((
+            "a publication signature did not verify",
+            WayOut::PublicationSignatureInvalid,
+        ));
+    }
     if report.publication_trust_issues.iter().any(|issue| {
         issue.code != "PRIKK-TRUST-PUBLICATION-UNTRUSTED"
+            && issue.code != crate::trust::INVALID_SIGNATURE_CODE
             && !crate::trust::is_trust_chain_code(issue.code)
             && issue.code != crate::trust::TRUST_CHAIN_NEWER_CODE
             && issue.code != crate::trust::SIGNED_AFTER_RETIREMENT_CODE
     }) {
         out.push((
-            "a publication signature did not verify",
+            "the trust policy could not be read",
             WayOut::PublicationTrust,
         ));
     }

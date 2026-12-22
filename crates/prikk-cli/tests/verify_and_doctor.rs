@@ -91,6 +91,8 @@ mod rfc168_recovery_log;
 mod s3_w2_a_cache_write_names_its_file;
 #[path = "verify_and_doctor/s3b_b_a_directory_in_a_files_place_names_its_path.rs"]
 mod s3b_b_a_directory_in_a_files_place_names_its_path;
+#[path = "verify_and_doctor/s4bfix2_a_signature_that_does_not_verify_has_its_own_way_out.rs"]
+mod s4bfix2_a_signature_that_does_not_verify_has_its_own_way_out;
 #[path = "verify_and_doctor/s5d_unreached_content_after_received_remove.rs"]
 mod s5d_unreached_content_after_received_remove;
 #[path = "verify_and_doctor/step0c_block_seals_whole.rs"]

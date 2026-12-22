@@ -589,6 +589,14 @@ fn bundle_import_refuses_a_forged_publication_signature_and_writes_nothing() {
         value.get("message").as_str().contains("forgery"),
         "{value:?}"
     );
+    // 0.70.0 Series 4b-fix2: the key is an adopted one, and the message says so (a retired key's says *retired*: `s4b_fix_a_delivered_point_is_walked_with_the_delivery.rs`).
+    assert!(
+        value
+            .get("message")
+            .as_str()
+            .contains("signature by adopted key "),
+        "{value:?}"
+    );
 
     assert_eq!(
         support::store_bytes(&dest),

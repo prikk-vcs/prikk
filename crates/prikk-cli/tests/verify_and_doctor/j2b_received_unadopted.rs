@@ -30,7 +30,7 @@ use prikk_store::{
     create_local_tag, maintainer_signature,
 };
 
-fn adopted() -> Ed25519MaintainerSigner {
+pub(super) fn adopted() -> Ed25519MaintainerSigner {
     Ed25519MaintainerSigner::from_seed(support::MAINTAINER_KEY_ID, &support::MAINTAINER_SEED)
         .unwrap()
 }
@@ -76,10 +76,17 @@ fn repository_with_received_block_signed_by_all(
     tag: &str,
     block_signers: &[&Ed25519MaintainerSigner],
 ) -> (PathBuf, ObjectId) {
+    let (repo, genesis) = repository_with_genesis(tag);
+    let block_id = add_received_block(&repo, genesis, block_signers);
+    (repo, block_id)
+}
+
+/// A repository with its genesis on `heads/main`, signed by the adopted key. (0.70.0 Series 4b-fix2: split from the builder below, so a test can copy the repository before the
+/// received block arrives.)
+pub(super) fn repository_with_genesis(tag: &str) -> (PathBuf, ObjectId) {
     let repo = support::unique_repo(tag);
     support::init(&repo);
     support::generation(&repo, "heads/main", "README.md", b"genesis\n", "genesis");
-    let layout = RepositoryLayout::open(&repo).unwrap();
     let genesis = {
         let output = support::prikk(&repo)
             .args(["log", "--format", "json"])
@@ -92,6 +99,16 @@ fn repository_with_received_block_signed_by_all(
             .parse::<ObjectId>()
             .unwrap()
     };
+    (repo, genesis)
+}
+
+/// One more block over `genesis`, carrying **every** signature in `block_signers`, held only through the received ref `remotes/heads/side` (whose RefState the stranger signed).
+pub(super) fn add_received_block(
+    repo: &Path,
+    genesis: ObjectId,
+    block_signers: &[&Ed25519MaintainerSigner],
+) -> ObjectId {
+    let layout = RepositoryLayout::open(repo).unwrap();
     let mut store = FileObjectStore::new(layout.clone());
     // A child with no patches of its own has its parent's state.
     let genesis_state_root = {
@@ -142,11 +159,11 @@ fn repository_with_received_block_signed_by_all(
     );
     let state_id = store.write_object(&state).unwrap();
     prikk_store::write_received_pointer_for_test(&layout, "remotes/heads/side", state_id).unwrap();
-    (repo, block_id)
+    block_id
 }
 
 /// A local branch `heads/topic` at `target`, published by the adopted key (a branch this repository made).
-fn publish_local_branch(repo: &Path, target: ObjectId) {
+pub(super) fn publish_local_branch(repo: &Path, target: ObjectId) {
     let layout = RepositoryLayout::open(repo).unwrap();
     let signer = adopted();
     let state_payload = RefStatePayload {
@@ -223,13 +240,13 @@ fn publish_local_tag(repo: &Path, target: ObjectId) {
     );
 }
 
-struct Run {
-    code: i32,
-    text: String,
-    json: Value,
+pub(super) struct Run {
+    pub(super) code: i32,
+    pub(super) text: String,
+    pub(super) json: Value,
 }
 
-fn verify(repo: &Path) -> Run {
+pub(super) fn verify(repo: &Path) -> Run {
     let text = support::prikk(repo).args(["verify"]).output().unwrap();
     let json = support::prikk(repo)
         .args(["verify", "--format", "json"])

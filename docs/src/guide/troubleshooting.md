@@ -826,10 +826,21 @@ out: an adopted key signs as its id; a retired key is replaced by a new one (`pr
 
 ### `error: precondition not met: ref-state <id> carries a MAINTAINER signature by adopted key <id> that does not verify: … -- a forgery, or another maintainer using the same key id; …`
 
-`bundle import` or `archive import` found a record signed under a key id you adopted, with a signature your adopted key does not verify.
+`bundle import` or `archive import` found a record signed under a key id you adopted (*by retired key <id>* where the key was retired), with a signature that key does not verify.
 The delivery is forged, or its maintainer is someone else using the same id, most often a label such as the legacy `maintainer`. Nothing
 was written. `prikk bundle preview` shows it first (`would refuse: forged-publication-signature`, and the id `invalid`). If it is another
 maintainer, they sign under a distinct id and you adopt that one.
+
+### `way out [a publication signature did not verify]: a signature that does not verify cannot be answered by a key: …` (`verify`, `doctor`: `PRIKK-TRUST-PUBLICATION-INVALID-SIGNATURE`)
+
+An object carries a MAINTAINER signature under a key id this repository adopted, or retired, and the signature does not verify against that key (*by adopted key <id>* or *by retired key <id>*). **No `prikk trust` command changes it**: adding a key does nothing for a key that is adopted
+already, a retired key is never adopted again, and importing the honest history there does not mend it. Which way out is yours depends on what reaches the object (`prikk branch list --all` shows the `remotes/…` refs; if `verify` still exits `1` after the first way below, a local branch or tag reaches it):
+
+- **Only a `remotes/…` ref reaches it:** `prikk received remove <ref>` ends the finding (`verify` exits `0`). The object stays stored, under the id the honest one has, so **the repository still cannot take that history**: the honest archive or bundle imported here is accepted, its sound signature is dropped, and `verify` exits `1` again.
+- **To hold the real history:** make a new repository (`prikk init` in a new, empty directory), give it this repository's trust record (`prikk trust export <file>` here, `prikk trust import <file>` there), and bring a sound archive or bundle in with `--adopt` (a bundle made with `prikk bundle export --with-ref-log`, where the new repository has no key of its own). `verify` exits `0` and the branch is local.
+- **A local branch or tag reaches it:** restore `.prikk/` from a copy taken before the delivery that brought it ([Backup and restore](backup-restore.md)).
+
+A delivery that carries such a signature is refused before its first write by this prikk (`forged-publication-signature`); the repository this sentence is for is one an earlier prikk (0.61.0 to 0.69.0) let it into.
 
 ### `error: precondition not met: <type> <id> would carry at least 5 counted signatures, above the limit of 4 per object …`
 

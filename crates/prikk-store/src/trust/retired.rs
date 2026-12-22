@@ -194,6 +194,36 @@ impl MaintainerTrustPolicy {
         self.retired.iter().find(|key| key.key_id == key_id)
     }
 
+    /// **The word a finding uses for the key whose signature does not verify** (0.70.0 Series 4b-fix2): `retired` for a key this policy retired, `adopted` for every other key it
+    /// counts. **One function for every message that names the kind**, so a retired key is never called adopted (a signature under a retired key's id fails the same check as one
+    /// under an adopted key's, and the repository's reader was told *adopted key* for both). A key the policy does not know says `adopted`: the callers name a key the check
+    /// found in the policy, so that case is not reached.
+    pub(crate) fn key_kind(&self, key_id: &str) -> &'static str {
+        if self.find(key_id).is_none() && self.retired_find(key_id).is_some() {
+            "retired"
+        } else {
+            "adopted"
+        }
+    }
+
+    /// [`Self::key_kind`] of the key the first `invalid` finding of `issue` names, with its article (`an adopted`, `a retired`), for a sentence that does not name the key.
+    pub(crate) fn invalid_key_kind_with_article(
+        &self,
+        issue: &PublicationTrustIssue,
+    ) -> &'static str {
+        let key_id = issue.subject.as_ref().and_then(|subject| {
+            subject
+                .findings
+                .iter()
+                .find(|finding| finding.outcome == "invalid")
+                .and_then(|finding| finding.key_id.as_deref())
+        });
+        match key_id.map(|key_id| self.key_kind(key_id)) {
+            Some("retired") => "a retired",
+            _ => "an adopted",
+        }
+    }
+
     /// The public key whose signature **counts on `envelope`**: an adopted key's, or a retired key's when its point reaches the object (RFC 172 §3C). `None`:
     /// no key of this id counts here (it is not adopted, or retired and the object is past its point).
     pub(crate) fn counting_key(

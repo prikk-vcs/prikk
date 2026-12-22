@@ -625,7 +625,8 @@ fn check_signatures(
             PublicationSignatureOutcome::Invalid => unresolvable.push(
                 first_invalid_message.take().unwrap_or_else(|| {
                     format!(
-                        "{object_type} {object_id} carries a MAINTAINER signature by adopted key {key_id} that does not verify"
+                        "{object_type} {object_id} carries a MAINTAINER signature by {} key {key_id} that does not verify",
+                        maintainer_policy.key_kind(&key_id)
                     )
                 }),
             ),

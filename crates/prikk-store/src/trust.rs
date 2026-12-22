@@ -667,6 +667,9 @@ pub(crate) fn maintainer_trust_policy_of(
 
 /// The finding for a trust chain that holds a record kind this prikk does not know (0.69.0 Series 1c): **a newer prikk's chain, not a damaged one.**
 pub(crate) const TRUST_CHAIN_NEWER_CODE: &str = "PRIKK-TRUST-CHAIN-NEWER";
+
+/// The code of a MAINTAINER signature that does not verify against the key it names (an adopted key's or a retired one's): the one finding whose way out is no trust command.
+pub(crate) const INVALID_SIGNATURE_CODE: &str = "PRIKK-TRUST-PUBLICATION-INVALID-SIGNATURE";
 /// Whether `code` is one of the two findings about the trust chain (0.61.0): `PRIKK-TRUST-CHAIN-BROKEN` and `PRIKK-TRUST-TRANSITION-INVALID`.
 #[must_use]
 pub(crate) fn is_trust_chain_code(code: &str) -> bool {
@@ -920,11 +923,14 @@ pub fn verify_trusted_publication_envelope_with_outcomes(
     }
     if let Some((key_id, err)) = first_invalid {
         let issue = PublicationTrustIssue::about(
-            "PRIKK-TRUST-PUBLICATION-INVALID-SIGNATURE",
+            INVALID_SIGNATURE_CODE,
             format!(
-                "{} {} carries a MAINTAINER signature by adopted key {} that does not \
+                "{} {} carries a MAINTAINER signature by {} key {} that does not \
                  verify: {err}",
-                envelope.object_type, object_id, key_id
+                envelope.object_type,
+                object_id,
+                policy.key_kind(&key_id),
+                key_id
             ),
             PublicationTrustSubject {
                 object_type: envelope.object_type,

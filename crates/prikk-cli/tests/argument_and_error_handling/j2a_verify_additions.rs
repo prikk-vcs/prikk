@@ -129,6 +129,7 @@ fn a_repair_is_never_a_usage_error() {
         WayOut::LifecycleCache,
         WayOut::PublicationTrust,
         WayOut::PublicationKeyNotAdopted,
+        WayOut::PublicationSignatureInvalid,
         WayOut::RefLogLeadsPointer,
         WayOut::RefStateMissing,
         WayOut::RefTmpNonFile {

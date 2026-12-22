@@ -407,8 +407,9 @@ fn untrusted_record_reason(
         .collect();
     if issue.code == "PRIKK-TRUST-PUBLICATION-INVALID-SIGNATURE" {
         format!(
-            "the bundle's ref-log record for RefState {state} carries a MAINTAINER signature by an adopted key that does not verify; \
-             run `prikk verify` for the finding. The history is kept as {received_ref_name}"
+            "the bundle's ref-log record for RefState {state} carries a MAINTAINER signature by {} key that does not verify; \
+             run `prikk verify` for the finding. The history is kept as {received_ref_name}",
+            policy.invalid_key_kind_with_article(issue)
         )
     } else if keys.is_empty() {
         format!(
@@ -455,6 +456,8 @@ pub(super) fn plan_adoption(
     // **Every judgement of a delivered object here is made through `trusted`**: a retired key's signature counts where its point reaches the object, and the point is
     // walked over `reader`, the delivery and the repository together, before the first judgement that meets a retired key's signature (0.70.0 Series 4b-fix). Made
     // from the repository alone the walk ends at every block the delivery has not stored, and a point that does reach the object is said not to.
+    // **No test shows this priming alone:** the forgery check (`decide`) runs first and primes the same policy value, so removing this one leaves every test green (4b-fix control C2,
+    // not red). It stays so that each judgement here is right whatever runs before it (an order-independence backstop, kept on the architect's ruling).
     let trusted = |envelope: &ObjectEnvelope| {
         adopted_policy.walk_retired_over(envelope, reader);
         verify_trusted_publication_envelope(adopted_policy, envelope)
@@ -877,8 +880,9 @@ fn untrusted_reason(
         .collect();
     if issue.code == "PRIKK-TRUST-PUBLICATION-INVALID-SIGNATURE" {
         format!(
-            "RefState {id} carries a MAINTAINER signature by an adopted key that does not verify; run `prikk verify` for the finding. \
-             The history is kept as {received_ref_name}"
+            "RefState {id} carries a MAINTAINER signature by {} key that does not verify; run `prikk verify` for the finding. \
+             The history is kept as {received_ref_name}",
+            policy.invalid_key_kind_with_article(issue)
         )
     } else if keys.is_empty() {
         format!(
