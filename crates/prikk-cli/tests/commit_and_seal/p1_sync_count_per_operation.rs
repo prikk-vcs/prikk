@@ -369,6 +369,8 @@ const DIRECTORY_SYNC_EXISTS: bool = cfg!(any(target_os = "linux", target_os = "m
 /// directories commit 16, seal 51, status/verify/log 1, bundle import 18, archive import 26, sync accept 13, sync seal 39.
 /// **0.66.0:** `seal` and `sync seal` here are each a repository's first write, which creates the trusted-history cache: one file sync and one
 /// directory sync more (seal 52/17, sync seal 30/25 before). A later write appends to it and syncs nothing; an import's cache write is counted in its row.
+/// **0.70.0 Series 4d:** `archive import` took two directory syncs off (16 before, 14 now) and left the file column alone: the journal is written into the file `init` made, where it used to be
+/// removed (a directory sync) and created again (a directory sync and a file sync), so the file sync of its bytes is the one that stays. No other row moves: a write command only looks for the journal.
 const PINNED: &[(&str, usize, usize)] = &[
     ("commit", 31, 12),
     ("seal", 53, 18),
@@ -376,7 +378,7 @@ const PINNED: &[(&str, usize, usize)] = &[
     ("verify", 0, 1),
     ("log", 0, 1),
     ("bundle import", 51, 12),
-    ("archive import", 55, 16),
+    ("archive import", 55, 14),
     ("sync accept", 45, 9),
     ("sync seal", 31, 26),
 ];

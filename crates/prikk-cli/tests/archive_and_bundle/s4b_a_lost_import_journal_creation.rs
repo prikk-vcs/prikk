@@ -1,5 +1,8 @@
 //! 0.70.0 Series 4, Part 4b, 4.5: **what a lost creation of the archive import's journal means** (RFC 168 §6; `archive/import.rs` creates `import/journal` with `create_new_file_required`).
 //!
+//! **0.70.0 Series 4d:** `init` creates the journal empty and the import writes into it, so in a repository 0.70.0 makes there is no creation to lose. **This state is now that of a repository an older prikk
+//! made without the file, whose first write command was the import** (`ensure_write_state` creates the name empty, then the import appends its journal): residual (d) in `platform-support.md`.
+//!
 //! On Windows a new name is not durably confirmed (RFC 168 §6, residuals (b) and (c), and `platform-support.md`): a power loss shortly after the journal was created can bring the repository back **without
 //! the journal's name**, while the bytes the import then appended to the object containers (appends to names that already existed) are durable. In RFC 168 §6's terms this is residual (c)'s kind: **a lost
 //! creation falls back to the classification the repository would have had if the journal had never been made.** Here that is *no import is in progress*, with objects in the containers that no ref names.

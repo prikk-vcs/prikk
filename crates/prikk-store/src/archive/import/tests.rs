@@ -4676,3 +4676,114 @@ fn every_read_after_the_check_is_tied_to_the_section_the_check_matched() {
         }
     }
 }
+
+use super::{ImportJournal, empty_journal, encode_journal, write_journal};
+use prikk_error::PrikkError;
+
+// 0.70.0 Series 4d: the journal is written into the file `init` made, and a journal that is not empty is never written over.
+
+fn a_journal_for_the_4d_tests() -> ImportJournal {
+    ImportJournal {
+        archive_identity: [7u8; 32],
+        containers: Vec::new(),
+        landing: Vec::new(),
+        present_before: Some(Vec::new()),
+    }
+}
+
+/// **`init` leaves the file, and `write_journal` writes into it**: the bytes are the journal's, and the file is the one that was there (its identity, where the platform gives one; its
+/// length is the journal's, so nothing was written beside it). **Red control:** the remove-and-create put back (every import then depended on a new name) turns the identity red.
+#[test]
+fn write_journal_writes_into_the_file_init_made_and_keeps_it() {
+    let dir = unique_temp_dir("s4d-write-journal-keeps");
+    let layout = RepositoryLayout::init(&dir).expect("init");
+    let path = layout.import_journal_path();
+    assert_eq!(
+        std::fs::metadata(&path)
+            .expect("init made the journal")
+            .len(),
+        0,
+        "init leaves it empty"
+    );
+    #[cfg(unix)]
+    let before = std::os::unix::fs::MetadataExt::ino(&std::fs::metadata(&path).unwrap());
+    let journal = a_journal_for_the_4d_tests();
+    write_journal(&layout, &journal).expect("write into the empty journal");
+    assert_eq!(
+        std::fs::read(&path).unwrap(),
+        encode_journal(&journal).unwrap()
+    );
+    #[cfg(unix)]
+    assert_eq!(
+        std::os::unix::fs::MetadataExt::ino(&std::fs::metadata(&path).unwrap()),
+        before,
+        "the same file"
+    );
+    // The commit point empties it and keeps the name; the next import writes into the same file again.
+    empty_journal(&layout).expect("empty it");
+    assert_eq!(std::fs::metadata(&path).unwrap().len(), 0);
+    write_journal(&layout, &journal).expect("write again");
+    #[cfg(unix)]
+    assert_eq!(
+        std::os::unix::fs::MetadataExt::ino(&std::fs::metadata(&path).unwrap()),
+        before,
+        "the same file, after an import has finished and another is written"
+    );
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// **A journal that is not empty is refused and left as it was** (what `create_new` refused: a concurrent import is starting, or one crashed). The locks hold a second import out first
+/// (`a_second_import_while_one_runs…` in the CLI tests); this is the check that stays beside them. **Red control:** without the check the append goes after the other journal's bytes.
+#[test]
+fn write_journal_refuses_a_journal_that_is_not_empty_and_leaves_it_as_it_was() {
+    let dir = unique_temp_dir("s4d-write-journal-refuses");
+    let layout = RepositoryLayout::init(&dir).expect("init");
+    let path = layout.import_journal_path();
+    std::fs::write(&path, b"another import's journal").unwrap();
+    let error = write_journal(&layout, &a_journal_for_the_4d_tests()).expect_err("refused");
+    assert!(
+        matches!(error, PrikkError::LockConflict { .. }),
+        "{error:?}"
+    );
+    assert!(
+        error
+            .to_string()
+            .contains("an import journal already exists"),
+        "{error}"
+    );
+    assert_eq!(std::fs::read(&path).unwrap(), b"another import's journal");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// **A repository an older prikk made has no journal and no `import/`**: the first write command creates them (`ensure_write_state`), and the import's own call finds an absent file
+/// a created one, so the import works. Nothing else is created. **Red control:** `ensure_write_state` without the journal leaves the append with no file.
+#[test]
+fn ensure_write_state_creates_the_journal_an_older_repository_lacks_and_write_journal_works_without_it()
+ {
+    let dir = unique_temp_dir("s4d-older-repository");
+    let layout = RepositoryLayout::init(&dir).expect("init");
+    let path = layout.import_journal_path();
+    std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    assert!(!path.exists(), "the older shape: no journal, no import/");
+    layout
+        .ensure_write_state()
+        .expect("the first write command");
+    assert_eq!(std::fs::metadata(&path).expect("created").len(), 0);
+    // A second call finds it and writes nothing.
+    #[cfg(unix)]
+    let before = std::os::unix::fs::MetadataExt::ino(&std::fs::metadata(&path).unwrap());
+    layout.ensure_write_state().expect("again");
+    #[cfg(unix)]
+    assert_eq!(
+        std::os::unix::fs::MetadataExt::ino(&std::fs::metadata(&path).unwrap()),
+        before
+    );
+    // And the import's own write, in a repository that lacks it, goes through the same creation.
+    std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    write_journal(&layout, &a_journal_for_the_4d_tests()).expect("write where it was absent");
+    assert_eq!(
+        std::fs::read(&path).unwrap(),
+        encode_journal(&a_journal_for_the_4d_tests()).unwrap()
+    );
+    let _ = std::fs::remove_dir_all(dir);
+}

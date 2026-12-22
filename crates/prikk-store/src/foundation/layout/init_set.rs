@@ -18,9 +18,12 @@ use prikk_error::Result;
 use super::format_marker::marker_number;
 use super::{
     CURRENT_FORMAT_VERSION, ContainerSlot, FORMAT_8_VERSION, FORMAT_9_VERSION,
-    RECOVERY_LOG_RELATIVE, RepositoryFormat, RepositoryLayout, persisted_object_types,
+    RECOVERY_LOG_RELATIVE, RepositoryFormat, RepositoryLayout, create_if_absent,
+    persisted_object_types,
 };
-use crate::foundation::fsutil::{EntryKind, list_directory, read_file_range_if_exists};
+use crate::foundation::fsutil::{
+    EntryKind, ensure_directory_required, list_directory, read_file_range_if_exists,
+};
 
 /// The name `FORMAT` is written under before it is renamed into place (`write_file_atomically` appends `.tmp.<pid>.<random>`).
 pub(super) const FORMAT_TEMP_PREFIX: &str = "FORMAT.tmp.";
@@ -45,6 +48,36 @@ pub(super) fn marker_among<'a>(markers: &[&'a [u8]], number: u32) -> Option<&'a 
 
 /// The name the current-branch pointer is written under before it is renamed into place (0.63.0 Series 3 D2).
 pub(super) const CURRENT_BRANCH_TEMP_PREFIX: &str = "current-branch.tmp.";
+
+/// [`create_empty_file_once`] for a file whose directory may be absent too (0.70.0 Series 4d: the archive import's journal, in a repository an older prikk made). **The directory is
+/// ensured only where the file is absent**: `ensure_directory_required` syncs the directory it finds as well as one it makes, and this runs at every write command, which would
+/// have paid one more directory sync each, in every repository, for a name that exists.
+pub(super) fn create_empty_file_once_in(
+    layout: &RepositoryLayout,
+    directory: &Path,
+    path: &Path,
+) -> Result<()> {
+    let relative = layout.repository_relative(path)?;
+    if read_file_range_if_exists(layout.repository_mutation_root(), &relative, 0, 0)?.is_none() {
+        ensure_directory_required(layout.repository_mutation_root(), directory)?;
+        create_if_absent(layout, &relative, &[])?;
+    }
+    Ok(())
+}
+
+pub(super) fn create_empty_file_once(layout: &RepositoryLayout, path: &Path) -> Result<()> {
+    let relative = layout.repository_relative(path)?;
+    // An existence check, not a read: a zero-length ranged read opens exactly as the whole read did (same refusals, same failpoint)
+    // and reads no byte. It used to read the whole file, so `init` over an existing repository read every container and the index
+    // whole (RFC 160 P1's inventory found it; the whole-read guard is red if it is put back).
+    if read_file_range_if_exists(layout.repository_mutation_root(), &relative, 0, 0)?.is_none() {
+        create_if_absent(layout, &relative, &[])?;
+    }
+    Ok(())
+}
+
+/// The directory of the archive import's journal, relative to `.prikk` (0.70.0 Series 4d).
+pub(super) const IMPORT_DIRECTORY: &str = "import";
 
 /// The bytes `init` writes into the current-branch pointer.
 const CURRENT_BRANCH_AT_INIT: &[u8] = b"heads/main\n";
@@ -71,7 +104,7 @@ pub(super) enum InitEntry {
 
 impl RepositoryLayout {
     /// Everything `init` creates at this layout's format, except `FORMAT` (written last, by the caller) and the worktree baseline (recorded by the CLI after `init`), in the
-    /// order it is created. **At format 8 and 9 it is what 0.62.0 created, byte for byte.**
+    /// order it is created. **At format 8 and 9 it is what 0.62.0 created, byte for byte, and the archive import's empty journal (0.70.0 Series 4d).**
     pub(super) fn init_entries(&self) -> Result<Vec<InitEntry>> {
         self.init_entries_for(self.format())
     }
@@ -115,6 +148,10 @@ impl RepositoryLayout {
             self.active_session_dir(super::DEFAULT_ACTIVE_NAME)
                 .join("witness"),
         )?;
+        // 0.70.0 Series 4d: the archive import's journal, empty (an empty journal reads as no import in progress). The import writes into this file and never
+        // removes it, so none of its runs depends on a new name.
+        entries.push(InitEntry::Directory(PathBuf::from(IMPORT_DIRECTORY)));
+        empty(&mut entries, self, self.import_journal_path())?;
         empty(&mut entries, self, self.default_declarations_path())?;
         entries.push(InitEntry::File {
             path: self.repository_relative(&self.current_branch_path())?,

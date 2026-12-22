@@ -22,8 +22,12 @@
 //! | `doctor/restore_queue_target.rs` | `active/<s>/ref-name`, only when absent | empty = a queue with no owner | `commit` and `seal` refuse, naming `--restore-queue-target` | the same verb, run again |
 //! | `commit_boundary/witness.rs` (`write_witness_in_place`) | `active/<s>/witness`, only when absent | empty = no witness | read as none; `verify` 0 | the next `commit` writes it |
 //! | `recovery_log/restore.rs` (`Act::Create`) | a removed ref candidate, recreated by `--recovery-restore` | an empty file the restore created | the restore itself: "empty, as an interrupted restore leaves a file it created and did not write" | `--recovery-restore <id>` again |
-//! | `archive/import.rs` (`write_journal`) | `import/journal` | empty = no import in progress (`read_journal`) | read as none | starting the import again (it removes the empty one first) |
 //! | `foundation/layout.rs` (`create_if_absent`) | forwards its bytes | | | every caller passes `&[]`; this scan holds that (a caller with content is a red site) |
+//!
+//! **No longer a site (0.70.0 Series 4d):** the archive import's journal, `import/journal`. It used to be removed and created again with its bytes by every import (a kill between the create and
+//! the write left an empty one, which reads as no import in progress). **`init` creates it empty now, and an older repository's first write command does** (`ensure_write_state`, the `&[]` of
+//! `create_if_absent`, which is not a site); the import writes into the file that is there (`write_journal`) and never creates it. A write cut short is a torn journal, which is **not**
+//! this class (a prefix of the journal, not an empty file): `read_journal` refuses it and `doctor` names it. `v063s3d3_the_content_creators.rs` still runs an empty journal through the binary.
 //!
 //! **Not in the class, and why:** a kill model that tears a single `write` of a whole buffer (power loss) is the durability classes' (the sweep kills between syscalls).
 //! **A site no command clears is converted** (temporary file and rename, or framing its reader tolerates), as `init`'s `current-branch` was in D2; none of the rows above
@@ -63,7 +67,6 @@ const JUDGED: &[(&str, &str, usize)] = &[
     ),
     ("commit_boundary/witness.rs", "create_new_file_required", 1),
     ("recovery_log/restore.rs", "create_new_file_required", 1),
-    ("archive/import.rs", "create_new_file_required", 1),
     ("foundation/layout.rs", "create_new_file_required", 1),
 ];
 

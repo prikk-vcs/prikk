@@ -8,7 +8,7 @@ use prikk_object::{ObjectId, ObjectType, is_windows_reserved_name};
 
 use crate::foundation::fsutil::{
     EntryKind, MutationRoot, create_new_file_required, ensure_directory_required, inspect_entry,
-    list_directory, read_file_range_if_exists,
+    list_directory,
 };
 
 const REPO_DIR: &str = ".prikk";
@@ -809,10 +809,16 @@ impl RepositoryLayout {
     /// RFC 168 §3.1 and §3.3: the recovery log and the default session's witness exist before a write relies on them. `init`
     /// creates them; a repository created earlier gets them at its first write, through `ActiveLock::acquire` for the default
     /// session (the one call site every writer passes through). An absent file is created exclusively: the one new-name case
-    /// (RFC 168 §6, residuals (b) and (c)).
+    /// (RFC 168 §6, residuals (b) and (c)). **0.70.0 Series 4d: the archive import's journal is the same kind**, created empty here,
+    /// so an import never creates it (residual (d) lasts only until the first write command of a repository an older prikk made).
     pub(crate) fn ensure_write_state(&self) -> Result<()> {
         ensure_directory_required(self.repository_mutation_root(), Path::new("recovery"))?;
         create_empty_file_once(self, &self.prikk_dir().join(RECOVERY_LOG_RELATIVE))?;
+        create_empty_file_once_in(
+            self,
+            Path::new(init_set::IMPORT_DIRECTORY),
+            &self.import_journal_path(),
+        )?;
         create_empty_file_once(
             self,
             &self.active_session_dir(DEFAULT_ACTIVE_NAME).join("witness"),
@@ -1023,12 +1029,10 @@ impl RepositoryLayout {
         self.trust_dir().join("author-keys.container")
     }
 
-    /// Return the archive import journal's path (RFC 155 §9.5, Part I-A). Created lazily, by the
-    /// first import a repository ever runs -- not at `init`, since most repositories never import
-    /// an archive. Its own directory, not a bare file directly under `.prikk/`, so a future
-    /// per-run artifact (if one is ever needed) has somewhere to live without a second `init`-time
-    /// allocation; today there is exactly one journal at a time, matching §9.5's own "untouched or
-    /// complete" model, which never describes two imports in flight together.
+    /// Return the archive import journal's path (RFC 155 §9.5, Part I-A). **Created by `init`, empty** (0.70.0 Series 4d), and, in a repository an older prikk made without it, by the
+    /// first write command (`ensure_write_state`): the import writes into this file and empties it, and never removes it, so none of its runs depends on a new name. Its own
+    /// directory, not a bare file directly under `.prikk/`, so a future per-run artifact (if one is ever needed) has somewhere to live; today there is exactly one journal at a
+    /// time, matching §9.5's own "untouched or complete" model, which never describes two imports in flight together.
     #[must_use]
     pub(crate) fn import_journal_path(&self) -> PathBuf {
         self.prikk_dir.join("import").join("journal")
@@ -1120,23 +1124,13 @@ pub(crate) fn create_if_absent(
     }
 }
 
-fn create_empty_file_once(layout: &RepositoryLayout, path: &Path) -> Result<()> {
-    let relative = layout.repository_relative(path)?;
-    // An existence check, not a read: a zero-length ranged read opens exactly as the whole read did (same refusals, same failpoint)
-    // and reads no byte. It used to read the whole file, so `init` over an existing repository read every container and the index
-    // whole (RFC 160 P1's inventory found it; the whole-read guard is red if it is put back).
-    if read_file_range_if_exists(layout.repository_mutation_root(), &relative, 0, 0)?.is_none() {
-        create_if_absent(layout, &relative, &[])?;
-    }
-    Ok(())
-}
-
 mod format_marker;
 mod init_run;
 mod init_set;
 mod lost_marker;
 mod trust_paths;
 use format_marker::{parse_repository_format, read_repository_format};
+use init_set::{create_empty_file_once, create_empty_file_once_in};
 pub(crate) use lost_marker::SOUND_COPY;
 
 #[cfg(test)]

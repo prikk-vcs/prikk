@@ -205,6 +205,7 @@ Some things an older release made outlive it, and the current binary meets them:
 - **A repository with no recovery log.** `init` before 0.49.0 made no `.prikk/recovery/log`; the current binary creates it at the
   repository's first write, exclusively. That is a new name, so on Windows a power loss in the same boot can lose it, and with it the
   entry of a repair made in that boot, while keeping the truncation ([durability](durability-recovery.md#wal-replay-and-tail-handling)).
+- **A repository with no archive import journal.** `init` before 0.70.0 made no `.prikk/import/journal`, and each `archive import` before it removed the empty file the last one left and created another; the current binary's `init` creates it empty, and a repository made earlier gets it at the first write command, exclusively (an import is that command when it is the first), then every import writes into it. That is a new name only once, so on Windows a power loss in the same boot as that creation can lose it, while keeping the objects the import appended ([platform support](platform-support.md), residual (d)).
 - **A part-written key file.** Before 0.59.0, `setup` and `key generate --out` created a seed or key-id file and then wrote it, so a kill
   between the two could leave it empty or part-written in the key directory. The current binary publishes each key file whole, and every reader of a seed refuses a part-written one by name:
   ``<path> holds 0 bytes, not a whole seed (64 hex characters and a newline), as an interrupted setup or key generate leaves it; if this

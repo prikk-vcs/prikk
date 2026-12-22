@@ -286,3 +286,31 @@ fn a_two_digit_marker_is_not_read_as_its_first_digit() {
     assert_eq!(marker_among(&list, 9), Some(&b"9\n"[..]));
     assert_eq!(marker_among(&list, 8), Some(&b"8\n"[..]));
 }
+
+/// **0.70.0 Series 4d: `init` makes the archive import's journal, empty, at every format it writes**, and a run of `init` over a repository whose journal holds an import leaves it
+/// as it is (it never writes into a file that exists). The journal is `init`'s own entry, not a file the CLI's first write command creates afterwards.
+/// **Red control:** the journal out of `init`'s list is red here at the first assertion.
+#[test]
+fn init_makes_the_import_journal_empty_at_every_format_and_never_touches_a_journal_that_holds_an_import()
+ {
+    for asked in [8_u32, 9, 10] {
+        let root = unique_temp_dir(&format!("s4d-init-journal-{asked}"));
+        let layout = RepositoryLayout::init_at_format(root.clone(), asked).unwrap();
+        let journal = layout.import_journal_path();
+        assert_eq!(
+            std::fs::metadata(&journal)
+                .expect("init made the journal")
+                .len(),
+            0,
+            "format {asked}: empty"
+        );
+        std::fs::write(&journal, b"an import in progress").unwrap();
+        RepositoryLayout::init_at_format(root.clone(), asked).unwrap();
+        assert_eq!(
+            std::fs::read(&journal).unwrap(),
+            b"an import in progress",
+            "format {asked}: a second init leaves it"
+        );
+        let _ = std::fs::remove_dir_all(root);
+    }
+}

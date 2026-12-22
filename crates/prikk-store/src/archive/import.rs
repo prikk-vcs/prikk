@@ -111,7 +111,7 @@ use crate::bundle::{
     ref_state_chain_contains,
 };
 use crate::foundation::fsutil::{
-    create_new_file_required, ensure_directory_required, read_file_if_exists,
+    append_file_required, read_file_if_exists, read_file_range_if_exists,
     remove_file_if_present_required, truncate_existing_file_required,
 };
 use crate::foundation::layout::persisted_object_types;
@@ -3307,30 +3307,29 @@ fn read_journal(layout: &RepositoryLayout) -> Result<Option<ImportJournal>> {
     Ok(Some(decode_journal(&bytes)?))
 }
 
+/// **The journal is written into the file `init` made** (0.70.0 Series 4d), never into a new name: Windows cannot make a new name durable, and the remove-and-create this was
+/// (every import removed the empty file the last one left, then created another) made **every** import depend on one, not only the first.
+///
+/// - **Append, not overwrite** (both are *Held* on Windows, `platform-support.md`): the file is empty here (checked below, under the locks), so the two write the same bytes. A file that
+///   were not empty would, under an overwrite, have a prefix replaced and a tail left, **a journal of two imports mixed**; under an append it gets bytes after a journal that
+///   still fails its own checksum, and the begun import's own bytes are never written over.
+/// - **A second import starting at the same time is refused by the locks**, held from before the journal is read again to the commit point (`import_archive`), and this check
+///   keeps what `create_new` refused: a journal that is not empty here is another import's (or one that crashed), said as it was.
+/// - **A repository an older prikk made without the file** has it created empty by the first write command (`ensure_write_state`, run when the import took the active lock);
+///   called again here, which does nothing where it exists, so an absent file never reaches the append.
 fn write_journal(layout: &RepositoryLayout, journal: &ImportJournal) -> Result<()> {
     let root = layout.repository_mutation_root();
-    let dir_relative = layout.repository_relative(&layout.prikk_dir().join("import"))?;
-    ensure_directory_required(root, &dir_relative)?;
+    layout.ensure_write_state()?;
     let relative = layout.repository_relative(&layout.import_journal_path())?;
     let bytes = encode_journal(journal)?;
-    // The commit point and `cancel_import` both empty the journal rather than removing it (RFC
-    // 168 §6's conservative choice on Windows) -- `read_journal` already treats an empty file
-    // identically to an absent one, so by the time this function is reached (only from the `None`
-    // match arm above, where `read_journal` just confirmed exactly that), any file here is either
-    // absent or empty. Removing it first, best-effort, before the real exclusive create: a crash
-    // between the two leaves "no file", which reads the same as "empty file" either way.
-    remove_file_if_present_required(root, &relative)?;
-    create_new_file_required(root, &relative, &bytes).map_err(|err| {
-        if err.kind() == std::io::ErrorKind::AlreadyExists {
-            PrikkError::lock_conflict(
-                "an import journal already exists -- a concurrent import is starting, or one \
-                 crashed between creating it and this check; run `prikk doctor` to see which"
-                    .to_string(),
-            )
-        } else {
-            PrikkError::from(err)
-        }
-    })
+    if read_file_range_if_exists(root, &relative, 0, 1)?.is_some_and(|held| !held.is_empty()) {
+        return Err(PrikkError::lock_conflict(
+            "an import journal already exists -- a concurrent import is starting, or one \
+             crashed between creating it and this check; run `prikk doctor` to see which"
+                .to_string(),
+        ));
+    }
+    append_file_required(root, &relative, &bytes)
 }
 
 fn empty_journal(layout: &RepositoryLayout) -> Result<()> {

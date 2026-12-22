@@ -510,7 +510,7 @@ pub fn init(repo: &Path) {
 /// *after* `trust maintainer add` is not that repository since 0.61.0: in format 9 an adoption is a chain record, which a format-6, 7 or 8 reader never reads, so
 /// the blocks it signed would verify as signed by an unadopted key. A test of an older format builds it older from the start.
 pub fn init_at_format(repo: &Path, number: u8) {
-    // Started from `init --repository-format 9`, which is what 0.62.0's `init` made byte for byte: since format 10 a plain `init` also writes the anchor, which an older
+    // Started from `init --repository-format 9`, which is what 0.62.0's `init` made byte for byte (and, since 0.70.0, the archive import's empty journal): since format 10 a plain `init` also writes the anchor, which an older
     // repository does not have, and a one-byte overwrite of the marker no longer reaches 6, 7, 8 or 9 from 10.
     ok(
         &prikk(repo)

@@ -37,7 +37,7 @@ For format stability, migration limits, and release identity, see
 A fresh `prikk init` creates the repository directory, the initialized directories below, the format
 marker file, and the leaf files the default session and the write state need before their first write:
 `worktree.marker`, `worktree.provisional`, `worktree.baseline`, `current-branch` (`heads/main`), `active/default/queue.wal`,
-`active/default/ref-name`, `active/default/declarations`, `active/default/witness`, `recovery/log`, and, at format 10,
+`active/default/ref-name`, `active/default/declarations`, `active/default/witness`, `recovery/log`, `import/journal` (empty), and, at format 10,
 `trust/witness.container` and `anchor/trust.container` (both empty)
 (`init_entries_for` in `crates/prikk-store/src/foundation/layout/init_set.rs`, and `ensure_write_state` in `foundation/layout.rs`).
 The active WAL and active ref metadata are therefore empty when `init` returns. Ref, received-ref, and
@@ -67,6 +67,8 @@ then writes it and changes no file.
   worktree.baseline
   recovery/
     log
+  import/
+    journal
   containers/
     patch/{a,b}.container
     block/{a,b}.container
@@ -108,9 +110,9 @@ Every file above except `trust/transitions.container` is created by `init`. Each
 invariant, not an implementation detail, and it is what makes the repository durable on filesystems that
 cannot make a new directory entry durable. **The names a later command does create** are `trust/transitions.container` (the first
 trust-chain record), the files in `cache/` (`commit-index.v2`, `lifecycle-state.v1`, `replay-verified-blocks.v1`, `trusted-history.v1`), `config`
-(`prikk config set`), lock files, `trust/import.journal` (while a `trust import` runs), `import/journal` (the first `archive import` makes it and its directory `import/`;
-it is empty once an import has finished), and temporaries beside the file they replace. **The write-state files a repository
-created before they existed lacks** are `recovery/log` and the default `witness`, which the first write
+(`prikk config set`), lock files, `trust/import.journal` (while a `trust import` runs), and temporaries beside the file they replace. (`import/journal`, the archive import's journal, is `init`'s since 0.70.0:
+an import writes into it and empties it, and never creates or removes it; it is empty when no import is in progress.) **The write-state files a repository
+created before they existed lacks** are `recovery/log`, `import/journal` (0.70.0) and the default `witness`, which the first write
 creates exclusively (`ensure_write_state`, `foundation/layout.rs`), and the declarations file, which a write also self-heals
 (`foundation/layout/init_set.rs`). `recovery/` is never authority (next paragraph);
 `init` creates its log, and a repository an older prikk made without them gets the log and the witness at its first write
@@ -432,6 +434,7 @@ persist across key removal, so it stays a single append-only file, never compact
 | `refs/tmp/` | Initialized, unwritten, required | `init` allocates it and nothing writes into it; `doctor` reports its absence as an error, and no other command needs it ([above](#refstmp-is-still-required)). Not authority for anything. |
 | `objects/` (and its six type subdirectories), `quarantine/`, `refs/by-id/`, `refs/logs/` | Retired, not initialized | `init` does not create these; nothing writes into any of them (object and ref state is in containers). Not validated at open, so a repository an older prikk made keeps them harmlessly ([what older releases left](release-compatibility.md#what-older-releases-left)). Not authority for anything. `objects/` alone still has one dormant reader — see [Object Store](#object-store). |
 | `recovery/log` | Created by `init` (and at the first write to an older repository), never authority | The bytes every repair removed, one run per repair, appended durably before the truncation. Listed, restored and cleared by `prikk doctor --recovery-list`, `--recovery-restore` and `--recovery-clear`. Older `recovery/*.bytes` files an older prikk saved are listed separately. |
+| `import/journal` | Created by `init`, empty (and at the first write to an older repository), never authority | The archive import's journal: empty when no import is in progress; an import writes its plan into this file and empties it at the commit point or by `prikk doctor --cancel-import`, and never removes or creates it. |
 | `gc/` | Not present | prikk has no garbage collection, and nothing creates this directory. |
 
 ## Not Provided and Not Stable

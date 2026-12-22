@@ -17,7 +17,7 @@ use prikk_object::{BlobKind, BlobPayload};
 pub(crate) fn init_at_format_8(
     root: impl Into<std::path::PathBuf>,
 ) -> prikk_error::Result<RepositoryLayout> {
-    // The asked format, made by `init` itself (formats 8 and 9 are what 0.62.0 made, byte for byte; a one-byte overwrite of the marker no longer reaches 8 from 10).
+    // The asked format, made by `init` itself (formats 8 and 9 are what 0.62.0 made, byte for byte, and the archive import's empty journal (0.70.0 Series 4d); a one-byte overwrite of the marker no longer reaches 8 from 10).
     RepositoryLayout::init_at_format(root.into(), 8)
 }
 

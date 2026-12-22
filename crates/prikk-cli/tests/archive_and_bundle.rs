@@ -71,6 +71,8 @@ mod s4b_fix_a_delivered_point_is_walked_with_the_delivery;
 mod s4c_a_tag_already_here_lands_nothing;
 #[path = "archive_and_bundle/s4cfix_a_branch_already_here_lands_nothing.rs"]
 mod s4cfix_a_branch_already_here_lands_nothing;
+#[path = "archive_and_bundle/s4d_the_import_journal_is_never_a_new_name.rs"]
+mod s4d_the_import_journal_is_never_a_new_name;
 #[path = "archive_and_bundle/s5b_d2_archive_import_adopts_tags.rs"]
 mod s5b_d2_archive_import_adopts_tags;
 #[path = "archive_and_bundle/step0_c1_closure_shapes.rs"]
