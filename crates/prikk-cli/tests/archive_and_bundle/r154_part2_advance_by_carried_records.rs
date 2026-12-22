@@ -507,7 +507,12 @@ fn a_pointer_two_ahead_of_the_log_refuses_before_any_write_naming_a_way_out() {
 #[test]
 fn the_archive_import_of_an_existing_branch_still_lands_as_received_with_todays_sentence() {
     // Perturbation: wire `archive import --adopt` to the bundle's `advance_start` (no `require_ref_absent`): it would advance, which the archive does not.
-    let source = sender("r154p2-archive-sender", 2);
+    // 0.70.0 Series 4c-fix (3.1): a receiver at the archive's tip (or ahead of it) says *already here*; this one is **behind** it (a copy of the sender before its second generation), which is what
+    // still lands as received.
+    let source = sender("r154p2-archive-sender", 1);
+    let receiver = support::unique_repo("r154p2-archive-receiver");
+    copy_tree(&source, &receiver);
+    support::generation(&source, "heads/main", "later.txt", b"later\n", "later");
     let archive =
         std::env::temp_dir().join(format!("r154p2-archive-{}.parc", support::unique_suffix()));
     let exported = support::prikk(&source)
@@ -516,8 +521,6 @@ fn the_archive_import_of_an_existing_branch_still_lands_as_received_with_todays_
         .output()
         .unwrap();
     support::ok(&exported, "archive export");
-    let receiver = support::unique_repo("r154p2-archive-receiver");
-    copy_tree(&source, &receiver);
     let before = branch_bytes(&receiver);
     let imported = support::prikk(&receiver)
         .env("PRIKK_MAINTAINER_KEY_ID", support::MAINTAINER_KEY_ID)

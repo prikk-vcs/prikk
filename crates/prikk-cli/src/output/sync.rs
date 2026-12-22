@@ -179,7 +179,7 @@ pub(crate) fn print_sync_accept_json(
             escape_json_string(&dropped.object_id.to_string()),
             escape_json_string(role),
             escape_json_string(&dropped.key_id),
-            escape_json_string(dropped.reason.describe())
+            escape_json_string(dropped.reason.describe_for_json())
         ));
     }
     if !report.dropped_signatures.is_empty() {

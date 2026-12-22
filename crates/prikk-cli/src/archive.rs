@@ -625,11 +625,22 @@ fn print_import_report(report: &prikk_store::ArchiveImportReport, key_adopted: b
                     .unwrap_or_default()
             );
         } else if landing.already_here {
-            // 0.70.0 Series 4c, 4.3: a local tag of this name names the archive's block. Nothing was adopted and nothing written, so there is no received pointer to compare
-            // (no `class` line, as an adopting `bundle import` of a branch already held prints none).
+            // 0.70.0 Series 4c, 4.3 and 4c-fix 3.1: a local ref of this name holds what the archive's ref names: a tag at the same block, a branch at the same tip, or a branch
+            // ahead of it (its class is `rollback`: the archive's tip is a strict ancestor of the local one). Nothing was adopted and nothing written, so there is no received
+            // pointer to compare (no `class` line, as an adopting `bundle import` of a branch already held prints none).
+            let holds = if landing.ref_name.starts_with("tags/") {
+                format!("the local tag {} names this block", landing.ref_name)
+            } else if landing.class == prikk_store::BundleConnectivityClass::Rollback {
+                format!(
+                    "the local branch {} already contains this tip",
+                    landing.ref_name
+                )
+            } else {
+                format!("the local branch {} is at this tip", landing.ref_name)
+            };
             println!(
-                "{}: already here (the local tag {} names this block; nothing was written for it)",
-                landing.ref_name, landing.ref_name
+                "{}: already here ({holds}; nothing was written for it)",
+                landing.ref_name
             );
             continue;
         } else if landing.adopted {
@@ -812,7 +823,7 @@ fn print_import_report_json(report: &prikk_store::ArchiveImportReport, key_adopt
                 escape_json_string(&dropped.object_type.to_string()),
                 escape_json_string(&dropped.object_id.to_string()),
                 escape_json_string(&dropped.key_id),
-                escape_json_string(dropped.reason.describe())
+                escape_json_string(dropped.reason.describe_for_json())
             )
         })
         .collect();

@@ -95,6 +95,7 @@ fn tag_landing(json_text: &str) -> prikk_json_value::Landing {
         already_here: entry.get("already_here").as_bool(),
         landed_as: entry.get("landed_as").as_str().to_string(),
         adopted: entry.get("adopted").as_bool(),
+        class: entry.get("class").as_str().to_string(),
     }
 }
 
@@ -103,6 +104,7 @@ mod prikk_json_value {
         pub already_here: bool,
         pub landed_as: String,
         pub adopted: bool,
+        pub class: String,
     }
 }
 
@@ -139,12 +141,10 @@ fn the_same_tag_at_the_same_block_says_already_here_and_writes_nothing() {
         .chain(before.keys())
         .filter(|path| before.get(*path) != after.get(*path))
         .collect();
-    // The archive's *branch* is kept as `remotes/heads/main` again (unchanged by 4c); that is the received index and nothing else. No object is written, and no ref of the tag.
+    // The archive's branch is at its tip here too (4c-fix, 3.1), so the second import writes nothing at all: no object, no ref, no received pointer.
     assert!(
-        changed.iter().all(|path| path
-            .to_string_lossy()
-            .ends_with("received-index-a.container")),
-        "an import of a tag that is already here writes nothing for the tag: {changed:?}"
+        changed.is_empty(),
+        "an import of a tag and a branch that are already here writes nothing: {changed:?}"
     );
 
     // The same, as JSON.
@@ -153,6 +153,7 @@ fn the_same_tag_at_the_same_block_says_already_here_and_writes_nothing() {
     let landing = tag_landing(&String::from_utf8_lossy(&json.stdout));
     assert!(landing.already_here);
     assert_eq!(landing.landed_as, "tags/v1");
+    assert_eq!(landing.class, "already-at-tip");
     assert!(!landing.adopted);
 }
 

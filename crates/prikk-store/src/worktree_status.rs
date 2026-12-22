@@ -574,10 +574,12 @@ fn scan_untracked(
         // 0.70.0 Series 4c, 4.4: a `.prikk` below the root is a nested repository's own directory. `commit` skips it at any depth, so this scan names it instead of listing its files as untracked
         // files `commit` would never author (it listed them as `authored`).
         if entry.file_name() == ".prikk" {
-            found.skipped_nested_repositories.push(
-                path_to_repo_string(root, &path)
-                    .unwrap_or_else(|_| path.to_string_lossy().into_owned()),
-            );
+            // **An ignore rule silences the name** (0.70.0 Series 4c-fix, 3.2): it is still never read.
+            let named = path_to_repo_string(root, &path)
+                .unwrap_or_else(|_| path.to_string_lossy().into_owned());
+            if !should_skip_discovery(rules, baseline_paths, &named) {
+                found.skipped_nested_repositories.push(named);
+            }
             continue;
         }
         // RFC 124: an ignored path with no tracked descendant is invisible to this scan -- checked

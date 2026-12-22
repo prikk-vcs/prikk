@@ -42,7 +42,7 @@ skipped paths: 1
 ```
 
 The two lines are printed only when there is one. In `--format json` the same is `skipped`, always written (`[]` with none), one `{"path", "kind": "nested-repository", "detail"}` per entry, sorted by path.
-A file **beside** the nested directory (`sub/a.txt`) is an ordinary file and is listed as before; `commit`'s *no node-addressed changes* names the same paths.
+**A `.prikkignore` rule that covers the directory (`sub/.prikk`, or `sub/`) silences the line**, in the text, in `skipped` and in `commit`'s sentence; the directory is still never read. A rule for another path does not. A file **beside** the nested directory (`sub/a.txt`) is an ordinary file and is listed as before; `commit`'s *no node-addressed changes* names the same paths.
 
 ## What the next commit would refuse
 

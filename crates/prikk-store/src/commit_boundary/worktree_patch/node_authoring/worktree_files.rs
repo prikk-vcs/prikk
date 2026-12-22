@@ -108,8 +108,14 @@ fn walk_dir(
         let file_name = entry.name.as_os_str();
         if file_name == ".prikk" {
             // The root's own `.prikk` is this repository. Below the root it is a nested repository's: skipped at any depth, and **named** (0.70.0 Series 4c, 4.4).
+            // **An ignore rule silences the name** (0.70.0 Series 4c-fix, 3.2): `.prikkignore` saying `sub/.prikk` (or a rule that covers it) means *do not tell me*; it is still never read.
             if !dir.as_os_str().is_empty() {
-                nested.push(refused_path_text(&join_relative(dir, file_name)));
+                let path = join_relative(dir, file_name);
+                let ignored = pathbuf_to_slash_string(&path)
+                    .is_ok_and(|rel| should_skip_discovery(rules, tracked, &rel));
+                if !ignored {
+                    nested.push(refused_path_text(&path));
+                }
             }
             continue;
         }

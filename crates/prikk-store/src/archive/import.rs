@@ -437,9 +437,9 @@ pub struct LandingOutcome {
     /// outcome, including a fresh adoption that happens to resume a *different* landing's own
     /// crash.
     pub completed_by_interrupted_run: bool,
-    /// 0.70.0 Series 4c, 4.3: `true` only when `--adopt` was given and **a local tag of this name already names the block the archive's tag names**: the tag is already here, nothing
-    /// was adopted and **nothing was written** (no `remotes/tags/<name>`). `adopted` is `false`, `landed_as` is the local tag, `remote_reason` is `None`. `false` for every other
-    /// landing, a tag at **another** block included (that one is kept as received, with its reason, as before).
+    /// 0.70.0 Series 4c, 4.3 and 4c-fix 3.1: `true` only when `--adopt` was given and **a local ref of this name already holds what the archive's ref names**: a tag at the same block, a branch at
+    /// the same tip or ahead of it (its RefState chain contains the archive's tip). Nothing was adopted and **nothing was written** (no `remotes/<name>`); `class` is `already-at-tip`, or `rollback` for a branch that is ahead. `adopted` is `false`, `landed_as` is the local tag, `remote_reason` is `None`. `false` for every other
+    /// `false` for every other landing, a tag at **another** block and a branch that is behind, diverged or unrelated included (those are kept as received, with their reason, as before).
     pub already_here: bool,
 }
 
@@ -1732,7 +1732,7 @@ fn land_one_ref(
                     ))
                 }
                 // 0.70.0 Series 4c, 4.3: the tag is here at the same block: nothing adopted, nothing written, and the landing says so.
-                AdoptOutcome::TagAlreadyHere => Ok((
+                AdoptOutcome::AlreadyHere { class } => Ok((
                     LandingOutcome {
                         ref_name: landing.ref_name.clone(),
                         landed_as: landing.ref_name.clone(),
@@ -1743,7 +1743,7 @@ fn land_one_ref(
                         origin: landing.origin,
                         publication_trusted,
                         signing_key_ids: signing_key_ids.clone(),
-                        class: BundleConnectivityClass::NoLocalHistory,
+                        class,
                         ref_state_chain: None,
                         completed_by_interrupted_run: false,
                         already_here: true,
@@ -1917,8 +1917,12 @@ enum AdoptOutcome {
     FellThrough {
         reason: String,
     },
-    /// 0.70.0 Series 4c, 4.3: a local tag of this name already names the delivered tag's block. **Nothing is adopted and nothing is written** (no `remotes/tags/<name>`).
-    TagAlreadyHere,
+    /// 0.70.0 Series 4c, 4.3 and 4c-fix 3.1: a local ref of this name already holds what the archive's ref names: a tag at the same block (`AlreadyAtTip`), a branch at the same tip
+    /// (`AlreadyAtTip`) or ahead of it, its RefState chain containing the delivered tip (`Rollback`: the delivered tip is a strict ancestor of the local one). **Nothing is adopted and
+    /// nothing is written** (no `remotes/<name>`).
+    AlreadyHere {
+        class: BundleConnectivityClass,
+    },
     /// 0.56.0 step W3c-5b (defect 2): this exact landing (its chain's own final `RefState`,
     /// matched by id against `ref_store`'s own current state for this ref name) was already
     /// published by an earlier, interrupted run of this same import, discovered on resume --
@@ -2090,15 +2094,41 @@ fn try_adopt_local_ref(
                 }
                 _ => None,
             };
-            return Ok(match tag_here {
-                // 0.70.0 Series 4c, 4.3: the tag is here at the same block, so there is nothing to adopt and nothing to keep.
-                Some(crate::bundle::adopt_local_ref::TagHere::SameBlock) => {
-                    AdoptOutcome::TagAlreadyHere
+            // 0.70.0 Series 4c-fix, 3.1: a branch that is at the archive's tip, or ahead of it, has nothing to adopt, as `bundle import --adopt` says: no pointer is written.
+            // Not on a resume (`continue_from`): that ref is this import's own, and the paths above finish it.
+            let branch_here = match existing_ref_state_id {
+                Some(existing)
+                    if !landing.ref_name.starts_with("tags/") && continue_from.is_none() =>
+                {
+                    crate::bundle::adopt_local_ref::branch_already_here(
+                        &*object_store,
+                        existing,
+                        landing.ref_state_id,
+                    )?
                 }
-                Some(crate::bundle::adopt_local_ref::TagHere::AnotherBlock { reason }) => {
+                _ => None,
+            };
+            return Ok(match (tag_here, branch_here) {
+                // 0.70.0 Series 4c, 4.3: the tag is here at the same block, so there is nothing to adopt and nothing to keep.
+                (Some(crate::bundle::adopt_local_ref::TagHere::SameBlock), _) => {
+                    AdoptOutcome::AlreadyHere {
+                        class: BundleConnectivityClass::AlreadyAtTip,
+                    }
+                }
+                (Some(crate::bundle::adopt_local_ref::TagHere::AnotherBlock { reason }), _) => {
                     AdoptOutcome::FellThrough { reason }
                 }
-                None => AdoptOutcome::FellThrough { reason },
+                (None, Some(crate::bundle::adopt_local_ref::BranchHere::AtTip)) => {
+                    AdoptOutcome::AlreadyHere {
+                        class: BundleConnectivityClass::AlreadyAtTip,
+                    }
+                }
+                (None, Some(crate::bundle::adopt_local_ref::BranchHere::Contains)) => {
+                    AdoptOutcome::AlreadyHere {
+                        class: BundleConnectivityClass::Rollback,
+                    }
+                }
+                (None, None) => AdoptOutcome::FellThrough { reason },
             });
         }
         AdoptionStart::Ready {

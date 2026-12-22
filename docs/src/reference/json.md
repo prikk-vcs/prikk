@@ -241,7 +241,7 @@ One section per schema, in alphabetical order. A heading is the schema name; the
 | `dropped_signatures[].key_id` | string | P | 0.56.0 | [code] a signature not stored |
 | `dropped_signatures[].object_id` | string | P | 0.56.0 | [code] a signature not stored |
 | `dropped_signatures[].object_type` | string | P | 0.56.0 | [code] a signature not stored |
-| `dropped_signatures[].reason` | string | P | 0.56.0 | [code] a signature not stored |
+| `dropped_signatures[].reason` | string | P | 0.56.0 | [code] a signature not stored; **one value for a key not adopted and for a key this repository retired** (the text of 0.70.0 says *retired here* for the second) |
 | `advanced_states` | integer | P | 0.70.0 | the states `--adopt` published: for an existing branch, the ones after its tip; `0` when nothing was adopted |
 | `landed_as` | string | P | 0.56.0 | where the delivery landed; **since 0.70.0, with `adopted` false and `landed_as` the local ref (`heads/main`), the ref already held the bundle's tip, or a state that contains it, and nothing was written** (`remote_reason` says which) |
 | `materialized_deleted_files` | integer | P | 0.56.0 |  |
@@ -771,12 +771,12 @@ What the text prints, and the ids the document carries. **Generated from the one
 | `dropped_signatures[].key_id` | string | P | 0.51.0 | [code] a signature not stored |
 | `dropped_signatures[].object_id` | string | P | 0.51.0 | [code] a signature not stored |
 | `dropped_signatures[].object_type` | string | P | 0.51.0 | [code] a signature not stored |
-| `dropped_signatures[].reason` | string | P | 0.51.0 | [code] a signature not stored |
+| `dropped_signatures[].reason` | string | P | 0.51.0 | [code] a signature not stored; **one value for a key not adopted and for a key this repository retired** (the text of 0.70.0 says *retired here* for the second) |
 | `landings` | array | P | 0.51.0 |  |
 | `landings[]` | object | P | 0.51.0 |  |
 | `landings[].adopted` | boolean | P | 0.51.0 |  |
-| `landings[].already_here` | boolean | P | 0.70.0 | `true` for a tag an adopting `archive import` found already held at the same block: nothing was written for it, `landed_as` is the local tag's name and `adopted` is `false`; `false` for every other landing |
-| `landings[].class` | string | P | 0.56.0 | open: no-local-history, already-at-tip, rollback, fast-forward, diverged, does-not-connect |
+| `landings[].already_here` | boolean | P | 0.70.0 | `true` for a tag found already held at the same block, and (4c-fix) for a branch that is at the archive's tip or ahead of it (its RefState chain contains the tip), under `--adopt`: nothing was written for it, `landed_as` is the local ref's name and `adopted` is `false`; `false` for every other landing |
+| `landings[].class` | string | P | 0.56.0 | open: no-local-history, already-at-tip, rollback, fast-forward, diverged, does-not-connect. **What it compares:** the delivery against the **received pointer** it would replace (`remotes/…`), `no-local-history` where there is none. **For an `already_here` landing it compares against the local ref instead** (no pointer is involved): `already-at-tip` for a tag at the same block or a branch at the archive's tip, `rollback` for a branch that is ahead (the archive's tip is a strict ancestor of the local one) |
 | `landings[].collision_target` | string | N | 0.51.0 | the block a colliding local branch points at; `null` otherwise |
 | `landings[].completed_by_interrupted_run` | boolean | P | 0.56.0 |  |
 | `landings[].landed` | boolean | P | 0.51.0 |  |

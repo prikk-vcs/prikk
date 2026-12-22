@@ -41,7 +41,7 @@ pub(crate) fn print_bundle_import_json(report: &BundleImportReport) {
         json.push_str(", \"key_id\": ");
         json.push_str(&escape_json_string(&dropped.key_id));
         json.push_str(", \"reason\": ");
-        json.push_str(&escape_json_string(dropped.reason.describe()));
+        json.push_str(&escape_json_string(dropped.reason.describe_for_json()));
         json.push('}');
     }
     if !report.dropped_signatures.is_empty() {

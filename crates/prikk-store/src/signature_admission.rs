@@ -128,6 +128,9 @@ pub(crate) fn require_within_signature_bound(
 pub enum DroppedSignatureReason {
     /// A MAINTAINER signature by a key this repository has not adopted (RFC 156 §4 rule 2).
     MaintainerKeyNotAdopted,
+    /// A MAINTAINER signature by a key this repository **retired**, on an object the retirement's point does not reach (0.70.0 Series 4c-fix, 3.4): not adopted would be false of it.
+    /// **Text only**: the JSON `reason` is [`Self::describe_for_json`], which says the same for both.
+    MaintainerKeyRetired,
     /// An AUTHOR signature whose key id has no recorded or carried material, so it cannot be verified
     /// (RFC 156 §4 rules 1 and 3).
     AuthorKeyUnrecorded,
@@ -142,6 +145,24 @@ impl DroppedSignatureReason {
     pub const fn describe(self) -> &'static str {
         match self {
             Self::MaintainerKeyNotAdopted => "its maintainer key is not adopted here",
+            Self::MaintainerKeyRetired => "its maintainer key is retired here",
+            Self::AuthorKeyUnrecorded => {
+                "no key material for its author key id, so it cannot be verified"
+            }
+            Self::RoleNotVerifiable => "prikk verifies no signature of this role",
+        }
+    }
+}
+
+impl DroppedSignatureReason {
+    /// The sentence the JSON `reason` carries: **unchanged since 0.51.0, one value for a key that is not adopted and for one that is retired** (a script that matched on it keeps matching;
+    /// the text of 0.70.0 says *retired* for the second).
+    #[must_use]
+    pub const fn describe_for_json(self) -> &'static str {
+        match self {
+            Self::MaintainerKeyNotAdopted | Self::MaintainerKeyRetired => {
+                "its maintainer key is not adopted here"
+            }
             Self::AuthorKeyUnrecorded => {
                 "no key material for its author key id, so it cannot be verified"
             }
@@ -226,7 +247,11 @@ pub(crate) fn admit_signatures(
         let drop_reason = match signature.signer_role {
             SignerRole::Maintainer => {
                 if policy.find(&signature.key_id).is_none() {
-                    Some(DroppedSignatureReason::MaintainerKeyNotAdopted)
+                    Some(if policy.key_kind(&signature.key_id) == "retired" {
+                        DroppedSignatureReason::MaintainerKeyRetired
+                    } else {
+                        DroppedSignatureReason::MaintainerKeyNotAdopted
+                    })
                 } else {
                     verify_trusted_signature(policy, incoming, signature, object_id).map_err(
                         |err| {

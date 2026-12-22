@@ -76,6 +76,31 @@ pub(crate) enum TagHere {
     AnotherBlock { reason: String },
 }
 
+/// What a local **branch** of the delivered branch's name holds, against the delivered tip (0.70.0 Series 4c-fix, 3.1).
+pub(crate) enum BranchHere {
+    /// The local branch is at the delivered tip (the same RefState): nothing to adopt.
+    AtTip,
+    /// The local branch is **ahead**: its RefState chain contains the delivered tip, so every state the delivery holds is already in it. Nothing to adopt.
+    Contains,
+}
+
+/// **Is the delivered branch already here?** The answer `bundle import --adopt` gives (`AdoptionDecision::NothingToAdopt`: the local branch's RefState chain contains the bundle's tip), asked of the
+/// archive by the same walk, [`crate::bundle::ref_state_chain_contains`], over the **local** chain only (the delivered side is compared by id, never read): no walk of the history's blocks.
+/// `Ok(None)`: neither (the branch is behind, diverged or unrelated), and the caller keeps what it said.
+pub(crate) fn branch_already_here(
+    reader: &impl ObjectReader,
+    local_ref_state: ObjectId,
+    delivered_ref_state: ObjectId,
+) -> Result<Option<BranchHere>> {
+    if local_ref_state == delivered_ref_state {
+        return Ok(Some(BranchHere::AtTip));
+    }
+    Ok(
+        super::ref_state_chain_contains(reader, local_ref_state, delivered_ref_state)?
+            .then_some(BranchHere::Contains),
+    )
+}
+
 /// **What a delivered tag is, where a local ref of its name exists** (0.69.0 fix 3, the external architect's reply 090 §5.2). [`begin_adoption`]'s own reason names a local *branch* and
 /// sends the reader to `merge`, which refuses every `tags/` ref; for a tag the answer says what is true: a local **tag** is there, and it names the archive's block (then it is already
 /// here: [`TagHere::SameBlock`]) or another (a tag is not moved or replaced: [`TagHere::AnotherBlock`], whose sentence names only commands that read a received tag: `diff`, `log`,

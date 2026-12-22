@@ -1783,7 +1783,7 @@ fn carry_forward_story_end_to_end_and_round_trip() {
 #[test]
 fn adopt_over_an_existing_local_ref_falls_through_to_remotes_instead_of_overwriting_it() {
     let source_dir = unique_temp_dir("archive-ib-adopt-existing-source");
-    let (source_layout, ref_state_id, maintainer_key_id, maintainer_public_key_hex) =
+    let (source_layout, _ref_state_id, maintainer_key_id, maintainer_public_key_hex) =
         build_adoptable_source_repository(&source_dir, "heads/main");
     let bytes = export_bytes(&source_layout);
 
@@ -1899,10 +1899,14 @@ fn adopt_over_an_existing_local_ref_falls_through_to_remotes_instead_of_overwrit
     )
     .expect("import with --adopt over an existing ref must not fail the whole import");
 
+    // 0.70.0 Series 4c-fix (3.1): the destination's own `heads/main` is at exactly the archive's tip (the same RefState, the coincidence this fixture builds), so the branch is *already
+    // here*: not adopted, nothing written, no received pointer. (A branch that is behind or has diverged still falls through to `remotes/`: the CLI tests of 4c-fix and
+    // `r154_part2` hold that.)
     assert_eq!(report.landing_outcomes.len(), 1);
     assert!(!report.landing_outcomes[0].adopted);
-    assert_eq!(report.landing_outcomes[0].landed_as, "remotes/heads/main");
-    assert!(report.landing_outcomes[0].remote_reason.is_some());
+    assert!(report.landing_outcomes[0].already_here);
+    assert_eq!(report.landing_outcomes[0].landed_as, "heads/main");
+    assert!(report.landing_outcomes[0].remote_reason.is_none());
 
     let dest_ref_store = RefStore::new(dest_layout.clone());
     assert_eq!(
@@ -1915,10 +1919,8 @@ fn adopt_over_an_existing_local_ref_falls_through_to_remotes_instead_of_overwrit
     assert_eq!(
         crate::received::read_received_pointer(&dest_layout, "remotes/heads/main")
             .expect("read received pointer"),
-        Some(crate::ReceivedPointer {
-            ref_name: "remotes/heads/main".to_string(),
-            ref_state_id,
-        })
+        None,
+        "nothing is written for a branch that is already here"
     );
 }
 
@@ -3754,10 +3756,17 @@ fn try_adopt_local_ref_never_treats_unknown_plan_time_state_as_proof() {
         true,
     )
     .expect("try_adopt_local_ref must not refuse outright");
+    // 0.70.0 Series 4c-fix (3.1): the ref is at exactly the archive's tip, so it is *already here* -- a statement about the ref, not a claim that this import published it: what
+    // an Unknown plan-time state must never become is the exact-match branch (`AlreadyCompletedByInterruptedRun`).
     assert!(
-        matches!(outcome, super::AdoptOutcome::FellThrough { .. }),
+        matches!(outcome, super::AdoptOutcome::AlreadyHere { .. }),
         "an Unknown plan-time state must never satisfy the exact-match branch, even with a \
-         genuine id match on a genuine resume"
+         genuine id match on a genuine resume: {}",
+        match &outcome {
+            super::AdoptOutcome::AlreadyCompletedByInterruptedRun { .. } =>
+                "it was taken as this import's own landing",
+            _ => "it was something else",
+        }
     );
 }
 
@@ -3968,16 +3977,14 @@ fn a_later_import_whose_own_tip_coincides_with_an_already_adopted_ref_resumes_wi
         "this import never actually adopted heads/main at all, interrupted or not: \
          {main_outcome:?}"
     );
-    assert_eq!(main_outcome.landed_as, "remotes/heads/main");
+    // 0.70.0 Series 4c-fix (3.1): an uninterrupted run of this same archive says *already here* (the ref is at its tip), and so does this resume: the same answer, no `remotes/` pointer.
+    assert!(main_outcome.already_here, "{main_outcome:?}");
+    assert_eq!(main_outcome.landed_as, "heads/main");
     assert_eq!(
         crate::received::read_received_pointer(&dest_layout, "remotes/heads/main")
             .expect("read received pointer"),
-        Some(crate::ReceivedPointer {
-            ref_name: "remotes/heads/main".to_string(),
-            ref_state_id,
-        }),
-        "the fall-through must land the ordinary remotes/ pointer, exactly as an uninterrupted \
-         run of this same archive would"
+        None,
+        "the answer is the one an uninterrupted run of this same archive gives: nothing is written"
     );
     // The unrelated second ref was never a candidate for the gap this test is about -- it did not
     // exist locally at plan time, so the resume adopts it normally, confirming the fix is scoped
