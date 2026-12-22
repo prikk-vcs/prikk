@@ -73,15 +73,9 @@ fn holds_ref(repo: &Path, name: &str) -> bool {
     run(repo, &["log", "--ref", name]).status.code() == Some(0)
 }
 
-/// What the import wrote that is not a cache or the import's own journal: the objects and the refs.
+/// Every file of the store except the caches (told by path components, so a Windows path counts the same): the import's journal is in it, the same empty file before and after.
 fn written(repo: &Path) -> std::collections::BTreeMap<PathBuf, Vec<u8>> {
-    support::store_bytes(repo)
-        .into_iter()
-        .filter(|(path, _)| {
-            let path = path.to_string_lossy();
-            !path.contains("/cache/") && !path.contains("/import/")
-        })
-        .collect()
+    support::store_bytes_but_the_caches(repo)
 }
 
 fn tag_landing(json_text: &str) -> prikk_json_value::Landing {

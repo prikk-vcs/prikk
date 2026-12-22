@@ -46,7 +46,9 @@ fn stored(repo: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
             if path.is_dir() {
                 stack.push(path);
             } else if path.file_name().unwrap() != "FORMAT"
-                && !path.to_string_lossy().contains("/cache/replay-verified")
+                && !path
+                    .file_name()
+                    .is_some_and(|name| name.to_string_lossy().starts_with("replay-verified"))
                 && path.extension().is_none_or(|ext| ext != "lock")
             {
                 out.insert(path.clone(), std::fs::read(&path).unwrap());

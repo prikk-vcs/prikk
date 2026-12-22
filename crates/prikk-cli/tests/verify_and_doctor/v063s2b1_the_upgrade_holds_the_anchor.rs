@@ -18,10 +18,7 @@ use crate::support;
 
 /// Every file under `.prikk` but locks and the replay-verified cache (which the verification an upgrade runs may write), by path.
 pub(super) fn stored(repo: &Path) -> std::collections::BTreeMap<std::path::PathBuf, Vec<u8>> {
-    support::store_bytes(repo)
-        .into_iter()
-        .filter(|(path, _)| !path.to_string_lossy().contains("/cache/"))
-        .collect()
+    support::store_bytes_but_the_caches(repo)
 }
 
 /// The anchor a killed upgrade of `repo` (format 9) would have left: the upgrade run on a copy of the repository, whose anchor file is returned. (Two repositories built the same way

@@ -648,6 +648,23 @@ pub fn store_bytes(repo: &Path) -> std::collections::BTreeMap<PathBuf, Vec<u8>> 
     files
 }
 
+/// [`store_bytes`] without the derived caches (`.prikk/cache/`), told by the path's **components** and not by its text: a Windows path has backslashes, and a filter on `"/cache/"`
+/// counted the cache as a write there (0.70.0 Series 4d-fix §3). Nothing else is left out, the archive import's journal included: it is the same empty file before and after.
+pub fn store_bytes_but_the_caches(repo: &Path) -> std::collections::BTreeMap<PathBuf, Vec<u8>> {
+    let base = repo.join(".prikk");
+    store_bytes(repo)
+        .into_iter()
+        .filter(|(path, _)| {
+            path.strip_prefix(&base).map_or(true, |relative| {
+                relative
+                    .components()
+                    .next()
+                    .is_none_or(|first| first.as_os_str() != "cache")
+            })
+        })
+        .collect()
+}
+
 /// Append an attributable torn tail to the shared ref-log container, by duplicating (truncated) the
 /// header of whichever real record currently sits last in the file.
 ///

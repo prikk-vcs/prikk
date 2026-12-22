@@ -90,15 +90,9 @@ fn holds_ref(repo: &Path, name: &str) -> bool {
         == Some(0)
 }
 
-/// Every file of the store except the caches and the import's own journal.
+/// Every file of the store except the caches (told by path components, so a Windows path counts the same): the import's journal is in it, the same empty file before and after.
 fn written(repo: &Path) -> std::collections::BTreeMap<PathBuf, Vec<u8>> {
-    support::store_bytes(repo)
-        .into_iter()
-        .filter(|(path, _)| {
-            let path = path.to_string_lossy();
-            !path.contains("/cache/") && !path.contains("/import/")
-        })
-        .collect()
+    support::store_bytes_but_the_caches(repo)
 }
 
 fn landing_line(said: &str) -> String {
