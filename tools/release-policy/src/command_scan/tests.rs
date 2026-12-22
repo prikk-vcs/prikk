@@ -735,3 +735,27 @@ fn s_the_remap_step_is_accepted_only_in_its_one_form() {
         );
     }
 }
+
+/// 0.70.0 Series 5b-fix §2.4: the book check is accepted **only as `python3 scripts/check-book.py --build docs`**; the built-directory form, another directory, another flag and another script are not
+/// (the script can run `mdbook` and read files, so the exact line is the approval). **Perturb:** the `python3` entry accepting any `scripts/check-book.py` tail: the second list goes red.
+#[test]
+fn the_book_check_is_accepted_only_in_its_one_form() {
+    let command = "python3 scripts/check-book.py --build docs";
+    for scan in [scan_shell(command), scan_yaml(&format!("- run: {command}"))] {
+        assert!(scan.errors.is_empty(), "{:?}", scan.errors);
+        assert!(scan.invocations.is_empty());
+    }
+    for command in [
+        "python3 scripts/check-book.py",
+        "python3 scripts/check-book.py docs/book",
+        "python3 scripts/check-book.py --build .",
+        "python3 scripts/check-book.py --build docs --extra",
+        "python3 scripts/other.py --build docs",
+    ] {
+        let scan = scan_shell(command);
+        assert!(
+            !scan.errors.is_empty() || !scan.invocations.is_empty(),
+            "{command} must not be accepted"
+        );
+    }
+}

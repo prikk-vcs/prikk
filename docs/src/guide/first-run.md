@@ -79,8 +79,8 @@ beside the seed, and is found from there. It is printed, not exported: an export
 
 **The directory you name must already exist.** `setup` and `key generate --out` do not create it (where a
 secret lives is your choice), and they check it **before anything is written**: with the directory missing,
-or a file where a directory should be, the command refuses (``cannot write the seed to <path>: the directory
-<dir> does not exist; create it first (`mkdir -p <dir>`), because prikk does not choose where a secret lives``)
+or a file where a directory should be, the command refuses
+(``cannot write the seed to <path>: the directory <dir> does not exist; create it first (`mkdir -p <dir>`), because prikk does not choose where a secret lives``)
 and leaves no repository and no file behind. On unix it must also be writable by you (`access`, by your real user id): a directory at mode `500` or `600` is refused with the operating system's words and a `chmod u+wx <dir>`, before anything is written. A path inside prikk's own key directory is the one place prikk creates for you.
 
 **The seeds are not recoverable.** There is no copy in the repository, no keyring, no escrow. Lose

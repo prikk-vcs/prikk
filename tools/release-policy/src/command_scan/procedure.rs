@@ -28,6 +28,9 @@ pub(super) fn allowed(tokens: &[String], index: usize, head: &str) -> bool {
                 // 0.63.0 S: the Linux build's remap step, one exact command line. It replaces `echo "RUSTFLAGS=$(python3 …)" >> "$GITHUB_ENV"`, whose `$(…)` the gate
                 // could not read (an `echo`'s arguments are not looked at).
                 || tail == ["scripts/reproducible_rustflags.py", "--github-env"]
+                // 0.70.0 Series 5b-fix §2.4: the book check, one exact command line (builds the book, fails on an unclosed HTML tag in mdBook's output, then checks every fragment link
+                // against the built pages). The workflow that runs it is `docs-pr.yml`.
+                || tail == ["scripts/check-book.py", "--build", "docs"]
         }
         // 0.60.0 RB: the Linux targets' own build-info records. `cc` and `ld` are run only to print their versions into the build-info file of the
         // very target being packaged: one exact tail per target, never a blanket approval (`cc` can compile and run arbitrary programs under other

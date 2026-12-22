@@ -1,19 +1,32 @@
-name: Docs (PR build check)
+name: Docs (build check)
 
 # RFC 126 §4: `docs.yml`'s own build+deploy job triggers only on a release tag (or a manual run), so
-# the book is never built before a merge, and a code change that falsifies a documented claim
-# triggers nothing until the release is tagged. This adds a build-only check on pull requests touching `docs/**` or
-# the CLI (RFC 118 binds documentation to `COMMANDS`; a CLI change is exactly the kind of change
+# the book was never built before the tag, and a code change that falsifies a documented claim
+# triggers nothing until the release is tagged. This is a build-only check on **pull requests and on
+# pushes to `main`** touching `docs/**`, `scripts/check-book.py` or the CLI (RFC 118 binds documentation to `COMMANDS`; a CLI change is exactly the kind of change
 # that can silently falsify a documented command surface even though it touches no file under
-# `docs/`). Deliberately a separate workflow file, not an added trigger on `docs.yml` itself: that
-# file's `deploy` job runs unconditionally after `build` succeeds, so adding `pull_request` to its
-# own triggers would also fire `deploy` from a PR -- the one thing this increment must not do.
+# `docs/`). **The push trigger is 0.70.0 Series 5b-fix §2.4:** the work lands on `main`, not through pull requests, so a
+# pull-request trigger alone left the book unbuilt until the tag (two broken things went unseen: a link whose id mdBook builds
+# without a dash, and 21 placeholders such as `<id>` that mdBook turns into an unclosed HTML tag and the reader never sees).
+# It fails the job on `unclosed HTML tag` in mdBook's output, and on a link to a `#fragment` whose id the built page does not
+# hold (`scripts/check-book.py --build docs`, which reads the built HTML and derives no id itself).
+# Deliberately a separate workflow file, not an added trigger on `docs.yml` itself: that
+# file's `deploy` job runs unconditionally after `build` succeeds, so adding `pull_request` or `push` to its
+# own triggers would also fire `deploy` from a PR or a push to `main` -- the one thing this must not do.
 # `docs.yml`'s own release-tag trigger and its `deploy` job are both untouched by this file.
 
 on:
   pull_request:
     paths:
       - "docs/**"
+      - "scripts/check-book.py"
+      - "crates/prikk-cli/**"
+  push:
+    branches:
+      - main
+    paths:
+      - "docs/**"
+      - "scripts/check-book.py"
       - "crates/prikk-cli/**"
 
 # RFC 126 §6a: declares a property already held by the repository's own default
@@ -42,5 +55,8 @@ jobs:
       - name: Install mdbook-mermaid
         run: cargo install mdbook-mermaid --vers "^0.17" --locked
 
-      - name: Build book
-        run: mdbook build
+      # One command: it builds the book, fails on an `unclosed HTML tag` in mdBook's output, and fails on a link to a `#fragment` whose id
+      # the built page does not hold. `release-policy`'s workflow scan accepts exactly this command line (`command_scan/procedure.rs`).
+      - name: Build the book and check it
+        working-directory: .
+        run: python3 scripts/check-book.py --build docs

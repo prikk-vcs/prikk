@@ -778,8 +778,8 @@ exists in repository format 11 only. Each refusal below is its own entry, under 
 
 - [*moving a retired key's point earlier needs repository format 11*](#moving-a-retired-keys-point-earlier-needs-repository-format-11-prikk-format-upgrade---to-11-): the repository is at format 9 or 10.
 - [*cannot move K's point to the place --at names*](#cannot-move-ks-point-to-the-place---at-names-it-is-not-before-the-point-k-has-now), and *nothing to do: K's point is already where --at names it*.
-- [*cannot retire K: K was already retired by transition N*](#cannot-retire-k-k-was-already-retired-by-transition-n-and-retire-without---at-).
-- [*cannot adopt K: this public key is adopted as <id>, and K was removed earlier*](#cannot-adopt-k-this-public-key-is-adopted-as-id-and-k-was-removed-earlier).
+- [*cannot retire K: K was already retired by transition N*](#cannot-retire-k-k-was-already-retired-by-transition-n-and-retire-without-at-).
+- [*cannot adopt K: this public key is adopted as \<id\>, and K was removed earlier*](#cannot-adopt-k-this-public-key-is-adopted-as-id-and-k-was-removed-earlier).
 - [*this repository's trust chain holds a record kind this prikk does not know*](#this-repositorys-trust-chain-holds-a-record-kind-this-prikk-does-not-know--it-was-written-by-a-newer-prikk-upgrade-prikk-before-restoring-or-changing-anything-here).
 - [`PRIKK-TRUST-SIGNED-AFTER-RETIREMENT`](#prikk-trust-signed-after-retirement-a-key-signed-after-its-point), what `verify` says after a move.
 
@@ -848,14 +848,14 @@ out: an adopted key signs as its id; a retired key is replaced by a new one (`pr
 
 ### `error: precondition not met: ref-state <id> carries a MAINTAINER signature by adopted key <id> that does not verify: … -- a forgery, or another maintainer using the same key id; …`
 
-`bundle import` or `archive import` found a record signed under a key id you adopted (*by retired key <id>* where the key was retired), with a signature that key does not verify.
+`bundle import` or `archive import` found a record signed under a key id you adopted (*by retired key \<id\>* where the key was retired), with a signature that key does not verify.
 The delivery is forged, or its maintainer is someone else using the same id, most often a label such as the legacy `maintainer`. Nothing
 was written. `prikk bundle preview` shows it first (`would refuse: forged-publication-signature`, and the id `invalid`). If it is another
 maintainer, they sign under a distinct id and you adopt that one.
 
 ### `way out [a publication signature did not verify]: a signature that does not verify cannot be answered by a key: …` (`verify`, `doctor`: `PRIKK-TRUST-PUBLICATION-INVALID-SIGNATURE`)
 
-An object carries a MAINTAINER signature under a key id this repository adopted, or retired, and the signature does not verify against that key (*by adopted key <id>* or *by retired key <id>*). **No `prikk trust` command changes it**: adding a key does nothing for a key that is adopted
+An object carries a MAINTAINER signature under a key id this repository adopted, or retired, and the signature does not verify against that key (*by adopted key \<id\>* or *by retired key \<id\>*). **No `prikk trust` command changes it**: adding a key does nothing for a key that is adopted
 already, a retired key is never adopted again, and importing the honest history there does not mend it. Which way out is yours depends on what reaches the object (`prikk branch list --all` shows the `remotes/…` refs; if `verify` still exits `1` after the first way below, a local branch or tag reaches it):
 
 - **Only a `remotes/…` ref reaches it:** `prikk received remove <ref>` ends the finding (`verify` exits `0`). The object stays stored, under the id the honest one has, so **the repository still cannot take that history**: the honest archive or bundle imported here is accepted, its sound signature is dropped, and `verify` exits `1` again.
@@ -1100,7 +1100,7 @@ while the journal is present; `verify` is not affected, and `doctor` names it as
 - **Or `prikk doctor --cancel-import <id>`** (`--plan-only` says what it would do first): it saves the bytes it cuts to the recovery log, cuts the import back, removes the files the import wrote that are unchanged
   since, keeps and names the ones you changed, and empties the journal. **It removes files, not the directories** the import may have created for them. Where it leaves any, its last line names them (*left 2 empty directories the import may have created (it removes files, not directories): a, a/b*; `--plan-only` says *would leave*): remove them with `rmdir` if you do not want them.
 
-**While a file the import wrote is changed**, the resumed import (and `branch switch`) refuses with *the worktree is not clean against <ref>: <path> (modified); an archive import did not finish (id <id>); nothing was
+**While a file the import wrote is changed**, the resumed import (and `branch switch`) refuses with *the worktree is not clean against \<ref\>: \<path\> (modified); an archive import did not finish (id \<id\>); nothing was
 written …*. It names each way once: put each changed file back as the import wrote it and run the same import again; `doctor --cancel-import <id>`; or move the changed files aside and run the same import again, which cuts the import back (that run exits `1`
 and keeps nothing of it), and then once more, which imports. [Backup and Restore](backup-restore.md) walks each.
 

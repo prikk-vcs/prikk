@@ -88,6 +88,14 @@ mdbook build docs
 silently produce diagrams as code blocks. The Mermaid assets are vendored under `docs/`, so the built
 book renders offline and fetches nothing.
 
+**Two checks run on the built book**, in CI on every pull request and every push to `main` that touches `docs/` (`.github/workflows/docs-pr.yml`), and you can run them the same way:
+
+```sh
+python3 scripts/check-book.py --build docs
+```
+
+A placeholder such as `<id>` outside a code span is an HTML tag to mdBook: the reader sees nothing where it stood, and the build says `unclosed HTML tag`. Put it in a code span or write `\<id\>`. `check-book.py` reads the built HTML and fails on a link to `#fragment` whose id the built page does not hold; it derives no id itself, so it cannot disagree with mdBook about how a heading becomes one.
+
 The workspace declares Rust 1.85 as its minimum supported version. Verify that contract with the exact
 minimum toolchain and locked dependency graph:
 

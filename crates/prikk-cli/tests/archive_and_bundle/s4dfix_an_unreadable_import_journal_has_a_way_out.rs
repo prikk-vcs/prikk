@@ -7,7 +7,7 @@
 //!
 //! | state | writers, the import, `doctor` | `--cancel-import <id>` | held by |
 //! |---|---|---|---|
-//! | a write cut short by a file-size limit | nothing to refuse: the file is back to empty | n/a | [`a_journal_write_cut_short_leaves_no_import_begun`] (unix), the store test `a_journal_write_that_fails_is_put_back_to_empty` (every platform) |
+//! | a write cut short by a file-size limit | nothing to refuse: the file is back to empty | n/a | [`a_journal_write_cut_short_leaves_no_import_begun`] (unix; at one and at two `ulimit -f` units, with [`a_journal_this_archive_makes_is_over_two_kilobytes`] holding the journal over 2,048 bytes), the store test `a_journal_write_that_fails_is_put_back_to_empty` (every platform) |
 //! | a journal that does not read, hand-made (1, 41, 42, 400 bytes; zero-filled; wrong magic) | the one sentence, with the id | saves, empties | [`a_journal_that_does_not_read_has_one_way_out`] (every platform) |
 //! | a **real** journal torn or damaged at 1, 41, 42, 400 bytes, whole less one byte, zero-filled (a begun import's) | the same | the same, then the same import, `verify` 0 | [`a_begun_imports_journal_that_was_cut_is_cancelled_and_the_import_runs_again`] (unix: a kill) |
 //! | a begun import that had published a ref's pointer ahead of its log | the same | the same, then what `verify` names | [`a_begun_import_whose_ref_pointer_leads_its_log_and_whose_journal_was_cut`] (unix) |
@@ -303,8 +303,8 @@ fn copy_tree(from: &Path, to: &Path) {
     }
 }
 
-/// An `sh` command that runs `prikk` with a file-size limit of `blocks` 512-byte blocks and `SIGXFSZ` ignored (so a write past the limit is a short write and then `EFBIG`, which is what a full
-/// disk is), in `repo`, with the harness's environment.
+/// An `sh` command that runs `prikk` with a file-size limit of `blocks` units of `ulimit -f` and `SIGXFSZ` ignored (so a write past the limit is a short write and then `EFBIG`, which is what a full
+/// disk is), in `repo`, with the harness's environment. **The unit is the shell's, not ours:** `sh` as bash counts 512 bytes, another shell counts 1,024, so a fixture must hold at either.
 #[cfg(unix)]
 fn prikk_with_a_file_size_limit(repo: &Path, blocks: u32, args: &[&str]) -> std::process::Output {
     let template = support::prikk(repo);
@@ -326,41 +326,100 @@ fn prikk_with_a_file_size_limit(repo: &Path, blocks: u32, args: &[&str]) -> std:
     command.output().unwrap()
 }
 
-/// **4.1: the write that fails puts the file back.** A file-size limit of one block (512 bytes) cuts the journal's one write short (a journal of this archive is more than that); the import
+/// An archive whose import journal is **well over 2,048 bytes**, so that a file-size limit of one or two units of `ulimit -f` cuts the journal's one write short **whichever unit the shell counts**
+/// (512 bytes, or 1,024, at one unit or two). The journal holds one landing per ref, so the archive carries several refs with long names; [`a_journal_this_archive_makes_is_over_two_kilobytes`] says what the journal is.
+#[cfg(unix)]
+fn a_large_journal_archive(tag: &str) -> std::path::PathBuf {
+    let source = support::unique_repo(tag);
+    support::init(&source);
+    for (path, body) in [("a.txt", "a\n"), ("b.txt", "b\n"), ("c.txt", "c\n")] {
+        support::generation(&source, "heads/main", path, body.as_bytes(), path);
+    }
+    for number in 0..16 {
+        support::ok(
+            &support::branch_create(
+                &source,
+                &format!("heads/a-branch-with-a-name-long-enough-to-matter-{number}"),
+                "heads/main",
+            ),
+            "branch create",
+        );
+    }
+    let archive = std::env::temp_dir().join(format!("{tag}-{}.prepo", support::unique_suffix()));
+    support::ok(
+        &run(&source, &["archive", "export", archive.to_str().unwrap()]),
+        "archive export",
+    );
+    let _ = std::fs::remove_dir_all(source);
+    archive
+}
+
+/// The least a journal may be for [`a_journal_write_cut_short_leaves_no_import_begun`] to cut it: **2,500 bytes**, over the 2,048 that two units of the larger kind come to, with room to spare.
+#[cfg(unix)]
+const A_JOURNAL_THE_LIMIT_CUTS: usize = 2500;
+
+/// **The fixture's own premise, held where it can fail with its reason:** a real journal of [`a_large_journal_archive`] (the import killed at its second object, as 4.2 does) is at least
+/// [`A_JOURNAL_THE_LIMIT_CUTS`] bytes. A journal that shrinks later (a field dropped, a shorter label) fails here, *not* as an import that exits 0 where the cut test needs 1.
+#[cfg(unix)]
+#[test]
+fn a_journal_this_archive_makes_is_over_two_kilobytes() {
+    use super::s4d_the_import_journal_is_never_a_new_name::killed_import;
+    let archive = a_large_journal_archive("s4dfix-size-sender");
+    let repo = a_receiver("s4dfix-size");
+    let mut child = killed_import(&repo, &archive, "s4dfix-size");
+    child.kill().expect("SIGKILL");
+    let _ = child.wait();
+    let size = std::fs::metadata(journal(&repo)).unwrap().len();
+    assert!(
+        size >= A_JOURNAL_THE_LIMIT_CUTS as u64,
+        "the fixture: the journal of this archive is {size} bytes, and the cut test needs at least {A_JOURNAL_THE_LIMIT_CUTS}: \
+         a file-size limit of one or two units (512 to 2,048 bytes, by shell) would not cut it"
+    );
+    let _ = std::fs::remove_file(archive);
+    let _ = std::fs::remove_dir_all(repo);
+}
+
+/// **4.1: the write that fails puts the file back.** A file-size limit of one `ulimit -f` unit and of two (512 and 1,024 bytes with this machine's `sh`; **1,024 and 2,048 with a shell that counts
+/// 1,024**, which is why the journal is held over 2,048 by [`a_journal_this_archive_makes_is_over_two_kilobytes`]) cuts the journal's one write short; the import
 /// fails, **the journal is empty again** (no import began), `verify` is 0, `doctor` names no import, and the same import works once there is room. **Red control:** the truncation taken out of
-/// `write_journal`'s error path leaves a 512-byte prefix and every writer refuses.
+/// `write_journal`'s error path leaves a prefix of the journal and every writer refuses, at both limits.
 #[cfg(unix)]
 #[test]
 fn a_journal_write_cut_short_leaves_no_import_begun() {
-    let archive = an_archive_of_a_sender("s4dfix-limit-sender");
-    let repo = a_receiver("s4dfix-limit");
-    let cut =
-        prikk_with_a_file_size_limit(&repo, 1, &["archive", "import", archive.to_str().unwrap()]);
-    assert_eq!(
-        cut.status.code(),
-        Some(1),
-        "the fixture: the import fails: {}",
-        text(&cut)
-    );
-    assert!(
-        text(&cut).contains("File too large"),
-        "the fixture: the write was cut short: {}",
-        text(&cut)
-    );
-    assert_eq!(
-        std::fs::metadata(journal(&repo)).unwrap().len(),
-        0,
-        "the file is put back to empty"
-    );
-    verify_is_zero(&repo, "after the cut-short write");
-    assert!(!text(&run(&repo, &["doctor"])).contains("INTERRUPTED"));
-    std::fs::write(repo.join("w.txt"), b"w\n").unwrap();
-    support::ok(&support::commit(&repo, "heads/main", "w"), "a writer works");
-    let again = run(&repo, &["archive", "import", archive.to_str().unwrap()]);
-    assert_eq!(again.status.code(), Some(0), "{}", text(&again));
-    verify_is_zero(&repo, "after the same import");
+    let archive = a_large_journal_archive("s4dfix-limit-sender");
+    for units in [1, 2] {
+        let repo = a_receiver(&format!("s4dfix-limit-{units}"));
+        let cut = prikk_with_a_file_size_limit(
+            &repo,
+            units,
+            &["archive", "import", archive.to_str().unwrap()],
+        );
+        assert_eq!(
+            cut.status.code(),
+            Some(1),
+            "the fixture: the import fails at a limit of {units}: {}",
+            text(&cut)
+        );
+        assert!(
+            text(&cut).contains("File too large"),
+            "the fixture: the write was cut short at a limit of {units}: {}",
+            text(&cut)
+        );
+        assert_eq!(
+            std::fs::metadata(journal(&repo)).unwrap().len(),
+            0,
+            "the file is put back to empty (limit {units})"
+        );
+        verify_is_zero(&repo, "after the cut-short write");
+        assert!(!text(&run(&repo, &["doctor"])).contains("INTERRUPTED"));
+        std::fs::write(repo.join("w.txt"), b"w\n").unwrap();
+        support::ok(&support::commit(&repo, "heads/main", "w"), "a writer works");
+        let again = run(&repo, &["archive", "import", archive.to_str().unwrap()]);
+        assert_eq!(again.status.code(), Some(0), "{}", text(&again));
+        verify_is_zero(&repo, "after the same import");
+        let _ = std::fs::remove_dir_all(repo);
+    }
     let _ = std::fs::remove_file(archive);
-    let _ = std::fs::remove_dir_all(repo);
 }
 
 /// **4.2, a begun import whose journal was then cut** (before any ref is published: the import was killed after its second object). The journal is a real one; it is cut at 1, 41, 42 and 400

@@ -507,7 +507,7 @@ Its own (`PRIKK-DOCTOR-*`) and the ones it passes through from `verify`. **Gener
 **One code, several cases.** A code names what a finding is about, and its `message` says which case it is. `PRIKK-DOCTOR-TRUSTED-HISTORY-CACHE-DAMAGED`
 (the cache of history already judged clean) covers three since 0.67.0, each in its own words: the file is **damaged** (*… is damaged: …*, the repair
 `doctor --rebuild-caches`); what is at its path is **not a file** (*… holds a directory, not the file prikk keeps there: …*, no repair); and what is at
-its path **could not be inspected** (*… could not be inspected (<why>): …*, the repair a person's). Read the `message` and `repair`, not the code alone.
+its path **could not be inspected** (*… could not be inspected (\<why\>): …*, the repair a person's). Read the `message` and `repair`, not the code alone.
 
 ## `extract-report-v1`
 
@@ -1275,7 +1275,7 @@ What the text prints, and the ids the document carries. **Generated from the one
 | `received_unadopted[]` | object | P | 0.60.0 | one item per object and signing key; **no `repair` and no `argv`: adopting a key is a decision a person makes**, and the sentence names the line that does it |
 | `received_unadopted[].code` | string | P | 0.60.0 | open: PRIKK-TRUST-RECEIVED-UNADOPTED |
 | `received_unadopted[].key_id` | string | P | 0.60.0 | the signing key this repository has not adopted |
-| `received_unadopted[].message` | string | P | 0.60.0 | prose, not promised: *received history signed by <key>, which this repository has not adopted, is not verified*, with the line that adopts the key |
+| `received_unadopted[].message` | string | P | 0.60.0 | prose, not promised: *received history signed by \<key\>, which this repository has not adopted, is not verified*, with the line that adopts the key |
 | `received_unadopted[].object_id` | string | P | 0.60.0 | the block or ref state |
 | `received_unadopted[].object_type` | string | P | 0.60.0 | closed: block, ref-state |
 | `ref_publication_issues` | array | P | 0.60.0 | every ref-publication finding, blocking or not; empty when there is none |
@@ -1311,7 +1311,7 @@ What the text prints, and the ids the document carries. **Generated from the one
 | `trailing_partial_bytes` | array | P | 0.60.0 | the containers that end in a trailing partial record; empty when there is none |
 | `trailing_partial_bytes[]` | object | P | 0.60.0 |  |
 | `trailing_partial_bytes[].bytes` | integer | P | 0.60.0 | the bytes after the last sound record; never `0` (a container without a tail is not listed) |
-| `trailing_partial_bytes[].container` | string | P | 0.60.0 | open: active-wal, author-keys, object-index, pointer-index, received-index, ref-log, trust-anchor (0.63.0, format 10), trust-chain, trust-keys, trust-policy, trust-witness, pointer-index-generation-log, received-index-generation-log, trust-policy-generation-log, <type>-objects |
+| `trailing_partial_bytes[].container` | string | P | 0.60.0 | open: active-wal, author-keys, object-index, pointer-index, received-index, ref-log, trust-anchor (0.63.0, format 10), trust-chain, trust-keys, trust-policy, trust-witness, pointer-index-generation-log, received-index-generation-log, trust-policy-generation-log, \<type\>-objects |
 | `unreached_objects` | array | P | 0.54.0 |  |
 | `unreached_objects[]` | object | P | 0.54.0 | [code] {object_id, object_type}: an object no ref reaches |
 | `unreached_objects[].object_id` | string | P | 0.54.0 | [code] the object |

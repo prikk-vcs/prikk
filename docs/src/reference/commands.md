@@ -348,12 +348,12 @@ visible name are valid stored history. See [Path and Worktree Safety](path-safet
   <id>` for a block sealed here. The RefState written is the one a ref route writes (`update_seq: 1`,
   no previous RefState, no attestations, open). When the new branch is the unborn current branch, a file
   in the way of the block's files refuses before the publish, as it does for a ref.
-- **A closed branch.** `prikk branch reopen heads/<name>` opens it again, **with the same target**, and prints *reopened branch heads/<name> at block <id>; nothing in its history changed*: it publishes a new open ref state
+- **A closed branch.** `prikk branch reopen heads/<name>` opens it again, **with the same target**, and prints *reopened branch heads/\<name\> at block \<id\>; nothing in its history changed*: it publishes a new open ref state
   (the next `update_seq`, the closed one as its previous) under the ref's lock, writes no worktree and queues nothing. It refuses a branch that is
   already open (`branch heads/<name> is already open; there is nothing to reopen`), one that does not exist, and **one whose history carries work of a signer the repository has
   removed** (a block anywhere in it, not only the tip; a signer that was *retired* is accepted), counting the findings and naming the first with its ways out, **told apart by what happened to the key**: a key removed by mistake or whose holder left is added back (unless it was retired under another id) and `retire`d, then the reopen is run again; **a compromised key is never added back**: `heads/<name>` stays closed and the message **names the newest block of the branch whose whole history the repository trusts** to make a new branch from (`prikk branch create heads/<new> --from <block>`), or says that no block is free of that work and names no command. Until it is
   run, every command that would extend the branch refuses **before its first write** with `heads/<name> is closed; `prikk branch reopen
-  heads/<name>` opens it again` (exit `1`; `branch-closed` is that refusal's `refusal-v1` id, which no writer prints, since none has a `--format json` form): `seal`, `merge --into`, `sync seal`, `commit` (the current branch or
+  heads/\<name\>` opens it again` (exit `1`; `branch-closed` is that refusal's `refusal-v1` id, which no writer prints, since none has a `--format json` form): `seal`, `merge --into`, `sync seal`, `commit` (the current branch or
   `--ref`), `rollback-draft --append-inverse` and `branch create` over the closed name. A closed *current* branch refuses a writer that defaults to it with that sentence, then the way to work on another branch; **a command that does not
   write to the branch reads it**: `log`, `worktree-status`, `tree`, `cat`, `diff`, `extract`, every `checkout` mode, `inverse-plan`, `rollback-preview`,
   `rollback-draft-verify` and `bundle preview` answer without `--ref` exactly what they answer with `--ref heads/<name>`, and so do `branch create` without `--from` (as `--from heads/<name>`) and `doctor --rebuild-caches` (they write
@@ -361,8 +361,8 @@ visible name are valid stored history. See [Path and Worktree Safety](path-safet
   `merge --from` it, `uncommit`, `ref complete`, the `--adopt` imports, and every reader. **`mv` still works on a closed current branch** (it moves the file and declares the rename, and extends no branch): the next commit takes the rename and must name an open branch, `prikk commit --ref heads/<open>` then `prikk seal --ref heads/<open>` (a plain `commit` refuses with the sentence above), and `branch switch` refuses, naming the rename declaration, until `prikk mv <new> <old>` takes it back. **Closing is not a lock against a key holder** (a
   holder of a trusted signing key can publish whatever the key may publish, including a reopen), and an older prikk opens a closed branch by sealing onto it ([what older releases left](release-compatibility.md#what-older-releases-left)).
 - **A path with no repository** refuses as a precondition naming that path ("no prikk repository at
-  <path>"), decided when the repository is opened, in every command that opens one. **So does a `.prikk` that is a
-  symbolic link**: *.prikk is a symbolic link (to <target>); prikk does not follow one for its repository
+  \<path\>"), decided when the repository is opened, in every command that opens one. **So does a `.prikk` that is a
+  symbolic link**: *.prikk is a symbolic link (to \<target\>); prikk does not follow one for its repository
   directory: use the directory itself*. **And so does a `.prikk` that is not a directory at all**: *.prikk is not a directory (it is a regular file); prikk keeps a repository in a directory named `.prikk`: move the file out of the way to use prikk here*, naming the kind (*a regular file*, *a FIFO*, …); the file is never read or changed, and the advice is to move it, never to delete it.
 
 **The interrupted marker: only the run that finishes it clears it.** A command that writes the worktree marks it first and clears the
@@ -1423,7 +1423,7 @@ branches reach is noted as set aside, in `closed_branch_set_aside[]`): a
 branch or a tag at that block (any ref that is not under `remotes/`) makes its `publication-trust` finding a failure again, and deleting that local
 ref makes it information again. An object with no MAINTAINER signature, or signed by an adopted key whose signature does not verify, is a failure
 wherever it is reached. A report whose only trust findings are `received_unadopted[]` items exits **`0`**; `doctor` prints each as an `info`, never an
-error. (`archive verify` already says *not checked: MAINTAINER key <id> is not carried by this archive*; it has no `remotes/` side to classify.)
+error. (`archive verify` already says *not checked: MAINTAINER key \<id\> is not carried by this archive*; it has no `remotes/` side to classify.)
 
 **Exit codes.** `0` — the operation succeeded and did what was asked. `1` — operational failure:
 verification findings, an integrity failure, a refusal, a dirty worktree. `2` — usage error: an
