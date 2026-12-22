@@ -35,6 +35,8 @@ mod rfc156_collaboration_merges;
 mod s2_a_merge_finds_its_own_base;
 #[path = "merge/s3_shared_patches.rs"]
 mod s3_shared_patches;
+#[path = "merge/s4c_right_operation_count_zero_is_nothing_to_adopt.rs"]
+mod s4c_right_operation_count_zero_is_nothing_to_adopt;
 #[path = "support/mod.rs"]
 mod support;
 #[path = "merge/v067d_a_second_merge_counts_each_patch_once.rs"]

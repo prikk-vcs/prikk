@@ -186,6 +186,8 @@ Nothing changed since the last commit or seal: no new, edited or deleted file. C
 `verify` or `doctor` reports [`PRIKK-DOCTOR-COMMIT-INDEX-DIVERGENCE`](#prikk-doctor-commit-index-divergence), the edit is hidden by the
 commit-index; follow that section.
 
+**From 0.70.0 the sentence names what it skipped:** *…; skipped, because commit never reads a nested repository's own `.prikk`: sub/.prikk*. A `.prikk` below the worktree root is another repository's own directory, and neither `commit` nor `prikk worktree-status` reads it (`worktree-status` prints it as *skipped* and gives it in `skipped` in its JSON). A file **beside** it (`sub/a.txt`) is an ordinary file and is committed. The nested repository's own directory is never recorded.
+
 ### `error: precondition not met: <path>: worktree symlink authoring is out of scope`
 
 `commit` found a symbolic link where it records a regular file: an untracked link, or a tracked file replaced by one, a dangling link

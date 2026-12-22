@@ -362,34 +362,22 @@ fn a_tag_kept_as_received_over_a_local_tag_is_named_as_a_tag_and_its_commands_wo
     let again = import(&receiver_a, &archive, &["--adopt"]);
     let said = text(&again);
     assert_eq!(again.status.code(), Some(0), "{said}");
+    // 0.70.0 Series 4c (4.3): the tag is already here, so the import says so and **writes nothing** -- no `remotes/tags/v1` beside it (it was kept as one before).
     let line = landing_line(&said, "tags/v1");
     assert!(
-        line.contains("a local tag tags/v1 already names this block")
-            && line.contains("the tag is already here and there is nothing to adopt")
-            && line.contains("kept as remotes/tags/v1"),
+        line.starts_with(
+            "tags/v1: already here (the local tag tags/v1 names this block; nothing was written for it)"
+        ),
         "{line}"
     );
     for wrong in ["local branch", "prikk merge", "new repository", "setup"] {
         assert!(!line.contains(wrong), "{wrong}: {line}");
     }
-    // What it says is so: the local tag and the received copy name the same block, and `verify` is 0.
     let local = text(&run(&receiver_a, &["tag", "list"]));
-    let local_block = local
-        .lines()
-        .find(|l| l.starts_with("tags/v1"))
-        .and_then(|l| l.split_whitespace().last())
-        .unwrap()
-        .to_string();
     assert!(
-        line.contains(&local_block),
-        "the line names the block {local_block}: {line}"
+        local.contains("tags/v1") && !local.contains("remotes/tags/v1"),
+        "{local}"
     );
-    let diff = run(
-        &receiver_a,
-        &["diff", "--from", "tags/v1", "--to", "remotes/tags/v1"],
-    );
-    assert_eq!(diff.status.code(), Some(0), "{}", text(&diff));
-    assert!(text(&diff).contains("no differences"), "{}", text(&diff));
     assert_eq!(run(&receiver_a, &["verify"]).status.code(), Some(0));
 
     // 2. The receiver's own tags/v1 at another block: the tag is not moved, and the commands the line names work.

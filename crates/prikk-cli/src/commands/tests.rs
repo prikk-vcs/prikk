@@ -291,9 +291,12 @@ fn command_tokens(region: &str) -> Vec<&str> {
         {
             tokens.push(token);
         }
-        // Always advance by at least one byte, even when `token_len == 0` (the character right
-        // after "prikk " didn't match at all), so an empty token can never stall the loop.
-        let advance = token_len.max(1).min(after.len());
+        // Always advance by at least one character, even when `token_len == 0` (the character right
+        // after "prikk " didn't match at all), so an empty token can never stall the loop. One
+        // *character*, not one byte: `.prikk — a nested …` (0.70.0, the skipped line's own words) puts
+        // a three-byte `—` there, and a byte index inside it panics.
+        let one_character = after.chars().next().map_or(1, char::len_utf8);
+        let advance = token_len.max(one_character).min(after.len());
         rest = &after[advance..];
     }
     tokens

@@ -516,6 +516,7 @@ pub use worktree::{
 // `worktree_status`/`patch_checkout`/`worktree`/`seal_from_accepted`-adjacent call sites. `seal`
 // itself lives in `prikk-cli`, so its own write call reaches the writer through this same re-export
 // list, widened only as far as that one caller needs.
+pub use ignore::NESTED_REPOSITORY_SKIPPED;
 pub use worktree_baseline::{
     record_initial_worktree_baseline, record_worktree_baseline,
     worktree_baseline_matches_fold_being_sealed,

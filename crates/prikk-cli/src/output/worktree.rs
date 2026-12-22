@@ -77,6 +77,19 @@ pub(crate) fn print_worktree_status(
             );
         }
     }
+    // 0.70.0 Series 4c, 4.4: a nested repository's directory, which `commit` skips. Printed only when there is one, so a repository with none reads the text it always read.
+    if !report.skipped_nested_repositories.is_empty() {
+        println!(
+            "skipped paths: {}",
+            report.skipped_nested_repositories.len()
+        );
+        for path in &report.skipped_nested_repositories {
+            println!(
+                "  skipped {path} — {}",
+                prikk_store::NESTED_REPOSITORY_SKIPPED
+            );
+        }
+    }
     // Only when the queue added a file this worktree lacks: a queue that adds none (a file created and deleted again) leaves
     // the sentence it always had, so "adding 0 file(s)" is never printed.
     let missing = report.count_kind(WorktreeChangeKind::Missing);
@@ -251,6 +264,22 @@ pub(crate) fn print_worktree_status_json(
         json.push('}');
     }
     if !report.changes.is_empty() {
+        json.push_str("\n  ");
+    }
+    json.push_str("],\n");
+    // 0.70.0 Series 4c, 4.4: additive within `worktree-status-report-v1`, always written (empty when there is none): a `.prikk` below the root, which `commit` skips at any depth.
+    json.push_str("  \"skipped\": [");
+    for (index, path) in report.skipped_nested_repositories.iter().enumerate() {
+        if index > 0 {
+            json.push(',');
+        }
+        json.push_str("\n    {\"path\": ");
+        json.push_str(&escape_json_string(path));
+        json.push_str(", \"kind\": \"nested-repository\", \"detail\": ");
+        json.push_str(&escape_json_string(prikk_store::NESTED_REPOSITORY_SKIPPED));
+        json.push('}');
+    }
+    if !report.skipped_nested_repositories.is_empty() {
         json.push_str("\n  ");
     }
     json.push_str("],\n");

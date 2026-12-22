@@ -30,6 +30,20 @@ commands that move the current branch judge by the same rule and name `(mode)` w
 (Windows), or the filesystem cannot keep one (FAT and exFAT: a `chmod` there is forgotten and every file reads as the mount
 was given), there is no mode to differ, and `commit` records none.
 
+## A nested repository is skipped, and named (0.70.0)
+
+A `.prikk` below the worktree root (`sub/.prikk/`) is another repository's own directory. `prikk commit` never reads it, at any depth, and `worktree-status` does not either:
+its files are not listed as untracked (0.69.0 listed them, so the two disagreed), and the worktree is clean when that is the only difference. It is **named**, so that a clean answer is not a silent one:
+
+```
+worktree: clean against baseline
+skipped paths: 1
+  skipped sub/.prikk — a nested repository's own `.prikk`: it is not part of this repository, and commit never reads it
+```
+
+The two lines are printed only when there is one. In `--format json` the same is `skipped`, always written (`[]` with none), one `{"path", "kind": "nested-repository", "detail"}` per entry, sorted by path.
+A file **beside** the nested directory (`sub/a.txt`) is an ordinary file and is listed as before; `commit`'s *no node-addressed changes* names the same paths.
+
 ## What the next commit would refuse
 
 Answering "what would the next commit author?" includes the paths it would *not* author. Every

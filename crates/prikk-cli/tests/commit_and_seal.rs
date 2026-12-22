@@ -47,6 +47,8 @@ mod rfc111_seal_drift_guard;
 mod rfc121_aud10_signer_ordering;
 #[path = "commit_and_seal/rfc126_aud08_seal_update_seq_overflow.rs"]
 mod rfc126_aud08_seal_update_seq_overflow;
+#[path = "commit_and_seal/s4c_a_nested_repository_is_named_as_skipped.rs"]
+mod s4c_a_nested_repository_is_named_as_skipped;
 #[path = "commit_and_seal/seal_recovery.rs"]
 mod seal_recovery;
 #[path = "commit_and_seal/seal_trust_gate.rs"]

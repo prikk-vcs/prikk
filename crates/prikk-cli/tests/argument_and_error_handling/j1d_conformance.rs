@@ -551,11 +551,15 @@ fn build_corpus() -> Corpus {
         Corpus::cmd(&r, &["status", "--format", "json"]),
         &[0, 1],
     );
+    // A nested repository (0.70.0 Series 4c, 4.4): `worktree-status` names it in `skipped`; it is taken away again, so no other document sees it.
+    std::fs::create_dir_all(r.join("nested").join(".prikk")).unwrap();
+    std::fs::write(r.join("nested").join(".prikk").join("FORMAT"), b"10\n").unwrap();
     c.keep(
         "worktree-status",
         Corpus::cmd(&r, &["worktree-status", "--format", "json"]),
         &[0, 1],
     );
+    std::fs::remove_dir_all(r.join("nested")).unwrap();
     let st = parse(&stdout_of(
         &p(&r).args(["status", "--format", "json"]).output().unwrap(),
     ));

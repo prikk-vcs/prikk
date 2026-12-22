@@ -87,6 +87,9 @@ pub struct WorktreeStatusReport {
     /// paths the branch **deleted** since that block that are still here (an `Untracked` entry the recorded baseline held). Empty otherwise,
     /// and empty when the recorded baseline cannot be read again. Prose only: no JSON field.
     pub behind_deleted: Vec<String>,
+    /// 0.70.0 Series 4c, 4.4: every `.prikk` entry **below the worktree root**, as the `/`-separated path of the entry: a nested repository's own directory, which `commit` skips at any depth
+    /// ([`crate::ignore::NESTED_REPOSITORY_SKIPPED`]). It is named here instead of listed as untracked files `commit` would never author. Empty when there is none.
+    pub skipped_nested_repositories: Vec<String>,
 }
 
 impl WorktreeStatusReport {
@@ -492,6 +495,11 @@ fn worktree_status_from_resolved(
     // disagreeing about which paths are ignored would recreate exactly the defect shape RFC 122
     // fixed for the baseline itself.
     let rules = IgnoreRules::load(layout)?;
+    let mut skipped_nested_repositories = Vec::new();
+    let mut found = UntrackedFound {
+        changes: &mut changes,
+        skipped_nested_repositories: &mut skipped_nested_repositories,
+    };
     scan_untracked(
         layout.root(),
         layout.root(),
@@ -499,13 +507,14 @@ fn worktree_status_from_resolved(
         &seen_paths,
         &rules,
         layout.format(),
-        &mut changes,
+        &mut found,
     )?;
     changes.sort_by(|left, right| {
         left.path
             .cmp(&right.path)
             .then(left.kind.as_str().cmp(right.kind.as_str()))
     });
+    skipped_nested_repositories.sort();
 
     let live_declarations = read_rename_declarations(layout)?;
     // RFC 147 §2f/§2g: what commit will do with each one, decided by commit's own classifier — which
@@ -528,7 +537,14 @@ fn worktree_status_from_resolved(
         behind_ref: None,
         behind_queue: None,
         behind_deleted: Vec::new(),
+        skipped_nested_repositories,
     })
+}
+
+/// What `scan_untracked` finds: the changes, and (0.70.0 Series 4c, 4.4) the nested repositories it names and does not read.
+struct UntrackedFound<'a> {
+    changes: &'a mut Vec<WorktreeChange>,
+    skipped_nested_repositories: &'a mut Vec<String>,
 }
 
 fn scan_untracked(
@@ -538,7 +554,7 @@ fn scan_untracked(
     seen_paths: &BTreeSet<String>,
     rules: &IgnoreRules,
     format: RepositoryFormat,
-    changes: &mut Vec<WorktreeChange>,
+    found: &mut UntrackedFound<'_>,
 ) -> Result<()> {
     let entries = match fs::read_dir(current) {
         Ok(entries) => entries,
@@ -553,6 +569,15 @@ fn scan_untracked(
         let entry = entry?;
         let path = entry.path();
         if is_prikk_metadata_path(root, &path) {
+            continue;
+        }
+        // 0.70.0 Series 4c, 4.4: a `.prikk` below the root is a nested repository's own directory. `commit` skips it at any depth, so this scan names it instead of listing its files as untracked
+        // files `commit` would never author (it listed them as `authored`).
+        if entry.file_name() == ".prikk" {
+            found.skipped_nested_repositories.push(
+                path_to_repo_string(root, &path)
+                    .unwrap_or_else(|_| path.to_string_lossy().into_owned()),
+            );
             continue;
         }
         // RFC 124: an ignored path with no tracked descendant is invisible to this scan -- checked
@@ -575,7 +600,7 @@ fn scan_untracked(
                 seen_paths,
                 rules,
                 format,
-                changes,
+                found,
             )?;
             continue;
         }
@@ -602,7 +627,7 @@ fn scan_untracked(
                         WorktreeEntryShape::from_symlink_metadata(&metadata),
                         format,
                     );
-                    changes.push(WorktreeChange {
+                    found.changes.push(WorktreeChange {
                         path: text,
                         kind: WorktreeChangeKind::Untracked,
                         detail: "worktree file is not in the baseline".to_string(),
@@ -622,7 +647,7 @@ fn scan_untracked(
                 // rendered lossily: no repo-relative form exists, and an absolute path would leak the
                 // machine's layout into a repository-scoped report.
                 let relative = path.strip_prefix(root).unwrap_or(&path);
-                changes.push(WorktreeChange {
+                found.changes.push(WorktreeChange {
                     path: relative.to_string_lossy().into_owned(),
                     kind: WorktreeChangeKind::UnsupportedPath,
                     detail: format!(

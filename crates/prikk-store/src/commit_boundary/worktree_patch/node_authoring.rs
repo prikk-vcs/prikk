@@ -778,7 +778,7 @@ fn author_inner<S: NodeIdEntropySource, A: AuthorSigner>(
 
     // Worktree view: path -> metadata for regular files (symlinks/non-regular fail closed). Content
     // is read on demand (below) so an unchanged file is never opened — DC-56.
-    let worktree = enumerate_worktree_files(layout, &tracked_paths)?;
+    let (worktree, nested_repositories) = enumerate_worktree_files(layout, &tracked_paths)?;
 
     // RFC 144 §4o.2/§3: consume every live rename declaration against this same worktree/baseline
     // snapshot, before either per-path loop below ever sees a rename's old or new path -- both need
@@ -1508,8 +1508,16 @@ fn author_inner<S: NodeIdEntropySource, A: AuthorSigner>(
                 )
             )
         });
+        // 0.70.0 Series 4c, 4.4: a nested repository's directory was skipped, which is the one place a person stops and wonders: name it.
+        let nested = if nested_repositories.is_empty() {
+            String::new()
+        } else {
+            let mut sorted = nested_repositories.clone();
+            sorted.sort();
+            crate::ignore::nested_repositories_skipped_sentence(&sorted)
+        };
         return Err(AuthorError::Store(PrikkError::Precondition(format!(
-            "worktree has no node-addressed changes to commit{way_out}"
+            "worktree has no node-addressed changes to commit{way_out}{nested}"
         ))));
     }
 

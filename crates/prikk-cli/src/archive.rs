@@ -624,6 +624,14 @@ fn print_import_report(report: &prikk_store::ArchiveImportReport, key_adopted: b
                     .map(|id| id.to_string())
                     .unwrap_or_default()
             );
+        } else if landing.already_here {
+            // 0.70.0 Series 4c, 4.3: a local tag of this name names the archive's block. Nothing was adopted and nothing written, so there is no received pointer to compare
+            // (no `class` line, as an adopting `bundle import` of a branch already held prints none).
+            println!(
+                "{}: already here (the local tag {} names this block; nothing was written for it)",
+                landing.ref_name, landing.ref_name
+            );
+            continue;
         } else if landing.adopted {
             // 0.56.0 step W3c-5b (defect 2): named separately from `remote_reason` (a different
             // situation -- see `LandingOutcome::completed_by_interrupted_run`'s own doc comment)
@@ -823,7 +831,7 @@ fn print_import_report_json(report: &prikk_store::ArchiveImportReport, key_adopt
             format!(
                 "{{ \"ref_name\": {}, \"landed_as\": {}, \"adopted\": {}, \"remote_reason\": {}, \
                  \"landed\": {}, \"collision_target\": {}, \"publication_trusted\": {}, \
-                 \"class\": {}, \"ref_state_chain\": {}, \"completed_by_interrupted_run\": {} }}",
+                 \"class\": {}, \"ref_state_chain\": {}, \"completed_by_interrupted_run\": {}, \"already_here\": {} }}",
                 escape_json_string(&landing.ref_name),
                 escape_json_string(&landing.landed_as),
                 landing.adopted,
@@ -847,6 +855,8 @@ fn print_import_report_json(report: &prikk_store::ArchiveImportReport, key_adopt
                 // 0.56.0 step W3c-5b (defect 2): additive -- see `LandingOutcome::
                 // completed_by_interrupted_run`'s own doc comment.
                 landing.completed_by_interrupted_run,
+                // 0.70.0 Series 4c, 4.3: additive -- see `LandingOutcome::already_here`'s own doc comment.
+                landing.already_here,
             )
         })
         .collect();

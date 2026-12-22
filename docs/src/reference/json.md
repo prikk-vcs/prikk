@@ -672,7 +672,7 @@ its path **could not be inspected** (*… could not be inspected (<why>): …*, 
 | `outcome` | string | P | 0.60.0 | closed: confluent, conflict, ordered-dependency, unsupported, deferred, not-confluent, invalid-candidate, evidence-failure; the text's `evidence outcome:` |
 | `reason` | string | N | 0.60.0 | the first item's reason code (the text's `reason:`); `null` when the report has no item (the text prints `<none>`); open |
 | `right` | object | P | 0.60.0 | the right side |
-| `right.operation_count` | integer | P | 0.60.0 | operations on the right side |
+| `right.operation_count` | integer | P | 0.60.0 | operations on the right side since the baseline. **`0` means exactly that the right side has nothing to adopt** (from 0.60.0): a `merge` of it refuses, and the plan says so in `action_message` (*nothing to merge: …*, since 0.69.0) under the same `action` id, `review-then-merge`; there is no other value for it. From 0.69.0 a patch both sides hold is not counted. Held by a test over a right side with no patch, one operation, several (in one patch and in two), a shared patch and a criss-cross |
 | `right.selector` | string | P | 0.60.0 | as `left.selector` |
 | `right.target_block_id` | string | P | 0.60.0 | as `left.target_block_id` |
 | `schema_version` | string | P | 0.60.0 | closed: merge-plan-v1 |
@@ -775,6 +775,7 @@ What the text prints, and the ids the document carries. **Generated from the one
 | `landings` | array | P | 0.51.0 |  |
 | `landings[]` | object | P | 0.51.0 |  |
 | `landings[].adopted` | boolean | P | 0.51.0 |  |
+| `landings[].already_here` | boolean | P | 0.70.0 | `true` for a tag an adopting `archive import` found already held at the same block: nothing was written for it, `landed_as` is the local tag's name and `adopted` is `false`; `false` for every other landing |
 | `landings[].class` | string | P | 0.56.0 | open: no-local-history, already-at-tip, rollback, fast-forward, diverged, does-not-connect |
 | `landings[].collision_target` | string | N | 0.51.0 | the block a colliding local branch points at; `null` otherwise |
 | `landings[].completed_by_interrupted_run` | boolean | P | 0.56.0 |  |
@@ -1380,6 +1381,11 @@ What the text prints, and the ids the document carries. **Generated from the one
 | `refused_declaration_count` | integer | P | 0.43.0 |  |
 | `repository` | string | P | 0.38.0 |  |
 | `schema_version` | string | P | 0.38.0 | closed: worktree-status-report-v1 |
+| `skipped` | array | P | 0.70.0 | what the walk named and did not read, sorted by path; `[]` with none. Before 0.70.0 a nested repository's files were `changes` entries |
+| `skipped[]` | object | P | 0.70.0 |  |
+| `skipped[].detail` | string | P | 0.70.0 | prose, not promised |
+| `skipped[].kind` | string | P | 0.70.0 | open: nested-repository (a `.prikk` below the worktree root, which `commit` never reads, at any depth) |
+| `skipped[].path` | string | P | 0.70.0 | the `/`-separated path of the entry (`sub/.prikk`) |
 | `tracked_files` | integer | P | 0.38.0 |  |
 | `unchanged_files` | integer | P | 0.38.0 |  |
 

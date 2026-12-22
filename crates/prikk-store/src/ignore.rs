@@ -64,6 +64,31 @@ use crate::path::RepoPath;
 /// Fixed name and location: the repository root, alongside the worktree it governs.
 pub(crate) const IGNORE_FILE_NAME: &str = ".prikkignore";
 
+/// **A `.prikk` entry below the worktree root is a nested repository's own** (0.70.0 Series 4c, 4.4). `commit`'s walk has always skipped it, at any depth, without a word; both walks now **name** it
+/// (`worktree-status` as a skipped path, `commit`'s *no node-addressed changes* in its sentence), in this one sentence, so the two cannot word it differently. The rest of the nested directory
+/// is an ordinary part of this worktree.
+pub const NESTED_REPOSITORY_SKIPPED: &str = "a nested repository's own `.prikk`: it is not part of this repository, and commit never reads it";
+
+/// The sentence `commit` appends to *no node-addressed changes* when its walk skipped nested repositories (`paths` is not empty): at most five are named, then how many more.
+pub(crate) fn nested_repositories_skipped_sentence(paths: &[String]) -> String {
+    let shown: Vec<&str> = paths.iter().take(5).map(String::as_str).collect();
+    let more = paths.len().saturating_sub(shown.len());
+    let rest = if more > 0 {
+        format!(" and {more} more")
+    } else {
+        String::new()
+    };
+    format!(
+        "; skipped, because commit never reads {}: {}{rest}",
+        if paths.len() == 1 {
+            "a nested repository's own `.prikk`"
+        } else {
+            "nested repositories' own `.prikk` entries"
+        },
+        shown.join(", ")
+    )
+}
+
 /// A loaded, validated set of ignore rules — literal repo-relative path prefixes.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct IgnoreRules {

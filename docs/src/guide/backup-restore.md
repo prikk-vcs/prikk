@@ -167,7 +167,7 @@ adopted (`trust maintainer add`), and verified — every other ref still lands u
 the reason named. **A tag is adopted the same way** (0.69.0): as a local tag, when its RefState and its Tag
 object are signed by an adopted key and the history of the block it names passes the judgement a
 branch's history does; a tag that does not pass lands under `remotes/tags/`, and the report names it and says
-why. A tag never makes the import refuse. (0.66.0 to 0.68.0 refused an archive that held a tag under
+why. **A tag this repository already holds at the same block is *already here* (0.70.0):** the report says so and writes nothing for it, where 0.69.0 also kept the archive's copy as `remotes/tags/<name>`; a local tag at *another* block is not moved, and the archive's tag lands under `remotes/tags/` as before. A tag never makes the import refuse. (0.66.0 to 0.68.0 refused an archive that held a tag under
 `--adopt`, with *RefState … is not a branch's* and nothing kept; 0.51.0 to 0.65.0 adopted it, and said *a local branch*.)
 
 **An archive an older release wrote** may hold a shape this one refuses: see

@@ -34,14 +34,26 @@ pub(super) struct WorktreeFileMeta {
 /// RFC 124 §4.4: an ignore rule must never make an already-tracked path disappear from this map, or
 /// `node_authoring.rs`'s own deletion-inference loop (`baseline_files` minus this map) would read a
 /// still-present, merely-now-ignored file as deleted and author a `DeleteNode` for it.
+///
+/// **The second value is every `.prikk` entry below the root the walk skipped** (0.70.0 Series 4c, 4.4): a nested repository's own directory, as the `/`-separated path of the entry. `commit` says so when it has
+/// nothing else to commit.
 pub(super) fn enumerate_worktree_files(
     layout: &RepositoryLayout,
     tracked: &BTreeSet<String>,
-) -> std::result::Result<BTreeMap<String, WorktreeFileMeta>, AuthorError> {
+) -> std::result::Result<(BTreeMap<String, WorktreeFileMeta>, Vec<String>), AuthorError> {
     let rules = IgnoreRules::load(layout).map_err(AuthorError::Store)?;
     let mut out = BTreeMap::new();
-    walk_dir(layout, Path::new(""), &rules, tracked, &mut out, None)?;
-    Ok(out)
+    let mut nested = Vec::new();
+    walk_dir(
+        layout,
+        Path::new(""),
+        &rules,
+        tracked,
+        &mut out,
+        None,
+        &mut nested,
+    )?;
+    Ok((out, nested))
 }
 
 /// A worktree entry `commit` would refuse, **named instead of aborting the walk** (RFC 153 §7.2, RFC 147 §3f):
@@ -62,6 +74,7 @@ pub(super) fn enumerate_worktree_files_naming_refusals(
     let rules = IgnoreRules::load(layout).map_err(AuthorError::Store)?;
     let mut out = BTreeMap::new();
     let mut refused = Vec::new();
+    let mut nested = Vec::new();
     walk_dir(
         layout,
         Path::new(""),
@@ -69,6 +82,7 @@ pub(super) fn enumerate_worktree_files_naming_refusals(
         tracked,
         &mut out,
         Some(&mut refused),
+        &mut nested,
     )?;
     Ok((out, refused))
 }
@@ -86,12 +100,17 @@ fn walk_dir(
     tracked: &BTreeSet<String>,
     out: &mut BTreeMap<String, WorktreeFileMeta>,
     mut refused: Option<&mut Vec<RefusedEntry>>,
+    nested: &mut Vec<String>,
 ) -> std::result::Result<(), AuthorError> {
     let entries =
         list_directory(layout.worktree_mutation_root(), dir).map_err(AuthorError::Store)?;
     for entry in &entries {
         let file_name = entry.name.as_os_str();
         if file_name == ".prikk" {
+            // The root's own `.prikk` is this repository. Below the root it is a nested repository's: skipped at any depth, and **named** (0.70.0 Series 4c, 4.4).
+            if !dir.as_os_str().is_empty() {
+                nested.push(refused_path_text(&join_relative(dir, file_name)));
+            }
             continue;
         }
         let path = join_relative(dir, file_name);
@@ -114,7 +133,15 @@ fn walk_dir(
             }
         }
         if matches!(entry.kind, EntryKind::Directory) {
-            walk_dir(layout, &path, rules, tracked, out, refused.as_deref_mut())?;
+            walk_dir(
+                layout,
+                &path,
+                rules,
+                tracked,
+                out,
+                refused.as_deref_mut(),
+                nested,
+            )?;
             continue;
         }
         // 0.57.0 U2 (ruling C2): a name that is not NFC, **beside an entry that has its NFC spelling**, is two entries for one

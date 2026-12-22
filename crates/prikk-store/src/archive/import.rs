@@ -437,6 +437,10 @@ pub struct LandingOutcome {
     /// outcome, including a fresh adoption that happens to resume a *different* landing's own
     /// crash.
     pub completed_by_interrupted_run: bool,
+    /// 0.70.0 Series 4c, 4.3: `true` only when `--adopt` was given and **a local tag of this name already names the block the archive's tag names**: the tag is already here, nothing
+    /// was adopted and **nothing was written** (no `remotes/tags/<name>`). `adopted` is `false`, `landed_as` is the local tag, `remote_reason` is `None`. `false` for every other
+    /// landing, a tag at **another** block included (that one is kept as received, with its reason, as before).
+    pub already_here: bool,
 }
 
 /// Every distinct MAINTAINER signer key id on `envelope`, sorted and deduplicated (I-F item 1) --
@@ -1411,6 +1415,7 @@ fn import_archive_stages<R: Read + Seek>(
                     class,
                     ref_state_chain,
                     completed_by_interrupted_run: false,
+                    already_here: false,
                 });
             }
             continue;
@@ -1654,6 +1659,7 @@ fn land_one_ref(
                     class,
                     ref_state_chain,
                     completed_by_interrupted_run: false,
+                    already_here: false,
                 },
                 changed,
                 None,
@@ -1691,6 +1697,7 @@ fn land_one_ref(
                         class,
                         ref_state_chain: chain,
                         completed_by_interrupted_run: false,
+                        already_here: false,
                     },
                     true,
                     materialization,
@@ -1718,11 +1725,32 @@ fn land_one_ref(
                             class,
                             ref_state_chain,
                             completed_by_interrupted_run: false,
+                            already_here: false,
                         },
                         changed,
                         None,
                     ))
                 }
+                // 0.70.0 Series 4c, 4.3: the tag is here at the same block: nothing adopted, nothing written, and the landing says so.
+                AdoptOutcome::TagAlreadyHere => Ok((
+                    LandingOutcome {
+                        ref_name: landing.ref_name.clone(),
+                        landed_as: landing.ref_name.clone(),
+                        adopted: false,
+                        remote_reason: None,
+                        landed: true,
+                        collision_target: None,
+                        origin: landing.origin,
+                        publication_trusted,
+                        signing_key_ids: signing_key_ids.clone(),
+                        class: BundleConnectivityClass::NoLocalHistory,
+                        ref_state_chain: None,
+                        completed_by_interrupted_run: false,
+                        already_here: true,
+                    },
+                    false,
+                    None,
+                )),
                 AdoptOutcome::AlreadyCompletedByInterruptedRun { materialization } => Ok((
                     LandingOutcome {
                         ref_name: landing.ref_name.clone(),
@@ -1741,6 +1769,7 @@ fn land_one_ref(
                         class: BundleConnectivityClass::NoLocalHistory,
                         ref_state_chain: None,
                         completed_by_interrupted_run: true,
+                        already_here: false,
                     },
                     // Nothing new changed this run (the ref already held exactly this content
                     // before this call) -- the same "zero-delta" reasoning `already_imported`
@@ -1773,6 +1802,7 @@ fn land_one_ref(
                     ref_state_chain,
                     signing_key_ids,
                     completed_by_interrupted_run: false,
+                    already_here: false,
                 },
                 changed,
                 None,
@@ -1887,6 +1917,8 @@ enum AdoptOutcome {
     FellThrough {
         reason: String,
     },
+    /// 0.70.0 Series 4c, 4.3: a local tag of this name already names the delivered tag's block. **Nothing is adopted and nothing is written** (no `remotes/tags/<name>`).
+    TagAlreadyHere,
     /// 0.56.0 step W3c-5b (defect 2): this exact landing (its chain's own final `RefState`,
     /// matched by id against `ref_store`'s own current state for this ref name) was already
     /// published by an earlier, interrupted run of this same import, discovered on resume --
@@ -2046,9 +2078,9 @@ fn try_adopt_local_ref(
     )? {
         AdoptionStart::FellThrough { reason } => {
             // A delivered tag over a local tag of its name is named as a tag, with commands that work (0.69.0 fix 3); a branch keeps `begin_adoption`'s sentence.
-            let tag_reason = match existing_ref_state_id {
+            let tag_here = match existing_ref_state_id {
                 Some(existing) if landing.ref_name.starts_with("tags/") => {
-                    crate::bundle::adopt_local_ref::tag_already_here_reason(
+                    crate::bundle::adopt_local_ref::tag_already_here(
                         &*object_store,
                         existing,
                         landing.ref_state_id,
@@ -2058,8 +2090,15 @@ fn try_adopt_local_ref(
                 }
                 _ => None,
             };
-            return Ok(AdoptOutcome::FellThrough {
-                reason: tag_reason.unwrap_or(reason),
+            return Ok(match tag_here {
+                // 0.70.0 Series 4c, 4.3: the tag is here at the same block, so there is nothing to adopt and nothing to keep.
+                Some(crate::bundle::adopt_local_ref::TagHere::SameBlock) => {
+                    AdoptOutcome::TagAlreadyHere
+                }
+                Some(crate::bundle::adopt_local_ref::TagHere::AnotherBlock { reason }) => {
+                    AdoptOutcome::FellThrough { reason }
+                }
+                None => AdoptOutcome::FellThrough { reason },
             });
         }
         AdoptionStart::Ready {
