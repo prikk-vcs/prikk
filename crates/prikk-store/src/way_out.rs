@@ -739,7 +739,7 @@ pub fn ways_out(report: &RepositoryVerification) -> Vec<(&'static str, WayOut)> 
     if report
         .publication_trust_issues
         .iter()
-        .any(|issue| issue.code == crate::trust::INVALID_SIGNATURE_CODE)
+        .any(|issue| issue.code == crate::trust::retired::INVALID_SIGNATURE_CODE)
     {
         out.push((
             "a publication signature did not verify",
@@ -748,7 +748,7 @@ pub fn ways_out(report: &RepositoryVerification) -> Vec<(&'static str, WayOut)> 
     }
     if report.publication_trust_issues.iter().any(|issue| {
         issue.code != "PRIKK-TRUST-PUBLICATION-UNTRUSTED"
-            && issue.code != crate::trust::INVALID_SIGNATURE_CODE
+            && issue.code != crate::trust::retired::INVALID_SIGNATURE_CODE
             && !crate::trust::is_trust_chain_code(issue.code)
             && issue.code != crate::trust::TRUST_CHAIN_NEWER_CODE
             && issue.code != crate::trust::SIGNED_AFTER_RETIREMENT_CODE

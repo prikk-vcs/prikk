@@ -162,6 +162,9 @@ impl RetiredAdoption {
     }
 }
 
+/// The code of a MAINTAINER signature that does not verify against the key it names (an adopted key's or a retired one's): the one finding whose way out is no trust command.
+pub(crate) const INVALID_SIGNATURE_CODE: &str = "PRIKK-TRUST-PUBLICATION-INVALID-SIGNATURE";
+
 impl MaintainerTrustPolicy {
     /// **Before judging an object a delivery carries, with `reader` serving the delivery and the repository** (0.70.0 Series 4b-fix): make the walk of the point of each retired
     /// key that signed `envelope`, over `reader`. **Lazy as the walk is**: an object no retired key signed makes none, and a policy that retired nothing does nothing.

@@ -1491,7 +1491,7 @@ pub fn doctor_repository(layout: &RepositoryLayout) -> DoctorReport {
                     None if issue.code == "PRIKK-TRUST-PUBLICATION-UNTRUSTED" => {
                         Advice::way_out(&crate::way_out::WayOut::PublicationKeyNotAdopted)
                     }
-                    None if issue.code == crate::trust::INVALID_SIGNATURE_CODE => {
+                    None if issue.code == crate::trust::retired::INVALID_SIGNATURE_CODE => {
                         Advice::way_out(&crate::way_out::WayOut::PublicationSignatureInvalid)
                     }
                     None if issue.code == crate::trust::SIGNED_AFTER_RETIREMENT_CODE => {
