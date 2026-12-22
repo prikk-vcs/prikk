@@ -333,13 +333,13 @@ fn build_source_signed_by(tag: &str, signer_seed: &[u8; 32], key_id: &str) -> Re
 }
 
 /// `build_source_signed_by`, exported to a bundle file at `bundle_path`.
-fn export_bundle_to(layout: &RepositoryLayout, bundle_path: &Path) {
+pub(super) fn export_bundle_to(layout: &RepositoryLayout, bundle_path: &Path) {
     let (_report, bytes) = export_bundle(layout, "heads/main").expect("export bundle");
     std::fs::write(bundle_path, bytes).expect("write bundle file");
 }
 
 /// `build_source_signed_by`, exported to an archive file at `archive_path`.
-fn export_archive_to(layout: &RepositoryLayout, archive_path: &Path) {
+pub(super) fn export_archive_to(layout: &RepositoryLayout, archive_path: &Path) {
     let mut bytes = Vec::new();
     export_archive(layout, &mut bytes).expect("export archive");
     let mut file = std::fs::File::create(archive_path).expect("create archive file");
@@ -364,7 +364,7 @@ const UNVERIFIABLE_SEED: [u8; 32] = [0x77; 32];
 /// previous_ref_state_id` to all agree, so block 1's own generation must be a real CAS-sequenced
 /// publish too, not a direct `write_object` the second publish's own preconditions could never
 /// match).
-fn build_source_with_two_generations(
+pub(super) fn build_source_with_two_generations(
     tag: &str,
     key_id: &str,
     ancestor_seed: &[u8; 32],

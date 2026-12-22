@@ -172,7 +172,7 @@ fn run_import(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliEr
         // 0.67.0 Series 3 A4: what `verify` does next depends on whether any key is adopted here; this read fails exactly where
         // `verify` fails on the trust policy (no key adopted, or a policy it cannot read).
         let key_adopted = prikk_store::load_maintainer_trust_policy(&layout).is_ok();
-        print_bundle_import_plain(&report, key_adopted);
+        print_bundle_import_plain(&report, key_adopted, parsed.adopt);
     }
     // 0.58.0 R2: stderr, after the report, in both formats: JSON on stdout is unchanged.
     crate::warn_adopted_history(report.adopted_history_note.iter());
@@ -180,8 +180,13 @@ fn run_import(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliEr
 }
 
 /// `bundle import`'s plain-text form. `key_adopted` says whether this repository has adopted any maintainer key, which
-/// decides what the received-history note says `verify` does.
-fn print_bundle_import_plain(report: &prikk_store::BundleImportReport, key_adopted: bool) {
+/// decides what the received-history note says `verify` does. `adopt_asked` is whether `--adopt` was given: the sentence that says what *a plain import* keeps is
+/// printed only for one (0.70.0 Series 4b-fix 3.3).
+fn print_bundle_import_plain(
+    report: &prikk_store::BundleImportReport,
+    key_adopted: bool,
+    adopt_asked: bool,
+) {
     // 0.70.0 (RFC 154 A3, A4): the branch already holds the bundle's tip, so nothing is adopted and **nothing is received**: the report
     // says the local ref, not a `remotes/` pointer that was never written.
     let nothing_to_adopt = !report.adopted && report.landed_as != report.ref_name;
@@ -218,8 +223,13 @@ fn print_bundle_import_plain(report: &prikk_store::BundleImportReport, key_adopt
     // RFC 154 §6: shown only when the bundle carries records, so an ordinary import reads exactly as before.
     // Only where nothing was adopted: an adopting import that moved the branch published them (Part 3 review, finding 5).
     if report.ref_log_record_count > 0 && !report.adopted {
+        let explanation = if adopt_asked {
+            ""
+        } else {
+            " (a plain import keeps the history as received and moves no branch)"
+        };
         println!(
-            "ref-log records: {} carried, none stored (a plain import keeps the history as received and moves no branch)",
+            "ref-log records: {} carried, none stored{explanation}",
             report.ref_log_record_count
         );
     }

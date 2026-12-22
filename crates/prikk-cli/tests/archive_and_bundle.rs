@@ -65,6 +65,8 @@ mod s3f1_ref_log_signatures;
 mod s4b_a_lost_import_journal_creation;
 #[path = "archive_and_bundle/s4b_a_restore_adopts_on_the_first_run.rs"]
 mod s4b_a_restore_adopts_on_the_first_run;
+#[path = "archive_and_bundle/s4b_fix_a_delivered_point_is_walked_with_the_delivery.rs"]
+mod s4b_fix_a_delivered_point_is_walked_with_the_delivery;
 #[path = "archive_and_bundle/s5b_d2_archive_import_adopts_tags.rs"]
 mod s5b_d2_archive_import_adopts_tags;
 #[path = "archive_and_bundle/step0_c1_closure_shapes.rs"]

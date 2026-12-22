@@ -564,10 +564,15 @@ pub(super) fn decide(
         };
         // 0.57.0 step 1b: the one check, shared with `bundle preview` (which reports what it
         // finds instead of refusing).
+        let walked_over = crate::trust_chain::point_reach::DeliveredAndStore {
+            delivered: &bundle_only_reader,
+            store: &*store,
+        };
         if let Some(forged) = find_forged_publication_signature(
             "bundle-import",
             &adopted_policy,
             &bundle_only_reader,
+            &walked_over,
         )? {
             // At most one signature entry (0.57.0 step 1b2): the first the import meets. A held-object forgery found in pass 1 is met
             // before the class check, a new-object one after it; the same forged object is not listed twice.

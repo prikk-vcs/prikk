@@ -452,6 +452,13 @@ pub(super) fn plan_adoption(
     let Some(adoption) = adoption else {
         return Ok(AdoptionDecision::NotRequested);
     };
+    // **Every judgement of a delivered object here is made through `trusted`**: a retired key's signature counts where its point reaches the object, and the point is
+    // walked over `reader`, the delivery and the repository together, before the first judgement that meets a retired key's signature (0.70.0 Series 4b-fix). Made
+    // from the repository alone the walk ends at every block the delivery has not stored, and a point that does reach the object is said not to.
+    let trusted = |envelope: &ObjectEnvelope| {
+        adopted_policy.walk_retired_over(envelope, reader);
+        verify_trusted_publication_envelope(adopted_policy, envelope)
+    };
     // Only branches are adopted: `heads/<name>` becomes a local branch; a tag or anything else stays a received ref.
     if !origin_ref_name.starts_with("heads/") {
         return Ok(AdoptionDecision::FellThrough {
@@ -535,11 +542,9 @@ pub(super) fn plan_adoption(
             origin_ref_name,
             received_ref_name,
             |id, envelope| {
-                verify_trusted_publication_envelope(adopted_policy, envelope)
-                    .err()
-                    .map(|issue| {
-                        untrusted_reason(adopted_policy, &issue, envelope, id, received_ref_name)
-                    })
+                trusted(envelope).err().map(|issue| {
+                    untrusted_reason(adopted_policy, &issue, envelope, id, received_ref_name)
+                })
             },
         )?,
         Some(local) => walk_chain(
@@ -634,7 +639,7 @@ pub(super) fn plan_adoption(
     // Only the states after the local tip are judged: the ones before it were adopted here already.
     for (id, envelope, _) in &walked.newest_first {
         if local_tip.is_some() {
-            if let Err(issue) = verify_trusted_publication_envelope(adopted_policy, envelope) {
+            if let Err(issue) = trusted(envelope) {
                 return Ok(kept(untrusted_reason(
                     adopted_policy,
                     &issue,
@@ -677,9 +682,7 @@ pub(super) fn plan_adoption(
                     "bundle import --adopt: the record for RefState {id} was found and then was not"
                 )));
             };
-            if let Err(issue) =
-                verify_trusted_publication_envelope(adopted_policy, &record.envelope)
-            {
+            if let Err(issue) = trusted(&record.envelope) {
                 return Ok(kept(untrusted_record_reason(
                     adopted_policy,
                     &issue,
@@ -765,9 +768,7 @@ pub(super) fn plan_adoption(
                     .find(|record| record.update.new_ref_state_id == local);
                 match (leads_by_one, record, published_with) {
                     (true, Some(record), PublishedWith::CarriedRecords) => {
-                        if let Err(issue) =
-                            verify_trusted_publication_envelope(adopted_policy, &record.envelope)
-                        {
+                        if let Err(issue) = trusted(&record.envelope) {
                             return Ok(kept(untrusted_record_reason(
                                 adopted_policy,
                                 &issue,

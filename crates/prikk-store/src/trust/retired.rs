@@ -8,14 +8,15 @@
 use std::sync::{Arc, OnceLock};
 
 use prikk_crypto::ED25519_KEY_LEN;
-use prikk_object::ObjectEnvelope;
+use prikk_object::{ObjectEnvelope, SignerRole};
 
 use super::{AdoptedMaintainerKey, MaintainerTrustPolicy, PublicationTrustIssue};
 use crate::foundation::layout::RepositoryLayout;
+use crate::object_store::ObjectReader;
 use crate::trust_chain::TrustPoint;
 use crate::trust_chain::derive::DerivedTrust;
 use crate::trust_chain::derive::RetiredKey;
-use crate::trust_chain::point_reach::PointReach;
+use crate::trust_chain::point_reach::{IdChecked, PointReach};
 
 type Walk = std::result::Result<PointReach, String>;
 
@@ -100,6 +101,20 @@ impl RetiredAdoption {
         })
     }
 
+    /// **Make the walks of this retirement's points over `reader` now**, unless a walk was already made (0.70.0 Series 4b-fix). A judgement of objects a delivery carries,
+    /// before they are stored, walks the point over the delivery and the repository together: a walk over the repository alone ends at every block the delivery has
+    /// not stored yet, and reaches only the point's own tips. Each object `reader` serves is checked against its id ([`IdChecked`]).
+    fn walk_over(&self, reader: &dyn ObjectReader) {
+        let checked = IdChecked(reader);
+        let walk_of = |point: &TrustPoint| {
+            PointReach::compute_over(&checked, point).map_err(|err| err.to_string())
+        };
+        self.walk.get_or_init(|| walk_of(&self.point));
+        for (_, point, walk) in &self.tighter {
+            walk.get_or_init(|| walk_of(point));
+        }
+    }
+
     /// Whether the point reaches `envelope`, so that this key's signature on it still counts. **A walk that failed reaches nothing** (fail closed); the failure is
     /// [`Self::walk_error`].
     pub(crate) fn reaches(&self, envelope: &ObjectEnvelope) -> bool {
@@ -148,6 +163,33 @@ impl RetiredAdoption {
 }
 
 impl MaintainerTrustPolicy {
+    /// **Before judging an object a delivery carries, with `reader` serving the delivery and the repository** (0.70.0 Series 4b-fix): make the walk of the point of each retired
+    /// key that signed `envelope`, over `reader`. **Lazy as the walk is**: an object no retired key signed makes none, and a policy that retired nothing does nothing.
+    /// A walk already made (by an earlier judgement of this policy) stays.
+    pub(crate) fn walk_retired_over(&self, envelope: &ObjectEnvelope, reader: &dyn ObjectReader) {
+        if self.retired.is_empty() {
+            return;
+        }
+        for signature in envelope
+            .signatures
+            .iter()
+            .filter(|signature| signature.signer_role == SignerRole::Maintainer)
+        {
+            if self.find(&signature.key_id).is_none() {
+                if let Some(retired) = self.retired_find(&signature.key_id) {
+                    retired.walk_over(reader);
+                }
+            }
+        }
+    }
+
+    /// The walks of every retired key's points over `reader`, for a judgement of a whole history (the history gate), which meets what each retired key signed.
+    pub(crate) fn walk_every_retired_over(&self, reader: &dyn ObjectReader) {
+        for retired in &self.retired {
+            retired.walk_over(reader);
+        }
+    }
+
     pub(crate) fn retired_find(&self, key_id: &str) -> Option<&RetiredAdoption> {
         self.retired.iter().find(|key| key.key_id == key_id)
     }

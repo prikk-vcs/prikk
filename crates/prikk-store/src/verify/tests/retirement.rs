@@ -226,3 +226,65 @@ fn measure_one_walk_and_a_verify() {
         );
     }
 }
+
+/// **0.70.0 Series 4b-fix: a point is walked over a delivery, and an object the delivery serves under another object's id ends the walk.** A reader that answers every id with one block (whose parent
+/// is `root`) makes a walk that believes it follow the edge to `root`; the walk over the delivery checks each object against the id it asked for ([`crate::trust_chain::point_reach::IdChecked`]) and
+/// ends at the lie, so the point reaches the tip it names and nothing the lie names. Perturb: the check removed from `IdChecked::read_object`: the point holds `root` and this test is red.
+#[test]
+fn a_walk_over_a_delivery_ends_at_an_object_that_is_not_the_one_asked_for() {
+    use crate::object_store::ObjectReader;
+    use crate::trust_chain::point_reach::{IdChecked, PointReach};
+    use crate::trust_chain::{PointRef, TrustPoint};
+    use prikk_object::MerkleRoot;
+
+    struct AnswersEveryIdWith(ObjectEnvelope);
+    impl ObjectReader for AnswersEveryIdWith {
+        fn read_object(&self, _id: ObjectId) -> Result<Option<ObjectEnvelope>> {
+            Ok(Some(self.0.clone()))
+        }
+    }
+
+    let block = |parents: Vec<ObjectId>, kind: BlockKind| {
+        let payload = BlockPayload {
+            parent_block_ids: parents,
+            kind,
+            patch_ids: Vec::new(),
+            state_merkle_root: MerkleRoot([0u8; 32]),
+            snapshot_blob_ref: None,
+            mainline_parent_id: None,
+            merge_baseline_block_id: None,
+        };
+        ObjectEnvelope::unsigned(ObjectType::Block, 2, payload.to_canonical_bytes().unwrap())
+    };
+    let root = block(Vec::new(), BlockKind::Root).object_id();
+    let child = block(vec![root], BlockKind::Normal);
+    let asked_for = ObjectId::from_bytes([0x7a; 32]);
+    assert_ne!(
+        child.object_id(),
+        asked_for,
+        "fixture: the answer is not what was asked for"
+    );
+    let point = TrustPoint {
+        refs: vec![PointRef {
+            ref_name: "heads/main".to_string(),
+            tip_block: asked_for,
+            tip_ref_state: None,
+        }],
+    };
+    let liar = AnswersEveryIdWith(child);
+
+    let believed = PointReach::compute_over(&liar, &point).unwrap();
+    assert!(
+        believed.holds_block(&root),
+        "fixture: a walk that does not check the id follows the edge the lie names"
+    );
+    let checked = PointReach::compute_over(&IdChecked(&liar), &point).unwrap();
+    assert!(
+        checked.holds_block(&asked_for),
+        "the point holds the tip it names"
+    );
+    assert!(
+        !checked.holds_block(&root),
+        "and nothing a served object names under the wrong id"
+    );
+}

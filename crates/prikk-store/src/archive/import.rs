@@ -881,6 +881,7 @@ fn import_archive_stages<R: Read + Seek>(
                 &manifest,
                 &landing,
                 &adopted_policy,
+                &object_store,
             )?;
             // 0.68.0 Series 1a S4 (external 084 §3.4): the same bound the object sections meet in `admit_one` holds on the `RefUpdate`s
             // `--adopt` republishes from the ref log, which do not pass through it -- refused here, before any write, with its sentence.
@@ -2688,6 +2689,7 @@ fn refuse_forged_publication_signatures_before_admission<R: Read + Seek>(
     manifest: &super::verify::ManifestView,
     landings: &[PlannedRefLanding],
     adopted_policy: &crate::trust::MaintainerTrustPolicy,
+    store: &dyn ObjectReader,
 ) -> Result<()> {
     if landings.is_empty() {
         return Ok(());
@@ -2707,7 +2709,15 @@ fn refuse_forged_publication_signatures_before_admission<R: Read + Seek>(
         return Ok(());
     }
     let reader = ArchiveEarlyCheckReader::build(source, manifest)?;
+    // A retired key's signature counts where its point reaches the object, and the walk of the point must see **the archive's blocks as well as the repository's**: nothing of
+    // the archive is stored yet, so a walk over the repository alone ends at the point's own tips and a retired key's signature would count on nothing, forged or not
+    // (0.70.0 Series 4b-fix). The walk is made once per policy, the first time an object a retired key signed is judged.
+    let walked_over = crate::trust_chain::point_reach::DeliveredAndStore {
+        delivered: &reader,
+        store,
+    };
     for envelope in reader.blocks.values().chain(reader.ref_states.values()) {
+        adopted_policy.walk_retired_over(envelope, &walked_over);
         crate::trust::refuse_forged_publication_signature(
             "archive-import",
             adopted_policy,

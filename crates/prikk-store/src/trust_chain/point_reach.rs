@@ -25,6 +25,40 @@ use super::TrustPoint;
 use crate::foundation::layout::RepositoryLayout;
 use crate::object_store::{ObjectReadSnapshot, ObjectReader};
 
+/// **A delivery's objects, then the repository's**: what a judgement of delivered objects walks a point over. An id is the hash of an object's content, so a delivered
+/// object cannot make a point reach anything its recorded tip does not already name (the walk follows parents from tips the trust record holds), and a point that
+/// only reaches an object the delivery itself carries is reached through it, as it is once the object is stored.
+pub(crate) struct DeliveredAndStore<'a> {
+    /// The delivery's own objects.
+    pub(crate) delivered: &'a dyn ObjectReader,
+    /// The repository's, read when the delivery does not carry the id.
+    pub(crate) store: &'a dyn ObjectReader,
+}
+
+impl ObjectReader for DeliveredAndStore<'_> {
+    fn read_object(&self, id: ObjectId) -> Result<Option<ObjectEnvelope>> {
+        match self.delivered.read_object(id)? {
+            Some(envelope) => Ok(Some(envelope)),
+            None => self.store.read_object(id),
+        }
+    }
+}
+
+/// **Each object read is checked against the id it was asked for**: an object whose bytes do not hash to its id is not the object (a delivery that serves another
+/// object's bytes under an id would otherwise make the walk follow edges the id does not name), and the walk ends at it, as at a missing one (nothing is reached
+/// through it: the safe direction). **This is where a delivered object's id is checked against its bytes, for every walk over a delivery**: `RetiredAdoption::walk_over`
+/// wraps its reader in this. The walk over the repository's own objects reads the store, which is not wrapped (its cost is unchanged).
+pub(crate) struct IdChecked<'a>(pub(crate) &'a dyn ObjectReader);
+
+impl ObjectReader for IdChecked<'_> {
+    fn read_object(&self, id: ObjectId) -> Result<Option<ObjectEnvelope>> {
+        Ok(self
+            .0
+            .read_object(id)?
+            .filter(|envelope| envelope.object_id() == id))
+    }
+}
+
 /// The objects a point reaches.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct PointReach {
@@ -39,7 +73,18 @@ impl PointReach {
     /// # Errors
     /// An object read that fails (the store's own error); a missing or undecodable object is not an error, only the end of that branch of the walk.
     pub(crate) fn compute(layout: &RepositoryLayout, point: &TrustPoint) -> Result<Self> {
-        let store = ObjectReadSnapshot::open(layout)?;
+        Self::compute_over(&ObjectReadSnapshot::open(layout)?, point)
+    }
+
+    /// The one walk of `point` over `store`: the repository's own objects (what [`Self::compute`] reads), or **a delivery and the repository together**
+    /// ([`DeliveredAndStore`], checked by [`IdChecked`]) for a judgement of objects that are not stored yet (0.70.0 Series 4b-fix).
+    ///
+    /// # Errors
+    /// As [`Self::compute`].
+    pub(crate) fn compute_over(
+        store: &(impl ObjectReader + ?Sized),
+        point: &TrustPoint,
+    ) -> Result<Self> {
         let mut blocks = BTreeSet::new();
         let mut frontier: Vec<ObjectId> = point.refs.iter().map(|entry| entry.tip_block).collect();
         while let Some(id) = frontier.pop() {

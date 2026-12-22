@@ -28,18 +28,21 @@ use crate::support;
 #[derive(Clone, Copy, Debug)]
 enum Condition {
     ClosedPipe,
-    #[cfg(unix)]
+    /// Linux only: macOS and Windows have no `/dev/full`.
+    #[cfg(target_os = "linux")]
     DevFull,
     #[cfg(unix)]
     ClosedDescriptor,
 }
 
-#[cfg(unix)]
+#[cfg(target_os = "linux")]
 const CONDITIONS: [Condition; 3] = [
     Condition::ClosedPipe,
     Condition::DevFull,
     Condition::ClosedDescriptor,
 ];
+#[cfg(all(unix, not(target_os = "linux")))]
+const CONDITIONS: [Condition; 2] = [Condition::ClosedPipe, Condition::ClosedDescriptor];
 #[cfg(not(unix))]
 const CONDITIONS: [Condition; 1] = [Condition::ClosedPipe];
 
@@ -55,7 +58,7 @@ fn spawn_under(mut command: Command, how: Condition) -> Child {
             drop(child.stderr.take().expect("stderr was piped"));
             child
         }
-        #[cfg(unix)]
+        #[cfg(target_os = "linux")]
         Condition::DevFull => {
             let full = std::fs::OpenOptions::new()
                 .write(true)
@@ -550,7 +553,7 @@ fn doctor_repair_index_with_an_unreferenced_lost_id_and_a_closed_stderr_finishes
 /// **Both streams failing** (`>/dev/full 2>/dev/full`): the outcome is the exit code and nothing is printed. A command that succeeded and could not print leaves with `1` (D1 of 0.69.0: it did
 /// its work, and the report of it was lost); one that refused keeps its own code. Neither is `101`, and the repository is as an open run leaves it.
 #[test]
-#[cfg(unix)]
+#[cfg(target_os = "linux")]
 fn a_command_whose_stdout_and_stderr_both_fail_leaves_with_its_exit_code() {
     let repo = support::unique_repo("s4a-both");
     support::init(&repo);
@@ -579,6 +582,38 @@ fn a_command_whose_stdout_and_stderr_both_fail_leaves_with_its_exit_code() {
     );
     assert_eq!(
         both_full(&["verify", "--no-such-flag"]),
+        Some(2),
+        "a refusal keeps its own code"
+    );
+    assert_eq!(support::verify(&repo).status.code(), Some(0));
+    assert!(held_locks(&repo).is_empty());
+}
+
+/// **Both streams a closed pipe** (a form every platform can make, macOS and Windows included): the reader of each is gone before the command's first write. A closed standard output is not a
+/// failure (D1 of 0.69.0): `verify` leaves `0`, a refusal keeps its own code `2`, and neither is `101`; nothing is printed and the repository is as an open run leaves it.
+#[test]
+fn a_command_whose_stdout_and_stderr_are_both_closed_pipes_leaves_with_its_own_exit_code() {
+    let repo = support::unique_repo("s4a-both-pipes");
+    support::init(&repo);
+    support::generation(&repo, "heads/main", "a.txt", b"a\n", "one");
+    let both_closed = |args: &[&str]| -> Option<i32> {
+        let mut command = support::prikk(&repo);
+        command
+            .args(args)
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        let mut child = command.spawn().expect("spawn prikk");
+        drop(child.stdout.take());
+        drop(child.stderr.take());
+        child.wait().expect("wait for prikk").code()
+    };
+    assert_eq!(
+        both_closed(&["verify"]),
+        Some(0),
+        "a closed reader changes nothing: the command's own code"
+    );
+    assert_eq!(
+        both_closed(&["verify", "--no-such-flag"]),
         Some(2),
         "a refusal keeps its own code"
     );

@@ -29,6 +29,13 @@ pub(crate) struct OneDerivation {
 }
 
 impl OneDerivation {
+    /// The walks of every retired key's points, over `reader` (a delivery and the repository together), before the history is judged (0.70.0 Series 4b-fix).
+    pub(crate) fn walk_retired_over(&self, reader: &dyn crate::object_store::ObjectReader) {
+        if let Ok(policy) = &self.policy {
+            policy.walk_every_retired_over(reader);
+        }
+    }
+
     /// Derive the trust set once. Each outcome gives the verifier what its own reads gave it before: a defective chain is the chain's finding
     /// and no policy is read (the finding stands for the policy's check); a set that cannot be read is the policy's error, reported lazily.
     pub(crate) fn derive(layout: &RepositoryLayout) -> Self {

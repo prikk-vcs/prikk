@@ -124,6 +124,11 @@ fn judge_all(
     // same trust set, so what is kept under a key was judged under that key's policy. A trust set that cannot be derived keeps nothing, and the
     // judgement itself says what is wrong with it.
     let trust = verifier::OneDerivation::derive(layout);
+    // A judgement of **delivered** history (`tell` is false: the objects are not stored yet) walks each retired key's point over the delivery and the repository
+    // together, which `object_store` is here: a walk over the repository alone ends at every block the delivery has not stored (0.70.0 Series 4b-fix).
+    if !tell {
+        trust.walk_retired_over(object_store);
+    }
     #[cfg(feature = "test-support")]
     crate::foundation::test_hooks::pause_for_test("PRIKK_TEST_PAUSE_AFTER_TRUST_DERIVED");
     let trust_tip = trust.trust_tip;

@@ -822,6 +822,16 @@ pub fn preview_bundle_adopting(
     // policy_or_empty` always returns a value) would simply report every signature
     // `unverifiable`.
     let adopted_policy = crate::trust::load_maintainer_trust_policy_or_empty(layout)?;
+    // The sealer's signature is judged on a delivered RefState: a retired key's point is walked over the delivery and the repository together (0.70.0 Series 4b-fix).
+    if let Some(envelope) = &ref_state_envelope_for_sealers {
+        adopted_policy.walk_retired_over(
+            envelope,
+            &crate::trust_chain::point_reach::DeliveredAndStore {
+                delivered: &bundle_only_reader,
+                store: &read_snapshot,
+            },
+        );
+    }
     let sealed_by_signatures: Vec<BundlePreviewSealerSignature> = ref_state_envelope_for_sealers
         .as_ref()
         .map(|envelope| crate::trust::classify_publication_signatures(&adopted_policy, envelope))
@@ -3187,6 +3197,7 @@ pub(crate) fn find_forged_publication_signature(
     command: &'static str,
     policy: &crate::trust::MaintainerTrustPolicy,
     reader: &BundleAndLocalReader<'_>,
+    walked_over: &dyn ObjectReader,
 ) -> Result<Option<ForgedPublicationFinding>> {
     for object in reader.prepared {
         if !matches!(object.object_type, ObjectType::Block | ObjectType::RefState) {
@@ -3198,6 +3209,9 @@ pub(crate) fn find_forged_publication_signature(
                 object.object_type, object.object_id
             ))
         })?;
+        // A retired key's signature counts where its point reaches the object: the point is walked over the delivery **and the repository** (`walked_over`), once per policy and
+        // only where a retired key signed (0.70.0 Series 4b-fix).
+        policy.walk_retired_over(&envelope, walked_over);
         if let Err(error) =
             crate::trust::refuse_forged_publication_signature(command, policy, &envelope)
         {

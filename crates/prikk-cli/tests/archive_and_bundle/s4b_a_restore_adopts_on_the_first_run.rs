@@ -18,10 +18,10 @@ use std::process::Output;
 use crate::support;
 use prikk_store::MaintainerSigner as _;
 
-const K_ID: &str = "s4b-k";
-const K_SEED: [u8; 32] = [0x22; 32];
+pub(super) const K_ID: &str = "s4b-k";
+pub(super) const K_SEED: [u8; 32] = [0x22; 32];
 
-fn text(output: &Output) -> String {
+pub(super) fn text(output: &Output) -> String {
     format!(
         "{}{}",
         String::from_utf8_lossy(&output.stdout),
@@ -61,14 +61,16 @@ fn tip(repo: &Path) -> String {
         .to_string()
 }
 
-struct Backup {
-    trust_record: PathBuf,
-    archive: PathBuf,
+pub(super) struct Backup {
+    pub(super) trust_record: PathBuf,
+    pub(super) archive: PathBuf,
+    /// The source repository (0.70.0 Series 4b-fix: a bundle is exported from it).
+    pub(super) source_repo: PathBuf,
 }
 
 /// A source whose `heads/main` is a1 (the fixed maintainer), k1 and k2 (key K), a2 (the fixed maintainer); K retired. With `move_to_k1` the retirement's point is then moved to the block of k1
 /// (format 11), so that k2 is past it. Returns the trust record and the archive a restore reads.
-fn source(tag: &str, move_to_k1: bool) -> Backup {
+pub(super) fn source(tag: &str, move_to_k1: bool) -> Backup {
     let repo = support::unique_repo(tag);
     support::init(&repo);
     support::generation(&repo, "heads/main", "a1.txt", b"a1\n", "a1");
@@ -144,11 +146,12 @@ fn source(tag: &str, move_to_k1: bool) -> Backup {
     Backup {
         trust_record,
         archive,
+        source_repo: repo,
     }
 }
 
 /// A fresh repository that has restored the trust record, and nothing else (no key of its own).
-fn restoring(tag: &str, backup: &Backup, format_11: bool) -> PathBuf {
+pub(super) fn restoring(tag: &str, backup: &Backup, format_11: bool) -> PathBuf {
     let repo = support::unique_repo(tag);
     support::init(&repo);
     if format_11 {
@@ -180,7 +183,7 @@ fn adopt(repo: &Path, backup: &Backup) -> Output {
         .unwrap()
 }
 
-fn has_local_branch(repo: &Path) -> bool {
+pub(super) fn has_local_branch(repo: &Path) -> bool {
     let list = support::prikk(repo)
         .args(["branch", "list"])
         .output()
