@@ -52,25 +52,15 @@ objects with `PatchPurpose::RollbackDraft`. The inverse covers the whole chain, 
 The worktree is not changed by the draft or the seal; the draft says so and names `prikk branch switch <ref>`,
 which applies it.
 
-Supported inverse operation subset:
+The inverse operations, and the ones with none (a ref with a `RenamePath` **anywhere in its chain** refuses with `error: unsupported object type: the inverse of a
+RenamePath is not built`), are those of [inverse planning](../patches/patch-inverse.md).
 
-- `CreateFile` -> `DeleteNode`
-- `DeleteNode` -> `CreateFile`
-- deterministic arbitrary-span `EditText` -> `EditText`
-- `ReplaceBinary` -> `ReplaceBinary` (old/new blob swapped; DC-73)
-- `ChangePerm` -> `ChangePerm` (old/new mode swapped; DC-73)
+## What a rollback does not have
 
-Not supported:
-
-- `RenamePath` inverse — `commit` authors `RenamePath` from a `prikk mv` declaration, but inverse
-  planning for it is not implemented: `inverse-plan`, `rollback-preview` and `rollback-draft` on a ref
-  with a rename **anywhere in its chain** refuse with `error: unsupported object type: the inverse of a
-  RenamePath is not built` (DC-73)
-- `CreateSymlink` inverse — not a node-model gap, an authoring one: symlink authoring is refused
-  outright, so there is nothing in ordinary history for it to act on (DC-73)
-
-There is no rollback-specific ref publication or reflog, no authorization or audit policy for a
-rollback, and no commutation, confluence or conflict witnesses; nothing on the ROADMAP schedules them.
+This is the book's one statement of it; the other pages link here. A rollback has no rollback-specific ref publication or reflog, and no authorization or audit
+policy for a rollback. A sealed rollback is an ordinary block on an ordinary ref, and `seal` publishes it like any queued patch. Rollback does not run the merge analysis
+(commutation, confluence, conflict witnesses: [Patch Algebra](../../reference/patch-algebra.md)) against later history: the draft is checked against the inverse derived now, and nothing else.
+Nothing on the ROADMAP schedules any of it.
 
 ## Rollback draft verification
 
@@ -105,8 +95,7 @@ The broader repository verification and doctor diagnostic boundary is described 
 
 ### What it does not check
 
-It checks the draft against the inverse plan only: not a rollback-specific ref, an authorization or
-audit policy, the worktree, or commutation, confluence or conflict witnesses. None of these exists.
+It checks the draft against the inverse plan only: not the worktree, and none of [what a rollback does not have](#what-a-rollback-does-not-have).
 
 ## Sealed rollback history
 
@@ -146,6 +135,5 @@ The sealed counts cover persisted Blocks and Patch objects. The active draft cou
 
 ### Scope
 
-This is classification only. There are no rollback-specific refs, rollback authorization or audit
-policy, or rollback-specific seal semantics; a sealed rollback reaches the worktree through
-`prikk branch switch`, like any other change to the branch (above).
+This is classification only: there are no rollback-specific seal semantics ([what a rollback does not have](#what-a-rollback-does-not-have)), and a sealed rollback reaches the worktree
+through `prikk branch switch`, like any other change to the branch (above).

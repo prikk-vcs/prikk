@@ -27,12 +27,13 @@ It inverts every operation of the chain, newest first:
 
 A `RenamePath` anywhere in the chain refuses the whole plan (exit `1`), with the sentence *"the inverse
 of a RenamePath is not built"*: `prikk mv` authors renames, and their inverse is not built.
-`rollback-preview` reads the same plan.
+[`rollback-preview`](../rollback/rollback-preview.md) and [`rollback-draft`](../rollback/rollback-draft.md) read the same plan, so a rename anywhere in the chain refuses them with the same sentence;
+replay, by contrast, applies a rename (`checkout --patch-plan` and `--patch-materialize` exit `0` on a chain that holds one). There is no inverse of `CreateSymlink`, and it is not a node-model gap, an authoring one:
+symlink authoring is refused outright, so there is nothing in ordinary history for it to act on (DC-73).
 
 Safety boundaries:
 
 - The command is read-only.
 - The inverse Patch is not written to the object store.
 - The reported inverse Patch ID is only an unsigned deterministic planning hint.
-- It has no rollback refs, authorization policy, conflict witnesses, commutation or confluence, and
-  nothing on the ROADMAP schedules them.
+- It has none of [what a rollback does not have](../rollback/rollback-draft.md#what-a-rollback-does-not-have).

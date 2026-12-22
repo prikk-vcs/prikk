@@ -33,4 +33,5 @@ Current validation rules:
 - The target `node_id` must name a live `TextFile` during replay.
 
 An edit's inverse is planned by [`inverse-plan`](patch-inverse.md). Splitting one change into several
-edits, commutation and conflict witnesses are not done; nothing on the ROADMAP schedules them.
+edits is not done (see [worktree patch authoring](worktree-patch.md)), and two edits of one file are not merged: a merge refuses them (`Deferred`, or `Conflict` where they touch the same line;
+[Patch Algebra](../../reference/patch-algebra.md#evidence-outcomes)).

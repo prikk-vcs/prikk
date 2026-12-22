@@ -24,15 +24,7 @@ replace.
 No repository state is changed. The command does not write objects, append WAL records, publish
 refs, or modify the worktree.
 
-Supported operation subset:
-
-- `CreateFile`
-- `DeleteNode`
-- deterministic arbitrary-span `EditText`
-- `ReplaceBinary` (DC-73)
-- `ChangePerm` (DC-73)
-
-A `RenamePath` anywhere in the chain refuses the preview, as it refuses
+The operations it covers, and the ones it refuses (a `RenamePath` anywhere in the chain refuses the preview), are those of
 [inverse planning](../patches/patch-inverse.md). To act on the preview, [`rollback-draft`](rollback-draft.md)
-appends the inverse to the active WAL. There is no rollback ref publication policy, authorization or
-audit policy for a rollback, and no commutation, confluence or conflict witnesses.
+appends the inverse to the active WAL. What a rollback does not have (a rollback ref, an authorization or audit
+policy, the merge analysis) is stated once, on [that page](rollback-draft.md#what-a-rollback-does-not-have).

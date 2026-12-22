@@ -132,7 +132,7 @@ at the repository root is skipped by this scan entirely — never authored, neve
 - rename detection: a move not declared with [`prikk mv`](declared-move.md) is a `DeleteNode` + `CreateFile`
   (with a `hint:` line when the content is identical)
 - per-ref active WALs: the queue belongs to one ref at a time
-- splitting one text change into several edits, commutation, conflict witnesses
+- splitting one text change into several edits (a commit records one text operation per file, from the first changed byte to the last), so two edits of one file cannot be merged: a merge refuses them (`Deferred`, or `Conflict` where they touch the same line)
 
 Signature scope: worktree commits are role-bound Ed25519 `AUTHOR`-signed. This does not imply
 trust-store enforcement, key management, `MAINTAINER`/publication signing, rollback authorization, or

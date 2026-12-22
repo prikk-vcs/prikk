@@ -176,21 +176,9 @@ sealed, and nothing is wrong when you run it: it is not a repair, and it shares 
 - **The author key per patch:** `show` prints `author <key id> (<outcome>)` under each patch (**the text of `sync pending` is unchanged**: its header, then one patch id per line), and `show --format json`, `status --format json` (each queued patch) and `sync pending --format json` carry `author` (`{outcome, key_id}`, `null` for a patch with no AUTHOR signature). **It is the id the signature names, not a verified author**: `sound` means the signature verifies against the key material recorded for the id, and for a patch that arrived in a delivery that material came with it.
 - **`ref complete <ref> --plan-only` needs no seed:** it prints the configured key id (from the `.key-id` file beside the seed, or `PRIKK_MAINTAINER_KEY_ID`) and what the real run needs, never opens the seed, and **exits `0` where it exited `1` for a missing seed**; the real run still proves the seed.
 
-**`unlock --format json`: `unlock-listing-v1`, the listing only.** `{schema_version, locks[]}`; each lock is `{path, kind, pid, start, liveness, liveness_reason}`. **`path` is relative to the
-repository's root and starts with `.prikk/`** (spelled with `/`): **`unlock --lock` is unchanged and takes a path as the operating system reads it, so join the listed `path` with the repository's
-path** (the directory that holds `.prikk/`). `kind` is closed (`active`, `ref`, the five `container:…` kinds, and `other` for a body whose kind this version does not name), `pid` and `start` are
-`null` for a body that records none, `liveness` is closed (`appears-running`, `does-not-appear-running`, `unknown`) and `liveness_reason` is closed (twelve values, each the text's reason sentence:
-the page lists them). **Liveness is advisory, as the text says:** `does-not-appear-running` and `unknown` are not proof it is safe to clear a lock. `--lock`, `--yes` and `--force` with `--format json`
-are a usage error (exit `2`).
+**`unlock --format json`: `unlock-listing-v1`, the listing only.** The fields, the closed sets and the rule for `path` are in [JSON output](json.md#unlock-listing-v1). **Liveness is advisory, as the text says:** `does-not-appear-running` and `unknown` are not proof it is safe to clear a lock. `--lock`, `--yes` and `--force` with `--format json` are a usage error (exit `2`).
 
-**`doctor --format json`: `doctor-report-v1`, plain `doctor` only.** The document is `{schema_version, healthy, verify, issues[], summary}`: **`verify`** is a whole
-`verify-report-v1` (or `null` when verification did not run); each of **`issues[]`** is `{code, severity, message, recommendation, repair}`, `severity` closed (`info`, `warning`, `error`), `code` open
-with no exception (the page lists every `PRIKK-*` code `doctor` can print, and a test holds the list against the sources); **`summary`** is `{errors, warnings, info, total}` and adds up. **`repair` is
-typed where the recommendation is written, never read from its words:** the object `verify`'s `ways_out[].repair` is (`{action, argv, plan_first}`). **`argv` is `prikk`'s arguments only and names no
-repository: run it in the repository whose report it is, the directory `doctor` ran in.** The four repairs planeter reads, `doctor --repair-index`, `--repair-wal-tail`,
-`--repair-pointer-index-tail` and `--repair-tails`, are `command` repairs (`plan_first` is true only for `--repair-tails`) and are on the machine-repair list; a recommendation that adopts a key, seals, or needs
-a value a person chooses is `manual`, and one that names a command only as information has no repair. The output of `doctor --repair-…` and of a recovery mode stays text, and `--format json` with one is a usage
-error (exit `2`, nothing on stdout). The exit code is the text's.
+**`doctor --format json`: `doctor-report-v1`, plain `doctor` only.** The fields (`verify`, a whole `verify-report-v1`; `issues[]` with the typed `repair`; `summary`), the closed sets and the repairs a machine may run are in [JSON output](json.md#doctor-report-v1). The output of `doctor --repair-…` and of a recovery mode stays text, and `--format json` with one is a usage error (exit `2`, nothing on stdout). The exit code is the text's.
 
 **`doctor --remove-ref-candidates` removes the files left in `.prikk/refs/tmp`, saving each in the recovery log first.** They are ref pointer
 candidates from the publication path RFC 102 Stage 4 retired; no version writes one and no code reads one. It refuses at a running publisher of a
@@ -970,13 +958,7 @@ log` or `prikk tree` finds it. **An `"unclaimed"` patch is classified before any
 attempted**: since no held claim names it, there is nothing to resolve a path
 through at all, and its own operations are reported unresolved with that reason directly.
 
-**`sync accept --format json`: `sync-accept-v1`.** The one document says what the delivery did: the counts the text prints (`patch_count`, `blob_count`,
-`claim_count`, `tag_count`), **`written_object_count`** (objects this run wrote that the repository did not hold before; `0` for a delivery accepted before) and
-**`merged_object_count`** (objects the repository already held, to which the artifact added a signature: no new object was written for them; the text's *objects gaining
-signatures*), `recorded_author_key_count`, `dropped_signatures[]`, and each carried signature against this repository's keys as `sync-pending-v1`'s `{outcome, key_id}`
-object (`author_signatures[]`'s also has `public_key`, the key it verified against, or `null`): `claim_signatures[]` (the ids `sync seal` takes), `author_signatures[]` (the text does not print these) and `tag_signatures[]`. `claims_file` is the path
-`--claims-out` named, where the claim ids are still written, and `null` without it. **A refusal is `refusal-v1` and carries no count**; for `lock-conflict` the store is
-unchanged, held by `sync_accept_meeting_a_held_lock_changes_nothing`.
+**`sync accept --format json`: `sync-accept-v1`.** One document says what the delivery did: the counts the text prints, the objects written and merged, the signatures carried and each one's outcome against this repository's keys, and the file `--claims-out` wrote. Every field is in [JSON output](json.md#sync-accept-v1). **A refusal is `refusal-v1` and carries no count.**
 
 **`sync pending` and its own `--format json`: `sync-pending-v1`.** `sync pending` lists patches
 this repository holds that are named by a held recognition claim and named by no held Block:
@@ -987,33 +969,7 @@ reaches that Block: a rolled-back block, or one a `received remove` orphaned, st
 own patches, since the Block object itself, not any ref pointing at it, is what this listing
 subtracts. This is a listing-only membership: `sync seal` is unchanged, still sealing a claim's
 patches into this repository's own history regardless of what this listing shows.
-`--format json`'s one document, `sync-pending-v1`, adds the recognition claim(s) naming each pending
-patch: `patches[]`, each `{"patch_id", "author", "claims"}` (`author` is `{outcome, key_id}`, or `null` for a patch with no AUTHOR signature); `claims[]`, each `{"claim_id", "target_block_id",
-"parent_block_ids", "signature"}`, where `signature` is `{"outcome": "sound"|"unverifiable"|"invalid", "key_id"}` from
-the claim's own MAINTAINER signature. **`"invalid"` is the one value a tool consuming this listing
-must treat as an alarm:** a detected forgery under a key this repository has adopted, a
-MAINTAINER signature whose algorithm is not Ed25519, or no MAINTAINER signature at all — carried
-alongside `"reason"` (the refusal's own text) and, for the first two cases, `"key_id"`; the last
-case's `"key_id"` is `null`, since there is no signature to name one from. This is reported for
-that one claim only, beside every other pending patch — it never refuses the whole listing, unlike
-`sync accept`/`sync seal`, which still refuse outright on the identical signature check.
-`target_block_id` is the block this claim recognizes — the same field and meaning as
-`extract-report-v1`'s own `target_block_id` (see `extract`'s own `--format json` below).
-`parent_block_ids` is the block(s) this claim declares as `target_block_id`'s own parents — the
-same meaning as `extract-report-v1`'s own `claim_parent_block_id`, but as a **list**: `[]` for a
-root claim, one entry ordinarily, two for a claim about a merge. This listing reports a
-merge-shaped claim in full rather than refusing one, unlike `extract --claim`, which has no
-mainline to pick from and refuses such a claim outright — a listing has no such need to pick one.
-**`"claims"` is never empty:** this listing's membership requires a held claim, so every entry it
-reports has at least one. A patch no held claim
-names is `"unclaimed"` (`show`'s own `state`), not pending, and does not appear in this listing at
-all. `patches[]` is ordered by patch id, the same order the text form already uses; each entry's
-own `claims[]` is ordered by claim id. **The text form is the count line and one id per line.**
-
-```json
-{"schema_version": "sync-pending-v1", "patches": [{"patch_id": "<id>", "author": {"outcome": "sound", "key_id": "<key-id>", "public_key": "<64-hex>"}, "claims": [{"claim_id": "<id>", "target_block_id": "<id>", "parent_block_ids": ["<id>"], "signature": {"outcome": "sound", "key_id": "<key-id>"}}, {"claim_id": "<id>", "target_block_id": "<id>", "parent_block_ids": [], "signature": {"outcome": "invalid", "key_id": "<key-id>", "reason": "<the refusal's own text>"}}]}]}
-```
-
+`--format json`'s one document, `sync-pending-v1`, adds the recognition claim(s) naming each pending patch; its fields, the order of `patches[]` and `claims[]`, and what each `signature.outcome` means are in [JSON output](json.md#sync-pending-v1). **The text form is the count line and one id per line.**
 **Reading a point: `tree`.** `tree` lists the files present at a point — a ref, or a bare block id — with
 each one's mode, exact size and whether it is text or binary, by the same classification `checkout
 --patch-plan --format json` reports. It reads received refs. Without `--ref` it lists the current branch,

@@ -1032,6 +1032,12 @@ What the text prints, and the ids the document carries. **Generated from the one
 
 **Command:** `prikk sync pending --format json`. **Exit codes:** 0. **Since:** 0.56.0. The patches a `sync accept` left that no block holds yet, and the claims that recognize them.
 
+**`"invalid"` is the one `signature.outcome` a tool consuming this listing must treat as an alarm:** a detected forgery under a key this repository has adopted, a MAINTAINER signature whose algorithm is not Ed25519, or no MAINTAINER signature at all, carried alongside `"reason"` (the refusal's own text) and, for the first two cases, `"key_id"`; the last case's `"key_id"` is `null`, since there is no signature to name one from. It is reported for that one claim only, beside every other pending patch: it never refuses the whole listing, unlike `sync accept` and `sync seal`, which still refuse outright on the identical signature check. `target_block_id` is the block the claim recognizes, the same field and meaning as [`extract-report-v1`](#extract-report-v1)'s `target_block_id`. `parent_block_ids` is the block(s) the claim declares as `target_block_id`'s own parents, the same meaning as `extract-report-v1`'s `claim_parent_block_id`, but as a **list**: `[]` for a root claim, one entry ordinarily, two for a claim about a merge. The listing reports a merge-shaped claim in full rather than refusing one, unlike `extract --claim`, which has no mainline to pick from and refuses such a claim outright. **`claims` is never empty:** the listing's membership requires a held claim, so every entry has at least one; a patch no held claim names is `unclaimed` (`show`'s own `state`), not pending, and is not in the listing. `patches[]` is ordered by patch id, the order the text form uses; each entry's `claims[]` is ordered by claim id.
+
+```json
+{"schema_version": "sync-pending-v1", "patches": [{"patch_id": "<id>", "author": {"outcome": "sound", "key_id": "<key-id>", "public_key": "<64-hex>"}, "claims": [{"claim_id": "<id>", "target_block_id": "<id>", "parent_block_ids": ["<id>"], "signature": {"outcome": "sound", "key_id": "<key-id>"}}, {"claim_id": "<id>", "target_block_id": "<id>", "parent_block_ids": [], "signature": {"outcome": "invalid", "key_id": "<key-id>", "reason": "<the refusal's own text>"}}]}]}
+```
+
 | path | type | presence | since | notes |
 |---|---|---|---|---|
 | `patches` | array | P | 0.56.0 |  |

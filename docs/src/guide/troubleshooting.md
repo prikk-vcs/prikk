@@ -398,8 +398,6 @@ full, removes what the tip lacks and clears the marker.
   `archive import --adopt` that 0.68.0 or before cancelled, stopped). `commit`, `status` and `doctor` name `prikk branch
   switch <current branch>`. Where nothing was published, the switch says so, clears the marker and writes no file: run the stopped command
   again.
-- **`doctor --cancel-import` removes the files the import wrote, not the directories** it may have created for them. Where it leaves any, its last line names them (*left 2 empty directories the import may have created (it removes files, not directories): a, a/b*; `--plan-only` says *would leave*): remove them with `rmdir` if you do not want them.
-- **An import journal that does not read** (`.prikk/import/journal` is not empty and is too short, has a checksum that does not match, or is not a journal: a full disk or a damaged file cut it) refuses every writer and every import with *the archive import journal (…, id `<id>`) does not read*, and names `prikk doctor --cancel-import <id>`. Run it (`--plan-only` says what it would do first): it saves the journal's bytes to the recovery log, empties the journal and **removes nothing else**, because nothing can say what the import wrote. Then run `prikk verify` and `prikk doctor`, which name what is left (a ref whose pointer leads its log is named with `prikk ref complete <ref>`, which needs a maintainer key adopted here), and run the same import again. A journal of a newer version is not this: finish or cancel it with that prikk, or upgrade.
 - A file `<name>.tmp.<number>.<32 hex digits>` beside a file the run was writing is prikk's own: see the next section.
 
 ### `error: precondition not met: refusing to commit: <path> is a temporary file … while writing <name>; delete it, or rename it if it is yours (nothing was written)`
@@ -776,28 +774,49 @@ section's, by the first finding's kind:
 ### `moving a retired key's point earlier needs repository format 11`, and the other refusals of a retired key's point (0.69.0)
 
 `prikk trust maintainer retire --key-id K --at <ref>=<block>` of a key that is retired already **moves its point earlier**, and the record that does it
-exists in repository format 11 only. What each refusal means, and what to run (nothing was written by any of them):
+exists in repository format 11 only. Each refusal below is its own entry, under its message; nothing was written by any of them:
 
-- ***moving a retired key's point earlier needs repository format 11: `prikk format upgrade --to 11` …***: the repository is at format 9 or 10. Run
-  `prikk format upgrade --to 11` (it verifies first, and writes the marker and the replay-verified cache its verify writes, nothing else). **It is not refused for findings of what keys signed**, so the repository whose `verify` fails for the theft you are containing can be upgraded and the point moved; its line says `prikk verify` still reports those findings. It still refuses a damaged or newer chain, a lost marker, and damage in objects or refs: `prikk verify` says which. **A prikk older than 0.69.0 then cannot open the repository** and
-  says `unsupported format version: 11`: upgrade that prikk, do not restore a copy. `trust import` of a record that holds the move into a format 9 or 10
-  repository is refused the same way, before any write.
-- **`cannot move K's point to the place --at names: it is not before the point K has now`**: a point only moves earlier. `prikk trust maintainer list`
-  shows where it is now; name a block of the same ref before it, and only refs the present point names.
-- **`nothing to do: K's point is already where --at names it`** (exit `0`): there is nothing to move.
-- ***cannot retire K: K was already retired by transition N, and retire without --at …***: a retired key has a point already; `--at` names the earlier
-  one (with `prikk format upgrade --to 11` first where the repository is at format 10). Only a repeat of the retirement that is the newest trust record
-  is not refused: it writes nothing and prints `retired maintainer key` again, with the same trust tip. `remove` of a retired key is refused for the same reason and
-  names `--at`.
-- **`cannot adopt K: this public key is adopted as <id>, and K was removed earlier`** (`add`, `rotate --to` and `trust apply` of either): one public key is
-  adopted under one key id, so the id that was removed cannot be added back while another id holds the key. `retire` or `remove` the id that holds it
-  first (what that id signed stops verifying, which the plan says), then add the removed one.
-- ***this repository's trust chain holds a record kind this prikk does not know (…): it was written by a newer prikk; upgrade prikk before restoring or changing anything here***
-  (`verify` and `doctor`: `PRIKK-TRUST-CHAIN-NEWER`, exit `1`; a marker above the newest format reads *unsupported format version: 12; this repository may have been written by a newer
-  prikk …*, with no code): the repository is not damaged. Use a prikk that knows the record or the format
-  ([release compatibility](../reference/release-compatibility.md)); a restore from a copy would throw away sound work.
+- [*moving a retired key's point earlier needs repository format 11*](#moving-a-retired-keys-point-earlier-needs-repository-format-11-prikk-format-upgrade---to-11-): the repository is at format 9 or 10.
+- [*cannot move K's point to the place --at names*](#cannot-move-ks-point-to-the-place---at-names-it-is-not-before-the-point-k-has-now), and *nothing to do: K's point is already where --at names it*.
+- [*cannot retire K: K was already retired by transition N*](#cannot-retire-k-k-was-already-retired-by-transition-n-and-retire-without---at-).
+- [*cannot adopt K: this public key is adopted as <id>, and K was removed earlier*](#cannot-adopt-k-this-public-key-is-adopted-as-id-and-k-was-removed-earlier).
+- [*this repository's trust chain holds a record kind this prikk does not know*](#this-repositorys-trust-chain-holds-a-record-kind-this-prikk-does-not-know--it-was-written-by-a-newer-prikk-upgrade-prikk-before-restoring-or-changing-anything-here).
+- [`PRIKK-TRUST-SIGNED-AFTER-RETIREMENT`](#prikk-trust-signed-after-retirement-a-key-signed-after-its-point), what `verify` says after a move.
 
 **It is one walk:** retire at the earlier point (the upgrade first, if the repository is at 9 or 10), then the way on once, from the new point. The way on is not needed before the upgrade, and the point K had meanwhile is not the one to walk from.
+
+### ***moving a retired key's point earlier needs repository format 11: `prikk format upgrade --to 11` …***
+
+The repository is at format 9 or 10. Run
+`prikk format upgrade --to 11` (it verifies first, and writes the marker and the replay-verified cache its verify writes, nothing else). **It is not refused for findings of what keys signed**, so the repository whose `verify` fails for the theft you are containing can be upgraded and the point moved; its line says `prikk verify` still reports those findings. It still refuses a damaged or newer chain, a lost marker, and damage in objects or refs: `prikk verify` says which. **A prikk older than 0.69.0 then cannot open the repository** and
+says `unsupported format version: 11`: upgrade that prikk, do not restore a copy. `trust import` of a record that holds the move into a format 9 or 10
+repository is refused the same way, before any write.
+
+### `cannot move K's point to the place --at names: it is not before the point K has now`
+
+A point only moves earlier. `prikk trust maintainer list`
+shows where it is now; name a block of the same ref before it, and only refs the present point names. (`nothing to do: K's point is already where --at names it`, exit `0`, is not a refusal: there is nothing to move.)
+
+### ***cannot retire K: K was already retired by transition N, and retire without --at …***
+
+A retired key has a point already; `--at` names the earlier
+one (with `prikk format upgrade --to 11` first where the repository is at format 10). Only a repeat of the retirement that is the newest trust record
+is not refused: it writes nothing and prints `retired maintainer key` again, with the same trust tip. `remove` of a retired key is refused for the same reason and
+names `--at`.
+
+### `cannot adopt K: this public key is adopted as <id>, and K was removed earlier`
+
+`add`, `rotate --to` and `trust apply` of either: one public key is
+adopted under one key id, so the id that was removed cannot be added back while another id holds the key. `retire` or `remove` the id that holds it
+first (what that id signed stops verifying, which the plan says), then add the removed one.
+
+### ***this repository's trust chain holds a record kind this prikk does not know (…): it was written by a newer prikk; upgrade prikk before restoring or changing anything here***
+
+`verify` and `doctor` print `PRIKK-TRUST-CHAIN-NEWER` (exit `1`); a marker above the newest format reads *unsupported format version: 12; this repository may have been written by a newer
+prikk …*, with no code. The repository is not damaged. Use a prikk that knows the record or the format
+([release compatibility](../reference/release-compatibility.md)); a restore from a copy would throw away sound work.
+
+### `PRIKK-TRUST-SIGNED-AFTER-RETIREMENT`: a key signed after its point
 
 After a move, `prikk verify` fails for a ref whose history passes through an object K signed after the new point
 (`PRIKK-TRUST-SIGNED-AFTER-RETIREMENT`, naming the point and the transition that moved it). The way on is **in place**: `prikk branch create heads/<new> --from
@@ -1071,6 +1090,24 @@ A file in `.prikk/refs/tmp`, which no command writes or reads. It refuses no wri
 doctor --remove-ref-candidates --plan-only`, then the same command without `--plan-only`: it saves each file to the recovery log first. A
 directory or a symbolic link there instead makes `verify` fail its `refs` stage (`unexpected non-file in ref candidate directory`). For an
 empty directory the same two commands apply; for anything else prikk never wrote it, so look at what it holds, then remove it yourself.
+
+### `error: lock conflict: an archive import did not finish (id <id>); every repository writer refuses while its journal is present -- …`
+
+An `archive import` was stopped (killed, or the machine was lost) after it wrote its journal, `.prikk/import/journal`, and before its commit point. Every writer and every import refuses
+while the journal is present; `verify` is not affected, and `doctor` names it as `PRIKK-DOCTOR-INTERRUPTED-IMPORT`. Where the stopped import also left lock files, run `prikk unlock` for them first, once no holder is running. Then:
+
+- **Run the same import again.** It resumes. Where a file it wrote into the worktree has been changed, it refuses, names the file and says what to do (the sentence below).
+- **Or `prikk doctor --cancel-import <id>`** (`--plan-only` says what it would do first): it saves the bytes it cuts to the recovery log, cuts the import back, removes the files the import wrote that are unchanged
+  since, keeps and names the ones you changed, and empties the journal. **It removes files, not the directories** the import may have created for them. Where it leaves any, its last line names them (*left 2 empty directories the import may have created (it removes files, not directories): a, a/b*; `--plan-only` says *would leave*): remove them with `rmdir` if you do not want them.
+
+**While a file the import wrote is changed**, the resumed import (and `branch switch`) refuses with *the worktree is not clean against <ref>: <path> (modified); an archive import did not finish (id <id>); nothing was
+written …*. It names each way once: put each changed file back as the import wrote it and run the same import again; `doctor --cancel-import <id>`; or move the changed files aside and run the same import again, which cuts the import back (that run exits `1`
+and keeps nothing of it), and then once more, which imports. [Backup and Restore](backup-restore.md) walks each.
+
+### `error: lock conflict: the archive import journal (.prikk/import/journal, id <id>) does not read: it is <why> …`
+
+The journal is not empty and is too short, has a checksum that does not match, or is not a journal: a full disk or a damaged file cut it. Every writer and every import refuses with this sentence, which names `prikk doctor --cancel-import <id>`. The id is
+the first 16 hex characters of the SHA-256 of the journal's bytes. Run it (`--plan-only` says what it would do first): it saves the journal's bytes to the recovery log, empties the journal and **removes nothing else**, because nothing can say what the import wrote. Then run `prikk verify` and `prikk doctor`, which name what is left (a ref whose pointer leads its log is named with `prikk ref complete <ref>`, which needs a maintainer key adopted here), and run the same import again. A journal of a newer version is not this: finish or cancel it with that prikk, or upgrade.
 
 ## Something not listed here
 

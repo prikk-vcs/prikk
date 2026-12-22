@@ -18,15 +18,9 @@ Deletion-aware materialization is a separate opt-in command:
 prikk checkout --patch-materialize-delete [path] [--ref REF]
 ```
 
-Supported operation subset:
-
-- `CreateFile`
-- `DeleteNode`
-- deterministic arbitrary-span `EditText`
-- `ReplaceBinary` (DC-73)
-- `ChangePerm` (DC-73) — the mode bit is written, not only the content
-- `RenamePath` (RFC 144 increment 1) — the node's content is written at its new path; a rename in one
-  patch that swaps two files is applied as one step
+The operations it applies are the ones [`--patch-plan` supports](patch-replay.md#supported-patch-replay-planning). What it does with them:
+a `ChangePerm` writes the mode bit, not only the content; a `RenamePath` (RFC 144 increment 1) writes the node's content at its new path, and a rename in one
+patch that swaps two files is applied as one step.
 
 Safety boundaries:
 
