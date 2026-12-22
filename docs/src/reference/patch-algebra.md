@@ -173,7 +173,7 @@ follows directly from two decisions already made elsewhere in this project:
 - **DC-35**: *"Automation may verify evidence but cannot occupy either accountable approval
   identity."*
 - **DC-74** applied that at the patch layer already, and its own reasoning is why arbitration can't
-  be added later as an ergonomics feature: in a context-dependent (Darcs-style) model, merging a
+  be added later as an ergonomics feature: in a signed design built on Darcs-style commutation, merging a
   patch *transforms* it — its canonical bytes change, its `ObjectId` moves, and the original AUTHOR
   signature no longer covers the result, so whoever performs the merge must re-sign content they did
   not write. That is DC-35's "automation cannot occupy an accountable approval identity," arriving at

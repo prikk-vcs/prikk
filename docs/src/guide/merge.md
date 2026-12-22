@@ -107,6 +107,8 @@ a trust boundary: ordinary `verify` re-checks it by a full-parent reachability w
 ancestor of both parents. Any common ancestor passes; `verify` does not look for the newest. Authorship is unaffected (the adopted patches still carry their original author's
 signature).
 
+**What a merge block asserts, and what `verify` checks again.** The block asserts three things: the two parents (which one is `--into`'s side), the baseline the proof started from, and the state it leaves (the state root, derived from the mainline parent and the patches the block lists). `verify` re-checks the last two: the baseline is a common ancestor of both parents (above), and the state is the one the block's own replay produces from its mainline parent and its patches. It does **not** check that the two sides were independent of each other, that is, that they could be applied in either order with the same result. That is the writer's precondition at merge time: `prikk merge` runs the proof (or refuses, above) before it writes the block, and `verify` does not run it again. A merge block therefore tells a later reader that its baseline and its state hold, and that the signer judged the sides independent; `prikk merge-evidence` prints the same evidence for any two sides and a baseline, if you want to look at it again.
+
 Sealed history records a merge structurally, so a later verifier can re-check it from sealed history alone.
 
 ## Merging from a received ref

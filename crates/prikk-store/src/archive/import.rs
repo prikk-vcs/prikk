@@ -662,9 +662,16 @@ fn cut_back_after_refusal(
     let cannot_cut = |why: String, error: PrikkError| {
         map_words(error, |message| {
             let message = message.replace("; nothing was kept of this import", "");
-            format!(
-                "{message}; the import was not cut back, and it is still unfinished: {why}; `prikk doctor --cancel-import {id}` removes what the import wrote and keeps what you changed; or put each changed file back as the import wrote it, and run the same import again (it resumes)"
-            )
+            // 0.70.0 Series 5a: **each way is named once.** The not-clean refusal of an unfinished import (`worktree_materialize::not_clean_refusal`) already names the three
+            // ways on (put each file back and run the same import again, `doctor --cancel-import`, move aside and run it twice); the tail then says only why the cut was not made. A
+            // refusal that names none (a landing that would be refused) gets the two ways that apply here.
+            if message.contains("prikk doctor --cancel-import") {
+                format!("{message}; the import was not cut back, and it is still unfinished: {why}")
+            } else {
+                format!(
+                    "{message}; the import was not cut back, and it is still unfinished: {why}; `prikk doctor --cancel-import {id}` removes what the import wrote and keeps what you changed; or put each changed file back as the import wrote it, and run the same import again (it resumes)"
+                )
+            }
         })
     };
     let planned = match read_journal(layout) {

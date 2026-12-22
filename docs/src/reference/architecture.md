@@ -194,11 +194,11 @@ are where they live now.
 
 ## What the block design trades, and what it does not
 
-Patch-theoretic systems have a known failure mode: **Darcs's exponential merge**, which arises because
+Patch-theoretic systems have a known failure mode: **the exponential merge of Darcs's earlier formats**, which arises because
 its patches are *context-dependent*. Reordering two of them requires **commuting** one into an equivalent
 that applies in the other's context, and resolving conflicts means searching those orderings.
 
-**Prikk cannot have that failure mode, by construction.** Its operations are context-free — every
+**Prikk cannot have that failure mode, by construction.** Its operations are addressed by identity, and applied wherever their anchors still stand — every
 operation names a stable `NodeId`, and `EditText` identifies its span by content anchors with
 `presentation_hint_line` explicitly excluded from algebraic identity. A patch transports between
 lineages **without transformation**, which is also why a merge can adopt patches byte-identically with

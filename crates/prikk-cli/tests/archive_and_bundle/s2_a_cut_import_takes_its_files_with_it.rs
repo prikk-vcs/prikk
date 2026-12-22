@@ -965,6 +965,25 @@ fn a_changed_file_in_the_way_of_a_resumed_import_names_ways_that_work_and_none_l
         !said.contains("run `prikk branch switch heads/main` to finish it"),
         "{said}"
     );
+    // 0.70.0 Series 5a: **each way is named once** (the cut-back's tail used to name the cancel and *put each file back* again, after the worktree sentence had).
+    for (what, phrase) in [
+        ("the cancel", "prikk doctor --cancel-import"),
+        ("put the files back", "put each back as the import wrote it"),
+        (
+            "put the files back (the tail's wording)",
+            "put each changed file back",
+        ),
+        ("the resume", "(it resumes)"),
+        ("move aside", "move the changed files aside"),
+        ("the cut-back run", "which cuts the import back"),
+    ] {
+        let wanted = usize::from(phrase != "put each changed file back");
+        assert_eq!(said.matches(phrase).count(), wanted, "{what}: {said}");
+    }
+    assert!(
+        said.contains("the import was not cut back, and it is still unfinished: f1.txt was changed since the import wrote it"),
+        "the tail says why the cut was not made: {said}"
+    );
     let switch = run(&work, &["branch", "switch", "heads/main"]);
     let switch_said = text(&switch);
     assert_eq!(switch.status.code(), Some(1), "{switch_said}");
@@ -988,7 +1007,17 @@ fn a_changed_file_in_the_way_of_a_resumed_import_names_ways_that_work_and_none_l
     // Way 2: the cancel keeps the changed file and names it.
     let two = std::env::temp_dir().join(format!("fix3-cm-two-{}", support::unique_suffix()));
     copy_tree(&work, &two);
-    let cancelled = text(&run(&two, &["doctor", "--cancel-import", &id]));
+    // The command as the refusal gives it: `prikk doctor --cancel-import <id>`.
+    let given = said
+        .split("`prikk doctor ")
+        .nth(1)
+        .and_then(|rest| rest.split('`').next())
+        .unwrap_or_else(|| panic!("the refusal names the cancel: {said}"));
+    let cancel_args: Vec<&str> = given.split_whitespace().collect();
+    assert_eq!(cancel_args, ["--cancel-import", id.as_str()], "{said}");
+    let mut doctor_args = vec!["doctor"];
+    doctor_args.extend(cancel_args);
+    let cancelled = text(&run(&two, &doctor_args));
     assert!(
         cancelled.contains("kept f1.txt (changed since the import wrote it"),
         "{cancelled}"
