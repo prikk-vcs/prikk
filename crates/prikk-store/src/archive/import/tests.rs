@@ -4787,3 +4787,139 @@ fn ensure_write_state_creates_the_journal_an_older_repository_lacks_and_write_jo
     );
     let _ = std::fs::remove_dir_all(dir);
 }
+
+// 0.70.0 Series 4d-fix §4: a journal write that fails puts the file back; a journal that does not read is told apart, and has one id.
+
+/// **4.1, on every platform: a write that fails leaves the file empty.** A failure at the append's write (nothing written) and at its sync (every byte written, then the error: the same file a
+/// full disk leaves partly) both end with the journal empty and the first error returned; the same write then works. **Red control:** the truncation taken out of `write_journal`'s error path
+/// leaves the sync case holding the whole journal, and every writer would refuse.
+#[test]
+fn a_journal_write_that_fails_is_put_back_to_empty_and_the_same_write_then_works() {
+    use crate::foundation::fsutil::{TestFailPoint, fail_once_for_test};
+    for (name, point) in [
+        ("the write", TestFailPoint::AppendWrite),
+        ("the sync after the write", TestFailPoint::RequiredFileSync),
+    ] {
+        let dir = unique_temp_dir("s4dfix-write-journal-fails");
+        let layout = RepositoryLayout::init(&dir).expect("init");
+        let path = layout.import_journal_path();
+        let journal = a_journal_for_the_4d_tests();
+        fail_once_for_test(point);
+        let error = write_journal(&layout, &journal).expect_err(name);
+        assert!(
+            !matches!(error, PrikkError::LockConflict { .. }),
+            "{name}: the first error, not a later one: {error:?}"
+        );
+        assert_eq!(
+            std::fs::metadata(&path).expect("the file is kept").len(),
+            0,
+            "{name}: the journal is empty again"
+        );
+        assert!(
+            crate::foundation::import_journal_marker::present(&layout)
+                .unwrap()
+                .is_none(),
+            "{name}: no import is present"
+        );
+        write_journal(&layout, &journal).unwrap_or_else(|error| panic!("{name}: {error}"));
+        assert_eq!(
+            std::fs::read(&path).unwrap(),
+            encode_journal(&journal).unwrap(),
+            "{name}"
+        );
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}
+
+/// **The refusal of a non-empty journal does not empty it** (the 4.1 truncation is on the append's own error only). **Red control:** the truncation moved above the non-empty check empties
+/// another import's journal.
+#[test]
+fn a_refused_write_leaves_another_imports_journal_alone_even_when_the_append_would_fail() {
+    use crate::foundation::fsutil::{TestFailPoint, fail_once_for_test};
+    let dir = unique_temp_dir("s4dfix-refusal-keeps");
+    let layout = RepositoryLayout::init(&dir).expect("init");
+    let path = layout.import_journal_path();
+    std::fs::write(&path, b"another import's journal").unwrap();
+    fail_once_for_test(TestFailPoint::AppendWrite);
+    let _ = write_journal(&layout, &a_journal_for_the_4d_tests()).expect_err("refused");
+    assert_eq!(std::fs::read(&path).unwrap(), b"another import's journal");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// **What does not read, and what does not count as not reading**: too short, a checksum that does not match, another magic under a right checksum are; a journal that decodes is not; a journal
+/// of a **newer version** (right checksum, right magic) is not either (`decode_journal` names that prikk). The id of one that does not read is the first 16 hex of the SHA-256 of its bytes, for
+/// every length, the empty-less ones (one byte) included; the id of one that reads is the archive's. **Red control:** `unreadable` returning `None` for a short journal.
+#[test]
+fn the_journal_marker_tells_a_journal_that_does_not_read_from_one_that_does() {
+    use crate::foundation::import_journal_marker::{
+        Unreadable, present, unreadable, unreadable_id,
+    };
+    let whole = encode_journal(&a_journal_for_the_4d_tests()).unwrap();
+    assert_eq!(unreadable(&whole), None);
+    assert_eq!(unreadable(&whole[..1]), Some(Unreadable::TooShort));
+    assert_eq!(unreadable(&whole[..75]), Some(Unreadable::TooShort));
+    assert_eq!(
+        unreadable(&whole[..whole.len() - 1]),
+        if whole.len() - 1 < 76 {
+            Some(Unreadable::TooShort)
+        } else {
+            Some(Unreadable::Checksum)
+        }
+    );
+    assert_eq!(
+        unreadable(&vec![0; whole.len()]),
+        Some(Unreadable::Checksum)
+    );
+    let mut other_magic = b"NOTAJRNL".to_vec();
+    other_magic.extend_from_slice(&[0u8; 36]);
+    let sum = prikk_hash::sha256(&other_magic);
+    other_magic.extend_from_slice(&sum);
+    assert_eq!(unreadable(&other_magic), Some(Unreadable::Magic));
+    // A newer version: the checksum and the magic are right.
+    let mut newer = whole[..whole.len() - 32].to_vec();
+    newer[8..10].copy_from_slice(&99_u16.to_be_bytes());
+    let sum = prikk_hash::sha256(&newer);
+    newer.extend_from_slice(&sum);
+    assert_eq!(
+        unreadable(&newer),
+        None,
+        "a newer version is refused by name, not cancelled"
+    );
+    assert!(
+        super::decode_journal(&newer)
+            .err()
+            .expect("refused")
+            .to_string()
+            .contains("newer prikk")
+    );
+
+    let expected = |bytes: &[u8]| -> String {
+        prikk_hash::to_hex(&prikk_hash::sha256(bytes))
+            .chars()
+            .take(16)
+            .collect()
+    };
+    for bytes in [
+        &whole[..1],
+        &whole[..41],
+        &whole[..400.min(whole.len() - 1)],
+        &[0u8; 90][..],
+    ] {
+        assert_eq!(unreadable_id(bytes), expected(bytes));
+    }
+    let dir = unique_temp_dir("s4dfix-marker");
+    let layout = RepositoryLayout::init(&dir).expect("init");
+    let path = layout.import_journal_path();
+    std::fs::write(&path, &whole[..1]).unwrap();
+    let said = present(&layout).unwrap().expect("present");
+    assert_eq!(said.id, expected(&whole[..1]));
+    assert_eq!(said.unreadable, Some(Unreadable::TooShort));
+    std::fs::write(&path, &whole).unwrap();
+    let said = present(&layout).unwrap().expect("present");
+    assert_eq!(
+        said.id,
+        crate::foundation::import_journal_marker::short_id(&[7u8; 32])
+    );
+    assert_eq!(said.unreadable, None);
+    let _ = std::fs::remove_dir_all(dir);
+}

@@ -900,6 +900,22 @@ fn push_interrupted_materialization_issue(
 /// this part actually tracks (whether the journal is present) rather than a literal "N of M"
 /// count Part I-B's own stage 3 will own.
 fn push_interrupted_import_issue(layout: &RepositoryLayout, issues: &mut Vec<DoctorIssue>) {
+    // 0.70.0 Series 4d-fix 4.3: a journal that does not read (too short, its checksum, its magic) is named as that, with the one way on, and not as an import that
+    // *may have written some objects, but landed no ref* (`doctor` cannot know either from it). Its id is the SHA-256 one `--cancel-import` takes.
+    if let Ok(Some(present)) = crate::foundation::import_journal_marker::present(layout) {
+        if let Some(why) = present.unreadable {
+            issues.push(DoctorIssue::error_with(
+                "PRIKK-DOCTOR-INTERRUPTED-IMPORT",
+                format!(
+                    "the archive import journal (.prikk/import/journal, id {}) does not read: it is {}; an import wrote it, and what that import wrote cannot be named from it",
+                    present.id,
+                    why.describe()
+                ),
+                import_unreadable_way_out(layout, &present.id),
+            ));
+            return;
+        }
+    }
     match crate::archive::interrupted_import_short_id(layout) {
         Ok(None) => {}
         Ok(Some(id)) => {
@@ -997,6 +1013,17 @@ const COMMIT_INDEX_DIVERGENCE_CODE: &str = "PRIKK-DOCTOR-COMMIT-INDEX-DIVERGENCE
 /// documents for itself): a lock whose recorded pid [`crate::unlock::PidLiveness::AppearsRunning`]
 /// is left out of this guidance entirely, because the import may simply still be running; this
 /// function never decides to clear anything itself, only what to tell the operator.
+fn import_unreadable_way_out(layout: &RepositoryLayout, id: &str) -> Advice {
+    let held = crate::unlock::list_held_locks(layout).unwrap_or_default();
+    let any_appears_running = held
+        .iter()
+        .any(|lock| lock.liveness == crate::unlock::PidLiveness::AppearsRunning);
+    if held.is_empty() || any_appears_running {
+        return advice::cancel_the_unreadable_import(id);
+    }
+    advice::clear_the_locks_then_cancel_the_unreadable_import(held.len(), id)
+}
+
 fn import_interrupted_way_out(layout: &RepositoryLayout, id: &str) -> Advice {
     let resume_or_cancel = advice::resume_or_cancel_the_import(id);
     let held = match crate::unlock::list_held_locks(layout) {

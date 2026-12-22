@@ -20,15 +20,15 @@ use std::process::Output;
 
 use crate::support;
 
-fn journal(repo: &Path) -> PathBuf {
+pub(super) fn journal(repo: &Path) -> PathBuf {
     repo.join(".prikk/import/journal")
 }
 
-fn run(repo: &Path, args: &[&str]) -> Output {
+pub(super) fn run(repo: &Path, args: &[&str]) -> Output {
     support::prikk(repo).args(args).output().unwrap()
 }
 
-fn text(output: &Output) -> String {
+pub(super) fn text(output: &Output) -> String {
     format!(
         "{}{}",
         String::from_utf8_lossy(&output.stdout),
@@ -36,7 +36,7 @@ fn text(output: &Output) -> String {
     )
 }
 
-fn verify_is_zero(repo: &Path, what: &str) {
+pub(super) fn verify_is_zero(repo: &Path, what: &str) {
     let verified = support::verify(repo);
     assert_eq!(
         verified.status.code(),
@@ -46,7 +46,7 @@ fn verify_is_zero(repo: &Path, what: &str) {
     );
 }
 
-fn an_archive_of_a_sender(tag: &str) -> PathBuf {
+pub(super) fn an_archive_of_a_sender(tag: &str) -> PathBuf {
     let source = support::unique_repo(tag);
     support::init(&source);
     for (path, body) in [("a.txt", "a\n"), ("b.txt", "b\n"), ("c.txt", "c\n")] {
@@ -61,7 +61,7 @@ fn an_archive_of_a_sender(tag: &str) -> PathBuf {
     archive
 }
 
-fn a_receiver(tag: &str) -> PathBuf {
+pub(super) fn a_receiver(tag: &str) -> PathBuf {
     let repo = support::unique_repo(tag);
     support::init(&repo);
     support::trust_maintainer(&repo);
@@ -187,12 +187,12 @@ fn an_import_works_in_a_repository_without_the_journal() {
 }
 
 #[cfg(unix)]
-fn identity(repo: &Path) -> u64 {
+pub(super) fn identity(repo: &Path) -> u64 {
     std::os::unix::fs::MetadataExt::ino(&std::fs::metadata(journal(repo)).unwrap())
 }
 
 #[cfg(unix)]
-fn killed_import(repo: &Path, archive: &Path, tag: &str) -> std::process::Child {
+pub(super) fn killed_import(repo: &Path, archive: &Path, tag: &str) -> std::process::Child {
     use std::process::Stdio;
     use std::time::{Duration, Instant};
     let marker = std::env::temp_dir().join(format!("{tag}-marker-{}", support::unique_suffix()));
@@ -219,7 +219,7 @@ fn killed_import(repo: &Path, archive: &Path, tag: &str) -> std::process::Child 
 }
 
 #[cfg(unix)]
-fn unlock_what_a_kill_left(repo: &Path) {
+pub(super) fn unlock_what_a_kill_left(repo: &Path) {
     let listing = run(repo, &["unlock"]);
     for lock in String::from_utf8_lossy(&listing.stdout)
         .lines()

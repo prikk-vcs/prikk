@@ -114,6 +114,7 @@ use crate::foundation::fsutil::{
     append_file_required, read_file_if_exists, read_file_range_if_exists,
     remove_file_if_present_required, truncate_existing_file_required,
 };
+use crate::foundation::import_journal_marker::JOURNAL_MAGIC;
 use crate::foundation::layout::persisted_object_types;
 use crate::foundation::layout::{ContainerSlot, LockableContainer, RepositoryLayout};
 use crate::lock::{
@@ -150,9 +151,6 @@ use super::verify::{
     index_object_offsets_tied, read_section_body_tied,
 };
 
-/// Journal magic -- distinct from every other file this repository writes, so a resync or a
-/// misread never confuses it with anything else.
-const JOURNAL_MAGIC: &[u8; 8] = b"PRIMPJ01";
 /// 0.69.0 Series 2: bumped from `2` to `3` -- after the landings, the paths the worktree already held ([`ImportJournal::present_before`]). The
 /// decoder still reads versions 1 and 2. 0.56.0 step W3c-5c: bumped from `1` to `2` -- each landing record grew a 5th field
 /// (`PlannedRefLanding::plan_time_local_ref_state`). `encode_journal` only ever writes this,
@@ -438,8 +436,8 @@ pub struct LandingOutcome {
     /// crash.
     pub completed_by_interrupted_run: bool,
     /// 0.70.0 Series 4c, 4.3 and 4c-fix 3.1: `true` only when `--adopt` was given and **a local ref of this name already holds what the archive's ref names**: a tag at the same block, a branch at
-    /// the same tip or ahead of it (its RefState chain contains the archive's tip). Nothing was adopted and **nothing was written** (no `remotes/<name>`); `class` is `already-at-tip`, or `rollback` for a branch that is ahead. `adopted` is `false`, `landed_as` is the local tag, `remote_reason` is `None`. `false` for every other
-    /// `false` for every other landing, a tag at **another** block and a branch that is behind, diverged or unrelated included (those are kept as received, with their reason, as before).
+    /// the same tip or ahead of it (its RefState chain contains the archive's tip). Nothing was adopted and **nothing was written** (no `remotes/<name>`); `class` is `already-at-tip`, or `rollback` for a branch that is ahead. `adopted` is `false`, `landed_as` is the **local ref** (the tag or the branch, `heads/…` or `tags/…`, and never `remotes/…`), `remote_reason` is `None`. `false` for every other
+    /// landing, a tag at **another** block and a branch that is behind, diverged or unrelated included (those are kept as received, with their reason, as before).
     pub already_here: bool,
 }
 
@@ -3293,18 +3291,50 @@ fn decode_journal(bytes: &[u8]) -> Result<ImportJournal> {
     })
 }
 
-fn read_journal(layout: &RepositoryLayout) -> Result<Option<ImportJournal>> {
+/// What the journal file holds (0.70.0 Series 4d-fix §4).
+enum JournalState {
+    /// Absent or empty: no import in progress.
+    None,
+    /// A journal that decodes.
+    Readable(ImportJournal),
+    /// Not empty, and it does not read (too short, its checksum, its magic): the bytes and what is wrong. **Not** a journal of a newer version, which decodes as far as its version
+    /// and is refused by name (`decode_journal`).
+    Unreadable {
+        bytes: Vec<u8>,
+        why: crate::foundation::import_journal_marker::Unreadable,
+    },
+}
+
+fn read_journal_state(layout: &RepositoryLayout) -> Result<JournalState> {
     let root = layout.repository_mutation_root();
     let relative = layout.repository_relative(&layout.import_journal_path())?;
     let Some(bytes) = read_file_if_exists(root, &relative)? else {
-        return Ok(None);
+        return Ok(JournalState::None);
     };
     if bytes.is_empty() {
         // The commit point and cancel both empty the journal, keeping its name (RFC 168 §6) --
         // an empty file reads identically to "no import in progress".
-        return Ok(None);
+        return Ok(JournalState::None);
     }
-    Ok(Some(decode_journal(&bytes)?))
+    if let Some(why) = crate::foundation::import_journal_marker::unreadable(&bytes) {
+        return Ok(JournalState::Unreadable { bytes, why });
+    }
+    Ok(JournalState::Readable(decode_journal(&bytes)?))
+}
+
+/// The journal, or `None` where there is none. **A journal that does not read is refused in the one sentence every place that speaks of it says** (the writers' refusal, `doctor`, the
+/// cancel): what it is, and `prikk doctor --cancel-import <id>`, which saves its bytes and empties it (0.70.0 Series 4d-fix §4).
+fn read_journal(layout: &RepositoryLayout) -> Result<Option<ImportJournal>> {
+    match read_journal_state(layout)? {
+        JournalState::None => Ok(None),
+        JournalState::Readable(journal) => Ok(Some(journal)),
+        JournalState::Unreadable { bytes, why } => Err(PrikkError::lock_conflict(
+            crate::foundation::import_journal_marker::unreadable_sentence(
+                &crate::foundation::import_journal_marker::unreadable_id(&bytes),
+                why,
+            ),
+        )),
+    }
 }
 
 /// **The journal is written into the file `init` made** (0.70.0 Series 4d), never into a new name: Windows cannot make a new name durable, and the remove-and-create this was
@@ -3329,7 +3359,12 @@ fn write_journal(layout: &RepositoryLayout, journal: &ImportJournal) -> Result<(
                 .to_string(),
         ));
     }
-    append_file_required(root, &relative, &bytes)
+    // **A write that fails puts the file back** (0.70.0 Series 4d-fix 4.1): the file was empty here and nothing else of the import is written yet, with the locks held, so emptying it is
+    // exact. A full disk or a quota that cut the append short leaves *no import began*, and the same import works once there is room. If emptying fails too, the first error is the one
+    // returned: the file then holds a prefix, and `doctor --cancel-import` is the way out (`cancel_import`, an unreadable journal).
+    append_file_required(root, &relative, &bytes).inspect_err(|_| {
+        let _ = truncate_existing_file_required(root, &relative, 0);
+    })
 }
 
 fn empty_journal(layout: &RepositoryLayout) -> Result<()> {
@@ -3348,10 +3383,15 @@ pub fn cancel_import(
     id: &str,
     plan_only: bool,
 ) -> Result<CancelImportReport> {
-    let Some(journal) = read_journal(layout)? else {
-        return Err(PrikkError::Integrity(
-            "no archive import journal is present -- nothing to cancel".to_string(),
-        ));
+    let journal = match read_journal_state(layout)? {
+        JournalState::None => {
+            return Err(PrikkError::Integrity(
+                "no archive import journal is present -- nothing to cancel".to_string(),
+            ));
+        }
+        // 0.70.0 Series 4d-fix 4.2: a journal that does not read is cancelled by its own id, which saves its bytes and empties it.
+        JournalState::Unreadable { .. } => return cancel_unreadable_journal(layout, id, plan_only),
+        JournalState::Readable(journal) => journal,
     };
     let real_id = journal_short_id(&journal.archive_identity);
     if id != real_id {
@@ -3480,6 +3520,91 @@ pub fn cancel_import(
         steps,
         worktree,
         stale_temporaries_removed,
+        unreadable_journal: None,
+    })
+}
+
+/// **`--cancel-import <id>` of a journal that does not read** (0.70.0 Series 4d-fix 4.2): too short, its checksum, its magic. Its id is the first 16 hex characters of the SHA-256 of its
+/// bytes ([`crate::foundation::import_journal_marker::unreadable_id`]), the one every sentence names. Under the locks a cancel takes (the journal is read again under them), it saves the journal's
+/// bytes to the recovery log (one run) and empties it, and **touches nothing else**: no container is cut, no ref unpublished, no file removed, because nothing says what the import wrote.
+/// `--plan-only` reports the same and writes nothing. A journal of a **newer version** is not this (`read_journal_state` refuses it by name).
+fn cancel_unreadable_journal(
+    layout: &RepositoryLayout,
+    id: &str,
+    plan_only: bool,
+) -> Result<CancelImportReport> {
+    use crate::foundation::import_journal_marker::{unreadable, unreadable_id};
+    let root = layout.repository_mutation_root();
+    let relative = layout.repository_relative(&layout.import_journal_path())?;
+    let read = || -> Result<Option<(Vec<u8>, crate::foundation::import_journal_marker::Unreadable)>> {
+        match read_file_if_exists(root, &relative)? {
+            Some(bytes) if !bytes.is_empty() => Ok(unreadable(&bytes).map(|why| (bytes, why))),
+            _ => Ok(None),
+        }
+    };
+    let changed = || {
+        PrikkError::lock_conflict(
+            "the import journal changed while this cancel was starting (another `prikk doctor --cancel-import`, or an import, ran beside it); this run wrote nothing: look at \
+             `prikk doctor` and run it again"
+                .to_string(),
+        )
+    };
+    let Some((bytes, _)) = read()? else {
+        return Err(changed());
+    };
+    let real_id = unreadable_id(&bytes);
+    if id != real_id {
+        return Err(PrikkError::Integrity(format!(
+            "no import with id {id} is present; the one present has id {real_id}"
+        )));
+    }
+    let _container_locks = acquire_container_locks_allowing_import_journal(
+        layout,
+        &[
+            LockableContainer::RefPointerIndex,
+            LockableContainer::RefLog,
+            LockableContainer::ReceivedIndex,
+        ],
+    )?;
+    let _active_lock = ActiveLock::acquire_for_write_allowing_import_journal(
+        layout,
+        crate::foundation::layout::DEFAULT_ACTIVE_NAME,
+    )?;
+    // Under the locks, the journal is the one the id named, or this run stops.
+    let Some((bytes, why)) = read()? else {
+        return Err(changed());
+    };
+    if unreadable_id(&bytes) != real_id {
+        return Err(changed());
+    }
+    let recovery = if plan_only {
+        None
+    } else {
+        let run = crate::recovery_log::begin_run();
+        let entry = crate::recovery_log::entry_for(
+            layout,
+            &relative_string(layout, &layout.import_journal_path())?,
+            &bytes,
+            0,
+            "cancel-import",
+        )?;
+        let saved = crate::recovery_log::append(root, &entry)?;
+        drop(run);
+        // Emptied last: a kill before it leaves the journal, and the same cancel saves it again and finishes.
+        empty_journal(layout)?;
+        Some(saved)
+    };
+    Ok(CancelImportReport {
+        id: real_id,
+        plan_only,
+        steps: vec![CancelImportStep {
+            label: "import journal (unreadable)".to_string(),
+            cut_bytes: bytes.len() as u64,
+            recovery,
+        }],
+        worktree: CancelWorktreeReport::default(),
+        stale_temporaries_removed: 0,
+        unreadable_journal: Some(why.describe().to_string()),
     })
 }
 
@@ -3513,6 +3638,9 @@ pub struct CancelImportReport {
     pub worktree: CancelWorktreeReport,
     /// 0.69.0 Series 3 Part B: the temporaries under `.prikk` a killed cache write left, whose writer is judged gone, removed (or, under `--plan-only`, that would be).
     pub stale_temporaries_removed: usize,
+    /// 0.70.0 Series 4d-fix 4.2: `Some(why)` when the journal did not read (too short, its checksum, its magic) and this cancel saved its bytes to the recovery log and emptied it,
+    /// removing nothing else: `steps` then holds the one step, the journal's own bytes. `None` for a journal that read.
+    pub unreadable_journal: Option<String>,
 }
 
 #[cfg(test)]

@@ -198,8 +198,15 @@ pub(crate) fn not_clean_refusal(
     if crate::worktree_marker::worktree_is_dirty(layout).unwrap_or(true) {
         // **While an archive import is unfinished, `branch switch` refuses** (every writer does, until the import is finished or cancelled), so the marker's route is not named (0.69.0
         // fix 3, the external architect's reply 090 §5.3): the three ways that work are.
-        if let Ok(Some(id)) = crate::foundation::import_journal_marker::short_id_if_present(layout)
-        {
+        if let Ok(Some(present)) = crate::foundation::import_journal_marker::present(layout) {
+            // 0.70.0 Series 4d-fix 4.3: a journal that does not read has no import to resume: the one way on is the cancel, in the one sentence.
+            if let Some(why) = present.unreadable {
+                return PrikkError::Precondition(format!(
+                    "the worktree is not clean against {branch}: {dirty}; nothing was written; {}",
+                    crate::foundation::import_journal_marker::unreadable_sentence(&present.id, why)
+                ));
+            }
+            let id = present.id;
             return PrikkError::Precondition(format!(
                 "the worktree is not clean against {branch}: {dirty}; an archive import did not finish (id {id}); nothing was written, and `prikk branch switch` refuses while it is unfinished. \
                  If you changed any of these files, put each back as the import wrote it and run the same import again (it resumes); or run `prikk doctor --cancel-import {id}` \

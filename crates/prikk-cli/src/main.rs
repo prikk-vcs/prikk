@@ -2147,6 +2147,32 @@ fn run_doctor(args: Vec<String>) -> std::result::Result<(), CliError> {
             .map_err(CliError::from)?;
         println!("doctor repository: {}", layout.prikk_dir().display());
         println!("import {}", report.id);
+        // 0.70.0 Series 4d-fix 4.2: a journal that did not read: its bytes are saved and it is emptied; nothing else is touched.
+        if let Some(why) = &report.unreadable_journal {
+            println!(
+                "  the import journal did not read ({why}), so nothing the import may have written was removed"
+            );
+            for step in &report.steps {
+                match &step.recovery {
+                    Some(recovery) => println!(
+                        "  {}: {} bytes saved to {recovery}, then emptied",
+                        step.label, step.cut_bytes
+                    ),
+                    None => println!(
+                        "  {}: {} bytes would be saved to the recovery log and emptied (--plan-only)",
+                        step.label, step.cut_bytes
+                    ),
+                }
+            }
+            if report.plan_only {
+                println!("plan only -- nothing written");
+            } else {
+                println!(
+                    "import journal emptied; run `prikk verify` and `prikk doctor`, which name what is left, then run the same import again"
+                );
+            }
+            return Ok(());
+        }
         for step in &report.steps {
             if step.cut_bytes == 0 {
                 println!("  {}: nothing to cut", step.label);

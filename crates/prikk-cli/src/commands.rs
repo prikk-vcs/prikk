@@ -566,7 +566,7 @@ pub(crate) const COMMANDS: &[Command] = &[
             "  prikk doctor [path] --recovery-list       List the saved entries, grouped by the repair run that wrote them",
             "  prikk doctor [path] --recovery-restore <run id> [--plan-only]  Undo one repair run, its steps in reverse order; refuses unless every file still holds what the run left; --plan-only previews without writing",
             "  prikk doctor [path] --recovery-clear [--plan-only]  Remove every saved entry, permanently; --plan-only previews without writing",
-            "  prikk doctor [path] --cancel-import <id> [--plan-only]  Cancel an interrupted archive import: saves the bytes an interrupted import appended to the recovery log, then cuts every container it touched back to its own starting length; refuses if no import with that id is present; --plan-only previews without writing",
+            "  prikk doctor [path] --cancel-import <id> [--plan-only]  Cancel an interrupted archive import: saves the bytes an interrupted import appended to the recovery log, then cuts every container it touched back to its own starting length; a journal that does not read (too short, a wrong checksum, another magic) is saved and emptied, and nothing else is touched (its id is the first 16 hex characters of the SHA-256 of its bytes); refuses if no import with that id is present; --plan-only previews without writing",
         ],
     },
     Command {

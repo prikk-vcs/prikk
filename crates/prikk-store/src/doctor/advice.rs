@@ -426,6 +426,29 @@ pub(super) fn resume_or_cancel_the_import(id: &str) -> Advice {
     )
 }
 
+/// The archive import's journal does not read (0.70.0 Series 4d-fix 4.3): the one way on is the cancel, which saves the journal's bytes and empties it.
+pub(super) fn cancel_the_unreadable_import(id: &str) -> Advice {
+    Advice::manual(
+        format!(
+            "run `prikk doctor --cancel-import {id}` (it saves the journal's bytes to the recovery log and empties it, and removes nothing: `--plan-only` says so first); then `prikk verify` and `prikk doctor` name what is left; then run the same import again"
+        ),
+        "cancelling an import is a person's decision",
+    )
+}
+
+/// The archive import's journal does not read, and lock files remain.
+pub(super) fn clear_the_locks_then_cancel_the_unreadable_import(
+    lock_count: usize,
+    id: &str,
+) -> Advice {
+    Advice::manual(
+        format!(
+            "{lock_count} lock file(s) remain, and none appears to still be held by a running process -- if the import is genuinely gone, run `prikk unlock` first; then `prikk doctor --cancel-import {id}` (it saves the journal's bytes to the recovery log and empties it, and removes nothing); then `prikk verify` and `prikk doctor` name what is left; then run the same import again"
+        ),
+        "clearing a lock needs a person to confirm its holder is gone; cancelling an import is a person's decision",
+    )
+}
+
 /// An archive import did not finish, and its lock files remain.
 pub(super) fn clear_the_locks_then_resume_or_cancel(lock_count: usize, id: &str) -> Advice {
     Advice::manual(
