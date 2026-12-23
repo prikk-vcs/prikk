@@ -1,24 +1,17 @@
 # Prikk Roadmap
 
-This repository follows the design-first Prikk roadmap. Change history is tracked in `CHANGELOG.md`;
-the corrective release sequence and criterion state are in `MILESTONES.md`; current-state architecture
-and concept detail lives in the published `docs/src/reference/` and `docs/src/guide/` book pages.
-`rfcs/IMPLEMENTATION-STATUS.md` is retired (see its own banner). Review findings live in the review
-result that raised them; anything that must outlive a review is documented in `docs/` or `rfcs/`.
+This file is the plan: what is being done now, what is scheduled, and every open item. Change history is
+in `CHANGELOG.md`; how prikk works today is in the published `docs/src/reference/` and `docs/src/guide/`
+pages; how a release is made is RFC 152. Review findings live in the review result that raised them;
+anything that must outlive a review is documented in `docs/` or `rfcs/`.
 
-Development priority and release readiness are separate planning lanes. The project owner selects the
-active development theme by product value. Release readiness remains dormant until the project owner
-explicitly activates preparation for a named version; implementation completion, a listed release gate,
-or the word "next" does not activate signer, hold, RC, tag, or publication work.
+**Who decides:** the architect proposes a release and its scope, the owner authorizes each, and nothing is
+tagged or published without the owner's word.
 
-Activation requires a reviewed tracked commit that atomically records `active` plus the exact version in
-this file, `MILESTONES.md`, and `rfcs/IMPLEMENTATION-STATUS.md`. Until that commit lands, discussion,
-review recommendations, roadmap targets, and untracked messages leave the lane parked and cannot trigger
-a fingerprint request. Before bootstrap begins, parking or retargeting uses the same reviewed three-file
-transition; after bootstrap begins, DC-35 governance and hold rules control closure. A later target cannot
-bypass an unpublished increment: the first release containing any still-unshipped accepted RFC inherits
-all of that RFC's release conditions and lifecycle/status corrections. If the three authorities disagree,
-the release lane is parked; see `MILESTONES.md` under Baseline and release posture.
+**`MILESTONES.md` and `release-signers.toml` are retired** (owner, 2026-12-23: *"Yes."*). The first was the
+schedule of the corrective program after 0.17.7, and this file replaced it. The second was an empty list for
+a several-person release process that prikk does not have. Both leave the tree in 0.70.0; older records that
+name them are history.
 
 ## Live plan — updated 2026-12-20
 
@@ -50,6 +43,11 @@ their order. This restructure updated only their status cells, and only where it
 - **Series 1:** K1 (`author.public_key` in `show`, `status`, `sync pending`, `sync accept`; `prikk trust author list`, `trust-author-list-v1`) and the guide. **Handed off 2026-12-20. DONE 2026-12-21** (`da450bb4`, `743faa32`, `98b77df1`, `f2cf01f1`, `82b41aec`): also `unreadable` for a damaged author-key store, `invalid` naming the signature that failed, and a damaged author key, trust key or trust policy container naming the ways out that work (`archive import <archive> --adopt`, trust first), where 0.48.0 to 0.69.0 said *run doctor*.
 - **Series 2:** R1. **DONE 2026-12-22** (`add19f80`, `f39c2c3d`, `349c71ab`, `b25d52d1`, `16f569fe`, `6324e566`, `adab1e47`). A design round first (**live 2026-12-21**: `rfcs/handoffs/155-repository-complete-artifact/0.70.0-series-2-r1-design-round-handoff-v1.md`); **§1 ruled by the owner 2026-12-21 (*"Yes. Approved."*): option A2, `bundle export --with-ref-log` carries the sender's signed `RefUpdate`s (manifest scope tag 1; prikk 0.28.0 to 0.69.0 refuse it and write nothing; an export without the flag is unchanged), so a receiver with no key of its own publishes the advance with them; B (the receiver signs) stays for a bundle that carries none; never a mix.** §2 to §5 follow; then `bundle import --adopt` fast-forwards an existing ref signed by adopted keys, by `merge`'s worktree rule for the current branch; `bundle preview --adopt` says the same. **Bundle only** (planeter, 2026-12-20: a bundle is enough, *do not spend design time* on the archive form): `archive import --adopt` is unchanged. **A plain import (no `--adopt`) never moves an existing branch** (stikk's card and planeter's `fetch` rely on it): a control in the design round. **Found 2026-12-20 (`.git-exclude/logs/0.70.0-scope/arch-r1-keyless.txt`): a keyless receiver cannot take `bundle import --adopt` at all** (a bundle carries no `RefUpdate`, so the receiver signs its own); the design round answers that first (options: the bundle carries the sender's `RefUpdate`s as `PBNDL004`, which needs the owner's word; the receiver keeps signing, which leaves a keyless forge unserved; or none is needed). Design-round handoff queued: `rfcs/handoffs/155-repository-complete-artifact/0.70.0-series-2-r1-design-round-handoff-v1.md`.
 - **Series 3:** one RFC for K2, K3 and R2, read by the owner before any code. **RFC 175 ACCEPTED 2026-12-23 (`rfcs/accepted/175-one-person-several-machines-and-a-named-remote.md`), corrected by the verification (its §12); its §6.1 (a branch follows a merge that holds it) approved by the owner the same day; the build is 0.71.0, in the order of its §9.** **Before that build, ask planeter** (in their 0.70.0 letter) whether their forge's `trust apply` should take a portable statement (§5). Measured for it: today's trust statement is refused on a second machine set up as our guide says (the trust tips differ), so K3 is a portable statement kind, not a section in each artifact.
+- **Retire `MILESTONES.md` and `release-signers.toml`:** LIVE 2026-12-23, `rfcs/handoffs/152-how-prikk-releases/0.70.0-retire-two-files-handoff-v1.md`.
+- **For the owner, not scheduled: the words "early implementation"** (README and 12 pages) and *"do not use Prikk as the sole store for
+  important project history yet"*. They stand or fall together. `MILESTONES.md` held six conditions for removing them. Five were met by
+  2026-08-26: sync between machines; an answered format-stability question; linear `verify`; repository-wide author checks; writing on
+  Linux, macOS and Windows. The sixth was the signer list, now retired. **Nothing changes until the owner decides.**
 - **Series 4:** **DONE 2026-12-22** (`d67c5c22`, `1226a4a1`, `92dff17d`, `c9e63a29`, `b3e2165e`, `47b7bef1`, `4d3a477b`; `rfcs/handoffs/121-cli-boundary-contract/0.70.0-series-4-what-a-user-on-this-journey-meets-handoff-v1.md`, parts 4a, 4b, 4c, and 4d in its own handoff). Standard error (before any R2 code); the first-run restore; a tag already here; `sub/.prikk/`; the Windows journal; `right.operation_count` 0 = *nothing to adopt*, written in `json.md` and pinned by a test (no new `action` value; stikk 034).
 - **Series 5:** **DONE 2026-12-23** (`8f9c516c`, `0cd7e7b4`, `7548e9d8`, and 5c, which has no commit; `rfcs/handoffs/DC-24-data-model-trust-threat-docs/0.70.0-series-5-the-housekeeping-before-the-cut-handoff-v1.md`): one refusal, four wordings, one owner page for each fact, the book built on every push to `main` that touches it, the old rows checked. **The survey page, `docs/src/reference/patch-theory.md`: LIVE 2026-12-23** (`rfcs/handoffs/DC-24-data-model-trust-threat-docs/0.70.0-the-patch-theory-page-handoff-v1.md`); the external architect corrected it (096), and the owner approved it as the prikk team's own page. **Who compared the page with its sources:** the external architect, every sentence; we compared about 25 of them again (their 098). They were asked in letter 099 (drafted 2026-12-23) to read the rest once more; corrections go in before the tag if they come in time, and never hold the release. **After both machines worked (2026-12-23, found verifying RFC 175):** `sync seal`'s refusal ends in a command that refuses, and no guide says how two machines go on; LIVE `rfcs/handoffs/175-one-person-several-machines/0.70.0-after-both-machines-worked-handoff-v1.md`.
 - **Deferred, rows kept:** the 9/10 marker over format 11; `doctor`'s pair warning (no change).
@@ -218,7 +216,7 @@ framing. **All three are now resolved**, in the three bullets below. Quarantine,
 half, was dissolved this session: nothing enters the store un-adopted, so there is no halfway state
 left to quarantine.
 
-- **Sync — criterion 1 of the status-claim criteria** (`MILESTONES.md`). **MET 2026-08-22 (`c9c8576`).**
+- **Sync — criterion 1 of the status-claim criteria** (then in `MILESTONES.md`). **MET 2026-08-22 (`c9c8576`).**
   Recorded 2026-08-09: nothing in the tree exchanged history between repositories, so a *distributed*
   VCS could not distribute — at the time, correctly **the largest single gap between prikk and dropping
   the "early implementation" badge**. **Delivered across RFC 115/116/117**, ten increments: `prikk sync`
@@ -381,8 +379,7 @@ Documentation Reference Backlog` table both appear later in this file; the latte
 `TASK-16` rows are still `Open`. `TASK-14` closed at `7babdb4` and `TASK-17` at `1bee0e4`.
 
 **Deliberately excluded, by ruling, not oversight** (RFC 120 §6 Q2/Q3): `MILESTONES.md`'s
-milestone rows — free prose, no marker a gate can read without interpreting it — and
-`rfcs/accepted/`, thirteen files dominated by finished work; an index that lists eight finished
+milestone rows (that file is retired since) and `rfcs/accepted/`, thirteen files dominated by finished work; an index that lists eight finished
 RFCs teaches readers to ignore it.
 
 ### Findings without a file
@@ -398,8 +395,7 @@ exist, only that none were written down here.
 2. No local reproduction path exists for the cross-host CI jobs (`.github/workflows/ci.yml`'s
    `receiver-prepare`/`sender-build`/`receiver-accept`) — verifying the flow before writing the
    jobs required a hand-built, role-by-role proxy that exists in no tracked file.
-3. `MILESTONES.md:334`'s `M5` row still reads `| M5 | Sync and Quarantine | no | — |`, while
-   criterion 1 (line 159) records sync **MET** and quarantine was dissolved this session.
+3. ~~`MILESTONES.md`'s `M5` row contradicts its own criterion 1.~~ Closed 2026-12-23: the file is retired.
 
 ## Corrective Program After the 2026-08-31 External Audit
 
@@ -1454,7 +1450,7 @@ house rule this project has been paying for continuously and could never assess 
 The independent architecture review of 0.17.7 found a critical ref-publication interruption state and
 high-severity gaps in state-root identity, required directory durability, existing-object validation,
 and signature-preimage authority. The tracked finding-to-RFC matrix, dependencies, target releases, and
-completion gates are in `MILESTONES.md`.
+completion gates were in `MILESTONES.md`, retired in 0.70.0.
 
 The project remains an experimental architecture implementation. Successful routine gates do not
 override reproduced negative evidence. Public-preview readiness remains no-go through M2 and requires
