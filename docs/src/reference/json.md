@@ -259,7 +259,7 @@ One section per schema, in alphabetical order. A heading is the schema name; the
 | `ref_name` | string | P | 0.56.0 |  |
 | `ref_state_chain` | string | N | 0.56.0 | open: extends, older, unrelated; `null` when no pointer was compared |
 | `ref_state_id` | string | P | 0.56.0 |  |
-| `remote_reason` | string | N | 0.56.0 | why a delivery was not adopted; `null` otherwise. **Since 0.70.0, with `adopted` false and `landed_as` the local ref: the ref already held the bundle's tip (or a state containing it), so there was nothing to adopt and no pointer was written** |
+| `remote_reason` | string | N | 0.56.0 | why a delivery was not adopted; `null` otherwise. **Since 0.70.0, with `adopted` false and `landed_as` the local ref: the ref already held the bundle's tip (or a state containing it), so there was nothing to adopt and no pointer was written. When an earlier run was stopped before it wrote the files, the same import writes them (the `materialized_*` fields below); the text names it, the fields are the same** |
 | `schema_version` | string | P | 0.56.0 | closed: bundle-import-report-v1 |
 | `written_object_count` | integer | P | 0.56.0 |  |
 

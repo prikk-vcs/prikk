@@ -691,7 +691,8 @@ did not merge cannot follow the merged one again. The sentence names the order: 
 `--with-ref-log` bundle in a new repository and works from it; without one, the other maintainer does that in a new repository, merges there, and sends a
 `--with-ref-log` bundle, which this repository adopts. A dirty worktree names *restore those files* only, where this repository cannot sign.
 `bundle preview --adopt` says the same, in one line: where the delivery lands, and how many states it advances and by what it is published
-(`import_adoption.advanced_states`, `import_adoption.published_with`); the received-pointer class line is printed only when it lands as received.
+(`import_adoption.advanced_states`, `import_adoption.published_with`); the received-pointer class line is printed only when it lands as received. Where the branch already holds the delivery it says *bundle import --adopt of this delivery: heads/main: nothing to adopt*, with the reason under it, and no class line.
+**A `bundle import --adopt` that was stopped is finished by the same import again, files included:** where the branch is the current branch and holds the bundle's tip (or is ahead of it), the import writes the files a stopped run did not write, and says *nothing to adopt* (or *finished the interrupted publication, with the sender's records* where it also finished the publication) and *materialized into the worktree: …*; where you changed one of the files since, it writes nothing, exits `0` and names the way (*restore or move aside any of these that you changed, then run `prikk branch switch heads/main`*).
 
 **`bundle import --adopt` lands a delivered branch as a real local branch, under the same conditions
 `archive import --adopt` holds.** A bundle carries RefStates but no RefUpdates, so adoption is by the receiver's

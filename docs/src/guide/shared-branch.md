@@ -83,7 +83,7 @@ The way on depends on whether **this repository has a maintainer key that can si
 | *… do not share a state* | unrelated histories | `prikk setup <new-dir>` (it creates the directory), add the sender's key, import there | create a new, empty directory, run `prikk init` in it, add the sender's key, import there (`prikk init <dir>` refuses a directory that does not exist) |
 
 Two answers are not refusals. A branch that **already holds the bundle's tip, or a state that contains it**, says *nothing to adopt* and writes no `remotes/` pointer, because
-nothing in the bundle is new. And an adoption that succeeds removes `remotes/<ref>` when the adopted chain contains its state (it would say nothing the branch does not);
+nothing in the bundle is new (and `bundle preview --adopt` of it says the same, once). And an adoption that succeeds removes `remotes/<ref>` when the adopted chain contains its state (it would say nothing the branch does not);
 a received pointer the chain does not contain stays, and the output names it.
 
 ### Why a diverged branch does not simply follow the other
@@ -104,7 +104,7 @@ the log caught up, `prikk verify` says so:
 ref-publication [PRIKK-VERIFY-REF-POINTER-LEADS-LOG]: authoritative pointer leads committed ref log by one transition; run `prikk ref complete heads/main` (it signs: it needs a maintainer key adopted here); a repository without one runs the cut `prikk bundle import --adopt` (or `prikk archive import --adopt`) again, with that bundle or archive or any `--with-ref-log` bundle that carries the record of the state heads/main's pointer leads the log by
 ```
 
-- **With a key:** `prikk ref complete heads/main` signs what is missing and finishes it.
+- **With a key:** `prikk ref complete heads/main` signs what is missing and finishes it; where the import itself refuses and names it (*`prikk ref complete heads/main` finishes it, then run the import again*), run it, then the same import again writes the files.
 - **Without a key:** `ref complete` refuses (it signs and there is no seed). Run **the same import again**, with the same bundle or archive. It finishes the
   publication **from the bundle's record, signing nothing**, then goes on with the rest of the import. (A `prikk archive import --adopt` of an archive
   into a new repository behaves the same way, and its own journal says so: *run the same import again (it resumes)*.)
@@ -118,7 +118,9 @@ error: lock conflict: … lock already exists: <path> -- run `prikk unlock` to l
 `prikk unlock` lists them. A killed import can leave several (measured: six for one killed import), and each is cleared separately:
 `prikk unlock --lock <path> --yes` for each one whose holder `does not appear to be running`, after you have checked that nothing of yours is still running.
 Then run the same import again. The order is: **`verify` → `unlock` each → the same import again → `verify`**. When the current branch was
-being advanced, the files are written by that rerun too; if only the files are missing, the next `commit` names `prikk branch switch heads/main`, which writes them and signs nothing.
+being advanced, the files are written by that rerun too, **whatever point it was stopped at**: where the branch already holds the bundle's tip the import says *nothing to adopt*, and writes the files an earlier run did not write.
+If you changed one of those files since, nothing is written: the import exits `0`, names the files and says *restore or move aside any of these that you changed, then run `prikk branch switch heads/main`*, and the branch is as it was.
+A worktree that no stopped run left is not touched by *nothing to adopt*.
 
 ## Cost
 
