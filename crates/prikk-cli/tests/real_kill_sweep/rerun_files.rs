@@ -162,7 +162,8 @@ pub fn rerun(ctx: &Ctx, keyless: bool, advance: bool) -> Shape {
 /// Second half: after a **complete** import, with no marker, a changed file and the same import again: *nothing to adopt*, nothing written, no marker set.
 pub fn changed_file_is_kept(ctx: &Ctx) {
     use prikk_test_support::ptrace_sweep::{self, When};
-    let shape = rerun(ctx, false, true);
+    // Keyless, with the sender's records: the shape in which a cut leaves a publication that only the bundle's record can finish.
+    let shape = rerun(ctx, true, true);
     let words: Vec<&str> = shape.argv.iter().map(String::as_str).collect();
     let sink = ctx.root.join("changed-out.txt");
     let dry = ctx.root.join("changed-dry");
@@ -173,7 +174,8 @@ pub fn changed_file_is_kept(ctx: &Ctx) {
         .len() as u64;
     let _ = std::fs::remove_dir_all(&dry);
     let state = ctx.root.join("changed-state");
-    let (mut reached, mut problems) = (0_u32, Vec::<String>::new());
+    let (mut reached, mut finished_with_a_changed_file, mut problems) =
+        (0_u32, 0_u32, Vec::<String>::new());
     for n in 1..=total {
         let _ = std::fs::remove_dir_all(&state);
         copy_tree(&shape.base, &state);
@@ -192,34 +194,55 @@ pub fn changed_file_is_kept(ctx: &Ctx) {
         let before = worktree_files(&state);
         let rerun_out = ctx.out(&state, &words);
         let said = super::harness::text(&rerun_out);
-        let kept_it = said.contains("its files were not written")
-            || said.contains("publication was interrupted and its files were not written");
+        let kept_it = said.contains("its files were not written");
+        let user_bytes = std::fs::read(state.join("g1.txt")).unwrap() == b"the user's own words\n";
+        // **At every cut that leaves the marker set** (0.70.0 fix round 2): the import exits 0, leaves the user's bytes, and **ends at `verify` 0**, so a changed file never
+        // holds the publication back (the first version said *nothing to adopt* where a record was still to write, and `verify` stayed 1).
+        // (A cut before the publication is the advance's own rule, unchanged: a changed file refuses the advance and the delivery lands as received, so `verify` is not asked there.)
+        if !rerun_out.status.success()
+            || !user_bytes
+            || (kept_it && ctx.exit(&state, &["verify"]) != 0)
+        {
+            problems.push(format!(
+                "ordinal {n}: with a file changed the same import did not end at verify 0 with the user's bytes (exit ok {}, bytes kept {user_bytes}): {said}\nverify said: {}",
+                rerun_out.status.success(),
+                super::harness::text(&ctx.out(&state, &["verify"]))
+            ));
+        }
         if kept_it {
             reached += 1;
-            if !rerun_out.status.success()
-                || std::fs::read(state.join("g1.txt")).unwrap() != b"the user's own words\n"
-                || worktree_files(&state) != before
+            if said.contains("finished the interrupted publication") {
+                finished_with_a_changed_file += 1;
+            }
+            if worktree_files(&state) != before
                 || !said.contains("restore or move aside")
                 || !std::fs::metadata(state.join(".prikk/worktree.marker"))
                     .is_ok_and(|m| m.len() > 0)
             {
                 problems.push(format!(
-                    "ordinal {n}: the changed file was not kept as said (exit ok {}, user's bytes kept {}, worktree untouched {}, sentence {}, marker kept {}): {said}",
-                    rerun_out.status.success(),
-                    std::fs::read(state.join("g1.txt")).unwrap() == b"the user's own words\n",
+                    "ordinal {n}: the changed file was not kept as said (worktree untouched {}, sentence {}, marker kept {}): {said}",
                     worktree_files(&state) == before,
                     said.contains("restore or move aside"),
                     std::fs::metadata(state.join(".prikk/worktree.marker")).is_ok_and(|m| m.len() > 0),
                 ));
             }
-            std::fs::write(state.join("g1.txt"), g1).unwrap();
-            let again = ctx.out(&state, &words);
-            if !again.status.success() || !every_file(&state) || !no_marker(&state) {
-                problems.push(format!(
-                    "ordinal {n}: with the file put back the same import did not write every file: {}",
-                    super::harness::text(&again)
-                ));
-            }
+        }
+        // The way on, **as the sentence prints it**: the file put back, then `prikk branch switch heads/main` where the sentence names it, else the same import again.
+        std::fs::write(state.join("g1.txt"), g1).unwrap();
+        let way = if kept_it && said.contains("`prikk branch switch heads/main`") {
+            ctx.out(&state, &["branch", "switch", "heads/main"])
+        } else {
+            ctx.out(&state, &words)
+        };
+        if !way.status.success()
+            || !every_file(&state)
+            || !no_marker(&state)
+            || ctx.exit(&state, &["verify"]) != 0
+        {
+            problems.push(format!(
+                "ordinal {n}: with the file put back and the way the sentence names run, not every file is there at verify 0: {}",
+                super::harness::text(&way)
+            ));
         }
     }
     let _ = std::fs::remove_dir_all(&state);
@@ -232,6 +255,10 @@ pub fn changed_file_is_kept(ctx: &Ctx) {
     assert!(
         reached > 0,
         "no cut reached a branch that held the tip with its files missing"
+    );
+    assert!(
+        finished_with_a_changed_file > 0,
+        "no cut left only the publication to finish, with a changed file"
     );
 
     // Second half: a complete import, a changed file, the same import again.

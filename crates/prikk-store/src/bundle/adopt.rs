@@ -928,13 +928,15 @@ pub(super) fn plan_adoption(
                         None => "the files an earlier run did not write are written".to_string(),
                     });
                 }
+                // A changed file holds back the files, **not the publication**: the record touches no file, so it is written, and the note says the files are not.
                 Err(error) => {
-                    return Ok(AdoptionDecision::NothingToAdopt {
-                        reason: format!(
-                            "{origin_ref_name}'s publication was interrupted and its files were not written, and they are not written now: {}",
-                            for_the_key_holder_or_not(plain_message(&error), adoption.has_own_key)
-                        ),
-                        finish_files: None,
+                    let said = format!(
+                        "its files were not written: {}",
+                        for_the_key_holder_or_not(plain_message(&error), adoption.has_own_key)
+                    );
+                    note = Some(match note.take() {
+                        Some(existing) => format!("{existing}; {said}"),
+                        None => said,
                     });
                 }
             }
