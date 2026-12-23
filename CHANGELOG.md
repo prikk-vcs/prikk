@@ -18,6 +18,7 @@ All notable changes to prikk are recorded here, and for releases before the curr
 - **The public key beside the author key id**, to compare with `prikk key public --role author` on the author's machine: `show`, `status --format json`, `sync pending --format json` (`author.public_key`) and `sync accept --format json` (`author_signatures[].signature.public_key`), `null` where none is recorded or two are. See [JSON](https://prikk.org/docs/reference/json.html#the-author-key-a-patch-names).
 
 - **A guide page, [Following One Branch From a Shared Place](docs/src/guide/shared-branch.md),** for `bundle import --adopt` of a branch the repository already holds: the two ways to publish, a repository with no key, what is trusted and what is not, each refusal with and without a key, why a diverged branch cannot follow the other, and a stopped import (the lock step included). The sync guide's *"the receiver seals and adopts under its own key, always"* gains this one exception; DC-78 §D4 keeps its letter.
+- **A reference page, [Patch Theory and Where Prikk Stands](docs/src/reference/patch-theory.md),** a background page: where prikk's patch algebra stands among other patch-based systems and the literature. It describes no command and changes none.
 
 ### Changed
 

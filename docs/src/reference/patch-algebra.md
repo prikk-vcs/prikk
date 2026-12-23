@@ -5,7 +5,7 @@ concepts. It describes the current implementation and is grounded in the code, r
 implementation status records listed in the anchor table at the foot of the page.
 
 For command syntax and examples, see the [merge evidence](../guide/merge-evidence.md) and
-[merge plan](../guide/merge-plan.md) guides.
+[merge plan](../guide/merge-plan.md) guides. For where this algebra stands among other patch-based systems, see [Patch Theory and Where Prikk Stands](patch-theory.md), a background page.
 
 ## Core Caveats
 

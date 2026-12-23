@@ -194,7 +194,7 @@ are where they live now.
 
 ## What the block design trades, and what it does not
 
-Patch-theoretic systems have a known failure mode: **the exponential merge of Darcs's earlier formats**, which arises because
+One known failure mode of patch-theoretic systems is **the exponential merge of Darcs's earlier formats**, which arises because
 its patches are *context-dependent*. Reordering two of them requires **commuting** one into an equivalent
 that applies in the other's context, and resolving conflicts means searching those orderings.
 
@@ -216,7 +216,7 @@ then keeps that reasoning confined to the active working set, which is itself ca
 > implementation re-derived each block's state **from genesis**, so verifying the block at position
 > *i* cost O(i²) and the whole chain O(N³) — about 34 seconds at 160 blocks.
 
-**Prikk did not inherit Darcs's problem. It had a different one, and it lived in the verification path
+**Prikk did not inherit the problem of Darcs's earlier formats. It had a different one, and it lived in the verification path
 rather than the merge path** — which mattered more, not less, because verification is this project's
 central claim in a way that merge throughput is not. **It was found by measurement rather than by
 reading the design, and it is now fixed.**
