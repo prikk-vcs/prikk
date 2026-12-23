@@ -7,7 +7,7 @@
 //! a three-component one (`1.85.0`). Comparison here is by parsed `(major, minor, patch)` triple,
 //! with an absent patch component defaulting to `0`, never by string equality.
 //!
-//! Only the six live sites the handoff names are checked. Historical documents (`MILESTONES.md`,
+//! Only the six live sites the handoff names are checked. Historical documents (
 //! `rfcs/README.md`, `rfcs/IMPLEMENTATION-STATUS.md`, everything under `rfcs/done/` and
 //! `rfcs/handoffs/`) record what was true when they were written and must never be bound to the
 //! current authority — `rfcs/EXECUTION-ORDER.md` is the one exception living under `rfcs/`, because

@@ -20,10 +20,6 @@ pub(super) fn create(root: &Path) -> Result<Candidate> {
     fs::create_dir(&path)?;
     let candidate = Candidate { path };
     copy_tree(&root.join("release"), &candidate.path().join("release"))?;
-    fs::copy(
-        root.join("release-signers.toml"),
-        candidate.path().join("release-signers.toml"),
-    )?;
     Ok(candidate)
 }
 

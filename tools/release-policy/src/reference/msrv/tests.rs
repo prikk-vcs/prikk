@@ -171,7 +171,7 @@ fn spelling_normalization_accepts_the_documented_forms_and_rejects_a_real_mismat
 fn a_historical_document_with_a_stale_version_is_never_read() {
     let temporary = healthy_fixture();
     fs::write(
-        temporary.path().join("MILESTONES.md"),
+        temporary.path().join("HISTORY.md"),
         "Rust 1.70 compatibility was the floor at the time.\n",
     )
     .unwrap();

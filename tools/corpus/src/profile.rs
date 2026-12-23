@@ -5,10 +5,9 @@
 //! profile and synthesizes a throwaway prikk repository from it, driving the same `prikk` CLI a
 //! user would (RFC 139 §7) -- never `prikk-store` directly.
 //!
-//! `schema_version` is an integer field, following `release-signers.toml`'s own idiom
-//! (`schema_version = 1`), not a string like this project's JSON reports -- a profile is a
-//! human-editable *input*, the same category as `release-signers.toml`, not a machine-readable
-//! *output* like `verify --format json`.
+//! `schema_version` is an integer field (`schema_version = 1`), not a string like this
+//! project's JSON reports -- a profile is a human-editable *input* (TOML), not a
+//! machine-readable *output* like `verify --format json`.
 
 use std::collections::BTreeMap;
 

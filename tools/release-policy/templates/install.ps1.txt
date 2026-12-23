@@ -4,9 +4,8 @@
 # release asset (never committed as a tracked .ps1 file) -- see docs/src/guide/install.md.
 #
 # A passing checksum here proves this download matches what the release page published; it does
-# not prove *who* published it. In v0 one maintainer key signs every release tag; release-signers.toml
-# is empty because no multi-signer policy exists yet -- see the release, versioning, and compatibility
-# reference for the full statement. This script never claims more than that.
+# not prove *who* published it. In v0 one maintainer key signs every release tag -- see the
+# release, versioning, and compatibility reference for the full statement. This script never claims more than that.
 #
 # Usage (the one-line form; code piped to Invoke-Expression is not subject to execution policy,
 # unlike a saved .ps1 file run directly -- see docs/src/guide/install.md for the downloaded-file
@@ -331,8 +330,7 @@ try {
 
   Write-Host "prikk-install: done. Run 'prikk --version' (in a new terminal, if PATH was just updated)."
   Write-Host "prikk-install: this checksum proves the download matches what the release page published;"
-  Write-Host "prikk-install: it does not prove who published it. In v0 one maintainer key signs every release"
-  Write-Host "prikk-install: tag; release-signers.toml is empty because no multi-signer policy exists yet."
+  Write-Host "prikk-install: it does not prove who published it. In v0 one maintainer key signs every release tag."
 } finally {
   Remove-Item -Path $workDir -Recurse -Force -ErrorAction SilentlyContinue
 }

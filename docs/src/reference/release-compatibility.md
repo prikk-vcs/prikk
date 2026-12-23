@@ -24,9 +24,7 @@ identity-bearing objects, see the [data model](./data-model.md). For persistence
   **no second signer, no support window** (only the latest release gets fixes) **and no stability
   promise** for the object format, the CLI's JSON schemas or the library API. Each is absent on
   purpose and named here so nobody discovers it after depending on it.
-- `release-signers.toml` is **empty because no multi-signer policy exists yet**, not because releases
-  are unsigned: every release tag is signed by the maintainer key and verified before it is pushed.
-  The file gains entries the day a second maintainer with a release key exists
+- **Every release tag is signed by the maintainer key and verified before it is pushed.** A list of release keys is made the day a second maintainer with a release key exists
   ([§ What changes as the project grows](#what-changes-as-the-project-grows)).
 
 ## Compatibility Surfaces
@@ -386,8 +384,8 @@ integrity of transport. Whatever you obtain, verify its content with `prikk veri
 ## What changes as the project grows
 
 - **A second maintainer with a release key.** On the owner's explicit word, in a commit naming the
-  person and the fingerprint, `release-signers.toml` gains its first entries; from then on a release
-  tag must be signed by a key in that set, and the release-policy tool gains that one check.
+  person and the fingerprint, a list of release keys is made then; from then on a release
+  tag must be signed by a key in that list, and the release-policy tool checks each tag against it.
 - **A first production user.** A support window is stated, `SECURITY.md`'s advisory path is exercised
   once as a drill, and the memory and cost measurements release prep already takes become numbers a
   user can rely on.

@@ -28,8 +28,7 @@ this project.
 
 **What it claims, and what it does not.** A passing checksum proves the file you received matches
 what the release page published; it does not prove *who* published it.
-In v0 one maintainer key signs every release tag; `release-signers.toml` is empty because no
-multi-signer policy exists — see
+In v0 one maintainer key signs every release tag — see
 [how prikk releases](../reference/release-compatibility.md#how-prikk-releases). The script prints this
 same statement when it finishes, rather than only stating it here.
 

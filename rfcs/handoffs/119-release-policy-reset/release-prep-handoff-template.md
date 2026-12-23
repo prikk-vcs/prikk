@@ -183,4 +183,4 @@ finding goes to the dev team as a round. A rehearsal on the exact commit that wi
 
 ## 4. Not the team's
 
-Pushing, tagging, publishing, and `release-signers.toml` — never.
+Pushing, tagging, and publishing — never.

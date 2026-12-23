@@ -19,19 +19,24 @@ An amendment is an ordinary reviewed commit against these files. It requires:
 
 - an accepted RFC that states the amendment and its rationale;
 - the project owner's approval, since requirement changes are a reserved decision;
-- a corresponding update to `MILESTONES.md` where the requirement is gate-tracked.
 
 Do not amend a requirement to match an implementation that failed to meet it. Record the gap instead, and
 let the RFC decide whether to close it or to change the requirement deliberately.
 
-## Two milestone schemes — read this before resolving any gate label
+## Which milestones are delivered
 
-**Gate labels in the NFR matrix (`M0`–`M7`, `Beta`, `Public Preview`) belong to the original product
-scheme defined in `prikk-roadmap-milestones-v1.1.md`. They do not refer to `MILESTONES.md`.**
+**Gate labels in the NFR matrix (`M0`–`M7`, `Beta`, `Public Preview`) belong to the milestone scheme of `prikk-roadmap-milestones-v1.1.md`.** That is the only scheme; this is where each one stands:
 
-`MILESTONES.md` defines a *separate*, later corrective scheme that reuses the labels `M0`–`M3` with
-different meanings. Resolving an NFR gate against it produces the wrong answer about whether a requirement
-is met, overdue, or not yet due. The mapping table is maintained in `MILESTONES.md`.
+| Label | Milestone | Delivered? |
+|---|---|---|
+| M0 | Design Lock and Safe Scaffolding | yes |
+| M1 | Core Storage and Identity | yes; **NFR-PERF-01 is reduced, still missed** ([architecture](../docs/src/reference/architecture.md)) |
+| M2 | Minimal Patch Engine | yes |
+| M3 | Block DAG and Checkout | yes, **but for NFR-PERF-03**, which is argued, not benchmarked, and has no owner |
+| M4 | WASM Plugin and Audit | no |
+| M5 | Sync and Quarantine | sync yes; **quarantine dropped**: nothing enters a repository un-adopted, so the state it was for never arises |
+| M6 | Alpha Hardening | no |
+| M7 | Public Preview Readiness | no |
 
 ## Not tracked here
 

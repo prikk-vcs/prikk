@@ -46,7 +46,7 @@ bare number means current.**
 ## Proposed
 
 These records are under design review. All proposed RFCs must respect the dependencies in
-[`MILESTONES.md`](../MILESTONES.md).
+[`ROADMAP.md`](../ROADMAP.md).
 
 | ID | Title | Milestone |
 |---|---|---|

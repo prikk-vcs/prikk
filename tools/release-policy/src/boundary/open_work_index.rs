@@ -16,10 +16,10 @@
 //! explicit that a gate binds existence, not truth, and this one must not pretend to check an
 //! entry's one-line description for accuracy, only that the entry exists at all.
 //!
-//! **Deliberately excludes `MILESTONES.md` and `rfcs/accepted/`** (RFC 120 §6 Q2/Q3, ruled, not
-//! oversight): `MILESTONES.md`'s "State today" column is free prose with no marker this gate could
-//! read without interpreting it, and `rfcs/accepted/` holds thirteen files dominated by finished
-//! work -- widening the gated set to include it would teach readers to ignore the index.
+//! **Deliberately excludes `rfcs/accepted/`** (RFC 120 §6 Q3, ruled, not oversight): it holds
+//! thirteen files dominated by finished work -- widening the gated set to include it would teach
+//! readers to ignore the index. (RFC 120 §6 Q2 ruled the same for `MILESTONES.md`, a file that no
+//! longer exists.)
 
 use std::path::Path;
 
@@ -108,7 +108,7 @@ pub(super) fn check(root: &Path, errors: &mut Vec<BoundaryError>) {
 }
 
 /// The text strictly between the two HTML comment markers -- scoping every check to the declared
-/// index, not the surrounding prose (which discusses the backlog tables, `MILESTONES.md`, and the
+/// index, not the surrounding prose (which discusses the backlog tables and the
 /// findings-without-a-file section, none of which this gate reads).
 fn bound_index_text(text: &str) -> Option<&str> {
     let after_start = text

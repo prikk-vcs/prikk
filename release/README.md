@@ -10,7 +10,7 @@ Run the tracked policy audit from the repository root:
 cargo run --locked -p prikk-release-policy -- check
 ```
 
-The Rust workspace tool strictly parses the actual authority file, derives the outcome of every
+The Rust workspace tool derives the outcome of every
 release-evidence fixture, and fails when a computed outcome differs from its `expected` value. (RFC
 119 track A parked the signer/challenge suites and track B removed the release-state suite outright
 -- see `docs/src/reference/release-compatibility.md`'s Core Caveats.) Its focused Draft 2020-12
@@ -33,23 +33,7 @@ as a frozen historical baseline it is still cross-checked against, not a live Py
 
 ## Signer Authority
 
-The tracked authority file is [`release-signers.toml`](../release-signers.toml). Version 1 has exactly
-these fields:
-
-- `schema_version = 1`
-- `authorized_primary_fingerprints = ["..."]`
-
-Unknown fields and unsupported schema versions are invalid. Fingerprints are full uppercase OpenPGP
-primary fingerprints containing either 40 or 64 hexadecimal characters. The array is strictly sorted,
-contains no duplicates, and may contain multiple fingerprints.
-
-The committed array is empty. It authorizes no release signer and therefore blocks every official
-release. Creating this empty policy file is not signer bootstrap. The first fingerprint must be added by
-the separately reviewed initial-bootstrap transaction defined in DC-35, including proof of possession,
-two accountable reviewers, public incident/governance evidence, the 72-hour hold, and explicit lift.
-
-Private keys, secret key material, and sensitive recovery details never belong in this file or its
-review evidence.
+There is no authority file. In v0 one maintainer key signs every release tag, and the tag is verified before it is pushed; the procedure is in [How prikk releases](../docs/src/reference/release-compatibility.md#how-prikk-releases). A list of release keys is made when a second maintainer has a release key, and the transaction rules below are the frozen model of how a change to such a list is checked.
 
 ## Signer Transactions
 
