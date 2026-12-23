@@ -82,6 +82,8 @@ The way on depends on whether **this repository has a maintainer key that can si
 | *heads/main is closed here* | a closed branch is not built on | `prikk branch reopen heads/main`, then import | whoever holds a key reopens it |
 | *… do not share a state* | unrelated histories | `prikk setup <new-dir>` (it creates the directory), add the sender's key, import there | create a new, empty directory, run `prikk init` in it, add the sender's key, import there (`prikk init <dir>` refuses a directory that does not exist) |
 
+**One advance is refused, and nothing is written:** a delivery that brings a Block whose content does not replay to the state root its signer signed (`delivered-history-does-not-replay`, exit `1`). The sentence names the Block and says that the sender runs `prikk verify` there; no way round it is named, since the delivery is not what its signer signed. A first adoption of such a history, and `archive import --adopt`, say a line (*the imported history did not replay cleanly at block …*) and go on, so a backup can come back; a branch whose own history already fails is advanced as before.
+
 Two answers are not refusals. A branch that **already holds the bundle's tip, or a state that contains it**, says *nothing to adopt* and writes no `remotes/` pointer, because
 nothing in the bundle is new (and `bundle preview --adopt` of it says the same, once). And an adoption that succeeds removes `remotes/<ref>` when the adopted chain contains its state (it would say nothing the branch does not);
 a received pointer the chain does not contain stays, and the output names it.
