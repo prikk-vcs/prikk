@@ -64,9 +64,10 @@ pub(crate) fn merge_received_command(into: &str, from: &str) -> String {
 pub(crate) fn both_machines_worked_way_out(target_ref: &str) -> String {
     format!(
         "{target_ref} exists here, and the history this claim was made on is another line of it, which no branch here holds; no claim can carry it. Take that line in by a \
-         bundle and a merge, in each direction. On the other machine run `prikk bundle export --ref {target_ref} --output branch.bundle`; here run `prikk bundle import --input \
-         branch.bundle`, then {}; then the same the other way round: export here, import there, and merge there (if the branch has another name on the other machine, use that \
-         name in the first command, and `remotes/<that name>` after `--from`)",
+         bundle and a merge, in each direction. On the other machine run `prikk bundle export --ref {target_ref} --output ../branch.bundle`; here run `prikk bundle import --input \
+         ../branch.bundle`, then {}; then the same the other way round, with `../branch-back.bundle`: export here, import there, and merge there (the files are written beside the \
+         repository, not in it: a file in the worktree is committed with the next commit; if the branch has another name on the other machine, use that name in the first \
+         command, and `remotes/<that name>` after `--from`)",
         merge_received_command(target_ref, &format!("remotes/{target_ref}"))
     )
 }

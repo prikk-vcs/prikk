@@ -1063,10 +1063,10 @@ fn parent_not_reached_refusal(
         (None, None) => format!(
             "block {parent_id} is not held on any local branch here. Carry the branch it \
              belongs to first: in this repository run `prikk sync have <that-branch> --output \
-             have.bin`; in the repository the claims came from run `prikk sync build \
-             <that-branch> --have have.bin --output art.bin`; back here run `prikk sync accept \
-             art.bin --claims-out claims.txt` and `prikk sync seal <that-branch> --claims \
-             claims.txt`; then run `prikk branch create {target_ref} --from <that-branch>` and \
+             ../have.bin`; in the repository the claims came from run `prikk sync build \
+             <that-branch> --have ../have.bin --output ../art.bin`; back here run `prikk sync accept \
+             ../art.bin --claims-out ../claims.txt` and `prikk sync seal <that-branch> --claims \
+             ../claims.txt`; then run `prikk branch create {target_ref} --from <that-branch>` and \
              seal again"
         ),
     };

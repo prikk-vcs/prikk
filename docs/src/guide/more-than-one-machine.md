@@ -192,10 +192,8 @@ A seed is **a file** (`author.seed` and `maintainer.seed` in your key directory;
 Two machines share `heads/main`. The laptop commits `c` and seals; the desktop commits `e` and seals; then each takes the other's work with `sync` ([Sync](sync.md)). That works, and it ends well:
 
 ```
-laptop$ prikk sync summary --output ../../exchange/summary.bin
-refs: 1
-wrote ../../exchange/summary.bin
-desktop$ prikk sync compare --summary ../../exchange/summary.bin
+laptop$ prikk sync summary --output ../summary.bin
+desktop$ prikk sync compare --summary ../summary.bin
 heads/main in-sync
 refs compared: 1
 ```
@@ -205,73 +203,147 @@ refs compared: 1
 **From then on, every `sync seal` between the two refuses.** The laptop works (`f`), the desktop works (`g`), and the desktop takes the laptop's claim:
 
 ```
-desktop$ prikk sync seal heads/main --claims ../../exchange/claims.txt
-error: precondition not met: sync seal heads/main: claim 2f8101f9… builds on block 9172d19f…, which heads/main does not reach (heads/main is at block 6f156a93…); sealing it here would drop the history it was made on -- refusing, nothing was written. To carry it: heads/main exists here, and the history this claim was made on is another line of it, which no branch here holds; no claim can carry it. Take that line in by a bundle and a merge, in each direction. On the other machine run `prikk bundle export --ref heads/main --output branch.bundle`; here run `prikk bundle import --input branch.bundle`, then `prikk merge --allow-no-audit --into heads/main --from remotes/heads/main` (it finds the baseline itself: the newest block that both heads/main and remotes/heads/main reach); then the same the other way round: export here, import there, and merge there (if the branch has another name on the other machine, use that name in the first command, and `remotes/<that name>` after `--from`)
+desktop$ prikk sync seal heads/main --claims ../claims.txt
+error: precondition not met: sync seal heads/main: claim 39df0295… builds on block c13f83ef…, which heads/main does not reach (heads/main is at block a56e829b…); sealing it here would drop the history it was made on -- refusing, nothing was written. To carry it: heads/main exists here, and the history this claim was made on is another line of it, which no branch here holds; no claim can carry it. Take that line in by a bundle and a merge, in each direction. On the other machine run `prikk bundle export --ref heads/main --output ../branch.bundle`; here run `prikk bundle import --input ../branch.bundle`, then `prikk merge --allow-no-audit --into heads/main --from remotes/heads/main` (it finds the baseline itself: the newest block that both heads/main and remotes/heads/main reach); then the same the other way round, with `../branch-back.bundle`: export here, import there, and merge there (the files are written beside the repository, not in it: a file in the worktree is committed with the next commit; if the branch has another name on the other machine, use that name in the first command, and `remotes/<that name>` after `--from`)
 ```
 
-**Nothing is lost and nothing is damaged;** `sync seal` refuses before it writes anything. The sentence is the route, and it works. Every command below was run; the bundle is kept in `exchange/`, **outside both worktrees** (a file left in a worktree is a new file for the next `commit --from-worktree`), and removed once it has been taken in. Send the laptop's work to the desktop first:
+**Nothing is lost and nothing is damaged;** `sync seal` refuses before it writes anything.
+
+### The route the sentence names
+
+Every command below was run. **The files are written beside the repository (`../branch.bundle`), not in it:** a file left in a worktree is a new file for the next `commit --from-worktree`, and the bundle would become part of the project. Copy each file to the other machine's directory by whatever means you already have. Send the laptop's work to the desktop first:
 
 ```
-laptop$ prikk bundle export --ref heads/main --output ../../exchange/branch.bundle
+laptop$ prikk bundle export --ref heads/main --output ../branch.bundle
 exported heads/main
-tip block: 56f44202…
+tip block: ef24be70…
 …
-desktop$ prikk bundle import --input ../../exchange/branch.bundle
+desktop$ prikk bundle import --input ../branch.bundle
 received remotes/heads/main
 …
 class: no-local-history
-note: no local ref was created or advanced, and no MAINTAINER key was trusted; this repository now holds the received history at remotes/heads/main, …
 desktop$ prikk merge --allow-no-audit --into heads/main --from remotes/heads/main
 merged remotes/heads/main into heads/main
-baseline block: 0ad76cc7…, the newest block both branches reach
+baseline block: a5501389…, the newest block both branches reach
 shared patches: 2, held by both branches since the baseline: they are part of the baseline the proof starts from, and applied once
-parent block: 6f156a93…
-adopted target block: 56f44202…
+parent block: a56e829b…
+adopted target block: ef24be70…
 adopted patches: 1
 …
-materialized into the worktree: files written: 1, unchanged: 4, deleted: 0
 ```
 
-(`bundle import` says *no MAINTAINER key was trusted* and that `verify` reports the received history as not verified: both machines here already trust each other's key ([section 2](#2-how-a-second-machine-joins)), and the merge is the step that takes the work in.) Then the other way round, the desktop's work to the laptop: the same three commands with the machines swapped. The laptop's merge adopts one patch, the desktop's `g`:
+(`bundle import` does not take the work in; the merge does.) Then the other way round, the desktop's work to the laptop, with the second name so that no file is overwritten:
 
 ```
-desktop$ prikk bundle export --ref heads/main --output ../../exchange/branch.bundle
-laptop$ prikk bundle import --input ../../exchange/branch.bundle
+desktop$ prikk bundle export --ref heads/main --output ../branch-back.bundle
+laptop$ prikk bundle import --input ../branch-back.bundle
 laptop$ prikk merge --allow-no-audit --into heads/main --from remotes/heads/main
 merged remotes/heads/main into heads/main
-baseline block: 56f44202…, the newest block both branches reach
-adopted target block: eae3a093…
+baseline block: ef24be70…, the newest block both branches reach
+adopted target block: 61dc5cb5…
 adopted patches: 1
 …
 ```
 
-Both machines now have the same files, `verify` exits `0` on both, and `sync compare` says `in-sync`:
+Both machines now have the same files, `verify` exits `0` on both, and `sync compare` says `in-sync`; the next commit on each side holds only its own new file. **The merge is needed on each side where that side has work the other lacks.** Where only one machine has new work, the other's merge answers *remotes/heads/main has no patches to adopt since baseline …* and exits `1`: that side already holds everything, and nothing is wrong.
+
+**After it the two hold the same work, but not the same tip,** so the next exchange needs the same again. The next part ends that.
+
+### One tip again
+
+From the state above (or from the state after `sync`, before the merges: the files are equal there too), the two machines can be given **one branch with one tip**, with nothing redone. The laptop makes a new branch from its tip and sends it; the desktop adopts it as its own:
 
 ```
-laptop$ ls
-a.txt  c.txt  e.txt  f.txt  g.txt
-desktop$ ls
-a.txt  c.txt  e.txt  f.txt  g.txt
-desktop$ prikk sync compare --summary ../../exchange/summary.bin
-heads/main in-sync
-refs compared: 1
+laptop$ prikk branch create heads/shared --from heads/main
+created branch heads/shared
+…
+laptop$ prikk bundle export --ref heads/shared --output ../shared.bundle
+desktop$ prikk bundle import --input ../shared.bundle --adopt
+heads/shared: adopted as a local branch
+…
+desktop$ prikk branch switch heads/shared
+switched from heads/main to heads/shared
+files written: 0
+files unchanged: 5
+files deleted: 0
+laptop$ prikk branch switch heads/shared
+desktop$ prikk branch close heads/main
+laptop$ prikk branch close heads/main
 ```
 
-Three things to know about it:
+Both machines are at the same block of `heads/shared`, with the same files, and `verify` exits `0` on both. **Closing `heads/main` keeps it:** nothing is reclaimed, and `prikk branch reopen heads/main` opens it again. From then on **later work goes across with `bundle import --adopt` alone, with no merge, and the tips stay equal:** one side works, exports `heads/shared`, the other imports it with `--adopt` (*heads/shared: advanced by 1 state*), which writes the new files into the worktree, then the other way round.
 
-- **The merge is needed on each side, where each side has work the other lacks.** Here both did (`f` and `g`). Where only one machine has new work, the other's merge says *remotes/heads/main has no patches to adopt since baseline …* and exits `1`: that side already holds everything the other has, and nothing is wrong. Go on to the other direction.
-- **After it the two hold the same work, but not the same tip** (the laptop's is `53b89257…`, the desktop's `eae3a093…`). So **each later exchange between the two is a bundle and a merge, in each direction, not `sync seal`:** measured, the next `sync seal` after the laptop works again refuses with the same sentence.
-- **A machine with another name for the branch** uses it: `bundle export --ref heads/<its name>` there, and `remotes/heads/<its name>` after `--from` here.
+**Working on both at once splits them again.** If both machines commit before they exchange, the import with `--adopt` is refused (*not adopted: … both advanced from RefState …, so neither holds the other; the history is kept as remotes/heads/shared*), and the way out it prints, a merge into `heads/shared`, goes through when the two edits do not conflict. It does so on each side, in its own block, so the two tips differ again, and the cure is the same as above with a new name (`heads/shared-2`): the steps of this section from the laptop's `branch create` on, run again.
 
-**When the two edits conflict.** Both machines edit the same line of `a.txt` (`laptop` there, `desktop` here) and seal, and the desktop takes the laptop's bundle:
+### When the two edits conflict
+
+Both machines edit the same line of `a.txt` (`laptop` there, `desktop` here); the desktop has also added `e.txt`. Both seal, and the desktop takes the laptop's bundle:
 
 ```
 desktop$ prikk merge --allow-no-audit --into heads/main --from remotes/heads/main
-error: precondition not met: merge refused: remotes/heads/main is not confluent with heads/main from baseline eae3a093… (outcome: Conflict, reason: pair_conflict)
-desktop$ cat a.txt
-desktop
-desktop$ prikk verify
-…
+error: precondition not met: merge refused: remotes/heads/main is not confluent with heads/main from baseline 3a551646… (outcome: Conflict, reason: pair_conflict)
 ```
 
-Nothing was written: the desktop's `a.txt` is as it was, and `verify` exits `0`. **`prikk merge` does not resolve a conflict** ([Merge](merge.md#conflicts); [why](../reference/patch-algebra.md#conflict-resolution-is-refused-by-design)). **Writing the result you want over your own edit does not settle it:** the desktop wrote `both` into `a.txt` and sealed it, and the laptop's merge of that, run, still refused with `Conflict`, `pair_conflict`. This guide has no route to offer for a line that both machines changed: none was found, and the two machines keep their own text. **Two edits of different lines of one file are refused too, as `Deferred`** ([Patch Algebra](../reference/patch-algebra.md#evidence-outcomes)); a merge takes in work on files that only one side changed.
+Nothing was written, and `verify` exits `0`. **`prikk merge` does not resolve a conflict** ([Merge](merge.md#conflicts); [why](../reference/patch-algebra.md#conflict-resolution-is-refused-by-design)); what it does not do is leave you without a way: **one machine's line becomes the common line, and the other machine writes its own work on top of it.** Two edits of different lines of one file are refused too (as `Deferred`, `same_node_text_transform_deferred`), and the same route serves them.
+
+**First, list what the desktop did since the split.** The merge's message names the baseline (the split); `prikk diff` lists the desktop's changes from there:
+
+```
+desktop$ prikk diff --from 3a551646… --to heads/main
+entries: 2
+modified a.txt
+--- a/a.txt
++++ b/a.txt
+@@ -1,4 +1,4 @@
+-1
++desktop
+ 2
+ 3
+ 4
+added e.txt
+--- /dev/null
++++ b/e.txt
+@@ -0,0 +1 @@
++e
+```
+
+That is what has to be put back: here, `e.txt`, and the text of line 1 that the desktop wants. **Then the route:** the laptop's line is the common one, and the desktop works on top of it. (The files are named as in the sections above, beside the repositories.)
+
+```
+laptop$ prikk branch create heads/shared --from heads/main
+created branch heads/shared
+…
+laptop$ prikk bundle export --ref heads/shared --output ../shared.bundle
+desktop$ prikk bundle import --input ../shared.bundle --adopt
+heads/shared: adopted as a local branch
+…
+desktop$ prikk branch switch heads/shared
+switched from heads/main to heads/shared
+files written: 1
+files unchanged: 1
+files deleted: 1
+```
+
+The desktop's worktree is now the laptop's: `a.txt` has the laptop's line, and `e.txt` is gone (it is in `heads/main`, not in `heads/shared`). **The desktop writes the text it wants into `a.txt`, puts `e.txt` back by hand** (recreate it, or read it from the closed side with `prikk cat --path e.txt --ref heads/main --output ../e-from-main.txt` and move the file in), commits, seals, and sends the branch back:
+
+```
+desktop$ prikk commit --from-worktree -m "the desktop's work, again"
+recorded worktree patch in active WAL
+baseline ref: heads/shared
+…
+operations: 2
+desktop$ prikk seal --allow-no-audit
+sealed active WAL into block
+desktop$ prikk bundle export --ref heads/shared --output ../shared-back.bundle
+laptop$ prikk bundle import --input ../shared-back.bundle --adopt
+heads/shared: advanced by 1 state, published with your own key
+…
+laptop$ prikk branch switch heads/shared
+switched from heads/main to heads/shared
+files written: 2
+…
+laptop$ prikk branch close heads/main
+desktop$ prikk branch close heads/main
+```
+
+Both machines have the same files (`a.txt` as the desktop wrote it, `e.txt`), `verify` exits `0` on both, **and the same tip**; later work goes across with `bundle import --adopt` alone, as in the section above. **What it costs:** the desktop's own work since the split is done again on the new branch, under a new patch, by hand (the diff above is the list); the old line stays readable in the closed `heads/main` on each machine. Two things that do **not** work, both run: undoing your own edit and merging (*Deferred*, `sequence_internal_dependency_deferred`), and creating the new branch from the received ref (`branch create heads/shared --from remotes/heads/main` is refused: *this command does not accept received refs*).

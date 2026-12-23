@@ -960,9 +960,10 @@ Sealing would drop the history the claim was made on, so nothing was written. Th
 - **A local branch holds that history:** `prikk branch create <ref> --from <branch>` (for an existing `<ref>`, a new branch from it), then
   the same `sync seal`.
 - **`<ref>` exists here, and no branch here holds that history** (two machines that both worked on `<ref>` and took each other's work with `sync seal`):
-  the message says *`<ref>` exists here* and names a bundle and a merge, in each direction: `prikk bundle export --ref <ref> --output branch.bundle` on the other
-  machine, `prikk bundle import --input branch.bundle` and `prikk merge --allow-no-audit --into <ref> --from remotes/<ref>` here, then the same the other way round.
-  Keep the file outside the worktree. The whole walk, with its output, and what a conflict looks like, is in [Working on More Than One
+  the message says *`<ref>` exists here* and names a bundle and a merge, in each direction: `prikk bundle export --ref <ref> --output ../branch.bundle` on the other
+  machine, `prikk bundle import --input ../branch.bundle` and `prikk merge --allow-no-audit --into <ref> --from remotes/<ref>` here, then the same the other way round
+  (with `../branch-back.bundle`). The files are beside the repository, not in it: a bundle left in the worktree is committed with the next commit (0.69.0 and before printed
+  the bare name `branch.bundle`, and the same for `have.bin`, `art.bin` and `claims.txt` in the *Neither* case below). The whole walk, with its output, and what a conflict looks like, is in [Working on More Than One
   Machine](more-than-one-machine.md#6-when-both-machines-worked-at-the-same-time). An older prikk (0.69.0 and before) printed `prikk branch create <ref> --from
   <that-branch>` here instead, which answers *branch `<ref>` already exists*.
 - **The claims for that history are already accepted here** (`prikk sync pending` lists them): the message names them in order, one `prikk

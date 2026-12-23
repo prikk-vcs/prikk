@@ -51,8 +51,10 @@ fn run(repo: &Path, args: &[&str]) -> Output {
 }
 
 /// A repository that trusts the one maintainer key the harness signs with.
+/// Its own directory holds the repository as `repo`: the sentences write their files beside the repository (`../branch.bundle`), and two machines must not share that directory.
 fn machine(tag: &str) -> PathBuf {
-    let repo = support::unique_repo(tag);
+    let repo = support::unique_repo(tag).join("repo");
+    std::fs::create_dir_all(&repo).unwrap();
     support::init(&repo);
     support::trust_maintainer(&repo);
     repo
@@ -183,7 +185,7 @@ fn files(repo: &Path) -> Vec<String> {
     let mut found: Vec<String> = std::fs::read_dir(repo)
         .unwrap()
         .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
-        .filter(|name| name != ".prikk" && name != "branch.bundle")
+        .filter(|name| name != ".prikk")
         .collect();
     found.sort();
     found
@@ -220,18 +222,32 @@ fn the_refusal_for_a_branch_that_exists_here_names_a_route_that_ends_in_equal_fi
         ["bundle export", "bundle import", "merge --allow-no-audit"],
         "the three commands, in order: {said}"
     );
-    // The way the sentence says it: the other machine exports, this one imports and merges, then the same the other way round. The bundle file is carried by hand.
-    let carry = |from: &Path, to: &Path| {
-        support::ok(&run(from, &words(&commands[0])), "the export it names");
-        std::fs::copy(from.join("branch.bundle"), to.join("branch.bundle")).unwrap();
-        support::ok(&run(to, &words(&commands[1])), "the import it names");
-        support::ok(&run(to, &words(&commands[2])), "the merge it names");
-        // The file is a carrier, kept in neither worktree: both copies go once the merge has taken what they held.
-        std::fs::remove_file(from.join("branch.bundle")).unwrap();
-        std::fs::remove_file(to.join("branch.bundle")).unwrap();
+    // The way the sentence says it: the other machine exports, this one imports and merges, then the same the other way round, with the second name. **No file is removed:** the
+    // files are beside the repositories, and a worktree holds none of them.
+    let carry = |from: &Path, to: &Path, file: &str| {
+        let named = |command: &Vec<String>| -> Vec<String> {
+            command
+                .iter()
+                .map(|word| word.replace("../branch.bundle", &format!("../{file}")))
+                .collect()
+        };
+        support::ok(
+            &run(from, &words(&named(&commands[0]))),
+            "the export it names",
+        );
+        std::fs::copy(from.join("..").join(file), to.join("..").join(file)).unwrap();
+        support::ok(
+            &run(to, &words(&named(&commands[1]))),
+            "the import it names",
+        );
+        support::ok(&run(to, &words(&named(&commands[2]))), "the merge it names");
     };
-    carry(&laptop, &desktop);
-    carry(&desktop, &laptop);
+    assert!(
+        said.contains("`../branch-back.bundle`"),
+        "the second name is said: {said}"
+    );
+    carry(&laptop, &desktop, "branch.bundle");
+    carry(&desktop, &laptop, "branch-back.bundle");
     assert_eq!(files(&laptop), files(&desktop), "equal files");
     assert_eq!(
         files(&laptop),
@@ -256,6 +272,21 @@ fn the_refusal_for_a_branch_that_exists_here_names_a_route_that_ends_in_equal_fi
         text(&compared).contains("heads/main in-sync"),
         "{}",
         text(&compared)
+    );
+    // **Red with the bare names (`branch.bundle` in the worktree):** the next commit records the bundle as a file of the project. New work on each side must be the only thing a patch holds.
+    for (repo, file) in [(&laptop, "h.txt"), (&desktop, "i.txt")] {
+        std::fs::write(repo.join(file), b"new\n").unwrap();
+        let committed = support::commit(repo, "heads/main", "new work");
+        support::ok(&committed, "commit new work");
+        let said = text(&committed);
+        assert!(said.contains(file), "the new file is in the patch: {said}");
+        assert!(!said.contains(".bundle"), "no bundle in the patch: {said}");
+        assert!(said.contains("operations: 1"), "only the new file: {said}");
+        support::ok(&support::seal(repo, "heads/main"), "seal new work");
+    }
+    assert!(
+        laptop.join("../branch.bundle").exists() && desktop.join("../branch-back.bundle").exists(),
+        "no file was removed"
     );
 }
 
@@ -407,9 +438,7 @@ fn the_refusal_for_a_branch_that_does_not_exist_here_names_a_carry_that_ends_in_
         said.contains("is not held on any local branch here"),
         "{said}"
     );
-    // The carry, as printed, with `<that-branch>` named `heads/main`; files are written beside the repository, not in it.
-    let dir = std::env::temp_dir().join(format!("both-worked-carry-{}", support::unique_suffix()));
-    std::fs::create_dir_all(&dir).unwrap();
+    // The carry, as printed, with `<that-branch>` named `heads/main`; the files are written beside the repository (`../have.bin`), not in it, and carried between the two directories by hand.
     let named = commands_named(&said);
     let (have, build, accept, seal, create) =
         (&named[0], &named[1], &named[2], &named[3], &named[4]);
@@ -418,9 +447,6 @@ fn the_refusal_for_a_branch_that_does_not_exist_here_names_a_carry_that_ends_in_
             .iter()
             .map(|word| match word.as_str() {
                 "<that-branch>" => "heads/main".to_string(),
-                "have.bin" | "art.bin" | "claims.txt" => {
-                    dir.join(word).to_string_lossy().into_owned()
-                }
                 other => other.to_string(),
             })
             .collect()
@@ -433,7 +459,9 @@ fn the_refusal_for_a_branch_that_does_not_exist_here_names_a_carry_that_ends_in_
     };
     assert_eq!(&have[..2], ["sync", "have"], "{said}");
     go(&new, args(fill(have)));
+    std::fs::copy(new.join("../have.bin"), old.join("../have.bin")).unwrap();
     go(&old, args(fill(build)));
+    std::fs::copy(old.join("../art.bin"), new.join("../art.bin")).unwrap();
     go(&new, args(fill(accept)));
     go(&new, args(fill(seal)));
     assert_eq!(&create[..2], ["branch", "create"], "{said}");
@@ -464,4 +492,10 @@ fn the_refusal_for_a_branch_that_does_not_exist_here_names_a_carry_that_ends_in_
         "the sender's files"
     );
     verify_is_zero(&new, "on the receiver");
+    for name in ["have.bin", "art.bin", "claims.txt"] {
+        assert!(
+            !new.join(name).exists() && new.parent().unwrap().join(name).exists(),
+            "{name} is beside the repository, not in it"
+        );
+    }
 }

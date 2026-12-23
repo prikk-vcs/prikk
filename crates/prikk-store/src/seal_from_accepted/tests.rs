@@ -1120,7 +1120,7 @@ fn the_refusal_names_a_held_claim_for_the_parent_and_the_carry_when_none_is_held
         "{message}"
     );
     assert!(
-        message.contains("prikk sync have <that-branch> --output have.bin"),
+        message.contains("prikk sync have <that-branch> --output ../have.bin"),
         "{message}"
     );
     assert!(

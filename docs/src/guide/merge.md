@@ -140,6 +140,8 @@ decide. `patch_algebra`'s conservative subset (DC-16, DC-18) governs what can be
 all; if it is too narrow to merge something that should be mergeable, that is its own finding, not
 something this command works around.
 
+**For two machines of one person, a route that ends in one branch is run, with its output, in [When the two edits conflict](more-than-one-machine.md#when-the-two-edits-conflict).**
+
 ## Compatibility
 
 `verify`, `doctor`, `rollback-preview`, and the incremental lifecycle cache all work against a repository

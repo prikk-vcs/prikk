@@ -188,7 +188,7 @@ merely unbuilt.
 
 **Resolution already exists, and needs nothing further built**: `prikk merge` refuses on any
 conflict, and a person reconciles the two sides by authoring ordinary patches under their own key —
-the same committing every other change in this repository already goes through.
+the same committing every other change in this repository already goes through. **That holds on the other side's line, not on both:** a patch written over your own edit does not make the two merge (the merge still answers `Conflict`, `pair_conflict`); the person takes one side's branch and authors the other side's work again on top of it. The route is run, with its output, in [When the two edits conflict](../guide/more-than-one-machine.md#when-the-two-edits-conflict).
 
 ## Merge Plan Mapping
 
