@@ -74,6 +74,11 @@ pub(crate) fn confirm_advance(
     )
 }
 
+/// Record the Blocks a **published** advance's walk confirmed (the import calls this after the publication, so a refused or killed one records nothing).
+pub(crate) fn record_confirmed_advance(layout: &RepositoryLayout, blocks: Vec<ObjectId>) {
+    record_verified_blocks(layout, blocks);
+}
+
 /// [`confirm_advance`] from the two tip Blocks.
 pub(crate) fn confirm_advance_blocks(
     layout: &RepositoryLayout,

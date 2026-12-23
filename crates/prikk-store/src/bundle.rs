@@ -2507,7 +2507,7 @@ fn import_bundle_adopting_locked(
             // 0.58.0 R2 (i): record what the adopted history confirms, in `verify`'s record. Best effort; never a refusal.
             if let Some(blocks) = &plan.confirmed_blocks {
                 // An advance walked its lineage before its first write (0.70.0 fix round 3): what that walk confirmed is recorded, and it is not walked again.
-                crate::verified_blocks::record_verified_blocks(layout, blocks.clone());
+                crate::confirmed_history::record_confirmed_advance(layout, blocks.clone());
             } else if let Some((final_state_id, _)) = plan.states.last() {
                 adopted_history_note = crate::confirmed_history::record_adopted_history(
                     layout,
