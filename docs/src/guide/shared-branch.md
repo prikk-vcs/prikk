@@ -119,7 +119,7 @@ error: lock conflict: … lock already exists: <path> -- run `prikk unlock` to l
 `prikk unlock --lock <path> --yes` for each one whose holder `does not appear to be running`, after you have checked that nothing of yours is still running.
 Then run the same import again. The order is: **`verify` → `unlock` each → the same import again → `verify`**. When the current branch was
 being advanced, the files are written by that rerun too, **whatever point it was stopped at**: where the branch already holds the bundle's tip the import says *nothing to adopt*, and writes the files an earlier run did not write.
-If you changed one of those files since, nothing is written: the import exits `0`, names the files and says *restore or move aside any of these that you changed, then run `prikk branch switch heads/main`*, and the branch is as it was.
+If you changed one of those files since, none of the files is written (a publication that was still to finish is finished): the import exits `0`, names the files and says *restore or move aside any of these that you changed, then run `prikk branch switch heads/main`*, and your files stay as they are.
 A worktree that no stopped run left is not touched by *nothing to adopt*.
 
 ## Cost
