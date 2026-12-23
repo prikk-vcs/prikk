@@ -45,65 +45,9 @@ impl std::fmt::Display for AdoptedHistoryNote {
     }
 }
 
-/// What walking an **advance's** lineage before its first write found (0.70.0 fix round 3).
-pub(crate) enum AdvanceLineage {
-    /// Every Block replays to the root it signs; these are the Blocks the walk confirmed, to be recorded once the branch is published (the lineage is walked **once**).
-    Confirmed(Vec<ObjectId>),
-    /// The tip's lineage is already recorded as confirmed: nothing to walk, nothing to record.
-    AlreadyRecorded,
-    /// A Block does not replay, and the branch's own history already fails at that same Block: the delivery brings nothing worse than the branch has, so the advance is
-    /// as it was before this rule (the walk after the publication says its line).
-    FailsInTheBranchsOwnHistory,
-    /// A Block **the delivery brings** does not replay to the root it signs.
-    Fails(ObjectId),
-}
-
-/// Walk the lineage of the tip an advance would publish, over the delivery and the repository together (`reader`), **before anything is written**. Never writes.
-/// `local_ref_state_id` is the branch's own tip: where the walk fails, it is walked too, only to tell a Block the delivery brings from one the branch already holds.
-pub(crate) fn confirm_advance(
-    layout: &RepositoryLayout,
-    reader: &impl ObjectReader,
-    local_ref_state_id: ObjectId,
-    tip_ref_state_id: ObjectId,
-) -> Result<AdvanceLineage> {
-    confirm_advance_blocks(
-        layout,
-        reader,
-        tip_block(reader, local_ref_state_id)?,
-        tip_block(reader, tip_ref_state_id)?,
-    )
-}
-
 /// Record the Blocks a **published** advance's walk confirmed (the import calls this after the publication, so a refused or killed one records nothing).
 pub(crate) fn record_confirmed_advance(layout: &RepositoryLayout, blocks: Vec<ObjectId>) {
     record_verified_blocks(layout, blocks);
-}
-
-/// [`confirm_advance`] from the two tip Blocks.
-pub(crate) fn confirm_advance_blocks(
-    layout: &RepositoryLayout,
-    reader: &impl ObjectReader,
-    local_tip: ObjectId,
-    tip: ObjectId,
-) -> Result<AdvanceLineage> {
-    if crate::verified_blocks::load_verified_blocks(layout).contains(&tip) {
-        return Ok(AdvanceLineage::AlreadyRecorded);
-    }
-    let walked = confirm_lineage(reader, tip);
-    let Some((failed_at, _)) = walked.failure else {
-        return Ok(AdvanceLineage::Confirmed(walked.confirmed));
-    };
-    let local = confirm_lineage(reader, local_tip);
-    Ok(
-        if local
-            .failure
-            .is_some_and(|(block_id, _)| block_id == failed_at)
-        {
-            AdvanceLineage::FailsInTheBranchsOwnHistory
-        } else {
-            AdvanceLineage::Fails(failed_at)
-        },
-    )
 }
 
 /// Walk the lineage of the Block `landed_ref_state_id` (the adopted ref's tip RefState) names, and record what it confirms.

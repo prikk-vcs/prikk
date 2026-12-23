@@ -763,7 +763,7 @@ own signature, never by trusting the sender's:
 | `forged-publication-signature` | yes | no | yes | a delivered tip's MAINTAINER signature names an adopted key and does not verify |
 | `outside-version-rule` | yes | yes | yes | a path this version's rule refuses, **or a repository format number this build does not know**: a different version of `prikk` wrote it, and it is not damage |
 | `repository-format-too-old` | yes | yes | yes | the artifact comes from a format-8 repository and this one is format 6 or 7; `prikk format upgrade` moves it, and nothing was written |
-| `delivered-history-does-not-replay` | yes (`--adopt`, an advance) | yes (`would refuse`, with no *applies cleanly* beside it) | no | 0.70.0: a Block the advance brings does not replay to the state root its signer signed; the message names the Block, and nothing was written or stored |
+| `delivered-history-fails-verify` | yes (`--adopt`, an advance) | yes (`would refuse`, with no *applies cleanly* beside it) | no | 0.70.0: an object the advance brings (a Block reachable from the new tip and not from the branch's own, with its Patches and checkpoints) would fail `prikk verify` there; the message names the object and `verify`'s reason, and nothing was written or stored |
 | `worktree-files-in-the-way` | yes (`--adopt`) | no | yes (`--adopt`) | files the current branch does not track are where the write would put its files (0.67.0); the message names them, and nothing was written |
 
 `bundle preview` has `"command": "bundle-preview"`. `repository-format-too-old` is true of the receiving repository's state, so the

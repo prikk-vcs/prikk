@@ -46,6 +46,17 @@ pub fn author_signature(signer: &impl AuthorSigner, object_id: ObjectId) -> Resu
         signer.key_id(),
     )?;
     let signature_bytes = signer.sign(&preimage)?;
+    // Test hook (see `foundation::test_hooks::forge_for_test`): a signature that does not verify.
+    #[cfg(feature = "test-support")]
+    let signature_bytes = {
+        let mut signature_bytes = signature_bytes;
+        if crate::foundation::test_hooks::forge_for_test("author") {
+            if let Some(first) = signature_bytes.first_mut() {
+                *first ^= 0xFF;
+            }
+        }
+        signature_bytes
+    };
     let signature = Signature {
         algorithm: SignatureAlgorithm::Ed25519,
         key_id: signer.key_id().to_string(),

@@ -248,50 +248,190 @@ fn a_miss_over_a_damaged_lineage_refuses_and_records_nothing() {
     );
 }
 
-/// 0.70.0 fix round 3: the walk an **advance** makes before its first write. A Block the delivery brings that does not replay is found whether it is the tip or has a
-/// Block after it; a Block the branch's own history already fails at is not the delivery's; a sound lineage is handed back to be recorded, and walked once.
-/// **Red control (judge only the tip, or refuse whatever fails):** the middle shape reads as sound, or the branch's own failure is refused.
+/// 0.70.0 fix 4: an advance is judged **before it is written, with `verify`'s own checks**, over **what it brings** only (every Block reachable from the new tip and not from the
+/// branch's own tip): a Block in the tip, or in the middle with a sound Block after it, is the Block named; a Block the branch's own history already fails at is not the
+/// delivery's; a sound lineage is handed back to be recorded, and walked once; what the record already holds is not replayed again.
+/// **Red control (judge only the tip, or refuse whatever fails, or walk what is recorded again):** the middle shape reads as sound, the branch's own failure is refused, or the walk count moves.
 #[test]
-fn an_advance_is_walked_before_it_is_written_and_only_what_it_brings_is_refused() {
-    use super::{AdvanceLineage, confirm_advance_blocks};
-    let mut history = received("fix3-advance-walk", 9);
+fn an_advance_is_judged_before_it_is_written_and_only_what_it_brings_is_refused() {
+    use crate::bundle::advance_check::{AdvanceVerdict, verify_advance};
+    let mut history = received("fix4-advance-walk", 9);
     let good_tip = *history.blocks.last().unwrap();
     let local = history.blocks[4];
+    let judge = |history: &AnchoredHistory, from, to| {
+        verify_advance(&history.layout, &history.store, &[], from, to).unwrap()
+    };
 
     // Sound: the lineage the walk confirmed comes back, to be recorded after the publication; the record is not written by the walk.
     let walks = confirm_lineage_calls_for_test();
-    match confirm_advance_blocks(&history.layout, &history.store, local, good_tip).unwrap() {
-        AdvanceLineage::Confirmed(blocks) => {
-            assert_eq!(blocks, history.blocks, "every Block, oldest first");
+    match judge(&history, local, good_tip) {
+        AdvanceVerdict::Sound { confirmed } => {
+            let confirmed: BTreeSet<_> = confirmed.into_iter().collect();
+            assert!(
+                history.blocks[5..]
+                    .iter()
+                    .all(|block| confirmed.contains(block)),
+                "every Block the advance brings is confirmed"
+            );
         }
-        _ => panic!("a sound advance is confirmed"),
+        AdvanceVerdict::Fails(failure) => panic!("a sound advance is confirmed: {failure:?}"),
     }
     assert_eq!(confirm_lineage_calls_for_test() - walks, 1, "walked once");
     assert!(recorded(&history).is_empty(), "the walk records nothing");
 
     // The tip does not replay.
     let bad = write_block_with_a_wrong_root(&mut history, good_tip);
-    assert!(matches!(
-        confirm_advance_blocks(&history.layout, &history.store, local, bad).unwrap(),
-        AdvanceLineage::Fails(block) if block == bad
-    ));
+    match judge(&history, local, bad) {
+        AdvanceVerdict::Fails(failure) => assert_eq!(failure.object_id, bad),
+        AdvanceVerdict::Sound { .. } => panic!("a tip that does not replay is refused"),
+    }
     // A Block in the middle does not replay, and one follows it: it is still the Block named.
     let after = write_block_with_a_wrong_root(&mut history, bad);
-    assert!(matches!(
-        confirm_advance_blocks(&history.layout, &history.store, local, after).unwrap(),
-        AdvanceLineage::Fails(block) if block == bad
-    ));
+    match judge(&history, local, after) {
+        AdvanceVerdict::Fails(failure) => assert_eq!(failure.object_id, bad),
+        AdvanceVerdict::Sound { .. } => panic!("a middle Block that does not replay is refused"),
+    }
     // The branch's own history already fails at that Block: the delivery brings nothing worse, and the advance is as it was.
     assert!(matches!(
-        confirm_advance_blocks(&history.layout, &history.store, bad, after).unwrap(),
-        AdvanceLineage::FailsInTheBranchsOwnHistory
+        judge(&history, bad, after),
+        AdvanceVerdict::Sound { .. }
     ));
-    // A lineage already recorded is not walked.
+    // A lineage already recorded is not replayed again.
     crate::verified_blocks::record_verified_blocks(&history.layout, history.blocks.clone());
     let walks = confirm_lineage_calls_for_test();
     assert!(matches!(
-        confirm_advance_blocks(&history.layout, &history.store, local, good_tip).unwrap(),
-        AdvanceLineage::AlreadyRecorded
+        judge(&history, local, good_tip),
+        AdvanceVerdict::Sound { .. }
     ));
     assert_eq!(confirm_lineage_calls_for_test(), walks);
+}
+
+/// A reader over a history that serves some objects **as a delivery could carry them** (an envelope with another schema) or not at all. A delivery cannot be built this way by prikk
+/// (the sender's own write refuses it), so this is the only way to make the check that would refuse it fail: the unit test of each row the CLI cannot reach.
+struct Tampered<'a> {
+    inner: &'a crate::object_store::FileObjectStore,
+    replaced: std::collections::BTreeMap<ObjectId, ObjectEnvelope>,
+    hidden: BTreeSet<ObjectId>,
+}
+
+impl crate::object_store::ObjectReader for Tampered<'_> {
+    fn read_object(&self, id: ObjectId) -> prikk_error::Result<Option<ObjectEnvelope>> {
+        if self.hidden.contains(&id) {
+            return Ok(None);
+        }
+        if let Some(envelope) = self.replaced.get(&id) {
+            return Ok(Some(envelope.clone()));
+        }
+        self.inner.read_object(id)
+    }
+}
+
+/// 0.70.0 fix 4, the rows of the table the compiled binary cannot reach: an object an advance brings with a schema `verify` refuses (Block, Patch, Blob), and a Blob a Patch
+/// names that is not there. Each is the object named, with `verify`'s own reason, and only if it is what the advance brings (the same shapes under the branch's own tip are not).
+/// **Red controls:** leave the Block's, the Patch's or the Blob's schema and signature-envelope read out of `verify_advance`, or the Blobs a Patch names unjudged: the matching assertion fails.
+#[test]
+fn an_object_an_advance_brings_with_a_schema_verify_refuses_or_a_blob_that_is_missing_is_the_object_named()
+ {
+    use crate::bundle::advance_check::{AdvanceVerdict, verify_advance};
+    use crate::object_store::ObjectReader as _;
+    let history = received("fix4-advance-tampered", 9);
+    let (local, tip) = (history.blocks[4], *history.blocks.last().unwrap());
+    let brought_block = history.blocks[6];
+    let judge = |reader: &Tampered<'_>, from, to| {
+        verify_advance(&history.layout, reader, &[], from, to).unwrap()
+    };
+    let named = |verdict: AdvanceVerdict, object_type, object_id, expected: &str| match verdict {
+        AdvanceVerdict::Fails(failure) => {
+            assert_eq!(
+                (failure.object_type, failure.object_id),
+                (object_type, object_id)
+            );
+            // The reason is `verify`'s own for that check (the schema `validate_read_schema` refuses), not the reason of a later check that happens to refuse the same object too.
+            assert!(
+                failure.reason.contains(expected),
+                "{object_type:?}: {}",
+                failure.reason
+            );
+        }
+        AdvanceVerdict::Sound { .. } => panic!("{object_type:?} {object_id} is refused"),
+    };
+    let tamper = |id: ObjectId| {
+        let mut envelope = history.store.read_object(id).unwrap().unwrap();
+        envelope.schema_version = 9;
+        envelope
+    };
+    let reader = |replaced: Vec<(ObjectId, ObjectEnvelope)>, hidden: Vec<ObjectId>| Tampered {
+        inner: &history.store,
+        replaced: replaced.into_iter().collect(),
+        hidden: hidden.into_iter().collect(),
+    };
+
+    // A Block whose schema `verify` refuses.
+    named(
+        judge(
+            &reader(vec![(brought_block, tamper(brought_block))], vec![]),
+            local,
+            tip,
+        ),
+        ObjectType::Block,
+        brought_block,
+        "does not accept envelope schema 9",
+    );
+    // The same Block under the branch's own tip is not the delivery's.
+    assert!(matches!(
+        judge(
+            &reader(vec![(history.blocks[2], tamper(history.blocks[2]))], vec![]),
+            local,
+            tip
+        ),
+        AdvanceVerdict::Sound { .. }
+    ));
+
+    // A Patch of a brought Block, whose schema `verify` refuses; and a Blob it names, whose schema `verify` refuses, and one that is missing.
+    let (patch_id, blob_id) = history.blocks[5..]
+        .iter()
+        .flat_map(|block| {
+            let envelope = history.store.read_object(*block).unwrap().unwrap();
+            BlockPayload::decode_canonical(&envelope.canonical_payload)
+                .unwrap()
+                .patch_ids
+        })
+        .find_map(|patch_id| {
+            let patch = history.store.read_object(patch_id).unwrap().unwrap();
+            crate::patch_replay::decode::patch_referenced_blob_ids(
+                &patch.canonical_payload,
+                patch.schema_version,
+            )
+            .unwrap()
+            .into_iter()
+            .next()
+            .map(|blob_id| (patch_id, blob_id))
+        })
+        .expect("a brought Patch names a Blob");
+    named(
+        judge(
+            &reader(vec![(patch_id, tamper(patch_id))], vec![]),
+            local,
+            tip,
+        ),
+        ObjectType::Patch,
+        patch_id,
+        "does not accept envelope schema 9",
+    );
+    named(
+        judge(
+            &reader(vec![(blob_id, tamper(blob_id))], vec![]),
+            local,
+            tip,
+        ),
+        ObjectType::Blob,
+        blob_id,
+        "does not accept envelope schema 9",
+    );
+    named(
+        judge(&reader(vec![], vec![blob_id]), local, tip),
+        ObjectType::Blob,
+        blob_id,
+        "is missing",
+    );
 }

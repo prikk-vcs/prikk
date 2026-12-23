@@ -4,7 +4,7 @@
 //!
 //! | the delivery | result |
 //! |---|---|
-//! | an advance whose tip Block does not replay, sender's records or the receiver's own key, current branch or not | exit 1, `delivered-history-does-not-replay`, the store byte for byte as it was, no file written, `verify` 0 |
+//! | an advance whose tip Block does not replay, sender's records or the receiver's own key, current branch or not | exit 1, `delivered-history-fails-verify`, the store byte for byte as it was, no file written, `verify` 0 |
 //! | an advance whose **middle** Block does not replay, one after it | the same: held in `prikk-store` (`confirmed_history`'s `an_advance_is_walked…`), since `seal` refuses a parent that does not replay and no command makes this shape |
 //! | `bundle preview --adopt` of it | *would refuse* with that id, and no *applies cleanly* beside it |
 //! | a **first adoption** of the same bad history | says the line (*did not replay cleanly*), exit 0, as in 0.58.0 |
@@ -24,7 +24,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::Output;
 
-const ID: &str = "delivered-history-does-not-replay";
+const ID: &str = "delivered-history-fails-verify";
 const RECEIVER_KEY_ID: &str = "fix3-receiver";
 const RECEIVER_SEED: [u8; 32] = [0x53; 32];
 
@@ -50,7 +50,7 @@ fn bad_generation(repo: &Path, path: &str, content: &[u8]) {
     );
 }
 
-fn as_receiver(repo: &Path, args: &[&str]) -> Output {
+pub(super) fn as_receiver(repo: &Path, args: &[&str]) -> Output {
     support::prikk(repo)
         .env("PRIKK_MAINTAINER_KEY_ID", RECEIVER_KEY_ID)
         .env(
@@ -63,7 +63,7 @@ fn as_receiver(repo: &Path, args: &[&str]) -> Output {
 }
 
 /// A receiver with its own key, adopted, and the sender's key adopted.
-fn keyed_receiver(tag: &str) -> PathBuf {
+pub(super) fn keyed_receiver(tag: &str) -> PathBuf {
     let repo = keyless_receiver(tag);
     let signer =
         prikk_store::Ed25519MaintainerSigner::from_seed(RECEIVER_KEY_ID, &RECEIVER_SEED).unwrap();
@@ -85,7 +85,7 @@ fn keyed_receiver(tag: &str) -> PathBuf {
     repo
 }
 
-fn plain_export(repo: &Path, tag: &str) -> PathBuf {
+pub(super) fn plain_export(repo: &Path, tag: &str) -> PathBuf {
     let out = std::env::temp_dir().join(format!("fix3-{tag}-{}.pbndl", support::unique_suffix()));
     support::ok(
         &support::prikk(repo)
@@ -99,7 +99,7 @@ fn plain_export(repo: &Path, tag: &str) -> PathBuf {
 }
 
 /// Every file under `.prikk` (but locks and caches), with its bytes: "the store as it was".
-fn store_bytes(repo: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
+pub(super) fn store_bytes(repo: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
     fn walk(dir: &Path, root: &Path, out: &mut BTreeMap<PathBuf, Vec<u8>>) {
         for entry in std::fs::read_dir(dir).unwrap().flatten() {
             let path = entry.path();
@@ -119,7 +119,7 @@ fn store_bytes(repo: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
     out
 }
 
-fn worktree(repo: &Path) -> BTreeMap<String, Vec<u8>> {
+pub(super) fn worktree(repo: &Path) -> BTreeMap<String, Vec<u8>> {
     std::fs::read_dir(repo)
         .unwrap()
         .flatten()
@@ -134,7 +134,7 @@ fn worktree(repo: &Path) -> BTreeMap<String, Vec<u8>> {
 }
 
 /// The refusal, and everything it promises: exit 1 (its id is in the JSON, held by the callers), nothing stored, nothing written, `verify` 0.
-fn assert_refused(repo: &Path, run: impl Fn() -> Output, what: &str) {
+pub(super) fn assert_refused(repo: &Path, run: impl Fn() -> Output, what: &str) {
     let (store, files) = (store_bytes(repo), worktree(repo));
     let out = run();
     let said = text(&out);
@@ -187,7 +187,7 @@ fn tip_bad(tag: &str, keyed: bool) -> (PathBuf, PathBuf, PathBuf) {
     (source, receiver, bad)
 }
 
-fn adopt(repo: &Path, bundle: &Path, keyed: bool, json: bool) -> Output {
+pub(super) fn adopt(repo: &Path, bundle: &Path, keyed: bool, json: bool) -> Output {
     let mut args = vec![
         "bundle",
         "import",

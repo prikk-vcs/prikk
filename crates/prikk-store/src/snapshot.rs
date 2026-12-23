@@ -211,7 +211,13 @@ pub(crate) fn validate_snapshot_manifest(
             ))
         })?;
     let manifest = SnapshotManifest::decode(&decode_snapshot_blob(&envelope.canonical_payload)?)?;
-    if manifest.recomputed_state_root()? != block.state_merkle_root {
+    // Test hook (see `foundation::test_hooks::forge_for_test`): the sender's own export of a checkpoint it forged does not refuse it, as a hostile sender's build would not.
+    #[cfg(feature = "test-support")]
+    let described = crate::foundation::test_hooks::forge_for_test("checkpoint")
+        || manifest.recomputed_state_root()? == block.state_merkle_root;
+    #[cfg(not(feature = "test-support"))]
+    let described = manifest.recomputed_state_root()? == block.state_merkle_root;
+    if !described {
         return Err(PrikkError::Integrity(format!(
             "snapshot manifest does not recompute to its block's state root (Block {block_id}, \
              snapshot Blob {snapshot_blob_id})"

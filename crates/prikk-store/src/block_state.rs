@@ -123,6 +123,12 @@ impl LineageStateMemo {
         Self::default()
     }
 
+    /// Put a Block's already-derived state in the memo, as the walk that derived it would have (0.70.0 fix round 4: an advance's side Blocks start from a state its mainline
+    /// walk captured, and the walk over them then stops there instead of replaying the history again).
+    pub(crate) fn seed(&mut self, block_id: ObjectId, state: (NodeLifecycleState, TextCache)) {
+        self.verified.insert(block_id, state);
+    }
+
     /// Number of entries currently live. Read by [`verify_blocks_topological`] to track its own
     /// peak-concurrency diagnostic, and by the frontier-boundedness test that checks it.
     pub(crate) fn len(&self) -> usize {
@@ -491,6 +497,13 @@ pub(crate) fn seal_block_classified(
             } => {
                 let mut parent_block_ids = vec![mainline_parent, adopted_parent];
                 parent_block_ids.sort();
+                // Test hook (see `foundation::test_hooks::forge_for_test`): the other side's tip is not a common ancestor of the two parents.
+                #[cfg(feature = "test-support")]
+                let baseline = if crate::foundation::test_hooks::forge_for_test("baseline") {
+                    adopted_parent
+                } else {
+                    baseline
+                };
                 (
                     parent_block_ids,
                     BlockKind::Merge,
@@ -513,14 +526,27 @@ pub(crate) fn seal_block_classified(
     // state root its patches do not produce, as a faulty or hostile maintainer's would. No command authors one otherwise, so this is how a delivery whose block
     // does not replay is made for the tests that hold the refusal of it.
     #[cfg(feature = "test-support")]
-    let state_merkle_root = if std::env::var_os("PRIKK_TEST_SEAL_WRONG_ROOT").is_some() {
+    let state_merkle_root = if crate::foundation::test_hooks::forge_for_test("root") {
         prikk_object::MerkleRoot([0xEE; 32])
     } else {
         state_merkle_root
     };
     // RFC 136 increment 1b: a checkpoint carries its own state, written before the Block is encoded
     // and signed -- `snapshot_blob_ref` is inside the signed payload.
-    let snapshot_blob_ref = if checkpoint_due(&*object_store, state_parent)? {
+    // Test hook (see `foundation::test_hooks::forge_for_test`): a checkpoint whose manifest leaves one entry of the state out does not describe its Block.
+    #[cfg(feature = "test-support")]
+    let entries = {
+        let mut entries = entries;
+        if crate::foundation::test_hooks::forge_for_test("checkpoint") {
+            entries.pop();
+        }
+        entries
+    };
+    let checkpoint_wanted = checkpoint_due(&*object_store, state_parent)?;
+    #[cfg(feature = "test-support")]
+    let checkpoint_wanted =
+        checkpoint_wanted || crate::foundation::test_hooks::forge_for_test("checkpoint");
+    let snapshot_blob_ref = if checkpoint_wanted {
         Some(write_checkpoint_snapshot(
             object_store,
             entries,
@@ -1018,6 +1044,16 @@ fn validate_v2_lineage(
     memo: &LineageStateMemo,
 ) -> Result<Vec<(ObjectId, BlockPayload)>> {
     collect_v2_lineage(reader, tip, memo).map_err(|(_, err)| err)
+}
+
+/// The Blocks of `tip`'s state-derivation lineage not yet in `memo`, tip first, each decoded and shape-checked: what `verify_blocks_topological` is handed to judge a Block
+/// whose derivation parent is not among the Blocks it was given (0.70.0 fix round 4). A failure names the Block it stopped at.
+pub(crate) fn collect_lineage_payloads(
+    reader: &impl ObjectReader,
+    tip: ObjectId,
+    memo: &LineageStateMemo,
+) -> std::result::Result<Vec<(ObjectId, BlockPayload)>, (ObjectId, PrikkError)> {
+    collect_v2_lineage(reader, tip, memo)
 }
 
 /// [`validate_v2_lineage`], naming the Block it stopped at (0.58.0 R2: the adopting import and the commit's miss say which).

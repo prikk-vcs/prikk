@@ -1590,13 +1590,20 @@ fn author_inner<S: NodeIdEntropySource, A: AuthorSigner>(
     // signer is the only party that ever holds it, and Ed25519 signatures are not
     // public-key-recoverable, so `verify` has nothing to check this Patch's signature against
     // later unless it is captured here.
-    crate::author::author_key_index::record_author_key_material(
-        layout,
-        signer.key_id(),
-        signer.public_key_bytes(),
-        active_lock,
-    )
-    .map_err(AuthorError::Store)?;
+    // Test hook (see `foundation::test_hooks::forge_for_test`): the material is not recorded, as for an author who never shared a key.
+    #[cfg(feature = "test-support")]
+    let record_material = !crate::foundation::test_hooks::forge_for_test("unrecorded-author");
+    #[cfg(not(feature = "test-support"))]
+    let record_material = true;
+    if record_material {
+        crate::author::author_key_index::record_author_key_material(
+            layout,
+            signer.key_id(),
+            signer.public_key_bytes(),
+            active_lock,
+        )
+        .map_err(AuthorError::Store)?;
+    }
 
     // RFC 166 D1: `ref-name` is written only by a session's first commit. Ownership cannot have
     // changed on a later one -- a non-empty WAL already proves it (the ownership check above, which

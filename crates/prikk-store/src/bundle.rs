@@ -76,6 +76,7 @@ use std::ops::Range;
 
 mod adopt;
 pub(crate) mod adopt_local_ref;
+pub(crate) mod advance_check;
 pub use adopt::PublishedWith;
 pub(crate) mod carried_records;
 mod decision;
@@ -980,15 +981,14 @@ pub fn preview_bundle_adopting(
         preview::ConnectivityClass::Diverged => BundleConnectivityClass::Diverged,
         preview::ConnectivityClass::DoesNotConnect => BundleConnectivityClass::DoesNotConnect,
     };
-    // 0.70.0 fix round 3: a delivery the import refuses for a Block that does not replay is not one that *applies cleanly*, whatever its patches do.
+    // 0.70.0 fix rounds 3 and 4: a delivery the import refuses because something it brings fails `verify` is not one that *applies cleanly*, whatever its patches do.
     let does_not_replay = import_refusals
         .iter()
-        .any(|refusal| refusal.id == adopt::DELIVERED_HISTORY_DOES_NOT_REPLAY);
+        .any(|refusal| refusal.id == adopt::DELIVERED_HISTORY_FAILS_VERIFY);
     let conflict = preview.conflict.map(|answer| match answer {
         preview::ConflictAnswer::AppliesCleanly if does_not_replay => {
             BundlePreviewConflict::Undetermined {
-                reason: "the delivered history does not replay, so the import refuses it"
-                    .to_string(),
+                reason: "the delivered history fails verify, so the import refuses it".to_string(),
             }
         }
         preview::ConflictAnswer::AppliesCleanly => BundlePreviewConflict::AppliesCleanly,

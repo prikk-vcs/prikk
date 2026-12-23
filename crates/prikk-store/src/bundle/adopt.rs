@@ -123,8 +123,8 @@ pub fn maintainer_key_is_adopted(layout: &RepositoryLayout, key_id: &str) -> boo
 /// here. Refused before anything is written, naming both ways on, the flag first (it is the way meant for a forge).
 pub const NO_RECORDS_NO_KEY: &str = "this bundle carries no ref-log records and this repository has no usable maintainer key of its own: ask the sender for a bundle made with `prikk bundle export --with-ref-log`, or create a key with `prikk setup` (`prikk key status --role maintainer` says what is missing)";
 
-/// The `refusal-v1` id of an advance refused because a Block it brings does not replay to the root it signs (0.70.0 fix round 3; RFC 154 §4 condition 3 and §9).
-pub const DELIVERED_HISTORY_DOES_NOT_REPLAY: &str = "delivered-history-does-not-replay";
+/// The `refusal-v1` id of an advance refused because something it brings fails `prikk verify` (0.70.0 fix rounds 3 and 4; RFC 154 §4 condition 3 and §9).
+pub const DELIVERED_HISTORY_FAILS_VERIFY: &str = "delivered-history-fails-verify";
 
 /// How an adopted branch was published (0.70.0, RFC 154 §6): the sender's own signed ref-log records, republished unchanged and with
 /// no seed read, or one `RefUpdate` per state signed by the receiver's own key. **Never a mix, per import**: the bundle's manifest
@@ -529,6 +529,7 @@ pub(super) fn plan_adoption(
     chain: Option<RefStateChainRelation>,
     allow_non_fast_forward: bool,
     adopted_policy: &MaintainerTrustPolicy,
+    bundle_author_keys: &[crate::author::author_key_index::AuthorKeyEntry],
     reader: &impl ObjectReader,
 ) -> Result<AdoptionDecision> {
     let Some(adoption) = adoption else {
@@ -948,26 +949,33 @@ pub(super) fn plan_adoption(
                 }
             }
         }
-        // **A Block the advance brings must replay to the root it signs, before the first write** (0.70.0 fix round 3). `judge_delivered` judges signatures and replays nothing; this
-        // is the walk `verify` and `seal` make, over the delivery and the repository as they are read here, and its result is kept for the record, so the lineage is walked once.
+        // **What the advance brings must pass what `verify` checks, before the first write** (0.70.0 fix rounds 3 and 4): every Block reachable from the new tip through all parents and not
+        // from the branch's own tip, with its Patches (`advance_check`). `judge_delivered` judges signatures and replays nothing; this is the rest, over the delivery and the repository as
+        // they are read here, and the roots it recomputes are kept for the record, so the lineage is walked once.
         if let Some((tip_state, _, _)) = advance.last() {
-            match crate::confirmed_history::confirm_advance(layout, reader, local, *tip_state)? {
-                crate::confirmed_history::AdvanceLineage::Confirmed(blocks) => {
-                    confirmed_blocks = Some(blocks);
+            let verdict = super::advance_check::verify_advance(
+                layout,
+                reader,
+                bundle_author_keys,
+                crate::confirmed_history::tip_block(reader, local)?,
+                crate::confirmed_history::tip_block(reader, *tip_state)?,
+            )?;
+            match verdict {
+                super::advance_check::AdvanceVerdict::Sound { confirmed } => {
+                    confirmed_blocks = Some(confirmed);
                 }
-                crate::confirmed_history::AdvanceLineage::Fails(block) => {
+                super::advance_check::AdvanceVerdict::Fails(failure) => {
                     return Err(PrikkError::Refusal {
                         kind: prikk_error::RefusalKind::Named {
-                            id: DELIVERED_HISTORY_DOES_NOT_REPLAY,
+                            id: DELIVERED_HISTORY_FAILS_VERIFY,
                         },
                         message: format!(
-                            "bundle import --adopt: block {block} of the delivered history does not replay to the state root its signer signed, so its content is not what was signed; \
-                             nothing was written and no file was changed. The sender runs `prikk verify` there"
+                            "bundle import --adopt: {} {} of the delivered history fails `prikk verify`: {}; nothing was written and no file was changed. \
+                             The sender runs `prikk verify` there",
+                            failure.object_type, failure.object_id, failure.reason
                         ),
                     });
                 }
-                crate::confirmed_history::AdvanceLineage::AlreadyRecorded
-                | crate::confirmed_history::AdvanceLineage::FailsInTheBranchsOwnHistory => {}
             }
         }
         // The current branch also writes its worktree, by `merge`'s own rule: a clean worktree and nothing in the way. Not met: nothing

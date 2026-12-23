@@ -83,7 +83,7 @@ impl ImportRefusal {
             PrikkError::Refusal {
                 kind: prikk_error::RefusalKind::Named { id },
                 ..
-            } if *id == adopt::DELIVERED_HISTORY_DOES_NOT_REPLAY => id,
+            } if *id == adopt::DELIVERED_HISTORY_FAILS_VERIFY => id,
             _ => kind,
         };
         Self { id, object, error }
@@ -621,6 +621,7 @@ pub(super) fn decide(
             ref_state_chain,
             options.allow_non_fast_forward,
             &adopted_policy,
+            &author_keys,
             &reader,
         );
         match planned {

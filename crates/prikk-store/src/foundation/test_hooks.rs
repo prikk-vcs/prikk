@@ -43,6 +43,21 @@ pub(crate) fn pause_for_test(var: &str) {
     }
 }
 
+/// **The forging hooks** of a command run as a binary (`prikk-store`'s `test-support` feature, which no shipped build enables; 0.70.0 fix rounds 3 and 4): with
+/// `PRIKK_TEST_FORGE=<kinds>` set (comma-separated), a command makes the object a faulty or hostile maintainer's build would, so that a test can hold the refusal of a delivery
+/// that brings it. No shipped command makes any of these.
+/// - **`root`**: a sealed Block signs a state root its patches do not produce (`block_state::seal_block_classified`). `PRIKK_TEST_SEAL_WRONG_ROOT` is the same hook, kept.
+/// - **`author`**: a Patch's AUTHOR signature does not verify (`author_signing::author_signature`: one byte of the signature flipped).
+/// - **`checkpoint`**: a checkpoint is written whether or not one is due, and its snapshot manifest does not describe its Block (`seal_block_classified`: one entry of the state left out); `validate_snapshot_manifest` then lets that same process (the sender's export) pass it.
+/// - **`unrecorded-author`**: a Patch's AUTHOR key material is not recorded where the patch is authored (`node_authoring`), so a delivery carries none for it.
+/// - **`baseline`**: a merge Block records as its baseline the other side's tip, which is not a common ancestor of its parents (`seal_block_classified`).
+#[cfg(feature = "test-support")]
+pub(crate) fn forge_for_test(kind: &str) -> bool {
+    std::env::var("PRIKK_TEST_FORGE")
+        .is_ok_and(|kinds| kinds.split(',').any(|candidate| candidate.trim() == kind))
+        || (kind == "root" && std::env::var_os("PRIKK_TEST_SEAL_WRONG_ROOT").is_some())
+}
+
 /// The counting hooks of a command run as a binary (`test-support` only): with `<var>=<file>` set, each pass appends one line to `<file>`.
 /// - **`PRIKK_TEST_COUNT_REF_LOG_READS`** (0.67.0 N2): each whole read and decode of the ref log container (`kept_ref_log::load_ref_log_whole`).
 /// - **`PRIKK_TEST_COUNT_OBJECT_SNAPSHOTS`** (0.67.0 N2): each object snapshot opened (`ObjectReadSnapshot::open`).

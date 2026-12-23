@@ -2940,7 +2940,7 @@ pub(crate) fn active_wal_metadata_status_of(
 /// scanned, so `pending_v3_blocks` collects this block's already-decoded payload rather than
 /// discarding it. See that function's own doc for why deferring is what bounds
 /// `LineageStateMemo`'s memory instead of merely avoiding redundant re-derivation.
-fn verify_block_payload(
+pub(crate) fn verify_block_payload(
     object_store: &impl ObjectReader,
     block_id: ObjectId,
     format: RepositoryFormat,
