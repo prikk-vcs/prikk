@@ -1,7 +1,8 @@
 # RFC 175: One person, several machines, and a named remote
 
-**Status.** **PROPOSED 2026-12-23 by the architect.** A document for the owner to read; nothing is built or handed off from it before that.
-The build is 0.71.0 (0.70.0 scope, Series 3, approved 2026-12-20).
+**Status.** **ACCEPTED 2026-12-23 by the owner:** *"Yes. Approved. Verify carefully each of them matches my fundamental philosophy."* The build is
+0.71.0. **The verification found six places that did not match; the text below is corrected, and §12 lists them.** One of them, §6.1, is a new
+behaviour the owner had not read when approving: **it is not part of the acceptance until they say so.** Nothing is handed off yet.
 
 **Owner's direction (2026-12-17):** *"not to limit prikk to a local-centric tool … remote communication and data synchronization … migrate and
 synchronize keys appropriately, or authenticate signers and authors when migrating local machines."*
@@ -15,6 +16,7 @@ synchronize keys appropriately, or authenticate signers and authors when migrati
 | **K2a** | a lost machine's AUTHOR key can be retired | also gives a way out to a state that has none today (one id with two recorded keys) |
 | **K2b** | a new machine's author is shown as continuing the old one | **both** keys sign, or one person could claim another's work |
 | **K3** | one signed trust change works on all of a person's machines | today's statement **cannot**, measured (§2); a new *portable* kind can. No artifact format changes |
+| **J** (§6.1, for the owner) | after both machines worked, one merge brings them back to one tip | found by the verification |
 | **R2** | `prikk remote pull` and `prikk remote push`, over the user's own `ssh` | the far side never signs for a pull and is never sent a path on a command line |
 
 **What does not change:** an AUTHOR key confers no authority; nothing is trusted on arrival; prikk links no network crate; a secret stays in
@@ -35,7 +37,13 @@ Scripts and outputs: `.git-exclude/logs/0.70.0-series-3-rfc/`.
 5. **OpenSSH 10.6 refuses `-oProxyCommand=true` as a host after `--`** (*"hostname contains invalid characters"*). Without `--` it takes it as an
    option. The protection must not depend on which `ssh` the user has.
 6. **An older prikk answers `remote` with** *"unknown command: remote"*, exit 2.
-7. **An AUTHOR key cannot be retired, and one id with two recorded keys has no way out** (`author_key_index.rs`: *"This state has no way out"*).
+7. **After both machines have worked at the same time once, they never share a tip again.** A merge on one side makes a block that holds both tips, but
+   the other side cannot follow it, because `--adopt` follows the chain of ref-states and not the history of blocks. Work still travels: a bundle and a
+   `merge` **on each side** gives equal files and `in-sync`, twice in a row. But every later exchange needs another merge, for good.
+8. **`sync seal` refuses every later claim in that state,** and its advice ends in `branch create heads/main`, which answers *already exists*.
+9. **Taking a fast-forward with `merge` causes the same state** with no concurrent work at all.
+10. **A second sender's delivery is refused** while `remotes/heads/main` holds the first one's, even after that one was merged.
+11. **An AUTHOR key cannot be retired, and one id with two recorded keys has no way out** (`author_key_index.rs`: *"This state has no way out"*).
 
 ## 3. K2a: an AUTHOR key can be retired
 
@@ -45,10 +53,14 @@ Scripts and outputs: `.git-exclude/logs/0.70.0-series-3-rfc/`.
   an earlier point yet.
 - **Any other patch under that key has the outcome `retired`** wherever an author is named (`show`, `status`, `sync pending`, `sync accept`).
   The field is an open set, so this is one new value.
-- **`retired` is shown and never blocks.** A patch written before the loss and delivered after it looks the same as a thief's; prikk cannot
+- **`--plan-only` and the run itself count the patches under that key that are here but not on a local branch** (queued, pending, received). Those will read
+  `retired`; sealing or merging them first keeps them `sound`.
+- **`retired` is shown and never blocks.** `verify` prints nothing for it: a line that no command clears would be noise. A patch written before the loss and delivered after it looks the same as a thief's; prikk cannot
   tell them apart and says so. The maintainer who seals decides, as for every patch. `verify` keeps its exit code: a sealed `retired` patch
   would otherwise be a failure that no command clears.
-- **`commit` refuses to author with a key retired here,** before it writes anything, and names `prikk key generate`.
+- **Every command that authors refuses a key retired here,** before it writes anything. The sentence gives both steps: move `author.seed` and
+  `author.key-id` away, then `prikk key generate --role author --out <path>`. The second alone refuses, because the files exist (measured). On Windows the
+  sentence gives the Windows route.
 - **There is no "un-retire".** A key retired by mistake is replaced by a new one, which costs one command. What it signed stays `sound`.
 - **One id with two recorded keys:** `--public-key` names which of the two is retired. The other is then the one the id means, and the state
   is cleared. Without `--public-key`, such an id is refused and both keys are printed.
@@ -77,7 +89,8 @@ After that, a patch by the new key reads `author ed25519-B (sound), continuing e
 **Why today's kind names the tip:** so that an old statement cannot be replayed into a later state. Two rules give the same protection
 without it:
 
-- **`add` is refused if this repository's trust record has ever held that key.** An old `add` cannot bring back a retired or removed key.
+- **`add` is refused if this repository's trust record has held that key and holds it no longer.** An old `add` cannot bring back a retired or removed
+  key; the sentence names the local `trust maintainer add`, which is a fresh decision. **If the key is adopted already, there is nothing to do** (exit 0).
 - **`retire` only ever moves a key's point earlier** (0.69.0's rule). Replaying one changes nothing.
 
 `remove` and `rotate` have no portable form: `remove` can be undone, and `rotate` is an `add` and a `retire`.
@@ -110,16 +123,34 @@ blocks. One word for both would confuse.
 ### What each does
 
 - **`pull`** is `bundle export` on the far side and `bundle import --adopt` here. The far side reads no seed and changes no branch. If the branches
-  have diverged, the history lands beside the branch and the output names `merge`.
+  have diverged, the history lands beside the branch and the output names `merge`. With no `<ref>`, both commands take the current branch and print its
+  name.
 - **`push`** is `bundle export` here and an import there:
   - **a far repository with a signing key of its own** receives the history beside its branch, as a plain import does. A push never moves a
-    branch, or changes files, on a machine where somebody works;
+    branch, or changes files, on a machine where somebody works. **The person there takes it with `prikk received adopt remotes/heads/main`:** the same
+    decision as `bundle import --adopt`, over history that is already here. It is a new command, because `merge` would make a block of its own (§2.9);
   - **a far repository with no signing key** (a server) advances by the ref-log records the bundle carries, by the rules of
-    `bundle import --adopt`. The pusher's key must be adopted there.
+    `bundle import --adopt`. The pusher's key must be adopted there. **This half is built only if its design round shows how work goes on after two people pushed
+    at the same time.** Today the only way is a new repository, and that is not acceptable for a server. §6.1 does not solve it: it needs a key that signs.
 - **`pull` also lists the far side's portable statements that would change something here.** It applies none and stores none, and it names the
   command that does: `prikk trust apply --from <name> <statement id>`.
 - **Only what is missing is sent.** The receiver names the tips it holds, and the sender leaves out what those reach. The receiver checks that the
   result is complete before its first write.
+
+- **A received pointer is replaced without a flag when the local branch already holds everything it names.** Nothing is lost, and a second remote is no longer
+  refused after the first was taken. Otherwise it is refused as today, and the sentence names the ways out: adopt or merge it, or `received remove`.
+
+### 6.1 J: a branch follows a merge that holds it (**for the owner**)
+
+**The rule:** in a repository with its own signing key, an adopting import (so `pull` and `received adopt` too) also moves the branch when **the delivered tip
+has the local tip among its ancestors**, and every new block is signed by an adopted key. The repository publishes one ref-state of its own, after its own last one.
+
+- **Nothing can be lost:** the branch's whole history is inside what it moves to.
+- **Nothing is trusted that was not:** the same judgement of every new block as today.
+- **What the user gets:** both machines work, one of them merges, the other pulls, and they are at the same tip. Without it, §2.7 is what `remote pull` would give
+  its users after their first busy day.
+- **The design round must show** what an older prikk's `verify` says of such a branch, that no format step is needed, and what a retired key's point does to it. If any
+  answer is bad, it comes back to the owner.
 
 ### Which program runs, and how
 
@@ -163,13 +194,14 @@ The receiver imports only after the last byte has arrived and been checked. A cl
 
 | New thing | An older prikk |
 |---|---|
-| author retirements and continuity | they live in a new file in `trust/`. **It must refuse the repository,** or it would call a retired author `sound`: one format step, written only when the first such record is |
+| author retirements and continuity | they live in a new file in `trust/`. **It must refuse the repository,** or it would call a retired author `sound`: one format step |
 | a portable statement file | refuses it by its version |
 | a chain that holds an applied portable statement | refuses the repository by the same format step |
 | a far side without `remote` | answers *unknown command*; prikk here says that the far prikk is too old, and names the version needed |
 | bundle, sync and archive files | unchanged |
 
-**One format step for all of it, not three.** New repositories stay at format 10.
+**One format step for all of it, not three, and never by itself.** As format 11 did (0.69.0): `prikk format upgrade --to 12` makes it, and a command that needs it is
+refused before any write and names it. New repositories stay at format 10. Otherwise a retirement would silently lock out the same person's older prikk.
 
 ## 8. The controls: each must be able to fail
 
@@ -183,6 +215,9 @@ The receiver imports only after the last byte has arrived and been checked. A cl
 | a program in the worktree is not run | `PATH` with `.` and with an empty entry, and a file named `ssh` there |
 | the far side signs nothing for a pull | a far repository whose seed is unreadable |
 | a push does not touch a person's branch or files | a far repository with a key: refs and worktree byte-identical |
+| two machines meet again | both work, one merges, the other pulls: equal tips; and the same twice; and red without §6.1 |
+| a push is taken with one command | push, `received adopt`: equal tips, no new block |
+| two remotes | the second arrives after the first was taken |
 | a dropped connection has a way on | a cut at every message, on both sides, then the same command again |
 | a hostile far side is bounded | an endless stream, a huge length, an early close, terminal escapes |
 
@@ -193,9 +228,10 @@ on Linux. **Windows and macOS are measured, not assumed.**
 
 1. **K2a**, with the format step: it closes the gap the guide states today.
 2. **K3**, starting with the measurement in §5.
-3. **R2 pull**, then **R2 push**, each reviewed on its own.
-4. **K2b**, last: it is the only part that adds a label and removes no risk.
-5. The guide is rewritten around the new commands, every command run.
+3. **J, `received adopt` and the received pointer's rule** (§6, §6.1): useful with files alone, and the ground R2 stands on.
+4. **R2 pull**, then **R2 push** to a machine with its own key, each reviewed on its own. Push to a server only after its design round.
+5. **K2b**, last: it is the only part that adds a label and removes no risk.
+6. The guide is rewritten around the new commands, every command run.
 
 ## 10. Not in it
 
@@ -204,12 +240,25 @@ on Linux. **Windows and macOS are measured, not assumed.**
 - **Fetching on a timer, or anything that runs without being asked.**
 - **OpenPGP inside prikk, copying seeds as the recommended route, a quorum of maintainers, agent or hardware signing:** as ruled with the theme.
 
-## 11. For the owner
+## 11. The owner's ruling (2026-12-23)
 
-Each has a recommendation; one *yes* takes them all.
+*"Yes. Approved. Verify carefully each of them matches my fundamental philosophy."* It covers these four:
 
-1. **A `retired` author's patch is shown and never refused** (§3). Refusing would also stop honest work that arrives late.
-2. **A push to a machine with its own key lands beside the branch** (§6). The person there takes it with one command.
-3. **The commands are `prikk remote …`, not `prikk sync …`** (§6).
-4. **K2b is kept, and built last** (§4, §9). It is the least necessary part. It is here because you asked that authors be recognisable
-   when they change machines.
+1. A `retired` author's patch is shown and never refused (§3).
+2. A push to a machine with its own key lands beside the branch (§6).
+3. The commands are `prikk remote …`, not `prikk sync …` (§6).
+4. K2b is kept, and built last (§4, §9).
+
+## 12. The verification: what held, and what did not
+
+Each way forward the RFC named was run on `7548e9d8` (`arch-verify-*`, `arch-sync-*` and `arch-both-worked-by-bundle` in the log directory).
+
+| Ruling | Result |
+|---|---|
+| 1. shown, never refused | **holds.** Corrected: it named `key generate`, which refuses while the old files exist; and the retirement now counts work that would read `retired` |
+| 2. a push lands beside | **holds in what it protects.** Corrected: *"takes it with one command"* was false. `merge` made a new block, and the two machines never met again. `received adopt` is that command |
+| 3. `remote`, not `sync` | **holds.** Corrected: a second remote would have been refused after the first |
+| 4. continuity, last | **holds.** Nothing to correct |
+
+**And three outside the four rulings:** a format step that would have happened by itself (§7); a portable `add` that refused where nothing was wrong (§5); and
+the larger one, §2.7: `pull` stood on ground that does not hold once both machines work. §6.1 is the answer I recommend.
