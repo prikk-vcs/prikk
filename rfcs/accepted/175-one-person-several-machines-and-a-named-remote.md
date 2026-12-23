@@ -2,7 +2,7 @@
 
 **Status.** **ACCEPTED 2026-12-23 by the owner:** *"Yes. Approved. Verify carefully each of them matches my fundamental philosophy."* The build is
 0.71.0. **The verification found six places that did not match; the text below is corrected, and §12 lists them.** One of them, §6.1, is a new
-behaviour the owner had not read when approving: **it is not part of the acceptance until they say so.** Nothing is handed off yet.
+behaviour, **approved by the owner separately the same day** (*"Yes. Approved."*). Nothing of the 0.71.0 build is handed off yet.
 
 **Owner's direction (2026-12-17):** *"not to limit prikk to a local-centric tool … remote communication and data synchronization … migrate and
 synchronize keys appropriately, or authenticate signers and authors when migrating local machines."*
@@ -16,7 +16,7 @@ synchronize keys appropriately, or authenticate signers and authors when migrati
 | **K2a** | a lost machine's AUTHOR key can be retired | also gives a way out to a state that has none today (one id with two recorded keys) |
 | **K2b** | a new machine's author is shown as continuing the old one | **both** keys sign, or one person could claim another's work |
 | **K3** | one signed trust change works on all of a person's machines | today's statement **cannot**, measured (§2); a new *portable* kind can. No artifact format changes |
-| **J** (§6.1, for the owner) | after both machines worked, one merge brings them back to one tip | found by the verification |
+| **J** (§6.1) | after both machines worked, one merge brings them back to one tip | found by the verification |
 | **R2** | `prikk remote pull` and `prikk remote push`, over the user's own `ssh` | the far side never signs for a pull and is never sent a path on a command line |
 
 **What does not change:** an AUTHOR key confers no authority; nothing is trusted on arrival; prikk links no network crate; a secret stays in
@@ -140,7 +140,7 @@ blocks. One word for both would confuse.
 - **A received pointer is replaced without a flag when the local branch already holds everything it names.** Nothing is lost, and a second remote is no longer
   refused after the first was taken. Otherwise it is refused as today, and the sentence names the ways out: adopt or merge it, or `received remove`.
 
-### 6.1 J: a branch follows a merge that holds it (**for the owner**)
+### 6.1 J: a branch follows a merge that holds it (approved 2026-12-23)
 
 **The rule:** in a repository with its own signing key, an adopting import (so `pull` and `received adopt` too) also moves the branch when **the delivered tip
 has the local tip among its ancestors**, and every new block is signed by an adopted key. The repository publishes one ref-state of its own, after its own last one.
@@ -261,4 +261,4 @@ Each way forward the RFC named was run on `7548e9d8` (`arch-verify-*`, `arch-syn
 | 4. continuity, last | **holds.** Nothing to correct |
 
 **And three outside the four rulings:** a format step that would have happened by itself (§7); a portable `add` that refused where nothing was wrong (§5); and
-the larger one, §2.7: `pull` stood on ground that does not hold once both machines work. §6.1 is the answer I recommend.
+the larger one, §2.7: `pull` stood on ground that does not hold once both machines work. §6.1 is the answer, and the owner approved it on 2026-12-23 (*"Yes. Approved."*).
