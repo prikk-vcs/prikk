@@ -8,11 +8,10 @@
 //! with an absent patch component defaulting to `0`, never by string equality.
 //!
 //! Only the six live sites the handoff names are checked. Historical documents (
-//! `rfcs/README.md`, `rfcs/IMPLEMENTATION-STATUS.md`, everything under `rfcs/done/` and
-//! `rfcs/handoffs/`) record what was true when they were written and must never be bound to the
-//! current authority — `rfcs/EXECUTION-ORDER.md` is the one exception living under `rfcs/`, because
-//! its §6 rule 9 is a gate command every increment is required to run verbatim, today, not a record
-//! of the past.
+//! `rfcs/README.md`, everything under `rfcs/done/` and `rfcs/handoffs/`) record what was true when
+//! they were written and must never be bound to the current authority — `CONTRIBUTING.md` is the
+//! exception, because it lists the gate commands every change is required to run, today, not a
+//! record of the past.
 
 use std::path::Path;
 
@@ -24,7 +23,7 @@ const CARGO_TOML: &str = "Cargo.toml";
 const CI_WORKFLOW: &str = ".github/workflows/ci.yml";
 const DEVELOPMENT_GUIDE: &str = "docs/src/contributing/development.md";
 const RELEASE_COMPATIBILITY: &str = "docs/src/reference/release-compatibility.md";
-const EXECUTION_ORDER: &str = "rfcs/EXECUTION-ORDER.md";
+const CONTRIBUTING: &str = "CONTRIBUTING.md";
 
 struct Marker {
     file: &'static str,
@@ -66,7 +65,7 @@ const MARKERS: &[Marker] = &[
         pattern: r"cargo \+(\d+\.\d+\.\d+)",
     },
     Marker {
-        file: EXECUTION_ORDER,
+        file: CONTRIBUTING,
         name: "gate-command",
         pattern: r"cargo \+(\d+\.\d+\.\d+)",
     },

@@ -668,7 +668,7 @@ pub(crate) fn yaml_run_scripts_at(text: &str) -> Result<Vec<(usize, String)>, &'
 }
 
 /// RFC 141 increment 4: CI's `policy` job runs the three gates besides `check` (which `rust_policy`
-/// already accepts) in the invocation form EXECUTION-ORDER §6 rule 9 names. Exact match, no flag
+/// already accepts) in the invocation form `CONTRIBUTING.md` names. Exact match, no flag
 /// and no other subcommand -- `boundary-check --graph` is a read-only report, not a gate step, and
 /// is refused here like anything else the job does not spell.
 fn policy_gate_procedure(tail: &[String]) -> bool {

@@ -217,7 +217,7 @@ pub fn isolated_key_dir(repo: &Path) -> PathBuf {
 /// leak this and [`seed_file`] cause is handled one level up instead -- `scripts/gates.py` now makes
 /// a fresh `TMPDIR` per gate run and removes it after a passing run (kept, with its path printed, on
 /// a failure). A `cargo test` invoked directly, outside `gates.py`, still relies on the OS's own
-/// reaping of `TMPDIR`, same as always (`rfcs/EXECUTION-ORDER.md` §6 rule 9).
+/// reaping of `TMPDIR`, same as always (`CONTRIBUTING.md`).
 fn isolated_config_home(repo: Option<&Path>) -> PathBuf {
     use std::collections::HashMap;
     use std::sync::Mutex;
@@ -275,7 +275,7 @@ pub fn unique_suffix() -> String {
 /// test crates) causes is handled one level up, not per call site -- `scripts/gates.py` makes a
 /// fresh `TMPDIR` per gate run and removes it after a passing run (kept, with its path printed, on a
 /// failure). A plain `cargo test` invoked directly, outside `gates.py`, still relies on the OS's own
-/// reaping of `TMPDIR` (`rfcs/EXECUTION-ORDER.md` §6 rule 9).
+/// reaping of `TMPDIR` (`CONTRIBUTING.md`).
 pub fn unique_repo(tag: &str) -> PathBuf {
     let mut dir = std::env::temp_dir();
     dir.push(format!("prikk-cli-dc67-{tag}-{}", unique_suffix()));

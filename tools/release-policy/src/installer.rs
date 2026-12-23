@@ -17,7 +17,7 @@
 //! flat, keyword-free command lists.
 //!
 //! Rewriting that scanner to understand real POSIX shell syntax would be a substantial,
-//! security-relevant change to review-gated policy code (`EXECUTION-ORDER.md` §6 rule 5) — a
+//! security-relevant change to review-gated policy code (`CONTRIBUTING.md`, *Rules for every change*) — a
 //! different, dedicated increment, not a side effect of shipping an installer. Instead, the actual
 //! script text lives in `templates/*.sh.txt` — a `.txt` extension is outside
 //! `scannable_reference_file`'s `md|yml|yaml|sh` set, so it is read only by the loose,

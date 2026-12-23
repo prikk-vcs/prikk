@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The 15 local gates (`rfcs/EXECUTION-ORDER.md` §6 rule 9), run as one script (0.49.0 step 5, D8).
+"""The 15 local gates (`CONTRIBUTING.md`), run as one script (0.49.0 step 5, D8).
 
 Not a shell script. This repository's own `release-policy boundary-check`/`reference-check` scan every
 `.sh`/`.yml`/`.yaml` file under `.github`, `scripts`, and `release` against a closed, line-based command
@@ -37,7 +37,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # for it on that subcommand.
 DOC_ENV = {"RUSTDOCFLAGS": "-D rustdoc::private_intra_doc_links"}
 
-# rfcs/EXECUTION-ORDER.md §6 rule 9. 0.54.0 Part G1, item 3 reordered this list, cheapest and
+# CONTRIBUTING.md. 0.54.0 Part G1, item 3 reordered this list, cheapest and
 # least-dependent-on-a-build first: `fmt` (no compile at all), `git-diff-check` and `audit` (no
 # compile of this workspace's own code), the release-policy checks (compile one small tool crate,
 # `prikk-release-policy`, not the workspace), then the three Clippy passes (each a full compile),
@@ -172,7 +172,7 @@ def writable_directory(path):
 
 
 def choose_tmpdir():
-    # EXECUTION-ORDER.md §6 rule 9: an existing, writable TMPDIR is kept; else the system temp
+    # CONTRIBUTING.md: an existing, writable TMPDIR is kept; else the system temp
     # directory; the repository-local directory only as a last resort. A path that is long (a deep
     # checkout) makes Unix socket paths exceed SUN_LEN, so the repo-local choice is not the default.
     existing = os.environ.get("TMPDIR")

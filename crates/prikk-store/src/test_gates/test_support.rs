@@ -364,7 +364,7 @@ pub(crate) fn init_format_6_repository(
 /// folder leak this causes is handled one level up, not per call site -- `scripts/gates.py` makes a
 /// fresh `TMPDIR` per gate run and removes it after a passing run (kept, with its path printed, on a
 /// failure). A plain `cargo test` invoked directly, outside `gates.py`, still relies on the OS's own
-/// reaping of `TMPDIR` (`rfcs/EXECUTION-ORDER.md` §6 rule 9).
+/// reaping of `TMPDIR` (`CONTRIBUTING.md`).
 pub(crate) fn unique_temp_dir(name: &str) -> std::path::PathBuf {
     let mut path = std::env::temp_dir();
     path.push(format!("prikk-pr014-{name}-{}", unique_suffix()));

@@ -167,9 +167,8 @@ CLI can be built from crates.io — **their APIs may change without notice befor
 
 ## Development Gates
 
-Every change this project accepts passes the full gate set in
-[`rfcs/EXECUTION-ORDER.md`](./rfcs/EXECUTION-ORDER.md) §6 rule 9, which that document owns. The three
-commands worth running constantly, the rest of the set, and how work is reviewed here are in
+Every change this project accepts passes the full gate set. The three
+commands worth running constantly, the whole set, and how work is reviewed here are in
 [`CONTRIBUTING.md`](./CONTRIBUTING.md).
 
 ## More Detail

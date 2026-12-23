@@ -28,7 +28,7 @@ pub(crate) mod verify;
 // (DC-71-gated to `target_os = "linux"`, real repository mutation) -- gated to match it exactly,
 // not the broader `#[cfg(test)]` the other two names here still need for their own cross-platform
 // consumers in `verify::tests::ref_cluster`. A cross-target clippy run caught this as unused on
-// Windows before it shipped; see `EXECUTION-ORDER.md` §6 rule 9's own cross-target amendment.
+// Windows before it shipped; see the two cross-target `clippy` runs in `CONTRIBUTING.md`.
 // RFC 131 §3/§5: `pub(in crate::refs)`, not `pub(crate)` -- the sole consumer named above is
 // inside `refs` itself, and the function's own declaration is `pub(in crate::refs)` now too.
 #[cfg(test)]

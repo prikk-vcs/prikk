@@ -15,7 +15,7 @@ identity-bearing objects, see the [data model](./data-model.md). For persistence
 - No migration path, support window, LTS line, or 1.0 schedule is promised.
 - The workspace version alone does not identify an official release.
 - Current release checks are partly manual. `cargo deny` is not a configured gate. **`cargo audit`
-  is**: it runs as a standing release gate locally (`--no-fetch`, `rfcs/EXECUTION-ORDER.md` §6 rule 9)
+  is**: it runs as a standing release gate locally (`--no-fetch`, in [`CONTRIBUTING.md`](https://github.com/prikk-vcs/prikk/blob/main/CONTRIBUTING.md))
   and as a scheduled CI job every Monday against a **freshly fetched** advisory database
   (`.github/workflows/security-audit.yml`), so an advisory that arrives without any code change is
   still caught.
@@ -401,7 +401,7 @@ Run `cargo run --locked -p prikk-release-policy -- check` from the repository ro
 release-evidence schema and sequence fixture tables. It asserts date-time formats, rejects unknown
 schema assertions, fails when computed validity differs from a fixture's expected outcome, and leaves
 the worktree unchanged. It is one of the fifteen gates every candidate runs locally
-(`rfcs/EXECUTION-ORDER.md` §6 rule 9), and CI's `policy` job runs it with the other release-policy gates on every push.
+(see [`CONTRIBUTING.md`](https://github.com/prikk-vcs/prikk/blob/main/CONTRIBUTING.md)), and CI's `policy` job runs it with the other release-policy gates on every push.
 
 Every review and release record states the commands actually observed, and what was unavailable or
 inapplicable. Nothing — `cargo audit`, registry publication, a GitHub Release, Pages — is reported as

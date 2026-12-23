@@ -9,7 +9,7 @@ code, and it changes what a contribution should look like.
 **A drive-by pull request is not the expected shape of a contribution.** Every change that has
 landed in this repository went through a written proposal (an RFC, under `rfcs/`), design review,
 and then implementation against a fixed gate set, reviewed independently of whoever wrote it — in
-that order, not implementation first. `rfcs/EXECUTION-ORDER.md` is the single ordered view of what
+that order, not implementation first. `ROADMAP.md` is the single view of what
 is open and what it is waiting on.
 
 **What "independent" covers, and what it does not.** Implementation is reviewed independently of
@@ -60,7 +60,7 @@ summary), and exits 0 only when every one of them does. Each runs under an R1 (`
 scope when that is on `PATH`; the script says plainly when it is not, rather than silently running
 without one.
 
-The gate every candidate change must pass, verbatim from `rfcs/EXECUTION-ORDER.md` §6 rule 9 (what
+The gate every candidate change must pass (what
 `scripts/gates.py` runs):
 
 ```sh
@@ -82,6 +82,8 @@ only on a change touching platform-conditional (`#[cfg(target_os)]`) code — th
 caught by CI going red from exactly that gap before, on a change that carried no `cfg(target_os)` of
 its own, and running them always costs little next to the other thirteen.
 
+Scratch files of a test or gate run go in `TMPDIR` (the script makes a short-named directory under it and removes it after a green run), which on a machine with a memory-backed `/tmp` is fast; `target/` always stays on ordinary disk, because a debug build is too large for a memory-backed directory.
+
 In restricted environments where the default temporary directory is read-only, use a workspace-local
 one for the integration tests:
 
@@ -89,6 +91,20 @@ one for the integration tests:
 mkdir -p target/tmp
 TMPDIR="$PWD/target/tmp" cargo test --workspace --locked
 ```
+
+## Rules for every change
+
+1. **One increment per review.** No bundling. A larger piece of work lands one stage per review.
+2. **A defect is never a test's expected result.** A defect found on the way is reported with a small reproducer, and fixed as a change of its own.
+3. **Some files change only through a review that names them,** because they decide what the gates accept or what an object's identity is: the policy tool's accepted commands
+   (`tools/release-policy/src/command_scan/`), its reference rules (`tools/release-policy/src/reference.rs`), the format's schema list (`crates/prikk-store/src/format.rs`), the state-root
+   encoding (`crates/prikk-store/src/state_root.rs`), the frozen data in `release/oracle/`, and both command inventories (`release/release-policy-command-inventory-v1.json`,
+   `release/publication-command-inventory-v1.json`).
+4. **Workflow files, and shell or YAML files under `.github`, `scripts` and `release`, are scanned.** A new `run:` command needs a reviewed change to the accepted commands in the same increment.
+5. **In prose, write "release-policy `check`",** never the whole `cargo run` line that ends in that word: the scanner reads it as a command that must be registered.
+6. **Every report says what the two cross-target `clippy` runs gave.** They compile the Windows and macOS code, and run none of its tests: a change that concerns those platforms is
+   confirmed only by their CI jobs on the pushed commit.
+7. **Every report gives the test counts before and after, and says what did not change.** Take a count in a separate worktree at the named commit.
 
 ## Repository layout
 

@@ -23,7 +23,7 @@ does. Measured on one machine, same commit, same code:
 | unset (falls back to `/tmp`) | tmpfs | `[184.69 µs 185.52 µs 186.59 µs]`, ~15k iterations |
 | `<repo>/.git-exclude/tmp` | btrfs | `[15.721 ms 15.781 ms 15.852 ms]`, 100 iterations |
 
-**~85× apart, from `$TMPDIR` alone.** `rfcs/EXECUTION-ORDER.md` §6 rule 9 already tells you to move
+**~85× apart, from `$TMPDIR` alone.** `CONTRIBUTING.md` already tells you to move
 `$TMPDIR` to `.git-exclude/tmp` when `/tmp` is read-only — if you do that after a baseline was taken
 on `/tmp`, the next run reports criterion's own verdict as a regression this large (`+8000%` or more
 is typical, not a rounding artifact) against code that has not changed at all. **Pin `$TMPDIR`

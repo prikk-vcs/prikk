@@ -50,7 +50,7 @@ fn msrv_authority_fixture(temporary: &std::path::Path) {
     )
     .unwrap();
     fs::write(
-        temporary.join("rfcs/EXECUTION-ORDER.md"),
+        temporary.join("CONTRIBUTING.md"),
         "run `cargo +1.85.0 test --workspace --locked` for every candidate\n",
     )
     .unwrap();

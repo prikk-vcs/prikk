@@ -104,7 +104,7 @@ found it bundled three unrelated increments; DC-56, DC-57, DC-58, DC-59, DC-60, 
 complete or accepted. DC-45 through DC-48 are accepted preparatory work already landed, not competing
 future increments. **DC-52 moved to `archive/`** and is listed there.
 
-See [`EXECUTION-ORDER.md`](./EXECUTION-ORDER.md) for what each is blocked on and what to hand developers.
+See [`ROADMAP.md`](../ROADMAP.md) for what each is blocked on.
 
 ## Accepted
 

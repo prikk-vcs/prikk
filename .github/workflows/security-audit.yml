@@ -1,7 +1,7 @@
 name: Scheduled Security Audit
 
 # RFC 126 §3: `cargo audit --no-fetch` is one of the standing local gate commands
-# (`rfcs/EXECUTION-ORDER.md` §6 rule 9), but nothing in CI ever runs it, and `--no-fetch` means even
+# (`CONTRIBUTING.md`), but nothing in CI ever runs it, and `--no-fetch` means even
 # the local gate is only ever as current as whoever last updated their own advisory database. A new
 # advisory against a shipped dependency arrives on its own schedule, independent of any code change
 # -- this is the only check in the project that can find a problem with nobody touching the code, so

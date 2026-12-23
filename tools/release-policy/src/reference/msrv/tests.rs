@@ -61,9 +61,9 @@ fn write_release_compatibility(root: &Path, prose_version: &str, command_version
     .unwrap();
 }
 
-fn write_execution_order(root: &Path, command_version: &str) {
+fn write_contributing(root: &Path, command_version: &str) {
     fs::write(
-        root.join("rfcs/EXECUTION-ORDER.md"),
+        root.join("CONTRIBUTING.md"),
         format!("9. Gate set: `cargo +{command_version} test --workspace --locked`; `git diff --check`;\n"),
     )
     .unwrap();
@@ -76,12 +76,11 @@ fn healthy_fixture() -> tempfile::TempDir {
     fs::create_dir_all(temporary.path().join(".github/workflows")).unwrap();
     fs::create_dir_all(temporary.path().join("docs/src/contributing")).unwrap();
     fs::create_dir_all(temporary.path().join("docs/src/reference")).unwrap();
-    fs::create_dir_all(temporary.path().join("rfcs")).unwrap();
     write_cargo_toml(temporary.path(), "1.85");
     write_ci_workflow(temporary.path(), "1.85.0", "1.85.0");
     write_development_guide(temporary.path(), "1.85", "1.85.0");
     write_release_compatibility(temporary.path(), "1.85.0", "1.85.0");
-    write_execution_order(temporary.path(), "1.85.0");
+    write_contributing(temporary.path(), "1.85.0");
     temporary
 }
 
@@ -107,7 +106,7 @@ fn a_raised_msrv_names_every_stale_site() {
         "msrv-transcription-mismatch:.github/workflows/ci.yml:job-name:1.85.0",
         "msrv-transcription-mismatch:docs/src/contributing/development.md:prose:1.85",
         "msrv-transcription-mismatch:docs/src/reference/release-compatibility.md:prose:1.85.0",
-        "msrv-transcription-mismatch:rfcs/EXECUTION-ORDER.md:gate-command:1.85.0",
+        "msrv-transcription-mismatch:CONTRIBUTING.md:gate-command:1.85.0",
     ];
     for expected in expected_stale {
         assert!(
@@ -124,7 +123,7 @@ fn a_raised_msrv_names_every_stale_site() {
         .count();
     assert_eq!(
         gate_command_mismatches, 7,
-        "3 (development.md) + 3 (release-compatibility.md) + 1 (EXECUTION-ORDER.md): {errors:?}"
+        "3 (development.md) + 3 (release-compatibility.md) + 1 (CONTRIBUTING.md): {errors:?}"
     );
     // toolchain-pin (1) + job-name (1) + development.md prose (1) + release-compatibility.md
     // prose (1) + the 7 gate-command mismatches counted above = 11.

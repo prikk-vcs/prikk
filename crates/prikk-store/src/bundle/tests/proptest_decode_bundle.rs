@@ -1,7 +1,7 @@
 //! DC-86 property tests: the bundle wire format (magic, ref-name framing, object count, and each
 //! length-prefixed encoded object). `decode_bundle` is the newest untrusted-input parser in the
 //! product and the only one that consumes bytes from a party the operator does not control —
-//! `EXECUTION-ORDER.md` §6 rule 3's randomized-decoder-input treatment, applied here the way DC-41
+//! `CONTRIBUTING.md`'s rule that a defect is never a test's expected result, with randomized decoder input, applied here the way DC-41
 //! stage 4 applied it to the object decoders.
 //!
 //! Two properties: round-trip for an arbitrary, structurally-valid (not necessarily
