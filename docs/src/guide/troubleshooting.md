@@ -962,13 +962,12 @@ Sealing would drop the history the claim was made on, so nothing was written. Th
 - **`<ref>` exists here, and no branch here holds that history** (two machines that both worked on `<ref>` and took each other's work with `sync seal`):
   the message says *`<ref>` exists here* and names a bundle and a merge, in each direction: `prikk bundle export --ref <ref> --output ../branch.bundle` on the other
   machine, `prikk bundle import --input ../branch.bundle` and `prikk merge --allow-no-audit --into <ref> --from remotes/<ref>` here, then the same the other way round
-  (with `../branch-back.bundle`). The files are beside the repository, not in it: a bundle left in the worktree is committed with the next commit (0.69.0 and before printed
-  the bare name `branch.bundle`, and the same for `have.bin`, `art.bin` and `claims.txt` in the *Neither* case below). The whole walk, with its output, and what a conflict looks like, is in [Working on More Than One
+  (with `../branch-back.bundle`). The files are beside the repository, not in it: a bundle left in the worktree is committed with the next commit. The whole walk, with its output, and what a conflict looks like, is in [Working on More Than One
   Machine](more-than-one-machine.md#6-when-both-machines-worked-at-the-same-time). An older prikk (0.69.0 and before) printed `prikk branch create <ref> --from
   <that-branch>` here instead, which answers *branch `<ref>` already exists*.
 - **The claims for that history are already accepted here** (`prikk sync pending` lists them): the message names them in order, one `prikk
   sync seal <ref> --claim <id>` each. Run them, then the refused command.
-- **Neither, and `<ref>` does not exist here:** carry the branch it belongs to first (`sync have`, `sync build`, `sync accept`, `sync seal`), then create `<ref>` from it (the message gives each command; run to its end in a test).
+- **Neither, and `<ref>` does not exist here:** carry the branch it belongs to first (`sync have`, `sync build`, `sync accept`, `sync seal`), then create `<ref>` from it (the message gives each command, with its files beside the repository: `../have.bin`, `../art.bin`, `../claims.txt`; 0.69.0 printed these three bare, which writes them into the worktree, where the next `commit --from-worktree` records them).
 
 See [Sync](sync.md).
 
