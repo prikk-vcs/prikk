@@ -15,9 +15,11 @@ What prikk does, what it does not do, and the limits worth knowing before you re
 - **Exchange as files:** `sync`, `bundle` and `archive` carry history between repositories as files, which any transport can carry: a
   copy, a shared drive, or a forge such as [planeter](https://github.com/prikk-vcs/planeter). prikk has no network code of its own.
   - A receiving repository judges what it receives by its own adopted keys. Received history is kept under `remotes/` and never adopted
-    silently: `bundle import` and `sync accept` move no local ref.
-  - A branch that exists here advances only by a signature made here. `bundle import --adopt` and `archive import --adopt` only create
-    a branch that is absent here, signed by a key this repository has already adopted.
+    silently: `bundle import` and `sync accept` move no local ref unless `--adopt` is given.
+  - A branch that exists here advances by a signature made here, or, for `bundle import --adopt` of a bundle made with `--with-ref-log`,
+    by the sender's own signed records, unchanged, when every new state is signed by a key this repository has already adopted and the
+    delivery extends the branch ([Following One Branch From a Shared Place](../guide/shared-branch.md)). `archive import --adopt` only
+    creates a branch that is absent here, signed by a key this repository has already adopted.
   - Tags travel separately, and are adopted under the receiver's own key (`sync adopt-tag`).
 - **Maintainer keys:** a maintainer key is adopted (`trust maintainer add`), removed, retired from a recorded point, or rotated. A trust
   change can be signed for one repository with no repository open (`trust statement`), and appended without a seed (`trust apply`).

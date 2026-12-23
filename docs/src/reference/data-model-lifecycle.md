@@ -158,13 +158,14 @@ by size before ever hashing one. This is a plausibility-tried relation, not a lo
 find `NotHeld` (not enough history synced yet) or `Ambiguous` (two local candidates match), and either
 outcome refuses adoption rather than guessing.
 
-**Received objects → `remotes/` → local refs, and import never advances a local ref.** Imported history
+**Received objects → `remotes/` → local refs, and a plain import never advances a local ref.** Imported history
 (via `bundle import` or `sync accept`) is recorded under a **received pointer**, always named
 `remotes/<origin ref name>` — a distinct namespace from `refs/by-id/`'s ordinary pointers, because a
 received `RefState`'s embedded `ref_name` still names the *origin's own* ref (rewriting it would
 invalidate the object's content-addressed identity and signature). Turning received history into local
 history is an ordinary `merge`, using machinery that already exists — receiving is never itself a "pull"
-that advances anything. The received-pointer index is its own small append-only container, and `verify_repository` reads it. The
+that advances anything. (`bundle import --adopt` is the one place an import moves a branch, and only where it is asked for and the
+delivery extends the branch: [Following One Branch From a Shared Place](../guide/shared-branch.md).) The received-pointer index is its own small append-only container, and `verify_repository` reads it. The
 `ReceivedRefs` stage checks each received pointer's RefState, target, required attestations, and previous
 state (the `received-refs` stage of `verify`, `crates/prikk-store/src/verify.rs`), and the index file's own tail and interior damage are
 reported with the other appended files. Every object a received pointer leads to (RefState,

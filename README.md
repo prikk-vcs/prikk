@@ -146,7 +146,8 @@ to another". They are released separately, and prikk's guarantees cover prikk, n
 What prikk itself does, as measured: it has no network code of its own. `sync`, `bundle` and `archive`
 exchange history between repositories as files, which any transport can carry: a copy, a shared drive,
 or a forge such as planeter. A receiving repository judges what it receives by its own adopted keys,
-and a branch that already exists in a repository advances only by a signature made in that repository. The
+and a plain import moves no branch of its own. `bundle import --adopt` advances one only where every new state is signed by a key the
+repository has adopted and the delivery extends the branch. The
 [current state reference](./docs/src/reference/current-state.md#related-projects) has the detail.
 
 ## Crates
