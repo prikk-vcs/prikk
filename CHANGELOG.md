@@ -31,6 +31,7 @@ All notable changes to prikk are recorded here, and for releases before the curr
 - **`prikk trust`'s summary** in `prikk help`: *Choose whose maintainer keys this repository trusts* → *Choose trusted maintainer keys; list author keys*.
 - **The installers (`install.sh`, `install.ps1`) now say only that one maintainer key signs every release tag, and no longer name `release-signers.toml`.** The file is deleted, with `MILESTONES.md`: nothing read either to decide anything, and the sentence "empty because no multi-signer policy exists yet" described a list that was never consulted. The same is gone from `SECURITY.md`, the install guide and the compatibility reference; a list of release keys is made when a second maintainer has a release key.
 - **`rustix` 1.1.4 → 1.1.7 (and `libc` 0.2.186 → 0.2.192)**, the patched release of RUSTSEC-2026-0486 (an unsoundness in `rustix::fs`'s extended-attribute functions). prikk calls none of those functions, so no use of prikk was affected; the advisory is gone from `cargo audit`. The shipped Linux and macOS binaries carry the new version.
+- **`cargo install prikk` is now told with `--locked`** in the install guide, the README, the compatibility reference, the release notes' text, and what the installers (`install.sh`, `install.ps1`) print when no prebuilt binary exists for the platform: without it Cargo ignores the `Cargo.lock` the crate ships and takes the newest compatible version of every dependency, a set that was never tested with the release. `cargo binstall prikk` is unchanged.
 
 ### Fixed
 

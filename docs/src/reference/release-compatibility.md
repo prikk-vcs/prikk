@@ -354,7 +354,7 @@ CI. The procedure ([RFC 152 §3](https://github.com/prikk-vcs/prikk/blob/main/rf
    toolchain is not a finding. **Do the same for each Linux asset**, including one whose build-info records no rebuild. If a pair the page claims is not equal on the same C toolchain, the sentence on
    the page is false, and the release's notes are not corrected in place: the next patch release says so.
 6. **Publish on the owner's word, per release.** The eight crates in dependency order from a detached
-   worktree at the tag, each confirmed on the registry index; then `cargo install prikk --version X`
+   worktree at the tag, each confirmed on the registry index; then `cargo install prikk --version X --locked`
    and the smoke script once more against what crates.io serves.
 7. **Tell the consumers.** The CHANGELOG is the record. A project building on something a release
    changed hears about it directly, starting from the section's `### Output changes`.

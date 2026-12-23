@@ -167,7 +167,7 @@ fn platform_paragraph(dist_dir: &Path) -> Result<String> {
          checksum plus `.build-info.txt` recording the exact toolchain and command used to build\n\
          it.{reproduce}\n\
          \n\
-         `cargo install prikk` remains the toolchain-based install path; these binaries are an\n\
+         `cargo install prikk --locked` remains the toolchain-based install path; these binaries are an\n\
          additional option, not a replacement.{macos_note}"
     ))
 }

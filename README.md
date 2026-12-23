@@ -61,7 +61,7 @@ curl -fsSL https://github.com/prikk-vcs/prikk/releases/latest/download/install.s
 ```
 
 Downloads the prebuilt archive for your platform, verifies its checksum, and installs to
-`~/.local/bin`. Also available as `cargo binstall prikk`, `cargo install prikk`, or a direct download
+`~/.local/bin`. Also available as `cargo binstall prikk`, `cargo install prikk --locked`, or a direct download
 from the [release page](https://github.com/prikk-vcs/prikk/releases).
 
 **Repository mutation runs on Linux, macOS, and Windows; read-only commands build and run on every

@@ -1110,7 +1110,7 @@ if ($arch -eq "AMD64") {
 } else {
   $archDisplay = if ($arch) { $arch } else { "unknown" }
   Write-Host "prikk-install: download prikk-x86_64-pc-windows-msvc.zip from the release page by hand," -ForegroundColor Yellow
-  Write-Host "prikk-install: or run 'cargo install prikk'" -ForegroundColor Yellow
+  Write-Host "prikk-install: or run 'cargo install prikk --locked'" -ForegroundColor Yellow
   throw "prikk-install: no prebuilt binary for Windows/$archDisplay (only x86_64 ships one)"
 }
 '@).Replace("`r`n", "`n").TrimEnd()
@@ -1124,7 +1124,7 @@ try {
 
 if (-not $isX64) {
   Write-Host "prikk-install: download prikk-x86_64-pc-windows-msvc.zip from the release page by hand," -ForegroundColor Yellow
-  Write-Host "prikk-install: or run 'cargo install prikk'" -ForegroundColor Yellow
+  Write-Host "prikk-install: or run 'cargo install prikk --locked'" -ForegroundColor Yellow
   throw "prikk-install: no prebuilt binary for Windows/$([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture) (only x86_64 ships one)"
 }
 '@).Replace("`r`n", "`n").TrimEnd()

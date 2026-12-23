@@ -49,7 +49,7 @@ case "$os" in
       aarch64) target="aarch64-unknown-linux-gnu" ;;
       *)
         echo "prikk-install: no prebuilt binary for Linux/$arch" >&2
-        echo "prikk-install: try 'cargo install prikk' instead" >&2
+        echo "prikk-install: try 'cargo install prikk --locked' instead" >&2
         exit 1
         ;;
     esac
@@ -59,7 +59,7 @@ case "$os" in
       arm64) target="aarch64-apple-darwin" ;;
       *)
         echo "prikk-install: no prebuilt binary for macOS/$arch (only Apple Silicon ships one)" >&2
-        echo "prikk-install: try 'cargo install prikk' instead" >&2
+        echo "prikk-install: try 'cargo install prikk --locked' instead" >&2
         exit 1
         ;;
     esac
@@ -69,12 +69,12 @@ case "$os" in
     echo "prikk-install: run the Windows installer instead:" >&2
     echo "prikk-install:   irm https://github.com/$repo/releases/latest/download/install.ps1 | iex" >&2
     echo "prikk-install: or download prikk-x86_64-pc-windows-msvc.zip from the release page by hand," >&2
-    echo "prikk-install: or run 'cargo install prikk'" >&2
+    echo "prikk-install: or run 'cargo install prikk --locked'" >&2
     exit 1
     ;;
   *)
     echo "prikk-install: unsupported platform: $os/$arch" >&2
-    echo "prikk-install: try 'cargo install prikk', or build from source (see the install guide)" >&2
+    echo "prikk-install: try 'cargo install prikk --locked', or build from source (see the install guide)" >&2
     exit 1
     ;;
 esac

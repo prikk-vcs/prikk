@@ -2,7 +2,7 @@
 
 See the root [README](https://github.com/prikk-vcs/prikk#install) for what to run: the shell
 installer below, `cargo binstall prikk`, a direct download from the [release
-page](https://github.com/prikk-vcs/prikk/releases), or `cargo install prikk` from crates.io. This
+page](https://github.com/prikk-vcs/prikk/releases), or `cargo install prikk --locked` from crates.io. This
 page covers what comes after — the steps a new user usually gets stuck on.
 
 ## The shell installer
@@ -101,7 +101,7 @@ checksum proves the file you received matches what the release page published; i
 
 **Supported today**: `x64` Windows installs the x64 build. **ARM64 Windows** installs the x64 build
 too, which runs under Windows' own x64 emulation. Any other architecture refuses with a pointer to
-the manual `.zip` download or `cargo install prikk`, the same way the shell installer refuses an
+the manual `.zip` download or `cargo install prikk --locked`, the same way the shell installer refuses an
 Intel Mac.
 
 **Version and install-directory overrides**: environment variables only —
@@ -273,8 +273,10 @@ Prebuilt archives cover four targets: `x86_64` and `aarch64` Linux, `aarch64` ma
 Windows. Anywhere else, build it yourself — there is no separate porting step:
 
 ```sh
-cargo install prikk            # from crates.io, and puts it on PATH for you
+cargo install prikk --locked   # from crates.io, and puts it on PATH for you
 ```
+
+**Keep `--locked`.** Without it, Cargo ignores the `Cargo.lock` that ships with the crate and takes the newest compatible version of every dependency, a set that was never tested together with this release.
 
 or from a clone, which is also what you want when working on Prikk itself:
 
