@@ -259,6 +259,25 @@ fn a_branch_that_already_holds_the_tip_has_nothing_to_adopt_and_gets_no_received
     );
     assert_eq!(branch_bytes(&receiver), before);
     assert!(!has_received_pointer(&receiver), "{said}");
+    // 0.70.0 fix round, §2: the preview of the same delivery says what the import says, once. Perturbation: print the received-pointer class beside it (the
+    // pre-fix output: *would classify as: no-local-history*, then *would land: heads/main (not adopted)*).
+    let said = text(&preview(&receiver, &bundle, false));
+    assert!(
+        said.contains("bundle import --adopt of this delivery: heads/main: nothing to adopt"),
+        "{said}"
+    );
+    assert!(
+        !said.contains("would classify as")
+            && !said.contains("  ref state chain:")
+            && !said.contains("would land:"),
+        "one answer, not two: {said}"
+    );
+    assert!(
+        said.contains("already holds RefState"),
+        "the reason is under it: {said}"
+    );
+    let json = text(&preview(&receiver, &bundle, true));
+    assert!(json.contains("\"advanced_states\": 0"), "{json}");
     // The JSON keeps its fields.
     let json = text(&import(
         &receiver,

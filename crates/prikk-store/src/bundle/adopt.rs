@@ -284,7 +284,7 @@ fn nothing_to_adopt(
             local_payload.target_object_id,
         ) {
             Ok(_) => AdoptionDecision::NothingToAdopt {
-                reason,
+                reason: format!("{reason}; the files an earlier run did not write are written"),
                 finish_files: Some(local),
             },
             Err(error) => AdoptionDecision::NothingToAdopt {
@@ -917,7 +917,17 @@ pub(super) fn plan_adoption(
                 reader,
                 local_payload.target_object_id,
             ) {
-                Ok(_) => finish_files = Some(local),
+                Ok(_) => {
+                    finish_files = Some(local);
+                    note = Some(match note.take() {
+                        Some(existing) => {
+                            format!(
+                                "{existing}; the files an earlier run did not write are written"
+                            )
+                        }
+                        None => "the files an earlier run did not write are written".to_string(),
+                    });
+                }
                 Err(error) => {
                     return Ok(AdoptionDecision::NothingToAdopt {
                         reason: format!(

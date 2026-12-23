@@ -221,7 +221,13 @@ pub(crate) fn print_bundle_preview_plain(report: &BundlePreviewReport) {
         .import_adoption
         .as_ref()
         .is_some_and(|adoption| adoption.adopted);
-    if !lands_as_branch {
+    // 0.70.0 fix round: where the branch already holds the delivery, `--adopt` adopts nothing and **writes no received pointer**, so the class a plain import
+    // would give against one is not printed either (it was a second answer, *no-local-history*, beside the first).
+    let nothing_to_adopt = report
+        .import_adoption
+        .as_ref()
+        .is_some_and(|adoption| !adoption.adopted && adoption.landed_as == report.bundle_ref_name);
+    if !lands_as_branch && !nothing_to_adopt {
         println!(
             "bundle import of this delivery would classify as: {}",
             report.import_class.as_str()
@@ -256,6 +262,11 @@ pub(crate) fn print_bundle_preview_plain(report: &BundlePreviewReport) {
             };
             println!(
                 "bundle import --adopt of this delivery would land: {} ({how})",
+                adoption.landed_as
+            );
+        } else if nothing_to_adopt {
+            println!(
+                "bundle import --adopt of this delivery: {}: nothing to adopt",
                 adoption.landed_as
             );
         } else {

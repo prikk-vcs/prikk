@@ -51,14 +51,12 @@ fn no_marker(dir: &Path) -> bool {
 
 pub fn rerun(ctx: &Ctx, keyless: bool, advance: bool) -> Shape {
     // A sender of its own where the receiver is keyless (its key is the thing the receiver does not have); the same keys where the receiver has its own.
+    // Named after this test's own directory, so two of these running side by side never share one.
+    let own = ctx.root.file_name().unwrap().to_string_lossy().into_owned();
     let sender_ctx = if keyless {
-        Ctx::new(if advance {
-            "rf-keyless-adv-s"
-        } else {
-            "rf-keyless-first-s"
-        })
+        Ctx::new(&format!("rf-s-{own}"))
     } else {
-        Ctx::new("rf-unused")
+        Ctx::new(&format!("rf-unused-{own}"))
     };
     let sender: &Ctx = if keyless { &sender_ctx } else { ctx };
     let source = sender.repo("src-rerun");
@@ -295,6 +293,7 @@ pub fn finished_publication_is_said_so(ctx: &Ctx) {
             if !every_file(&state)
                 || !no_marker(&state)
                 || !said.contains("materialized into the worktree")
+                || !said.contains("the files an earlier run did not write are written")
             {
                 problems.push(format!(
                     "ordinal {n}: finished the publication but not the files: {said}"
