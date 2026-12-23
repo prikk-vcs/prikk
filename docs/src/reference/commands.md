@@ -699,9 +699,10 @@ own signature, never by trusting the sender's:
 - **What is checked, before the first write.** Every RefState in the delivered chain (the tip and each
   predecessor, carried by the bundle or already held) must carry a MAINTAINER signature by a key this repository
   has adopted, through the predicate `verify` uses, and the oldest must have no predecessor. The receiver's own
-  maintainer key (the one `--adopt` signs with) must be adopted here too. The ref must be absent as a local
-  branch, no queued work may own the name, and a non-fast-forward against a received pointer of the same name
-  refuses unless `--allow-non-fast-forward` is given. When the branch is the current branch, a dirty worktree or a
+  maintainer key (the one `--adopt` signs with) must be adopted here too (a bundle made with `--with-ref-log` is
+  published by the sender's own records instead, and reads no key of the receiver's). The ref must be absent as a
+  local branch, or a branch the delivery extends (above); no queued work may own the name, and a non-fast-forward
+  against a received pointer of the same name refuses unless `--allow-non-fast-forward` is given. When the branch is the current branch, a dirty worktree or a
   file in the way of the block's files refuses. Each of these leaves nothing written.
 - **What it writes.** The receiver signs a `RefUpdate` over each delivered RefState, oldest first (the shape
   `ref complete` writes), so the local ref log reads as a published branch; the original signers stay on the
@@ -710,7 +711,7 @@ own signature, never by trusting the sender's:
   into the worktree: files written: N, unchanged: M, deleted: K`).
 - **A delivery that cannot be adopted is not refused for that**: it lands under `remotes/<ref>` exactly as
   without `--adopt`, and the report says why in a typeable sentence (`not adopted: …`): a local branch of the
-  name exists (`prikk merge --allow-no-audit --into heads/<name> --from remotes/heads/<name>`, or `prikk setup <new-dir>`), a signer this repository has
+  name exists that the delivery does not extend (`prikk merge --allow-no-audit --into heads/<name> --from remotes/heads/<name>`, or `prikk setup <new-dir>`), a signer this repository has
   not adopted (`prikk trust maintainer add --key-id <id> --public-key <hex>`), a signature that does not
   verify (`prikk verify`), a chain the bundle and this repository do not hold in full, or a ref that is not a
   branch (tags stay received).
