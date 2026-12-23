@@ -2695,7 +2695,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-libc 0.2.186
+libc 0.2.192
 License: MIT OR Apache-2.0
 Linked on: aarch64-apple-darwin, aarch64-unknown-linux-gnu, x86_64-unknown-linux-gnu
 
@@ -3396,7 +3396,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-rustix 1.1.4
+rustix 1.1.7
 License: Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT
 Linked on: aarch64-apple-darwin, aarch64-unknown-linux-gnu, x86_64-unknown-linux-gnu
 
