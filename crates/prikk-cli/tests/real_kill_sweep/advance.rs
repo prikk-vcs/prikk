@@ -28,7 +28,7 @@ fn value_after(said: &str, label: &str) -> String {
 }
 
 /// A repository with no maintainer key of its own (`init`, not `setup`) that has adopted the sender's.
-fn keyless_receiver(ctx: &Ctx, name: &str, sender_ctx: &Ctx, source: &Path) -> PathBuf {
+pub(super) fn keyless_receiver(ctx: &Ctx, name: &str, sender_ctx: &Ctx, source: &Path) -> PathBuf {
     let dir = ctx.root.join(name);
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
@@ -60,7 +60,7 @@ fn keyless_receiver(ctx: &Ctx, name: &str, sender_ctx: &Ctx, source: &Path) -> P
     dir
 }
 
-fn export_with_records(sender_ctx: &Ctx, source: &Path, ref_name: &str, out: &Path) {
+pub(super) fn export_with_records(sender_ctx: &Ctx, source: &Path, ref_name: &str, out: &Path) {
     sender_ctx.ok(
         source,
         &[

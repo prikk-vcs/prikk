@@ -944,7 +944,7 @@ pub fn preview_bundle_adopting(
             advanced_states: plan.states.len(),
             published_with: Some(plan.published_with),
         }),
-        adopt::AdoptionDecision::NothingToAdopt { reason } => Some(BundleImportAdoption {
+        adopt::AdoptionDecision::NothingToAdopt { reason, .. } => Some(BundleImportAdoption {
             adopted: false,
             landed_as: origin_ref_name.clone(),
             reason: Some(reason.clone()),
@@ -2501,10 +2501,26 @@ fn import_bundle_adopting_locked(
                 );
             }
         }
-        (adopt::AdoptionDecision::NothingToAdopt { reason }, _) => {
+        (
+            adopt::AdoptionDecision::NothingToAdopt {
+                reason,
+                finish_files,
+            },
+            _,
+        ) => {
             adopt_reason = Some(reason.clone());
             pointer_updated = false;
             landed_as.clone_from(&origin_ref_name);
+            // 0.70.0 fix round: the branch holds the tip and an earlier run was stopped before it wrote the files: this run writes them.
+            if let Some(tip) = finish_files {
+                materialization = adopt::finish_interrupted_files(
+                    layout,
+                    &object_store,
+                    *tip,
+                    &origin_ref_name,
+                    current_branch.as_deref(),
+                )?;
+            }
         }
         (adopt::AdoptionDecision::FellThrough { reason }, _) => {
             adopt_reason = Some(reason.clone());

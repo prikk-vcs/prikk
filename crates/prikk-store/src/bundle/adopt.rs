@@ -153,7 +153,14 @@ pub(super) enum AdoptionDecision {
     FellThrough { reason: String },
     /// The branch already holds the delivered tip (A3): nothing is adopted and, unlike a fall-through, **no received pointer is
     /// written**: there is nothing received that the branch does not already hold.
-    NothingToAdopt { reason: String },
+    ///
+    /// **`finish_files: Some(tip)`** (0.70.0 fix round): this branch is the current branch, an earlier run of an adopting import published it and was stopped
+    /// before it wrote the worktree (the worktree's own marker says so), and nothing is in the way: the same import writes the files of `tip`, the local RefState,
+    /// by the function the advance uses. `None`: nothing is written.
+    NothingToAdopt {
+        reason: String,
+        finish_files: Option<ObjectId>,
+    },
     /// Adopt: the states to publish, oldest first, and what the report says.
     Adopt(Box<AdoptionPlan>),
 }
@@ -170,6 +177,9 @@ pub(super) struct AdoptionPlan {
     /// Finding 1 (RFC 154 design review v2): the local tip's own record, missing from the ref log of an interrupted publication, which
     /// the bundle carries. Written first, so a receiver with no key finishes what only a key holder could (`ref complete`).
     pub(super) finish_first: Option<(ObjectId, ObjectEnvelope)>,
+    /// 0.70.0 fix round: no state is published (`states` is empty, only `finish_first`), the branch is the current branch and an earlier run was stopped before it
+    /// wrote the worktree: the files of this RefState (the local tip) are written. `None` when a state is published (its own is written) or nothing is interrupted.
+    pub(super) finish_files: Option<ObjectId>,
     pub(super) published_with: PublishedWith,
     pub(super) remote_reason: Option<String>,
     /// The delivered history, judged clean: kept once the branch is published.
@@ -221,6 +231,71 @@ fn plain_message(error: &PrikkError) -> String {
         PrikkError::Precondition(message) | PrikkError::Refusal { message, .. } => message.clone(),
         other => other.to_string(),
     }
+}
+
+/// **Whether the worktree's own record says an earlier run of an adopting import published `branch` and was stopped before it wrote the worktree** (0.70.0 fix round): this
+/// branch is the current branch and the marker names a switch of it.
+fn files_of_the_current_branch_are_missing(
+    layout: &RepositoryLayout,
+    adoption: &AdoptionRequest,
+    origin_ref_name: &str,
+) -> Result<bool> {
+    if adoption.current_branch.as_deref() != Some(origin_ref_name) {
+        return Ok(false);
+    }
+    Ok(matches!(
+        crate::worktree_marker::interrupted_target(layout)?,
+        Some(crate::worktree_marker::MarkedTarget::Switch(ref marked)) if marked == origin_ref_name
+    ))
+}
+
+/// **The branch holds the delivered tip, or is ahead of it: nothing is adopted, and where an earlier run was stopped before it wrote the files, this run writes them** (0.70.0 fix
+/// round; `shared-branch.md`: *the files are written by that rerun too*). The rule is the advance's own: a clean worktree apart from what the interruption explains, and nothing in
+/// the way ([`refuse_current_branch_obstacles`]). Where it is not met, nothing is written and the sentence is the one the next delivery prints; exit 0 and the branch as it was.
+fn nothing_to_adopt(
+    layout: &RepositoryLayout,
+    reader: &impl ObjectReader,
+    adoption: &AdoptionRequest,
+    origin_ref_name: &str,
+    local: ObjectId,
+    reason: String,
+) -> Result<AdoptionDecision> {
+    if !files_of_the_current_branch_are_missing(layout, adoption, origin_ref_name)? {
+        return Ok(AdoptionDecision::NothingToAdopt {
+            reason,
+            finish_files: None,
+        });
+    }
+    let local_envelope = reader.read_object(local)?.ok_or_else(|| {
+        PrikkError::Integrity(format!(
+            "bundle import --adopt: {origin_ref_name}'s RefState {local} is not held here"
+        ))
+    })?;
+    let local_payload = RefStatePayload::decode_canonical(
+        &local_envelope.canonical_payload,
+        local_envelope.schema_version,
+    )?;
+    Ok(
+        match refuse_current_branch_obstacles(
+            layout,
+            adoption.current_branch.as_deref(),
+            origin_ref_name,
+            reader,
+            local_payload.target_object_id,
+        ) {
+            Ok(_) => AdoptionDecision::NothingToAdopt {
+                reason,
+                finish_files: Some(local),
+            },
+            Err(error) => AdoptionDecision::NothingToAdopt {
+                reason: format!(
+                    "{reason}; its files were not written: {}",
+                    for_the_key_holder_or_not(plain_message(&error), adoption.has_own_key)
+                ),
+                finish_files: None,
+            },
+        },
+    )
 }
 
 /// The RefStates of one chain, newest first, as far as the walk went.
@@ -575,12 +650,17 @@ pub(super) fn plan_adoption(
             // The delivery does not extend the local branch: it lands as received, naming which of the three it is.
             if super::ref_state_chain_contains(reader, local, tip_ref_state_id)? {
                 // Nothing in it is new, and a pointer under `remotes/` for a state the branch already holds says something false (E1): none is written.
-                return Ok(AdoptionDecision::NothingToAdopt {
-                    reason: format!(
+                return nothing_to_adopt(
+                    layout,
+                    reader,
+                    adoption,
+                    origin_ref_name,
+                    local,
+                    format!(
                         "{origin_ref_name} already holds RefState {local}, which contains this bundle's tip {tip_ref_state_id}; there is \
                          nothing to adopt, and no pointer under {received_ref_name} is written"
                     ),
-                });
+                );
             }
             let bundle_ids: std::collections::BTreeSet<ObjectId> =
                 walked.newest_first.iter().map(|(id, _, _)| *id).collect();
@@ -714,6 +794,7 @@ pub(super) fn plan_adoption(
 
     let mut note = remote_reason;
     let mut finish_first = None;
+    let mut finish_files = None;
     if let (Some(local), Some(local_payload)) = (local_tip, local_payload.as_ref()) {
         // A closed branch is not built on; reopening it is a state of its own, so a delivery that extends it no longer is. Reopening signs.
         if local_payload.closed {
@@ -813,12 +894,40 @@ pub(super) fn plan_adoption(
             }
         }
         if advance.is_empty() && finish_first.is_none() {
-            return Ok(AdoptionDecision::NothingToAdopt {
-                reason: format!(
+            return nothing_to_adopt(
+                layout,
+                reader,
+                adoption,
+                origin_ref_name,
+                local,
+                format!(
                     "{origin_ref_name} already holds RefState {local}, the bundle's tip, so there is nothing to adopt; no pointer under \
                      {received_ref_name} is written"
                 ),
-            });
+            );
+        }
+        // Only the interrupted publication is finished (no state follows it): its files too, where the run that published it was stopped before it wrote them.
+        if advance.is_empty()
+            && files_of_the_current_branch_are_missing(layout, adoption, origin_ref_name)?
+        {
+            match refuse_current_branch_obstacles(
+                layout,
+                adoption.current_branch.as_deref(),
+                origin_ref_name,
+                reader,
+                local_payload.target_object_id,
+            ) {
+                Ok(_) => finish_files = Some(local),
+                Err(error) => {
+                    return Ok(AdoptionDecision::NothingToAdopt {
+                        reason: format!(
+                            "{origin_ref_name}'s publication was interrupted and its files were not written, and they are not written now: {}",
+                            for_the_key_holder_or_not(plain_message(&error), adoption.has_own_key)
+                        ),
+                        finish_files: None,
+                    });
+                }
+            }
         }
         // The current branch also writes its worktree, by `merge`'s own rule: a clean worktree and nothing in the way. Not met: nothing
         // is adopted, and the sentence is the one `merge` gives.
@@ -851,6 +960,7 @@ pub(super) fn plan_adoption(
             .collect(),
         records,
         finish_first,
+        finish_files,
         published_with,
         remote_reason: note,
         judged,
@@ -914,13 +1024,18 @@ pub(super) fn publish_adoption(
 ) -> Result<AdoptedOutcome> {
     let ref_store = RefStore::new(layout.clone());
     // Nothing moves when there is nothing to publish, so no worktree is captured or written for it.
-    let pending = match plan.states.last() {
-        Some((final_state, _)) => capture_for_current_branch(
+    let materialize_tip = plan
+        .states
+        .last()
+        .map(|(final_state, _)| *final_state)
+        .or(plan.finish_files);
+    let pending = match materialize_tip {
+        Some(final_state) => capture_for_current_branch(
             layout,
             current_branch,
             origin_ref_name,
             &*object_store,
-            *final_state,
+            final_state,
             Some(
                 "this bundle's own objects are already written; run the same import again to resume, picking up from here",
             ),
@@ -1006,4 +1121,25 @@ pub(super) fn publish_adoption(
         .map(|pending| finish_current_branch_materialization(layout, pending))
         .transpose()?;
     Ok(AdoptedOutcome { materialization })
+}
+
+/// **The branch holds the delivered tip, and an earlier run was stopped before it wrote its files** (0.70.0 fix round): write them now, by the same capture and
+/// [`finish_current_branch_materialization`] the advance uses. Called by the importer, under the locks it holds, for `NothingToAdopt { finish_files: Some(tip) }`.
+pub(super) fn finish_interrupted_files(
+    layout: &RepositoryLayout,
+    object_store: &crate::object_store::ObjectWriteSession,
+    tip: ObjectId,
+    origin_ref_name: &str,
+    current_branch: Option<&str>,
+) -> Result<Option<CurrentBranchMaterializeReport>> {
+    capture_for_current_branch(
+        layout,
+        current_branch,
+        origin_ref_name,
+        object_store,
+        tip,
+        Some("this bundle's own objects are already written; run the same import again to resume, picking up from here"),
+    )?
+    .map(|pending| finish_current_branch_materialization(layout, pending))
+    .transpose()
 }

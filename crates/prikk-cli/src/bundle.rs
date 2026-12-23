@@ -192,6 +192,16 @@ fn print_bundle_import_plain(
     let nothing_to_adopt = !report.adopted && report.landed_as != report.ref_name;
     if nothing_to_adopt {
         println!("{}: nothing to adopt", report.landed_as);
+    } else if report.adopted && report.extended_existing_branch && report.advanced_states == 0 {
+        // 0.70.0 fix round: no state follows; only the publication an earlier run was stopped in is finished, and the sentence says that, not *advanced by 0 states*.
+        println!(
+            "{}: finished the interrupted publication, {}",
+            report.landed_as,
+            match report.published_with {
+                Some(prikk_store::PublishedWith::CarriedRecords) => "with the sender's records",
+                _ => "with your own key",
+            }
+        );
     } else if report.adopted && report.extended_existing_branch {
         // 0.70.0 (Part 3 review, finding 5): an advance of a branch this repository held says so, not the line for a branch it created.
         println!(
@@ -264,6 +274,13 @@ fn print_bundle_import_plain(
     }
     if report.adopted {
         match report.published_with {
+            Some(prikk_store::PublishedWith::CarriedRecords) if report.advanced_states == 0 => {
+                println!(
+                    "note: {ref_name}'s interrupted publication was finished from the sender's own ref-log record, unchanged; the original signers stay on it, \
+                 and no MAINTAINER key was trusted by this import",
+                    ref_name = report.landed_as,
+                )
+            }
             Some(prikk_store::PublishedWith::CarriedRecords) => println!(
                 "note: {ref_name} is now a local branch, advanced by {states} state{plural} and published with the sender's own ref-log \
                  records, unchanged; the original signers stay on those RefStates and records, and no MAINTAINER key was trusted by this import",
@@ -290,16 +307,6 @@ fn print_bundle_import_plain(
                 report.ref_name, report.landed_as, report.ref_name
             );
         }
-        if let Some(materialized) = &report.materialization {
-            crate::warn_anchor_fallbacks(materialized.anchor_fallback.iter());
-            crate::say_removed_temporaries(materialized.removed_temporaries);
-            println!(
-                "materialized into the worktree: files written: {}, unchanged: {}, deleted: {}",
-                materialized.written_files,
-                materialized.unchanged_files,
-                materialized.deleted_files,
-            );
-        }
     } else if report.pointer_updated {
         // The note says what the import gave, and what `verify` does about it. It names no `merge`, which refuses in a fresh
         // repository; the refusals for a received ref name the way into a local branch (`ref_resolution::received_ref_way_in`).
@@ -324,6 +331,20 @@ fn print_bundle_import_plain(
             ref_name = report.ref_name
         );
     }
+    // The files an adoption wrote, or that a rerun wrote for a branch it already held (0.70.0 fix round).
+    if let Some(materialized) = &report.materialization {
+        print_materialized(materialized);
+    }
+}
+
+/// The one line that says what a materialization wrote, for an adoption and for the rerun that finishes the files of a branch it already holds.
+fn print_materialized(materialized: &prikk_store::CurrentBranchMaterializeReport) {
+    crate::warn_anchor_fallbacks(materialized.anchor_fallback.iter());
+    crate::say_removed_temporaries(materialized.removed_temporaries);
+    println!(
+        "materialized into the worktree: files written: {}, unchanged: {}, deleted: {}",
+        materialized.written_files, materialized.unchanged_files, materialized.deleted_files,
+    );
 }
 
 /// 0.57.0 U4b: which `refusal-v1` id a version- or format-shaped refusal of an exchange artifact carries, decided from

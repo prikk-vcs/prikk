@@ -24,6 +24,8 @@ mod g3;
 mod harness;
 #[path = "real_kill_sweep/inventory.rs"]
 mod inventory;
+#[path = "real_kill_sweep/rerun_files.rs"]
+mod rerun_files;
 #[path = "real_kill_sweep/routes.rs"]
 mod routes;
 #[path = "real_kill_sweep/s2.rs"]
@@ -313,6 +315,57 @@ fn bundle_advance_of_the_current_branch_on_a_keyless_receiver() {
         "bundle_advance_of_the_current_branch_on_a_keyless_receiver",
         |ctx| advance::advance(ctx, true),
     );
+}
+
+/// **The same `bundle import --adopt` again writes the files** (0.70.0 fix round): killed at every mutating syscall, the locks cleared, `ref complete` run where the import
+/// names it, and then **only** the same import again: every file of the tip is in the worktree, `verify` is 0 and a commit works. A receiver with no key and a bundle
+/// with the sender's records, and a receiver with its own key and a plain bundle; each for a first adoption and for an advance.
+#[test]
+fn bundle_import_again_writes_the_files_keyless_first_adoption() {
+    sweep(
+        "bundle_import_again_writes_the_files_keyless_first_adoption",
+        |ctx| rerun_files::rerun(ctx, true, false),
+    );
+}
+
+#[test]
+fn bundle_import_again_writes_the_files_keyless_advance() {
+    sweep(
+        "bundle_import_again_writes_the_files_keyless_advance",
+        |ctx| rerun_files::rerun(ctx, true, true),
+    );
+}
+
+#[test]
+fn bundle_import_again_writes_the_files_own_key_first_adoption() {
+    sweep(
+        "bundle_import_again_writes_the_files_own_key_first_adoption",
+        |ctx| rerun_files::rerun(ctx, false, false),
+    );
+}
+
+#[test]
+fn bundle_import_again_writes_the_files_own_key_advance() {
+    sweep(
+        "bundle_import_again_writes_the_files_own_key_advance",
+        |ctx| rerun_files::rerun(ctx, false, true),
+    );
+}
+
+/// **A file the user changed is kept; a worktree no interruption left is not the import's business** (0.70.0 fix round).
+#[test]
+fn bundle_import_again_keeps_a_changed_file_and_leaves_a_clean_import_alone() {
+    let ctx = harness::Ctx::new("bundle_import_again_keeps_a_changed_file");
+    rerun_files::changed_file_is_kept(&ctx);
+    let _ = std::fs::remove_dir_all(&ctx.root);
+}
+
+/// **A rerun that only finishes a publication says so** (0.70.0 fix round), and writes the files.
+#[test]
+fn bundle_import_again_says_it_finished_an_interrupted_publication() {
+    let ctx = harness::Ctx::new("bundle_import_again_says_finished");
+    rerun_files::finished_publication_is_said_so(&ctx);
+    let _ = std::fs::remove_dir_all(&ctx.root);
 }
 
 /// **The archive route on a receiver with no key** (0.70.0 Part 5): a cut inside the publication leaves the pointer ahead of the log at some ordinals; `verify`
