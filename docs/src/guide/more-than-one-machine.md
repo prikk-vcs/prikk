@@ -95,6 +95,8 @@ laptop$ prikk sync seal heads/main --claims ../../exchange/claims.txt
   claim signature: Sound (ed25519-d1d2e062b7c2dab7)
 ```
 
+**If both machines have worked since they last met,** the next `sync seal` between them refuses, and the way out is not the one that sentence used to give: [section 6](#6-when-both-machines-worked-at-the-same-time).
+
 ## 3. Check an author out of band
 
 A patch names the AUTHOR key id that signed it, and **a key id is a name, not a proof**: this repository recorded the key it first saw under that id, and `trust author list` says as much. To check that a patch came from your other machine, compare the key itself, **all 64 digits**, over a channel you trust: OpenPGP-signed mail is one; for one person, reading both screens yourself is another; for a team, a call.
@@ -184,3 +186,92 @@ A seed is **a file** (`author.seed` and `maintainer.seed` in your key directory;
   ```
 
   **It is not the recommended route.** The secret then lives in two places, and if either machine is lost, **treat the key as stolen**: a MAINTAINER key can then be retired (above), and **an AUTHOR key cannot**. A key per machine ([section 1](#1-a-key-per-machine)) costs one adoption and keeps each loss small.
+
+## 6. When both machines worked at the same time
+
+Two machines share `heads/main`. The laptop commits `c` and seals; the desktop commits `e` and seals; then each takes the other's work with `sync` ([Sync](sync.md)). That works, and it ends well:
+
+```
+laptop$ prikk sync summary --output ../../exchange/summary.bin
+refs: 1
+wrote ../../exchange/summary.bin
+desktop$ prikk sync compare --summary ../../exchange/summary.bin
+heads/main in-sync
+refs compared: 1
+```
+
+**The two machines now hold the same work, in different blocks.** `sync seal` seals what arrives as a new block of your own branch, on top of your own tip. The laptop's copy of the desktop's `e` is a block of its own, and the desktop's copy of `c` is another, so the two tips differ (`prikk log --ref heads/main --limit 1` on each shows two different blocks) even though the files, and the patches under them, are the same.
+
+**From then on, every `sync seal` between the two refuses.** The laptop works (`f`), the desktop works (`g`), and the desktop takes the laptop's claim:
+
+```
+desktop$ prikk sync seal heads/main --claims ../../exchange/claims.txt
+error: precondition not met: sync seal heads/main: claim 2f8101f9… builds on block 9172d19f…, which heads/main does not reach (heads/main is at block 6f156a93…); sealing it here would drop the history it was made on -- refusing, nothing was written. To carry it: heads/main exists here, and the history this claim was made on is another line of it, which no branch here holds; no claim can carry it. Take that line in by a bundle and a merge, in each direction. On the other machine run `prikk bundle export --ref heads/main --output branch.bundle`; here run `prikk bundle import --input branch.bundle`, then `prikk merge --allow-no-audit --into heads/main --from remotes/heads/main` (it finds the baseline itself: the newest block that both heads/main and remotes/heads/main reach); then the same the other way round: export here, import there, and merge there (if the branch has another name on the other machine, use that name in the first command, and `remotes/<that name>` after `--from`)
+```
+
+**Nothing is lost and nothing is damaged;** `sync seal` refuses before it writes anything. The sentence is the route, and it works. Every command below was run; the bundle is kept in `exchange/`, **outside both worktrees** (a file left in a worktree is a new file for the next `commit --from-worktree`), and removed once it has been taken in. Send the laptop's work to the desktop first:
+
+```
+laptop$ prikk bundle export --ref heads/main --output ../../exchange/branch.bundle
+exported heads/main
+tip block: 56f44202…
+…
+desktop$ prikk bundle import --input ../../exchange/branch.bundle
+received remotes/heads/main
+…
+class: no-local-history
+note: no local ref was created or advanced, and no MAINTAINER key was trusted; this repository now holds the received history at remotes/heads/main, …
+desktop$ prikk merge --allow-no-audit --into heads/main --from remotes/heads/main
+merged remotes/heads/main into heads/main
+baseline block: 0ad76cc7…, the newest block both branches reach
+shared patches: 2, held by both branches since the baseline: they are part of the baseline the proof starts from, and applied once
+parent block: 6f156a93…
+adopted target block: 56f44202…
+adopted patches: 1
+…
+materialized into the worktree: files written: 1, unchanged: 4, deleted: 0
+```
+
+(`bundle import` says *no MAINTAINER key was trusted* and that `verify` reports the received history as not verified: both machines here already trust each other's key ([section 2](#2-how-a-second-machine-joins)), and the merge is the step that takes the work in.) Then the other way round, the desktop's work to the laptop: the same three commands with the machines swapped. The laptop's merge adopts one patch, the desktop's `g`:
+
+```
+desktop$ prikk bundle export --ref heads/main --output ../../exchange/branch.bundle
+laptop$ prikk bundle import --input ../../exchange/branch.bundle
+laptop$ prikk merge --allow-no-audit --into heads/main --from remotes/heads/main
+merged remotes/heads/main into heads/main
+baseline block: 56f44202…, the newest block both branches reach
+adopted target block: eae3a093…
+adopted patches: 1
+…
+```
+
+Both machines now have the same files, `verify` exits `0` on both, and `sync compare` says `in-sync`:
+
+```
+laptop$ ls
+a.txt  c.txt  e.txt  f.txt  g.txt
+desktop$ ls
+a.txt  c.txt  e.txt  f.txt  g.txt
+desktop$ prikk sync compare --summary ../../exchange/summary.bin
+heads/main in-sync
+refs compared: 1
+```
+
+Three things to know about it:
+
+- **The merge is needed on each side, where each side has work the other lacks.** Here both did (`f` and `g`). Where only one machine has new work, the other's merge says *remotes/heads/main has no patches to adopt since baseline …* and exits `1`: that side already holds everything the other has, and nothing is wrong. Go on to the other direction.
+- **After it the two hold the same work, but not the same tip** (the laptop's is `53b89257…`, the desktop's `eae3a093…`). So **each later exchange between the two is a bundle and a merge, in each direction, not `sync seal`:** measured, the next `sync seal` after the laptop works again refuses with the same sentence.
+- **A machine with another name for the branch** uses it: `bundle export --ref heads/<its name>` there, and `remotes/heads/<its name>` after `--from` here.
+
+**When the two edits conflict.** Both machines edit the same line of `a.txt` (`laptop` there, `desktop` here) and seal, and the desktop takes the laptop's bundle:
+
+```
+desktop$ prikk merge --allow-no-audit --into heads/main --from remotes/heads/main
+error: precondition not met: merge refused: remotes/heads/main is not confluent with heads/main from baseline eae3a093… (outcome: Conflict, reason: pair_conflict)
+desktop$ cat a.txt
+desktop
+desktop$ prikk verify
+…
+```
+
+Nothing was written: the desktop's `a.txt` is as it was, and `verify` exits `0`. **`prikk merge` does not resolve a conflict** ([Merge](merge.md#conflicts); [why](../reference/patch-algebra.md#conflict-resolution-is-refused-by-design)). **Writing the result you want over your own edit does not settle it:** the desktop wrote `both` into `a.txt` and sealed it, and the laptop's merge of that, run, still refused with `Conflict`, `pair_conflict`. This guide has no route to offer for a line that both machines changed: none was found, and the two machines keep their own text. **Two edits of different lines of one file are refused too, as `Deferred`** ([Patch Algebra](../reference/patch-algebra.md#evidence-outcomes)); a merge takes in work on files that only one side changed.

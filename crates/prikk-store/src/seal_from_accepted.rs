@@ -1059,7 +1059,8 @@ fn parent_not_reached_refusal(
                 steps.join(", then ")
             )
         }
-        (None, _) => format!(
+        (None, Some(_)) => crate::ref_resolution::both_machines_worked_way_out(target_ref),
+        (None, None) => format!(
             "block {parent_id} is not held on any local branch here. Carry the branch it \
              belongs to first: in this repository run `prikk sync have <that-branch> --output \
              have.bin`; in the repository the claims came from run `prikk sync build \

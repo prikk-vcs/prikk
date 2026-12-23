@@ -56,6 +56,21 @@ pub(crate) fn merge_received_command(into: &str, from: &str) -> String {
     )
 }
 
+/// **The way out of `sync seal`'s refusal when `target_ref` exists here and the history the claim was made on is another line of it that no branch here holds**
+/// (0.70.0, after both machines worked). Two machines shared `target_ref`, both sealed on it, and each took the other's claims with `sync seal`: the same work, not the same
+/// blocks. The carry the refusal used to name ends in `branch create {target_ref} --from <that-branch>`, which answers *branch {target_ref} already exists*. What works is
+/// the other machine's branch taken in by a bundle and a merge, in each direction (run to its end in
+/// `crates/prikk-cli/tests/sync_and_exchange/after_both_machines_worked.rs`, and in the guide's section 6 of *Working on More Than One Machine*).
+pub(crate) fn both_machines_worked_way_out(target_ref: &str) -> String {
+    format!(
+        "{target_ref} exists here, and the history this claim was made on is another line of it, which no branch here holds; no claim can carry it. Take that line in by a \
+         bundle and a merge, in each direction. On the other machine run `prikk bundle export --ref {target_ref} --output branch.bundle`; here run `prikk bundle import --input \
+         branch.bundle`, then {}; then the same the other way round: export here, import there, and merge there (if the branch has another name on the other machine, use that \
+         name in the first command, and `remotes/<that name>` after `--from`)",
+        merge_received_command(target_ref, &format!("remotes/{target_ref}"))
+    )
+}
+
 /// **How a received branch becomes a local one, in this repository as it is** (0.67.0 Series 3 A4, F-2d-1), as a clause
 /// that follows [`RECEIVED_REF_READERS`]: `merge --from` needs the local branch to merge into, so it is named only when
 /// that branch exists (by [`decide_ref_existence`]'s own rule); otherwise the `--adopt` imports, which land a branch that is

@@ -160,7 +160,7 @@ record for <id> differs from candidate`, naming `prikk format upgrade`.
 
 **Divergence is reported, not treated as damage.** If an accepted patch does not apply to the
 receiver's current tip, that means the two histories have moved differently since they last agreed —
-ordinary, not corruption.
+ordinary, not corruption. **Two machines that both worked on one branch and took each other's work with `sync seal` are in this state for good:** every later `sync seal` between them refuses, and [Working on More Than One Machine](more-than-one-machine.md#6-when-both-machines-worked-at-the-same-time) says what to do instead.
 
 ## Limits
 
