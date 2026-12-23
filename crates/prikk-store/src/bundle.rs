@@ -980,7 +980,17 @@ pub fn preview_bundle_adopting(
         preview::ConnectivityClass::Diverged => BundleConnectivityClass::Diverged,
         preview::ConnectivityClass::DoesNotConnect => BundleConnectivityClass::DoesNotConnect,
     };
+    // 0.70.0 fix round 3: a delivery the import refuses for a Block that does not replay is not one that *applies cleanly*, whatever its patches do.
+    let does_not_replay = import_refusals
+        .iter()
+        .any(|refusal| refusal.id == adopt::DELIVERED_HISTORY_DOES_NOT_REPLAY);
     let conflict = preview.conflict.map(|answer| match answer {
+        preview::ConflictAnswer::AppliesCleanly if does_not_replay => {
+            BundlePreviewConflict::Undetermined {
+                reason: "the delivered history does not replay, so the import refuses it"
+                    .to_string(),
+            }
+        }
         preview::ConflictAnswer::AppliesCleanly => BundlePreviewConflict::AppliesCleanly,
         preview::ConflictAnswer::Conflict { detail } => BundlePreviewConflict::Conflict { detail },
         preview::ConflictAnswer::Undetermined { reason } => {
@@ -2495,7 +2505,10 @@ fn import_bundle_adopting_locked(
             adopt_reason.clone_from(&plan.remote_reason);
             materialization = outcome.materialization;
             // 0.58.0 R2 (i): record what the adopted history confirms, in `verify`'s record. Best effort; never a refusal.
-            if let Some((final_state_id, _)) = plan.states.last() {
+            if let Some(blocks) = &plan.confirmed_blocks {
+                // An advance walked its lineage before its first write (0.70.0 fix round 3): what that walk confirmed is recorded, and it is not walked again.
+                crate::verified_blocks::record_verified_blocks(layout, blocks.clone());
+            } else if let Some((final_state_id, _)) = plan.states.last() {
                 adopted_history_note = crate::confirmed_history::record_adopted_history(
                     layout,
                     &object_store,

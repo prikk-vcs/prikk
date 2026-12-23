@@ -80,6 +80,10 @@ impl ImportRefusal {
         let id = match &error {
             PrikkError::BundleNonFastForward { class, .. } => class,
             PrikkError::ForgedPublicationSignature { .. } => "forged-publication-signature",
+            PrikkError::Refusal {
+                kind: prikk_error::RefusalKind::Named { id },
+                ..
+            } if *id == adopt::DELIVERED_HISTORY_DOES_NOT_REPLAY => id,
             _ => kind,
         };
         Self { id, object, error }

@@ -509,6 +509,15 @@ pub(crate) fn seal_block_classified(
         derive_next_state_for_candidate(layout, &*object_store, state_parent, patch_ids, anchoring)
             .map_err(classify)?;
     let state_merkle_root = compute_state_root(&entries)?;
+    // 0.70.0 fix round 3's test hook (`prikk-store`'s `test-support` feature, which no shipped build enables): with `PRIKK_TEST_SEAL_WRONG_ROOT` set, a sealed Block signs a
+    // state root its patches do not produce, as a faulty or hostile maintainer's would. No command authors one otherwise, so this is how a delivery whose block
+    // does not replay is made for the tests that hold the refusal of it.
+    #[cfg(feature = "test-support")]
+    let state_merkle_root = if std::env::var_os("PRIKK_TEST_SEAL_WRONG_ROOT").is_some() {
+        prikk_object::MerkleRoot([0xEE; 32])
+    } else {
+        state_merkle_root
+    };
     // RFC 136 increment 1b: a checkpoint carries its own state, written before the Block is encoded
     // and signed -- `snapshot_blob_ref` is inside the signed payload.
     let snapshot_blob_ref = if checkpoint_due(&*object_store, state_parent)? {

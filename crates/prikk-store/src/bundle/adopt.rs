@@ -123,6 +123,9 @@ pub fn maintainer_key_is_adopted(layout: &RepositoryLayout, key_id: &str) -> boo
 /// here. Refused before anything is written, naming both ways on, the flag first (it is the way meant for a forge).
 pub const NO_RECORDS_NO_KEY: &str = "this bundle carries no ref-log records and this repository has no usable maintainer key of its own: ask the sender for a bundle made with `prikk bundle export --with-ref-log`, or create a key with `prikk setup` (`prikk key status --role maintainer` says what is missing)";
 
+/// The `refusal-v1` id of an advance refused because a Block it brings does not replay to the root it signs (0.70.0 fix round 3; RFC 154 §4 condition 3 and §9).
+pub const DELIVERED_HISTORY_DOES_NOT_REPLAY: &str = "delivered-history-does-not-replay";
+
 /// How an adopted branch was published (0.70.0, RFC 154 §6): the sender's own signed ref-log records, republished unchanged and with
 /// no seed read, or one `RefUpdate` per state signed by the receiver's own key. **Never a mix, per import**: the bundle's manifest
 /// scope decides.
@@ -180,6 +183,9 @@ pub(super) struct AdoptionPlan {
     /// 0.70.0 fix round: no state is published (`states` is empty, only `finish_first`), the branch is the current branch and an earlier run was stopped before it
     /// wrote the worktree: the files of this RefState (the local tip) are written. `None` when a state is published (its own is written) or nothing is interrupted.
     pub(super) finish_files: Option<ObjectId>,
+    /// The Blocks the walk before the first write confirmed, recorded once the branch is published, so the lineage is walked once; `None` where nothing was walked
+    /// there (a first adoption, or a lineage already recorded) and the walk after the publication is the one that runs.
+    pub(super) confirmed_blocks: Option<Vec<ObjectId>>,
     pub(super) published_with: PublishedWith,
     pub(super) remote_reason: Option<String>,
     /// The delivered history, judged clean: kept once the branch is published.
@@ -795,6 +801,7 @@ pub(super) fn plan_adoption(
     let mut note = remote_reason;
     let mut finish_first = None;
     let mut finish_files = None;
+    let mut confirmed_blocks = None;
     if let (Some(local), Some(local_payload)) = (local_tip, local_payload.as_ref()) {
         // A closed branch is not built on; reopening it is a state of its own, so a delivery that extends it no longer is. Reopening signs.
         if local_payload.closed {
@@ -941,6 +948,28 @@ pub(super) fn plan_adoption(
                 }
             }
         }
+        // **A Block the advance brings must replay to the root it signs, before the first write** (0.70.0 fix round 3). `judge_delivered` judges signatures and replays nothing; this
+        // is the walk `verify` and `seal` make, over the delivery and the repository as they are read here, and its result is kept for the record, so the lineage is walked once.
+        if let Some((tip_state, _, _)) = advance.last() {
+            match crate::confirmed_history::confirm_advance(layout, reader, local, *tip_state)? {
+                crate::confirmed_history::AdvanceLineage::Confirmed(blocks) => {
+                    confirmed_blocks = Some(blocks);
+                }
+                crate::confirmed_history::AdvanceLineage::Fails(block) => {
+                    return Err(PrikkError::Refusal {
+                        kind: prikk_error::RefusalKind::Named {
+                            id: DELIVERED_HISTORY_DOES_NOT_REPLAY,
+                        },
+                        message: format!(
+                            "bundle import --adopt: block {block} of the delivered history does not replay to the state root its signer signed, so its content is not what was signed; \
+                             nothing was written and no file was changed. The sender runs `prikk verify` there"
+                        ),
+                    });
+                }
+                crate::confirmed_history::AdvanceLineage::AlreadyRecorded
+                | crate::confirmed_history::AdvanceLineage::FailsInTheBranchsOwnHistory => {}
+            }
+        }
         // The current branch also writes its worktree, by `merge`'s own rule: a clean worktree and nothing in the way. Not met: nothing
         // is adopted, and the sentence is the one `merge` gives.
         if is_current && !advance.is_empty() {
@@ -973,6 +1002,7 @@ pub(super) fn plan_adoption(
         records,
         finish_first,
         finish_files,
+        confirmed_blocks,
         published_with,
         remote_reason: note,
         judged,

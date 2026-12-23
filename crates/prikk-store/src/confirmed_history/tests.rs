@@ -247,3 +247,51 @@ fn a_miss_over_a_damaged_lineage_refuses_and_records_nothing() {
         "and no replay ran beside it"
     );
 }
+
+/// 0.70.0 fix round 3: the walk an **advance** makes before its first write. A Block the delivery brings that does not replay is found whether it is the tip or has a
+/// Block after it; a Block the branch's own history already fails at is not the delivery's; a sound lineage is handed back to be recorded, and walked once.
+/// **Red control (judge only the tip, or refuse whatever fails):** the middle shape reads as sound, or the branch's own failure is refused.
+#[test]
+fn an_advance_is_walked_before_it_is_written_and_only_what_it_brings_is_refused() {
+    use super::{AdvanceLineage, confirm_advance_blocks};
+    let mut history = received("fix3-advance-walk", 9);
+    let good_tip = *history.blocks.last().unwrap();
+    let local = history.blocks[4];
+
+    // Sound: the lineage the walk confirmed comes back, to be recorded after the publication; the record is not written by the walk.
+    let walks = confirm_lineage_calls_for_test();
+    match confirm_advance_blocks(&history.layout, &history.store, local, good_tip).unwrap() {
+        AdvanceLineage::Confirmed(blocks) => {
+            assert_eq!(blocks, history.blocks, "every Block, oldest first");
+        }
+        _ => panic!("a sound advance is confirmed"),
+    }
+    assert_eq!(confirm_lineage_calls_for_test() - walks, 1, "walked once");
+    assert!(recorded(&history).is_empty(), "the walk records nothing");
+
+    // The tip does not replay.
+    let bad = write_block_with_a_wrong_root(&mut history, good_tip);
+    assert!(matches!(
+        confirm_advance_blocks(&history.layout, &history.store, local, bad).unwrap(),
+        AdvanceLineage::Fails(block) if block == bad
+    ));
+    // A Block in the middle does not replay, and one follows it: it is still the Block named.
+    let after = write_block_with_a_wrong_root(&mut history, bad);
+    assert!(matches!(
+        confirm_advance_blocks(&history.layout, &history.store, local, after).unwrap(),
+        AdvanceLineage::Fails(block) if block == bad
+    ));
+    // The branch's own history already fails at that Block: the delivery brings nothing worse, and the advance is as it was.
+    assert!(matches!(
+        confirm_advance_blocks(&history.layout, &history.store, bad, after).unwrap(),
+        AdvanceLineage::FailsInTheBranchsOwnHistory
+    ));
+    // A lineage already recorded is not walked.
+    crate::verified_blocks::record_verified_blocks(&history.layout, history.blocks.clone());
+    let walks = confirm_lineage_calls_for_test();
+    assert!(matches!(
+        confirm_advance_blocks(&history.layout, &history.store, local, good_tip).unwrap(),
+        AdvanceLineage::AlreadyRecorded
+    ));
+    assert_eq!(confirm_lineage_calls_for_test(), walks);
+}
