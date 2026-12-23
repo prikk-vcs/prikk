@@ -282,8 +282,9 @@ pub struct BundleManifest {
     pub scope: BundleScope,
 }
 
-/// Summary of a bundle export.
+/// Summary of a bundle export. `#[non_exhaustive]` (0.70.0): no public function takes it and nothing outside the crate makes one.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct BundleExportReport {
     /// The exported ref's own name in the source repository.
     pub ref_name: String,
@@ -306,6 +307,7 @@ pub struct BundleExportReport {
 /// Summary of an offline bundle verification (DC-44 increment 1). Never written by anything that
 /// touches a repository — [`verify_bundle`] reads only the file bytes.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct BundleVerifyReport {
     /// The exported ref's own name in the source repository.
     pub ref_name: String,
