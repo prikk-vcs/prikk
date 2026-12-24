@@ -366,6 +366,23 @@ fn an_object_an_advance_brings_with_a_schema_verify_refuses_or_a_blob_that_is_mi
         hidden: hidden.into_iter().collect(),
     };
 
+    // A Block whose signature envelope `verify` refuses (the same signature twice): the strict read, the same call as the schema's.
+    let duplicated = |id: ObjectId| {
+        let mut envelope = history.store.read_object(id).unwrap().unwrap();
+        let first = envelope.signatures[0].clone();
+        envelope.signatures.push(first);
+        envelope
+    };
+    named(
+        judge(
+            &reader(vec![(brought_block, duplicated(brought_block))], vec![]),
+            local,
+            tip,
+        ),
+        ObjectType::Block,
+        brought_block,
+        "duplicate",
+    );
     // A Block whose schema `verify` refuses.
     named(
         judge(
