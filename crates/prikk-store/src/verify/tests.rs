@@ -7,6 +7,7 @@ mod current_branch_warning;
 mod doctor_reports_every_finding;
 mod every_signature;
 mod generation_log_deduction;
+mod latest_record;
 mod local_tag_trust;
 mod object_index_tail;
 mod reachability;

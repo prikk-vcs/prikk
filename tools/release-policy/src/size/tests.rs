@@ -472,7 +472,8 @@ fn a_cfg_test_subtree_is_never_walked() {
     // 0.70.0 R1 Part 1 added `bundle/carried_records.rs` (the ref-log records a `--with-ref-log` bundle carries): 251 -> 252.
     // 0.70.0 Series 4a added `stderr.rs` (the one writer for standard error): 252 -> 253.
     // 0.70.0 fix 14 added `bundle/advance_check.rs` (what an advance brings, judged with `verify`'s own checks before the first write): 253 -> 254.
-    assert_eq!(store.production_files, 254);
+    // 0.70.0 fix 5 added `bundle/reach.rs` (what a bundle's own ref reaches: an object nothing names, and a Block or RefState with no maintainer signature, are refused): 254 -> 255.
+    assert_eq!(store.production_files, 255);
 }
 
 /// Control 4: the report serialises, and its verdict is the one the exit code is taken from.

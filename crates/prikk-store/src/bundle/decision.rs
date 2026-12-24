@@ -24,7 +24,7 @@ use std::collections::BTreeMap;
 use std::io::{Seek, SeekFrom};
 
 use prikk_error::{PrikkError, Result};
-use prikk_object::{ObjectEnvelope, ObjectId, ObjectType, Signature};
+use prikk_object::{ObjectEnvelope, ObjectId, ObjectType, Signature, SignerRole};
 
 use super::adopt::{self, AdoptionRequest};
 use super::adopt_local_ref;
@@ -434,6 +434,32 @@ pub(super) fn decide(
             AdmissionOutcomeKind::AlreadyPresent
         };
         #[cfg(test)]
+        // 0.70.0 fix 5 (review 100 §4): a **new** Patch's AUTHOR signatures are judged here against the material this repository holds and the bundle carries, as `verify`
+        // will judge them. A held object's signatures are judged by `admit_one` (RFC 156 §4); a new one was stored as it came, so a flipped bit in a signature became a Patch that
+        // `verify` fails for good. A signature with no material to check it against is not a failure (it was never one).
+        // Not for an adopting import or preview, whose advance judges every Patch it brings by `verify`'s rules and refuses with its own id (fix 4); and not for an id bound to two keys, which the
+        // author-key conflict check below refuses in its own sentence (a signature that **does not verify** is the only failure judged here).
+        if pass1_refusal.is_none()
+            && adoption.is_none()
+            && !already_present
+            && object_type == ObjectType::Patch
+            && !carries_a_conflicting_author_key(&envelope, &author_material_closure)
+        {
+            if let Err(error @ PrikkError::InvalidSignature(_)) =
+                crate::author::author_key_index::verify_author_signatures_with(
+                    &envelope,
+                    |key_id| lookup_author_key_entries(layout, key_id),
+                )
+            {
+                pass1_refusal = Some(ImportRefusal::new(
+                    "admission-refused",
+                    Some((object_type, object_id)),
+                    PrikkError::Integrity(format!(
+                        "bundle carries patch {object_id} whose author signature does not verify: {error} -- the file is damaged, or it was not made by `prikk bundle export`; ask the sender for it again"
+                    )),
+                ));
+            }
+        }
         {
             admission_outcome = corrupted_admission_outcome_for_test(object_id, admission_outcome);
         }

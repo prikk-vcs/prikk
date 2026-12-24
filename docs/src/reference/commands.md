@@ -642,6 +642,13 @@ history relates to the pointer it would replace, which can disagree with the cla
   whenever a received pointer already exists for that name** — naming the class, exit `1` — unless
   `--allow-non-fast-forward` is given. A delivery with no existing pointer to replace, or one that
   is `already-at-tip` or a genuine `fast-forward`, is never refused on this ground.
+- **`bundle verify`, `bundle preview` and `bundle import` (plain or `--adopt`) refuse a bundle that carries an object its own ref does not reach, or a block or ref-state with no
+  maintainer signature, before the first write (0.70.0).** A ref reaches the ref-states of its chain and the attestations each requires, a tag and its block, the blocks of its
+  history (parents and a merge's baseline), each block's patches, the blobs the patches name, and a checkpoint's blob and the content blobs its manifest names; where the walk meets
+  an object the bundle leaves out and this repository holds, it goes on through that one. The refusal names the object, says that nothing in the bundle names it (or that it has no
+  maintainer signature), that the file is damaged or was not made by `prikk bundle export`, and to ask the sender for it again; it writes nothing. Every bundle `prikk bundle export`
+  makes passes (0.60.0 to 0.70.0, run). `bundle preview` and `bundle import` also refuse a new patch whose AUTHOR signature does not verify against the key material this repository
+  holds or the bundle carries; a signature with no material to check it against is not a failure.
 - **An `already-at-tip` delivery whose own publication history reads `"older"` writes every object
   it carries, but leaves the received pointer itself unchanged, and exits `0`.** The content is
   identical either way, and moving the pointer backward would only make its own publication
@@ -1425,7 +1432,7 @@ one: an object that **only `remotes/` refs reach**, signed only by unadopted key
 branches reach is noted as set aside, in `closed_branch_set_aside[]`): a
 branch or a tag at that block (any ref that is not under `remotes/`) makes its `publication-trust` finding a failure again, and deleting that local
 ref makes it information again. An object with no MAINTAINER signature, or signed by an adopted key whose signature does not verify, is a failure
-wherever it is reached. A report whose only trust findings are `received_unadopted[]` items exits **`0`**; `doctor` prints each as an `info`, never an
+wherever it is reached. **A block or ref-state stored more than once (a later record carries the signatures of the earlier, which is how a signature that arrived later is merged in) is judged at its latest record**, the one every reader sees: an earlier record that the later one replaced is not a finding, and a bad signature under an adopted key that the earlier record held is still reported, because the later record holds it too (0.70.0; before, `verify` judged every stored record and a record stored first from a damaged file failed it for good). A report whose only trust findings are `received_unadopted[]` items exits **`0`**; `doctor` prints each as an `info`, never an
 error. (`archive verify` already says *not checked: MAINTAINER key \<id\> is not carried by this archive*; it has no `remotes/` side to classify.)
 
 **Exit codes.** `0` — the operation succeeded and did what was asked. `1` — operational failure:

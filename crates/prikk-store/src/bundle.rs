@@ -81,6 +81,7 @@ pub use adopt::PublishedWith;
 pub(crate) mod carried_records;
 mod decision;
 mod preview;
+mod reach;
 mod write_order;
 
 pub use adopt::{
@@ -1422,10 +1423,14 @@ struct ClosureMetadata {
     parent_block_ids: Vec<ObjectId>,
     /// Block only.
     snapshot_blob_ref: Option<ObjectId>,
+    /// Block only (a merge's recorded baseline).
+    merge_baseline_block_id: Option<ObjectId>,
     /// Patch only.
     referenced_blob_ids: Vec<ObjectId>,
     /// Attestation or Tag.
     target_block_id: Option<ObjectId>,
+    /// Block or RefState: the envelope carries a signature of the MAINTAINER role (0.70.0 fix 5: one that carries none can never count here).
+    has_maintainer_signature: bool,
 }
 
 /// This envelope's own [`same_kind_dependencies`] plus its [`ClosureMetadata`], decoding each
@@ -1434,7 +1439,13 @@ fn closure_metadata_for(
     envelope: &ObjectEnvelope,
     receiver: Option<crate::foundation::layout::RepositoryFormat>,
 ) -> Result<(Vec<ObjectId>, ClosureMetadata)> {
-    let mut closure = ClosureMetadata::default();
+    let mut closure = ClosureMetadata {
+        has_maintainer_signature: envelope
+            .signatures
+            .iter()
+            .any(|signature| signature.signer_role == SignerRole::Maintainer),
+        ..ClosureMetadata::default()
+    };
     let same_kind_dependencies = match envelope.object_type {
         ObjectType::Block => {
             let payload = BlockPayload::decode_canonical(&envelope.canonical_payload)?;
@@ -1443,6 +1454,7 @@ fn closure_metadata_for(
             closure.parent_block_ids = payload.parent_block_ids;
             closure.patch_ids = payload.patch_ids;
             closure.snapshot_blob_ref = payload.snapshot_blob_ref;
+            closure.merge_baseline_block_id = payload.merge_baseline_block_id;
             deps
         }
         ObjectType::RefState => {
@@ -1923,6 +1935,20 @@ fn validate_bundle_closure(
             }
         }
     }
+
+    // 0.70.0 fix 5 (review 100 §2.3): a Block or RefState with no MAINTAINER signature at all can never count here -- no key could ever vouch for it, and the one way out `verify`
+    // would name (adopt the key that signed it) does not exist. Every `prikk bundle export` carries what its sender's own history holds, signed.
+    reach::require_every_publication_signed(membership, closure_by_id)?;
+    // 0.70.0 fix 5 (review 100 §2.1 A): every object the bundle carries is reached by its own ref.
+    reach::require_every_object_reached(
+        source,
+        prepared,
+        index_by_id,
+        membership,
+        closure_by_id,
+        local,
+        ref_state_id,
+    )?;
 
     Ok((ref_state_id, bundle_key_ids, tip_block_id))
 }

@@ -486,6 +486,10 @@ fn verify_object_type_container(
 
     // RFC 102 Stage 2: `records` holds only sound frames, in the same order `record_outcomes`
     // visits its `Evaluated` entries -- both built in lockstep by `decode_container_records`.
+    // 0.70.0 fix 5 (review 100 §2.2): a Block or RefState stored again (a record that carries the union of two signature sets, RFC 156) is judged **once, at its
+    // latest record** -- the one every reader sees. The positions of the records a later record of the same id has replaced.
+    let superseded = superseded_record_positions(object_type, &replay.records);
+    let mut position = 0usize;
     let mut records = replay.records.into_iter();
     for outcome in &replay.record_outcomes {
         let locator = container_path.join(format!("#{}", outcome.offset));
@@ -530,12 +534,15 @@ fn verify_object_type_container(
                 "container replay outcome/record count mismatch".to_string(),
             ));
         };
+        let replaced = superseded.contains(&position);
+        position += 1;
         // DC-95 Stage 2 Level 2: this object's own failure is caught here, at the item boundary,
         // rather than propagated -- every *other* record in this and every other container is
         // still attempted.
         let mut ctx = ObjectRecordContext {
             non_ascii_in_old_format: &mut summary.non_ascii_paths_in_old_format,
             blocks: &mut *blocks,
+            replaced_by_a_later_record: replaced,
             classifier: super::ReachabilityClassifier {
                 reachable: &reachability.all,
                 locally_reached: &reachability.local,
@@ -600,6 +607,29 @@ fn verify_object_type_container(
     Ok(summary)
 }
 
+/// The positions (among a container's sound records, in order) of the Block or RefState records that a **later record of the same id** replaces. Empty for every other
+/// type: a Patch or a Blob is judged by no publication trust, and its payload is not hashed here.
+fn superseded_record_positions(
+    object_type: ObjectType,
+    records: &[crate::foundation::container::ContainerRecord],
+) -> HashSet<usize> {
+    if !matches!(object_type, ObjectType::Block | ObjectType::RefState) {
+        return HashSet::new();
+    }
+    let mut latest: std::collections::HashMap<ObjectId, usize> = std::collections::HashMap::new();
+    let mut ids = Vec::with_capacity(records.len());
+    for (position, record) in records.iter().enumerate() {
+        let id = record.envelope.object_id();
+        latest.insert(id, position);
+        ids.push(id);
+    }
+    ids.iter()
+        .enumerate()
+        .filter(|(position, id)| latest.get(id) != Some(position))
+        .map(|(position, _)| position)
+        .collect()
+}
+
 /// `items` with each Block id kept once, at its **last** occurrence's position, in the order of those last
 /// occurrences. O(n).
 fn latest_per_block<T>(items: Vec<T>, id_of: impl Fn(&T) -> ObjectId) -> Vec<T> {
@@ -626,6 +656,8 @@ struct BlockWork {
 struct ObjectRecordContext<'a> {
     non_ascii_in_old_format: &'a mut Vec<super::NonAsciiPathInOldFormat>,
     blocks: &'a mut BlockWork,
+    /// A later record of this id follows in the same container: its publication trust is judged there, not here (0.70.0 fix 5).
+    replaced_by_a_later_record: bool,
     classifier: super::ReachabilityClassifier<'a>,
 }
 
@@ -669,16 +701,17 @@ fn verify_object_record(
                 // 0.60.0 J-2b (RFC 172 §3D): reached from `remotes/` refs only, signed by an unadopted key: information. Reached from any local root
                 // (a ref that is not under `remotes/`, tags included): checked exactly as before.
                 // 0.66.0: reached only by closed branches, signed by a key that does not count: set aside, a note.
-                let sealed_by_key_id =
-                    if let Some(branch) = ctx.classifier.closed_only.get(&object_id) {
-                        trust_verifier.verify_set_aside(envelope, branch)?
-                    } else if ctx.classifier.locally_reached.contains(&object_id) {
-                        trust_verifier.verify(envelope)?
-                    } else {
-                        trust_verifier.verify_received_only(envelope)?
-                    };
+                let sealed_by_key_id = if ctx.replaced_by_a_later_record {
+                    None
+                } else if let Some(branch) = ctx.classifier.closed_only.get(&object_id) {
+                    trust_verifier.verify_set_aside(envelope, branch)?
+                } else if ctx.classifier.locally_reached.contains(&object_id) {
+                    trust_verifier.verify(envelope)?
+                } else {
+                    trust_verifier.verify_received_only(envelope)?
+                };
                 // 0.57.0 step 3 (S3): a reached Block's recorded sealers, beside the trust verdict.
-                if object_type == ObjectType::Block {
+                if object_type == ObjectType::Block && !ctx.replaced_by_a_later_record {
                     block_sealers = Some(super::BlockSealers {
                         block_id: object_id,
                         sealed_by: crate::trust::recorded_maintainer_key_ids(envelope),

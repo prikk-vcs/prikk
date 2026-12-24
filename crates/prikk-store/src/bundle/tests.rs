@@ -5,6 +5,7 @@ mod non_fast_forward;
 mod preview;
 mod proptest_decode_bundle;
 mod ref_log_records;
+mod unreached_objects;
 
 use prikk_object::{
     BlockKind, CanonicalEncode, CreateFile, NodeId, ObjectEnvelope, ObjectId, ObjectType,
@@ -3500,11 +3501,16 @@ fn a_bundle_requiring_an_absent_attestation_is_refused_and_a_carried_one_is_not(
         )
         .expect("the exported tip decodes");
         tip.required_attestation_ids.push(attestation_id);
-        objects[0] = ObjectEnvelope::unsigned(
+        let mut edited = ObjectEnvelope::unsigned(
             ObjectType::RefState,
             objects[0].schema_version,
             tip.to_canonical_bytes().expect("the edited tip encodes"),
         );
+        // A bundle's RefState carries a maintainer signature (0.70.0 fix 5 refuses one that carries none); this one stands in for the sender's.
+        edited
+            .add_signature(crate::test_gates::test_support::maintainer_signature())
+            .expect("the stand-in signature is well formed");
+        objects[0] = edited;
     };
 
     let absent = forged_bundle(&source, requiring)?;
