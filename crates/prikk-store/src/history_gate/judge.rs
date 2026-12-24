@@ -21,6 +21,7 @@ use super::verifier::PublicationTrustVerifier;
 use crate::foundation::layout::RepositoryLayout;
 use crate::object_store::ObjectReader;
 use crate::refs::RefStore;
+use crate::trust::retired::{POINT_NOT_HELD_CODE, POINT_NOT_HELD_WAY_ON};
 use crate::trust::{PublicationTrustIssue, SIGNED_AFTER_RETIREMENT_CODE};
 
 /// What the first record the repository does not trust came to, and how many there were.
@@ -192,6 +193,10 @@ impl HistoryTrustFinding {
             SIGNED_AFTER_RETIREMENT_CODE => format!(
                 "a retirement is not undone, so no change of keys makes that work count: {start_over}{}",
                 self.then_close_and_review(building)
+            ),
+            POINT_NOT_HELD_CODE => format!(
+                "this repository does not hold a block the retirement's point names, so it is not known here whether the retired key's signature counts: nothing is damaged and no key is wrong. \
+                 {POINT_NOT_HELD_WAY_ON}; then {again}"
             ),
             "PRIKK-TRUST-PUBLICATION-INVALID-SIGNATURE" => format!(
                 "a signature that does not verify means the record was damaged or altered, and no change of keys mends it: restore \

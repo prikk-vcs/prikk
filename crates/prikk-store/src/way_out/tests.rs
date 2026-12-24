@@ -32,7 +32,9 @@ fn samples() -> Vec<WayOut> {
         WayOut::TrustChain,
         WayOut::TrustChainNewer,
         WayOut::SignedAfterRetirement,
+        WayOut::RetirementPointNotHeld,
         WayOut::PublicationKeyNotAdopted,
+        WayOut::PublicationUnsigned,
         WayOut::RefLogLeadsPointer,
         WayOut::RefStateMissing,
         WayOut::RefTmpNonFile {

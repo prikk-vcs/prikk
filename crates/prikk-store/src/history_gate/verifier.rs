@@ -226,17 +226,21 @@ impl<'a> PublicationTrustVerifier<'a> {
                 match reached {
                     Reached::Locally => {}
                     Reached::FromRemotes => {
-                        if let Some(found) =
-                            received_unadopted_of(&issue, self.standings().as_ref())
-                        {
+                        if let Some(found) = received_unadopted_of(
+                            &issue,
+                            self.standings().as_ref(),
+                            self.policy.as_ref(),
+                        ) {
                             self.received_unadopted.extend(found);
                             return Ok(None);
                         }
                     }
                     Reached::ByClosedBranches(branch) => {
-                        if let Some(found) =
-                            received_unadopted_of(&issue, self.standings().as_ref())
-                        {
+                        if let Some(found) = received_unadopted_of(
+                            &issue,
+                            self.standings().as_ref(),
+                            self.policy.as_ref(),
+                        ) {
                             self.set_aside.extend(
                                 found.into_iter().map(|item| {
                                     ClosedBranchSetAside::new(item, branch.to_string())
@@ -273,6 +277,7 @@ enum Reached<'a> {
 fn received_unadopted_of(
     issue: &PublicationTrustIssue,
     standings: Option<&crate::trust_chain::key_pairs::Standings>,
+    policy: Option<&MaintainerTrustPolicy>,
 ) -> Option<Vec<ReceivedUnadopted>> {
     if issue.code != "PRIKK-TRUST-PUBLICATION-UNTRUSTED" {
         return None;
@@ -284,6 +289,20 @@ fn received_unadopted_of(
             return None;
         }
         let key_id = finding.key_id.clone()?;
+        // 0.71.0 Series 1b: a retired key whose point names a block this repository does not hold is *not known here*, which is not *adopt the key* (a retired key is never adopted again).
+        let unheld = policy
+            .and_then(|policy| policy.retired_find(&key_id))
+            .and_then(|retired| retired.first_unheld().map(|missing| (retired, missing)));
+        if let Some((retired, missing)) = unheld {
+            found.push(ReceivedUnadopted::point_not_held(
+                subject.object_type,
+                subject.object_id,
+                key_id,
+                &retired.describe_point(),
+                missing,
+            ));
+            continue;
+        }
         let note = standings.map_or_else(
             || "a public key is adopted under one key id only, and `add` says if this repository holds the key already".to_string(),
             |standings| standings.words_for_id(&key_id),
@@ -326,6 +345,30 @@ impl ReceivedUnadopted {
         let message = format!(
             "received history signed by {key_id}, which this repository has not adopted, is not verified ({object_type} {object_id}); to trust it, adopt the \
              key with `prikk trust maintainer add --key-id {key_id} --public-key <hex>` ({note}) and run `prikk verify` again, or forget it with `prikk received remove`"
+        );
+        Self {
+            code: RECEIVED_UNADOPTED_CODE,
+            object_type,
+            object_id,
+            key_id,
+            message,
+        }
+    }
+}
+
+impl ReceivedUnadopted {
+    /// **Signed by a retired key whose point names a block this repository does not hold** (0.71.0 Series 1b): not verified *yet*, and the way on is a delivery that holds the block, not a key.
+    fn point_not_held(
+        object_type: prikk_object::ObjectType,
+        object_id: ObjectId,
+        key_id: String,
+        point: &str,
+        missing: ObjectId,
+    ) -> Self {
+        let message = format!(
+            "received history signed by {key_id}, which was retired here at {point}, is not verified yet ({object_type} {object_id}): this repository does not hold {missing}, which the point names, \
+             so it is not known here whether the point reaches it. {}; or forget it with `prikk received remove`",
+            crate::trust::retired::POINT_NOT_HELD_WAY_ON
         );
         Self {
             code: RECEIVED_UNADOPTED_CODE,

@@ -8,7 +8,7 @@
 use std::sync::{Arc, OnceLock};
 
 use prikk_crypto::ED25519_KEY_LEN;
-use prikk_object::{ObjectEnvelope, SignerRole};
+use prikk_object::{ObjectEnvelope, ObjectId, SignerRole};
 
 use super::{AdoptedMaintainerKey, MaintainerTrustPolicy, PublicationTrustIssue};
 use crate::foundation::layout::RepositoryLayout;
@@ -135,6 +135,27 @@ impl RetiredAdoption {
         self.walk().as_ref().err().map(String::as_str)
     }
 
+    /// **The first object a point of this retirement names that the reader does not hold** (0.71.0 Series 1b): the walk stopped there, so what the point reaches is not known here.
+    /// `None` when every point was walked to its end, or a walk failed (that is [`Self::walk_error`], a different thing).
+    pub(crate) fn first_unheld(&self) -> Option<ObjectId> {
+        if let Ok(reach) = self.walk() {
+            if let Some(id) = reach.first_unheld() {
+                return Some(id);
+            }
+        }
+        for (_, point, walk) in &self.tighter {
+            let walked = walk.get_or_init(|| {
+                PointReach::compute(&self.layout, point).map_err(|err| err.to_string())
+            });
+            if let Ok(reach) = walked {
+                if let Some(id) = reach.first_unheld() {
+                    return Some(id);
+                }
+            }
+        }
+        None
+    }
+
     /// The point in words, for a finding: the transition and the refs it lists, each with the block it holds.
     pub(crate) fn describe_point(&self) -> String {
         let refs_of = |point: &TrustPoint| {
@@ -159,6 +180,22 @@ impl RetiredAdoption {
             ),
             None => format!("transition {} at {}", self.seq, refs_of(&self.point)),
         }
+    }
+}
+
+impl PublicationTrustIssue {
+    /// **Whether this is a record that carries no MAINTAINER signature at all** (0.71.0 Series 1b): `PRIKK-TRUST-PUBLICATION-UNTRUSTED` whose every finding is `unsigned`. Nobody signed it, so
+    /// no key can be adopted that makes it count, and *adopt the key that signed it* has no key to name. Decided by the typed findings, never by the words.
+    #[must_use]
+    pub(crate) fn is_unsigned(&self) -> bool {
+        self.code == "PRIKK-TRUST-PUBLICATION-UNTRUSTED"
+            && self.subject.as_ref().is_some_and(|subject| {
+                !subject.findings.is_empty()
+                    && subject
+                        .findings
+                        .iter()
+                        .all(|finding| finding.outcome == "unsigned")
+            })
     }
 }
 
@@ -273,6 +310,16 @@ pub(crate) const WAY_ON_IN_PLACE: &str = "(1) here, under an adopted key, `prikk
 /// The code of a finding about an object signed by a retired key that the retirement's point does not reach (RFC 172 §3C).
 pub(crate) const SIGNED_AFTER_RETIREMENT_CODE: &str = "PRIKK-TRUST-SIGNED-AFTER-RETIREMENT";
 
+/// **The way on when the point's block is not held** (0.71.0 Series 1b), for a follower with no key as for anyone: bring a delivery that holds the history the point names, and the object is
+/// judged again with it. Run end to end, a keyless follower's, by `trust_and_keys/series1b_the_point_is_not_held_here.rs`.
+pub(crate) const POINT_NOT_HELD_WAY_ON: &str = "The way on needs no key of yours: import a delivery that holds the point's block (a bundle or an archive of that history, from whoever sent you the trust record or anyone who holds it: \
+     `prikk bundle import --input <file> --adopt` or `prikk archive import <file> --adopt`), and `prikk verify` judges it again with the history it names";
+
+/// **The code of a finding about an object signed by a retired key when this repository does not hold what the point names** (0.71.0 Series 1b; external reply 100 §5): the walk of
+/// the point stopped at a block (or a ref-state) it does not hold, so *the point does not reach it* is **not known here**, which is not *no*. It is **not damage and not a finding against the key**;
+/// the signature does not count until the history the point names is held (fail closed). The way out needs no key: a delivery that holds the point's block.
+pub(crate) const POINT_NOT_HELD_CODE: &str = "PRIKK-TRUST-RETIREMENT-POINT-NOT-HELD";
+
 impl MaintainerTrustPolicy {
     /// **A signature by a retired key on an object the point does not reach is a signature by a key not adopted for that object** (the verdict says so:
     /// `PRIKK-TRUST-PUBLICATION-UNTRUSTED`, `unverifiable`). **For an object a local ref reaches, `verify` says it more exactly**: the same subject, with the key,
@@ -289,6 +336,26 @@ impl MaintainerTrustPolicy {
             .findings
             .iter()
             .find_map(|finding| self.retired_find(finding.key_id.as_deref()?))?;
+        // 0.71.0 Series 1b: a point whose block this repository does not hold says nothing of the object: *not known here* is not *no*.
+        if let Some(missing) = retired.first_unheld() {
+            return Some(PublicationTrustIssue::about(
+                POINT_NOT_HELD_CODE,
+                format!(
+                    "{} {} is signed by {}, which {} retired at {}, and this repository does not hold {missing}, which the point names, so it is not known here whether the point reaches it: \
+                     the signature does not count until it is known. Nothing is damaged and no key is wrong. {POINT_NOT_HELD_WAY_ON}",
+                    subject.object_type,
+                    subject.object_id,
+                    retired.key_id,
+                    if retired.rotated_to.is_some() {
+                        "was rotated away and"
+                    } else {
+                        "was"
+                    },
+                    retired.describe_point()
+                ),
+                subject.clone(),
+            ));
+        }
         let walked = retired.walk_error().map_or_else(String::new, |why| {
             format!(" (the point could not be walked: {why})")
         });

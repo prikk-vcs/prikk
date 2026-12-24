@@ -151,9 +151,10 @@ pub(crate) fn first_true_condition(
 /// (`PRIKK-TRUST-SIGNED-AFTER-RETIREMENT`), or carrying a signature that does not verify against the key it names (`PRIKK-TRUST-PUBLICATION-INVALID-SIGNATURE`).
 /// Each depends on one object's envelope and the trust set, and on nothing the chain's soundness, the anchor, the marker or the refs rest on. **Every other code in the class
 /// (`PRIKK-TRUST-CHAIN-BROKEN`, `-TRANSITION-INVALID`, `-CHAIN-NEWER`, `-POLICY-INVALID`) is about the chain or the policy itself and keeps blocking.**
-const WHAT_A_KEY_SIGNED: [&str; 3] = [
+const WHAT_A_KEY_SIGNED: [&str; 4] = [
     "PRIKK-TRUST-PUBLICATION-UNTRUSTED",
     "PRIKK-TRUST-SIGNED-AFTER-RETIREMENT",
+    "PRIKK-TRUST-RETIREMENT-POINT-NOT-HELD",
     "PRIKK-TRUST-PUBLICATION-INVALID-SIGNATURE",
 ];
 
@@ -216,6 +217,7 @@ mod tests {
         let signing = [
             "PRIKK-TRUST-PUBLICATION-UNTRUSTED",
             "PRIKK-TRUST-SIGNED-AFTER-RETIREMENT",
+            "PRIKK-TRUST-RETIREMENT-POINT-NOT-HELD",
             "PRIKK-TRUST-PUBLICATION-INVALID-SIGNATURE",
         ];
         assert!(all_are_what_a_key_signed(signing.into_iter()));

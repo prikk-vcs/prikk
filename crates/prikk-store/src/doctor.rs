@@ -1515,6 +1515,9 @@ pub fn doctor_repository(layout: &RepositoryLayout) -> DoctorReport {
                         "first resolve {code} (above), then re-run verification; doctor will not \
                          auto-trust keys or repair signatures"
                     )),
+                    None if issue.is_unsigned() => {
+                        Advice::way_out(&crate::way_out::WayOut::PublicationUnsigned)
+                    }
                     None if issue.code == "PRIKK-TRUST-PUBLICATION-UNTRUSTED" => {
                         Advice::way_out(&crate::way_out::WayOut::PublicationKeyNotAdopted)
                     }
@@ -1523,6 +1526,9 @@ pub fn doctor_repository(layout: &RepositoryLayout) -> DoctorReport {
                     }
                     None if issue.code == crate::trust::SIGNED_AFTER_RETIREMENT_CODE => {
                         Advice::way_out(&crate::way_out::WayOut::SignedAfterRetirement)
+                    }
+                    None if issue.code == crate::trust::retired::POINT_NOT_HELD_CODE => {
+                        Advice::way_out(&crate::way_out::WayOut::RetirementPointNotHeld)
                     }
                     None if crate::trust::is_trust_chain_code(issue.code) => {
                         Advice::way_out(&crate::way_out::WayOut::TrustChain)

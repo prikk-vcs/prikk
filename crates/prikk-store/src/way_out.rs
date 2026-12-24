@@ -80,6 +80,12 @@ pub enum WayOut {
     /// 0.61.0 Series 3: an object a local ref reaches is signed by a key that was retired, past the point the retirement counts from
     /// (`PRIKK-TRUST-SIGNED-AFTER-RETIREMENT`). **Nothing re-signs history**: the way on is a new branch from the point, here, and it is manual.
     SignedAfterRetirement,
+    /// 0.71.0 Series 1b: a stored record carries **no MAINTAINER signature at all** (`PRIKK-TRUST-PUBLICATION-UNTRUSTED` with an `unsigned` finding): nobody signed it, so no key can be
+    /// adopted that makes it count. The ways out are by what reaches it (the same three as [`Self::PublicationSignatureInvalid`], with a different cause named).
+    PublicationUnsigned,
+    /// 0.71.0 Series 1b: an object is signed by a retired key, and **this repository does not hold the block the point names**, so whether the point reaches it is *not known here*
+    /// (`PRIKK-TRUST-RETIREMENT-POINT-NOT-HELD`). Not damage, not a finding against the key: a delivery that holds the point's block is the way on, and it needs no key.
+    RetirementPointNotHeld,
     /// 0.59.0 step G2a: the signature verifies, but its key is not adopted here (`PRIKK-TRUST-PUBLICATION-UNTRUSTED`): a key never adopted, or
     /// one `trust maintainer remove` revoked. Adding it back with its original public key restores everything it signed (measured).
     PublicationKeyNotAdopted,
@@ -260,6 +266,18 @@ impl WayOut {
                  --rebuild-pointer-index`: the ref log is ahead of the pointer index, and the rebuild re-derives the pointer index from \
                  the log (it refuses a pointer the log does not hold, and a pointer more than one transition ahead, naming the sound copy)"
                 .to_string(),
+            Self::PublicationUnsigned => format!(
+                "nobody signed this record, so no key can be adopted that makes it count, and no `prikk trust` command changes that (`prikk bundle export` and `prikk archive export` never write one, so the file it came in \
+                 was damaged, or was not made by prikk); doctor will not repair signatures. What to do depends on what reaches the record: \
+                 (1) where only a `remotes/…` ref reaches it, `prikk received remove <ref>` ends the finding here (the record stays stored; a later import of the same history from a sound copy brings the signed record, and this one is judged by the latest); \
+                 (2) to hold the real history, make a new repository (`prikk init` in a new, empty directory), give it this repository's trust record (`prikk trust export <file>` here, \
+                 `prikk trust import <file>` there), and bring a sound archive or bundle into it with `--adopt`; \
+                 (3) where a local branch or tag reaches it, restore `.prikk/` from a sound copy taken before the delivery ({SOUND_COPY})"
+            ),
+            Self::RetirementPointNotHeld => format!(
+                "nothing is damaged and no key is wrong: this repository does not hold a block the retirement's point names, so it cannot tell whether the point reaches the object, and it does not count until it can. {}",
+                crate::trust::retired::POINT_NOT_HELD_WAY_ON
+            ),
             Self::PublicationKeyNotAdopted => format!(
                 "adopt the key that signed it with `prikk trust maintainer add --key-id <id> --public-key <hex>` and run `prikk verify` \
                  again: a key that was removed stops counting for everything it signed, and adding it back with its original public \
@@ -427,6 +445,8 @@ impl WayOut {
             Self::TrustChain => "trust-chain",
             Self::TrustChainNewer => "trust-chain-newer",
             Self::SignedAfterRetirement => "signed-after-retirement",
+            Self::RetirementPointNotHeld => "retirement-point-not-held",
+            Self::PublicationUnsigned => "publication-unsigned",
             Self::PublicationKeyNotAdopted => "publication-key-not-adopted",
             Self::RefLogLeadsPointer => "ref-log-leads-pointer",
             Self::RefStateMissing => "ref-state-missing",
@@ -515,7 +535,9 @@ impl WayOut {
             | Self::PublicationSignatureInvalid
             | Self::TrustChain
             | Self::TrustChainNewer
-            | Self::SignedAfterRetirement => WayOutRepair::of(Manual),
+            | Self::SignedAfterRetirement
+            | Self::RetirementPointNotHeld
+            | Self::PublicationUnsigned => WayOutRepair::of(Manual),
         }
     }
 }
@@ -699,11 +721,22 @@ pub fn ways_out(report: &RepositoryVerification) -> Vec<(&'static str, WayOut)> 
     if report
         .publication_trust_issues
         .iter()
-        .any(|issue| issue.code == "PRIKK-TRUST-PUBLICATION-UNTRUSTED")
+        .any(|issue| issue.code == "PRIKK-TRUST-PUBLICATION-UNTRUSTED" && !issue.is_unsigned())
     {
         out.push((
             "a publication's signing key is not adopted",
             WayOut::PublicationKeyNotAdopted,
+        ));
+    }
+    // 0.71.0 Series 1b: a record nobody signed has no key to adopt; its own heading and its own ways out.
+    if report
+        .publication_trust_issues
+        .iter()
+        .any(crate::trust::PublicationTrustIssue::is_unsigned)
+    {
+        out.push((
+            "a stored record carries no maintainer signature",
+            WayOut::PublicationUnsigned,
         ));
     }
     // 0.61.0 Series 2 part 4: a defective chain is its own heading, with the sound-copy sequence.
@@ -735,6 +768,17 @@ pub fn ways_out(report: &RepositoryVerification) -> Vec<(&'static str, WayOut)> 
             WayOut::SignedAfterRetirement,
         ));
     }
+    // 0.71.0 Series 1b: a point whose block is not held is *not known here*, and the way on is a delivery, not a key.
+    if report
+        .publication_trust_issues
+        .iter()
+        .any(|issue| issue.code == crate::trust::retired::POINT_NOT_HELD_CODE)
+    {
+        out.push((
+            "the block a retirement's point names is not held here",
+            WayOut::RetirementPointNotHeld,
+        ));
+    }
     // 0.70.0 Series 4b-fix2: a signature that does not verify is not answered by adopting a key; its own heading and its own ways out.
     if report
         .publication_trust_issues
@@ -752,6 +796,7 @@ pub fn ways_out(report: &RepositoryVerification) -> Vec<(&'static str, WayOut)> 
             && !crate::trust::is_trust_chain_code(issue.code)
             && issue.code != crate::trust::TRUST_CHAIN_NEWER_CODE
             && issue.code != crate::trust::SIGNED_AFTER_RETIREMENT_CODE
+            && issue.code != crate::trust::retired::POINT_NOT_HELD_CODE
     }) {
         out.push((
             "the trust policy could not be read",

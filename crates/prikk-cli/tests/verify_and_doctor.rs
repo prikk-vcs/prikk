@@ -97,6 +97,8 @@ mod s4bfix2_a_signature_that_does_not_verify_has_its_own_way_out;
 mod s4cfix_a_dropped_signature_by_a_retired_key_says_retired;
 #[path = "verify_and_doctor/s5d_unreached_content_after_received_remove.rs"]
 mod s5d_unreached_content_after_received_remove;
+#[path = "verify_and_doctor/series1b_a_record_nobody_signed_has_its_own_way_out.rs"]
+mod series1b_a_record_nobody_signed_has_its_own_way_out;
 #[path = "verify_and_doctor/step0c_block_seals_whole.rs"]
 mod step0c_block_seals_whole;
 #[path = "verify_and_doctor/step1e_every_finding_names_a_true_way_out.rs"]

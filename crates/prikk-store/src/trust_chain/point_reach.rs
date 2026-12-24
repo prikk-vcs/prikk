@@ -65,6 +65,9 @@ pub(crate) struct PointReach {
     blocks: BTreeSet<ObjectId>,
     ref_states: BTreeSet<ObjectId>,
     tags: BTreeSet<ObjectId>,
+    /// **What the walk could not read: an object the point names (a recorded tip, or something a held object names behind it) that the reader does not hold** (0.71.0 Series 1b).
+    /// A walk that stopped there does not say the point does not reach an object: it says it is **not known here**. Empty when everything the point names was read.
+    unheld: BTreeSet<ObjectId>,
 }
 
 impl PointReach {
@@ -86,12 +89,14 @@ impl PointReach {
         point: &TrustPoint,
     ) -> Result<Self> {
         let mut blocks = BTreeSet::new();
+        let mut unheld = BTreeSet::new();
         let mut frontier: Vec<ObjectId> = point.refs.iter().map(|entry| entry.tip_block).collect();
         while let Some(id) = frontier.pop() {
             if !blocks.insert(id) {
                 continue;
             }
             let Some(envelope) = store.read_object(id)? else {
+                unheld.insert(id);
                 continue;
             };
             if envelope.object_type != ObjectType::Block {
@@ -112,6 +117,7 @@ impl PointReach {
                     break;
                 }
                 let Some(envelope) = store.read_object(id)? else {
+                    unheld.insert(id);
                     break;
                 };
                 if envelope.object_type != ObjectType::RefState {
@@ -133,7 +139,13 @@ impl PointReach {
             blocks,
             ref_states,
             tags,
+            unheld,
         })
+    }
+
+    /// The first object the point names that the reader does not hold, if any (the lowest id, so the sentence is the same on every run).
+    pub(crate) fn first_unheld(&self) -> Option<ObjectId> {
+        self.unheld.iter().next().copied()
     }
 
     /// Whether everything this reaches `other` reaches too.

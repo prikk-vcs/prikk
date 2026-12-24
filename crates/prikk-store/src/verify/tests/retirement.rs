@@ -288,3 +288,57 @@ fn a_walk_over_a_delivery_ends_at_an_object_that_is_not_the_one_asked_for() {
         "and nothing a served object names under the wrong id"
     );
 }
+
+/// **0.71.0 Series 1b: a walk that stopped at an object the reader does not hold says so** (`first_unheld`), and a walk that read everything the point names says nothing. This is what turns
+/// *the point does not reach it* into *it is not known here* (`PRIKK-TRUST-RETIREMENT-POINT-NOT-HELD`). Perturb: `compute_over` stops recording the missing tip: the first assertion is red.
+#[test]
+fn a_walk_names_the_first_object_the_reader_does_not_hold() {
+    use crate::object_store::ObjectReader;
+    use crate::trust_chain::point_reach::PointReach;
+    use crate::trust_chain::{PointRef, TrustPoint};
+    use prikk_object::MerkleRoot;
+    use std::collections::BTreeMap;
+
+    struct Holds(BTreeMap<ObjectId, ObjectEnvelope>);
+    impl ObjectReader for Holds {
+        fn read_object(&self, id: ObjectId) -> Result<Option<ObjectEnvelope>> {
+            Ok(self.0.get(&id).cloned())
+        }
+    }
+    let block = |parents: Vec<ObjectId>, kind: BlockKind| {
+        let payload = BlockPayload {
+            parent_block_ids: parents,
+            kind,
+            patch_ids: Vec::new(),
+            state_merkle_root: MerkleRoot([0u8; 32]),
+            snapshot_blob_ref: None,
+            mainline_parent_id: None,
+            merge_baseline_block_id: None,
+        };
+        ObjectEnvelope::unsigned(ObjectType::Block, 2, payload.to_canonical_bytes().unwrap())
+    };
+    let root = block(Vec::new(), BlockKind::Root);
+    let child = block(vec![root.object_id()], BlockKind::Normal);
+    let point_at = |tip: ObjectId| TrustPoint {
+        refs: vec![PointRef {
+            ref_name: "heads/main".to_string(),
+            tip_block: tip,
+            tip_ref_state: None,
+        }],
+    };
+    let everything = Holds(BTreeMap::from([
+        (root.object_id(), root.clone()),
+        (child.object_id(), child.clone()),
+    ]));
+    // The tip is held, and so is everything behind it: nothing is missing.
+    let whole = PointReach::compute_over(&everything, &point_at(child.object_id())).unwrap();
+    assert_eq!(whole.first_unheld(), None);
+    // The tip is not held: the walk names it.
+    let only_root = Holds(BTreeMap::from([(root.object_id(), root.clone())]));
+    let ahead = PointReach::compute_over(&only_root, &point_at(child.object_id())).unwrap();
+    assert_eq!(ahead.first_unheld(), Some(child.object_id()));
+    // The tip is held and a parent behind it is not: the walk names the parent.
+    let only_child = Holds(BTreeMap::from([(child.object_id(), child.clone())]));
+    let behind = PointReach::compute_over(&only_child, &point_at(child.object_id())).unwrap();
+    assert_eq!(behind.first_unheld(), Some(root.object_id()));
+}

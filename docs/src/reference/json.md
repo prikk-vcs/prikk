@@ -489,6 +489,7 @@ Its own (`PRIKK-DOCTOR-*`) and the ones it passes through from `verify`. **Gener
 - `PRIKK-TRUST-PUBLICATION-INVALID-SIGNATURE`
 - `PRIKK-TRUST-PUBLICATION-UNTRUSTED`
 - `PRIKK-TRUST-RECEIVED-UNADOPTED`
+- `PRIKK-TRUST-RETIREMENT-POINT-NOT-HELD`
 - `PRIKK-TRUST-SIGNED-AFTER-RETIREMENT`
 - `PRIKK-TRUST-TRANSITION-INVALID`
 - `PRIKK-VERIFY-REF-ACTIVE-CLEANUP-PENDING`
@@ -503,7 +504,7 @@ Its own (`PRIKK-DOCTOR-*`) and the ones it passes through from `verify`. **Gener
 - `PRIKK-VERIFY-SIGNATURE-NONCANONICAL-ORDER`
 <!-- /doctor-codes -->
 
-**Two of the codes are not `doctor`'s own finding lists but reach it from `verify`:** `PRIKK-TRUST-SIGNED-AFTER-RETIREMENT` (severity `error`, repair `manual`: a key was retired from a point and a ref's history passes through an object it signed after it; the same finding is an item of `verify`'s `publication_trust_issues[]`) and `PRIKK-VERIFY-REF-PUBLICATION-IN-FLIGHT` (severity `info`, repair `wait`: a publication still running; `verify`'s `ref_publication_issues[]` item has `blocking: false`). The block lists them since 0.69.0, held against `trust/retired.rs` and `refs/in_flight.rs` as the others are held against their files.
+**Three of the codes are not `doctor`'s own finding lists but reach it from `verify`:** `PRIKK-TRUST-RETIREMENT-POINT-NOT-HELD` (severity `error`, repair `manual`, 0.71.0: an object a local ref reaches is signed by a retired key, and this repository does not hold a block the retirement's point names, so *whether the point reaches it* is **not known here**, which is not *no*; nothing is damaged and no key is wrong; the way on is a delivery that holds the block, and it needs no key; the same finding is an item of `verify`'s `publication_trust_issues[]`), `PRIKK-TRUST-SIGNED-AFTER-RETIREMENT` (severity `error`, repair `manual`: a key was retired from a point and a ref's history passes through an object it signed after it; the same finding is an item of `verify`'s `publication_trust_issues[]`) and `PRIKK-VERIFY-REF-PUBLICATION-IN-FLIGHT` (severity `info`, repair `wait`: a publication still running; `verify`'s `ref_publication_issues[]` item has `blocking: false`). The block lists them since 0.69.0, held against `trust/retired.rs` and `refs/in_flight.rs` as the others are held against their files.
 
 **One code, several cases.** A code names what a finding is about, and its `message` says which case it is. `PRIKK-DOCTOR-TRUSTED-HISTORY-CACHE-DAMAGED`
 (the cache of history already judged clean) covers three since 0.67.0, each in its own words: the file is **damaged** (*… is damaged: …*, the repair
@@ -1266,7 +1267,7 @@ What the text prints, and the ids the document carries. **Generated from the one
 | `object_items.scanned` | integer | P | 0.57.0 |  |
 | `publication_trust_issues` | array | P | 0.57.0 |  |
 | `publication_trust_issues[]` | object | P | 0.57.0 |  |
-| `publication_trust_issues[].code` | string | P | 0.57.0 | open: PRIKK-TRUST-PUBLICATION-UNTRUSTED, PRIKK-TRUST-SIGNED-AFTER-RETIREMENT, PRIKK-TRUST-PUBLICATION-INVALID-SIGNATURE, PRIKK-TRUST-CHAIN-BROKEN, PRIKK-TRUST-TRANSITION-INVALID, PRIKK-TRUST-CHAIN-NEWER, PRIKK-TRUST-POLICY-INVALID; the first three say what a key signed, the other four are about the chain or the policy itself |
+| `publication_trust_issues[].code` | string | P | 0.57.0 | open: PRIKK-TRUST-PUBLICATION-UNTRUSTED, PRIKK-TRUST-SIGNED-AFTER-RETIREMENT, PRIKK-TRUST-RETIREMENT-POINT-NOT-HELD (0.71.0), PRIKK-TRUST-PUBLICATION-INVALID-SIGNATURE, PRIKK-TRUST-CHAIN-BROKEN, PRIKK-TRUST-TRANSITION-INVALID, PRIKK-TRUST-CHAIN-NEWER, PRIKK-TRUST-POLICY-INVALID; the first four say what a key signed (or, for the fourth, that it is not known here yet), the other four are about the chain or the policy itself |
 | `publication_trust_issues[].key_id` | string | N | 0.57.0 | `null` when no key is named |
 | `publication_trust_issues[].message` | string | P | 0.60.0 | prose, not promised; **every item of this array blocks**: `verdict.ok` is false while it holds one |
 | `publication_trust_issues[].object_id` | string | N | 0.57.0 | `null` for an issue about no object |
@@ -1350,7 +1351,7 @@ What the text prints, and the ids the document carries. **Generated from the one
 | `warning_counts.wal_trailing_partial` | integer | P | 0.60.0 | `0` or `1`: the active WAL ends in an incomplete record |
 | `ways_out` | array | P | 0.60.0 | the way out of each finding `verify` names, in the order the text prints them. **It can be non-empty when `verdict.ok` is `true`:** three kinds are warnings, `stale-temps`, `unjudgeable-temps` and `ref-publication` (for a leftover file in `refs/tmp`); every other kind stands beside a failed condition. Read `verdict.ok` for the verdict, not the length of this list |
 | `ways_out[]` | object | P | 0.60.0 |  |
-| `ways_out[].kind` | string | P | 0.60.0 | open; a kebab-case id of the kind of finding (`ref-publication`, `stage-incomplete`, `publication-key-not-adopted`, `publication-signature-invalid`, …) |
+| `ways_out[].kind` | string | P | 0.60.0 | open; a kebab-case id of the kind of finding (`ref-publication`, `stage-incomplete`, `publication-key-not-adopted`, `publication-unsigned`, `retirement-point-not-held`, `publication-signature-invalid`, …) |
 | `ways_out[].message` | string | P | 0.60.0 | the sentence the text prints; prose, not promised |
 | `ways_out[].repair` | object | N | 0.60.0 | the typed repair, **decided from the finding, never parsed from `message`**; `null` for a way out with no typed repair (none today) |
 | `ways_out[].repair.action` | string | P | 0.60.0 | closed: command, sound-copy, wait, manual; **`prikk` never runs a repair** |

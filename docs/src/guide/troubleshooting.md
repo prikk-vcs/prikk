@@ -751,6 +751,9 @@ and the message gives them in the order that works:
   exists, the message says so and names no command.
 - **A key that signed past its retirement point** (`PRIKK-TRUST-SIGNED-AFTER-RETIREMENT`): a retirement is not undone. Start a new branch
   as for a compromised key.
+- **A record nobody signed** (`PRIKK-TRUST-PUBLICATION-UNTRUSTED` with *has no trusted MAINTAINER signature*): no key can be adopted that makes it count (0.71.0: `verify` no longer says
+  *adopt the key that signed it*). Where only a `remotes/…` ref reaches it, `prikk received remove <ref>`; where a local branch or tag reaches it, `branch close` does not end the finding: restore
+  `.prikk/` from a copy taken before the record arrived, or make a new repository and bring a sound archive or bundle into it with `--adopt`.
 
 If `seal` refused and you start a new branch, your queued commits belong to the old one, and `branch switch` will not leave them. Take them
 back first with `prikk uncommit <patch-id>`, newest first (`prikk status --format json` lists them), then switch and commit again. Your
@@ -823,6 +826,14 @@ After a move, `prikk verify` fails for a ref whose history passes through an obj
 <the point's block>` under an adopted key, `prikk branch close <ref>` for each ref that holds the stopped work, and `prikk diff --from <the point's block>
 --to <the old tip>` to read what came after it. Commit on the new branch only what you trust: a change made in a stopped block (a thief's, if the key was
 stolen) is not on the new branch unless you commit it.
+
+### `PRIKK-TRUST-RETIREMENT-POINT-NOT-HELD`, or *this repository does not hold … which the point names, so it is not known here whether the point reaches it*
+
+A key was retired at a point, and this repository does not hold a block the point names (it took the trust record before the history, as a follower does). **Nothing is damaged, no key is wrong, and the
+finding is not that the key signed after its point**: whether the point reaches the object is **not known here**, which is not *no*. The signature does not count until it is known. The way on needs no key
+of yours: import a delivery that holds the block (a bundle with `--with-ref-log` or an archive, from whoever sent you the trust record or anyone who holds that history):
+`prikk bundle import --input <file> --adopt`, or `prikk archive import <file> --adopt`. `prikk verify` judges the object again with the history the point names. (`prikk trust maintainer list --format json`
+holds the point, as `tip_block` under `point` of the key's `retire` entry in `chain`.) Where the point *is* held and does not reach the object, the finding is `PRIKK-TRUST-SIGNED-AFTER-RETIREMENT`, above.
 
 ### `set-aside [PRIKK-TRUST-CLOSED-BRANCH-SET-ASIDE]: <kind> <id>, signed by <key id>, which does not count here, is reached only by closed branches (<ref>): set aside, still readable (…); writers refuse to build on it`
 
