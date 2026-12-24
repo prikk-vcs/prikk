@@ -102,6 +102,7 @@ seed, prints what it will change, and gains `--plan-only`.
   the default.
 - **A thief who holds a maintainer seed can sign one too,** and it would fit every machine where that key is not retired yet. So nothing applies it but a
   person, and the guide says: after a loss, retire on every machine first, then apply anything.
+- **Answered 2026-12-24: only with `--portable`; without it, a refusal that names the flag.** (planeter runs no `trust apply` today; the next point was our reading.)
 - **planeter's forge runs `trust apply` on what users deliver,** so it would meet the new kind. It is asked before the build whether it wants it; if not,
   `trust apply` takes a portable statement only with `--portable`.
 - **How it travels:** as its own small file, or over R2. **Sync, bundle and archive formats do not change.** The scope sketched a section inside
