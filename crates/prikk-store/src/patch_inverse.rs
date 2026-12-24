@@ -3,7 +3,9 @@
 //! PR-026 deliberately keeps inverse handling non-mutating. It validates a supported single-parent
 //! patch chain while replaying it, derives the inverse operation sequence for the currently
 //! supported operation subset, and exposes the unsigned inverse Patch payload as planning metadata.
-//! Publishing, rollback refs, conflict witnesses, and full patch algebra remain later increments.
+//! This module only plans: it writes nothing. What is done with a plan is elsewhere: `rollback-draft` appends the inverse to an empty active WAL, and a sealed block of it is
+//! classified as a rollback block; a merge the patch algebra cannot prove confluent is refused with a reason, and `merge-evidence` shows the conflict witness (`patch_algebra/witness.rs`), and the algebra covers a
+//! conservative subset of patches, not all.
 
 use std::collections::BTreeMap;
 

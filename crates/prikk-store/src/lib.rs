@@ -4,17 +4,13 @@
 
 //! Storage crate for Prikk repositories.
 //!
-//! This crate provides persistent layout, object storage, WAL durability, deeper read-only
-//! repository verification, initial ref-state/ref-log publication primitives, a narrow
-//! active-session append API, opt-in safe doctor repairs, conservative snapshot materialization,
-//! read-only worktree status, minimal worktree-to-patch draft generation, supported patch replay
-//! planning and materialization, explicit opt-in deletion of patch-removed files, deterministic
-//! arbitrary-span text edit replay and generation from worktree changes, explicit unborn local branch
-//! genesis through active-WAL ref ownership,
-//! read-only inverse planning for the supported patch subset, non-mutating rollback preview,
-//! conservative rollback draft append to an empty active WAL, rollback draft verification, sealed
-//! rollback block classification, and an internal patch-algebra foundation. Production confluence,
-//! plugin execution, and remote sync remain separate increments.
+//! This crate is everything a repository does on disk and in memory: the `.prikk/` layout and its format marker; object storage and the WAL;
+//! ref-state and ref-log publication; the maintainer trust chain (adoption, removal, retirement); worktree status and patch authoring, with
+//! arbitrary-span text edits; patch replay, checkout and rollback (inverse planning, drafts, sealed rollback blocks); merge evidence and merge
+//! execution, over the conservative subset of patches the patch algebra can prove confluent (a merge it cannot prove is refused, with a reason);
+//! bundles and archives (export, preview, verify, import) and the area for received history; and `verify`, `doctor` and the ways out they name.
+//! What is not here: plugin execution (there are no audit plugins; `seal` takes `--allow-no-audit`), and any network transport (prikk has no
+//! network code: repositories exchange bundle and archive files).
 //!
 //! **This crate's own Rust API has no stability promise in v0.** It is published so `prikk`'s own
 //! binary crate can depend on it and so its types are reachable from documentation, not because its
@@ -31,7 +27,7 @@ mod anchor_trust;
 mod confirmed_history;
 mod framed_source;
 // RFC 155 §9: `prikk archive export|verify|import`, the whole-repository artifact. Implemented
-// across four parts (export, verify, import A, import B); only export exists so far.
+// across four parts (export, verify, import A, import B), all of which exist.
 mod archive;
 mod artifact_format;
 mod author;

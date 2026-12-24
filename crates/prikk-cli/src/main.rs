@@ -12,7 +12,8 @@
 //! materialization, read-only worktree status, minimal publication trust setup, read-only content
 //! display for a sealed block or patch, read-only merge evidence and merge plan review, confluent
 //! merge execution, repository verification, doctor diagnostics, and stale lock/index maintenance.
-//! Multi-operation text diff minimization, full patch algebra, and audit plugins remain later increments.
+//! A changed text file is authored as one span edit (`commit --text-edits`: from its first changed byte to its last), not as several; `merge` executes only what the patch
+//! algebra proves confluent (a conservative subset of patches) and refuses the rest, with a reason; there are no audit plugins (`seal` takes `--allow-no-audit`).
 
 use std::path::PathBuf;
 use std::process::ExitCode;
