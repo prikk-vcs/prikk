@@ -227,6 +227,9 @@ on Linux. **Windows and macOS are measured, not assumed.**
 
 ## 9. The order in 0.71.0
 
+**Changed 2026-12-24 (owner: *"Yes. Approved."*, the scope of 0.71.0):** 0.71.0 builds J and the received pointer's rule (the first half of 3); 0.72.0 the keys (1, 2 and 5, one format step); 0.73.0 `remote` (4) with `received adopt`.
+**And §6.1 is open again for its design round:** it does not cure two people and a server with no key (measured on 0.70.0). `rfcs/handoffs/175-one-person-several-machines/0.71.0-series-4-meet-again-design-round-handoff-v1.md`.
+
 1. **K2a**, with the format step: it closes the gap the guide states today.
 2. **K3**, starting with the measurement in §5.
 3. **J, `received adopt` and the received pointer's rule** (§6, §6.1): useful with files alone, and the ground R2 stands on.

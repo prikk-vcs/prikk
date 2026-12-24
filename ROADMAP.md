@@ -125,7 +125,18 @@ Row: *SCHEDULE for 0.70.0*.
   - an adopting import lands a tag that is already here as `remotes/tags/<name>`;
   - `doctor` warns for good after an id is removed only to tidy, while its key stays adopted as another id.
 
-### After 0.70.0: "time at scale"
+### Live: 0.71.0, "an archive no longer carries what you took back, and two machines that both worked meet again"
+
+**Scope approved 2026-12-24** (owner: *"Yes. Approved. However, verify carefully each of them matches my fundamental philosophy."*; `.git-exclude/scratch/0.71.0-scope-proposal-v2.md`, the verification in its §7). No format step, no network, no new command.
+- **Series 1:** dependencies; the front page's sample; the text of `status` lists the queue; three sentences; an id for a repository format this prikk does not support. **LIVE 2026-12-24:** `rfcs/handoffs/119-release-policy-reset/0.71.0-series-1-the-ground-handoff-v1.md`.
+- **Series 2:** `archive export` leaves out what nothing reaches. **Design round LIVE**, with addendum 1.
+- **Series 3:** one disk wait for a whole import (today 8 for each commit, bundle and archive); no import succeeds and leaves `verify` failing; one id for one refusal; the temporary file of a stopped import. A design round first, **with one condition: a person whose only backup is damaged is not left with a refusal and nothing else.**
+- **Series 4:** two machines meet again (RFC 175 §6.1), the received pointer's rule, `group_side_blocks`. **The verification found that §6.1 does not cure two people and a server with no key;** a merge that continues the shared chain may cure both. **Design round LIVE 2026-12-24:** `rfcs/handoffs/175-one-person-several-machines/0.71.0-series-4-meet-again-design-round-handoff-v1.md`. The choice goes to the owner.
+
+**0.72.0: the keys of several machines** (RFC 175 K2a, K3, K2b, one format step; first settle with planeter how it takes a repository past format 10; and a way to drop accepted work that is never sealed).
+**0.73.0: `prikk remote`** (RFC 175 R2, with `received adopt`, which only a push needs).
+
+### After those: "time at scale"
 
 - *one walk for all retirement points*;
 - *the merge proof's cost* (it takes in *`merge-plan` and `merge` take about 6 minutes*);
