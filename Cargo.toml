@@ -74,10 +74,10 @@ sha2                        = "0.11"
 # `unsafe` sites in `unicode-normalization`'s Hangul code, accepted (U0 review, Q3) and covered by an exhaustive test.
 unicode-normalization       = "=0.1.26"
 unicase                     = "=2.10.0"
-# DC-96: pinned to the version already resolved in the dependency graph (via rustix->errno and
-# tempfile) so this direct edge does not add a second copy. Verify against Cargo.lock before
-# bumping, not just this comment.
-windows-sys                 = { version = "=0.61.2", features = ["Win32_Storage_FileSystem", "Win32_Foundation", "Win32_System_Threading", "Win32_System_Registry"] }
+# 0.71.0 Series 1a: no exact pin. DC-96 pinned it to the one version already in the graph, so that this direct edge added no second copy; that reason no longer
+# holds: `prikk-ffi` is the only user in the shipped binary (`cargo tree --target x86_64-pc-windows-msvc -e normal -i windows-sys`), and a second copy in the
+# dev graph (`tempfile`, `errno` of the test tools) costs nothing that is shipped. Only the Windows CI jobs judge a change here: the cross-target `clippy` runs no test.
+windows-sys                 = { version = "0.101", features = ["Win32_Storage_FileSystem", "Win32_Foundation", "Win32_System_Threading", "Win32_System_Registry"] }
 
 # Testing
 proptest                    = "1"
