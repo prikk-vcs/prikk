@@ -208,6 +208,39 @@ pub(super) fn read_scope(
     Ok(scope)
 }
 
+/// Whether one of the envelope's AUTHOR key ids is bound to **two different keys** between this repository and the bundle's own author-key section: the author-key conflict check refuses
+/// that delivery in its own sentence (RFC 163), and a signature that does not verify against the one key held here is that conflict's symptom, not a second finding.
+fn carries_a_conflicting_author_key(
+    envelope: &ObjectEnvelope,
+    material_for: &impl Fn(&str) -> Result<Vec<AuthorKeyEntry>>,
+) -> bool {
+    envelope
+        .signatures
+        .iter()
+        .filter(|signature| signature.signer_role == SignerRole::Author)
+        .any(|signature| {
+            material_for(&signature.key_id).is_ok_and(|entries| {
+                entries.iter().any(|entry| {
+                    entries
+                        .iter()
+                        .any(|other| other.public_key != entry.public_key)
+                })
+            })
+        })
+}
+
+/// The ref the bundle's header names, read without a repository (0.70.0 fix 5): the caller chooses its words by whether it is a branch. Leaves `source` rewound.
+pub(super) fn read_origin_ref(
+    source: &mut BundleSource,
+    options: &BundleImportOptions,
+) -> Result<String> {
+    let header = read_header(source, options)?;
+    source.seek(SeekFrom::Start(0)).map_err(|err| {
+        PrikkError::Integrity(format!("bundle import: failed to rewind the input: {err}"))
+    })?;
+    Ok(header.origin_ref_name)
+}
+
 /// Decide what `bundle import` of this delivery does, against this repository, reading only. See the module doc. `Err` is a walk that
 /// cannot go on (an unreadable or structurally broken bundle, an I/O failure); `refusals` is every policy refusal, in the import's order.
 #[allow(clippy::too_many_lines)]
@@ -401,6 +434,32 @@ pub(super) fn decide(
         // which of its signatures may join the stored record. Verified here, before anything is
         // written; an invalid one refuses the whole import.
         let mut merged = false;
+        // 0.70.0 fix 5 (review 100 §4): a **new** Patch's AUTHOR signatures are judged here against the material this repository holds and the bundle carries, as `verify`
+        // will judge them. A held object's signatures are judged by `admit_one` (RFC 156 §4); a new one was stored as it came, so a flipped bit in a signature became a Patch that
+        // `verify` fails for good. A signature with no material to check it against is not a failure (it was never one).
+        // Not for an adopting import or preview, whose advance judges every Patch it brings by `verify`'s rules and refuses with its own id (fix 4); and not for an id bound to two keys, which the
+        // author-key conflict check below refuses in its own sentence (a signature that **does not verify** is the only failure judged here).
+        if pass1_refusal.is_none()
+            && adoption.is_none()
+            && !already_present
+            && object_type == ObjectType::Patch
+            && !carries_a_conflicting_author_key(&envelope, &author_material_closure)
+        {
+            if let Err(error @ PrikkError::InvalidSignature(_)) =
+                crate::author::author_key_index::verify_author_signatures_with(
+                    &envelope,
+                    |key_id| lookup_author_key_entries(layout, key_id),
+                )
+            {
+                pass1_refusal = Some(ImportRefusal::new(
+                    "admission-refused",
+                    Some((object_type, object_id)),
+                    PrikkError::Integrity(format!(
+                        "bundle carries patch {object_id} whose author signature does not verify: {error} -- the file is damaged, or it was not made by `prikk bundle export`; ask the sender for it again"
+                    )),
+                ));
+            }
+        }
         if pass1_refusal.is_none() {
             match admitter.admit_one(&*store, envelope, &author_material_closure) {
                 Ok(admitted) => {
@@ -434,32 +493,6 @@ pub(super) fn decide(
             AdmissionOutcomeKind::AlreadyPresent
         };
         #[cfg(test)]
-        // 0.70.0 fix 5 (review 100 §4): a **new** Patch's AUTHOR signatures are judged here against the material this repository holds and the bundle carries, as `verify`
-        // will judge them. A held object's signatures are judged by `admit_one` (RFC 156 §4); a new one was stored as it came, so a flipped bit in a signature became a Patch that
-        // `verify` fails for good. A signature with no material to check it against is not a failure (it was never one).
-        // Not for an adopting import or preview, whose advance judges every Patch it brings by `verify`'s rules and refuses with its own id (fix 4); and not for an id bound to two keys, which the
-        // author-key conflict check below refuses in its own sentence (a signature that **does not verify** is the only failure judged here).
-        if pass1_refusal.is_none()
-            && adoption.is_none()
-            && !already_present
-            && object_type == ObjectType::Patch
-            && !carries_a_conflicting_author_key(&envelope, &author_material_closure)
-        {
-            if let Err(error @ PrikkError::InvalidSignature(_)) =
-                crate::author::author_key_index::verify_author_signatures_with(
-                    &envelope,
-                    |key_id| lookup_author_key_entries(layout, key_id),
-                )
-            {
-                pass1_refusal = Some(ImportRefusal::new(
-                    "admission-refused",
-                    Some((object_type, object_id)),
-                    PrikkError::Integrity(format!(
-                        "bundle carries patch {object_id} whose author signature does not verify: {error} -- the file is damaged, or it was not made by `prikk bundle export`; ask the sender for it again"
-                    )),
-                ));
-            }
-        }
         {
             admission_outcome = corrupted_admission_outcome_for_test(object_id, admission_outcome);
         }

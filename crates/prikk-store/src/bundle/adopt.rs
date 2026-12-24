@@ -825,6 +825,10 @@ pub(super) fn plan_adoption(
                 Some(other) => format!(
                     "stop it being the current branch with `prikk branch switch {other}`, then run the import again"
                 ),
+                None if !adoption.has_own_key => format!(
+                    "this repository has no other branch, and making one signs a state, which needs a maintainer key this repository does not have; whoever holds one runs \
+                     `prikk branch create heads/<name> --from {origin_ref_name}` here and `prikk branch switch heads/<name>`, then the import again (or the sender reopens {origin_ref_name})"
+                ),
                 None => format!(
                     "this repository has no other branch: create one with `prikk branch create heads/<name> --from {origin_ref_name}` \
                      and switch to it with `prikk branch switch heads/<name>`, then run the import again"

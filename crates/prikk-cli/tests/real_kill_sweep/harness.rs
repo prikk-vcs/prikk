@@ -521,7 +521,12 @@ pub fn backticked_command(text: &str, own: &[String]) -> Option<String> {
         // The command being swept (or its bare verb: "run that same command again") is not a step to follow.
         let is_own = words.iter().zip(own.iter()).all(|(w, o)| *w == o.as_str());
         // A `--plan-only` command is a question ("says whether it can be put back"), not a step: its exit code is its answer.
-        if inside.starts_with("prikk ") && !is_own && !inside.contains("--plan-only") {
+        // A command with a placeholder in it (`<path>`) is a template the user fills in (0.70.0 fix 5: the restore of a changed file), not a step the sweep can run: the step that follows it is the one it follows.
+        if inside.starts_with("prikk ")
+            && !is_own
+            && !inside.contains("--plan-only")
+            && !inside.contains('<')
+        {
             return Some(inside.to_string());
         }
         parts.next();

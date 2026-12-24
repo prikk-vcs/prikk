@@ -28,7 +28,7 @@ use crate::wal::Wal;
 use crate::worktree_materialize::{
     PendingCurrentBranchMaterialization, mark_current_branch_switch_pending,
     materialize_after_publish, require_nothing_in_the_way_for_block,
-    require_worktree_clean_and_capture,
+    require_worktree_clean_and_capture_resuming,
 };
 
 /// What materializing an adopted current branch did. Re-exported here so the bundle importer reaches the worktree layer through
@@ -285,12 +285,7 @@ pub(crate) fn refuse_current_branch_obstacles(
     };
     let active_replay =
         Wal::for_layout(layout, crate::foundation::layout::DEFAULT_ACTIVE_NAME).replay()?;
-    let pending = require_worktree_clean_and_capture(
-        layout,
-        branch,
-        &active_replay,
-        &format!("adopting {branch}"),
-    )?;
+    let pending = capture_resuming_into(layout, branch, &active_replay, reader, target_block_id)?;
     require_nothing_in_the_way_for_block(
         layout,
         &pending,
@@ -299,6 +294,32 @@ pub(crate) fn refuse_current_branch_obstacles(
         target_block_id,
         &format!("adopting {branch}"),
         None,
+    )
+}
+
+/// [`require_worktree_clean_and_capture_resuming`] into the state `target_block_id` holds (0.70.0 fix 5, review 100 §2.2): where an earlier run of this import was stopped while it wrote
+/// the files, a file that already holds the bytes of the state being written is not a change the user made -- the switch's own test -- so the same import again finishes. A file the
+/// user changed is refused as before.
+fn capture_resuming_into(
+    layout: &RepositoryLayout,
+    branch: &str,
+    active_replay: &crate::wal::WalReplay,
+    reader: &impl ObjectReader,
+    target_block_id: ObjectId,
+) -> Result<PendingCurrentBranchMaterialization> {
+    let (target_replay, _anchor_fallback) =
+        crate::patch_replay::replay_for_verified_worktree_write_by_block_id(
+            layout,
+            reader,
+            branch,
+            target_block_id,
+        )?;
+    require_worktree_clean_and_capture_resuming(
+        layout,
+        branch,
+        active_replay,
+        &format!("adopting {branch}"),
+        Some(&target_replay.manifest),
     )
 }
 
@@ -321,12 +342,6 @@ pub(crate) fn capture_for_current_branch(
     };
     let active_replay =
         Wal::for_layout(layout, crate::foundation::layout::DEFAULT_ACTIVE_NAME).replay()?;
-    let pending = require_worktree_clean_and_capture(
-        layout,
-        branch,
-        &active_replay,
-        &format!("adopting {branch}"),
-    )?;
     let target_envelope = reader.read_object(final_ref_state_id)?.ok_or_else(|| {
         PrikkError::Integrity(format!(
             "adopting {ref_name}: RefState {final_ref_state_id} was not written by the import -- refusing to adopt"
@@ -335,6 +350,13 @@ pub(crate) fn capture_for_current_branch(
     let target_state = RefStatePayload::decode_canonical(
         &target_envelope.canonical_payload,
         target_envelope.schema_version,
+    )?;
+    let pending = capture_resuming_into(
+        layout,
+        branch,
+        &active_replay,
+        reader,
+        target_state.target_object_id,
     )?;
     require_nothing_in_the_way_for_block(
         layout,

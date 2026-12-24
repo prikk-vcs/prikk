@@ -128,6 +128,7 @@ pub(crate) fn require_worktree_clean_for_current_branch(
     current_branch: &str,
     active_replay: &WalReplay,
     verb: &str,
+    resuming_into: Option<&ReplayManifest>,
 ) -> Result<()> {
     let comparison = compare_worktree_baseline(layout, current_branch, active_replay)?;
     let report = match &comparison {
@@ -141,7 +142,26 @@ pub(crate) fn require_worktree_clean_for_current_branch(
         }
         _ => worktree_status(layout, current_branch)?,
     };
-    let dirty = dirty_worktree_entries(&report, |_| false);
+    // 0.70.0 fix 5 (review 100 §2.2, "the same import again does not finish"): where an earlier run of this producer was stopped while it wrote the files (the switch marker
+    // is set), a file that already holds the bytes of the state being written is not a change -- the switch's own test, [`left_by_the_switch`]. A file the user changed is not
+    // that, and is refused as before. `None` for every producer that has no resumption case of its own.
+    let marked = crate::worktree_marker::worktree_is_dirty(layout).unwrap_or(false);
+    let target_files: BTreeMap<&str, &ReplayManifestEntry> = resuming_into
+        .filter(|_| marked)
+        .map(|manifest| {
+            manifest
+                .files
+                .iter()
+                .map(|entry| (entry.path.as_str(), entry))
+                .collect()
+        })
+        .unwrap_or_default();
+    let resumed = |change: &WorktreeChange| {
+        resuming_into.is_some()
+            && marked
+            && left_by_the_switch(layout, change, &target_files, marked)
+    };
+    let dirty = dirty_worktree_entries(&report, resumed);
     if dirty.is_empty() {
         return Ok(());
     }
@@ -151,7 +171,7 @@ pub(crate) fn require_worktree_clean_for_current_branch(
             branch: current_branch,
             comparison: &comparison,
             report: &report,
-            resumed: &|_| false,
+            resumed: &resumed,
             finishing_the_switch_to_it: false,
             before: verb,
         },
@@ -216,9 +236,16 @@ pub(crate) fn not_clean_refusal(
         }
         let route = crate::worktree_marker::dirty_marker_route(layout)
             .unwrap_or_else(|_| crate::worktree_marker::DIRTY_MARKER_ROUTE.to_string());
+        // 0.70.0 fix 5 (review 100 §2.4): "move aside" was named for every kind of file, and moving a **tracked** file aside makes the next run refuse it as *missing*, unless the
+        // state being written has no such file. What works for a file that state holds is to keep a copy of the change and put the file back as that state holds it.
+        let target = crate::worktree_marker::interrupted_ref_name(layout)
+            .ok()
+            .flatten()
+            .unwrap_or_else(|| (*branch).to_string());
         return PrikkError::Precondition(format!(
-            "the worktree is not clean against {branch}: {dirty}; a run stopped part-way: restore or move aside any of these that you \
-             changed, then {route} (nothing was written)"
+            "the worktree is not clean against {branch}: {dirty}; a run stopped part-way: for each of these files that you changed, keep a copy of your changes elsewhere and \
+             put the file back as {target} holds it (`prikk cat --path <path> --ref {target} --output <path> --force`; a file moved aside reads as missing, and the next run \
+             refuses it, unless {target} has no such file), then {route} (nothing was written)"
         ));
     }
     let recorded = match comparison {
@@ -352,7 +379,14 @@ pub(crate) fn plan_materialization<'a>(
     let mut in_the_way = Vec::new();
     for entry in &target_manifest.files {
         let path = entry.path.as_str();
-        match inspect_entry(root, Path::new(path))? {
+        let entry_here = match inspect_for_the_plan(root, path)? {
+            Ok(found) => found,
+            Err(blocked) => {
+                in_the_way.push(blocked);
+                continue;
+            }
+        };
+        match entry_here {
             None => writes.push(entry),
             Some(EntryKind::Regular) => {
                 let current = read_file_required(root, Path::new(path))?;
@@ -388,7 +422,14 @@ pub(crate) fn plan_materialization<'a>(
         if target_files.contains_key(path.as_str()) {
             continue;
         }
-        match inspect_entry(root, Path::new(path))? {
+        let entry_here = match inspect_for_the_plan(root, path)? {
+            Ok(found) => found,
+            Err(blocked) => {
+                in_the_way.push(blocked);
+                continue;
+            }
+        };
+        match entry_here {
             None => {}
             Some(EntryKind::Regular) => {
                 let current = read_file_required(root, Path::new(path))?;
@@ -412,6 +453,43 @@ pub(crate) fn plan_materialization<'a>(
     })
 }
 
+/// [`inspect_entry`] for a plan's path (0.70.0 fix 5, review 100 §2.4): where a **parent** of the path is a file or a link, the path cannot be written, and the answer is that parent, named, as one of the things in the way
+/// (`Err`) -- the walk used to end in *i/o error: Not a directory (os error 20)* with no path and no way on. Any other failure of the inspection is the caller's, as before.
+fn inspect_for_the_plan(
+    root: &MutationRoot,
+    path: &str,
+) -> Result<std::result::Result<Option<EntryKind>, String>> {
+    match inspect_entry(root, Path::new(path)) {
+        Ok(found) => Ok(Ok(found)),
+        Err(error) => {
+            let mut parent = std::path::PathBuf::new();
+            let mut components = Path::new(path).components().peekable();
+            while let Some(component) = components.next() {
+                if components.peek().is_none() {
+                    break;
+                }
+                parent.push(component);
+                match inspect_entry(root, &parent) {
+                    Ok(Some(EntryKind::Directory) | None) => {}
+                    Ok(Some(kind)) => {
+                        let what = if kind == EntryKind::Symlink {
+                            "a link"
+                        } else {
+                            "a file"
+                        };
+                        return Ok(Err(format!(
+                            "{path} (it needs {} to be a directory, and that is {what} here)",
+                            parent.display()
+                        )));
+                    }
+                    Err(_) => break,
+                }
+            }
+            Err(error)
+        }
+    }
+}
+
 /// `branch switch`'s refusal 4 and its plan (R2), every decision made before the first write: the switch to `target` over `from_files`, the files of the tree being left. `marked` says that this
 /// run finishes a stopped one (0.64.0 Series 2h: what a stopped write leaves of a mode is not the user's change).
 /// `record_says_nothing` words a file `from_files` lacks only because the record says nothing was written (0.64.0 Series 2f W4).
@@ -430,7 +508,14 @@ pub(crate) fn plan_switch<'a>(
     let mut in_the_way = Vec::new();
     for entry in &target_manifest.files {
         let path = entry.path.as_str();
-        match inspect_entry(root, Path::new(path))? {
+        let entry_here = match inspect_for_the_plan(root, path)? {
+            Ok(found) => found,
+            Err(blocked) => {
+                in_the_way.push(blocked);
+                continue;
+            }
+        };
+        match entry_here {
             None => writes.push(entry),
             Some(EntryKind::Regular) => {
                 let current = read_file_required(root, Path::new(path))?;
@@ -476,7 +561,14 @@ pub(crate) fn plan_switch<'a>(
         {
             continue;
         }
-        match inspect_entry(root, Path::new(path))? {
+        let entry_here = match inspect_for_the_plan(root, path)? {
+            Ok(found) => found,
+            Err(blocked) => {
+                in_the_way.push(blocked);
+                continue;
+            }
+        };
+        match entry_here {
             None => {}
             Some(EntryKind::Regular) => {
                 let current = read_file_required(root, Path::new(path))?;
@@ -601,10 +693,28 @@ pub fn require_worktree_clean_and_capture(
     active_replay: &WalReplay,
     verb: &str,
 ) -> Result<PendingCurrentBranchMaterialization> {
+    require_worktree_clean_and_capture_resuming(layout, current_branch, active_replay, verb, None)
+}
+
+/// [`require_worktree_clean_and_capture`] for a producer that **finishes** what a stopped run of itself began: `resuming_into` is the manifest of the state it writes, and a file
+/// that already holds its bytes is not a change (see [`require_worktree_clean_for_current_branch`]).
+pub(crate) fn require_worktree_clean_and_capture_resuming(
+    layout: &RepositoryLayout,
+    current_branch: &str,
+    active_replay: &WalReplay,
+    verb: &str,
+    resuming_into: Option<&ReplayManifest>,
+) -> Result<PendingCurrentBranchMaterialization> {
     // 0.63.0 Series 3f: every producer passes here before its first write; a stopped run it does not finish is finished first. It removes the
     // files the new tip lacks, so a stopped run of the current branch it does finish.
     refuse_a_run_that_would_not_finish_the_marker(layout, current_branch, true)?;
-    require_worktree_clean_for_current_branch(layout, current_branch, active_replay, verb)?;
+    require_worktree_clean_for_current_branch(
+        layout,
+        current_branch,
+        active_replay,
+        verb,
+        resuming_into,
+    )?;
     let old_files = baseline_files_against_record_or_live(layout, current_branch, active_replay)?;
     let interrupted_before = matches!(
         crate::worktree_marker::interrupted_target(layout)?,

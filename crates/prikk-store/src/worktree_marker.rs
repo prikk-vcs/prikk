@@ -226,6 +226,11 @@ pub(crate) fn dirty_marker_route(layout: &RepositoryLayout) -> Result<String> {
     })
 }
 
+/// The ref the stopped run was writing, where the marker names its target (0.70.0 fix 5: the refusal over a set marker says which state to put a changed file back from).
+pub(crate) fn interrupted_ref_name(layout: &RepositoryLayout) -> Result<Option<String>> {
+    Ok(interrupted_target(layout)?.map(|target| target.ref_name().to_string()))
+}
+
 /// The command that finishes the stopped run, where the marker names its target: what `commit` names, and so what `status` and `doctor` name too
 /// (0.63.0 Series 3f). `None` while the marker is clear, or where it has no target line or a torn one.
 ///

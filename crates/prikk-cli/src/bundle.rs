@@ -150,7 +150,10 @@ fn run_import(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliEr
         // D1 (0.70.0): a bundle with no records is published under the receiver's own key, so none usable is a refusal before anything is
         // written, naming the way meant for a forge (ask for records) first and the way for a personal repository second.
         Some(crate::maintainer_signer_from_env().map_err(|_| {
-            CliError::Failure(format!("bundle import --adopt: {NO_RECORDS_NO_KEY}"))
+            CliError::Failure(format!(
+                "bundle import --adopt: {}",
+                no_key_sentence(&mut source, &options)
+            ))
         })?)
     } else {
         None
@@ -311,8 +314,10 @@ fn print_bundle_import_plain(
         // The note says what the import gave, and what `verify` does about it. It names no `merge`, which refuses in a fresh
         // repository; the refusals for a received ref name the way into a local branch (`ref_resolution::received_ref_way_in`).
         let verify_says = if key_adopted {
-            "`prikk verify` reports it as not verified, and still exits 0, until `prikk trust maintainer add --key-id <id> --public-key <hex>` trusts the \
-             sealing key"
+            // 0.70.0 fix 5 (review 100 §2.4): said as it is for **either** case. Where the key that sealed the history is already adopted here (a receiver that adopted the sender's key before the
+            // import), `verify` says nothing of the kind, and the note used to say it did.
+            "`prikk verify` reports history sealed by a key this repository has not adopted as not verified, and still exits 0, until `prikk trust maintainer add --key-id <id> \
+             --public-key <hex>` trusts that key; where the key that sealed it is already adopted here, it reports nothing of the kind"
         } else {
             "`prikk verify` exits 1 while no maintainer key is adopted here, and once one is, reports this history as \
              not verified until `prikk trust maintainer add --key-id <id> --public-key <hex>` trusts the sealing key"
@@ -444,7 +449,8 @@ fn run_preview(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliE
             missing_seed.is_none() && prikk_store::maintainer_key_is_adopted(&layout, &key_id);
         if missing_seed.is_some() && !carries_records {
             return Err(CliError::Failure(format!(
-                "bundle import --adopt: {NO_RECORDS_NO_KEY}"
+                "bundle import --adopt: {}",
+                no_key_sentence(&mut source, &options)
             )));
         }
         Some(prikk_store::AdoptionRequest {
@@ -680,6 +686,18 @@ fn bundle_total_size_bound() -> std::result::Result<SizeBound, CliError> {
 /// per-object bound (RFC 158 Stage A §3) — `object_bound.bytes` came from `--max-object-bytes`,
 /// `prikk config`, or the default, resolved once by [`resolve_max_object_bytes`], not re-derived
 /// here.
+/// The refusal for `--adopt` with a bundle that carries no records and a receiver with no usable key (0.70.0 D1), in the words for what the bundle is of: a **tag** is not adopted at
+/// all, and `--with-ref-log`, which the first sentence names, is refused for a tag at export (0.70.0 fix 5, review 100 §2.4).
+fn no_key_sentence(
+    source: &mut prikk_store::BundleSource,
+    options: &prikk_store::BundleImportOptions,
+) -> String {
+    match prikk_store::read_bundle_origin_ref(source, options) {
+        Ok(ref_name) if ref_name.starts_with("tags/") => prikk_store::no_key_for_a_tag(&ref_name),
+        _ => NO_RECORDS_NO_KEY.to_string(),
+    }
+}
+
 fn bundle_import_options(
     object_bound: &SizeBound,
 ) -> std::result::Result<BundleImportOptions, CliError> {

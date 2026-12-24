@@ -139,7 +139,7 @@ fn a_not_clean_refusal_over_a_marker_names_the_markers_command() {
     let refused = text(&out);
     assert_ne!(out.status.code(), Some(0), "{refused}");
     assert!(
-        refused.contains("m.txt (missing); a run stopped part-way: restore or move aside any of these that you changed, then run `prikk checkout --patch-materialize --ref heads/main` to finish it"),
+        refused.contains("m.txt (missing); a run stopped part-way: for each of these files that you changed, keep a copy of your changes elsewhere and put the file back as heads/main holds it (`prikk cat --path <path> --ref heads/main --output <path> --force`; a file moved aside reads as missing, and the next run refuses it, unless heads/main has no such file), then run `prikk checkout --patch-materialize --ref heads/main` to finish it"),
         "{refused}"
     );
     assert!(!refused.contains("commit it"), "{refused}");

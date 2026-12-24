@@ -29,6 +29,8 @@ mod fix3_an_advance_that_does_not_replay;
 mod fix4_an_advance_brings_only_what_verify_accepts;
 #[path = "archive_and_bundle/fix5_one_flipped_bit_never_leaves_verify_failing.rs"]
 mod fix5_one_flipped_bit_never_leaves_verify_failing;
+#[path = "archive_and_bundle/fix5_words_that_name_a_way_that_works.rs"]
+mod fix5_words_that_name_a_way_that_works;
 #[path = "archive_and_bundle/j4b_bundle_verify_json.rs"]
 mod j4b_bundle_verify_json;
 #[path = "archive_and_bundle/r154_part1_with_ref_log.rs"]

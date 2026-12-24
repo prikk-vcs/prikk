@@ -2213,6 +2213,29 @@ pub fn read_bundle_scope(
     decision::read_scope(source, options)
 }
 
+/// [`NO_RECORDS_NO_KEY`] for a bundle **of a tag** (0.70.0 fix 5, review 100 §2.4): `--with-ref-log` is refused for a tag at export, so naming it sent the reader to a command that
+/// cannot work. `--adopt` adopts branches only, so what works is the import without it, which keeps the tag as `remotes/<ref>`.
+#[must_use]
+pub fn no_key_for_a_tag(ref_name: &str) -> String {
+    format!(
+        "{ref_name} is a tag, and `--adopt` adopts branches only (a tag has no ref-log records to carry, and the sender cannot make a bundle of one with `--with-ref-log`): run the import \
+         without `--adopt`, which keeps it as remotes/{ref_name}"
+    )
+}
+
+/// The ref a bundle's header names (`heads/main`, `tags/v1`), read without a repository and writing nothing (0.70.0 fix 5): a refusal that names a way on chooses it by
+/// whether the bundle is of a branch or a tag.
+///
+/// # Errors
+///
+/// A bundle whose header cannot be read.
+pub fn read_bundle_origin_ref(
+    source: &mut BundleSource,
+    options: &BundleImportOptions,
+) -> Result<String> {
+    decision::read_origin_ref(source, options)
+}
+
 /// [`import_bundle`], optionally **adopting** the delivered branch as a real local branch (`bundle import --adopt`, 0.57.0 S1b;
 /// see `bundle/adopt.rs`). With `None` this is exactly [`import_bundle`]. With `Some`, a delivered `heads/` ref that is absent
 /// locally and signed by an adopted key throughout its RefState chain is published as a local branch (the receiver signs the

@@ -324,7 +324,7 @@ fn bundle_advance_of_the_current_branch_on_a_keyless_receiver() {
 fn bundle_import_again_writes_the_files_keyless_first_adoption() {
     sweep(
         "bundle_import_again_writes_the_files_keyless_first_adoption",
-        |ctx| rerun_files::rerun(ctx, true, false),
+        |ctx| rerun_files::rerun(ctx, true, false, rerun_files::Delivery::Creates),
     );
 }
 
@@ -332,7 +332,7 @@ fn bundle_import_again_writes_the_files_keyless_first_adoption() {
 fn bundle_import_again_writes_the_files_keyless_advance() {
     sweep(
         "bundle_import_again_writes_the_files_keyless_advance",
-        |ctx| rerun_files::rerun(ctx, true, true),
+        |ctx| rerun_files::rerun(ctx, true, true, rerun_files::Delivery::Creates),
     );
 }
 
@@ -340,7 +340,7 @@ fn bundle_import_again_writes_the_files_keyless_advance() {
 fn bundle_import_again_writes_the_files_own_key_first_adoption() {
     sweep(
         "bundle_import_again_writes_the_files_own_key_first_adoption",
-        |ctx| rerun_files::rerun(ctx, false, false),
+        |ctx| rerun_files::rerun(ctx, false, false, rerun_files::Delivery::Creates),
     );
 }
 
@@ -348,7 +348,26 @@ fn bundle_import_again_writes_the_files_own_key_first_adoption() {
 fn bundle_import_again_writes_the_files_own_key_advance() {
     sweep(
         "bundle_import_again_writes_the_files_own_key_advance",
-        |ctx| rerun_files::rerun(ctx, false, true),
+        |ctx| rerun_files::rerun(ctx, false, true, rerun_files::Delivery::Creates),
+    );
+}
+
+/// **The same import again finishes a delivery that edits, deletes and creates** (0.70.0 fix 5, review 100 §2.2): the earlier rows delivered files that were only created, so a file the
+/// stopped run wrote was never one the receiver already held. Here the delivery edits `g1.txt`, deletes `g2.txt` and creates `g3.txt`; killed at every mutating syscall, the same import
+/// again (and nothing else) ends with the delivery's files, `verify` 0, no marker and a commit that works.
+#[test]
+fn bundle_import_again_finishes_a_delivery_that_edits_deletes_and_creates_keyless() {
+    sweep(
+        "bundle_import_again_finishes_a_delivery_that_edits_deletes_and_creates_keyless",
+        |ctx| rerun_files::rerun(ctx, true, true, rerun_files::Delivery::EditsDeletesCreates),
+    );
+}
+
+#[test]
+fn bundle_import_again_finishes_a_delivery_that_edits_deletes_and_creates_own_key() {
+    sweep(
+        "bundle_import_again_finishes_a_delivery_that_edits_deletes_and_creates_own_key",
+        |ctx| rerun_files::rerun(ctx, false, true, rerun_files::Delivery::EditsDeletesCreates),
     );
 }
 
@@ -357,6 +376,14 @@ fn bundle_import_again_writes_the_files_own_key_advance() {
 fn bundle_import_again_keeps_a_changed_file_and_leaves_a_clean_import_alone() {
     let ctx = harness::Ctx::new("bundle_import_again_keeps_a_changed_file");
     rerun_files::changed_file_is_kept(&ctx);
+    let _ = std::fs::remove_dir_all(&ctx.root);
+}
+
+/// **Each way the sentence names works for the kind of file it is named for** (0.70.0 fix 5, review 100 §2.4): a file the new state holds, changed or moved aside, and one it does not hold.
+#[test]
+fn bundle_import_again_the_ways_its_sentence_names_work_for_each_kind_of_file() {
+    let ctx = harness::Ctx::new("bundle_import_again_ways_for_each_kind");
+    rerun_files::the_ways_the_sentence_names_work_for_each_kind(&ctx);
     let _ = std::fs::remove_dir_all(&ctx.root);
 }
 
