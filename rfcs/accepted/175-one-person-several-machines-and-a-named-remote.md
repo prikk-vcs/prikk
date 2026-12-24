@@ -276,4 +276,4 @@ From the external architect's reply 100 §4, measured there with OpenSSH 10.6 on
 - **Options that stop the protocol** are set on the command line: `RemoteCommand=none`, `SessionType`, `StdinNull`, `ForkAfterAuthentication`. The design round says what an older `ssh` does with each, and what `ControlPersist` does with a real `sshd`.
 - **Windows:** only `ssh.exe`, never a `.bat` or `.cmd`. What `cmd.exe` does with `%` in a `ProxyCommand` is measured there.
 - **The far side's standard error** has its control characters made visible too, where prikk passes it on.
-- **Before `remote pull`:** the bit-flip sweep of a delivery (`probe67`) ends with no case where the import succeeds and `verify` fails.
+- **Before `remote pull`:** the bit-flip sweep of a delivery (`probe67`, and the same into an empty repository and a diverged one) ends with no case where the import succeeds and `verify` fails.

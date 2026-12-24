@@ -69,6 +69,10 @@ shape, where `verify` is the only thing that renders a verdict, and keeps `impor
 appends a second key for an existing `key_id` would hand `verify` an unresolvable state and, under
 Stage 1's current rule, would make a forged signature Sound.
 
+**Amended 2026-12-24 (0.70.0, architect):** a **bundle** import refuses, before its first write, a new patch whose author signature does not verify against the keys held here and the keys
+carried with it. Recording such material gave a `verify` failure that no command clears, and a damaged key then made the undamaged file read as a key rotation. It is a check for damage: it gives
+no trust, and a signature with no key to check it against is still imported. An archive import is unchanged.
+
 ## 5. D8 — Pinning, and the Stage 1 rule this must change
 
 **Stage 1 deliberately made the lookup permissive.** `verify_author_signature` today:
