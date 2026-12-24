@@ -452,3 +452,75 @@ fn an_object_an_advance_brings_with_a_schema_verify_refuses_or_a_blob_that_is_mi
         "is missing",
     );
 }
+
+/// 0.70.0 fix 4, the rows of the table about **reading** what an advance brings: a brought Block that is missing, one whose payload does not decode, a Patch a brought Block names
+/// that is missing, and a Patch whose operations do not decode. A Block that cannot be read stops the walk, so it is the new tip that is named (with the reason); a Patch that is missing or does not decode is
+/// refused by `verify_block_payload` first, so the Block that names it is named.
+/// **Red controls:** the walk's read error not refused, the Patch loop's missing-Patch refusal or its operation decode left out: the matching assertion fails.
+#[test]
+fn a_delivered_block_or_patch_that_cannot_be_read_or_decoded_is_refused() {
+    use crate::bundle::advance_check::{AdvanceVerdict, verify_advance};
+    use crate::object_store::ObjectReader as _;
+    let history = received("fix4-advance-unreadable", 9);
+    let (local, tip) = (history.blocks[4], *history.blocks.last().unwrap());
+    let brought_block = history.blocks[6];
+    let judge = |replaced: Vec<(ObjectId, ObjectEnvelope)>, hidden: Vec<ObjectId>| {
+        let reader = Tampered {
+            inner: &history.store,
+            replaced: replaced.into_iter().collect(),
+            hidden: hidden.into_iter().collect(),
+        };
+        verify_advance(&history.layout, &reader, &[], local, tip).unwrap()
+    };
+    let fails = |verdict: AdvanceVerdict, object_type, object_id, expected: &str| match verdict {
+        AdvanceVerdict::Fails(failure) => {
+            assert_eq!(
+                (failure.object_type, failure.object_id),
+                (object_type, object_id),
+                "{}",
+                failure.reason
+            );
+            assert!(
+                failure.reason.contains(expected),
+                "wanted {expected:?}: {}",
+                failure.reason
+            );
+        }
+        AdvanceVerdict::Sound { .. } => panic!("{object_type:?} {object_id} is refused"),
+    };
+
+    // A Block of the delivery that is not there.
+    fails(
+        judge(vec![], vec![brought_block]),
+        ObjectType::Block,
+        tip,
+        "missing Block",
+    );
+    // A Block whose payload does not decode.
+    let mut garbage = history.store.read_object(brought_block).unwrap().unwrap();
+    garbage.canonical_payload = vec![0xFF; 3];
+    let verdict = judge(vec![(brought_block, garbage)], vec![]);
+    assert!(
+        matches!(&verdict, AdvanceVerdict::Fails(failure) if failure.object_type == ObjectType::Block && failure.object_id == tip),
+        "{verdict:?}"
+    );
+
+    // A Patch a brought Block names, missing; and one whose operations do not decode.
+    let envelope = history.store.read_object(brought_block).unwrap().unwrap();
+    let patch_id = BlockPayload::decode_canonical(&envelope.canonical_payload)
+        .unwrap()
+        .patch_ids[0];
+    let verdict = judge(vec![], vec![patch_id]);
+    assert!(
+        matches!(&verdict, AdvanceVerdict::Fails(failure) if failure.reason.contains("issing")),
+        "{verdict:?}"
+    );
+    let mut undecodable = history.store.read_object(patch_id).unwrap().unwrap();
+    undecodable.canonical_payload = vec![0xFF; 3];
+    let verdict = judge(vec![(patch_id, undecodable)], vec![]);
+    // `verify_block_payload` reads the Patches a Block names before the Patch loop does, so it is the Block that names the Patch that is the object named, with the decode's reason.
+    assert!(
+        matches!(&verdict, AdvanceVerdict::Fails(failure) if failure.object_type == ObjectType::Block && failure.reason.contains("canonical")),
+        "{verdict:?}"
+    );
+}
