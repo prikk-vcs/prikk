@@ -57,7 +57,7 @@ fn published_with_two_records(
         parent_block_ids: Vec::new(),
         kind: BlockKind::Root,
         patch_ids: Vec::new(),
-        state_merkle_root: derive_next_state_root(&mut objects, None, &[]).unwrap(),
+        state_merkle_root: derive_next_state_root(&objects, None, &[]).unwrap(),
         snapshot_blob_ref: None,
         mainline_parent_id: None,
         merge_baseline_block_id: None,
