@@ -1002,8 +1002,8 @@ fn run_trust(args: Vec<String>) -> std::result::Result<(), CliError> {
 /// `status: `--format json` (RFC 140) edits `status`'s own long-standing "accept no arguments"
 /// ruling (RFC 121 §3) rather than opening a gap in it -- `run_status_adapter`
 /// (`commands.rs`) still refuses everything except this one flag. Dispatches to the prose form
-/// (byte-identical to before RFC 140, and paying nothing this RFC added: RFC 140 §5) or the JSON
-/// form (`run_status_json`, below), never both.
+/// (which since 0.71.0 lists up to ten queued commits, by `queued_commit_summaries`, and still never
+/// calls the RFC 140 enumeration: RFC 140 §5) or the JSON form (`run_status_json`, below), never both.
 fn run_status(format_json: bool) -> std::result::Result<(), CliError> {
     if format_json {
         return run_status_json();
@@ -1211,8 +1211,9 @@ fn run_status_json() -> std::result::Result<(), CliError> {
         QueueThresholdStatus::None
     };
 
-    // RFC 140 §5: this is the derivation the prose path above never performs. Reached only because
-    // `--format json` was requested and the queue is non-empty.
+    // RFC 140 §5: this is the full derivation (every queued patch, with its operations) the prose path
+    // above never performs; the prose lists at most ten commits. Reached only because `--format json`
+    // was requested and the queue is non-empty.
     let queue = enumerate_queue(&layout).map_err(CliError::from)?;
 
     print_status_json(

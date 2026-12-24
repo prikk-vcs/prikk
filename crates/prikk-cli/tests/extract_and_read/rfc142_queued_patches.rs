@@ -58,10 +58,16 @@ fn a_queued_patch_entry_carries_its_message() {
     assert_eq!(patch.get("patch_id").as_str(), id);
     assert_eq!(patch.get("message").as_str(), MESSAGE);
 
-    // RFC 140 §5: the prose `status` still enumerates nothing, so it gains no message line.
+    // 0.71.0 Series 1b item 1 (replacing the RFC 140 §5 line that the prose `status` enumerates
+    // nothing): the prose `status` lists each queued commit, the first line of its message after
+    // the short id, the same message the JSON carries.
     let prose = support::prikk(&repo).arg("status").output().unwrap();
     support::ok(&prose, "status");
-    assert!(!stdout(&prose).contains(MESSAGE), "{}", stdout(&prose));
+    let prose = stdout(&prose);
+    assert!(
+        prose.contains(&format!("{} {MESSAGE}", &id[..8])),
+        "{prose}"
+    );
 }
 
 /// `show` on the queued id renders; after `seal`, the same id renders the same document with only the
