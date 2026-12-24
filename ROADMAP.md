@@ -41,7 +41,8 @@ their order. This restructure updated only their status cells, and only where it
 
 **RELEASED 2026-12-24:** the signed tag `0.70.0` on `0aa9bc6a` (owner: *"Yes. Approved on the tag and publish."*), and the eight crates on crates.io (owner: *"Approved."*).
 - CI 17/17 on the commit, Release run 12/12, Docs 2/2. The published files, notes, crates and Linux binary were checked.
-- **Open from it:** the advisory for the retired-key forgery (the owner's word); the letters to stikk, planeter, inklkunn and the external architect.
+- **No GitHub advisory for the retired-key forgery** (owner: *"I do not think it is necessary. We declare our product is early implementation."*). The CHANGELOG describes it.
+- **Open from it:** the letters to stikk, planeter, inklkunn and the external architect.
 
 **Scope (owner, 2026-12-20: *"Yes. Approved."*; `.git-exclude/scratch/0.70.0-scope-proposal-v1.md`, checked against the philosophy in §8):**
 - **Series 1:** K1 (`author.public_key` in `show`, `status`, `sync pending`, `sync accept`; `prikk trust author list`, `trust-author-list-v1`) and the guide. **Handed off 2026-12-20. DONE 2026-12-21** (`da450bb4`, `743faa32`, `98b77df1`, `f2cf01f1`, `82b41aec`): also `unreadable` for a damaged author-key store, `invalid` naming the signature that failed, and a damaged author key, trust key or trust policy container naming the ways out that work (`archive import <archive> --adopt`, trust first), where 0.48.0 to 0.69.0 said *run doctor*.
