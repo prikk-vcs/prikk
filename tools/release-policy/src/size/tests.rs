@@ -328,8 +328,9 @@ fn an_inline_test_module_is_not_production() {
         // 0.67.0 Series 3 A5: `commit --ref` onto a ref that does not exist names what the switch's own refusal names, then the switch, and
         // where an independent first commit is made, 2,106 -> 2,134.
         // 0.70.0 Series 4c (4.4): the walk returns the nested repositories it skipped, and the *no node-addressed changes* sentence names them, 2,134 -> 2,142.
+        // 0.70.0 fix 14: the `test-support` hook that leaves an author key's material unrecorded (`unrecorded-author`, one call and an `if`), 2,142 -> 2,149.
         physical,
-        2142,
+        2149,
         "the fixture moved; re-read it before trusting this"
     );
 
@@ -343,7 +344,8 @@ fn an_inline_test_module_is_not_production() {
     // lines of the inline test module stay excluded); 0.59.0 step G2b: 1961 -> 1986.
     // 0.63.0 Series 3d H1: 1986 -> 2035. 3e J1: 2035 -> 2043. 0.64.0 C1: 2043 -> 2047. 0.64.0 Series 2d C1: 2047 -> 2052. 0.65.0 Series 3 part 2 (A1): 2052 -> 2055.
     // 0.66.0 Series 4b (Q3): 2055 -> 2057. 0.67.0 Series 3 A5: 2057 -> 2085. 0.70.0 Series 4c (4.4): 2085 -> 2093.
-    assert_eq!(counted.production_lines, 2093);
+    // 0.70.0 fix 14: the `unrecorded-author` hook, 2093 -> 2100.
+    assert_eq!(counted.production_lines, 2100);
     assert_eq!(
         physical - counted.production_lines,
         49,
@@ -469,7 +471,8 @@ fn a_cfg_test_subtree_is_never_walked() {
     // 0.69.0 Series 2 added `archive/import/worktree_cut.rs` (what a cancel does to the worktree an import wrote): 250 -> 251.
     // 0.70.0 R1 Part 1 added `bundle/carried_records.rs` (the ref-log records a `--with-ref-log` bundle carries): 251 -> 252.
     // 0.70.0 Series 4a added `stderr.rs` (the one writer for standard error): 252 -> 253.
-    assert_eq!(store.production_files, 253);
+    // 0.70.0 fix 14 added `bundle/advance_check.rs` (what an advance brings, judged with `verify`'s own checks before the first write): 253 -> 254.
+    assert_eq!(store.production_files, 254);
 }
 
 /// Control 4: the report serialises, and its verdict is the one the exit code is taken from.

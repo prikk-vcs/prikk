@@ -214,7 +214,8 @@ fn walk_finds_the_confirmed_production_module_count() {
     // 0.69.0 Series 2 added `archive::import::worktree_cut` (what a cancel does to the worktree an import wrote: `import.rs` is declared large): 249 -> 250.
     // 0.70.0 R1 Part 1 added `bundle::carried_records` (the ref-log records a `--with-ref-log` bundle carries: `bundle.rs` is declared large): 250 -> 251.
     // 0.70.0 Series 4a added `stderr` (the one writer for standard error: a failed write is dropped, never a panic): 251 -> 252.
-    assert_eq!(modules.len(), 252, "modules: {modules:?}");
+    // 0.70.0 fix 14 added `bundle::advance_check` (what an advance brings, judged with `verify`'s own checks before the first write): 252 -> 253.
+    assert_eq!(modules.len(), 253, "modules: {modules:?}");
     assert!(
         !modules
             .iter()
