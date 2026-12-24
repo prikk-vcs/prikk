@@ -666,15 +666,28 @@
       <pre class="term"><code><span class="p">$</span> prikk commit --from-worktree -m "genesis"
 recorded worktree patch in active WAL
 baseline ref: heads/main
-patch id: c29910f552275f805d9b8efd513a4c47995249393ccc...
+patch id: e2d9046dda30...
 WAL sequence: 1
 operations: 1
 referenced blobs: 1
 text edits: 0
   create-file hello.txt
-<span class="c">note: multi-operation text diff minimization, patch algebra, rename detection, and audit plugins remain later increments
-note: the message is validated but not stored -- it will not appear in `prikk log`; persisting it is a later increment</span></code></pre>
-      <p class="note">Real output, not a mockup.</p>
+<span class="p">$</span> prikk seal --allow-no-audit
+sealed active WAL into block
+patches: 1
+block id: a9b3a0643208...
+heads/main RefState: 6a079cc1707b...
+<span class="p">$</span> prikk log
+history repository: /home/you/hello/.prikk
+ref: heads/main
+current branch: heads/main
+block a9b3a0643208...
+  ref-state: 6a079cc1707b...
+  update-seq: 1
+<span class="c">  …</span>
+  patch e2d9046dda30...: genesis
+  previous-ref-state: &lt;none&gt;</code></pre>
+      <p class="note">Real output, not a mockup: a fresh <code>prikk setup</code> repository holding one new file, <code>hello.txt</code>. Ids are shortened with <code>...</code>, and the lines marked <code>…</code> are left out.</p>
     </div>
   </section>
 
