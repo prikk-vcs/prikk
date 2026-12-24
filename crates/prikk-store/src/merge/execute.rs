@@ -266,7 +266,9 @@ fn merge_under(
     if !evidence.is_confluent() {
         return Err(PrikkError::Precondition(format!(
             "merge refused: {from_ref} is not confluent with {into_ref} from baseline \
-             {baseline_block_id} (outcome: {}{})",
+             {baseline_block_id} (outcome: {}{}). Nothing was written, and `prikk verify` is as it was. `prikk merge` does not resolve a conflict: `prikk diff --from \
+             {baseline_block_id} --to {into_ref}` lists what {into_ref} changed since the baseline, and `--to {from_ref}` what {from_ref} did; the guide \"Working on More Than One \
+             Machine\", section \"When the two edits conflict\", is a route that ends in one branch (written for two machines; with two local branches the steps are the same)",
             evidence.outcome,
             evidence
                 .reason

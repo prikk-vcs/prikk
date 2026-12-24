@@ -281,10 +281,10 @@ Both machines edit the same line of `a.txt` (`laptop` there, `desktop` here); th
 
 ```
 desktop$ prikk merge --allow-no-audit --into heads/main --from remotes/heads/main
-error: precondition not met: merge refused: remotes/heads/main is not confluent with heads/main from baseline 3a551646… (outcome: Conflict, reason: pair_conflict)
+error: precondition not met: merge refused: remotes/heads/main is not confluent with heads/main from baseline 3a551646… (outcome: Conflict, reason: pair_conflict). Nothing was written, and `prikk verify` is as it was. `prikk merge` does not resolve a conflict: `prikk diff --from 3a551646… --to heads/main` lists what heads/main changed since the baseline, and `--to remotes/heads/main` what remotes/heads/main did; the guide "Working on More Than One Machine", section "When the two edits conflict", is a route that ends in one branch (written for two machines; with two local branches the steps are the same)
 ```
 
-Nothing was written, and `verify` exits `0`. **`prikk merge` does not resolve a conflict** ([Merge](merge.md#conflicts); [why](../reference/patch-algebra.md#conflict-resolution-is-refused-by-design)); what it does not do is leave you without a way: **one machine's line becomes the common line, and the other machine writes its own work on top of it.** Two edits of different lines of one file are refused too (as `Deferred`, `same_node_text_transform_deferred`), and the same route serves them.
+Nothing was written, and `verify` exits `0` (the refusal says so since 0.71.0; the baseline is printed in full, shortened here). **`prikk merge` does not resolve a conflict** ([Merge](merge.md#conflicts); [why](../reference/patch-algebra.md#conflict-resolution-is-refused-by-design)); what it does not do is leave you without a way: **one machine's line becomes the common line, and the other machine writes its own work on top of it.** Two edits of different lines of one file are refused too (as `Deferred`, `same_node_text_transform_deferred`), and the same route serves them.
 
 **First, list what the desktop did since the split.** The merge's message names the baseline (the split); `prikk diff` lists the desktop's changes from there:
 
