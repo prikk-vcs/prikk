@@ -318,6 +318,17 @@ fn a_bad_side_root_is_refused_where_another_branch_is_current_and_after_a_plain_
 }
 
 #[test]
+fn a_bad_side_root_is_refused_when_a_verify_has_recorded_the_mainline_of_the_tip() {
+    // `verify` records the Blocks whose root it confirmed. The mainline of the new tip is then recorded and not walked again, and the side Block, which is not, is judged from genesis.
+    // Perturbation: judge no side Block that the walk did not pass.
+    let delivery = side_delivery("side-verified", false, "root", "");
+    let plain = import(&delivery.receiver, &delivery.bundle, &[]);
+    assert_eq!(plain.status.code(), Some(0), "{}", text(&plain));
+    let _ = verify(&delivery.receiver);
+    delivery.assert_refused_with("after a plain import and a verify of it", false);
+}
+
+#[test]
 fn a_patch_whose_author_signature_does_not_verify_is_refused() {
     // Perturbation: leave the Patch's AUTHOR signature unjudged.
     for keyed in [false, true] {

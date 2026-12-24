@@ -10,8 +10,8 @@
 //! - each Block: [`crate::verify::verify_block_payload`] (parents, patches and snapshot present, rollback patches sound, the snapshot manifest describes the Block, a merge's
 //!   baseline is a common ancestor of its parents), with one ancestry memo for all the Blocks;
 //! - each Patch: its operations decode, each Blob they name is present with a sound schema and signature envelope, and its AUTHOR signatures, judged against the key material recorded here and the delivery's own ([`verify_author_signatures_with`], as the exchange's accept path does);
-//! - the state roots, by replay: the mainline of the new tip is walked once with a single state ([`confirm_lineage_capturing`]), keeping the state of the Blocks the side Blocks
-//!   derive from; the side Blocks (a merge's other parent and what only it reaches) are then judged by [`verify_blocks_topological`] from those states. A Block already in the
+//! - the state roots, by replay: the mainline of the new tip is walked once with a single state ([`confirm_lineage_visiting`]); the side Blocks (a merge's other parent and what only it
+//!   reaches) are judged by [`verify_blocks_topological`] from the state of the mainline Block they derive from, **as the walk passes it** (no state is kept past its side Blocks). A Block already in the
 //!   verified-blocks record is not replayed (the record speaks of roots only); every other check above is made for it all the same.
 //!
 //! **A failure in the branch's own history is not the delivery's** (as in round 3): the Blocks the branch already holds are not judged, and a Block that cannot be judged only
@@ -25,7 +25,7 @@ use prikk_object::{BlockPayload, ObjectEnvelope, ObjectId, ObjectType};
 use crate::author::author_key_index::{
     AuthorKeyEntry, lookup_author_key_entries, verify_author_signatures_with,
 };
-use crate::block_state::confirm_lineage::confirm_lineage_capturing;
+use crate::block_state::confirm_lineage::confirm_lineage_visiting;
 use crate::block_state::{
     BlockStateStatus, LineageStateMemo, collect_lineage_payloads, state_derivation_parent,
     verify_blocks_topological,
@@ -208,7 +208,90 @@ pub(crate) fn verify_advance(
     roots(layout, reader, !own_readable, &brought, batch, new_tip)
 }
 
-/// The state roots: the mainline of `new_tip` walked once, then the side Blocks from the states the walk kept.
+/// What the mainline walk keeps while it passes the Blocks: the side Blocks still to be judged, by the Block of the mainline they derive from, and what judging them found.
+struct SideJudging {
+    /// Side Blocks by the mainline Block their state derives from (through other side Blocks): judged when the walk is at that Block, from its state, and then forgotten.
+    by_entry: BTreeMap<ObjectId, BTreeMap<ObjectId, BlockPayload>>,
+    /// Side Blocks whose derivation does not meet the mainline: judged from genesis once the walk is done.
+    from_genesis: BTreeMap<ObjectId, BlockPayload>,
+    confirmed: Vec<ObjectId>,
+    failure: Option<DeliveredFailure>,
+    read_error: Option<prikk_error::PrikkError>,
+}
+
+/// The side Blocks of `side` (with their payloads), grouped by where their state derivation meets `mainline`.
+fn group_side_blocks(
+    side: &BTreeSet<ObjectId>,
+    payloads: &BTreeMap<ObjectId, BlockPayload>,
+    mainline: &BTreeSet<ObjectId>,
+) -> SideJudging {
+    let mut judging = SideJudging {
+        by_entry: BTreeMap::new(),
+        from_genesis: BTreeMap::new(),
+        confirmed: Vec::new(),
+        failure: None,
+        read_error: None,
+    };
+    for id in side {
+        let Some(payload) = payloads.get(id) else {
+            continue;
+        };
+        let mut entry = state_derivation_parent(payload);
+        while let Some(parent) = entry {
+            if !side.contains(&parent) {
+                break;
+            }
+            entry = payloads.get(&parent).and_then(state_derivation_parent);
+        }
+        match entry {
+            Some(entry) if mainline.contains(&entry) => {
+                judging
+                    .by_entry
+                    .entry(entry)
+                    .or_default()
+                    .insert(*id, payload.clone());
+            }
+            _ => {
+                judging.from_genesis.insert(*id, payload.clone());
+            }
+        }
+    }
+    judging
+}
+
+/// Judge `batch` (side Blocks, and what they need) from the states `memo` holds; `Verified` Blocks join `judging.confirmed`, and the first side Block that `Failed` is the failure.
+fn judge_batch(
+    reader: &impl ObjectReader,
+    judging: &mut SideJudging,
+    side: &BTreeSet<ObjectId>,
+    batch: BTreeMap<ObjectId, BlockPayload>,
+    memo: &mut LineageStateMemo,
+) {
+    let batch: Vec<(ObjectId, BlockPayload)> = batch.into_iter().collect();
+    match verify_blocks_topological(reader, &batch, memo) {
+        Err(error) => judging.read_error = Some(error),
+        Ok(judged) => {
+            for outcome in &judged.outcomes {
+                match &outcome.status {
+                    BlockStateStatus::Verified => judging.confirmed.push(outcome.block_id),
+                    BlockStateStatus::Failed { message, .. }
+                        if side.contains(&outcome.block_id) && judging.failure.is_none() =>
+                    {
+                        judging.failure = Some(DeliveredFailure {
+                            object_type: ObjectType::Block,
+                            object_id: outcome.block_id,
+                            reason: message.to_string(),
+                        });
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+}
+
+/// The state roots: the mainline of `new_tip` walked once, each side Block judged from the state of the mainline Block it derives from **as the walk passes it** (so no state is kept past
+/// its side Blocks), and what derives from nothing the walk reaches judged from genesis.
 fn roots(
     layout: &RepositoryLayout,
     reader: &impl ObjectReader,
@@ -223,32 +306,49 @@ fn roots(
             confirmed: Vec::new(),
         });
     }
-    // For each Block the delivery brings, its state-derivation parent; a Block whose parent is not on the mainline is a side Block.
-    let mut children_of: BTreeMap<ObjectId, Vec<ObjectId>> = BTreeMap::new();
-    for (id, payload) in &payloads {
-        if let Some(parent) = state_derivation_parent(payload) {
-            children_of.entry(parent).or_default().push(*id);
-        }
-    }
-    let (mut confirmed, mainline, captured) = if recorded.contains(&new_tip) {
-        // Its whole mainline was confirmed when it was recorded: nothing to walk, and nothing to capture a state from.
+    let payloads: BTreeMap<ObjectId, BlockPayload> = payloads.into_iter().collect();
+    let (mut confirmed, mut judging) = if recorded.contains(&new_tip) {
+        // Its whole mainline was confirmed when it was recorded: nothing to walk, and no state to start a side Block from.
         let mainline: BTreeSet<ObjectId> = brought
             .keys()
             .copied()
             .filter(|id| recorded.contains(id))
             .collect();
-        (Vec::new(), mainline, BTreeMap::new())
+        let side: BTreeSet<ObjectId> = brought
+            .keys()
+            .copied()
+            .filter(|id| !mainline.contains(id))
+            .collect();
+        (
+            Vec::new(),
+            group_side_blocks(&side, &payloads, &BTreeSet::new()),
+        )
     } else {
-        let walked = confirm_lineage_capturing(reader, new_tip, |lineage| {
-            children_of
-                .iter()
-                .filter(|(parent, children)| {
-                    lineage.contains(parent)
-                        && children.iter().any(|child| !lineage.contains(child))
-                })
-                .map(|(parent, _)| *parent)
-                .collect()
-        });
+        let side_of = |lineage: &BTreeSet<ObjectId>| -> SideJudging {
+            let side: BTreeSet<ObjectId> = brought
+                .keys()
+                .copied()
+                .filter(|id| !lineage.contains(id))
+                .collect();
+            group_side_blocks(&side, &payloads, lineage)
+        };
+        let walked = confirm_lineage_visiting(
+            reader,
+            new_tip,
+            side_of,
+            |judging, block_id, state, text_cache| {
+                if judging.failure.is_some() || judging.read_error.is_some() {
+                    return;
+                }
+                let Some(group) = judging.by_entry.remove(&block_id) else {
+                    return;
+                };
+                let side: BTreeSet<ObjectId> = group.keys().copied().collect();
+                let mut memo = LineageStateMemo::new();
+                memo.seed(block_id, (state.clone(), text_cache.clone()));
+                judge_batch(reader, judging, &side, group, &mut memo);
+            },
+        );
         if let Some((block, error)) = walked.confirmation.failure {
             return Ok(if brought.contains_key(&block) {
                 fails(ObjectType::Block, block, error)
@@ -259,53 +359,43 @@ fn roots(
                 }
             });
         }
-        (
-            walked.confirmation.confirmed,
-            walked.lineage,
-            walked.captured,
-        )
+        let Some(judging) = walked.visitor else {
+            return Ok(AdvanceVerdict::Sound {
+                confirmed: Vec::new(),
+            });
+        };
+        (walked.confirmation.confirmed, judging)
     };
 
-    // The side Blocks: what only a merge's other parent reaches.
-    let side: BTreeSet<ObjectId> = brought
-        .keys()
-        .copied()
-        .filter(|id| !mainline.contains(id))
-        .collect();
-    if side.is_empty() {
-        return Ok(AdvanceVerdict::Sound { confirmed });
-    }
-    let mut memo = LineageStateMemo::new();
-    for (id, state) in captured.clone() {
-        memo.seed(id, state);
-    }
-    let mut batch: BTreeMap<ObjectId, BlockPayload> = payloads
-        .into_iter()
-        .filter(|(id, _)| side.contains(id))
-        .collect();
-    // A side Block whose parent is neither a side Block nor a state the mainline walk kept: the parent's own lineage joins the batch, judged from genesis.
-    let parents: BTreeSet<ObjectId> = batch
-        .values()
-        .filter_map(state_derivation_parent)
-        .filter(|parent| !side.contains(parent) && !captured.contains_key(parent))
-        .collect();
-    for parent in parents {
-        match collect_lineage_payloads(reader, parent, &memo) {
-            Ok(lineage) => batch.extend(lineage),
-            // The branch's own history cannot be read there: the side Blocks on top of it are not judged.
-            Err(_) => return Ok(AdvanceVerdict::Sound { confirmed }),
-        }
-    }
-    let batch: Vec<(ObjectId, BlockPayload)> = batch.into_iter().collect();
-    let judged = verify_blocks_topological(reader, &batch, &mut memo)?;
-    for outcome in &judged.outcomes {
-        match &outcome.status {
-            BlockStateStatus::Verified => confirmed.push(outcome.block_id),
-            BlockStateStatus::Failed { message, .. } if side.contains(&outcome.block_id) => {
-                return Ok(fails(ObjectType::Block, outcome.block_id, message));
+    // What derives from nothing the walk reached: the parent's own lineage joins the batch, judged from genesis.
+    if !judging.from_genesis.is_empty() && judging.failure.is_none() && judging.read_error.is_none()
+    {
+        let side: BTreeSet<ObjectId> = judging.from_genesis.keys().copied().collect();
+        let mut batch = std::mem::take(&mut judging.from_genesis);
+        let memo_seen = LineageStateMemo::new();
+        let parents: BTreeSet<ObjectId> = batch
+            .values()
+            .filter_map(state_derivation_parent)
+            .filter(|parent| !side.contains(parent))
+            .collect();
+        for parent in parents {
+            match collect_lineage_payloads(reader, parent, &memo_seen) {
+                Ok(lineage) => batch.extend(lineage),
+                // The branch's own history cannot be read there: the side Blocks on top of it are not judged.
+                Err(_) => {
+                    return Ok(AdvanceVerdict::Sound { confirmed });
+                }
             }
-            _ => {}
         }
+        let mut memo = LineageStateMemo::new();
+        judge_batch(reader, &mut judging, &side, batch, &mut memo);
     }
+    if let Some(error) = judging.read_error {
+        return Err(error);
+    }
+    if let Some(failure) = judging.failure {
+        return Ok(AdvanceVerdict::Fails(failure));
+    }
+    confirmed.extend(judging.confirmed);
     Ok(AdvanceVerdict::Sound { confirmed })
 }
