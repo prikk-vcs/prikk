@@ -114,10 +114,11 @@ active WAL records: 1
 trailing partial WAL bytes: 0
 heads/main RefState: ...
 queued patches: 1 targeting heads/main
+  26abc3f8 fix the typo  (1 operation)
 ...
 ```
 
-`queued patches: 1` is the tell. Seal first, then export — now `backup.bundle` covers both
+`queued patches: 1` is the tell (since 0.71.0 each queued commit is listed under it: its short id, the first line of its message and how many operations it holds; `prikk status --format json` lists all of them). Seal first, then export — now `backup.bundle` covers both
 generations:
 
 ```sh

@@ -877,6 +877,40 @@ pub fn enumerate_queue(layout: &RepositoryLayout) -> Result<QueueEnumeration> {
     })
 }
 
+/// One queued commit as the text of `prikk status` lists it (0.71.0 Series 1b): its patch id, its message, and how many operations it holds. Read from the patch alone: nothing is resolved
+/// against a worktree baseline (the prose form pays for none; the JSON form's `enumerate_queue` does).
+#[non_exhaustive]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct QueuedCommitSummary {
+    /// Signed Patch object id.
+    pub patch_id: ObjectId,
+    /// The patch's own message (RFC 123), `None` when it carries none.
+    pub message: Option<String>,
+    /// How many operations the patch holds.
+    pub operation_count: usize,
+}
+
+/// The first `limit` queued commits of `replay`, oldest first, read from the patches alone. An `Err` is a patch that does not decode: the caller says so and lists nothing (`status` never fails over it).
+pub fn queued_commit_summaries(
+    replay: &WalReplay,
+    limit: usize,
+) -> Result<Vec<QueuedCommitSummary>> {
+    replay
+        .records
+        .iter()
+        .take(limit)
+        .map(|record| {
+            let payload = &record.envelope.canonical_payload;
+            let version = record.envelope.schema_version;
+            Ok(QueuedCommitSummary {
+                patch_id: record.envelope.object_id(),
+                message: decode_patch_message(payload, version)?,
+                operation_count: decode_patch_operations(payload, version)?.len(),
+            })
+        })
+        .collect()
+}
+
 fn queued_operation_entry(
     envelope: &ObjectEnvelope,
     operation: &DecodedPatchOperation,

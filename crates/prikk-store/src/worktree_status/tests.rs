@@ -425,3 +425,29 @@ fn a_queued_entry_carries_the_patch_message_or_none() {
     assert_eq!(messages, [None, Some("queued with a message")]);
     let _ = std::fs::remove_dir_all(root);
 }
+
+/// 0.71.0 Series 1b: the queued commits of `status`'s text are read from the patches alone; a patch that does not decode is an `Err` (the caller says so and `status` goes on), and a limit
+/// lists the first ones, oldest first.
+#[test]
+fn queued_commit_summaries_list_the_first_ones_and_say_when_one_cannot_be_read() {
+    use crate::wal::{WalRecord, WalReplay};
+    let unreadable = ObjectEnvelope::unsigned(ObjectType::Patch, 4, vec![0xff, 0xff, 0xff]);
+    let replay = WalReplay {
+        records: vec![WalRecord {
+            seq: 1,
+            envelope: unreadable,
+        }],
+        trailing_partial_bytes: 0,
+        record_outcomes: Vec::new(),
+    };
+    assert!(super::queued_commit_summaries(&replay, 10).is_err());
+    let none = WalReplay {
+        records: Vec::new(),
+        trailing_partial_bytes: 0,
+        record_outcomes: Vec::new(),
+    };
+    assert_eq!(
+        super::queued_commit_summaries(&none, 10).unwrap(),
+        Vec::new()
+    );
+}

@@ -1066,6 +1066,9 @@ fn run_status(format_json: bool) -> std::result::Result<(), CliError> {
             "queued patches: {} targeting {target}",
             replay.records.len()
         );
+        // 0.71.0 Series 1b: the queued commits, oldest first (short id, the first line of the message, the number of operations): at most 10, then how to list the rest. Control
+        // characters are shown escaped (`\n`, `\u{1b}`), as a wrong magic is named. A queue that cannot be read is said so, in one line, and `status` goes on.
+        print_queued_commits(&replay);
         // DC-57 (NFR-PERF-02): extends DC-66's existing queue report rather than inventing a second
         // reporting path, per app-requirements §6.3 ("status must recommend sealing").
         let thresholds = ActivePatchThresholds::from_env()?;
@@ -1117,6 +1120,42 @@ fn run_status(format_json: bool) -> std::result::Result<(), CliError> {
         }
     }
     Ok(())
+}
+
+/// How many queued commits the text of `status` lists before it says how to list the rest.
+const STATUS_QUEUED_COMMITS_LISTED: usize = 10;
+
+/// The queued commits of `status`'s text (0.71.0 Series 1b). Nothing for an empty queue (the caller does not reach this).
+fn print_queued_commits(replay: &prikk_store::WalReplay) {
+    match prikk_store::queued_commit_summaries(replay, STATUS_QUEUED_COMMITS_LISTED) {
+        Ok(commits) => {
+            for commit in &commits {
+                let id = commit.patch_id.to_string();
+                let shown: String = match commit.message.as_deref() {
+                    Some(message) => message
+                        .split('\n')
+                        .next()
+                        .unwrap_or("")
+                        .escape_debug()
+                        .collect(),
+                    None => "<no message>".to_string(),
+                };
+                let operations = if commit.operation_count == 1 {
+                    "1 operation".to_string()
+                } else {
+                    format!("{} operations", commit.operation_count)
+                };
+                println!("  {} {}  ({operations})", id.get(..8).unwrap_or(&id), shown);
+            }
+            let more = replay.records.len().saturating_sub(commits.len());
+            if more > 0 {
+                println!("  and {more} more: `prikk status --format json` lists all of them");
+            }
+        }
+        Err(error) => println!(
+            "  the queued commits are not listed: one of them cannot be read ({error}); `prikk verify` says what is wrong"
+        ),
+    }
 }
 
 /// `status --format json` (RFC 140 §2/§6): `status-report-v1`, carrying everything the prose form

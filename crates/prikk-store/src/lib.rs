@@ -528,9 +528,10 @@ pub use worktree_marker::{
     provisional_worktree, refuse_while_a_stopped_run_names, worktree_materialization_interrupted,
 };
 pub use worktree_status::{
-    QueueEnumeration, QueuedOperationContent, QueuedOperationEntry, QueuedPatchEntry,
-    QueuedPathResolution, WorktreeChange, WorktreeChangeKind, WorktreeStatusReport,
-    enumerate_queue, enumerate_queued_patches, worktree_status,
+    QueueEnumeration, QueuedCommitSummary, QueuedOperationContent, QueuedOperationEntry,
+    QueuedPatchEntry, QueuedPathResolution, WorktreeChange, WorktreeChangeKind,
+    WorktreeStatusReport, enumerate_queue, enumerate_queued_patches, queued_commit_summaries,
+    worktree_status,
 };
 // 0.56.0 step W3c-2: `branch create --from`'s own publish logic lives in `prikk-cli`
 // (`crate::branch::run_create`), not here -- unlike `merge`/`archive import`/`sync seal` -- so it
