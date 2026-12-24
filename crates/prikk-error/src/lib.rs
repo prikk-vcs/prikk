@@ -116,8 +116,13 @@ pub enum PrikkError {
         /// The object type actually found in the stored envelope.
         actual: String,
     },
-    /// The persistent format version is unsupported.
+    /// The persistent format version is unsupported: **a record's own version** (a WAL, container, index, witness or envelope version this prikk does not read). Not the repository's
+    /// format, which is [`Self::UnsupportedRepositoryFormat`].
     UnsupportedFormatVersion(u32),
+    /// **The repository's own format marker (`.prikk/FORMAT`) holds a number this prikk does not read** (0.71.0 Series 1b): the one raiser is the marker reader. Its sentence is the one
+    /// [`Self::UnsupportedFormatVersion`] has always had, and a command with a JSON form prints it as the `refusal-v1` id `unsupported-repository-format`, not the fallback `refused`.
+    /// It does not say *newer*: the number may be a newer prikk's, and the sentence says so as it did.
+    UnsupportedRepositoryFormat(u32),
     /// A persisted object or record has malformed bytes.
     MalformedData(String),
     /// A persisted object was found at a path that does not match its computed ID.
@@ -341,9 +346,12 @@ impl fmt::Display for PrikkError {
             Self::ObjectTypeMismatch { expected, actual } => {
                 write!(f, "object type mismatch: expected {expected}, got {actual}")
             }
-            Self::UnsupportedFormatVersion(0) => write!(f, "unsupported format version: 0"),
+            Self::UnsupportedFormatVersion(0) | Self::UnsupportedRepositoryFormat(0) => {
+                write!(f, "unsupported format version: 0")
+            }
             // 0.69.0 Series 1c: a version this prikk does not read **may be a newer prikk's**, and is never called damage; the way on is to upgrade prikk, not to restore a copy.
-            Self::UnsupportedFormatVersion(version) => write!(
+            Self::UnsupportedFormatVersion(version)
+            | Self::UnsupportedRepositoryFormat(version) => write!(
                 f,
                 "unsupported format version: {version}; this repository may have been written by a newer prikk (format version {version}): upgrade prikk before restoring or changing anything"
             ),

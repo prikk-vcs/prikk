@@ -93,6 +93,26 @@ fn the_command_label_names_the_subcommand_as_the_emitters_did() {
     }
 }
 
+/// 0.71.0 Series 1b: only the marker reader's variant is `unsupported-repository-format`; a record's own version (`UnsupportedFormatVersion`) is not about the repository's format and keeps
+/// the fallback. **Perturb:** classify `UnsupportedFormatVersion` too: the second assertion is red.
+#[test]
+fn only_the_markers_variant_is_the_unsupported_repository_format() {
+    assert_eq!(
+        classify(&PrikkError::UnsupportedRepositoryFormat(99)),
+        Some(UNSUPPORTED_REPOSITORY_FORMAT)
+    );
+    assert_eq!(classify(&PrikkError::UnsupportedFormatVersion(99)), None);
+    assert_eq!(
+        PrikkError::UnsupportedRepositoryFormat(99).to_string(),
+        PrikkError::UnsupportedFormatVersion(99).to_string(),
+        "the sentence is the same"
+    );
+    assert_eq!(
+        PrikkError::UnsupportedRepositoryFormat(0).to_string(),
+        PrikkError::UnsupportedFormatVersion(0).to_string()
+    );
+}
+
 /// The id comes from the error's **variant**, never its message: two errors with the same words and different variants get different ids, and a
 /// `Precondition` that says "no prikk repository" is not a `not-a-repository`. **Perturb:** classify by `message.contains(..)`: the second half fails.
 #[test]

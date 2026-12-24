@@ -136,6 +136,8 @@ enum CatRefusalId {
     DestinationInsideRepository,
     /// No repository at the path (`extract`'s id).
     NotARepository,
+    /// The repository's `FORMAT` marker holds a number this prikk does not read (0.71.0 Series 1b).
+    UnsupportedRepositoryFormat,
     /// A path this version's own rule refuses (today: non-ASCII); a newer `prikk` may have written it.
     OutsideVersionRule,
     /// A persisted object that is missing or damaged, or an unresolvable current branch.
@@ -153,6 +155,7 @@ impl CatRefusalId {
             Self::DestinationExists => "destination-exists",
             Self::DestinationInsideRepository => "destination-inside-repository",
             Self::NotARepository => "not-a-repository",
+            Self::UnsupportedRepositoryFormat => "unsupported-repository-format",
             Self::OutsideVersionRule => "outside-version-rule",
             Self::DamagedRepository => "damaged-repository",
             Self::IoFailure => "io-failure",
@@ -220,8 +223,14 @@ pub(crate) fn run_cat(args: Vec<String>) -> std::result::Result<(), CliError> {
 }
 
 fn run_cat_inner(args: CatArgs) -> std::result::Result<(), CatRefusal> {
-    let layout = open_repository(args.root)
-        .map_err(|error| CatRefusal::new(CatRefusalId::NotARepository, error.message()))?;
+    let layout = open_repository(args.root).map_err(|error| {
+        let id = if error.is_unsupported_repository_format() {
+            CatRefusalId::UnsupportedRepositoryFormat
+        } else {
+            CatRefusalId::NotARepository
+        };
+        CatRefusal::new(id, error.message())
+    })?;
     // `current_branch::resolve_ref` / `is_unpublished_current_branch` fail only on an unresolvable current
     // branch pointer: damage, as `extract` classifies the identical failure.
     let name = current_branch::resolve_ref(&layout, args.ref_name)

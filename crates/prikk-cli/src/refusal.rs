@@ -30,6 +30,8 @@ pub(crate) const NOT_AN_ANCESTOR: &str = "not-an-ancestor";
 pub(crate) const LOCK_CONFLICT: &str = "lock-conflict";
 pub(crate) const INTERRUPTED_PUBLICATION: &str = "interrupted-publication";
 pub(crate) const DAMAGED_REPOSITORY: &str = "damaged-repository";
+/// The repository's `FORMAT` marker holds a number this prikk does not read (0.71.0 Series 1b; today the fallback `refused` said it). Not damage, and it does not say *newer*.
+pub(crate) const UNSUPPORTED_REPOSITORY_FORMAT: &str = "unsupported-repository-format";
 pub(crate) const IO_FAILURE: &str = "io-failure";
 pub(crate) const DESTINATION_EXISTS: &str = "destination-exists";
 pub(crate) const INPUT_NOT_FOUND: &str = "input-not-found";
@@ -162,6 +164,7 @@ pub(crate) fn classify_with_details(error: &PrikkError) -> Option<(&'static str,
         PrikkError::IncompletePublication(_) => Some((INTERRUPTED_PUBLICATION, Some(object(&[])))),
         PrikkError::Io { .. } => Some((IO_FAILURE, None)),
         PrikkError::Integrity(_) => Some((DAMAGED_REPOSITORY, None)),
+        PrikkError::UnsupportedRepositoryFormat(_) => Some((UNSUPPORTED_REPOSITORY_FORMAT, None)),
         _ => None,
     }
 }

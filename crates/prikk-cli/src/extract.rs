@@ -72,6 +72,8 @@ enum ExtractRefusalId {
     DamagedRepository,
     IoFailure,
     NotARepository,
+    /// The repository's `FORMAT` marker holds a number this prikk does not read (0.71.0 Series 1b).
+    UnsupportedRepositoryFormat,
 }
 
 impl ExtractRefusalId {
@@ -97,6 +99,7 @@ impl ExtractRefusalId {
             Self::DamagedRepository => "damaged-repository",
             Self::IoFailure => "io-failure",
             Self::NotARepository => "not-a-repository",
+            Self::UnsupportedRepositoryFormat => "unsupported-repository-format",
         }
     }
 }
@@ -424,7 +427,12 @@ fn run_extract_inner(args: ExtractArgs) -> std::result::Result<(), CliError> {
     let layout = match open_repository(args.root) {
         Ok(layout) => layout,
         Err(err) => {
-            return Err(refuse(ExtractRefusalId::NotARepository, None, err));
+            let id = if err.is_unsupported_repository_format() {
+                ExtractRefusalId::UnsupportedRepositoryFormat
+            } else {
+                ExtractRefusalId::NotARepository
+            };
+            return Err(refuse(id, None, err));
         }
     };
 

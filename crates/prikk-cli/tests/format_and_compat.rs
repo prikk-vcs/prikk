@@ -19,6 +19,8 @@ mod rfc136_verified_record;
 mod rfc156_format_7;
 #[path = "format_and_compat/s2p3_format_9.rs"]
 mod s2p3_format_9;
+#[path = "format_and_compat/series1b_unsupported_repository_format_refusal_id.rs"]
+mod series1b_unsupported_repository_format_refusal_id;
 #[path = "support/mod.rs"]
 mod support;
 #[path = "format_and_compat/u1_format_8.rs"]
