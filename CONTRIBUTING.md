@@ -105,6 +105,8 @@ TMPDIR="$PWD/target/tmp" cargo test --workspace --locked
 6. **Every report says what the two cross-target `clippy` runs gave.** They compile the Windows and macOS code, and run none of its tests: a change that concerns those platforms is
    confirmed only by their CI jobs on the pushed commit.
 7. **Every report gives the test counts before and after, and says what did not change.** Take a count in a separate worktree at the named commit.
+8. **A new or changed refusal says which kind of failure it is.** The data is damaged; a signature does not verify; a key is not adopted, or is retired; an ordinary state of your own work; a policy of this repository; or not known yet, because something is not held.
+   The report names the kind for each, and quotes the sentence.
 
 ## Repository layout
 
