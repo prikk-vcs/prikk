@@ -262,3 +262,18 @@ Each way forward the RFC named was run on `7548e9d8` (`arch-verify-*`, `arch-syn
 
 **And three outside the four rulings:** a format step that would have happened by itself (§7); a portable `add` that refused where nothing was wrong (§5); and
 the larger one, §2.7: `pull` stood on ground that does not hold once both machines work. §6.1 is the answer, and the owner approved it on 2026-12-23 (*"Yes. Approved."*).
+
+## 13. Corrections to §6 after the external review (2026-12-24)
+
+From the external architect's reply 100 §4, measured there with OpenSSH 10.6 on Linux. The bracket case was run again by the architect. **Each makes the rule narrower; none changes what a user can do.** Where §6 differs, this section holds.
+
+- **The stored host, and what reaches `ssh`, hold no `[` or `]`.** Brackets are only how `remote add` tells an IPv6 address from the path, and are removed before the host is
+  stored. In a `ProxyCommand` or `Match exec` of the user's own configuration, `%h` passes through a shell, and there `[-]oX[%-z]y` became `-oX=y`, from a file of that name in the
+  worktree. `ssh` does not take a bracketed address anyway.
+- **`ssh` is started in a directory whose file names no delivery chose,** not in the worktree. A second layer for the same case.
+- **ASCII** letters and digits. No part starts with `-` after **any** `@`. An empty user or host is refused. `%` at most once, after an address, followed by letters and digits. `/` never.
+- **`--program .` is refused** (the far shell would read a file named `remote`).
+- **Options that stop the protocol** are set on the command line: `RemoteCommand=none`, `SessionType`, `StdinNull`, `ForkAfterAuthentication`. The design round says what an older `ssh` does with each, and what `ControlPersist` does with a real `sshd`.
+- **Windows:** only `ssh.exe`, never a `.bat` or `.cmd`. What `cmd.exe` does with `%` in a `ProxyCommand` is measured there.
+- **The far side's standard error** has its control characters made visible too, where prikk passes it on.
+- **Before `remote pull`:** the bit-flip sweep of a delivery (`probe67`) ends with no case where the import succeeds and `verify` fails.
