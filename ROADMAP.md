@@ -37,7 +37,11 @@ their order. This restructure updated only their status cells, and only where it
 - Release run 12/12, Docs 2/2, the eight crates on crates.io at 0.69.0.
 - The letters to stikk, planeter, inklkunn and the external architect were sent the same day.
 
-### Now: 0.70.0, "work across machines and remotes" (authorized 2026-12-17; scope approved 2026-12-20)
+### Done: 0.70.0, released 2026-12-24: "work across machines and remotes" (authorized 2026-12-17; scope approved 2026-12-20)
+
+**RELEASED 2026-12-24:** the signed tag `0.70.0` on `0aa9bc6a` (owner: *"Yes. Approved on the tag and publish."*), and the eight crates on crates.io (owner: *"Approved."*).
+- CI 17/17 on the commit, Release run 12/12, Docs 2/2. The published files, notes, crates and Linux binary were checked.
+- **Open from it:** the advisory for the retired-key forgery (the owner's word); the letters to stikk, planeter, inklkunn and the external architect.
 
 **Scope (owner, 2026-12-20: *"Yes. Approved."*; `.git-exclude/scratch/0.70.0-scope-proposal-v1.md`, checked against the philosophy in §8):**
 - **Series 1:** K1 (`author.public_key` in `show`, `status`, `sync pending`, `sync accept`; `prikk trust author list`, `trust-author-list-v1`) and the guide. **Handed off 2026-12-20. DONE 2026-12-21** (`da450bb4`, `743faa32`, `98b77df1`, `f2cf01f1`, `82b41aec`): also `unreadable` for a damaged author-key store, `invalid` naming the signature that failed, and a damaged author key, trust key or trust policy container naming the ways out that work (`archive import <archive> --adopt`, trust first), where 0.48.0 to 0.69.0 said *run doctor*.
@@ -67,7 +71,6 @@ their order. This restructure updated only their status cells, and only where it
   - A plain import waits for the disk once for each object: about 30 ms for each commit on disk, 0.1 ms on tmpfs (linear; 0.69.0 the same). One wait for the whole import, without losing what a stopped import can resume. Before `remote pull`.
   - A patch that an older release stored with a damaged author signature keeps `verify` at 1 after the sound file is imported. The way out printed is a new directory. Decide whether a sound signature by the same key replaces it.
   - `bundle import --format json` says `refused` where `bundle preview` says `admission-refused`. One id for one refusal, for every refusal of the import.
-- **What is left, each with the owner's own word:** the tag, crates.io, an advisory for the retired-key forgery.
 - **For 0.71.0 (owner, 2026-12-24): the front page's sample is what prikk prints. LIVE 2026-12-24.** `docs/landing/index.html` shows two notes that `prikk commit` stopped printing in 0.32.0 and 0.67.0, and no check reads that page (found by a new external reader's report on 0.68.0; `.git-exclude/reviewed/evaluation-report-0.68.0-reading-v1.md`). Handoff: `rfcs/handoffs/137-project-entrance-landing-page/the-front-page-sample-handoff-v1.md`. The corrected page goes out with 0.71.0's tag.
 - **Candidate (0.71.0, small):** a stopped advance whose last record is missing, with a file changed since, says *not adopted* and leaves that record for the next import (`verify` 1, naming the import; the user's file is kept). The record could be finished there too, as it is when only the publication is left. (Fix-2 report §1; walked at every cut, 2026-12-23.)
 - **For planeter's 0.70.0 letter:** correct our sentence of 2026-12-02. A stage made with `init --repository-format 8` is no longer *byte for byte what 0.60.0's `init` makes*: it holds one empty file more, `.prikk/import/journal`.
