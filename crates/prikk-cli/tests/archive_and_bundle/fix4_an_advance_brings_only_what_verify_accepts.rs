@@ -262,6 +262,64 @@ impl Delivery {
         );
     }
 
+    /// **A new Patch's author signature that does not verify** (0.70.0 fix 6): refused **earlier than the advance**, by the check every import and preview makes (id `refused`, the
+    /// sentence *bundle carries patch … whose author signature does not verify*), before the first write: the store and the worktree as they were, `verify` as it was. The advance's own check
+    /// (this file's id) stays for what is already held.
+    fn assert_refused_by_the_author_check(&self, what: &str) {
+        let (store, files, verify_before) = (
+            store_bytes(&self.receiver),
+            worktree(&self.receiver),
+            verify(&self.receiver).status.code(),
+        );
+        let out = self.adopt(false);
+        let said = text(&out);
+        assert_eq!(out.status.code(), Some(1), "{what}: {said}");
+        assert!(
+            said.contains("whose author signature does not verify")
+                && said.contains("ask the sender for it again"),
+            "{what}: {said}"
+        );
+        assert_eq!(
+            store_bytes(&self.receiver),
+            store,
+            "{what}: the store changed"
+        );
+        assert_eq!(
+            worktree(&self.receiver),
+            files,
+            "{what}: a file was written"
+        );
+        assert_eq!(
+            verify(&self.receiver).status.code(),
+            verify_before,
+            "{what}: verify"
+        );
+        let preview = text(&if self.keyed {
+            as_receiver(
+                &self.receiver,
+                &[
+                    "bundle",
+                    "preview",
+                    "--input",
+                    self.bundle.to_str().unwrap(),
+                    "--adopt",
+                ],
+            )
+        } else {
+            preview(&self.receiver, &self.bundle, false)
+        });
+        assert!(
+            preview.contains("would refuse: admission-refused")
+                && preview.contains("whose author signature does not verify"),
+            "{what}: {preview}"
+        );
+        assert_eq!(
+            store_bytes(&self.receiver),
+            store,
+            "{what}: a preview writes nothing"
+        );
+    }
+
     /// Adopted, and `verify` still 0 (the property: an advance that exits 0 leaves `verify` at 0).
     fn assert_advances(&self, what: &str) {
         let out = self.adopt(false);
@@ -330,7 +388,7 @@ fn a_bad_side_root_is_refused_when_a_verify_has_recorded_the_mainline_of_the_tip
 
 #[test]
 fn a_patch_whose_author_signature_does_not_verify_is_refused() {
-    // Perturbation: leave the Patch's AUTHOR signature unjudged.
+    // Perturbation: leave a new Patch's AUTHOR signature unjudged (the check in `bundle/decision.rs` pass 1; 0.70.0 fix 6: it is that check that refuses, for `--adopt` too).
     for keyed in [false, true] {
         let delivery = delivery_after(
             if keyed { "author-k" } else { "author-r" },
@@ -340,7 +398,7 @@ fn a_patch_whose_author_signature_does_not_verify_is_refused() {
                 generation(repo, "heads/main", "b.txt", "author");
             },
         );
-        delivery.assert_refused(if keyed {
+        delivery.assert_refused_by_the_author_check(if keyed {
             "own key, author signature"
         } else {
             "records, author signature"

@@ -25,11 +25,12 @@
 //! repository has ever seen would leak every author it has observed to every recipient, a disclosure
 //! the sender did not choose. Material is optional per-`key_id`: a bundle omits a `key_id` this
 //! repository never recorded material for (import still succeeds; the Patch reads Unverifiable, not
-//! Sound and not a failure). **Import records material; `verify` decides (D7)** -- import performs no
-//! cryptographic check of whether a transported key actually matches any Patch's signature, the same
-//! way it already writes objects without re-verifying them; a transported key that doesn't verify a
-//! Patch's signature is recorded anyway and `verify` reports that Patch `Failed`, reached through the
-//! transport path rather than local authoring but the same underlying check (D3's third row).
+//! Sound and not a failure). **Import records material (D7), and since 0.70.0 fix 6 judges a new Patch's
+//! author signature first** (design-stage-2-v1 §4): every import and preview checks the AUTHOR signatures of
+//! a Patch that is new here against the keys this repository holds and the keys the bundle carries, before the
+//! first write, and refuses a delivery whose signature does not verify (a transported key that does not verify
+//! it included) -- so a wrong key is never recorded. Nothing is trusted by it, and a signature with no key
+//! anywhere to check it against is still no failure (`verify` reads that Patch Unverifiable).
 //!
 //! **Two independent conflict checks, and both are fully pre-write.** Before any write: the bundle's
 //! own author-key section must not itself claim two different public keys for one `key_id` -- a
@@ -2502,7 +2503,7 @@ fn import_bundle_adopting_locked(
         change();
     }
 
-    // DC-53 Stage 2, D7: import records material, `verify` decides. Every entry was checked above,
+    // DC-53 Stage 2, D7 (amended by 0.70.0 fix 6): import records the material; a new Patch's author signature was judged against it in pass 1. Every entry was checked above,
     // under this same lock, so recording cannot meet a conflict here.
     let mut recorded_author_key_count = 0_usize;
     for entry in &author_keys {

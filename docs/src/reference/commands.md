@@ -647,8 +647,9 @@ history relates to the pointer it would replace, which can disagree with the cla
   history (parents and a merge's baseline), each block's patches, the blobs the patches name, and a checkpoint's blob and the content blobs its manifest names; where the walk meets
   an object the bundle leaves out and this repository holds, it goes on through that one. The refusal names the object, says that nothing in the bundle names it (or that it has no
   maintainer signature), that the file is damaged or was not made by `prikk bundle export`, and to ask the sender for it again; it writes nothing. Every bundle `prikk bundle export`
-  makes passes (0.60.0 to 0.70.0, run). `bundle preview` and `bundle import` also refuse a new patch whose AUTHOR signature does not verify against the key material this repository
-  holds or the bundle carries; a signature with no material to check it against is not a failure.
+  makes passes (0.60.0 to 0.70.0, run). `bundle preview` and `bundle import`, with or without `--adopt` and whether or not anything advances, also refuse a new patch whose AUTHOR signature does not verify against the keys this repository
+  holds and the keys the bundle carries, before the first write (a damaged carried key reads the same way: the sentence says *patch … whose author signature does not verify*); a signature with no
+  key anywhere to check it against is not a failure, and a key id the bundle binds to a second key keeps its own refusal (`author-key-conflict`).
 - **An `already-at-tip` delivery whose own publication history reads `"older"` writes every object
   it carries, but leaves the received pointer itself unchanged, and exits `0`.** The content is
   identical either way, and moving the pointer backward would only make its own publication

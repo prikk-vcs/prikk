@@ -434,13 +434,11 @@ pub(super) fn decide(
         // which of its signatures may join the stored record. Verified here, before anything is
         // written; an invalid one refuses the whole import.
         let mut merged = false;
-        // 0.70.0 fix 5 (review 100 §4): a **new** Patch's AUTHOR signatures are judged here against the material this repository holds and the bundle carries, as `verify`
-        // will judge them. A held object's signatures are judged by `admit_one` (RFC 156 §4); a new one was stored as it came, so a flipped bit in a signature became a Patch that
-        // `verify` fails for good. A signature with no material to check it against is not a failure (it was never one).
-        // Not for an adopting import or preview, whose advance judges every Patch it brings by `verify`'s rules and refuses with its own id (fix 4); and not for an id bound to two keys, which the
-        // author-key conflict check below refuses in its own sentence (a signature that **does not verify** is the only failure judged here).
+        // 0.70.0 fix 6 (review of fix 5): **every** import and preview -- with or without `--adopt` -- judges the AUTHOR signatures of a Patch that is new here, against the keys this repository holds and
+        // the keys the bundle carries, in this one place. A held object's signatures are judged by `admit_one` (RFC 156 §4); a new one was stored as it came, so a flipped bit in a signature (or in the
+        // carried key) became a Patch that `verify` fails for good. This amends DC-53 D7 (design-stage-2-v1 §4): no trust is given by it, and nothing is recorded for a refused delivery. A signature with no
+        // key anywhere is not a failure (it never was). An id bound to two keys keeps its own sentence (the author-key conflict check below), so it is not judged here.
         if pass1_refusal.is_none()
-            && adoption.is_none()
             && !already_present
             && object_type == ObjectType::Patch
             && !carries_a_conflicting_author_key(&envelope, &author_material_closure)
@@ -448,7 +446,7 @@ pub(super) fn decide(
             if let Err(error @ PrikkError::InvalidSignature(_)) =
                 crate::author::author_key_index::verify_author_signatures_with(
                     &envelope,
-                    |key_id| lookup_author_key_entries(layout, key_id),
+                    &author_material_closure,
                 )
             {
                 pass1_refusal = Some(ImportRefusal::new(

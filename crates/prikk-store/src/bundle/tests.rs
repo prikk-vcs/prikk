@@ -209,6 +209,30 @@ fn seal_two_block_history_with_author(
     Ok(child_block_id)
 }
 
+/// Every file under `root`'s `.prikk` (lock files and the derived cache aside) with its bytes, in path order: what "nothing was written" is compared on.
+fn store_bytes_for_test(root: &std::path::Path) -> Vec<(std::path::PathBuf, Vec<u8>)> {
+    fn walk(dir: &std::path::Path, out: &mut Vec<(std::path::PathBuf, Vec<u8>)>) {
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                if path.file_name().is_some_and(|name| name == "cache") {
+                    continue;
+                }
+                walk(&path, out);
+            } else if path.extension().is_none_or(|ext| ext != "lock") {
+                out.push((path.clone(), std::fs::read(&path).unwrap_or_default()));
+            }
+        }
+    }
+    let mut out = Vec::new();
+    walk(&root.join(".prikk"), &mut out);
+    out.sort();
+    out
+}
+
 /// Find the imported Patch in `target`'s object store by scanning for the one carrying
 /// `transport.txt` -- `seal_two_block_history_with_author`'s own fixture path, distinct from
 /// `seal_two_block_history`'s `a.txt`.
@@ -628,12 +652,10 @@ fn dc53_stage2_transported_material_imports_as_sound() -> prikk_error::Result<()
     Ok(())
 }
 
-/// DC-53 Stage 2, §7 vector 8: a bundle whose author-key section carries a key that does not
-/// verify the Patch's signature -- the transport-layer forgery case. Import records the material
-/// anyway (D7: import records, `verify` decides, no cryptographic check at the transport layer,
-/// matching how objects are written without re-verifying them); `verify_author_signature` on the
-/// imported Patch is what fails, reached through the transport path rather than local authoring
-/// but the same underlying check as D3's third row.
+/// DC-53 Stage 2, §7 vector 8, **as amended by 0.70.0 fix 6** (design-stage-2-v1 §4): a bundle whose author-key section carries a key that does not verify the Patch's signature -- the
+/// transport-layer forgery case, and a flipped bit in the carried key -- is **refused before the first write**: every import judges a new Patch's author signatures against the keys this
+/// repository holds and the keys the bundle carries (D7 used to record the material and let `verify` decide, which left a wrong key recorded and the undamaged file refused afterwards as a
+/// key rotation). Nothing is written and no key is recorded; no trust is given.
 #[test]
 fn dc53_stage2_vector8_a_transported_key_that_does_not_verify_reads_failed()
 -> prikk_error::Result<()> {
@@ -657,19 +679,32 @@ fn dc53_stage2_vector8_a_transported_key_that_does_not_verify_reads_failed()
 
     let target_root = unique_temp_dir("dc53-vector8-target");
     let target = RepositoryLayout::init(target_root.clone())?;
-    let import_report =
-        import_bundle_from_bytes(&target, &tampered, &BundleImportOptions::default_limits())?;
-    assert_eq!(
-        import_report.recorded_author_key_count, 1,
-        "import records material without checking it, D7"
-    );
-
-    let imported_patch = find_imported_transport_patch(&target)?;
-    let outcome = verify_author_signature(&target, &imported_patch);
+    let before = store_bytes_for_test(&target_root);
+    let refused =
+        import_bundle_from_bytes(&target, &tampered, &BundleImportOptions::default_limits());
+    let Err(error) = refused else {
+        return Err(prikk_error::PrikkError::Integrity(
+            "a carried key that does not verify the signature must refuse the import".to_string(),
+        ));
+    };
     assert!(
-        outcome.is_err(),
-        "the transported key must not verify the Patch's real signature -- got {outcome:?}"
+        error
+            .to_string()
+            .contains("whose author signature does not verify"),
+        "{error}"
     );
+    assert_eq!(
+        store_bytes_for_test(&target_root),
+        before,
+        "nothing was written"
+    );
+    assert!(
+        crate::author::author_key_index::lookup_author_key_entries(&target, signer.key_id())?
+            .is_empty(),
+        "no key was recorded"
+    );
+    // The undamaged file is not refused afterwards (the point of the amendment).
+    import_bundle_from_bytes(&target, &bytes, &BundleImportOptions::default_limits())?;
 
     let _ = std::fs::remove_dir_all(source_root);
     let _ = std::fs::remove_dir_all(target_root);
