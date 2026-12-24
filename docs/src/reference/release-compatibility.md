@@ -312,7 +312,7 @@ and `main` is the next release in progress — every commit on it has passed the
 CI. The procedure ([RFC 152 §3](https://github.com/prikk-vcs/prikk/blob/main/rfcs/accepted/152-how-prikk-releases.md)):
 
 1. **Readiness.** **At the start of the cycle, not at its end,** the dev team runs `cargo update --dry-run --verbose`, reads what it offers (what moves among the shipped crates, with each one's change notes; any crate the lock gains and who brings it; licences; the binary's size before and after), and applies what Rust 1.85 allows as the cycle's first commits, so that every CI run of the cycle stands behind it; an offer that needs a newer Rust is not taken, and the exact pins (`unicode-normalization`, `unicase`) stay. The dev team checks every `--help` synopsis and description against the binary, the
-   CHANGELOG against the commits since the last tag, docs messages against the binary, the root-export
+   CHANGELOG against the commits since the last tag (**and the sentences a person reads against the last tag: `python3 -I scripts/changed-sentences.py <last tag> HEAD` prints each refusal, note and `doctor` finding whose words changed, so that every one is named in `### Output changes`**), docs messages against the binary, the root-export
    diff, the package footprint and the memory ratio, and writes a smoke script covering every shipped
    feature that runs against any `prikk` binary. Findings are fixed as their own commits. The release
    commit is exactly three files: the version and its pins, the lockfile's member versions, and the
