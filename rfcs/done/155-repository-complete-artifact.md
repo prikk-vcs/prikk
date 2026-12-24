@@ -68,6 +68,11 @@ Negotiation stays RFC 116's.
   may adopt from it by a separate, explicit `trust maintainer add`. So planeter's "trust-policy entries"
   arrive as **material to decide on, not decisions**.
 
+- **Amended 2026-12-24 (owner: *"Yes. Agreed and approved."*), for 0.71.0: the artifact leaves out what nothing reaches**, and `archive export` says how many objects it left
+  out. *Every stored object* above holds through 0.70.0. **Why:** a file committed by mistake and taken back with `uncommit` travelled in every archive, through a forge, to whoever
+  imported the forge's archive, with no warning (measured on 0.70.0). Accepted-but-unsealed work still travels, as the second point says. What *reached* means exactly, and what an export of a
+  damaged store does, is settled by the design round: `rfcs/handoffs/155-repository-complete-artifact/0.71.0-leave-out-what-nothing-reaches-design-round-handoff-v1.md`.
+
 **R2 — Verifiable offline, before import.** `verify` on this artifact checks structure, closure and
 **every signature against the key material the artifact itself carries**. It reports the result as
 *internally consistent*, never *trusted*. Trust exists only against a receiver's own adopted set, at
