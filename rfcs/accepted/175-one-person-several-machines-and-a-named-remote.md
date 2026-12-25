@@ -228,6 +228,7 @@ on Linux. **Windows and macOS are measured, not assumed.**
 ## 9. The order in 0.71.0
 
 **Changed 2026-12-24 (owner: *"Yes. Approved."*, the scope of 0.71.0):** 0.71.0 builds J and the received pointer's rule (the first half of 3); 0.72.0 the keys (1, 2 and 5, one format step); 0.73.0 `remote` (4) with `received adopt`.
+**Decided 2026-12-26 (owner: *"Yes. Approved."*): §6.1 is built as it stands, in 0.71.0, for `bundle import --adopt`. The server with no key is cured in 0.73.0, with `push`: the sender signs, for what it delivers, ref-states that follow the one the server holds.** Until then:
 **And §6.1 is open again for its design round:** it does not cure two people and a server with no key (measured on 0.70.0). `rfcs/handoffs/175-one-person-several-machines/0.71.0-series-4-meet-again-design-round-handoff-v1.md`.
 
 1. **K2a**, with the format step: it closes the gap the guide states today.
