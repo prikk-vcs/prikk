@@ -86,6 +86,11 @@ fn print_report(report: &ReceivedRemoveReport, plan_only: bool) {
         "received index: {} -> {} live record(s)",
         report.entries_before, report.entries_after
     );
+    if report.removed.is_some() && !plan_only {
+        println!(
+            "the received history stays in this repository's store, and no command removes it: `prikk verify` lists what nothing else reaches as unreached, and `prikk archive export` leaves it out of a copy. A password that was in it should be changed"
+        );
+    }
     if let Some(run_id) = &report.run_id {
         println!(
             "recovery: saved as run {run_id} -- `prikk doctor --recovery-restore {run_id}` undoes \

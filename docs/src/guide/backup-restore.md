@@ -154,7 +154,7 @@ bundle you make, not only here.
 
 For every ref, every object, and the trust material in one file, see
 [The Archive Format](../reference/archive-format.md) instead: `prikk archive export <file>` carries
-the whole repository, verbatim. `prikk archive verify <file>` reads one back and checks structure, reference closure and every
+the history the repository reaches: every object a branch, a tag, a received ref, accepted work not yet sealed or the trust chain reaches, and not what nothing reaches (`prikk verify` lists those objects as `unreached`, and the export says how many it left out). **After a restore, an id of removed history reads nothing:** `prikk show <id>` says `no object <id> in the repository`. Take a copy of `.prikk/` if you want what an archive leaves out. `prikk archive verify <file>` reads one back and checks structure, reference closure and every
 signature against the archive's own carried key material, reporting *internally consistent*, never
 *trusted*; it needs no repository and writes nothing (run inside a repository, it also says whether each
 carried maintainer key is already adopted there, not adopted, or conflicting with an adopted key). A
@@ -212,6 +212,26 @@ What the two ways out do, and say:
 - **Both ways out remove the stale temporary file of a killed cache write** under `.prikk` (its writer judged gone; a live or unjudgeable writer's is kept) and say how many.
 - **An import that starts while a `--cancel-import` of the same journal runs** writes nothing and exits `1`: *the import journal changed while this import was starting … run the same import again*.
 - **An import journal written since 0.69.0 is version 3**, and 0.68.0 and before cannot read it: finish or cancel with the prikk that began it, or upgrade. This prikk reads versions 1 and 2 and says what a version 1 or 2 journal cannot tell it (which files were there before the import).
+
+## What an archive leaves out, and how to get a store without a taken-back commit
+
+`prikk uncommit` takes a commit back from the history, and `prikk received remove` forgets a received ref, but **the content they leave behind stays in this repository's store, and no command removes it**: `prikk show <id>`, `prikk tree` and `prikk extract` read any object the store holds, by its id. Since 0.71.0 `prikk archive export` **leaves out** what nothing reaches (the objects `prikk verify` lists as unreached), says how many (`left out: 9 object(s) that nothing reaches (…)`; `left_out` in `--format json`), and carries accepted work that is not yet sealed (`prikk sync pending` lists it). So **an archive is a copy without the taken-back content, and a copy of `.prikk/` is not.** If a commit held a password, change the password: a copy of the directory, an older backup and a bundle made before it was taken back keep it.
+
+The way to a **store without** it is an archive, imported into a new repository. Walked on a repository whose commit holding a marker was taken back (`marker files` is `grep -rl <marker> .prikk | wc -l`):
+
+```text
+old$ prikk trust export ../record                      # what the new repository must trust
+old$ prikk archive export ../backup.archive            # prints: left out: 1 object(s) that nothing reaches (blob 1)
+new$ prikk init
+new$ prikk trust import ../record
+new$ prikk archive import ../backup.archive --adopt
+new$ prikk verify                                      # exit 0
+                                                       # marker files: old 1, new 0
+```
+
+The archive does not carry the history of the trust chain; `prikk trust export` and `prikk trust import` give the new repository the keys it needs. Do the same with a new directory and not over the old repository. When the export prints `not filtered: …`, the repository's reached history could not be walked (something is damaged or is named and not held; `prikk verify` says where): nothing was left out, and content that was taken back may be in that archive.
+
+**A restored repository answers nothing for an id of removed history.** After a restore from an archive `prikk show <id>` says `no object <id> in the repository`, as it should: the id is not part of the history the archive carries.
 
 ## Check a backup later, without restoring it
 

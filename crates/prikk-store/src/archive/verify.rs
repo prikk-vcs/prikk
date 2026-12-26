@@ -176,8 +176,8 @@ pub struct ArchiveVerifyReport {
     /// that repository carries it forward, same as the store's own `verify` already does.
     pub unreferenced_remnants: Vec<ArchiveUnreferencedRemnant>,
     /// 0.57.0 U4b: each carried `Patch` whose operations this version's path rule cannot read **and that no ref this
-    /// archive carries reaches**. An archive carries every stored object (RFC 155 R1), so the backup of a repository that
-    /// holds such a patch (a received ref was removed, say) carries it too; the source's own `verify` holds it as an
+    /// archive carries reaches**. An archive written by 0.70.0 or earlier carries every stored object (RFC 155 R1; since 0.71.0 the export leaves out what nothing reaches), so the backup of a repository that
+    /// held such a patch (a received ref was removed, say) carries it too; the source's own `verify` holds it as an
     /// unreached object with a warning, and so does this. Never part of [`Self::is_internally_consistent`]: nothing
     /// reachable needs it, so it is not damage. One that **is** reached is not listed here -- it refuses the archive
     /// (`verify_archive` returns the path-rule error), exactly as `bundle import` refuses it. The decision is

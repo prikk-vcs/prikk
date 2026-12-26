@@ -1,4 +1,4 @@
-//! RFC 155 §9: `PREPO001`, a whole repository, verbatim, in one file. Export is read-only and takes
+//! RFC 155 §9: `PREPO001`, the history a repository reaches, and what reads it back, in one file (0.71.0: **what nothing reaches is left out**, see `reached`; where the walk cannot finish, the whole repository, verbatim). Export is read-only and takes
 //! one consistent view under every `LockableContainer` lock (§9.3); it refuses before writing
 //! anything if a session holds queued, unsealed work, or a slotted container cannot be resolved
 //! (§9.1). Verify and import are separate parts (RFC 155's implementation handoff, Parts V/I-A/I-B)

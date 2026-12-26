@@ -144,6 +144,7 @@ sealed, and nothing is wrong when you run it: it is not a repair, and it shares 
   the recovery log first); the commit witness rewritten over what stays; when nothing stays, `ref-name` cleared, as `seal` clears
   it (so the session reads as an empty queue); the worktree's record last, and only when it equals the queue as it stood. Each
   recovery entry is saved just before the write it undoes.
+- **The content stays.** The patch stays in the recovery log and the blobs it wrote stay in the object store (`prikk verify` lists what nothing else reaches as unreached); **no command removes them.** `prikk archive export` leaves them out of a copy (an archive imported into a new repository is the way to a store without them: [backup and restore](../guide/backup-restore.md#what-an-archive-leaves-out-and-how-to-get-a-store-without-a-taken-back-commit)). If a commit held a password, change the password.
 - **A re-run finishes it.** If a run was interrupted, typing `prikk uncommit <patch-id>` again finishes it and says so (`already
   out of the queue; finishing an interrupted prikk uncommit`). The state is recognised from the WAL, the witness and the
   worktree's record, never from the recovery log, which only names the run. Between the WAL cut and the witness rewrite,
@@ -780,14 +781,18 @@ own signature, never by trusting the sender's:
 sentence beside it names the command that changes the state. Every other refusal of these commands (a damaged artifact, a digest
 mismatch, an author-key conflict, and so on) prints a document too, with an id every command shares (`input-undecodable`, `input-not-found`, `lock-conflict`, or the fallback `refused`: *Every command with a JSON form prints `refusal-v1`*, below).
 
+**`archive export` leaves out what nothing reaches (0.71.0).** *Reached* is `verify`'s own walk: every local ref's state, every received ref's, accepted work not yet sealed, and what the trust chain names (a retirement's point); a tag is reached when a reached ref-state names it. Claims and attestations travel. What `verify` lists as `unreached_objects` is left out, and so is the earlier of two records of one block or ref-state (`verify` judges the later); the export prints `left out: N object(s) that nothing reaches (kinds); \`prikk verify\` lists them; a copy of .prikk/ keeps them` (only when N is not 0), `accepted, not sealed: N patch(es) are carried; \`prikk sync pending\` lists them` (only when N is not 0) and, in `--format json`, the `left_out` object. **The filter applies only when the walk finished.** For a repository where a record does not parse, an object cannot be read or is named and not held, or a pointer or index file cannot be read or disagrees with the ref log, nothing is left out, the sections are what 0.70.0 wrote, and the export prints `not filtered: <why>. This archive is a copy of everything the repository holds: …` (damage travels, as before; `prikk verify` says where). No format change: a release from 0.60.0 reads the archive.
+
+**`uncommit`, `received remove` and `sync accept` say that the content stays** in this repository's store and that no command removes it; an archive imported into a new repository is the way to a store without it ([backup and restore](../guide/backup-restore.md#what-an-archive-leaves-out-and-how-to-get-a-store-without-a-taken-back-commit)). If a commit held a password, change the password.
+
 **`archive import` and `archive verify` refuse a `Patch` whose own operations do not decode,
 before anything is written** — the identical check `bundle import`'s own admission runs. All three
 commands apply the same check, so a change `bundle import` would refuse is refused by
 `archive import`/`archive verify` too, never landed or reported as internally consistent.
 
 **One case is held, not refused: a carried `Patch` outside this version's path rule that no ref the archive carries
-reaches.** An archive carries every stored object, so the backup of a repository whose `received remove` left such a patch
-unreached carries it too, and that repository's own `verify` passes. `archive verify` and `archive import` judge the patch by
+reaches.** An archive written by 0.70.0 or earlier carries every stored object, so the backup of a repository whose `received remove` left such a patch
+unreached carries it too, and that repository's own `verify` passes (since 0.71.0 `archive export` leaves such a patch out). `archive verify` and `archive import` judge the patch by
 the same rule `verify` does: reached by a carried ref, it refuses the archive as above; reached by nothing, it is admitted and held
 as an unreached object, with a `warning: patch <id>: a path in it is outside what this version …` line saying that nothing the archive
 carries reaches it, so it is held as an unreached object and this is not a failure (and `"unreached_outside_version_rule":

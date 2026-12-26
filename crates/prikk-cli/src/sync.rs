@@ -325,6 +325,11 @@ fn run_accept(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliEr
         crate::durable_output::write_new_file_durably(claims_out, content.as_bytes())?;
         println!("wrote claim ids to {}", claims_out.display());
     }
+    if report.written_object_count > 0 {
+        println!(
+            "what it brought is in this repository's store from now on, sealed or not, and no command removes it: `prikk sync pending` lists what is accepted and not yet sealed, and `prikk archive export` leaves out of a copy what nothing reaches"
+        );
+    }
     Ok(())
 }
 

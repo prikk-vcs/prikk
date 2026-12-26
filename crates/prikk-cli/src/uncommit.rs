@@ -123,13 +123,16 @@ fn print_plan(plan: &UncommitPlan, plan_only: bool) {
             plan.removed_bytes
         );
         println!("your files in the worktree are not changed");
-        if plan.blobs_left > 0 {
-            println!(
-                "{} blob(s) it wrote stay in the object store: committing the same file again reuses them; one that nothing else \
-                 reaches shows in `prikk verify` as an unreached object, and no command removes it",
-                plan.blobs_left
-            );
-        }
+        // 0.71.0: the content stays; this is said every time, and what to do about it.
+        let blobs = if plan.blobs_left > 0 {
+            format!(", {} blob(s) in the object store", plan.blobs_left)
+        } else {
+            String::new()
+        };
+        println!(
+            "what the commit wrote stays in this repository (the patch in the recovery log{blobs}): committing the same file again reuses it, `prikk verify` lists what nothing else \
+             reaches as unreached, and no command removes it. `prikk archive export` leaves it out of a copy; a password that was committed should be changed"
+        );
     }
     match plan.record {
         RecordOutcome::Rewritten => {
