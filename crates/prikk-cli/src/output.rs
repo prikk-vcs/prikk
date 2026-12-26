@@ -31,6 +31,7 @@ mod trust;
 mod unlock_json;
 pub(crate) mod verification;
 mod verify_additions;
+pub(crate) mod visible;
 mod worktree;
 
 pub(crate) use branch::{BranchListEntry, ReceivedListEntry, print_branch_list_json};

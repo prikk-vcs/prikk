@@ -108,7 +108,7 @@ fn print_plan(plan: &UncommitPlan, plan_only: bool) {
             .map_or_else(String::new, |seq| format!("sequence {seq}"));
         println!("commit {} ({sequence}{on})", plan.patch_id);
         if let Some(message) = &plan.message {
-            println!("message: {message}");
+            println!("message: {}", crate::output::visible::visible(message));
         }
         for operation in &plan.operations {
             println!(

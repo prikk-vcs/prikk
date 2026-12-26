@@ -28,6 +28,8 @@ mod helper_uniqueness;
 mod p1_sync_count_per_operation;
 #[path = "commit_and_seal/p5b3b_a_live_holder_is_waited_for.rs"]
 mod p5b3b_a_live_holder_is_waited_for;
+#[path = "commit_and_seal/series1b_fix_a_message_prints_visibly.rs"]
+mod series1b_fix_a_message_prints_visibly;
 #[path = "commit_and_seal/series1b_status_lists_the_queued_commits.rs"]
 mod series1b_status_lists_the_queued_commits;
 #[cfg(unix)]

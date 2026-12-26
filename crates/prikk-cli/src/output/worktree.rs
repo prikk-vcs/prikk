@@ -401,9 +401,11 @@ pub(crate) fn print_history(
         // RFC 123 §8: a patch with no message (schema 1/2/3, or a genuinely absent RFC 113
         // import) contributes no line here at all -- absence is the truth, not a placeholder.
         for patch_message in &entry.patch_messages {
+            // 0.71.0 fix 1.3: a message another person wrote is shown with its control characters made visible (its lines are kept as they were).
             println!(
                 "  patch {}: {}",
-                patch_message.patch_id, patch_message.message
+                patch_message.patch_id,
+                super::visible::visible(&patch_message.message)
             );
         }
         // 0.60.0 J-2d (RFC 172 §3E): one line per claim that recognizes the block; none when none does.

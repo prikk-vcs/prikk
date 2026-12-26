@@ -1133,12 +1133,7 @@ fn print_queued_commits(replay: &prikk_store::WalReplay) {
             for commit in &commits {
                 let id = commit.patch_id.to_string();
                 let shown: String = match commit.message.as_deref() {
-                    Some(message) => message
-                        .split('\n')
-                        .next()
-                        .unwrap_or("")
-                        .escape_debug()
-                        .collect(),
+                    Some(message) => output::visible::first_line_visible(message),
                     None => "<no message>".to_string(),
                 };
                 let operations = if commit.operation_count == 1 {
@@ -1714,6 +1709,7 @@ fn run_verify(args: Vec<String>) -> std::result::Result<(), CliError> {
 /// plain "(no message)"), then every path it touches, comma-separated. Never a block hash.
 fn describe_commit_summary(summary: &prikk_store::CommitSummary) -> String {
     let message = summary.message.as_deref().unwrap_or("(no message)");
+    let message = output::visible::visible(message);
     if summary.paths.is_empty() {
         message.to_string()
     } else {
