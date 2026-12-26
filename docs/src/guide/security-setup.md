@@ -32,6 +32,8 @@ paths, see [repository layout and authority](../reference/repository-layout.md).
   is indistinguishable from impersonation
   ```
 
+  A delivery (`bundle import`, `bundle preview`, `archive import --adopt`) that carries such a key is refused with the same words after `error: precondition not met:` (0.71.0; its `refusal-v1` id is `author-key-conflict`).
+
   When the id is the shared legacy id `author` (a seed with no key-id file; see
   [First Run](first-run.md#a-seed-with-no-key-id-file)), the refusal says that instead. It explains that history signed under `author` by another key cannot enter
   this repository, and names the route: sign new history under a distinct id, from a key made by
