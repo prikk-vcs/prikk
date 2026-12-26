@@ -701,11 +701,63 @@ pub struct ObjectWriteSession {
     snapshot: IndexSnapshot,
     /// 0.71.0 Series 3b: the records the current chunk has placed in their containers and **not yet named in the index** (see [`PendingChunk`]). Empty except between a batched write and its flush.
     pending: PendingChunk,
+    /// 0.71.0 Series 3 fix round §1: a chunk's wait, or its index append, **failed**. That chunk is never named and never flushed again (a second `fsync` after a reported failure returns 0 on Linux for
+    /// pages that never reached the disk), and no batched write follows it.
+    chunk_failed: bool,
 }
 
 /// A chunk ends at 4 MiB of records **or** 4,000 objects, whichever comes first (0.71.0 Series 3b): the waits grow with the bytes, and no run of large objects is one long chunk.
 const CHUNK_BYTES: u64 = 4 * 1024 * 1024;
 const CHUNK_OBJECTS: usize = 4_000;
+
+#[cfg(test)]
+thread_local! {
+    /// A test's smaller chunk (objects), so a chunk ends inside an import of a few objects.
+    static CHUNK_OBJECTS_FOR_TEST: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
+}
+
+/// What an import left, for the §1 controls: `(records placed in the containers, entries the index names, whether every entry names a different record)`.
+#[cfg(test)]
+pub(crate) fn placed_and_named_for_test(layout: &RepositoryLayout) -> Result<(usize, usize, bool)> {
+    let mut placed = 0;
+    for object_type in crate::foundation::layout::persisted_object_types() {
+        let path =
+            layout.container_slot_path(object_type, crate::foundation::layout::ContainerSlot::A);
+        if let Ok(bytes) = std::fs::read(path) {
+            placed += crate::foundation::container::decode_container_records(object_type, &bytes)?
+                .records
+                .len();
+        }
+    }
+    let entries = index::replay_index(layout)?.entries;
+    let named: std::collections::BTreeSet<_> = entries
+        .iter()
+        .map(|entry| (entry.object_type, entry.offset))
+        .collect();
+    Ok((placed, entries.len(), named.len() == entries.len()))
+}
+
+/// The objects at which a chunk ends.
+fn chunk_objects() -> usize {
+    #[cfg(test)]
+    if let Some(objects) = CHUNK_OBJECTS_FOR_TEST.with(std::cell::Cell::get) {
+        return objects;
+    }
+    CHUNK_OBJECTS
+}
+
+/// A test's chunk size, for this thread, until the guard is dropped.
+#[cfg(test)]
+pub(crate) fn chunk_objects_for_test(objects: usize) -> impl Drop {
+    struct Restore;
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            CHUNK_OBJECTS_FOR_TEST.with(|cell| cell.set(None));
+        }
+    }
+    CHUNK_OBJECTS_FOR_TEST.with(|cell| cell.set(Some(objects)));
+    Restore
+}
 
 /// 0.71.0 Series 3b: one chunk of an import's writes. **Records first** (appended to their containers, in order, with no wait), **then one wait on each container touched, then the chunk's index
 /// entries in one write and one wait on the index** (`ObjectWriteSession::flush_batch`). Until the flush the session answers from this map as well as from the index, so a later object of
@@ -725,6 +777,7 @@ impl ObjectWriteSession {
             layout: layout.clone(),
             snapshot: IndexSnapshot::open(layout)?,
             pending: PendingChunk::default(),
+            chunk_failed: false,
         })
     }
 
@@ -882,6 +935,7 @@ impl ObjectWriteSession {
         known_body: Option<&[u8]>,
     ) -> Result<ObjectId> {
         Self::require_object_store_lock(guard)?;
+        self.refuse_after_a_failed_chunk()?;
         if let WriteDecision::AlreadyPresent(id) = self.decide_write(envelope)? {
             return Ok(id);
         }
@@ -907,7 +961,7 @@ impl ObjectWriteSession {
         self.pending.touched.insert(entry.object_type);
         self.pending.by_id.insert(object_id, entry);
         self.pending.entries.push(entry);
-        if self.pending.bytes >= CHUNK_BYTES || self.pending.entries.len() >= CHUNK_OBJECTS {
+        if self.pending.bytes >= CHUNK_BYTES || self.pending.entries.len() >= chunk_objects() {
             self.flush_batch(guard)?;
         }
         Ok(object_id)
@@ -920,10 +974,26 @@ impl ObjectWriteSession {
         if self.pending.entries.is_empty() {
             return Ok(());
         }
-        index::make_placed_records_durable(&self.layout, &self.pending.touched)?;
-        index::append_index_entries(&self.layout, &self.pending.entries)?;
-        self.pending = PendingChunk::default();
+        // The chunk leaves the session **before** its first wait: whatever happens next, it is never flushed a second time, and what the caller's flush-on-error finds is an empty chunk.
+        let chunk = std::mem::take(&mut self.pending);
+        let named = index::make_placed_records_durable(&self.layout, &chunk.touched)
+            .and_then(|()| index::append_index_entries(&self.layout, &chunk.entries));
+        if let Err(error) = named {
+            self.chunk_failed = true;
+            return Err(error);
+        }
         self.snapshot.ensure_current(&self.layout)
+    }
+
+    /// After a chunk whose wait or index append failed, no batched write is made: its records are on the disk or not, and the index must not come to name what a later wait cannot vouch for.
+    fn refuse_after_a_failed_chunk(&self) -> Result<()> {
+        if !self.chunk_failed {
+            return Ok(());
+        }
+        Err(PrikkError::Integrity(
+            "an earlier batch of this import could not be made durable; nothing more is written by this run (run the import again: it completes what the index does not yet name)"
+                .to_string(),
+        ))
     }
 
     fn require_object_store_lock(guard: &ContainerLockGuard) -> Result<()> {

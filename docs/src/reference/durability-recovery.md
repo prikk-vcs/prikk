@@ -116,7 +116,7 @@ object. That object is content-addressed and nothing references it, so it change
 
 **An import's waits (0.71.0).** `bundle import`, `archive import` and `sync accept` wait once on each object container a chunk of up to 4 MiB or 4,000 objects touched and once on the object index, where each object had two waits (its record and its
 index entry): a 10,000-commit plain import on a disk went from 245 s to 1 s, and its files are the same bytes. A process killed or a machine that loses power mid-chunk keeps any subset of what the chunk wrote, in each file independently, as a prefix of the
-bytes or as a prefix followed by zeros to the length written; the states are the ones above (present and unindexed, torn, or zeros nothing names), and the same import again finishes them.
+bytes or as a prefix followed by zeros to the length written; the states are the ones above (present and unindexed, torn, or zeros nothing names), and the same import again finishes them. **A chunk whose wait failed is not retried.** If the wait on a container, or the append to the index, fails (an `EIO`), that import stops and does not try the same chunk again: on Linux a second `fsync` after a reported failure returns 0 for pages that never reached the disk, so the index would name them. The chunk's records stay in their containers, unnamed, as a stopped import leaves them, and the same import run again finishes it.
 
 **An interrupted append in an object container is not damage unless something still needs it.** A container record is made durable before
 its index entry is appended, so a frame that fails to parse (a genuine prefix, not a complete-but-invalid record) is what a crash between

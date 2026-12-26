@@ -4933,3 +4933,83 @@ fn the_journal_marker_tells_a_journal_that_does_not_read_from_one_that_does() {
     assert_eq!(said.unreadable, None);
     let _ = std::fs::remove_dir_all(dir);
 }
+
+/// 0.71.0 Series 3 fix round §1, for `archive import`: `RequiredFileSync` fails at each ordinal in turn during an import in chunks of one object. The index never names a record twice, the records
+/// of a chunk whose wait failed are placed and **not named** (the code before the fix flushed the chunk again and named them), and the import run again completes. **Red control:** `flush_batch`
+/// leaving the chunk in the session until it succeeds.
+#[test]
+fn a_failed_chunk_is_left_unnamed_and_the_archive_import_run_again_completes() {
+    use crate::foundation::fsutil::{
+        TestFailPoint, clear_failpoint_for_test, fail_after_for_test, failpoint_armed_for_test,
+    };
+    use crate::object_store::{chunk_objects_for_test, placed_and_named_for_test};
+    fn remove_lock_files(directory: &std::path::Path) {
+        let Ok(entries) = std::fs::read_dir(directory) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                remove_lock_files(&path);
+            } else if path
+                .extension()
+                .is_some_and(|extension| extension == "lock")
+            {
+                let _ = std::fs::remove_file(path);
+            }
+        }
+    }
+    let source_dir = unique_temp_dir("archive-failed-chunk-source");
+    let (source_layout, _block_id, _author_key_id) = build_signed_source_repository(&source_dir);
+    let bytes = export_bytes(&source_layout);
+    // One object to a chunk: every object's flush is inside the walk, as a chunk that fills is.
+    let _chunk = chunk_objects_for_test(1);
+    let (mut failures, mut left_unnamed) = (0, 0);
+    for skip in 0..60 {
+        let dest_dir = unique_temp_dir("archive-failed-chunk-dest");
+        let dest = RepositoryLayout::init(&dest_dir).expect("init destination");
+        fail_after_for_test(TestFailPoint::RequiredFileSync, skip);
+        let result = import_archive(
+            &dest,
+            &mut Cursor::new(bytes.clone()),
+            &ArchiveImportOptions::default(),
+        );
+        let fired = !failpoint_armed_for_test();
+        clear_failpoint_for_test();
+        let (placed, named, distinct) = placed_and_named_for_test(&dest).expect("scan");
+        assert!(distinct, "skip {skip}: an entry names a record twice");
+        assert!(
+            named <= placed,
+            "skip {skip}: the index names a record that is not there"
+        );
+        if result.is_err() {
+            failures += 1;
+            if placed > named {
+                left_unnamed += 1;
+            }
+        }
+        remove_lock_files(dest.prikk_dir());
+        let again = import_archive(
+            &dest,
+            &mut Cursor::new(bytes.clone()),
+            &ArchiveImportOptions::default(),
+        );
+        assert!(
+            again.is_ok() || result.is_ok(),
+            "skip {skip}: the import run again completes: {again:?}"
+        );
+        let _ = std::fs::remove_dir_all(dest_dir);
+        if !fired {
+            break;
+        }
+    }
+    assert!(
+        failures >= 3,
+        "the sweep reached the flushes: {failures} failures"
+    );
+    assert!(
+        left_unnamed >= 1,
+        "no failed chunk was left unnamed in {failures} failures"
+    );
+    let _ = std::fs::remove_dir_all(source_dir);
+}

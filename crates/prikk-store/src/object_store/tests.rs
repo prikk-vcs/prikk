@@ -489,7 +489,7 @@ const GUARDED: &[GuardedFunction] = &[
         definition: "pub(crate) fn make_placed_records_durable",
         locked_calls: &[(
             "object_store.rs",
-            "index::make_placed_records_durable(&self.layout, &self.pending.touched)?;",
+            "let named = index::make_placed_records_durable(&self.layout, &chunk.touched)",
         )],
     },
     GuardedFunction {
@@ -497,7 +497,7 @@ const GUARDED: &[GuardedFunction] = &[
         definition: "pub(crate) fn append_index_entries",
         locked_calls: &[(
             "object_store.rs",
-            "index::append_index_entries(&self.layout, &self.pending.entries)?;",
+            ".and_then(|()| index::append_index_entries(&self.layout, &chunk.entries));",
         )],
     },
     GuardedFunction {
@@ -823,5 +823,77 @@ fn two_merges_interleaved_before_the_lock_keep_both_writers_signatures() -> prik
         );
     }
     let _ = std::fs::remove_dir_all(root);
+    Ok(())
+}
+
+/// 0.71.0 Series 3 fix round §1: **a chunk whose wait, or whose index append, failed is never named and never flushed again.** On Linux a second `fsync` after a reported failure returns 0 for
+/// pages that never reached the disk, so a retry of the same chunk would let the index name them. `RequiredFileSync` fails once in the flush of the first chunk (the container's wait) and
+/// then, in a second run, at the index's wait (`fail_after` 1): the flush the caller makes on error finds nothing to do, no later batched write is made, the index holds no entry for
+/// the failed chunk's records (first case) or not one entry twice (second case), and the same objects written by a fresh session complete.
+/// **Red control:** `flush_batch` leaving the chunk in the session until it succeeds (the code before this fix) turns the first assertions red.
+#[test]
+#[allow(clippy::expect_used, clippy::indexing_slicing, clippy::unwrap_used)]
+fn a_chunk_whose_wait_failed_is_never_named_and_never_flushed_again() -> prikk_error::Result<()> {
+    use crate::foundation::fsutil::{TestFailPoint, fail_after_for_test};
+    use crate::foundation::index::replay_index;
+    use crate::lock::acquire_container_locks;
+    let blob = |n: u8| -> prikk_error::Result<ObjectEnvelope> {
+        let mut object = ObjectEnvelope::unsigned(ObjectType::Blob, 1, vec![n; 64]);
+        object.add_signature(dummy_signature())?;
+        Ok(object)
+    };
+    for (skip, what) in [(0_usize, "the container's wait"), (1, "the index's wait")] {
+        let root = unique_temp_dir("object-failed-chunk");
+        let layout = RepositoryLayout::init(root.clone())?;
+        let _chunk = super::chunk_objects_for_test(2);
+        let mut session = ObjectWriteSession::open(&layout)?;
+        let guard = acquire_container_locks(&layout, &[crate::LockableContainer::ObjectStore])?;
+        session.write_object_batched(&blob(1)?, &guard, None)?;
+        fail_after_for_test(TestFailPoint::RequiredFileSync, skip);
+        let failed = session.write_object_batched(&blob(2)?, &guard, None);
+        assert!(failed.is_err(), "{what}: the flush inside the loop fails");
+        let named_after_failure = replay_index(&layout)?.entries.len();
+        assert_eq!(
+            named_after_failure,
+            if skip == 0 { 0 } else { 2 },
+            "{what}: the container's wait failing names nothing; the index's wait failing leaves the one append it made"
+        );
+        // The caller's flush-on-error finds an empty chunk and does nothing; a later batched write is refused.
+        session.flush_batch(&guard)?;
+        assert!(
+            session
+                .write_object_batched(&blob(3)?, &guard, None)
+                .is_err(),
+            "{what}: nothing more is written by this session"
+        );
+        assert_eq!(
+            replay_index(&layout)?.entries.len(),
+            named_after_failure,
+            "{what}: no second append, and no entry for the failed chunk's records beyond the first"
+        );
+        let ids: std::collections::BTreeSet<_> = replay_index(&layout)?
+            .entries
+            .iter()
+            .map(|entry| entry.object_id)
+            .collect();
+        assert_eq!(ids.len(), named_after_failure, "{what}: no entry twice");
+        drop(guard);
+        drop(session);
+        // The same objects written again by a fresh session complete, and every one is read.
+        let mut again = ObjectWriteSession::open(&layout)?;
+        let guard = acquire_container_locks(&layout, &[crate::LockableContainer::ObjectStore])?;
+        for n in 1..=3 {
+            again.write_object_batched(&blob(n)?, &guard, None)?;
+        }
+        again.flush_batch(&guard)?;
+        let reader = ObjectReadSnapshot::open(&layout)?;
+        for n in 1..=3 {
+            assert!(
+                reader.read_object(blob(n)?.object_id())?.is_some(),
+                "{what}: object {n}"
+            );
+        }
+        let _ = std::fs::remove_dir_all(root);
+    }
     Ok(())
 }

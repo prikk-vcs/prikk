@@ -1,6 +1,7 @@
 //! Bundle export/import tests.
 
 mod decision_scan;
+mod failed_chunk;
 mod non_fast_forward;
 mod preview;
 mod proptest_decode_bundle;

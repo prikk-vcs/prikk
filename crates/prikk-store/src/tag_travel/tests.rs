@@ -694,3 +694,74 @@ fn the_tags_lock_is_held_when_its_object_is_written() -> Result<()> {
     let _ = std::fs::remove_dir_all(root);
     Ok(())
 }
+
+/// 0.71.0 Series 3 fix round §1, for `sync accept` (`accept_exchange_artifact`): `RequiredFileSync` fails at each ordinal in turn during an accept in chunks of one object. The index never names
+/// a record twice, the records of a chunk whose wait failed are placed and **not named** (the code before the fix flushed the chunk again and named them), and the accept run again completes.
+/// **Red control:** `flush_batch` leaving the chunk in the session until it succeeds.
+#[test]
+fn a_failed_chunk_is_left_unnamed_and_the_accept_run_again_completes() -> Result<()> {
+    use crate::foundation::fsutil::{
+        TestFailPoint, clear_failpoint_for_test, fail_after_for_test, failpoint_armed_for_test,
+    };
+    use crate::object_store::{chunk_objects_for_test, placed_and_named_for_test};
+    fn remove_lock_files(directory: &std::path::Path) {
+        let Ok(entries) = std::fs::read_dir(directory) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                remove_lock_files(&path);
+            } else if path
+                .extension()
+                .is_some_and(|extension| extension == "lock")
+            {
+                let _ = std::fs::remove_file(path);
+            }
+        }
+    }
+    let (_, _, _, bytes) = sender_with_one_tag("s3fix-accept-sender", "tags/v1")?;
+    let _chunk = chunk_objects_for_test(1);
+    let (mut failures, mut left_unnamed) = (0, 0);
+    for skip in 0..80 {
+        let receiver_signer = signer(0x61)?;
+        let receiver = fresh_receiver("s3fix-accept-receiver", &receiver_signer)?;
+        fail_after_for_test(TestFailPoint::RequiredFileSync, skip);
+        let result = accept_exchange_artifact(&receiver, &bytes, &AcceptOptions::default_limits());
+        let fired = !failpoint_armed_for_test();
+        clear_failpoint_for_test();
+        let (placed, named, distinct) = placed_and_named_for_test(&receiver)?;
+        assert!(distinct, "skip {skip}: an entry names a record twice");
+        assert!(
+            named <= placed,
+            "skip {skip}: the index names a record that is not there"
+        );
+        if result.is_err() {
+            failures += 1;
+            if placed > named {
+                left_unnamed += 1;
+            }
+        }
+        remove_lock_files(receiver.prikk_dir());
+        accept_exchange_artifact(&receiver, &bytes, &AcceptOptions::default_limits()).map_err(
+            |error| {
+                prikk_error::PrikkError::Integrity(format!(
+                    "skip {skip}: the accept run again: {error}"
+                ))
+            },
+        )?;
+        let _ = std::fs::remove_dir_all(receiver.root());
+        if !fired {
+            break;
+        }
+    }
+    assert!(
+        failures >= 3,
+        "the sweep reached the flushes: {failures} failures"
+    );
+    assert!(
+        left_unnamed >= 1,
+        "no failed chunk was left unnamed in {failures} failures"
+    );
+    Ok(())
+}
