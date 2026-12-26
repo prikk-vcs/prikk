@@ -355,7 +355,10 @@ fn a_damaged_store_is_carried_whole_and_the_export_says_it_did_not_filter() {
             "{name}: nothing is left out of a damaged store"
         );
         assert!(said.contains("not filtered: "), "{name}: {said}");
-        assert!(said.contains("nothing was left out"), "{name}: {said}");
+        assert!(
+            said.contains("carries everything the repository holds"),
+            "{name}: {said}"
+        );
         assert!(said.contains("may be in it"), "{name}: {said}");
         let (_, json) = export_to(&repo, "j", false, true);
         let json = support::json::parse(&json);

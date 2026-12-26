@@ -3,7 +3,7 @@
 //! *Reached* is **one walk, `verify`'s** ([`crate::verify::reachability::reach_for_archive`]): every local ref's state, every received ref's, accepted work not yet
 //! sealed, and what the trust chain names; a Tag is reached when a reached RefState names it. Claims and attestations travel whatever they name.
 //!
-//! **The filter applies only when the walk finished** and every container reads as whole frames. In doubt (a record that does not parse, an object that cannot be
+//! **The filter applies only when the walk finished** and no container holds what `verify` calls failed (the leftover of a stopped write is not carried and does not stop it). In doubt (a record that is damage, an object that cannot be
 //! read, a root or an object a read object names that is not held, a pointer or index file that cannot be read) **nothing is left out**: the export is what 0.70.0
 //! writes, and says so. Of two records of one Block or RefState, **the later travels** -- the one `verify` judges ([`superseded_positions`], shared).
 //!
@@ -19,6 +19,7 @@ use prikk_object::{ObjectId, ObjectType};
 use super::verify::SectionFrameSource;
 use crate::foundation::container::{ContainerRecordStatus, decode_frames_with};
 use crate::foundation::layout::{ContainerSlot, RepositoryLayout, persisted_object_types};
+use crate::received::received_index::ReceivedIndexShape;
 use crate::verify::reachability::{reach_for_archive, superseded_positions};
 
 /// What one object container's section holds: the byte runs of its file that travel, and what was left out of it.
@@ -34,6 +35,8 @@ pub(super) struct SectionPlan {
     pub(super) unreached: usize,
     /// Earlier frames of a Block or a RefState that a later frame of the same id replaces, left out.
     pub(super) superseded: usize,
+    /// Bytes of the container that are no record (the leftover of a stopped write, which `verify` accepts): never carried.
+    pub(super) leftover_bytes: u64,
 }
 
 /// What the export carries.
@@ -41,8 +44,11 @@ pub(super) struct SectionPlan {
 pub(super) enum Plan {
     /// Every byte of every container, as 0.70.0 writes it. `reason` is why the walk could not be trusted to say what nothing reaches.
     Everything { reason: String },
-    /// The reached frames, one plan per object container in [`persisted_object_types`]'s order.
-    Filtered(Vec<(ObjectType, SectionPlan)>),
+    /// The reached frames, one plan per object container in [`persisted_object_types`]'s order, and what the export could not tell and says (`cautions`).
+    Filtered {
+        sections: Vec<(ObjectType, SectionPlan)>,
+        cautions: Vec<String>,
+    },
 }
 
 /// Plan the export. **Never an `Err`**: whatever cannot be read leaves everything in.
@@ -64,9 +70,20 @@ pub(super) fn plan(layout: &RepositoryLayout) -> Plan {
     if let Some(reason) = reach.incomplete {
         return Plan::Everything { reason };
     }
-    let mut sections = Vec::new();
+    // Fix 1.1 (the class, not one file): **every index entry names a record, and an entry whose record is not there is damage** -- the index is appended only after the record is
+    // durable, so no stopped write leaves one. `verify` reads every entry the same way; the walk below cannot see a record that is gone (its objects are simply not reached).
+    let named = match indexed_records(layout) {
+        Ok(named) => named,
+        Err(reason) => return Plan::Everything { reason },
+    };
+    let mut sections: Vec<(ObjectType, SectionPlan)> = Vec::new();
     for object_type in persisted_object_types() {
-        match plan_container(layout, object_type, &reach.reached) {
+        let named_here: Vec<(u64, ObjectId)> = named
+            .iter()
+            .filter(|(kind, _, _)| *kind == object_type)
+            .map(|(_, offset, id)| (*offset, *id))
+            .collect();
+        match plan_container(layout, object_type, &reach.reached, &named_here) {
             Ok(section) => sections.push((object_type, section)),
             Err(reason) => {
                 return Plan::Everything {
@@ -75,19 +92,89 @@ pub(super) fn plan(layout: &RepositoryLayout) -> Plan {
             }
         }
     }
-    Plan::Filtered(sections)
+    // Fix 1.1: the received refs are roots, and a received index that lost its records cannot say so. What it can say is judged against what it would have named: a
+    // ref-state that nothing reaches.
+    let unreached_ref_states = sections
+        .iter()
+        .find(|(object_type, _)| *object_type == ObjectType::RefState)
+        .map_or(0, |(_, section)| section.unreached);
+    let mut cautions = Vec::new();
+    if unreached_ref_states > 0 {
+        match &reach.received {
+            ReceivedIndexShape::Missing => {
+                return Plan::Everything {
+                    reason: format!(
+                        "the received index file is missing, and {unreached_ref_states} ref-state(s) that nothing reaches are held"
+                    ),
+                };
+            }
+            ReceivedIndexShape::Damaged(why) => {
+                return Plan::Everything {
+                    reason: format!("the received index cannot be trusted: {why}"),
+                };
+            }
+            ReceivedIndexShape::PartialTail(bytes) => cautions.push(format!(
+                "the received index ends in {bytes} byte(s) of a partial record, and {unreached_ref_states} ref-state(s) that nothing reaches were left out; a stopped import or seal leaves this too, so a received branch missing here may have been named in it"
+            )),
+            ReceivedIndexShape::Whole {
+                entries: 0,
+                emptied_by_a_remove: false,
+            } => cautions.push(format!(
+                "the received index holds no ref, no `prikk received remove` emptied it, and {unreached_ref_states} ref-state(s) that nothing reaches were left out; a stopped import or seal leaves this too, so a received branch missing here may have been named in it"
+            )),
+            ReceivedIndexShape::Whole { .. } => {}
+        }
+    }
+    Plan::Filtered { sections, cautions }
 }
 
-/// One container, or why it cannot be trusted to be only whole frames.
+/// Every `(type, offset, id)` the object index names, as `verify` reads the index (a damaged index is rebuilt in memory from the containers). An entry in a slot other than `A` is
+/// not a thing this export plans for: in doubt, so an `Err` (the reason) is the export of everything.
+fn indexed_records(
+    layout: &RepositoryLayout,
+) -> std::result::Result<Vec<(ObjectType, u64, ObjectId)>, String> {
+    #[cfg(test)]
+    let _whole_read_scope = crate::foundation::fsutil::whole_read_guard::declare("verify-scan");
+    let replay = crate::foundation::index::replay_index(layout)
+        .map_err(|err| format!("the object index cannot be read: {err}"))?;
+    let entries = if replay.has_item_failure() {
+        crate::foundation::index::rebuild_index_from_containers(layout)
+            .map_err(|err| format!("the object index cannot be rebuilt in memory: {err}"))?
+    } else {
+        replay.entries
+    };
+    let mut named = Vec::with_capacity(entries.len());
+    for entry in entries {
+        if entry.slot != ContainerSlot::A {
+            return Err(format!(
+                "the object index names {} in the second slot of its container",
+                entry.object_id
+            ));
+        }
+        named.push((entry.object_type, entry.offset, entry.object_id));
+    }
+    Ok(named)
+}
+
+/// One container, or why it cannot be trusted to be only whole frames. `named` is what the object index says this container holds, `(offset, id)`.
 fn plan_container(
     layout: &RepositoryLayout,
     object_type: ObjectType,
     reached: &BTreeSet<ObjectId>,
+    named: &[(u64, ObjectId)],
 ) -> std::result::Result<SectionPlan, String> {
     let path = layout.container_slot_path(object_type, ContainerSlot::A);
     let mut file = match File::open(&path) {
         Ok(file) => file,
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(SectionPlan::default()),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+            return match named.first() {
+                None => Ok(SectionPlan::default()),
+                Some((_, id)) => Err(format!(
+                    "is missing, and the object index names {} record(s) in it (the first is {id})",
+                    named.len()
+                )),
+            };
+        }
         Err(err) => return Err(format!("cannot be opened: {err}")),
     };
     let len = file
@@ -95,7 +182,13 @@ fn plan_container(
         .map_err(|err| format!("cannot be read: {err}"))?
         .len();
     if len == 0 {
-        return Ok(SectionPlan::default());
+        return match named.first() {
+            None => Ok(SectionPlan::default()),
+            Some((_, id)) => Err(format!(
+                "is empty, and the object index names {} record(s) in it (the first is {id})",
+                named.len()
+            )),
+        };
     }
     let section_len = usize::try_from(len).map_err(|_| "is too long to scan".to_string())?;
     let mut source = SectionFrameSource::new(&mut file, 0, section_len);
@@ -105,30 +198,36 @@ fn plan_container(
         Ok(())
     })
     .map_err(|err| format!("cannot be scanned: {err}"))?;
-    if summary.trailing_partial_bytes != 0 {
-        return Err("ends in a partial record".to_string());
-    }
+    // Fix 1.2: **what `verify` calls a leftover of a stopped write is not damage and does not travel**: bytes of a record that was never completed (a partial frame at the end, or a
+    // frame a later sound one overran) are skipped, and only the sound frames are copied. What `verify` calls failed ([`ContainerRecordStatus::is_damage`], the one decision)
+    // leaves the walk untrusted, as before.
     let mut frames: Vec<(u64, u64)> = Vec::with_capacity(ids.len());
     for outcome in &summary.record_outcomes {
         match &outcome.status {
             ContainerRecordStatus::Evaluated { frame_len, .. } => {
                 frames.push((outcome.offset as u64, *frame_len as u64));
             }
-            ContainerRecordStatus::Failed { message, .. } => {
-                return Err(format!("holds a record that does not parse ({message})"));
+            failed @ ContainerRecordStatus::Failed { message, .. } => {
+                if failed.is_damage() {
+                    return Err(format!("holds a record that does not parse ({message})"));
+                }
             }
         }
     }
-    // The frames must tile the file exactly: nothing between them, nothing after the last.
-    let mut next = 0u64;
-    for (offset, frame_len) in &frames {
-        if *offset != next {
-            return Err("holds bytes that are not a record".to_string());
-        }
-        next = offset + frame_len;
-    }
-    if next != len || frames.len() != ids.len() {
+    if frames.len() != ids.len() {
         return Err("holds bytes that are not a record".to_string());
+    }
+    let by_offset: std::collections::BTreeMap<u64, ObjectId> = frames
+        .iter()
+        .map(|(offset, _)| *offset)
+        .zip(ids.iter().copied())
+        .collect();
+    for (offset, id) in named {
+        if by_offset.get(offset) != Some(id) {
+            return Err(format!(
+                "the object index names the record of {id} at byte {offset}, and no sound record of it is there"
+            ));
+        }
     }
 
     // What travels: of a Block's or a RefState's records of one id the **last** (`verify`'s own rule); a Claim and an Attestation always; every other frame when
@@ -142,7 +241,11 @@ fn plan_container(
         object_type,
         ObjectType::Attestation | ObjectType::RecognitionClaim
     );
-    let mut section = SectionPlan::default();
+    let mut section = SectionPlan {
+        leftover_bytes: len
+            .saturating_sub(frames.iter().map(|(_, frame_len)| frame_len).sum::<u64>()),
+        ..SectionPlan::default()
+    };
     for (position, ((offset, frame_len), id)) in frames.iter().zip(&ids).enumerate() {
         let travels = if superseded.contains(&position) {
             section.superseded += 1;

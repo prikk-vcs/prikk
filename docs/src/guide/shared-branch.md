@@ -42,6 +42,8 @@ prikk trust maintainer add --key-id <id> --public-key <hex>
 prikk bundle import --input ../exchange/main.bundle --adopt      # heads/main: adopted as a local branch
 ```
 
+`--with-ref-log` bundles are read by prikk 0.70.0 and later. 0.69.0 and older refuse one (`bundle manifest declares unknown scope tag 1`) and write nothing; that refusal reads like damage and is not.
+
 Later, a bundle with the sender's newer states, made the same way, is imported with the same command; the branch advances:
 
 ```text

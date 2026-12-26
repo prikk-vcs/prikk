@@ -258,7 +258,7 @@ fn print_entry(report: &DiffReport, entry: &DiffEntry) {
             None => println!("+++ /dev/null"),
         }
         for hunk in &entry.hunks {
-            print!("{hunk}");
+            print!("{}", crate::output::visible::for_stdout(hunk));
         }
     }
     let binary_sides = [&entry.from, &entry.to]

@@ -244,7 +244,7 @@ One section per schema, in alphabetical order. A heading is the schema name; the
 | `dropped_signatures[].object_id` | string | P | 0.56.0 | [code] a signature not stored |
 | `dropped_signatures[].object_type` | string | P | 0.56.0 | [code] a signature not stored |
 | `dropped_signatures[].reason` | string | P | 0.56.0 | [code] a signature not stored; **one value for a key not adopted and for a key this repository retired** (the text of 0.70.0 says *retired here* for the second) |
-| `advanced_states` | integer | P | 0.70.0 | the states `--adopt` published: for an existing branch, the ones after its tip; `0` when nothing was adopted, **and `0` where rule J moved the branch (0.71.0: the one state published is the receiver's own, not one of the sender's; `moved_to_block` is then set and `published_with` is `own-key`)** |
+| `advanced_states` | integer | P | 0.70.0 | the states `--adopt` published: for an existing branch, the ones after its tip; `0` when nothing was adopted, **and `0` where the branch moved to a block that holds its own (0.71.0: the one state published is the receiver's own, not one of the sender's; `moved_to_block` is then set and `published_with` is `own-key`)** |
 | `landed_as` | string | P | 0.56.0 | where the delivery landed; **since 0.70.0, with `adopted` false and `landed_as` the local ref (`heads/main`), the ref already held the bundle's tip, or a state that contains it, and nothing was written** (`remote_reason` says which) |
 | `materialized_deleted_files` | integer | P | 0.56.0 |  |
 | `materialized_into_worktree` | boolean | P | 0.56.0 |  |
@@ -255,7 +255,7 @@ One section per schema, in alphabetical order. A heading is the schema name; the
 | `kept_received_pointer` | string | N | 0.70.0 | the RefState a received pointer holds that the adopted chain does **not** contain, which an adopting import leaves and names; `null` otherwise |
 | `pointer_updated` | boolean | P | 0.56.0 |  |
 | `recorded_author_key_count` | integer | P | 0.56.0 |  |
-| `moved_to_block` | string | N | 0.71.0 | the Block an adopting import moved the branch to **by rule J** (the delivered tip's Block holds the branch's own tip Block: one new state, signed with this repository's own maintainer key, after the branch's last); `null` otherwise |
+| `moved_to_block` | string | N | 0.71.0 | the Block an adopting import moved the branch to **when the delivered tip's Block holds the branch's own tip Block** (one new state, signed with this repository's own maintainer key, after the branch's last); `null` otherwise |
 | `held_block` | string | N | 0.71.0 | with `moved_to_block`: the branch's own tip Block that it holds; `null` otherwise |
 | `sender_ref_state` | string | N | 0.71.0 | with `moved_to_block`: the sender's tip RefState, which is stored and **not published here** (no `remotes/` pointer is written for it); `null` otherwise |
 | `published_with` | string | N | 0.70.0 | open: carried-records, own-key; how an adopted branch was published (the sender's own records, unchanged, or the receiver's key); `null` when nothing was adopted |
@@ -287,10 +287,10 @@ One section per schema, in alphabetical order. A heading is the schema name; the
 | `effects[].path` | string | P | 0.37.0 |  |
 | `import_adoption` | object | N | 0.58.0 | `null` unless `--adopt` was given |
 | `import_adoption.adopted` | boolean | P | 0.58.0 | [code] whether the delivery would land as a local branch |
-| `import_adoption.advanced_states` | integer | P | 0.70.0 | [code] the states it would publish; `0` when it would not adopt, and `0` where rule J would move the branch (`moved_to_block` is then set) |
+| `import_adoption.advanced_states` | integer | P | 0.70.0 | [code] the states it would publish; `0` when it would not adopt, and `0` where the branch would move to a block that holds its own (`moved_to_block` is then set) |
 | `import_adoption.landed_as` | string | P | 0.58.0 | [code] where it would land |
 | `import_adoption.published_with` | string | N | 0.70.0 | [code] open: carried-records, own-key; `null` when it would not adopt |
-| `import_adoption.moved_to_block` | string | N | 0.71.0 | [code] the Block the branch would move to by rule J (one state of its own); `null` when it would not move so |
+| `import_adoption.moved_to_block` | string | N | 0.71.0 | [code] the Block the branch would move to because the delivered tip's Block holds its own (one state of its own); `null` when it would not move so |
 | `import_adoption.held_block` | string | N | 0.71.0 | [code] with `moved_to_block`: the branch's own tip Block, which that Block holds; `null` otherwise |
 | `import_adoption.sender_ref_state` | string | N | 0.71.0 | [code] with `moved_to_block`: the sender's tip RefState, stored and not published here; `null` otherwise |
 | `import_adoption.reason` | string | N | 0.58.0 | [code] why it would not be adopted; `null` when it would |
@@ -760,8 +760,9 @@ What the text prints, and the ids the document carries. **Generated from the one
 | `left_out.by_kind.ref-state` | integer | P | 0.71.0 | objects of this type left out |
 | `left_out.by_kind.tag` | integer | P | 0.71.0 | objects of this type left out |
 | `left_out.earlier_records` | integer | P | 0.71.0 | earlier records of one block or ref-state that a later record of the same id replaces (`verify` judges the later one), left out |
-| `left_out.filtered` | boolean | P | 0.71.0 | `false`: the walk of what the repository reaches could not be finished (a record that does not parse, an object that cannot be read or is named and not held, a pointer or index file that cannot be read or does not agree with the ref log), so **nothing was left out** and the archive is a copy of everything the repository holds, damage included; content that was taken back may be in it |
+| `left_out.filtered` | boolean | P | 0.71.0 | `false`: the walk of what the repository reaches could not be finished or something it relies on is damaged (a record that does not parse and that the object index names, an index entry whose record is not there, an object that cannot be read or is named and not held, a pointer or index file that cannot be read or does not agree with the ref log, a received index whose file is gone), so **nothing was left out** and the archive is a copy of everything the repository holds, damage included; content that was taken back may be in it. The leftover of a stopped write is not damage and does not make it `false` |
 | `left_out.not_filtered_because` | string | N | 0.71.0 | the first thing the walk could not read or find; `null` when `filtered` is `true` |
+| `left_out.cautions` | array | P | 0.71.0 | what the export could not tell **while it filtered**: a received index that ends in a partial record, or that holds no ref when no `received remove` emptied it, while a ref-state nothing reaches was left out (a stopped import leaves the same bytes, so does damage); `[]` when there is nothing to say. Printed as `note: …` lines |
 | `left_out.total` | integer | P | 0.71.0 | objects (records) that nothing reaches, left out: the number `prikk verify` prints as `unreached objects` for them (0 when `filtered` is `false`) |
 | `objects` | object | P | 0.51.0 |  |
 | `objects.attestation` | integer | P | 0.51.0 | objects of this type in the archive (0.71.0: what the export left out is not counted) |

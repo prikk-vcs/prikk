@@ -128,8 +128,8 @@ prikk cat --path src/main.rs --ref <block-id>     # at an older block
   platform's default, which is what `extract` does there too. Writing to stdout has no mode.
 - **Binary content never reaches a terminal.** With stdout on a terminal, a binary file refuses and names
   `--output`; nothing is written. History from someone else must not be able to drive your terminal by
-  being printed. Text goes to a terminal as-is, exactly as `checkout` would materialize it. Redirecting or
-  piping stdout is not a terminal, so `prikk cat --path src/big.bin > big.bin` writes the bytes.
+  being printed. Text goes to a terminal with its control characters made visible (an escape sequence is shown as `\u{1b}`, as `log` shows a message), so a file cannot rewrite your screen; `checkout` writes the file itself. Redirecting or
+  piping stdout is not a terminal, and `--output` is a file, so `prikk cat --path src/big.bin > big.bin` writes the bytes.
 - **A path that is not a file at that point** — never existed, deleted by then, or a directory prefix like
   `src` — refuses with `path <p> does not exist at <point>`.
 

@@ -344,10 +344,35 @@ fn run_cat_inner(args: CatArgs) -> std::result::Result<(), CatRefusal> {
                 });
             }
             // RFC 121 §2.1: a closed stdout is not an error, for bytes as for lines.
-            crate::stdout::write_bytes(&content.bytes);
+            // 0.71.0 fix 1.6: text on its way to a terminal has its control characters made visible; a pipe and a file get the bytes.
+            crate::stdout::write_bytes(&bytes_for_stdout(
+                &content.bytes,
+                content.entry.encoding,
+                std::io::stdout().is_terminal(),
+            ));
         }
     }
     Ok(())
+}
+
+/// What `cat` writes to standard output: the bytes, and for **text** on a **terminal** the same text with its control characters made visible (the one helper `log` and `status` use for a message).
+/// Binary never gets here on a terminal ([`binary_to_terminal_refusal`]).
+pub(crate) fn bytes_for_stdout(
+    bytes: &[u8],
+    encoding: PointEntryEncoding,
+    stdout_is_terminal: bool,
+) -> std::borrow::Cow<'_, [u8]> {
+    if !stdout_is_terminal || encoding != PointEntryEncoding::Text {
+        return std::borrow::Cow::Borrowed(bytes);
+    }
+    match std::str::from_utf8(bytes) {
+        Ok(text) => match crate::output::visible::for_a_terminal(text, true) {
+            std::borrow::Cow::Borrowed(_) => std::borrow::Cow::Borrowed(bytes),
+            std::borrow::Cow::Owned(shown) => std::borrow::Cow::Owned(shown.into_bytes()),
+        },
+        // Not UTF-8 text: shown byte by byte would be a guess; the file is binary for this purpose.
+        Err(_) => std::borrow::Cow::Borrowed(bytes),
+    }
 }
 
 /// `--output` policy (RFC 157 §4): never inside `.prikk/`, and never over an existing file without

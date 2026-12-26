@@ -44,7 +44,10 @@ fn state_label(state: PatchState) -> &'static str {
 
 fn print_text(label: &str, bytes: &[u8]) {
     println!("    {label}:");
-    println!("{}", String::from_utf8_lossy(bytes));
+    println!(
+        "{}",
+        super::visible::for_stdout(&String::from_utf8_lossy(bytes))
+    );
 }
 
 fn print_blob_content(label: &str, content: &ShowBlobContent) {

@@ -40,8 +40,19 @@ fn append_torn_blob_frame(repo: &std::path::Path) {
     file.write_all(&torn).expect("append the torn frame");
 }
 
+/// The export of 0.71.0 does not carry the bytes of a stopped write that `verify` accepts (round 2, fix 1.2): the archive is sound, says nothing of an interrupted append, and the second file still arrives.
 #[test]
 fn an_overrun_torn_frame_survives_export_verify_import_at_the_cli() {
+    overrun_torn_frame_round_trip(false);
+}
+
+/// The archive that **does** carry the torn bytes (the export of 0.70.0, the `export-everything` hook) is read as before: `archive verify` names an interrupted append, in its own vocabulary, and the import is sound.
+#[test]
+fn an_overrun_torn_frame_that_travels_is_named_by_archive_verify_and_imports() {
+    overrun_torn_frame_round_trip(true);
+}
+
+fn overrun_torn_frame_round_trip(everything: bool) {
     let repo = support::unique_repo("rfc155-ie-torn-frame-source");
     support::init(&repo);
     support::generation(
@@ -80,8 +91,12 @@ fn an_overrun_torn_frame_survives_export_verify_import_at_the_cli() {
         "prikk-cli-rfc155-ie-torn-frame-archive-{}.prepo",
         support::unique_suffix()
     ));
+    let mut export = support::prikk(&repo);
+    if everything {
+        export.env("PRIKK_TEST_FORGE", "export-everything");
+    }
     ok(
-        &support::prikk(&repo)
+        &export
             .args(["archive", "export"])
             .arg(&archive_path)
             .output()
@@ -101,10 +116,10 @@ fn an_overrun_torn_frame_survives_export_verify_import_at_the_cli() {
         String::from_utf8_lossy(&archive_verify.stderr)
     );
     let archive_verify_stdout = String::from_utf8_lossy(&archive_verify.stdout);
-    assert!(
+    assert_eq!(
         archive_verify_stdout.contains("interrupted append"),
-        "archive verify must name the overrun as an interrupted append, in its own \
-         vocabulary, not as a checksum failure: {archive_verify_stdout}"
+        everything,
+        "the archive names the overrun as an interrupted append, in its own vocabulary, exactly when it carries the bytes: {archive_verify_stdout}"
     );
     assert!(
         !archive_verify_stdout

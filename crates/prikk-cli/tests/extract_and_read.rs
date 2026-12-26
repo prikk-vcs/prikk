@@ -5,6 +5,8 @@
 
 #[path = "extract_and_read/extract.rs"]
 mod extract;
+#[path = "extract_and_read/fix6_file_content_on_a_terminal.rs"]
+mod fix6_file_content_on_a_terminal;
 #[path = "extract_and_read/j2c_log_paths.rs"]
 mod j2c_log_paths;
 #[path = "extract_and_read/j2d_log_after.rs"]

@@ -642,3 +642,58 @@ impl Machine {
         ])
     }
 }
+
+/// 1.5 (architect review of round 2): **a signature of a key the receiver retired before it signed moves nothing** (the rule that keeps a stolen key out; it was a script, `retired.sh`).
+/// `u` is adopted everywhere; `l` retires it at its own tip; `u` then works, `d` takes that work and merges `l`'s into it; `l` takes `d`'s merge, which holds `u`'s work signed after the retirement.
+///
+/// **Red** with `RetiredAdoption::reaches` answering `true` (a retired key's signature counts everywhere): `l` says *moved to block* and the retired key's work is in the branch (checked).
+#[test]
+fn a_signature_of_a_key_retired_before_it_signed_moves_nothing() {
+    let tag = "s4-retired";
+    let all = [L_KEY, D_KEY, U_KEY];
+    let l = Machine::new(&format!("{tag}-l"), L_KEY, &all);
+    let d = Machine::new(&format!("{tag}-d"), D_KEY, &all);
+    let u = Machine::new(&format!("{tag}-u"), U_KEY, &all);
+    l.work("a.txt");
+    let first = l.export(&format!("{tag}-0"), false);
+    support::ok(&d.take(&first, &["--adopt"]), "d takes the first work");
+    support::ok(&u.take(&first, &["--adopt"]), "u takes the first work");
+    l.work("f.txt");
+    support::ok(
+        &l.run(&["trust", "maintainer", "retire", "--key-id", U_KEY]),
+        "l retires u's key at its own tip",
+    );
+    u.work("uu.txt");
+    support::ok(
+        &d.take(&u.export(&format!("{tag}-1"), false), &["--adopt"]),
+        "d takes u's work (d never retired the key: it extends d)",
+    );
+    d.work("g.txt");
+    support::ok(
+        &d.take(&l.export(&format!("{tag}-2"), false), &["--adopt"]),
+        "d holds l's work as received (both advanced)",
+    );
+    support::ok(&d.merge_received(), "d merges l's work into its own");
+    d.verify_ok("d verifies after its merge");
+    let (l_state, l_block) = (l.state(), l.block());
+    let sent = l.take(&d.export(&format!("{tag}-3"), false), &["--adopt"]);
+    let said = text(&sent);
+    assert!(
+        !said.contains("moved to block"),
+        "u's retired key signed this after the retirement: {said}"
+    );
+    assert!(
+        said.contains("retired"),
+        "the sentence says the key was retired: {said}"
+    );
+    assert_eq!(l.state(), l_state, "the branch did not move");
+    assert_eq!(l.block(), l_block);
+    assert!(
+        text(&l.run(&["branch", "list"])).contains("remotes/heads/main"),
+        "the delivery is kept under remotes/ with the reason"
+    );
+    assert!(
+        !l.files().contains(&"uu.txt".to_string()),
+        "the retired key's work is not in the worktree"
+    );
+}

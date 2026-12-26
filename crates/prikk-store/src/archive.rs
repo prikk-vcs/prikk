@@ -226,6 +226,9 @@ pub struct ArchiveLeftOut {
     pub earlier_records: usize,
     /// Patches that were accepted (`sync accept`) and are not yet sealed, which **are** carried; `prikk sync pending` lists them.
     pub accepted_unsealed_patches: usize,
+    /// 0.71.0 fix 1.1: what the export could not tell and says, while it **did** filter (a received index that ends in a partial record, or that holds nothing when nothing says
+    /// a `received remove` emptied it: a stopped import leaves exactly that, and so does damage). Empty when there is nothing to say.
+    pub cautions: Vec<String>,
 }
 
 /// Export the whole repository at `layout` into `out`, streamed. Takes every `LockableContainer`
@@ -312,24 +315,30 @@ fn export_archive_body(
 
     let mut object_counts = Vec::new();
     let mut left_out = ArchiveLeftOut {
-        filtered: matches!(plan, reached::Plan::Filtered(_)),
+        filtered: matches!(plan, reached::Plan::Filtered { .. }),
         not_filtered_because: match &plan {
             reached::Plan::Everything { reason } => Some(reason.clone()),
-            reached::Plan::Filtered(_) => None,
+            reached::Plan::Filtered { .. } => None,
         },
         total: 0,
         by_kind: Vec::new(),
         earlier_records: 0,
         accepted_unsealed_patches,
+        cautions: match &plan {
+            reached::Plan::Filtered { cautions, .. } => cautions.clone(),
+            reached::Plan::Everything { .. } => Vec::new(),
+        },
     };
     for object_type in persisted_object_types() {
         let path = layout.container_slot_path(object_type, ContainerSlot::A);
         let section_plan = match &plan {
-            reached::Plan::Filtered(sections) => sections
+            reached::Plan::Filtered { sections, .. } => sections
                 .iter()
                 .find(|(planned, _)| *planned == object_type)
                 .map(|(_, section)| section)
-                .filter(|section| section.unreached > 0 || section.superseded > 0),
+                .filter(|section| {
+                    section.unreached > 0 || section.superseded > 0 || section.leftover_bytes > 0
+                }),
             reached::Plan::Everything { .. } => None,
         };
         left_out.by_kind.push((

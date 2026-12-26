@@ -117,7 +117,7 @@ fn run_export(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliEr
 fn print_left_out(left_out: &prikk_store::ArchiveLeftOut) {
     if let Some(reason) = &left_out.not_filtered_because {
         println!(
-            "not filtered: {}. This archive is a copy of everything the repository holds: nothing was left out, and content that was taken back (`prikk uncommit`, `prikk received remove`) may be in it. `prikk verify` says whether and where the repository is damaged",
+            "not filtered: {}. This archive carries everything the repository holds, so content that was taken back (`prikk uncommit`, `prikk received remove`) may be in it",
             display_bounded(reason)
         );
     }
@@ -139,6 +139,9 @@ fn print_left_out(left_out: &prikk_store::ArchiveLeftOut) {
             "left out: {} earlier record(s) of a block or a ref-state that a later record of the same id replaces; `prikk verify` judges the later one",
             left_out.earlier_records
         );
+    }
+    for caution in &left_out.cautions {
+        println!("note: {caution}");
     }
     if left_out.accepted_unsealed_patches > 0 {
         println!(
@@ -196,7 +199,7 @@ fn print_export_report_json(report: &prikk_store::ArchiveExportReport, output: &
         })
         .collect();
     json.push_str(&format!(
-        "  \"left_out\": {{\n    \"filtered\": {},\n    \"not_filtered_because\": {},\n    \"total\": {},\n    \"by_kind\": {{\n{}\n    }},\n    \"earlier_records\": {},\n    \"accepted_unsealed_patches\": {}\n  }},\n",
+        "  \"left_out\": {{\n    \"filtered\": {},\n    \"not_filtered_because\": {},\n    \"total\": {},\n    \"by_kind\": {{\n{}\n    }},\n    \"earlier_records\": {},\n    \"accepted_unsealed_patches\": {},\n    \"cautions\": [{}]\n  }},\n",
         left_out.filtered,
         left_out
             .not_filtered_because
@@ -205,7 +208,13 @@ fn print_export_report_json(report: &prikk_store::ArchiveExportReport, output: &
         left_out.total,
         kinds.join(",\n"),
         left_out.earlier_records,
-        left_out.accepted_unsealed_patches
+        left_out.accepted_unsealed_patches,
+        left_out
+            .cautions
+            .iter()
+            .map(|caution| escape_json_string(caution))
+            .collect::<Vec<_>>()
+            .join(", ")
     ));
     json.push_str(&format!("  \"total_bytes\": {}\n", report.total_bytes));
     json.push_str("}\n");

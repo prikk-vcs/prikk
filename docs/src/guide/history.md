@@ -26,7 +26,7 @@ For each entry, the CLI reports:
 - rollback block classification;
 - rollback-marked Patch count;
 - required attestation count;
-- each Patch's id and commit message (**a message is text another person may have written, so a control character in it is shown as its code point, `\u{1b}`, and not sent to your terminal:** an escape sequence, a carriage return, a C1 control and the bidirectional controls are made visible; quotes, backslashes, other scripts and emoji are shown as they are, and a message of several lines keeps its lines. `status`, `uncommit --plan-only` and `doctor --restore-queue-target` show messages the same way; `--format json` is unchanged. **File content is not changed:** `show`, `diff` and `cat` to a terminal print it as it is);
+- each Patch's id and commit message (**a message is text another person may have written, so a control character in it is shown as its code point, `\u{1b}`, and not sent to your terminal:** an escape sequence, a carriage return, a C1 control and the bidirectional controls are made visible; quotes, backslashes, other scripts and emoji are shown as they are, and a message of several lines keeps its lines. `status`, `uncommit --plan-only` and `doctor --restore-queue-target` show messages the same way; `--format json` is unchanged. **File content is shown the same way, and only on a terminal:** `show`, `diff` and `cat` make a control character in a file visible when standard output is a terminal; a pipe, a file and `cat --output` get the bytes as they are);
 - **`recognized by <key id> (<outcome>)`, one line per held recognition claim that recognizes the block** (none when no claim does);
 - previous RefState ID.
 

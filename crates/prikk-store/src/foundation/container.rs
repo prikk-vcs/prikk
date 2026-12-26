@@ -92,6 +92,15 @@ pub(crate) enum ContainerRecordStatus {
     },
 }
 
+impl ContainerRecordStatus {
+    /// **The one decision of what a frame that does not parse is** (0.71.0 fix 1.2): `true` is damage (`verify` fails, an export carries everything); `false` is the leftover
+    /// of a stopped append (`verify` warns and exits 0, an export does not carry the bytes). `verify`'s object stage and `archive export` both ask this.
+    #[must_use]
+    pub(crate) fn is_damage(&self) -> bool {
+        matches!(self, Self::Failed { complete: true, .. })
+    }
+}
+
 /// One attempted container record frame's resolved outcome.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ContainerRecordOutcome {

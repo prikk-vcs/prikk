@@ -378,7 +378,7 @@ impl PointNotHeld {
         if self.some_are_held() {
             format!(
                 "If you are to have {}, import a delivery that holds it ({POINT_DELIVERY}), and `prikk verify` judges it again with the history it names. \
-                 **If it is not a branch you are given, or whoever retired the key says so, treat this as signed after the retirement**, which is the way on of `{SIGNED_AFTER_RETIREMENT_CODE}`: {WAY_ON_IN_PLACE}",
+                 If it is not a branch you are given, or whoever retired the key says so, treat this as signed after the retirement, which is the way on of `{SIGNED_AFTER_RETIREMENT_CODE}`: {WAY_ON_IN_PLACE}",
                 self.what_is_not_held()
             )
         } else {
@@ -400,7 +400,7 @@ const POINT_DELIVERY: &str = "a bundle or an archive of that history, from whoev
 
 /// **The way on where a finding of this kind is described without the point in hand** (`doctor`'s way out, the gate's refusal): both ways, in order.
 pub(crate) const POINT_NOT_HELD_EITHER_WAY: &str = "bring a delivery that holds the history the point names (a bundle or an archive, from whoever sent you the trust record or anyone who holds it: `prikk bundle import --input <file> --adopt` or `prikk archive import <file> --adopt`), \
-     and `prikk verify` judges it again with the history it names; **if the point also names a branch that was never given to this repository, or whoever retired the key says so, treat the object as signed after the retirement** (the way on of `PRIKK-TRUST-SIGNED-AFTER-RETIREMENT`, which `prikk verify` prints for an object a held point does not reach)";
+     and `prikk verify` judges it again with the history it names; if the point also names a branch that was never given to this repository, or whoever retired the key says so, treat the object as signed after the retirement (the way on of `PRIKK-TRUST-SIGNED-AFTER-RETIREMENT`, which `prikk verify` prints for an object a held point does not reach)";
 
 /// **The code of a finding about an object signed by a retired key when this repository does not hold what the point names** (0.71.0 Series 1b; external reply 100 §5): the walk of
 /// the point stopped at a block (or a ref-state) it does not hold, so *the point does not reach it* is **not known here**, which is not *no*. It is **not damage and not a finding against the key**;

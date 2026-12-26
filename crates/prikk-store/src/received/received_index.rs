@@ -630,6 +630,82 @@ pub(crate) fn replay_received_index(layout: &RepositoryLayout) -> Result<Receive
     decode_received_index_records(&bytes)
 }
 
+/// What the received index looks like to `archive export` (0.71.0 fix 1.1): whether the file the export reads the received refs from can be told apart from one that lost
+/// something. **An append-only file cannot say that a record it no longer holds ever existed**: a file cut at a record boundary, or in the middle of the last record, reads
+/// exactly as a stopped import's own append leaves it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum ReceivedIndexShape {
+    /// Whole records only. `entries` is the number the file holds; `emptied_by_a_remove` says whether a generation record exists (every `received remove` and every compaction
+    /// appends one), which is what an index that honestly holds nothing after a `received remove` has and a never-written one does not.
+    Whole {
+        entries: usize,
+        emptied_by_a_remove: bool,
+    },
+    /// The live slot's file is gone. `init` allocates it, so no honest write sequence leaves this.
+    Missing,
+    /// Whole records, then the start of one more: what a stopped append leaves, and what a file cut in the middle of a record leaves too.
+    PartialTail(usize),
+    /// A record that does not parse among sound ones, or a live slot that cannot be resolved.
+    Damaged(String),
+}
+
+/// [`ReceivedIndexShape`] of the live slot, never an `Err`.
+pub(crate) fn shape_for_archive(layout: &RepositoryLayout) -> ReceivedIndexShape {
+    #[cfg(test)]
+    let _whole_read_scope =
+        crate::foundation::fsutil::whole_read_guard::declare("received-index-replay");
+    let slot = match resolve_live_slot(
+        layout,
+        &layout.received_index_generation_log_path(),
+        &layout.received_index_slot_path(ContainerSlot::A),
+        &layout.received_index_slot_path(ContainerSlot::B),
+        RECEIVED_INDEX_DAMAGE_TEXT,
+        RECEIVED_INDEX_AMBIGUOUS_TEXT,
+        decode_received_index_entries_for_resolver,
+        fold_one_received_index_entry,
+    ) {
+        Ok(slot) => slot,
+        Err(err) => return ReceivedIndexShape::Damaged(err.to_string()),
+    };
+    let Ok(relative) = layout.repository_relative(&layout.received_index_slot_path(slot)) else {
+        return ReceivedIndexShape::Damaged(
+            "the received index path is not inside the repository".to_string(),
+        );
+    };
+    let bytes = match read_file_if_exists(layout.repository_mutation_root(), &relative) {
+        Ok(Some(bytes)) => bytes,
+        Ok(None) => return ReceivedIndexShape::Missing,
+        Err(err) => {
+            return ReceivedIndexShape::Damaged(format!(
+                "the received index cannot be read: {err}"
+            ));
+        }
+    };
+    let replay = match decode_received_index_records(&bytes) {
+        Ok(replay) => replay,
+        Err(err) => return ReceivedIndexShape::Damaged(err.to_string()),
+    };
+    if replay.has_item_failure() {
+        return ReceivedIndexShape::Damaged(RECEIVED_INDEX_DAMAGE_TEXT.to_string());
+    }
+    if replay.trailing_partial_bytes != 0 {
+        return ReceivedIndexShape::PartialTail(replay.trailing_partial_bytes);
+    }
+    let emptied_by_a_remove = layout
+        .repository_relative(&layout.received_index_generation_log_path())
+        .ok()
+        .and_then(|path| {
+            read_file_if_exists(layout.repository_mutation_root(), &path)
+                .ok()
+                .flatten()
+        })
+        .is_some_and(|log| !log.is_empty());
+    ReceivedIndexShape::Whole {
+        entries: replay.entries.len(),
+        emptied_by_a_remove,
+    }
+}
+
 /// Look up one received ref's current pointer: the last entry matching `ref_name_key`, matching
 /// `pointer_index::lookup_ref_pointer`'s own "last entry wins" reverse search exactly. Refuses if the
 /// index itself has a damaged entry, rather than silently searching around it -- the same fail-closed

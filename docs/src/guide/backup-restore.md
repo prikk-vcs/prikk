@@ -229,7 +229,7 @@ new$ prikk verify                                      # exit 0
                                                        # marker files: old 1, new 0
 ```
 
-The archive does not carry the history of the trust chain; `prikk trust export` and `prikk trust import` give the new repository the keys it needs. Do the same with a new directory and not over the old repository. When the export prints `not filtered: …`, the repository's reached history could not be walked (something is damaged or is named and not held; `prikk verify` says where): nothing was left out, and content that was taken back may be in that archive.
+The archive does not carry the history of the trust chain; `prikk trust export` and `prikk trust import` give the new repository the keys it needs. Do the same with a new directory and not over the old repository. When the export prints `not filtered: …`, the repository's reached history could not be walked, or a file it relies on lost something (the line says what): nothing was left out, and content that was taken back may be in that archive. A `note:` line means the archive was filtered and the export could not tell whether a received branch was lost from a file that only appends; read it before you rely on the archive for that branch.
 
 **A restored repository answers nothing for an id of removed history.** After a restore from an archive `prikk show <id>` says `no object <id> in the repository`, as it should: the id is not part of the history the archive carries.
 

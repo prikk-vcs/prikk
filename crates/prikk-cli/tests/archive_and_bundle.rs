@@ -23,6 +23,8 @@ mod dc44_sync_output_durability;
 mod dc78_bundle_exchange;
 #[path = "archive_and_bundle/dc78_export_after_deleting_an_edited_file.rs"]
 mod dc78_export_after_deleting_an_edited_file;
+#[path = "archive_and_bundle/fix2_the_export_does_not_guess.rs"]
+mod fix2_the_export_does_not_guess;
 #[path = "archive_and_bundle/fix3_an_advance_that_does_not_replay.rs"]
 mod fix3_an_advance_that_does_not_replay;
 #[path = "archive_and_bundle/fix4_an_advance_brings_only_what_verify_accepts.rs"]

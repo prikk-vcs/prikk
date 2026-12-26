@@ -65,7 +65,7 @@ use prikk_object::{
     BlockPayload, ObjectEnvelope, ObjectId, ObjectType, RefStatePayload, TagPayload,
 };
 
-use crate::foundation::layout::{DEFAULT_ACTIVE_NAME, RepositoryLayout};
+use crate::foundation::layout::{ContainerSlot, DEFAULT_ACTIVE_NAME, RepositoryLayout};
 use crate::object_store::ObjectReader;
 use crate::received::list_received_pointers;
 use crate::refs::{PointerIndexReplay, pointer_summaries_of};
@@ -308,7 +308,22 @@ fn compute_reachable_object_ids_with_pending_roots(
     }
     // What the trust chain names is walked last, past what is already reached: an object only a closed branch reaches **stays set aside** (a point names the branch's tip, and
     // that must not make a closed branch's records count again), and one nothing else reaches is reached and judged as a received one.
-    frontier.extend(trust_named);
+    // 0.71.0 fix 1.3: what only the trust chain names and the repository was never given (a retirement's point on a branch a follower is not sent) is not a hole in the walk:
+    // **unless a record of it is in a container**, which means the index lost it.
+    for id in trust_named {
+        if !reached.contains(&id) && matches!(object_store.read_object(id), Ok(None)) {
+            match a_container_holds_a_record_of(layout, id) {
+                Ok(false) => continue,
+                Ok(true) => note_incomplete(format!(
+                    "{id} is named by the trust chain, is in a container, and is not in the object index"
+                )),
+                Err(err) => note_incomplete(format!(
+                    "{id} is named by the trust chain and the containers cannot be searched for it: {err}"
+                )),
+            }
+        }
+        frontier.push(id);
+    }
     while let Some(id) = frontier.pop() {
         if let Some(next) = step(id, &mut reached) {
             frontier.extend(next);
@@ -326,6 +341,33 @@ fn compute_reachable_object_ids_with_pending_roots(
     })
 }
 
+/// Whether any object container holds a (parsing) record of `id`, whatever the index says: the answer to *was it given to this repository and lost from its index*, asked only of
+/// an object the trust chain names and the index does not hold.
+fn a_container_holds_a_record_of(layout: &RepositoryLayout, id: ObjectId) -> Result<bool> {
+    #[cfg(test)]
+    let _whole_read_scope = crate::foundation::fsutil::whole_read_guard::declare("verify-scan");
+    for object_type in crate::foundation::layout::persisted_object_types() {
+        let path = layout.container_slot_path(object_type, ContainerSlot::A);
+        let relative = layout.repository_relative(&path)?;
+        let Some(bytes) = crate::foundation::fsutil::read_file_if_exists(
+            layout.repository_mutation_root(),
+            &relative,
+        )?
+        else {
+            continue;
+        };
+        let replay = crate::foundation::container::decode_container_records(object_type, &bytes)?;
+        if replay
+            .records
+            .iter()
+            .any(|record| record.envelope.object_id() == id)
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 /// 0.71.0 Series 2: what `archive export` filters by -- **`verify`'s own walk** (one function, [`compute_reachability`]), read for the export's five locks, and whether it
 /// finished.
 pub(crate) struct ArchiveReach {
@@ -333,13 +375,17 @@ pub(crate) struct ArchiveReach {
     pub(crate) reached: BTreeSet<ObjectId>,
     /// `None` when the walk finished; otherwise the first thing it could not read or find. The export then leaves nothing out.
     pub(crate) incomplete: Option<String>,
+    /// What the received index looks like (fix 1.1): the received refs are roots of the walk, and a file that lost records cannot say so.
+    pub(crate) received: crate::received::received_index::ReceivedIndexShape,
 }
 
 /// The walk for the archive. **Never an `Err`**: whatever cannot be read is a walk that did not finish, which the export answers by carrying everything.
 pub(crate) fn reach_for_archive(layout: &RepositoryLayout) -> ArchiveReach {
+    let received = crate::received::received_index::shape_for_archive(layout);
     let unfinished = |why: String| ArchiveReach {
         reached: BTreeSet::new(),
         incomplete: Some(why),
+        received: received.clone(),
     };
     let store = match crate::object_store::ObjectReadSnapshot::open(layout) {
         Ok(store) => store,
@@ -364,6 +410,7 @@ pub(crate) fn reach_for_archive(layout: &RepositoryLayout) -> ArchiveReach {
         Ok(reached) => ArchiveReach {
             reached: reached.all,
             incomplete: reached.incomplete,
+            received: received.clone(),
         },
         Err(err) => unfinished(format!(
             "the walk could not read what it starts from: {err}"

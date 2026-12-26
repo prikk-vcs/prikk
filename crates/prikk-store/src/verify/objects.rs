@@ -494,7 +494,7 @@ fn verify_object_type_container(
     for outcome in &replay.record_outcomes {
         let locator = container_path.join(format!("#{}", outcome.offset));
         let ContainerRecordStatus::Evaluated { .. } = &outcome.status else {
-            let ContainerRecordStatus::Failed { message, complete } = &outcome.status else {
+            let ContainerRecordStatus::Failed { message, .. } = &outcome.status else {
                 return Err(PrikkError::Integrity(
                     "container record outcome is neither Evaluated nor Failed".to_string(),
                 ));
@@ -506,7 +506,7 @@ fn verify_object_type_container(
             // referencing work (a sealed block's state, a queued patch, a ref tip) names an object this scan cannot read -- is checked
             // separately, in `verify.rs`'s own connectivity pass, and names the referencing work directly rather than reclassifying the
             // frame itself (RFC 160 F3 Addendum 1's index-membership rule is what this replaces).
-            if *complete {
+            if outcome.status.is_damage() {
                 summary.item_outcomes.push(ObjectItemOutcome {
                     object_type,
                     path: locator,

@@ -182,7 +182,7 @@ pub(super) fn source(tag: &str, private: bool) -> Source {
 }
 
 /// A follower with no key of its own: the trust record, then `heads/main` as it stood at the retirement (adopted).
-fn follower_with_main(tag: &str, source: &Source) -> PathBuf {
+pub(super) fn follower_with_main(tag: &str, source: &Source) -> PathBuf {
     let before_thief = bundle_of(&source.repo, "heads/main", &format!("{tag}-before"));
     let repo = support::unique_repo(tag);
     support::init(&repo);

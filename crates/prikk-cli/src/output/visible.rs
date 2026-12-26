@@ -61,6 +61,22 @@ pub(crate) fn visible(text: &str) -> Cow<'_, str> {
     Cow::Owned(out)
 }
 
+/// **File content on its way to a terminal** (0.71.0 round 2, fix 1.6): `show`, `diff` and `cat` print what a file holds, and a file may hold what a message may. Controls are made visible **only when
+/// standard output is a terminal**; a pipe, a file and `cat --output` get the bytes as they are. `stdout_is_terminal` is a parameter so that the decision is a function the tests call.
+pub(crate) fn for_a_terminal(text: &str, stdout_is_terminal: bool) -> Cow<'_, str> {
+    if stdout_is_terminal {
+        visible(text)
+    } else {
+        Cow::Borrowed(text)
+    }
+}
+
+/// [`for_a_terminal`] for this process's standard output.
+pub(crate) fn for_stdout(text: &str) -> Cow<'_, str> {
+    use std::io::IsTerminal as _;
+    for_a_terminal(text, std::io::stdout().is_terminal())
+}
+
 /// The first line of `message` that is not blank, made visible: what a command that shows one line of a message prints. A message with no such line gives an empty string.
 pub(crate) fn first_line_visible(message: &str) -> String {
     let line = message
@@ -108,6 +124,20 @@ mod tests {
             "\\u{61c}\\u{200e}\\u{200f}"
         );
         assert_eq!(visible("a\r"), "a\\u{d}");
+    }
+
+    #[test]
+    fn content_is_made_visible_for_a_terminal_and_never_for_a_pipe() {
+        let content = "line\u{1b}[2J\r\nnext\u{202e}";
+        assert_eq!(
+            super::for_a_terminal(content, true),
+            "line\\u{1b}[2J\r\nnext\\u{202e}"
+        );
+        assert!(matches!(
+            super::for_a_terminal(content, false),
+            std::borrow::Cow::Borrowed(_)
+        ));
+        assert_eq!(super::for_a_terminal(content, false), content);
     }
 
     #[test]

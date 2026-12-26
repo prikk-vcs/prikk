@@ -242,7 +242,7 @@ fn control3_output_collision_and_the_prikk_directory() {
 /// `-qec` means what this control needs. Unix only: the control itself is, and a Windows build would
 /// otherwise carry this as dead code.
 #[cfg(unix)]
-fn util_linux_script() -> Result<(), String> {
+pub(super) fn util_linux_script() -> Result<(), String> {
     let output = Command::new("script")
         .arg("--version")
         .output()
@@ -264,7 +264,7 @@ fn util_linux_script() -> Result<(), String> {
 
 /// Run `prikk <args>` with **stdout on a real pseudo-terminal**, through `script -qec`.
 #[cfg(unix)]
-fn on_a_terminal(repo: &Path, args: &[&str]) -> Output {
+pub(super) fn on_a_terminal(repo: &Path, args: &[&str]) -> Output {
     let command_line = format!(
         "{} {}",
         env!("CARGO_BIN_EXE_prikk"),
