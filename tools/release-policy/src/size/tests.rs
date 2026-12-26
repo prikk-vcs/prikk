@@ -176,7 +176,8 @@ fn removing_a_declaration_names_its_file() {
         // 0.69.0 Series 1c: format 11 is one more arm in each of the two format matches of `verify_block_payload`, 3,222 -> 3,224.
         // 0.71.0 Series 1 to 3: the archive's reached-set walk, the unreached-content classes, the received-history notes of 3c (`ReceivedHistoryNote`, the classifier's three fields, the export of the type), and the 3f lost-index checks, 3,224 -> 3,304.
         // 0.71.0 Series 3 fix round §2: `NotReplayedNote` (and its reached-by word) moved to `not_replayed.rs`, and the walk-finished flag replaces the taken-away set, 3,304 -> 3,295.
-        detail.contains("3295"),
+        // 0.71.0 release preparation F1: `verify_queued_patch_connectivity` judges what a patch needs and what a delete only names, and asks the Blob container once for the ones the index does not list, 3,295 -> 3,325.
+        detail.contains("3325"),
         "the line count is in the message: {detail}"
     );
     assert!(
@@ -331,8 +332,9 @@ fn an_inline_test_module_is_not_production() {
         // where an independent first commit is made, 2,106 -> 2,134.
         // 0.70.0 Series 4c (4.4): the walk returns the nested repositories it skipped, and the *no node-addressed changes* sentence names them, 2,134 -> 2,142.
         // 0.70.0 fix 14: the `test-support` hook that leaves an author key's material unrecorded (`unrecorded-author`, one call and an `if`), 2,142 -> 2,149.
+        // 0.71.0 release preparation F1: two more `test-support` hooks (`blob-not-stored`, `delete-wrong-preimage`: a call and an `if`, and a short block), 2,149 -> 2,166.
         physical,
-        2149,
+        2166,
         "the fixture moved; re-read it before trusting this"
     );
 
@@ -346,8 +348,8 @@ fn an_inline_test_module_is_not_production() {
     // lines of the inline test module stay excluded); 0.59.0 step G2b: 1961 -> 1986.
     // 0.63.0 Series 3d H1: 1986 -> 2035. 3e J1: 2035 -> 2043. 0.64.0 C1: 2043 -> 2047. 0.64.0 Series 2d C1: 2047 -> 2052. 0.65.0 Series 3 part 2 (A1): 2052 -> 2055.
     // 0.66.0 Series 4b (Q3): 2055 -> 2057. 0.67.0 Series 3 A5: 2057 -> 2085. 0.70.0 Series 4c (4.4): 2085 -> 2093.
-    // 0.70.0 fix 14: the `unrecorded-author` hook, 2093 -> 2100.
-    assert_eq!(counted.production_lines, 2100);
+    // 0.70.0 fix 14: the `unrecorded-author` hook, 2093 -> 2100. 0.71.0 release preparation F1: the two hooks, 2100 -> 2117.
+    assert_eq!(counted.production_lines, 2117);
     assert_eq!(
         physical - counted.production_lines,
         49,
