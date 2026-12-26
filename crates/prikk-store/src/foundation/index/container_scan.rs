@@ -9,7 +9,7 @@ use std::collections::BTreeSet;
 #[cfg(test)]
 use super::record_rebuild_index_from_containers_for_test;
 use super::{IndexEntry, IndexNaming};
-use crate::foundation::container::{self, ContainerRecordStatus};
+use crate::foundation::container::{self, ContainerRecordStatus, Promise};
 use crate::foundation::fsutil::{len_to_u64, read_file_if_exists};
 use crate::foundation::layout::{ContainerSlot, RepositoryLayout, persisted_object_types};
 
@@ -27,10 +27,21 @@ pub(crate) struct CompleteFailedFrame {
     pub(crate) frame_hash_id: ObjectId,
 }
 
-/// One scan of every container: the sound records (what the index lists) and the complete failed frames.
+/// A frame that is **incomplete** (its header claims more bytes than a sound record there could have, or a later sound frame starts inside the range it claims): the leftover of a stopped write, unless an entry of the index names it
+/// (Series 3 fix round §3: the entry is a promise, and a flipped length field is damage).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct IncompleteFrame {
+    pub(crate) object_type: ObjectType,
+    pub(crate) offset: u64,
+    /// The SHA-256 of the bytes from its offset to the next frame the scan reached (or the end), as an id: the name used when an old entry's id is that of a sound record.
+    pub(crate) frame_hash_id: ObjectId,
+}
+
+/// One scan of every container: the sound records (what the index lists), the complete failed frames and the incomplete ones.
 pub(crate) struct ContainerScan {
     pub(crate) sound: Vec<IndexEntry>,
     pub(crate) complete_failed: Vec<CompleteFailedFrame>,
+    pub(crate) incomplete: Vec<IncompleteFrame>,
 }
 
 pub(super) fn scan_containers_for_index(layout: &RepositoryLayout) -> Result<ContainerScan> {
@@ -38,6 +49,7 @@ pub(super) fn scan_containers_for_index(layout: &RepositoryLayout) -> Result<Con
     record_rebuild_index_from_containers_for_test();
     let mut sound = Vec::new();
     let mut complete_failed = Vec::new();
+    let mut incomplete = Vec::new();
     for object_type in persisted_object_types() {
         let relative = layout
             .repository_relative(&layout.container_slot_path(object_type, ContainerSlot::A))?;
@@ -49,7 +61,7 @@ pub(super) fn scan_containers_for_index(layout: &RepositoryLayout) -> Result<Con
         // `Evaluated` entries -- both are built in lockstep by `decode_container_records`, so
         // advancing this iterator once per `Evaluated` outcome pairs each with its own envelope.
         let mut records = replay.records.iter();
-        for outcome in &replay.record_outcomes {
+        for (position, outcome) in replay.record_outcomes.iter().enumerate() {
             match &outcome.status {
                 ContainerRecordStatus::Evaluated {
                     frame_len,
@@ -70,7 +82,27 @@ pub(super) fn scan_containers_for_index(layout: &RepositoryLayout) -> Result<Con
                     });
                 }
                 failed @ ContainerRecordStatus::Failed { .. } => {
-                    if !failed.is_damage(true) {
+                    if matches!(
+                        failed,
+                        ContainerRecordStatus::Failed {
+                            complete: false,
+                            ..
+                        }
+                    ) {
+                        let end = replay
+                            .record_outcomes
+                            .get(position + 1)
+                            .map_or(bytes.len(), |next| next.offset);
+                        incomplete.push(IncompleteFrame {
+                            object_type,
+                            offset: len_to_u64(outcome.offset)?,
+                            frame_hash_id: ObjectId::from_bytes(prikk_hash::sha256(
+                                bytes.get(outcome.offset..end).unwrap_or_default(),
+                            )),
+                        });
+                        continue;
+                    }
+                    if !failed.is_damage(Promise::CannotSay) {
                         continue;
                     }
                     let Some((frame_len, checksum)) =
@@ -99,10 +131,22 @@ pub(super) fn scan_containers_for_index(layout: &RepositoryLayout) -> Result<Con
                 }
             }
         }
+        // A record cut short at the end (no sound frame after it): no outcome, the bytes are counted as a tail.
+        if replay.trailing_partial_bytes != 0 {
+            let at = bytes.len().saturating_sub(replay.trailing_partial_bytes);
+            incomplete.push(IncompleteFrame {
+                object_type,
+                offset: len_to_u64(at)?,
+                frame_hash_id: ObjectId::from_bytes(prikk_hash::sha256(
+                    bytes.get(at..).unwrap_or_default(),
+                )),
+            });
+        }
     }
     Ok(ContainerScan {
         sound,
         complete_failed,
+        incomplete,
     })
 }
 
@@ -149,10 +193,26 @@ pub(super) fn entries_naming_failed_frames(
     old_entries: &[IndexEntry],
     old_naming: &IndexNaming,
     failed: &[CompleteFailedFrame],
+    incomplete: &[IncompleteFrame],
     sound: &[IndexEntry],
 ) -> Vec<IndexEntry> {
     let sound_ids: BTreeSet<ObjectId> = sound.iter().map(|entry| entry.object_id).collect();
     let mut kept = Vec::new();
+    // An entry that names an incomplete frame is kept as it was (its length too): it is a promise, and a repair that dropped it would make the damage quiet. Where no entry names it (the index
+    // was whole and did not, or could not say), nothing is kept: the frame stays the leftover it is read as.
+    for frame in incomplete {
+        for entry in old_entries.iter().filter(|entry| {
+            entry.slot == ContainerSlot::A
+                && entry.object_type == frame.object_type
+                && entry.offset == frame.offset
+        }) {
+            let mut kept_entry = *entry;
+            if sound_ids.contains(&kept_entry.object_id) {
+                kept_entry.object_id = frame.frame_hash_id;
+            }
+            kept.push(kept_entry);
+        }
+    }
     for frame in failed {
         let named_before: Vec<&IndexEntry> = old_entries
             .iter()

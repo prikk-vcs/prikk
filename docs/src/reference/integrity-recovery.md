@@ -295,6 +295,8 @@ re-derive. Where the old index cannot say what it named (missing, empty, cut, a 
 repair, and a second repair changes nothing. **Not closed:** an index that lost whole entries at its end **and** a damaged record among the ones it named (two damages: the first leaves nothing
 that marks it, so the second reads as a stopped write).
 
+**A record an entry names is damage even when it reads as cut short (0.71.0).** A flipped length field makes a whole record look like a torn tail (its header claims more bytes than are there, or a later sound frame starts inside the range it claims). An index entry is a promise (it is appended after the record is durable), so where **an entry of the index names it** `verify` fails, before a repair and after one: the repair keeps that entry, and a second repair changes nothing. Where the index cannot say (missing, empty, cut, a damaged entry) a record that reads as cut short stays the leftover of a stopped write, so that a first write of a new repository stopped half way is not damage.
+
 The repair reads and writes the index only; container bytes are never touched. It is idempotent: on a healthy repository it reports
 `object index: nothing to repair (<n> entries)` and writes nothing. The new index is installed atomically (written to a temporary file,
 synced, renamed over the old one), so an interruption leaves one whole index, never a mix.

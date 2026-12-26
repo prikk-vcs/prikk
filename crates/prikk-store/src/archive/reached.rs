@@ -264,7 +264,7 @@ fn plan_container(
                 frames.push((outcome.offset as u64, *frame_len as u64));
             }
             failed @ ContainerRecordStatus::Failed { message, .. } => {
-                if failed.is_damage(naming.names(object_type, outcome.offset)) {
+                if failed.is_damage(naming.promise(object_type, outcome.offset)) {
                     return Err(format!("holds a record that does not parse ({message})"));
                 }
             }

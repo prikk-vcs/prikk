@@ -204,19 +204,11 @@ fn a_checksum_mismatch_overrun_by_a_later_sound_frame_is_an_interrupted_append()
     let inflated_len = real_body_len + 10;
     whole[10..18].copy_from_slice(&inflated_len.to_be_bytes());
     std::fs::write(&container, &whole).unwrap();
-    // The object index still records frame 1's own real, pre-corruption length -- a *second*,
-    // independent consistency check `verify` makes, unrelated to the container-frame classification
-    // this test exercises. Resync it first (`doctor --repair-index` rebuilds the index by scanning
-    // the container itself, so it picks up the inflated-but-still-readable claim), the same way a
-    // real operator would before asking `verify` to classify a frame shape. Its own exit is not
-    // asserted here: the blob this frame holds is still referenced by the active session's own
-    // queued patch (nothing has been sealed), so `doctor` itself still names an unresolved
-    // connectivity issue of its own -- a separate, correct finding this test does not need
-    // resolved, only the index entry it rebuilds along the way.
-    let _ = support::prikk(&repo)
-        .args(["doctor", "--repair-index"])
-        .output()
-        .unwrap();
+    // A real interrupted append is a frame **no index entry names** (the entry is appended after the record is durable). Series 3 fix round §3: a frame an entry names is damage even when it
+    // reads as cut short, and `doctor --repair-index` keeps that entry; so the shape this test wants is the index as the stopped write left it, without the first record's entry (133 bytes each).
+    let index = repo.join(".prikk/containers/index.container");
+    let entries = std::fs::read(&index).unwrap();
+    std::fs::write(&index, &entries[133..]).unwrap();
 
     let (code, text) = run(&repo, &["verify"]);
     assert_eq!(

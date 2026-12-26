@@ -563,7 +563,7 @@ fn verify_object_type_container(
             // frame itself (RFC 160 F3 Addendum 1's index-membership rule is what this replaces).
             if outcome
                 .status
-                .is_damage(naming.names(object_type, outcome.offset))
+                .is_damage(naming.promise(object_type, outcome.offset))
             {
                 summary.item_outcomes.push(ObjectItemOutcome {
                     object_type,

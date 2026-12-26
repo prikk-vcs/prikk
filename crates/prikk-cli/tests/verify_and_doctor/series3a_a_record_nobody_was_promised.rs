@@ -394,3 +394,74 @@ fn an_index_that_lost_the_entry_of_a_damaged_record_is_the_one_case_not_closed()
         "{kind}: the entry that named it is gone with the tail, and nothing marks that"
     );
 }
+
+/// **Series 3 fix round §3: an index entry is a promise, so a record it names that reads as incomplete is damage.** A flipped length field makes a whole record read as a torn tail (its header claims
+/// more bytes than are there, or a later sound frame starts inside the range it claims). With the index whole, `verify` fails before a repair, after it and after a second one (the repair keeps the entry,
+/// as for a complete failed record), and the second repair writes nothing. The first and the last record of every container, both ends of the length field: 20 cases here (`flipsweep-len.sh` does every record, 70 cases: none quiet).
+/// **Red control:** `entries_naming_failed_frames` keeping no entry for an incomplete frame leaves 6 of 70 quiet after the repair (20 of 70 before `is_damage` asked the index at all).
+#[test]
+fn a_flipped_length_field_stays_damage_before_and_after_a_repair_with_the_index_whole() {
+    let base = repo_with_accepted_unsealed_work("s3a-len-base");
+    let mut cases = 0;
+    for kind in ["blob", "patch", "block", "ref-state", "recognition-claim"] {
+        let all = records(&container(&base, kind));
+        assert!(!all.is_empty(), "{kind}: the base holds records");
+        for (offset, _body_len) in [all[0], all[all.len() - 1]] {
+            for at in [offset + 10, offset + 17] {
+                let repo = support::unique_repo("s3a-len");
+                copy_dir(&base, &repo);
+                let path = container(&repo, kind);
+                let mut bytes = std::fs::read(&path).unwrap();
+                bytes[at] ^= 0xFF;
+                std::fs::write(&path, bytes).unwrap();
+                let label = format!("{kind}@{offset} length byte {}", at - offset);
+                assert_eq!(verify_code(&repo), Some(1), "{label}: before a repair");
+                run(&repo, &["doctor", "--repair-index"]);
+                assert_eq!(verify_code(&repo), Some(1), "{label}: after a repair");
+                let index = std::fs::read(repo.join(".prikk/containers/index.container"));
+                run(&repo, &["doctor", "--repair-index"]);
+                assert_eq!(verify_code(&repo), Some(1), "{label}: after a second one");
+                assert_eq!(
+                    std::fs::read(repo.join(".prikk/containers/index.container")).ok(),
+                    index.ok(),
+                    "{label}: the second repair changes nothing"
+                );
+                cases += 1;
+            }
+        }
+    }
+    assert_eq!(cases, 20);
+}
+
+/// **Where the index cannot say, an incomplete record stays a leftover** (else a first write of a new repository stopped half way would be damage): a fresh repository whose containers hold the first
+/// `cut` bytes of another repository's first record, with the index empty or missing, as a first write stopped at that byte leaves them. `verify` exits 0 at every byte of every container's first record
+/// (2,158 cases in the sweep `firstwrite.sh`; the test samples every 7th byte and the two ends). **Red control:** a first write counted as damage whenever its last record reads as cut short, whatever the index says, turns it red.
+#[test]
+fn a_first_write_stopped_at_any_byte_with_an_index_that_cannot_say_is_a_leftover() {
+    let donor = repo_with("s3a-first-donor", 1);
+    let mut cases = 0;
+    for kind in ["blob", "patch", "block", "ref-state"] {
+        let bytes = std::fs::read(container(&donor, kind)).unwrap();
+        let (_, body_len) = records(&container(&donor, kind))[0];
+        let frame_len = 50 + body_len;
+        let cuts: Vec<usize> = (1..frame_len)
+            .filter(|cut| cut % 7 == 0 || *cut == 1 || *cut == frame_len - 1)
+            .collect();
+        for cut in cuts {
+            for how in ["emptied", "missing"] {
+                let repo = support::unique_repo("s3a-first");
+                support::init(&repo);
+                std::fs::write(container(&repo, kind), &bytes[..cut]).unwrap();
+                damage_index(&repo, how);
+                assert_eq!(
+                    verify_code(&repo),
+                    Some(0),
+                    "{kind} cut at {cut}/{frame_len}, index {how}"
+                );
+                cases += 1;
+                let _ = std::fs::remove_dir_all(&repo);
+            }
+        }
+    }
+    assert!(cases > 200, "{cases} cases");
+}

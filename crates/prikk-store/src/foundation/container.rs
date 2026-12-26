@@ -92,17 +92,33 @@ pub(crate) enum ContainerRecordStatus {
     },
 }
 
+/// What the object index says about the record at one offset (0.71.0 Series 3 fix round §3): an entry **there** names it, a whole index has none, or the index cannot say.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Promise {
+    /// An entry of the index names this record: it was durable when the entry was appended.
+    Named,
+    /// A whole index (entries, none damaged, none cut) does not name it: nothing was promised.
+    NotNamed,
+    /// The index is damaged, cut in the middle of an entry, missing or empty (or there is no index to ask, as in an archive's section): it cannot say.
+    CannotSay,
+}
+
 impl ContainerRecordStatus {
     /// **The one decision of what a frame that does not parse is** (0.71.0 fix 1.2, Series 3a): `true` is damage (`verify` fails, an export carries everything); `false` is the
     /// leftover of a stopped write (`verify` warns and exits 0, an export does not carry the bytes). `verify`'s object stage and `archive export` both ask this.
     ///
-    /// A frame that cannot be a torn tail (its bytes are all there and do not parse or fail their checksum) is damage **when an index entry names it**: the entry is appended after the
-    /// record is durable, so a record that **a whole index** does not name was never promised to anyone (a size that reached the disk before its data leaves zeros). The caller
-    /// asks [`crate::foundation::index::IndexNaming::names`], which answers `true` for every record when the index cannot say (damaged, cut, missing or empty); a caller with no index
-    /// to ask (an archive's section) passes `true`.
+    /// **An index entry is a promise**: it is appended after the record is durable, so a record that **a whole index** does not name was never promised to anyone (a size that reached the disk
+    /// before its data leaves zeros). A frame that cannot be a torn tail (its bytes are all there and do not parse or fail their checksum) is damage unless a whole index does not name it; **a frame
+    /// that is incomplete is damage only when an entry names it** (where the index cannot say, an incomplete last record stays a leftover: a first write stopped half way is not damage).
     #[must_use]
-    pub(crate) fn is_damage(&self, named_by_an_index_entry: bool) -> bool {
-        matches!(self, Self::Failed { complete: true, .. }) && named_by_an_index_entry
+    pub(crate) fn is_damage(&self, promise: Promise) -> bool {
+        match self {
+            Self::Failed { complete: true, .. } => promise != Promise::NotNamed,
+            Self::Failed {
+                complete: false, ..
+            } => promise == Promise::Named,
+            Self::Evaluated { .. } => false,
+        }
     }
 }
 

@@ -93,7 +93,7 @@ impl IndexReplay {
 
 /// **What the object index promises** (0.71.0 Series 3a): the `(type, offset)` of every record an entry names in the first slot of its container. An entry is appended only after its
 /// record is durable, so a record that **a whole index** does not name was never promised to anyone: the leftover of a write that stopped (a size that reached the disk before
-/// its data, which leaves zeros). [`Self::Unknown`] is for an index that cannot say what was named (damaged, cut in the middle of an entry, missing or empty): every record then counts as named.
+/// its data, which leaves zeros). [`Self::Unknown`] is for an index that cannot say what was named (damaged, cut in the middle of an entry, missing or empty): every record that is all there and does not parse then counts as named, and a record that is incomplete stays a leftover.
 pub(crate) enum IndexNaming {
     Unknown,
     Entries(BTreeSet<(ObjectType, u64)>),
@@ -119,13 +119,17 @@ impl IndexNaming {
         )
     }
 
-    /// Whether a record of `object_type` at `offset` is promised.
+    /// What the index says of a record of `object_type` at `offset`.
     #[must_use]
-    pub(crate) fn names(&self, object_type: ObjectType, offset: usize) -> bool {
+    pub(crate) fn promise(&self, object_type: ObjectType, offset: usize) -> container::Promise {
         match self {
-            Self::Unknown => true,
+            Self::Unknown => container::Promise::CannotSay,
             Self::Entries(set) => {
-                u64::try_from(offset).is_ok_and(|offset| set.contains(&(object_type, offset)))
+                if u64::try_from(offset).is_ok_and(|offset| set.contains(&(object_type, offset))) {
+                    container::Promise::Named
+                } else {
+                    container::Promise::NotNamed
+                }
             }
         }
     }
@@ -914,6 +918,7 @@ pub(crate) fn repair_index_from_containers<S>(
         &before,
         &IndexNaming::from_replay(&existing_replay),
         &scan.complete_failed,
+        &scan.incomplete,
         &sound,
     );
     let damaged_records_named = kept.len();
