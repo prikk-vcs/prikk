@@ -743,8 +743,22 @@ What the text prints, and the ids the document carries. **Generated from the one
 
 | path | type | presence | since | notes |
 |---|---|---|---|---|
+| `left_out` | object | P | 0.71.0 | **what the export left out of the copy** (an added field: a `-v1` document changes only additively). The copy holds what the repository **reaches**: what `verify` lists as `unreached_objects` is left out, and `prikk verify` lists the same objects |
+| `left_out.accepted_unsealed_patches` | integer | P | 0.71.0 | patches that were accepted (`prikk sync accept`) and are not yet sealed, which **are** carried; `prikk sync pending` lists them |
+| `left_out.by_kind` | object | P | 0.71.0 | `total`, by the object type of what was left out; every type is present, 0 included |
+| `left_out.by_kind.attestation` | integer | P | 0.71.0 | objects of this type left out |
+| `left_out.by_kind.blob` | integer | P | 0.71.0 | objects of this type left out |
+| `left_out.by_kind.block` | integer | P | 0.71.0 | objects of this type left out |
+| `left_out.by_kind.patch` | integer | P | 0.71.0 | objects of this type left out |
+| `left_out.by_kind.recognition-claim` | integer | P | 0.71.0 | objects of this type left out |
+| `left_out.by_kind.ref-state` | integer | P | 0.71.0 | objects of this type left out |
+| `left_out.by_kind.tag` | integer | P | 0.71.0 | objects of this type left out |
+| `left_out.earlier_records` | integer | P | 0.71.0 | earlier records of one block or ref-state that a later record of the same id replaces (`verify` judges the later one), left out |
+| `left_out.filtered` | boolean | P | 0.71.0 | `false`: the walk of what the repository reaches could not be finished (a record that does not parse, an object that cannot be read or is named and not held, a pointer or index file that cannot be read or does not agree with the ref log), so **nothing was left out** and the archive is a copy of everything the repository holds, damage included; content that was taken back may be in it |
+| `left_out.not_filtered_because` | string | N | 0.71.0 | the first thing the walk could not read or find; `null` when `filtered` is `true` |
+| `left_out.total` | integer | P | 0.71.0 | objects (records) that nothing reaches, left out: the number `prikk verify` prints as `unreached objects` for them (0 when `filtered` is `false`) |
 | `objects` | object | P | 0.51.0 |  |
-| `objects.attestation` | integer | P | 0.51.0 | objects of this type in the archive |
+| `objects.attestation` | integer | P | 0.51.0 | objects of this type in the archive (0.71.0: what the export left out is not counted) |
 | `objects.blob` | integer | P | 0.51.0 | objects of this type in the archive |
 | `objects.block` | integer | P | 0.51.0 | objects of this type in the archive |
 | `objects.patch` | integer | P | 0.51.0 | objects of this type in the archive |
@@ -1316,9 +1330,9 @@ What the text prints, and the ids the document carries. **Generated from the one
 | `trailing_partial_bytes[].bytes` | integer | P | 0.60.0 | the bytes after the last sound record; never `0` (a container without a tail is not listed) |
 | `trailing_partial_bytes[].container` | string | P | 0.60.0 | open: active-wal, author-keys, object-index, pointer-index, received-index, ref-log, trust-anchor (0.63.0, format 10), trust-chain, trust-keys, trust-policy, trust-witness, pointer-index-generation-log, received-index-generation-log, trust-policy-generation-log, \<type\>-objects |
 | `unreached_objects` | array | P | 0.54.0 |  |
-| `unreached_objects[]` | object | P | 0.54.0 | [code] {object_id, object_type}: an object no ref reaches |
-| `unreached_objects[].object_id` | string | P | 0.54.0 | [code] the object |
-| `unreached_objects[].object_type` | string | P | 0.54.0 | [code] its type |
+| `unreached_objects[]` | object | P | 0.54.0 | {object_id, object_type}: an object no ref reaches (0.71.0: a tag a removed received ref named is one too) |
+| `unreached_objects[].object_id` | string | P | 0.54.0 | the object |
+| `unreached_objects[].object_type` | string | P | 0.54.0 | its type (`patch`, `block`, `ref-state`, `blob`; **0.71.0: `tag`**) |
 | `unreached_withheld` | boolean | P | 0.60.0 | **true exactly when the text withholds its list of unreached objects because a writer holds the active lock**: that writer's unpublished objects are not leftovers. `unreached_objects[]` is unchanged and lists what the read found; read the pair as: `unreached_withheld` true means the list may hold a writer's work in progress |
 | `unverifiable_author_signatures` | integer | P | 0.57.0 |  |
 | `verdict` | object | P | 0.25.0 |  |

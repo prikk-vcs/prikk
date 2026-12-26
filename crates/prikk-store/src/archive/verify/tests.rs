@@ -12,12 +12,21 @@ use std::io::Cursor;
 
 use prikk_object::CanonicalEncode;
 
+use crate::archive::export_archive_bypassing_blocking_ref_publication_for_test;
 use crate::archive::tests::{
     decode_manifest_for_test, insert_tail_bytes_into_section_for_test, seal_one_block,
     seal_one_block_with_an_undecodable_patch,
 };
-use crate::archive::{export_archive, export_archive_bypassing_blocking_ref_publication_for_test};
 use crate::maintainer_signing::MaintainerSigner;
+
+/// The archive 0.70.0 wrote: **every** object, reached or not. These tests judge what `archive verify` makes of an archive, and many of their fixtures write objects no ref names (a block, a blob, a
+/// signature): since 0.71.0 `export_archive` leaves such an object out, so they export everything. What the export leaves out is tested in `archive::tests` and in `prikk-cli`'s `series2_*`.
+fn export_archive(
+    layout: &crate::foundation::layout::RepositoryLayout,
+    out: &mut dyn std::io::Write,
+) -> prikk_error::Result<crate::archive::ArchiveExportReport> {
+    crate::archive::exporting_everything(|| crate::archive::export_archive(layout, out))
+}
 use crate::object_store::ObjectReader;
 use crate::test_gates::test_support::{signed_text_blob_envelope, unique_temp_dir};
 use crate::{FileObjectStore, ObjectWriter, RepositoryLayout};

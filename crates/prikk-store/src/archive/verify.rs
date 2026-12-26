@@ -983,7 +983,7 @@ fn section_header_and_checksum<R: Read + Seek>(
 /// `frame_resync::resync_to_next_magic` unchanged) -- only [`SliceFrameSource`]
 /// (`foundation/frame_source.rs`) has a reason to override it, to skip windowing entirely on the
 /// store's own zero-copy commit-path reads.
-struct SectionFrameSource<'a, R: Read + Seek> {
+pub(super) struct SectionFrameSource<'a, R: Read + Seek> {
     source: &'a mut R,
     record_area_start: u64,
     section_len: usize,
@@ -991,7 +991,7 @@ struct SectionFrameSource<'a, R: Read + Seek> {
 }
 
 impl<'a, R: Read + Seek> SectionFrameSource<'a, R> {
-    fn new(source: &'a mut R, record_area_start: u64, section_len: usize) -> Self {
+    pub(super) fn new(source: &'a mut R, record_area_start: u64, section_len: usize) -> Self {
         Self {
             source,
             record_area_start,

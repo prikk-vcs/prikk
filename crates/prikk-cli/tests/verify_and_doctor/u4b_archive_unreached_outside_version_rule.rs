@@ -35,10 +35,16 @@ fn run(repo: &Path, args: &[&str]) -> std::process::Output {
     support::prikk(repo).args(args).output().unwrap()
 }
 
+/// The archive 0.70.0 wrote (`PRIKK_TEST_FORGE=export-everything`): since 0.71.0 `archive export` leaves out what nothing reaches, so an archive that **holds** an unreached patch is one an
+/// older prikk wrote, and this is how a test makes one. (`archive verify` and `archive import` still read such archives.)
 fn export(repo: &Path) -> PathBuf {
     let archive = repo.join("backup.prepo");
     support::ok(
-        &run(repo, &["archive", "export", archive.to_str().unwrap()]),
+        &support::prikk(repo)
+            .env("PRIKK_TEST_FORGE", "export-everything")
+            .args(["archive", "export", archive.to_str().unwrap()])
+            .output()
+            .unwrap(),
         "archive export",
     );
     archive

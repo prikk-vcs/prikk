@@ -14,9 +14,7 @@ use prikk_object::{
 
 use std::sync::{Arc, Mutex};
 
-use crate::archive::{
-    ArchiveImportOptions, export_archive, import_archive, interrupted_import_short_id,
-};
+use crate::archive::{ArchiveImportOptions, import_archive, interrupted_import_short_id};
 use crate::author::author_signing::AuthorSigner as _;
 use crate::foundation::layout::DEFAULT_ACTIVE_NAME;
 use crate::lock::ActiveLock;
@@ -306,6 +304,18 @@ fn export_bytes(layout: &RepositoryLayout) -> Vec<u8> {
     let mut bytes = Vec::new();
     export_archive(layout, &mut bytes).expect("export");
     bytes
+}
+
+/// The archive 0.70.0 wrote: **every** object, reached or not (a fixture that writes an object no ref names needs an archive that holds it). Since 0.71.0 `export_archive` leaves such objects out.
+fn export_archive(
+    layout: &RepositoryLayout,
+    out: &mut dyn std::io::Write,
+) -> prikk_error::Result<crate::archive::ArchiveExportReport> {
+    crate::archive::exporting_everything(|| crate::archive::export_archive(layout, out))
+}
+
+fn export_bytes_everything(layout: &RepositoryLayout) -> Vec<u8> {
+    export_bytes(layout)
 }
 
 /// A genuinely internally-consistent source repository, like [`build_signed_source_repository`],
@@ -1556,7 +1566,7 @@ fn a_carried_maintainer_signature_merges_when_adopted_and_drops_when_not() {
     FileObjectStore::new(source_a.clone())
         .write_object(&envelope_a)
         .expect("write block under maintainer a alone");
-    let bytes_a = export_bytes(&source_a);
+    let bytes_a = export_bytes_everything(&source_a);
 
     // Archive 2: the *same* block id, now carrying both A's and B's signatures. The source for
     // this archive adopts both, so its own export's carried MaintainerKeys/TrustPolicy sections
@@ -1590,7 +1600,7 @@ fn a_carried_maintainer_signature_merges_when_adopted_and_drops_when_not() {
     FileObjectStore::new(source_b.clone())
         .write_object(&envelope_ab)
         .expect("write block under both maintainers");
-    let bytes_ab = export_bytes(&source_b);
+    let bytes_ab = export_bytes_everything(&source_b);
 
     // Destination adopts only A to start.
     let dest_dir = unique_temp_dir("archive-ib-merge-drop-dest");

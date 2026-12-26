@@ -49,7 +49,7 @@ fn generation_by(repo: &Path, path: &str, key_id: &str, seed: &[u8; 32]) {
     );
 }
 
-fn tip_of(repo: &Path, ref_name: &str) -> String {
+pub(super) fn tip_of(repo: &Path, ref_name: &str) -> String {
     let log = support::prikk(repo)
         .args(["log", "--ref", ref_name, "--limit", "1"])
         .output()
@@ -62,7 +62,7 @@ fn tip_of(repo: &Path, ref_name: &str) -> String {
         .to_string()
 }
 
-fn bundle_of(repo: &Path, ref_name: &str, tag: &str) -> PathBuf {
+pub(super) fn bundle_of(repo: &Path, ref_name: &str, tag: &str) -> PathBuf {
     let bundle =
         std::env::temp_dir().join(format!("r1fix-{tag}-{}.pbndl", support::unique_suffix()));
     support::ok(
@@ -91,12 +91,12 @@ fn import(repo: &Path, bundle: &Path) -> Output {
         .unwrap()
 }
 
-struct Source {
-    repo: PathBuf,
-    trust_record: PathBuf,
-    wip_block: String,
+pub(super) struct Source {
+    pub(super) repo: PathBuf,
+    pub(super) trust_record: PathBuf,
+    pub(super) wip_block: String,
     /// What K signed on `heads/main` **before** the retirement, in a copy (the retired key cannot seal here any more): the thief's delivery, which the point does not reach.
-    thief: PathBuf,
+    pub(super) thief: PathBuf,
 }
 
 fn copy_dir(from: &Path, to: &Path) {
@@ -113,7 +113,7 @@ fn copy_dir(from: &Path, to: &Path) {
 }
 
 /// The source: `heads/main` a1 + k1, a private `heads/wip` (when `private`), K retired. Returns before the thief signs.
-fn source(tag: &str, private: bool) -> Source {
+pub(super) fn source(tag: &str, private: bool) -> Source {
     let repo = support::unique_repo(tag);
     support::init(&repo);
     support::generation(&repo, "heads/main", "a1.txt", b"a1\n", "a1");

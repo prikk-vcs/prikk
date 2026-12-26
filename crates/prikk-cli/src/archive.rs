@@ -107,8 +107,45 @@ fn run_export(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliEr
         println!("tags: {}", report.tags);
         println!("received refs: {}", report.received_refs);
         println!("archive bytes: {}", report.total_bytes);
+        print_left_out(&report.left_out);
     }
     Ok(())
+}
+
+/// 0.71.0 (RFC 155 R1 as amended): what the archive left out of the copy, said in words only when it left something out; and, when the walk could not be
+/// finished, that **nothing** was left out and why.
+fn print_left_out(left_out: &prikk_store::ArchiveLeftOut) {
+    if let Some(reason) = &left_out.not_filtered_because {
+        println!(
+            "not filtered: {}. This archive is a copy of everything the repository holds: nothing was left out, and content that was taken back (`prikk uncommit`, `prikk received remove`) may be in it. `prikk verify` says whether and where the repository is damaged",
+            display_bounded(reason)
+        );
+    }
+    if left_out.total > 0 {
+        let kinds: Vec<String> = left_out
+            .by_kind
+            .iter()
+            .filter(|(_, count)| *count > 0)
+            .map(|(object_type, count)| format!("{object_type} {count}"))
+            .collect();
+        println!(
+            "left out: {} object(s) that nothing reaches ({}); `prikk verify` lists them; a copy of .prikk/ keeps them",
+            left_out.total,
+            kinds.join(", ")
+        );
+    }
+    if left_out.earlier_records > 0 {
+        println!(
+            "left out: {} earlier record(s) of a block or a ref-state that a later record of the same id replaces; `prikk verify` judges the later one",
+            left_out.earlier_records
+        );
+    }
+    if left_out.accepted_unsealed_patches > 0 {
+        println!(
+            "accepted, not sealed: {} patch(es) are carried; `prikk sync pending` lists them",
+            left_out.accepted_unsealed_patches
+        );
+    }
 }
 
 fn print_export_report_json(report: &prikk_store::ArchiveExportReport, output: &std::path::Path) {
@@ -147,6 +184,29 @@ fn print_export_report_json(report: &prikk_store::ArchiveExportReport, output: &
         report.local_branches, report.tags, report.received_refs
     ));
     json.push_str("  },\n");
+    let left_out = &report.left_out;
+    let kinds: Vec<String> = left_out
+        .by_kind
+        .iter()
+        .map(|(object_type, count)| {
+            format!(
+                "      {}: {count}",
+                escape_json_string(&object_type.to_string())
+            )
+        })
+        .collect();
+    json.push_str(&format!(
+        "  \"left_out\": {{\n    \"filtered\": {},\n    \"not_filtered_because\": {},\n    \"total\": {},\n    \"by_kind\": {{\n{}\n    }},\n    \"earlier_records\": {},\n    \"accepted_unsealed_patches\": {}\n  }},\n",
+        left_out.filtered,
+        left_out
+            .not_filtered_because
+            .as_deref()
+            .map_or_else(|| "null".to_string(), escape_json_string),
+        left_out.total,
+        kinds.join(",\n"),
+        left_out.earlier_records,
+        left_out.accepted_unsealed_patches
+    ));
     json.push_str(&format!("  \"total_bytes\": {}\n", report.total_bytes));
     json.push_str("}\n");
     print!("{json}");

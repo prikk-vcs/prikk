@@ -404,7 +404,9 @@ fn an_unreferenced_remnant_round_trips_with_its_warning_intact() {
     );
 
     let path = archive_path("remnant");
+    // The archive 0.70.0 wrote: since 0.71.0 the export leaves out what nothing reaches, and this remnant is one (`archive verify` still reads archives that hold it).
     let export = support::prikk(&repo)
+        .env("PRIKK_TEST_FORGE", "export-everything")
         .args(["archive", "export"])
         .arg(&path)
         .output()

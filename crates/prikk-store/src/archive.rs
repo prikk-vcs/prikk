@@ -27,6 +27,9 @@ use std::path::{Path, PathBuf};
 
 mod carried_trust;
 mod import;
+mod reached;
+#[cfg(test)]
+pub(crate) use reached::exporting_everything;
 mod verify;
 
 pub use import::{
@@ -202,6 +205,27 @@ pub struct ArchiveExportReport {
     pub received_refs: usize,
     /// Total archive bytes written, including the manifest and end trailer.
     pub total_bytes: u64,
+    /// 0.71.0: what the archive leaves out, and why it left nothing out when it did not filter.
+    pub left_out: ArchiveLeftOut,
+}
+
+/// 0.71.0 (RFC 155 R1 as amended): what `archive export` left out of the copy, by `verify`'s own notion of *reached*.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct ArchiveLeftOut {
+    /// Whether the export filtered. `false`: the walk of what the repository reaches could not be finished, so **nothing was left out**; see
+    /// [`not_filtered_because`](Self::not_filtered_because).
+    pub filtered: bool,
+    /// Why nothing was filtered: the first thing the walk could not read or find. `None` when it filtered.
+    pub not_filtered_because: Option<String>,
+    /// Objects (records) that nothing reaches, left out: the number `prikk verify` lists as `unreached_objects`.
+    pub total: usize,
+    /// The same, by object type, in `persisted_object_types()`'s order (every type, 0 included).
+    pub by_kind: Vec<(ObjectType, usize)>,
+    /// Earlier records of one Block or RefState that a later record of the same id replaces (`verify` judges the later one), left out.
+    pub earlier_records: usize,
+    /// Patches that were accepted (`sync accept`) and are not yet sealed, which **are** carried; `prikk sync pending` lists them.
+    pub accepted_unsealed_patches: usize,
 }
 
 /// Export the whole repository at `layout` into `out`, streamed. Takes every `LockableContainer`
@@ -278,26 +302,65 @@ fn export_archive_body(
     let trust_policy_source = resolve_trust_policy_source(layout)?;
     // 0.61.0: a repository with a trust chain carries the set it derives, not its root epoch (`carried_trust`); with none, its containers' bytes as before.
     let derived_trust = carried_trust::derived_sections(layout)?;
+    // 0.71.0: what nothing reaches is left out, **when the walk finished**; planned before the first byte (the section headers carry their lengths).
+    let plan = reached::plan(layout);
+    let accepted_unsealed_patches = reached::accepted_unsealed_patches(layout)?;
 
     out.write_all(ARCHIVE_MAGIC)?;
     let mut offset: u64 = 8;
     let mut manifest = Vec::new();
 
     let mut object_counts = Vec::new();
+    let mut left_out = ArchiveLeftOut {
+        filtered: matches!(plan, reached::Plan::Filtered(_)),
+        not_filtered_because: match &plan {
+            reached::Plan::Everything { reason } => Some(reason.clone()),
+            reached::Plan::Filtered(_) => None,
+        },
+        total: 0,
+        by_kind: Vec::new(),
+        earlier_records: 0,
+        accepted_unsealed_patches,
+    };
     for object_type in persisted_object_types() {
         let path = layout.container_slot_path(object_type, ContainerSlot::A);
-        let body_len = stat_len(&path)?;
-        object_counts.push((
+        let section_plan = match &plan {
+            reached::Plan::Filtered(sections) => sections
+                .iter()
+                .find(|(planned, _)| *planned == object_type)
+                .map(|(_, section)| section)
+                .filter(|section| section.unreached > 0 || section.superseded > 0),
+            reached::Plan::Everything { .. } => None,
+        };
+        left_out.by_kind.push((
             object_type,
-            count_object_records(&path, object_type, body_len)?,
+            section_plan.map_or(0, |section| section.unreached),
         ));
-        let entry = write_section(
-            out,
-            ArchiveSectionKind::ObjectContainer(object_type),
-            &path,
-            body_len,
-            offset,
-        )?;
+        let entry = if let Some(section) = section_plan {
+            left_out.total += section.unreached;
+            left_out.earlier_records += section.superseded;
+            object_counts.push((object_type, section.kept));
+            reached::write_section_runs(
+                out,
+                ArchiveSectionKind::ObjectContainer(object_type),
+                &path,
+                section,
+                offset,
+            )?
+        } else {
+            let body_len = stat_len(&path)?;
+            object_counts.push((
+                object_type,
+                count_object_records(&path, object_type, body_len)?,
+            ));
+            write_section(
+                out,
+                ArchiveSectionKind::ObjectContainer(object_type),
+                &path,
+                body_len,
+                offset,
+            )?
+        };
         offset += section_total_len(entry.length)?;
         manifest.push(entry);
     }
@@ -398,6 +461,7 @@ fn export_archive_body(
         tags,
         received_refs,
         total_bytes,
+        left_out,
     })
 }
 

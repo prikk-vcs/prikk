@@ -1,6 +1,6 @@
 # The archive format, `PREPO001`
 
-`prikk archive export <file>` writes a whole repository, verbatim, into one file (RFC 155).
+`prikk archive export <file>` writes the history a repository **reaches**, and what it needs to be read back, into one file (RFC 155): every object that a ref, a received ref, accepted work not yet sealed or the trust chain reaches, and **nothing else** (since 0.71.0 the export leaves out the objects `prikk verify` lists as not reached, and says how many; a copy of `.prikk/` keeps them). Where the walk of what the repository reaches cannot be finished, nothing is left out and the export says so: the repository is damaged, or something it names is not held.
 `prikk archive verify <file>` reads one back, streamed, and checks structure, reference closure, and
 the signatures it can check against the archive's own carried key material (what it counts is under [`archive verify`](#archive-verify), below). `prikk archive import <file>
 [--adopt]` reads the same file and lands it. This page documents the byte layout all three commands
@@ -34,7 +34,7 @@ seek to `length - 56`, read the end trailer, then seek to the manifest's own off
 | magic | 8 | always `PRPOSEC1` |
 | kind | 2 | a fixed numeric code (below) — never a carried path |
 | `body_len` | 8 | known from a stat before any body byte is read |
-| body | `body_len` | verbatim bytes of one source file, or a resolved family's sound prefix |
+| body | `body_len` | bytes of one source file (an object container: the frames that travel, in file order, each verbatim), or a resolved family's sound prefix |
 | checksum | 32 | SHA-256 of `magic ‖ kind ‖ body_len ‖ body`, **after** the body — a trailer, not a header, so the encoder never needs the whole body in hand before writing the header |
 
 **An object-container section classifies its own frames exactly as the live store does** (RFC 162
@@ -72,8 +72,10 @@ wrote them.
 Every repository this format carries from writes exactly 13 sections, in the order above
 (`ArchiveSectionKind`'s own fixed list — `crates/prikk-store/src/archive.rs`).
 
+**An object container's section holds the frames of the objects the repository reaches** (0.71.0), each frame verbatim, in file order; of two records of one block or ref-state, the later (the one `prikk verify` judges). What nothing reaches is left out, and `archive export` prints how many and of which kinds (`left out: …`; in `--format json`, `left_out`). The filter applies **only when the walk finished**; for a repository whose walk cannot (a record that does not parse, an object that cannot be read or is named and not held, a pointer or index file that cannot be read or does not agree with the ref log) the sections are what 0.70.0 wrote, byte for byte. No format change: a release from 0.60.0 reads the smaller archive.
+
 **Damage in an object container, the ref log, the maintainer record, or the author-key material
-travels verbatim** — the archive is a faithful copy, damage included, and `archive verify` names it
+travels verbatim, in a repository whose walk cannot finish** — the archive is a faithful copy, damage included, and `archive verify` names it
 rather than refusing the export. **A slotted family that cannot be resolved** (an ambiguous lost
 generation log, or genuine interior damage in the resolved content) **refuses the whole export
 before anything is written**, naming the existing `doctor`/`verify` texts for that state.
