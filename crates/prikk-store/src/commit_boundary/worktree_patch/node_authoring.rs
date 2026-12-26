@@ -1876,7 +1876,19 @@ fn plan_delete(base: &BaselineFile, path: &str) -> PlannedOp {
             node_id: base.node_id,
             old_node_kind: base.kind,
             preimage: DeleteNodePreimage::File {
-                old_blob_id: base.blob_id,
+                // F1 control 6 (`test-support` only): a delete that names an id which is not the file's content.
+                old_blob_id: {
+                    #[cfg(feature = "test-support")]
+                    let forged =
+                        crate::foundation::test_hooks::forge_for_test("delete-wrong-preimage");
+                    #[cfg(not(feature = "test-support"))]
+                    let forged = false;
+                    if forged {
+                        ObjectId::from_bytes([0x5a; 32])
+                    } else {
+                        base.blob_id
+                    }
+                },
                 old_mode: base.mode,
             },
         }),
@@ -2010,6 +2022,11 @@ fn write_content_blob(
     let payload = BlobPayload::new(kind, bytes.to_vec());
     let canonical = payload.to_canonical_bytes().map_err(AuthorError::Store)?;
     let envelope = ObjectEnvelope::unsigned(ObjectType::Blob, 1, canonical);
+    // F1 control 5 (`test-support` only): the blob a `CreateFile` names is never stored.
+    #[cfg(feature = "test-support")]
+    if crate::foundation::test_hooks::forge_for_test("blob-not-stored") {
+        return Ok(envelope.object_id());
+    }
     // RFC 111 §6.1 Stage 2: no longer clones the store to get a mutable local (`FileObjectStore`
     // tolerated that -- stateless, so a clone was harmless -- but cloning `ObjectWriteSession` would
     // fork its in-memory snapshot, silently discarding this write from the caller's own copy). Takes

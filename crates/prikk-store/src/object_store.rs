@@ -65,6 +65,40 @@ pub(crate) fn a_container_holds_a_record_of(
     Ok(false)
 }
 
+/// Which of `ids` a Blob container holds a (parsing) record of, whatever the object index says: **one read of the Blob container for the whole set** (F1: every id a patch only names and the
+/// index does not list is asked at once, not one scan each). Asked only when such an id exists.
+pub(crate) fn blob_container_holds_records_of(
+    layout: &RepositoryLayout,
+    ids: &std::collections::BTreeSet<ObjectId>,
+) -> Result<std::collections::BTreeSet<ObjectId>> {
+    #[cfg(test)]
+    let _whole_read_scope = crate::foundation::fsutil::whole_read_guard::declare("verify-scan");
+    let mut found = std::collections::BTreeSet::new();
+    if ids.is_empty() {
+        return Ok(found);
+    }
+    let path = layout.container_slot_path(
+        ObjectType::Blob,
+        crate::foundation::layout::ContainerSlot::A,
+    );
+    let relative = layout.repository_relative(&path)?;
+    let Some(bytes) = crate::foundation::fsutil::read_file_if_exists(
+        layout.repository_mutation_root(),
+        &relative,
+    )?
+    else {
+        return Ok(found);
+    };
+    let replay = crate::foundation::container::decode_container_records(ObjectType::Blob, &bytes)?;
+    for record in &replay.records {
+        let id = record.envelope.object_id();
+        if ids.contains(&id) {
+            found.insert(id);
+        }
+    }
+    Ok(found)
+}
+
 /// **0.71.0 Series 3f**: what a sentence that says an object is *missing* or *not held* adds when `reader` is a repository's and a container holds a record of `id` that the object index does not
 /// list (the index file is gone, or cut at an entry): `"; a container holds it and the object index does not list it: run `prikk doctor --repair-index` ..."`, else the empty string. The
 /// containers are read **only when the sentence is about to be printed** (the caller already failed to find the object).

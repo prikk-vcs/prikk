@@ -3171,6 +3171,7 @@ fn verify_queued_patch_connectivity(
     default_replay: Option<&WalReplay>,
 ) -> Result<Vec<ConnectivityIssue>> {
     let mut issues = Vec::new();
+    let mut unheld_named: Vec<(ObjectId, String, std::ffi::OsString)> = Vec::new();
     for name in layout.active_session_names()? {
         // Addendum 1 fix 4: `default`'s own bytes were already decoded by the `WalReplay` stage --
         // reusing that result here (rather than calling `Wal::replay()` a second time) is what keeps
@@ -3198,19 +3199,27 @@ fn verify_queued_patch_connectivity(
         };
         for record in &replay.records {
             let patch_id = record.envelope.object_id();
-            let blob_ids = crate::patch_replay::decode::patch_referenced_blob_ids(
+            let blob_ids = crate::patch_replay::decode::patch_blob_ids(
                 &record.envelope.canonical_payload,
                 record.envelope.schema_version,
             )?;
-            for blob_id in blob_ids {
-                let referencing_work =
-                    format!("queued patch {patch_id} in active session {name:?}");
+            let referencing_work = format!("queued patch {patch_id} in active session {name:?}");
+            // What the patch needs must be held. What a file delete only names (F1) is judged when held, and is not damage when not held, unless a container holds a record of it.
+            for (blob_id, needed) in blob_ids
+                .needed
+                .iter()
+                .map(|id| (*id, true))
+                .chain(blob_ids.named.iter().map(|id| (*id, false)))
+            {
                 match object_store.read_typed(blob_id, ObjectType::Blob) {
                     Ok(Some(_)) => {}
+                    Ok(None) if !needed => {
+                        unheld_named.push((blob_id, referencing_work.clone(), name.clone()));
+                    }
                     Ok(None) => issues.push(ConnectivityIssue {
                         object_id: blob_id,
                         object_type: ObjectType::Blob,
-                        referencing_work,
+                        referencing_work: referencing_work.clone(),
                         problem: format!(
                             "missing{}",
                             crate::object_store::index_lost_suffix(object_store, blob_id)
@@ -3220,11 +3229,32 @@ fn verify_queued_patch_connectivity(
                     Err(err) => issues.push(ConnectivityIssue {
                         object_id: blob_id,
                         object_type: ObjectType::Blob,
-                        referencing_work,
+                        referencing_work: referencing_work.clone(),
                         problem: err.to_string(),
                         active_session: name.clone(),
                     }),
                 }
+            }
+        }
+    }
+    // F1: the ids only a delete names and the index does not list: **one** search of the Blob container for all of them. One a container holds is the index's loss, and is said as it is for any blob.
+    if !unheld_named.is_empty() {
+        let wanted: std::collections::BTreeSet<ObjectId> =
+            unheld_named.iter().map(|(id, _, _)| *id).collect();
+        let found = crate::object_store::blob_container_holds_records_of(layout, &wanted)
+            .unwrap_or_default();
+        for (blob_id, referencing_work, active_session) in unheld_named {
+            if found.contains(&blob_id) {
+                issues.push(ConnectivityIssue {
+                    object_id: blob_id,
+                    object_type: ObjectType::Blob,
+                    referencing_work,
+                    problem: format!(
+                        "missing; a container holds it and the object index does not list it: {}",
+                        crate::object_store::INDEX_LOST_IT
+                    ),
+                    active_session,
+                });
             }
         }
     }

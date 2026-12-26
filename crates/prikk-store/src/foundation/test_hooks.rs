@@ -51,7 +51,9 @@ pub(crate) fn pause_for_test(var: &str) {
 /// - **`checkpoint`**: a checkpoint is written whether or not one is due, and its snapshot manifest does not describe its Block (`seal_block_classified`: one entry of the state left out); `validate_snapshot_manifest` then lets that same process (the sender's export) pass it.
 /// - **`unrecorded-author`**: a Patch's AUTHOR key material is not recorded where the patch is authored (`node_authoring`), so a delivery carries none for it.
 /// - **`export-everything`** (0.71.0 Series 2): `archive export` carries every record, as 0.70.0 wrote it (`archive::reached::plan`), so a test can make the archive of a repository that holds what the export now leaves out.
-/// - **`baseline`**: a merge Block records as its baseline the other side's tip, which is not a common ancestor of its parents (`seal_block_classified`).
+/// - **`blob-not-stored`** (F1, release preparation): the blob a `CreateFile` names is not stored (`node_authoring::write_content_blob`), so a history names a blob nothing holds.
+/// - **`delete-wrong-preimage`** (F1): a file delete records an id that is not the file's content (`node_authoring::plan_delete`).
+/// - **`baseline`**:/// - **`baseline`**: a merge Block records as its baseline the other side's tip, which is not a common ancestor of its parents (`seal_block_classified`).
 #[cfg(feature = "test-support")]
 pub(crate) fn forge_for_test(kind: &str) -> bool {
     std::env::var("PRIKK_TEST_FORGE")

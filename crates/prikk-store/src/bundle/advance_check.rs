@@ -159,6 +159,7 @@ pub(crate) fn verify_advance(
         .values()
         .flat_map(|(_, payload)| payload.patch_ids.iter().copied())
         .collect();
+    let mut unheld_named: BTreeSet<ObjectId> = BTreeSet::new();
     for patch_id in &patch_ids {
         let Some(envelope) = reader.read_typed(*patch_id, ObjectType::Patch)? else {
             return Ok(fails(
@@ -173,19 +174,29 @@ pub(crate) fn verify_advance(
             return Ok(fails(ObjectType::Patch, *patch_id, error));
         }
         // Each Blob its operations name (`verify`'s connectivity: every Blob a Patch references is present), and the Blob's own schema and signature envelope.
-        match crate::patch_replay::decode::patch_referenced_blob_ids(
+        match crate::patch_replay::decode::patch_blob_ids(
             &envelope.canonical_payload,
             envelope.schema_version,
         ) {
             Err(error) => return Ok(fails(ObjectType::Patch, *patch_id, error)),
             Ok(blob_ids) => {
-                for blob_id in blob_ids {
+                // What the patch needs must be held. What a file delete only names (F1) is the same as in `verify`: judged when held, and not damage when not.
+                for (blob_id, needed) in blob_ids
+                    .needed
+                    .iter()
+                    .map(|id| (*id, true))
+                    .chain(blob_ids.named.iter().map(|id| (*id, false)))
+                {
                     let Some(blob) = reader.read_typed(blob_id, ObjectType::Blob)? else {
-                        return Ok(fails(
-                            ObjectType::Blob,
-                            blob_id,
-                            format!("the blob that patch {patch_id} names is missing"),
-                        ));
+                        if needed {
+                            return Ok(fails(
+                                ObjectType::Blob,
+                                blob_id,
+                                format!("the blob that patch {patch_id} names is missing"),
+                            ));
+                        }
+                        unheld_named.insert(blob_id);
+                        continue;
                     };
                     if let Err(error) = crate::format::validate_read_schema(format, &blob)
                         .and_then(|()| blob.signature_issues().map(|_| ()))
@@ -211,6 +222,23 @@ pub(crate) fn verify_advance(
             Ok(entries)
         }) {
             return Ok(fails(ObjectType::Patch, *patch_id, error));
+        }
+    }
+
+    // F1: a blob only a file delete names, that nothing holds, is not damage -- but when this repository's own container holds a record of it, the index lost it, and `verify` says so. **One** search.
+    if let (false, Some(own)) = (unheld_named.is_empty(), reader.repository_layout()) {
+        if let Ok(found) = crate::object_store::blob_container_holds_records_of(own, &unheld_named)
+        {
+            if let Some(blob_id) = found.iter().next() {
+                return Ok(fails(
+                    ObjectType::Blob,
+                    *blob_id,
+                    format!(
+                        "a patch names it, a container holds it and the object index does not list it: {}",
+                        crate::object_store::INDEX_LOST_IT
+                    ),
+                ));
+            }
         }
     }
 

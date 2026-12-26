@@ -323,32 +323,38 @@ pub(crate) fn decode_patch_operations(
     Ok(operations)
 }
 
-/// Every Blob a Patch's own operations reference, independently of any Block's `snapshot_blob_ref`
+/// The Blobs a Patch's own operations reference, in two kinds (0.71.0 release preparation, F1). **Needed:** what replay reads, so the repository must hold it (`CreateFile.blob_id`, both ids of
+/// `ReplaceBinary`). **Named:** the old content a file `DeleteNode` records -- a statement that replay *checks* the bytes against, not an object the repository must hold: after text edits
+/// no blob was ever stored for that content (DC-65). Not held, it is neither damage nor a hole; held, it is reached and judged like any blob. **This is the one place that says which is which;**
+/// no reader decides it again for itself.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub(crate) struct PatchBlobIds {
+    pub(crate) needed: Vec<ObjectId>,
+    pub(crate) named: Vec<ObjectId>,
+}
+
+/// Every Blob a Patch's own operations reference, in the two kinds of [`PatchBlobIds`], independently of any Block's `snapshot_blob_ref`
 /// (RFC 162 rule 2: connectivity from queued and sealed patches alike). `CreateFile.blob_id`,
 /// `ReplaceBinary.{old_blob_id,new_blob_id}`, and a file-kind `DeleteNode`'s `old_blob_id` are the only
 /// blob-carrying operation fields (`EditText`/`RenamePath`/`ChangePerm`/`CreateSymlink`/a symlink
-/// `DeleteNode` carry none). Mirrors `bundle.rs`'s existing inline match over the same three kinds,
-/// extracted so `verify`'s new connectivity check does not triplicate it.
-pub(crate) fn patch_referenced_blob_ids(
-    bytes: &[u8],
-    schema_version: u32,
-) -> Result<Vec<ObjectId>> {
-    let mut blob_ids = Vec::new();
+/// `DeleteNode` carry none).
+pub(crate) fn patch_blob_ids(bytes: &[u8], schema_version: u32) -> Result<PatchBlobIds> {
+    let mut ids = PatchBlobIds::default();
     for operation in decode_patch_operations(bytes, schema_version)? {
         match operation.kind {
-            DecodedOperationKind::CreateFile { blob_id, .. } => blob_ids.push(blob_id),
+            DecodedOperationKind::CreateFile { blob_id, .. } => ids.needed.push(blob_id),
             DecodedOperationKind::ReplaceBinary {
                 old_blob_id,
                 new_blob_id,
                 ..
             } => {
-                blob_ids.push(old_blob_id);
-                blob_ids.push(new_blob_id);
+                ids.needed.push(old_blob_id);
+                ids.needed.push(new_blob_id);
             }
             DecodedOperationKind::DeleteNode {
                 preimage: DecodedDeletePreimage::File { old_blob_id, .. },
                 ..
-            } => blob_ids.push(old_blob_id),
+            } => ids.named.push(old_blob_id),
             DecodedOperationKind::DeleteNode { .. }
             | DecodedOperationKind::EditText { .. }
             | DecodedOperationKind::RenamePath { .. }
@@ -356,7 +362,21 @@ pub(crate) fn patch_referenced_blob_ids(
             | DecodedOperationKind::CreateSymlink { .. } => {}
         }
     }
-    Ok(blob_ids)
+    // What one operation of the patch needs is not "only named" by another of the same patch.
+    let needed = ids.needed.clone();
+    ids.named.retain(|id| !needed.contains(id));
+    Ok(ids)
+}
+
+/// Every Blob id a Patch references, needed and named together (what a reader that only wants to *reach* them asks).
+pub(crate) fn patch_referenced_blob_ids(
+    bytes: &[u8],
+    schema_version: u32,
+) -> Result<Vec<ObjectId>> {
+    let ids = patch_blob_ids(bytes, schema_version)?;
+    let mut all = ids.needed;
+    all.extend(ids.named);
+    Ok(all)
 }
 
 /// Decode a Patch's retired `parent_patch_ids` (tag 2, repeated `object_id`) from its canonical

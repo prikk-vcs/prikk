@@ -261,6 +261,14 @@ fn compute_reachable_object_ids_with_pending_roots(
         }
     }
 
+    // F1: what a patch only *names* (the old content a file delete records) is not an object the repository must hold. Not held, it is not a hole in the walk -- unless a container holds a
+    // record of it (the index lost it), which is asked once for all of them after the walk.
+    let needed_ids: std::cell::RefCell<BTreeSet<ObjectId>> =
+        std::cell::RefCell::new(BTreeSet::new());
+    let named_ids: std::cell::RefCell<BTreeSet<ObjectId>> =
+        std::cell::RefCell::new(BTreeSet::new());
+    let unheld_named: std::cell::RefCell<BTreeSet<ObjectId>> =
+        std::cell::RefCell::new(BTreeSet::new());
     // `None` for an id already reached, or one that is missing or unreadable: not reachable, and nothing to expand past it. Its own absence (if
     // this id was itself a dangling reference) is reported by whichever existing check named it; this walk only builds forward from what it reads.
     let step = |id: ObjectId, reached: &mut BTreeSet<ObjectId>| {
@@ -270,7 +278,11 @@ fn compute_reachable_object_ids_with_pending_roots(
         let envelope = match object_store.read_object(id) {
             Ok(Some(envelope)) => envelope,
             Ok(None) => {
-                note_incomplete(format!("{id} is named and not held"));
+                if named_ids.borrow().contains(&id) && !needed_ids.borrow().contains(&id) {
+                    unheld_named.borrow_mut().insert(id);
+                } else {
+                    note_incomplete(format!("{id} is named and not held"));
+                }
                 return None;
             }
             Err(err) => {
@@ -279,7 +291,19 @@ fn compute_reachable_object_ids_with_pending_roots(
             }
         };
         reached.insert(id);
-        Some(expand_frontier(&envelope))
+        let (next, named) = expand_frontier_classified(&envelope);
+        if envelope.object_type == ObjectType::Patch {
+            let mut named_set = named_ids.borrow_mut();
+            let mut needed_set = needed_ids.borrow_mut();
+            for blob_id in &next {
+                if named.contains(blob_id) {
+                    named_set.insert(*blob_id);
+                } else {
+                    needed_set.insert(*blob_id);
+                }
+            }
+        }
+        Some(next)
     };
     // Open local roots first: an object one of them reaches is read once and is never set aside.
     while let Some(id) = frontier.pop() {
@@ -343,6 +367,23 @@ fn compute_reachable_object_ids_with_pending_roots(
     while let Some(id) = frontier.pop() {
         if let Some(next) = step(id, &mut reached) {
             frontier.extend(next);
+        }
+    }
+    // F1: the blobs only a file delete names and the object index does not list: **one** search of the Blob container for all of them. One a container holds means the index lost it.
+    let unheld = unheld_named.into_inner();
+    if !unheld.is_empty() {
+        match crate::object_store::blob_container_holds_records_of(layout, &unheld) {
+            Ok(found) => {
+                if let Some(id) = found.iter().next() {
+                    note_incomplete(format!(
+                        "{id} is named by a patch, is in a container, and is not in the object index"
+                    ));
+                }
+            }
+            Err(err) => note_incomplete(format!(
+                "{} object(s) a patch only names are not held and the containers cannot be searched for them: {err}",
+                unheld.len()
+            )),
         }
     }
     // A received root's own pointer list that cannot be read is an `Err` above (`?`), which the caller reads as unfinished.
@@ -517,6 +558,15 @@ pub(crate) fn superseded_positions(ids: &[ObjectId]) -> BTreeSet<usize> {
 /// decode failure here means nothing is pushed, the same outcome the old inline `continue` gave:
 /// this object is still marked reached by the caller, but the walk builds no further than it.
 pub(crate) fn expand_frontier(envelope: &ObjectEnvelope) -> Vec<ObjectId> {
+    expand_frontier_classified(envelope).0
+}
+
+/// [`expand_frontier`], and which of the ids it names are **only named** by a patch (the old content a file delete records: [`PatchBlobIds`](crate::patch_replay::decode::PatchBlobIds)). The
+/// second list is a subset of the first; empty for every object but a Patch.
+pub(crate) fn expand_frontier_classified(
+    envelope: &ObjectEnvelope,
+) -> (Vec<ObjectId>, Vec<ObjectId>) {
+    let mut named_only = Vec::new();
     let mut next = Vec::new();
     match envelope.object_type {
         ObjectType::RefState => {
@@ -524,7 +574,7 @@ pub(crate) fn expand_frontier(envelope: &ObjectEnvelope) -> Vec<ObjectId> {
                 &envelope.canonical_payload,
                 envelope.schema_version,
             ) else {
-                return next;
+                return (next, named_only);
             };
             next.push(payload.target_object_id);
             if let Some(previous) = payload.previous_ref_state_id {
@@ -533,13 +583,13 @@ pub(crate) fn expand_frontier(envelope: &ObjectEnvelope) -> Vec<ObjectId> {
         }
         ObjectType::Tag => {
             let Ok(payload) = TagPayload::decode_canonical(&envelope.canonical_payload) else {
-                return next;
+                return (next, named_only);
             };
             next.push(payload.target_block_id);
         }
         ObjectType::Block => {
             let Ok(payload) = BlockPayload::decode_canonical(&envelope.canonical_payload) else {
-                return next;
+                return (next, named_only);
             };
             next.extend(payload.parent_block_ids.iter().copied());
             next.extend(payload.patch_ids.iter().copied());
@@ -559,13 +609,15 @@ pub(crate) fn expand_frontier(envelope: &ObjectEnvelope) -> Vec<ObjectId> {
         // Patch stays reached (it was already inserted into `reached` by the caller before
         // `expand_frontier` runs), the walk simply builds no further past it.
         ObjectType::Patch => {
-            let Ok(blob_ids) = crate::patch_replay::decode::patch_referenced_blob_ids(
+            let Ok(blob_ids) = crate::patch_replay::decode::patch_blob_ids(
                 &envelope.canonical_payload,
                 envelope.schema_version,
             ) else {
-                return next;
+                return (next, named_only);
             };
-            next.extend(blob_ids);
+            next.extend(blob_ids.needed);
+            next.extend(blob_ids.named.iter().copied());
+            named_only = blob_ids.named;
         }
         // 0.56.0 P4: a reachable Blob of kind `Snapshot` (a checkpoint's manifest, named by a
         // reachable Block's `snapshot_blob_ref`) reaches every content Blob its entries name. An
@@ -579,13 +631,13 @@ pub(crate) fn expand_frontier(envelope: &ObjectEnvelope) -> Vec<ObjectId> {
         ObjectType::Blob => {
             let Ok(blob) = prikk_object::BlobPayload::decode_canonical(&envelope.canonical_payload)
             else {
-                return next;
+                return (next, named_only);
             };
             if blob.blob_kind != prikk_object::BlobKind::Snapshot {
-                return next;
+                return (next, named_only);
             }
             let Ok(manifest) = crate::snapshot::SnapshotManifest::decode(&blob.content) else {
-                return next;
+                return (next, named_only);
             };
             for entry in &manifest.entries {
                 if let crate::state_root::StateRootContent::Blob(blob_id) = &entry.content {
@@ -599,5 +651,5 @@ pub(crate) fn expand_frontier(envelope: &ObjectEnvelope) -> Vec<ObjectId> {
         | ObjectType::RecoveryNote
         | ObjectType::RecognitionClaim => {}
     }
-    next
+    (next, named_only)
 }

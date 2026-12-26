@@ -67,6 +67,8 @@ mod series3e_worktree_temporaries;
 mod support;
 // The file itself keeps its own name; the `mod` identifier is adjusted to snake_case
 // (`rustc`'s `nonstandard_style` lint, `-D warnings` under the `clippy*` gates).
+#[path = "verify_and_doctor/f1_a_delete_names_its_old_content.rs"]
+mod f1_a_delete_names_its_old_content;
 #[path = "verify_and_doctor/j2b_received_unadopted.rs"]
 mod j2b_received_unadopted;
 #[path = "verify_and_doctor/j3b_doctor_json.rs"]
