@@ -5,6 +5,8 @@
 
 #[path = "extract_and_read/extract.rs"]
 mod extract;
+// A pseudo-terminal through util-linux's `script`: a unix test, as `rfc157_cat`'s terminal helpers it uses are.
+#[cfg(unix)]
 #[path = "extract_and_read/fix6_file_content_on_a_terminal.rs"]
 mod fix6_file_content_on_a_terminal;
 #[path = "extract_and_read/j2c_log_paths.rs"]
