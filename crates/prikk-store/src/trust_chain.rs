@@ -61,6 +61,7 @@ pub(crate) mod container;
 pub(crate) mod derive;
 pub(crate) mod framed;
 pub(crate) mod key_pairs;
+pub(crate) mod named_objects;
 pub(crate) mod point_reach;
 pub(crate) mod record_file;
 pub(crate) mod statement;

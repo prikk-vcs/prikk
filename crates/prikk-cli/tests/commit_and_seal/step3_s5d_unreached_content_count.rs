@@ -70,8 +70,10 @@ fn uncommit_of_a_binary_patch_leaves_one_count_line_and_the_json_lists_the_blob(
         lines[0]
     );
     for part in [
-        "harmless",
+        "do not change what `verify` trusts",
+        "still in this repository's store",
         "no command removes them.",
+        "`prikk archive export` leaves them out of a copy",
         "--format json",
         "uncommit",
     ] {

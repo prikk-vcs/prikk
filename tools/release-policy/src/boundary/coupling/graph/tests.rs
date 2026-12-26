@@ -216,7 +216,8 @@ fn walk_finds_the_confirmed_production_module_count() {
     // 0.70.0 Series 4a added `stderr` (the one writer for standard error: a failed write is dropped, never a panic): 251 -> 252.
     // 0.70.0 fix 14 added `bundle::advance_check` (what an advance brings, judged with `verify`'s own checks before the first write): 252 -> 253.
     // 0.70.0 fix 5 added `bundle::reach` (what a bundle's own ref reaches: an object nothing names, and a Block or RefState with no maintainer signature, are refused): 253 -> 254.
-    assert_eq!(modules.len(), 254, "modules: {modules:?}");
+    // 0.71.0 Series 2 added `archive::reached` (what `archive export` leaves out: the plan of the filtered sections; `archive.rs` is near the line limit) and `trust_chain::named_objects` (what a record of the chain names, a root of `verify`'s walk): 254 -> 256.
+    assert_eq!(modules.len(), 256, "modules: {modules:?}");
     assert!(
         !modules
             .iter()

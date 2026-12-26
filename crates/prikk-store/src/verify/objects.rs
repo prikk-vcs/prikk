@@ -616,17 +616,12 @@ fn superseded_record_positions(
     if !matches!(object_type, ObjectType::Block | ObjectType::RefState) {
         return HashSet::new();
     }
-    let mut latest: std::collections::HashMap<ObjectId, usize> = std::collections::HashMap::new();
-    let mut ids = Vec::with_capacity(records.len());
-    for (position, record) in records.iter().enumerate() {
-        let id = record.envelope.object_id();
-        latest.insert(id, position);
-        ids.push(id);
-    }
-    ids.iter()
-        .enumerate()
-        .filter(|(position, id)| latest.get(id) != Some(position))
-        .map(|(position, _)| position)
+    let ids: Vec<ObjectId> = records
+        .iter()
+        .map(|record| record.envelope.object_id())
+        .collect();
+    super::reachability::superseded_positions(&ids)
+        .into_iter()
         .collect()
 }
 
@@ -733,7 +728,8 @@ fn verify_object_record(
         // `trust.rs`'s own doc), and neither type ever had a publication-trust check to skip in
         // the first place. Only the recording side widens; the trust-check side stays exactly as
         // narrow as before this round.
-        ObjectType::Patch | ObjectType::Blob => {
+        // 0.71.0: a Tag too -- reached when a held, reached RefState names it (`expand_frontier`), unreached when its pointer was removed (a received tag).
+        ObjectType::Patch | ObjectType::Blob | ObjectType::Tag => {
             if !ctx.classifier.reachable.contains(&object_id) {
                 ctx.classifier.unreached.push(super::UnreachedObject {
                     object_id,

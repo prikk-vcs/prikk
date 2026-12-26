@@ -104,6 +104,10 @@ pub(super) struct Reachability {
     /// 0.66.0: what **closed local branches reach and nothing else does** (no open branch, tag, received ref or pending patch), each with the
     /// first such branch's name. A subset of `local`.
     pub(super) closed_only: BTreeMap<ObjectId, String>,
+    /// 0.71.0: **why this walk did not finish**, or `None` when it did. A walk is finished when every id it was asked to read was read: a root, or an object a read
+    /// object names, that is **absent** (`Ok(None)`) or **cannot be read** (`Err`), or a trust chain that does not derive, leaves it unfinished. `verify` ignores
+    /// this (it says each of those where it belongs); `archive export` filters only when it is `None` (RFC 155 R1: in doubt, nothing is left out).
+    pub(super) incomplete: Option<String>,
 }
 
 /// The local branches whose current RefState closes them **and is itself trusted** (`counts`), by name, with that RefState's id. **A distrusted
@@ -193,6 +197,24 @@ fn compute_reachable_object_ids_with_pending_roots(
 ) -> Result<Reachability> {
     let mut reached: BTreeSet<ObjectId> = BTreeSet::new();
     let mut frontier: Vec<ObjectId> = Vec::new();
+    let incomplete: std::cell::RefCell<Option<String>> = std::cell::RefCell::new(None);
+    let note_incomplete = |why: String| {
+        let mut slot = incomplete.borrow_mut();
+        if slot.is_none() {
+            *slot = Some(why);
+        }
+    };
+    // 0.71.0: what a record of the trust chain names is a root (a retirement's point, a signed record's statement; *reached*, and judged as before). A chain that does not derive is
+    // `verify`'s to say (`check_chain`); here it only leaves the walk unfinished.
+    // They are reached, **not local**: what a record names is not thereby something a local ref published, so the judgement of an object (`local`) is the one it had
+    // before, and they are walked with the received roots below.
+    let mut trust_named: Vec<ObjectId> = Vec::new();
+    if include_pending_roots {
+        match crate::trust_chain::named_objects::named_objects(layout) {
+            Ok(named) => trust_named = named,
+            Err(err) => note_incomplete(format!("the trust chain does not derive: {err}")),
+        }
+    }
 
     // 0.59.0 RS2a: the pointers are the caller's one read, made before `object_store` was opened (`verify`'s ref view).
     for pointer in pointer_summaries_of(pointers_read.as_ref().map_err(Clone::clone))? {
@@ -242,8 +264,16 @@ fn compute_reachable_object_ids_with_pending_roots(
         if reached.contains(&id) {
             return None;
         }
-        let Ok(Some(envelope)) = object_store.read_object(id) else {
-            return None;
+        let envelope = match object_store.read_object(id) {
+            Ok(Some(envelope)) => envelope,
+            Ok(None) => {
+                note_incomplete(format!("{id} is named and not held"));
+                return None;
+            }
+            Err(err) => {
+                note_incomplete(format!("{id} cannot be read: {err}"));
+                return None;
+            }
         };
         reached.insert(id);
         Some(expand_frontier(&envelope))
@@ -268,6 +298,7 @@ fn compute_reachable_object_ids_with_pending_roots(
     for pointer in list_received_pointers(layout)? {
         frontier.push(pointer.ref_state_id);
     }
+
     while let Some(id) = frontier.pop() {
         if let Some((_, next)) = aside.remove(&id) {
             frontier.extend(next);
@@ -275,6 +306,15 @@ fn compute_reachable_object_ids_with_pending_roots(
             frontier.extend(next);
         }
     }
+    // What the trust chain names is walked last, past what is already reached: an object only a closed branch reaches **stays set aside** (a point names the branch's tip, and
+    // that must not make a closed branch's records count again), and one nothing else reaches is reached and judged as a received one.
+    frontier.extend(trust_named);
+    while let Some(id) = frontier.pop() {
+        if let Some(next) = step(id, &mut reached) {
+            frontier.extend(next);
+        }
+    }
+    // A received root's own pointer list that cannot be read is an `Err` above (`?`), which the caller reads as unfinished.
     Ok(Reachability {
         all: reached,
         local,
@@ -282,7 +322,118 @@ fn compute_reachable_object_ids_with_pending_roots(
             .into_iter()
             .map(|(id, (name, _))| (id, name.to_string()))
             .collect(),
+        incomplete: incomplete.into_inner(),
     })
+}
+
+/// 0.71.0 Series 2: what `archive export` filters by -- **`verify`'s own walk** (one function, [`compute_reachability`]), read for the export's five locks, and whether it
+/// finished.
+pub(crate) struct ArchiveReach {
+    /// Every object any root reaches (a local ref's state, a received one's, accepted work not yet sealed, what the trust chain names).
+    pub(crate) reached: BTreeSet<ObjectId>,
+    /// `None` when the walk finished; otherwise the first thing it could not read or find. The export then leaves nothing out.
+    pub(crate) incomplete: Option<String>,
+}
+
+/// The walk for the archive. **Never an `Err`**: whatever cannot be read is a walk that did not finish, which the export answers by carrying everything.
+pub(crate) fn reach_for_archive(layout: &RepositoryLayout) -> ArchiveReach {
+    let unfinished = |why: String| ArchiveReach {
+        reached: BTreeSet::new(),
+        incomplete: Some(why),
+    };
+    let store = match crate::object_store::ObjectReadSnapshot::open(layout) {
+        Ok(store) => store,
+        Err(err) => return unfinished(format!("the object index cannot be read: {err}")),
+    };
+    let pointers = crate::refs::replay_pointer_index(layout);
+    if let Err(err) = &pointers {
+        return unfinished(format!("the ref pointer index cannot be read: {err}"));
+    }
+    // The pointer index and the ref log must agree: a pointer file that is gone, or cut at a record, reads as "no refs", which would make everything unreached.
+    if let Err(why) = pointers_agree_with_the_log(layout, &pointers) {
+        return unfinished(why);
+    }
+    let replay = Wal::for_layout(layout, DEFAULT_ACTIVE_NAME).replay();
+    match compute_reachability(
+        layout,
+        &store,
+        replay.as_ref().ok(),
+        &pointers,
+        &BTreeMap::new(),
+    ) {
+        Ok(reached) => ArchiveReach {
+            reached: reached.all,
+            incomplete: reached.incomplete,
+        },
+        Err(err) => unfinished(format!(
+            "the walk could not read what it starts from: {err}"
+        )),
+    }
+}
+
+/// Whether the local pointers and the ref log say the same thing: every ref the log has, at the state of its **last** update, is a pointer at that state, and every pointer
+/// is a ref the log has. At an export (under the five locks, after the in-flight refusal) an honest repository agrees; a pointer index that is gone or cut does not, and the
+/// walk from it would find no roots.
+fn pointers_agree_with_the_log(
+    layout: &RepositoryLayout,
+    pointers: &Result<PointerIndexReplay>,
+) -> std::result::Result<(), String> {
+    let mut in_log: BTreeMap<String, (u64, ObjectId)> = BTreeMap::new();
+    match crate::refs::read_and_decode_ref_log(layout, "verify-scan") {
+        Ok(Some(decoded)) => {
+            for envelope in decoded.replay.envelopes() {
+                let update =
+                    prikk_object::RefUpdatePayload::decode_canonical(&envelope.canonical_payload)
+                        .map_err(|err| format!("a ref log record does not decode: {err}"))?;
+                let newer = in_log
+                    .get(&update.ref_name)
+                    .is_none_or(|(seq, _)| update.update_seq >= *seq);
+                if newer {
+                    in_log.insert(
+                        update.ref_name,
+                        (update.update_seq, update.new_ref_state_id),
+                    );
+                }
+            }
+        }
+        Ok(None) => {}
+        Err(err) => return Err(format!("the ref log cannot be read: {err}")),
+    }
+    let summaries = pointer_summaries_of(pointers.as_ref().map_err(Clone::clone))
+        .map_err(|err| format!("the ref pointer index cannot be read: {err}"))?;
+    if summaries.len() != in_log.len() {
+        return Err(format!(
+            "the ref pointer index names {} ref(s) and the ref log {}",
+            summaries.len(),
+            in_log.len()
+        ));
+    }
+    for pointer in summaries {
+        match in_log.get(&pointer.ref_name) {
+            Some((_, state)) if *state == pointer.ref_state_id => {}
+            _ => {
+                return Err(format!(
+                    "the ref pointer index and the ref log do not agree about {}",
+                    pointer.ref_name
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The positions, among `ids` (one per sound record of a container, in order), of the records a **later record of the same id** replaces. The one decision
+/// `verify` (which record of a Block or a RefState it judges) and `archive export` (which record travels) share: **the last one**.
+pub(crate) fn superseded_positions(ids: &[ObjectId]) -> BTreeSet<usize> {
+    let mut latest: BTreeMap<ObjectId, usize> = BTreeMap::new();
+    for (position, id) in ids.iter().enumerate() {
+        latest.insert(*id, position);
+    }
+    ids.iter()
+        .enumerate()
+        .filter(|(position, id)| latest.get(id) != Some(position))
+        .map(|(position, _)| position)
+        .collect()
 }
 
 /// The frontier-expansion step (0.52.0 step 0, Part C1): given one already-decoded, already-reached

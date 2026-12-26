@@ -19,6 +19,8 @@ pub struct UnreachedContent {
     pub patches: usize,
     /// Unreached Blobs.
     pub blobs: usize,
+    /// 0.71.0: unreached Tags (a received tag whose pointer was removed): a Tag carries a message, and has no publication trust to check.
+    pub tags: usize,
 }
 
 impl UnreachedContent {
@@ -34,32 +36,41 @@ impl UnreachedContent {
         let content = Self {
             patches: count(ObjectType::Patch),
             blobs: count(ObjectType::Blob),
+            tags: count(ObjectType::Tag),
         };
         (content.total() > 0).then_some(content)
     }
 
-    /// Patches plus Blobs.
+    /// Patches plus Blobs plus Tags.
     #[must_use]
     pub const fn total(&self) -> usize {
-        self.patches + self.blobs
+        self.patches + self.blobs + self.tags
     }
 
     /// Whether an object of this type is counted here rather than warned about one by one.
     #[must_use]
     pub const fn counts(object_type: ObjectType) -> bool {
-        matches!(object_type, ObjectType::Patch | ObjectType::Blob)
+        matches!(
+            object_type,
+            ObjectType::Patch | ObjectType::Blob | ObjectType::Tag
+        )
     }
 
     /// The sentence both `verify` and `doctor` print: what these objects are, that they are harmless, that nothing removes them
     /// yet, and where each one is listed.
     #[must_use]
     pub fn sentence(&self) -> String {
+        let tags = if self.tags == 0 {
+            String::new()
+        } else {
+            format!(", {} tag(s)", self.tags)
+        };
         format!(
-            "unreached content: {total} object(s) ({patches} patch(es), {blobs} blob(s)) that nothing reaches -- content left behind, \
+            "unreached content: {total} object(s) ({patches} patch(es), {blobs} blob(s){tags}) that nothing reaches -- content left behind, \
              for example, by a commit taken back (`prikk uncommit`), a received ref removed, a rolled-back block, discarded commits, \
              or an import that was refused or interrupted after its objects were written. Nothing was published under them, so \
-             there is no trust to check; they are harmless, and no command removes them. \
-             `prikk verify --format json` lists each one under `unreached_objects`",
+             there is no trust to check: they do not change what `verify` trusts, they are still in this repository's store, and no command removes them. \
+             `prikk archive export` leaves them out of a copy. `prikk verify --format json` lists each one under `unreached_objects`",
             total = self.total(),
             patches = self.patches,
             blobs = self.blobs,

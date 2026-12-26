@@ -473,7 +473,8 @@ fn a_cfg_test_subtree_is_never_walked() {
     // 0.70.0 Series 4a added `stderr.rs` (the one writer for standard error): 252 -> 253.
     // 0.70.0 fix 14 added `bundle/advance_check.rs` (what an advance brings, judged with `verify`'s own checks before the first write): 253 -> 254.
     // 0.70.0 fix 5 added `bundle/reach.rs` (what a bundle's own ref reaches: an object nothing names, and a Block or RefState with no maintainer signature, are refused): 254 -> 255.
-    assert_eq!(store.production_files, 255);
+    // 0.71.0 Series 2 added `archive/reached.rs` and `trust_chain/named_objects.rs`: 255 -> 257.
+    assert_eq!(store.production_files, 257);
 }
 
 /// Control 4: the report serialises, and its verdict is the one the exit code is taken from.
