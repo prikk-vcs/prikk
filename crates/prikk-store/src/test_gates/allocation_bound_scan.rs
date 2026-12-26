@@ -94,7 +94,7 @@ const ALLOWED: &[Allowed] = &[
         witness: "ObjectOverBound",
     },
     Allowed {
-        file: "archive/verify.rs",
+        file: "foundation/frame_source.rs",
         expr: "read_len",
         bound: "0.52.0 step 2 (RFC 155 §9.4): `SectionFrameSource::read_at`'s one `resize`, the streamed half of the shared container-frame primitive. Its only two callers are outside this file: `FrameSource::scan_for_magic`'s own default windowed body (`foundation/frame_source.rs`) always clamps its request to the fixed `DEFAULT_SCAN_WINDOW_BYTES` constant first; `foundation::container::parse_frame_at_reporting`'s own body read only reaches this call once a claim over `max_body_len` (`Some(DEFAULT_BUNDLE_MAX_OBJECT_BYTES)`, DC-86) has already been refused",
         witness: "DEFAULT_BUNDLE_MAX_OBJECT_BYTES",

@@ -37,7 +37,7 @@ use crate::author::author_key_index::{
 use crate::bundle::DEFAULT_BUNDLE_MAX_OBJECT_BYTES;
 use crate::foundation::byte_cursor::ByteCursor;
 use crate::foundation::container::{ContainerRecordStatus, decode_frames_with};
-use crate::foundation::frame_source::FrameSource;
+use crate::foundation::frame_source::{FrameSource, SectionFrameSource};
 use crate::foundation::layout::persisted_object_types;
 use crate::object_store::ObjectReader;
 use crate::received::received_index::{
@@ -964,70 +964,6 @@ fn section_header_and_checksum<R: Read + Seek>(
     Ok(Some(
         computed_matches_stored && stored_matches_manifest_entry,
     ))
-}
-
-/// A [`FrameSource`] scoped to one archive section's own record area in a seekable source --
-/// 0.52.0 step 2's one streamed implementation of the primitive (RFC 155 §9.4), replacing the
-/// archive's own former hand-written `parse_frame_at_streamed`/`resync_to_next_magic_streamed`/
-/// `sound_frame_after_partial_streamed`/`checksum_mismatch_is_complete_streamed` twins.
-///
-/// `read_at` seeks and reads into `scratch`, a buffer this struct owns and reuses across calls --
-/// never allocating more than the one candidate frame actually being read at a time, the same "never
-/// allocates `len` bytes before confirming they exist" discipline [`FrameSource::read_at`]'s own doc
-/// requires (the DC-86 bound below is always checked, by the shared primitive, before a claim this
-/// large is ever read -- see `parse_frame_at_reporting`'s own doc).
-///
-/// **Does not override [`FrameSource::scan_for_magic`]**: its default, windowed body already does,
-/// through `read_at`, exactly what the archive's old hand-written `resync_to_next_magic_streamed`
-/// did by hand (bounded, overlapping 1 MiB windows, each handed to the real
-/// `frame_resync::resync_to_next_magic` unchanged) -- only [`SliceFrameSource`]
-/// (`foundation/frame_source.rs`) has a reason to override it, to skip windowing entirely on the
-/// store's own zero-copy commit-path reads.
-pub(super) struct SectionFrameSource<'a, R: Read + Seek> {
-    source: &'a mut R,
-    record_area_start: u64,
-    section_len: usize,
-    scratch: Vec<u8>,
-}
-
-impl<'a, R: Read + Seek> SectionFrameSource<'a, R> {
-    pub(super) fn new(source: &'a mut R, record_area_start: u64, section_len: usize) -> Self {
-        Self {
-            source,
-            record_area_start,
-            section_len,
-            scratch: Vec::new(),
-        }
-    }
-}
-
-impl<R: Read + Seek> FrameSource for SectionFrameSource<'_, R> {
-    fn total_len(&self) -> usize {
-        self.section_len
-    }
-
-    // RFC 160 §3.3 (P3): `read_len` is never sized by an unvalidated declared length on its own --
-    // this trait method has exactly two callers, both outside this file: `FrameSource::
-    // scan_for_magic`'s own default windowed body (`foundation/frame_source.rs`) always clamps it
-    // to the fixed `DEFAULT_SCAN_WINDOW_BYTES` constant first; `foundation::container::
-    // parse_frame_at_reporting`'s own body read only reaches this call once `max_body_len` (here,
-    // `Some(DEFAULT_BUNDLE_MAX_OBJECT_BYTES)`, DC-86) has already refused a claim over it. See
-    // `allocation_bound_scan.rs`'s own `ALLOWED` entry for this exact site.
-    fn read_at(&mut self, offset: usize, read_len: usize) -> Result<Option<&[u8]>> {
-        let Some(end) = offset.checked_add(read_len) else {
-            return Ok(None);
-        };
-        if end > self.section_len {
-            return Ok(None);
-        }
-        self.source
-            .seek(SeekFrom::Start(self.record_area_start + offset as u64))?;
-        self.scratch.resize(read_len, 0);
-        self.source.read_exact(&mut self.scratch)?;
-        // `self.scratch` is exactly `read_len` bytes long after the `resize` above -- returned
-        // whole, not re-sliced, so clippy's `indexing_slicing` has nothing to flag.
-        Ok(Some(self.scratch.as_slice()))
-    }
 }
 
 /// Classify every record in one section's own record area, calling `on_record` for each sound one.

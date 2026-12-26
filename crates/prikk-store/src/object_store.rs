@@ -65,14 +65,13 @@ pub(crate) fn a_container_holds_a_record_of(
     Ok(false)
 }
 
-/// Which of `ids` a Blob container holds a (parsing) record of, whatever the object index says: **one read of the Blob container for the whole set** (F1: every id a patch only names and the
-/// index does not list is asked at once, not one scan each). Asked only when such an id exists.
+/// Which of `ids` a Blob container holds a (parsing) record of, whatever the object index says: **one pass over the container for the whole set** (F1: every id a patch only names and the
+/// index does not list is asked at once, not one scan each), **one frame at a time** -- the container is never held whole (`archive export` of a repository with one edited-then-deleted file
+/// must not need a multiple of everything the repository stores). A record that does not parse does not stop the search for the others. Asked only when such an id exists.
 pub(crate) fn blob_container_holds_records_of(
     layout: &RepositoryLayout,
     ids: &std::collections::BTreeSet<ObjectId>,
 ) -> Result<std::collections::BTreeSet<ObjectId>> {
-    #[cfg(test)]
-    let _whole_read_scope = crate::foundation::fsutil::whole_read_guard::declare("verify-scan");
     let mut found = std::collections::BTreeSet::new();
     if ids.is_empty() {
         return Ok(found);
@@ -81,21 +80,28 @@ pub(crate) fn blob_container_holds_records_of(
         ObjectType::Blob,
         crate::foundation::layout::ContainerSlot::A,
     );
-    let relative = layout.repository_relative(&path)?;
-    let Some(bytes) = crate::foundation::fsutil::read_file_if_exists(
-        layout.repository_mutation_root(),
-        &relative,
-    )?
-    else {
-        return Ok(found);
+    let mut file = match std::fs::File::open(&path) {
+        Ok(file) => file,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(found),
+        Err(err) => return Err(err.into()),
     };
-    let replay = crate::foundation::container::decode_container_records(ObjectType::Blob, &bytes)?;
-    for record in &replay.records {
-        let id = record.envelope.object_id();
-        if ids.contains(&id) {
-            found.insert(id);
-        }
-    }
+    let len = file.metadata()?.len();
+    let section_len = usize::try_from(len)
+        .map_err(|_| PrikkError::Integrity("the blob container is too long to scan".to_string()))?;
+    let mut source =
+        crate::foundation::frame_source::SectionFrameSource::new(&mut file, 0, section_len);
+    crate::foundation::container::decode_frames_with(
+        ObjectType::Blob,
+        &mut source,
+        None,
+        |record| {
+            let id = record.envelope.object_id();
+            if ids.contains(&id) {
+                found.insert(id);
+            }
+            Ok(())
+        },
+    )?;
     Ok(found)
 }
 

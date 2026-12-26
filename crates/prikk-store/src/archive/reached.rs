@@ -16,8 +16,8 @@ use std::fs::File;
 use prikk_error::Result;
 use prikk_object::{ObjectId, ObjectType};
 
-use super::verify::SectionFrameSource;
 use crate::foundation::container::{ContainerRecordStatus, decode_frames_with};
+use crate::foundation::frame_source::SectionFrameSource;
 use crate::foundation::layout::{ContainerSlot, RepositoryLayout, persisted_object_types};
 use crate::received::received_index::ReceivedIndexShape;
 use crate::verify::reachability::{reach_for_archive, superseded_positions};
