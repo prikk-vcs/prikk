@@ -18,15 +18,18 @@
 use std::path::Path;
 
 use super::u4_unreached_outside_version_rule::{
-    fresh, text, write_block, write_create_file_patch_with_blob, write_ref_state,
+    fresh, maintainer, text, write_block, write_create_file_patch_with_blob, write_ref_state,
 };
 use crate::support;
 use prikk_object::{
-    BlobKind, BlobPayload, CanonicalEncode, DeleteNode, DeleteNodePreimage, NodeId, NodeKind,
-    ObjectEnvelope, ObjectId, ObjectType, Operation, OperationKind, PatchPayload, PatchPurpose,
+    BlobKind, BlobPayload, BlockKind, BlockPayload, CanonicalEncode, DeleteNode,
+    DeleteNodePreimage, NodeId, NodeKind, ObjectEnvelope, ObjectId, ObjectType, Operation,
+    OperationKind, PatchPayload, PatchPurpose,
 };
 use prikk_store::{
-    Ed25519AuthorSigner, FileObjectStore, ObjectWriter, RepositoryLayout, author_signature,
+    Ed25519AuthorSigner, FileObjectStore, ObjectWriter, RepoPath, RepositoryLayout,
+    SnapshotManifest, StateRootContent, StateRootEntry, author_signature, compute_state_root,
+    maintainer_signature,
 };
 
 const INDEX_ENTRY: usize = 133;
@@ -174,6 +177,72 @@ fn a_blob_a_delete_names_that_the_object_index_lost_is_said_so() {
     assert!(
         said.contains("not filtered:") && said.contains("object index"),
         "{said}"
+    );
+    let _ = std::fs::remove_dir_all(&repo);
+}
+
+/// A Block over `parent` that names `snapshot` as its checkpoint manifest (`write_block`, with a snapshot reference).
+fn write_block_with_snapshot(
+    store: &mut FileObjectStore,
+    parent: ObjectId,
+    patch_ids: Vec<ObjectId>,
+    snapshot: ObjectId,
+) -> ObjectId {
+    let payload = BlockPayload {
+        parent_block_ids: vec![parent],
+        kind: BlockKind::Normal,
+        patch_ids,
+        state_merkle_root: compute_state_root(&[]).unwrap(),
+        snapshot_blob_ref: Some(snapshot),
+        mainline_parent_id: None,
+        merge_baseline_block_id: None,
+    };
+    let mut block =
+        ObjectEnvelope::unsigned(ObjectType::Block, 2, payload.to_canonical_bytes().unwrap());
+    let block_id = block.object_id();
+    block
+        .add_signature(maintainer_signature(&maintainer(), ObjectType::Block, block_id).unwrap())
+        .unwrap();
+    store.write_object(&block).unwrap()
+}
+
+/// **Every id that anything but a file delete names is needed.** A checkpoint's manifest names a content blob that a delete in the same history also names: lost, it is a hole, whichever the walk meets
+/// first. (Before the round-2 fix only a Patch added to the walk's needed set, so this blob read as only named and the export filtered.)
+#[test]
+fn a_blob_a_checkpoint_manifest_names_is_needed_even_when_a_delete_names_it_too() {
+    let (repo, mut store, genesis) = fresh("f1-manifest-names-it");
+    let lost = ObjectId::from_bytes([0x7a; 32]);
+    let manifest = SnapshotManifest {
+        entries: vec![StateRootEntry {
+            path: RepoPath::parse("doomed.txt").unwrap(),
+            node_id: NodeId::from_bytes([0x35; 32]),
+            kind: NodeKind::TextFile,
+            mode: 0o100_644,
+            content: StateRootContent::Blob(lost),
+        }],
+    };
+    let snapshot = {
+        let payload = BlobPayload::new(BlobKind::Snapshot, manifest.encode().unwrap());
+        let envelope =
+            ObjectEnvelope::unsigned(ObjectType::Blob, 1, payload.to_canonical_bytes().unwrap());
+        store.write_object(&envelope).unwrap()
+    };
+    // The checkpoint is in the **parent** block and the delete in its child: the walk pops the child's patch first, so the delete names the id before the manifest does -- the order in which only a
+    // walk that counts what every object type names as needed gets it right.
+    let checkpoint = write_block_with_snapshot(&mut store, genesis, Vec::new(), snapshot);
+    let delete = write_delete_patch(&mut store, "doomed.txt", 0x35, lost);
+    let block = write_block(&mut store, checkpoint, vec![delete]);
+    let state = write_ref_state(&mut store, "heads/side", block);
+    prikk_store::write_received_pointer_for_test(
+        &RepositoryLayout::open(&repo).unwrap(),
+        "remotes/heads/side",
+        state,
+    )
+    .unwrap();
+    let said = export(&repo);
+    assert!(
+        said.contains("not filtered:") && said.contains("is named and not held"),
+        "a blob a manifest names is needed: {said}"
     );
     let _ = std::fs::remove_dir_all(&repo);
 }

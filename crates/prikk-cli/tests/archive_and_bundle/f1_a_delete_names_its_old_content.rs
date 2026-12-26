@@ -313,3 +313,99 @@ fn a_delete_that_names_the_wrong_content_and_a_create_whose_blob_is_lost_are_sti
     );
     let _ = std::fs::remove_dir_all(&repo);
 }
+
+/// The one non-empty file of the blob container directory.
+fn blob_container(repo: &Path) -> PathBuf {
+    std::fs::read_dir(repo.join(".prikk/containers/blob"))
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .find(|path| std::fs::metadata(path).unwrap().len() > 0)
+        .expect("a blob container with a record")
+}
+
+/// **Stays a failure, made by commands alone** (the review's question 2): exactly **one needed blob is gone** and everything else is sound -- `k.txt` is sealed, the blob container's length is noted, `t.txt` is
+/// sealed, the container is cut back to the noted length, the object index removed and rebuilt (`doctor --repair-index`). `verify` is 1 (the replay needs the blob), `archive verify` is 0 (an archive
+/// is judged by what it holds), and **`archive import --adopt` refuses**, `delivered-history-fails-verify`, naming the blob: `verify_advance`'s refusal of a needed blob that is not held, with nothing before it.
+/// The same with the file deleted afterwards (the delete names the same id, which the `CreateFile` needs). Perturbation: read a needed blob as only named (`patch_blob_ids`) and both rows go red.
+#[test]
+fn a_needed_blob_that_is_gone_is_refused_by_a_first_adoption_with_and_without_a_delete_after() {
+    for with_delete in [false, true] {
+        let tag = if with_delete {
+            "f1-lost-delete"
+        } else {
+            "f1-lost"
+        };
+        let repo = support::unique_repo(tag);
+        support::init(&repo);
+        support::trust_maintainer(&repo);
+        std::fs::write(repo.join("k.txt"), b"k\n").unwrap();
+        commit_and_seal(&repo, "k");
+        let container = blob_container(&repo);
+        let kept = std::fs::metadata(&container).unwrap().len();
+        std::fs::write(repo.join("t.txt"), b"one\n").unwrap();
+        commit_and_seal(&repo, "t");
+        if with_delete {
+            std::fs::remove_file(repo.join("t.txt")).unwrap();
+            commit_and_seal(&repo, "delete t");
+        }
+        assert!(std::fs::metadata(&container).unwrap().len() > kept);
+        std::fs::OpenOptions::new()
+            .write(true)
+            .open(&container)
+            .unwrap()
+            .set_len(kept)
+            .unwrap();
+        std::fs::remove_file(repo.join(".prikk/containers/index.container")).unwrap();
+        // The repair rebuilds the index; its own verdict is 1 (the repository is damaged, which is the point).
+        let repair = run(&repo, &["doctor", "--repair-index"]);
+        assert!(
+            said(&repair).contains("object index: rebuilt from containers"),
+            "{tag}: {}",
+            said(&repair)
+        );
+
+        assert_eq!(
+            run(&repo, &["verify"]).status.code(),
+            Some(1),
+            "{tag}: verify"
+        );
+        let archive = repo.join("lost.prepo");
+        let export = run(&repo, &["archive", "export", archive.to_str().unwrap()]);
+        support::ok(&export, "archive export");
+        assert!(
+            said(&export).contains("not filtered:")
+                && said(&export).contains("is named and not held"),
+            "{tag}: {}",
+            said(&export)
+        );
+        support::ok(
+            &run(&repo, &["archive", "verify", archive.to_str().unwrap()]),
+            "archive verify judges what the archive holds",
+        );
+
+        let receiver = receiver(&format!("{tag}-receiver"));
+        let adopt = run(
+            &receiver,
+            &[
+                "archive",
+                "import",
+                archive.to_str().unwrap(),
+                "--adopt",
+                "--format",
+                "json",
+            ],
+        );
+        let adopt_said = said(&adopt);
+        assert!(!adopt.status.success(), "{tag}: {adopt_said}");
+        assert!(
+            adopt_said.contains("delivered-history-fails-verify")
+                && adopt_said.contains("of the archive's history fails `prikk verify`")
+                && adopt_said.contains("is missing"),
+            "{tag}: {adopt_said}"
+        );
+        support::ok(&run(&receiver, &["verify"]), "nothing was written");
+        for repo in [repo, receiver] {
+            let _ = std::fs::remove_dir_all(&repo);
+        }
+    }
+}

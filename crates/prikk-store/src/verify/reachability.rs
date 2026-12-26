@@ -292,15 +292,15 @@ fn compute_reachable_object_ids_with_pending_roots(
         };
         reached.insert(id);
         let (next, named) = expand_frontier_classified(&envelope);
-        if envelope.object_type == ObjectType::Patch {
-            let mut named_set = named_ids.borrow_mut();
-            let mut needed_set = needed_ids.borrow_mut();
-            for blob_id in &next {
-                if named.contains(blob_id) {
-                    named_set.insert(*blob_id);
-                } else {
-                    needed_set.insert(*blob_id);
-                }
+        // Every id that anything but a file delete names is *needed* (a Block names its Patches and snapshot, a checkpoint's manifest names its content Blobs, ...); only a Patch's
+        // delete operations name without needing. A Blob a manifest names and a delete also names is needed, whichever is met first.
+        let mut named_set = named_ids.borrow_mut();
+        let mut needed_set = needed_ids.borrow_mut();
+        for id in &next {
+            if envelope.object_type == ObjectType::Patch && named.contains(id) {
+                named_set.insert(*id);
+            } else {
+                needed_set.insert(*id);
             }
         }
         Some(next)
