@@ -439,18 +439,18 @@ fn a_sound_delivery_with_a_merge_in_it_advances_and_leaves_verify_at_0() {
 }
 
 #[test]
-fn a_first_adoption_of_a_bad_history_says_its_line_and_goes_on() {
-    // Control (unchanged): the rule is for an advance; a backup comes back.
+fn a_first_adoption_of_a_bad_history_is_refused_like_an_advance() {
+    // 0.71.0 Series 3c: the rule was for an advance, and a backup came back with a line (0.70.0). It is refused now, before the first write, and the plain import brings the same history
+    // as a received branch (`series3c_*` walks that to the end).
     let repo = merged_sender("first", "root", "");
     let whole = export_records(&repo, "first-all");
     let fresh = keyless_receiver("fix4-first-fresh");
+    let before = store_bytes(&fresh);
     let out = adopt(&fresh, &whole, false, false);
-    assert_eq!(out.status.code(), Some(0), "{}", text(&out));
-    assert!(
-        text(&out).contains("adopted as a local branch"),
-        "{}",
-        text(&out)
-    );
+    assert_eq!(out.status.code(), Some(1), "{}", text(&out));
+    assert!(text(&out).contains("nothing was written"), "{}", text(&out));
+    assert_eq!(store_bytes(&fresh), before);
+    support::ok(&verify(&fresh), "verify");
 }
 
 #[test]

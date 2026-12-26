@@ -252,16 +252,24 @@ fn the_preview_says_would_refuse_with_the_id_and_does_not_say_it_applies_cleanly
 }
 
 #[test]
-fn a_first_adoption_of_a_history_that_does_not_replay_says_the_line_and_goes_on() {
-    // Perturbation: extend the refusal to a first adoption (a backup could then not come back).
+fn a_first_adoption_of_a_history_that_does_not_replay_is_refused_and_the_plain_import_still_brings_it()
+ {
+    // 0.71.0 Series 3c: 0.70.0 adopted it with a line (a backup that would not come back was the reason). An import that succeeds and leaves `verify` failing is what 3c removes: the first adoption is
+    // refused before the first write, and the way that still reads files is the same import without `--adopt` (`series3c_*` walks it to the end).
+    // Perturbation: leave the first adoption unjudged (`advance_check::verify_advance` with no base).
     let (source, _receiver, _bad) = tip_bad("first", false);
     let all = export_records(&source, "first-all");
     let fresh = keyless_receiver("fix3-first-fresh");
-    let out = adopt(&fresh, &all, false, false);
-    let said = text(&out);
-    assert_eq!(out.status.code(), Some(0), "{said}");
-    assert!(said.contains("did not replay cleanly"), "{said}");
-    assert!(said.contains("adopted as a local branch"), "{said}");
+    assert_refused(
+        &fresh,
+        || adopt(&fresh, &all, false, false),
+        "a first adoption",
+    );
+    let said = text(&adopt(&fresh, &all, false, false));
+    assert!(said.contains("without `--adopt`"), "{said}");
+    let plain = import(&fresh, &all, &[]);
+    assert_eq!(plain.status.code(), Some(0), "{}", text(&plain));
+    support::ok(&verify(&fresh), "verify after the plain import");
 }
 
 #[test]

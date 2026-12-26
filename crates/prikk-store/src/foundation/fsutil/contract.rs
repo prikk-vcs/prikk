@@ -131,6 +131,27 @@ pub(crate) trait DurabilityContract {
         self.durable_append_reporting_offset(root, relative, &bytes)
     }
 
+    /// 0.71.0 Series 3b: [`Self::durable_append_pair_reporting_offset`] **without its wait**: `head` then `body` appended in one write, the length before the append returned, and
+    /// nothing made durable. The caller owes the wait: [`Self::sync_appended_file`] on this file **before** anything that names the record is written. The open and its validation are
+    /// the durable append's (an existing regular file, no symlink followed). **The default is the durable append**: a platform without the override waits here, which is the stronger
+    /// order (every record durable at once), and its [`Self::sync_appended_file`] then has nothing left to wait for.
+    fn append_pair_reporting_offset_without_sync(
+        &self,
+        root: &MutationRoot,
+        relative: &Path,
+        head: &[u8],
+        body: &[u8],
+    ) -> Result<u64> {
+        self.durable_append_pair_reporting_offset(root, relative, head, body)
+    }
+
+    /// 0.71.0 Series 3b: the one wait for every [`Self::append_pair_reporting_offset_without_sync`] made to `relative` since its last wait: **when it returns, every byte appended to
+    /// the file before the call is durable.** It assumes nothing about the order in which those bytes reached the disk before it. The default is no wait, which is right for the
+    /// default of the append (it waited).
+    fn sync_appended_file(&self, _root: &MutationRoot, _relative: &Path) -> Result<()> {
+        Ok(())
+    }
+
     /// Append `bytes` to an existing regular file **and sync nothing** (0.66.0), for a derived file whose loss or torn tail reads as a
     /// miss: a cache. The open and its validation are `durable_append`'s. The default is `durable_append`: a platform without the
     /// override pays the sync.

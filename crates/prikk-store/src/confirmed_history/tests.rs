@@ -259,7 +259,7 @@ fn an_advance_is_judged_before_it_is_written_and_only_what_it_brings_is_refused(
     let good_tip = *history.blocks.last().unwrap();
     let local = history.blocks[4];
     let judge = |history: &AnchoredHistory, from, to| {
-        verify_advance(&history.layout, &history.store, &[], from, to).unwrap()
+        verify_advance(&history.layout, &history.store, &[], Some(from), to).unwrap()
     };
 
     // Sound: the lineage the walk confirmed comes back, to be recorded after the publication; the record is not written by the walk.
@@ -291,6 +291,17 @@ fn an_advance_is_judged_before_it_is_written_and_only_what_it_brings_is_refused(
         AdvanceVerdict::Fails(failure) => assert_eq!(failure.object_id, bad),
         AdvanceVerdict::Sound { .. } => panic!("a middle Block that does not replay is refused"),
     }
+    // 0.71.0 Series 3c: a first adoption has no base, so everything behind the tip is judged: the same Block is named, and a sound whole history is sound.
+    match verify_advance(&history.layout, &history.store, &[], None, after).unwrap() {
+        AdvanceVerdict::Fails(failure) => assert_eq!(failure.object_id, bad),
+        AdvanceVerdict::Sound { .. } => {
+            panic!("a first adoption of history that does not replay is refused")
+        }
+    }
+    assert!(matches!(
+        verify_advance(&history.layout, &history.store, &[], None, good_tip).unwrap(),
+        AdvanceVerdict::Sound { .. }
+    ));
     // The branch's own history already fails at that Block: the delivery brings nothing worse, and the advance is as it was.
     assert!(matches!(
         judge(&history, bad, after),
@@ -338,7 +349,7 @@ fn an_object_an_advance_brings_with_a_schema_verify_refuses_or_a_blob_that_is_mi
     let (local, tip) = (history.blocks[4], *history.blocks.last().unwrap());
     let brought_block = history.blocks[6];
     let judge = |reader: &Tampered<'_>, from, to| {
-        verify_advance(&history.layout, reader, &[], from, to).unwrap()
+        verify_advance(&history.layout, reader, &[], Some(from), to).unwrap()
     };
     let named = |verdict: AdvanceVerdict, object_type, object_id, expected: &str| match verdict {
         AdvanceVerdict::Fails(failure) => {
@@ -470,7 +481,7 @@ fn a_delivered_block_or_patch_that_cannot_be_read_or_decoded_is_refused() {
             replaced: replaced.into_iter().collect(),
             hidden: hidden.into_iter().collect(),
         };
-        verify_advance(&history.layout, &reader, &[], local, tip).unwrap()
+        verify_advance(&history.layout, &reader, &[], Some(local), tip).unwrap()
     };
     let fails = |verdict: AdvanceVerdict, object_type, object_id, expected: &str| match verdict {
         AdvanceVerdict::Fails(failure) => {

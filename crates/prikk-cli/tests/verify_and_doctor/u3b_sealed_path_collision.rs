@@ -186,8 +186,10 @@ fn the_writers_keep_refusing_the_same_state() {
 }
 
 #[test]
-fn a_real_state_root_mismatch_is_still_a_failure() {
-    // The same colliding tip, but claiming a state root that is not the true one: only the policy became a warning.
+fn a_real_state_root_mismatch_in_received_history_is_a_note_and_not_the_collision_warning() {
+    // The same colliding tip, but claiming a state root that is not the true one: only the policy became a warning. 0.71.0 Series 3c: reached by a `remotes/` ref and by nothing local, a block that
+    // does not replay is received history -- a note, exit 0 (it was a failure before 0.71.0, which left an import that succeeded and a `verify` that failed). Where a local ref reaches such a block,
+    // `verify` still fails (`archive_and_bundle::series3c_*` holds the sender's own branch).
     let (repo, mut store, genesis) = fresh("u3b-mismatch");
     let left_blob = blob(&mut store, b"left\n");
     let first = write_create_file_patch_with_blob(&mut store, LEFT, 0x31, left_blob);
@@ -202,11 +204,14 @@ fn a_real_state_root_mismatch_is_still_a_failure() {
     .unwrap();
     let output = verify(&repo);
     let said = text(&output);
-    assert_eq!(output.status.code(), Some(1), "{said}");
+    assert_eq!(output.status.code(), Some(0), "{said}");
     assert!(
-        said.contains(&format!("block {tip}: state-root failed")),
+        said.contains(&format!(
+            "note: received history block {tip} does not replay"
+        )) && said.contains("prikk received remove"),
         "{said}"
     );
+    assert!(!said.contains("state-root failed"), "{said}");
     let _ = std::fs::remove_dir_all(&repo);
 }
 

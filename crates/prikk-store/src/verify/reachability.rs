@@ -101,6 +101,12 @@ pub(super) fn compute_reachable_object_ids(
 pub(super) struct Reachability {
     pub(super) all: BTreeSet<ObjectId>,
     pub(super) local: BTreeSet<ObjectId>,
+    /// 0.71.0 Series 3c: what a record of the trust chain names (a retirement's point), and what that reaches. Not `local` (a record is not a ref), and **not received-only either**: history a retirement
+    /// stands on is not a note when it does not replay.
+    pub(super) trust_reached: BTreeSet<ObjectId>,
+    /// 0.71.0 Series 3c: what a `received remove` took the pointer of and nothing reaches now (what its ref-states reach, [`crate::received::remove::ref_states_taken_away`]): history that was received, and
+    /// is **left over** from a ref that was removed. Beside `all` it is where history that does not replay is a note and not a failure, so the way out the note names ends with `verify` quiet.
+    pub(super) taken_away_reached: BTreeSet<ObjectId>,
     /// 0.66.0: what **closed local branches reach and nothing else does** (no open branch, tag, received ref or pending patch), each with the
     /// first such branch's name. A subset of `local`.
     pub(super) closed_only: BTreeMap<ObjectId, String>,
@@ -310,6 +316,18 @@ fn compute_reachable_object_ids_with_pending_roots(
     // that must not make a closed branch's records count again), and one nothing else reaches is reached and judged as a received one.
     // 0.71.0 fix 1.3: what only the trust chain names and the repository was never given (a retirement's point on a branch a follower is not sent) is not a hole in the walk:
     // **unless a record of it is in a container**, which means the index lost it.
+    // 0.71.0 Series 3c: what the trust chain names, and what that reaches, on its own (so that an object a retirement stands on is never taken for received-only history).
+    let mut trust_reached: BTreeSet<ObjectId> = BTreeSet::new();
+    let mut trust_stack: Vec<ObjectId> = trust_named.clone();
+    while let Some(id) = trust_stack.pop() {
+        if trust_reached.contains(&id) {
+            continue;
+        }
+        if let Ok(Some(envelope)) = object_store.read_object(id) {
+            trust_reached.insert(id);
+            trust_stack.extend(expand_frontier(&envelope));
+        }
+    }
     for id in trust_named {
         if !reached.contains(&id) && matches!(object_store.read_object(id), Ok(None)) {
             match a_container_holds_a_record_of(layout, id) {
@@ -329,10 +347,28 @@ fn compute_reachable_object_ids_with_pending_roots(
             frontier.extend(next);
         }
     }
+    // 0.71.0 Series 3c: what the ref-states a `received remove` took away reach, past what is reached already (a pointer is named only where the run's own hash says so; none guessed).
+    let mut taken_away_reached: BTreeSet<ObjectId> = BTreeSet::new();
+    if include_pending_roots {
+        let mut stack: Vec<ObjectId> = crate::received::remove::ref_states_taken_away(layout)
+            .into_iter()
+            .collect();
+        while let Some(id) = stack.pop() {
+            if reached.contains(&id) || taken_away_reached.contains(&id) {
+                continue;
+            }
+            if let Ok(Some(envelope)) = object_store.read_object(id) {
+                taken_away_reached.insert(id);
+                stack.extend(expand_frontier(&envelope));
+            }
+        }
+    }
     // A received root's own pointer list that cannot be read is an `Err` above (`?`), which the caller reads as unfinished.
     Ok(Reachability {
         all: reached,
         local,
+        trust_reached,
+        taken_away_reached,
         closed_only: aside
             .into_iter()
             .map(|(id, (name, _))| (id, name.to_string()))

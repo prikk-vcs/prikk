@@ -478,6 +478,28 @@ const GUARDED: &[GuardedFunction] = &[
             ),
         ],
     },
+    // 0.71.0 Series 3b: the three steps of a chunk are reached only from `ObjectWriteSession`'s batched write and its flush, each of which checks that the object-store lock is held.
+    GuardedFunction {
+        name: "place_object_record",
+        definition: "pub(crate) fn place_object_record",
+        locked_calls: &[("object_store.rs", "let entry = index::place_object_record(")],
+    },
+    GuardedFunction {
+        name: "make_placed_records_durable",
+        definition: "pub(crate) fn make_placed_records_durable",
+        locked_calls: &[(
+            "object_store.rs",
+            "index::make_placed_records_durable(&self.layout, &self.pending.touched)?;",
+        )],
+    },
+    GuardedFunction {
+        name: "append_index_entries",
+        definition: "pub(crate) fn append_index_entries",
+        locked_calls: &[(
+            "object_store.rs",
+            "index::append_index_entries(&self.layout, &self.pending.entries)?;",
+        )],
+    },
     GuardedFunction {
         name: "repair_index_from_containers",
         definition: "pub(crate) fn repair_index_from_containers",

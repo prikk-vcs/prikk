@@ -44,6 +44,11 @@ pub(crate) struct DeliveredFailure {
     pub(crate) reason: String,
 }
 
+/// 0.71.0 Series 3c: the way that still reads the files of history that fails `verify`, named by every refusal of it that is not an advance of a branch the receiver holds: the delivery lands as a
+/// received branch (`verify` notes it and does not fail), and `prikk extract` / `prikk cat` read it from there.
+pub(crate) const THE_ROUTE_THAT_STILL_READS_FILES: &str = "to read its files anyway, run the same import without `--adopt`, which keeps the history as a received branch (`prikk verify` notes it and does not fail), \
+     then `prikk extract --ref remotes/<ref> <dir>` or `prikk cat --ref remotes/<ref> --path <file>`";
+
 /// What judging an advance came to.
 #[derive(Debug)]
 pub(crate) enum AdvanceVerdict {
@@ -62,7 +67,7 @@ fn fails(object_type: ObjectType, object_id: ObjectId, reason: impl ToString) ->
     })
 }
 
-/// Judge the advance from `local_tip` (the branch's own tip Block) to `new_tip`, over `reader` (the delivery and the repository), before anything is written. Never writes.
+/// Judge the advance from `local_tip` (the branch's own tip Block; `None` for a branch new here, a first adoption) to `new_tip`, over `reader` (the delivery and the repository), before anything is written. Never writes.
 /// `bundle_author_keys` are the AUTHOR keys the delivery carries; they judge a Patch's signature beside the ones recorded here.
 ///
 /// # Errors
@@ -71,12 +76,13 @@ pub(crate) fn verify_advance(
     layout: &RepositoryLayout,
     reader: &impl ObjectReader,
     bundle_author_keys: &[AuthorKeyEntry],
-    local_tip: ObjectId,
+    local_tip: Option<ObjectId>,
     new_tip: ObjectId,
 ) -> Result<AdvanceVerdict> {
-    // What the branch already holds: every Block behind its own tip, by every parent.
+    // What the branch already holds: every Block behind its own tip, by every parent. `None` is a **first adoption** (0.71.0 Series 3c): the branch is new here, it holds nothing, and the delivery brings everything.
     let mut own: BTreeSet<ObjectId> = BTreeSet::new();
-    let own_readable = walk_ancestors(reader, local_tip, |id| own.insert(id), |_, _, _| {}).is_ok();
+    let own_readable = local_tip
+        .is_none_or(|tip| walk_ancestors(reader, tip, |id| own.insert(id), |_, _, _| {}).is_ok());
 
     // What the advance brings.
     let mut brought: BTreeMap<ObjectId, (ObjectEnvelope, BlockPayload)> = BTreeMap::new();
@@ -110,6 +116,9 @@ pub(crate) fn verify_advance(
         closed_only: &closed_only,
         remnants: &mut remnants,
         unreached: &mut unreached,
+        trust_reached: &BTreeSet::new(),
+        taken_away_reached: &BTreeSet::new(),
+        received_notes: None,
     };
     let mut ancestry = AncestryMemo::default();
     let mut batch: Vec<(ObjectId, BlockPayload)> = Vec::new();

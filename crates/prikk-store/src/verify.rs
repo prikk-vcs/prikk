@@ -718,6 +718,8 @@ pub struct RepositoryVerification {
     /// is not checked, so it cannot contribute to `publication_trust_issues`; reported here as a
     /// counted, non-blocking warning instead. Empty when the objects stage did not evaluate.
     pub unreached_objects: Vec<UnreachedObject>,
+    /// 0.71.0 Series 3c: received history that does not replay and that nothing local reaches (a Block's state root or checkpoint): a note each, exit `0`. Empty when the objects stage did not evaluate.
+    pub received_history_notes: Vec<ReceivedHistoryNote>,
     /// 0.59.0 RS2e: `true` when a writer held the active lock while the objects stage ran **and** it found a stored `Block` or `RefState` that nothing
     /// reaches: the text forms of `verify` and `doctor` print the existing `PRIKK-VERIFY-REF-PUBLICATION-IN-FLIGHT` finding instead of the per-object
     /// "reached by nothing" warnings and the count. `unreached_objects` itself keeps listing what the read found (a true fact at the read).
@@ -1358,6 +1360,20 @@ impl NonAsciiPathInOldFormat {
     }
 }
 
+/// 0.71.0 Series 3c: **received history that does not replay, and that nothing local reaches** -- a Block whose state root does not recompute, or whose checkpoint (snapshot manifest) does not describe it.
+/// It is not this repository's own history (no local ref, tag, queued work or retirement's point reaches it): `verify` says so as a note and exits `0`. `prikk cat` and `prikk extract` still
+/// read it from the received ref; `prikk received remove` takes the pointer. The moment something local reaches the object it fails `verify` again.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct ReceivedHistoryNote {
+    /// The object that does not replay.
+    pub object_id: ObjectId,
+    /// Its type (a `Block`).
+    pub object_type: ObjectType,
+    /// What the check said.
+    pub reason: String,
+}
+
 /// RFC 164 Rule E: `reachable`, `remnants` and `unreached` threaded together purely to keep the
 /// surrounding functions' own argument counts low (`clippy::too_many_arguments`). `reachable` is
 /// shared, read-only state computed once per `verify` run; `remnants` and `unreached` each
@@ -1371,6 +1387,23 @@ pub(crate) struct ReachabilityClassifier<'a> {
     pub(crate) closed_only: &'a std::collections::BTreeMap<ObjectId, String>,
     pub(crate) remnants: &'a mut Vec<UnreferencedRemnant>,
     pub(crate) unreached: &'a mut Vec<UnreachedObject>,
+    /// 0.71.0 Series 3c: what a record of the trust chain names, and what that reaches (a retirement's point). With `locally_reached`, the objects something local stands behind.
+    pub(crate) trust_reached: &'a std::collections::BTreeSet<ObjectId>,
+    /// 0.71.0 Series 3c: what a `received remove` took the pointer of (see `Reachability::taken_away_reached`).
+    pub(crate) taken_away_reached: &'a std::collections::BTreeSet<ObjectId>,
+    /// 0.71.0 Series 3c: `Some` only for `verify`'s own scan: a Block nothing local reaches whose checkpoint does not describe it is a note there (pushed here), and a failure everywhere else
+    /// (`None`: the advance check judges a delivery by what `verify` will say once something local reaches it).
+    pub(crate) received_notes: Option<&'a mut Vec<ReceivedHistoryNote>>,
+}
+
+impl ReachabilityClassifier<'_> {
+    /// Whether `id` is **received history nothing local reaches** (and so may be a note, not a failure, when it does not replay).
+    pub(crate) fn nothing_local_reaches(&self, id: &ObjectId) -> bool {
+        self.received_notes.is_some()
+            && (self.reachable.contains(id) || self.taken_away_reached.contains(id))
+            && !self.locally_reached.contains(id)
+            && !self.trust_reached.contains(id)
+    }
 }
 
 /// A `Merge` block (DC-75) whose recorded `merge_baseline_block_id` is not a common ancestor of its
@@ -2098,6 +2131,10 @@ pub fn verify_repository_with_options(
         .as_ref()
         .map(|summary| summary.unreached_objects.clone())
         .unwrap_or_default();
+    let received_history_notes = object_summary
+        .as_ref()
+        .map(|summary| summary.received_history_notes.clone())
+        .unwrap_or_default();
     // A Block or a RefState (not a Patch or a Blob) that nothing reaches, seen while another process held the active lock: a publication in flight.
     #[cfg(test)]
     crate::refs::view_hooks::run("verify-after-objects");
@@ -2627,6 +2664,7 @@ pub fn verify_repository_with_options(
         object_container_tails,
         unreferenced_remnants,
         unreached_objects,
+        received_history_notes,
         unreached_withheld,
         ref_state_missing,
         ref_state_index_lost,
@@ -3042,7 +3080,21 @@ pub(crate) fn verify_block_payload(
     if snapshot_exists {
         // RFC 136 increment 1b: the snapshot describes this block (decodes, recomputes to its root,
         // names only present content Blobs). `verify` never reads a snapshot in place of replay.
-        crate::snapshot::validate_snapshot_manifest(object_store, block_id, &payload)?;
+        if let Err(error) =
+            crate::snapshot::validate_snapshot_manifest(object_store, block_id, &payload)
+        {
+            // 0.71.0 Series 3c: the checkpoint of received history nothing local reaches is a note.
+            if !classifier.nothing_local_reaches(&block_id) {
+                return Err(error);
+            }
+            if let Some(notes) = classifier.received_notes.as_mut() {
+                notes.push(ReceivedHistoryNote {
+                    object_id: block_id,
+                    object_type: ObjectType::Block,
+                    reason: error.to_string(),
+                });
+            }
+        }
     }
     let is_remnant = classifier.remnants.len() > remnants_before;
     let merge_baseline_divergence = if matches!(

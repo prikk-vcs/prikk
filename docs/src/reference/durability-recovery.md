@@ -114,6 +114,10 @@ the complete list. One consequence to know: a crash-torn append of a blob **whos
 partial frame with a sound frame in its payload; by the rule that is damage, and `doctor --repair-index` indexes the embedded frame as an
 object. That object is content-addressed and nothing references it, so it changes no state root and no signed output.
 
+**An import's waits (0.71.0).** `bundle import`, `archive import` and `sync accept` wait once on each object container a chunk of up to 4 MiB or 4,000 objects touched and once on the object index, where each object had two waits (its record and its
+index entry): a 10,000-commit plain import on a disk went from 245 s to 1 s, and its files are the same bytes. A process killed or a machine that loses power mid-chunk keeps any subset of what the chunk wrote, in each file independently, as a prefix of the
+bytes or as a prefix followed by zeros to the length written; the states are the ones above (present and unindexed, torn, or zeros nothing names), and the same import again finishes them.
+
 **An interrupted append in an object container is not damage unless something still needs it.** A container record is made durable before
 its index entry is appended, so a frame that fails to parse (a genuine prefix, not a complete-but-invalid record) is what a crash between
 the two leaves. **The object index is never the witness of this** (it is a pure cache): `verify` checks connectivity instead. Every object

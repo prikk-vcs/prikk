@@ -262,6 +262,24 @@ pub(crate) fn verify_report_json(
         json.push_str("\n  ");
     }
     json.push_str("],\n");
+    // 0.71.0 Series 3c: additive. Received history that does not replay and that nothing local reaches (a note, not a failure).
+    json.push_str("  \"received_history_notes\": [");
+    for (index, note) in report.received_history_notes.iter().enumerate() {
+        if index > 0 {
+            json.push(',');
+        }
+        json.push_str("\n    {\"object_id\": ");
+        json.push_str(&escape_json_string(&note.object_id.to_string()));
+        json.push_str(", \"object_type\": ");
+        json.push_str(&escape_json_string(&note.object_type.to_string()));
+        json.push_str(", \"reason\": ");
+        json.push_str(&escape_json_string(&note.reason));
+        json.push('}');
+    }
+    if !report.received_history_notes.is_empty() {
+        json.push_str("\n  ");
+    }
+    json.push_str("],\n");
     // 0.57.0 U3: additive. A format-6 or format-7 repository's stored patches that name a non-ASCII path (a warning, not a failure).
     json.push_str("  \"non_ascii_paths_in_old_format\": [");
     for (index, finding) in report.non_ascii_paths_in_old_format.iter().enumerate() {
@@ -581,7 +599,9 @@ pub(crate) fn print_verify_report(
     }
     for outcome in incomplete_blocks {
         match &outcome.status {
-            BlockStateStatus::Verified | BlockStateStatus::UnreachedOutsideVersionRule { .. } => {}
+            BlockStateStatus::Verified
+            | BlockStateStatus::UnreachedOutsideVersionRule { .. }
+            | BlockStateStatus::ReceivedHistoryNotReplayed { .. } => {}
             BlockStateStatus::Failed { message, .. } => {
                 println!("block {}: state-root failed: {message}", outcome.block_id);
             }
@@ -751,6 +771,15 @@ pub(crate) fn print_verify_report(
         println!(
             "warning: {}",
             first.warning(report.non_ascii_paths_in_old_format.len())
+        );
+    }
+    // 0.71.0 Series 3c: received history that does not replay, and that nothing local reaches: a note (exit 0).
+    for note in &report.received_history_notes {
+        println!(
+            "note: received history {} {} does not replay: {}; it is not trusted, and no local ref, tag, queued work or retirement point reaches it, so this is not a failure. \
+             While its ref is held, `prikk cat --ref remotes/<ref> --path <file>` and `prikk extract --ref remotes/<ref> <dir>` still read it; `prikk received remove remotes/<ref>` forgets the ref \
+             (this note stays, as the objects do), and `prikk archive export` then leaves them out",
+            note.object_type, note.object_id, note.reason
         );
     }
     // 0.57.0 U3b: a sealed block whose paths collide under this version's rule is valid history -- a warning (one per distinct

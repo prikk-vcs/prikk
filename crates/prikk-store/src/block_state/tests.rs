@@ -763,3 +763,55 @@ fn two_blocks_naming_each_other_as_state_parent_are_caught_as_a_cycle() -> prikk
     }
     Ok(())
 }
+
+/// 0.71.0 Series 3c: a block that does not replay and that nothing local reaches is a note; one something local reaches stays a failure; a block blocked behind an excused one is excused with it, and
+/// one blocked behind a block that stays a failure is not.
+#[test]
+#[allow(clippy::indexing_slicing)]
+fn received_history_that_does_not_replay_is_excused_only_where_nothing_local_reaches_it() {
+    use super::{BlockStateOutcome, excuse_received_history_not_replayed};
+    let (a, b, c, d) = (
+        ObjectId::from_bytes([1; 32]),
+        ObjectId::from_bytes([2; 32]),
+        ObjectId::from_bytes([3; 32]),
+        ObjectId::from_bytes([4; 32]),
+    );
+    let failed = |id: ObjectId| BlockStateOutcome {
+        block_id: id,
+        status: BlockStateStatus::Failed {
+            message: "state root does not match".to_string(),
+            kind: prikk_error::DecodeFailureKind::Corrupt,
+        },
+        path_collision: None,
+    };
+    let blocked = |id: ObjectId, by: ObjectId| BlockStateOutcome {
+        block_id: id,
+        status: BlockStateStatus::NotEvaluated { blocked_by: by },
+        path_collision: None,
+    };
+    // a fails (received only), b is blocked behind a; c fails and a local ref reaches it, d is blocked behind c.
+    let mut outcomes = vec![failed(a), blocked(b, a), failed(c), blocked(d, c)];
+    let notes =
+        excuse_received_history_not_replayed(&mut outcomes, |id| *id == a || *id == b || *id == d);
+    assert_eq!(
+        notes.iter().map(|(id, _)| *id).collect::<Vec<_>>(),
+        vec![a, b]
+    );
+    assert!(matches!(
+        outcomes[0].status,
+        BlockStateStatus::ReceivedHistoryNotReplayed { .. }
+    ));
+    assert!(matches!(
+        outcomes[1].status,
+        BlockStateStatus::ReceivedHistoryNotReplayed { .. }
+    ));
+    assert!(
+        outcomes[2].status.is_failure(),
+        "reached locally: a failure"
+    );
+    assert!(
+        outcomes[3].status.is_failure(),
+        "behind a block that stays a failure: not excused, even though nothing local reaches it itself"
+    );
+    assert!(!outcomes[0].status.is_failure() && !outcomes[1].status.is_failure());
+}

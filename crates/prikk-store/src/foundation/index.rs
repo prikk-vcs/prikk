@@ -31,8 +31,9 @@ use crate::foundation::frame_resync::{
     sound_frame_after_partial, tallied_sha256,
 };
 use crate::foundation::fsutil::{
-    append_file_pair_reporting_offset_required, append_file_required, len_to_u64,
-    read_file_if_exists, read_file_range_if_exists, write_file_atomically,
+    append_file_pair_reporting_offset_required, append_file_pair_reporting_offset_unsynced,
+    append_file_required, len_to_u64, read_file_if_exists, read_file_range_if_exists,
+    sync_appended_file_required, write_file_atomically,
 };
 use crate::foundation::kept_file;
 use crate::foundation::layout::{
@@ -790,6 +791,69 @@ fn append_framed_object_record(
     )?;
 
     Ok(entry)
+}
+
+/// 0.71.0 Series 3b, step 1 of a chunk: **place** the object's record in its container **and make nothing durable, and name nothing**. Returns the index entry the record will have; the
+/// caller keeps it and passes the chunk's entries to [`append_index_entries`] after [`make_placed_records_durable`]. The same framing and the same offset rule as
+/// [`append_object_to_container_with_known_body`] (the length read from the descriptor the record is appended to, under the object-store lock the caller holds).
+pub(crate) fn place_object_record(
+    layout: &RepositoryLayout,
+    object_type: ObjectType,
+    envelope: &ObjectEnvelope,
+    known_body: Option<&[u8]>,
+) -> Result<IndexEntry> {
+    let record =
+        container::frame_container_record_with_known_body(object_type, envelope, known_body)?;
+    let container_relative =
+        layout.repository_relative(&layout.container_slot_path(object_type, ContainerSlot::A))?;
+    let offset = append_file_pair_reporting_offset_unsynced(
+        layout.repository_mutation_root(),
+        &container_relative,
+        record.header(),
+        record.body(),
+    )?;
+    Ok(IndexEntry {
+        object_id: envelope.object_id(),
+        object_type,
+        slot: ContainerSlot::A,
+        offset,
+        length: len_to_u64(record.len())?,
+        container_checksum: record.checksum(),
+    })
+}
+
+/// 0.71.0 Series 3b, step 2: **one wait on each container a chunk placed a record in** (in the order of `persisted_object_types`). *A record is on the disk before anything names it.*
+pub(crate) fn make_placed_records_durable(
+    layout: &RepositoryLayout,
+    touched: &BTreeSet<ObjectType>,
+) -> Result<()> {
+    for object_type in persisted_object_types() {
+        if !touched.contains(&object_type) {
+            continue;
+        }
+        let relative = layout
+            .repository_relative(&layout.container_slot_path(object_type, ContainerSlot::A))?;
+        sync_appended_file_required(layout.repository_mutation_root(), &relative)?;
+    }
+    Ok(())
+}
+
+/// 0.71.0 Series 3b, step 3: **the chunk's index entries in one write, and one wait on the index.** *The index never names a record that is not durable*: this runs only after
+/// [`make_placed_records_durable`]. The bytes are the entries one by one, in order, as the single-object write appends them.
+pub(crate) fn append_index_entries(
+    layout: &RepositoryLayout,
+    entries: &[IndexEntry],
+) -> Result<()> {
+    if entries.is_empty() {
+        return Ok(());
+    }
+    // One buffer of the entries in order.
+    let mut bytes = Vec::new();
+    for entry in entries {
+        bytes.extend_from_slice(&encode_index_record(entry)?);
+    }
+    let index_relative = layout.repository_relative(&layout.container_index_path())?;
+    append_file_required(layout.repository_mutation_root(), &index_relative, &bytes)
 }
 
 /// Rebuild the index by scanning every container. Not a new operation (design §4): the same

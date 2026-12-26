@@ -782,6 +782,25 @@ pub(super) fn plan_adoption(
     let mut finish_first = None;
     let mut finish_files = None;
     let mut confirmed_blocks = None;
+    // **A first adoption brings the whole history, and it passes what `verify` checks before the first write** (0.71.0 Series 3c): a branch new here has no base, so every Block behind its tip is judged. An
+    // import that succeeded and left `verify` failing is what this refuses; the plain import (no `--adopt`) lands the same history as a received branch, which `verify` notes and does not fail.
+    if local_tip.is_none() {
+        let verdict = super::advance_check::verify_advance(
+            layout,
+            reader,
+            bundle_author_keys,
+            None,
+            crate::confirmed_history::tip_block(reader, tip_ref_state_id)?,
+        )?;
+        match verdict {
+            super::advance_check::AdvanceVerdict::Sound { confirmed } => {
+                confirmed_blocks = Some(confirmed);
+            }
+            super::advance_check::AdvanceVerdict::Fails(failure) => {
+                return Err(first_adoption_refusal(&failure));
+            }
+        }
+    }
     if let (Some(local), Some(local_payload)) = (local_tip, local_payload.as_ref()) {
         // A closed branch is not built on; reopening it is a state of its own, so a delivery that extends it no longer is. Reopening signs.
         if local_payload.closed {
@@ -941,7 +960,7 @@ pub(super) fn plan_adoption(
                 layout,
                 reader,
                 bundle_author_keys,
-                crate::confirmed_history::tip_block(reader, local)?,
+                Some(crate::confirmed_history::tip_block(reader, local)?),
                 crate::confirmed_history::tip_block(reader, *tip_state)?,
             )?;
             match verdict {
@@ -1000,6 +1019,23 @@ pub(super) fn plan_adoption(
         judged,
         meet: None,
     })))
+}
+
+/// The refusal of a first adoption whose history fails `verify` (0.71.0 Series 3c).
+fn first_adoption_refusal(failure: &super::advance_check::DeliveredFailure) -> PrikkError {
+    PrikkError::Refusal {
+        kind: prikk_error::RefusalKind::Named {
+            id: DELIVERED_HISTORY_FAILS_VERIFY,
+        },
+        message: format!(
+            "bundle import --adopt: {} {} of the delivered history fails `prikk verify`: {}; nothing was written and no file was changed. \
+             The sender runs `prikk verify` there; {}",
+            failure.object_type,
+            failure.object_id,
+            failure.reason,
+            super::advance_check::THE_ROUTE_THAT_STILL_READS_FILES
+        ),
+    }
 }
 
 /// Publish the planned advance as the local branch, after the importer has written every carried object. Each state is published with

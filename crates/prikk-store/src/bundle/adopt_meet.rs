@@ -244,7 +244,7 @@ pub(super) fn meet<R: ObjectReader>(inputs: &MeetInputs<'_, R>) -> Result<Meetin
         layout,
         *reader,
         bundle_author_keys,
-        held_block,
+        Some(held_block),
         block,
     )? {
         super::advance_check::AdvanceVerdict::Sound { confirmed } => confirmed,

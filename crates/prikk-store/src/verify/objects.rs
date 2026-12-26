@@ -149,6 +149,8 @@ pub(super) struct ObjectSummary {
     /// identical reachability test above, applied to the object itself rather than one of its
     /// references.
     pub(super) unreached_objects: Vec<super::UnreachedObject>,
+    /// 0.71.0 Series 3c: received history that does not replay and that nothing local reaches.
+    pub(super) received_history_notes: Vec<super::ReceivedHistoryNote>,
     /// 0.57.0 U3: a patch naming a non-ASCII path in a repository whose format does not admit one.
     pub(super) non_ascii_paths_in_old_format: Vec<super::NonAsciiPathInOldFormat>,
     /// 0.57.0 U3b: sealed blocks whose paths collide under this version's rule (a warning).
@@ -171,6 +173,7 @@ impl ObjectSummary {
             object_container_tails: Vec::new(),
             unreferenced_remnants: Vec::new(),
             unreached_objects: Vec::new(),
+            received_history_notes: Vec::new(),
             non_ascii_paths_in_old_format: Vec::new(),
             sealed_path_collisions: Vec::new(),
         }
@@ -208,6 +211,8 @@ impl ObjectSummary {
         self.object_container_tails
             .extend(other.object_container_tails);
         self.unreached_objects.extend(other.unreached_objects);
+        self.received_history_notes
+            .extend(other.received_history_notes);
         self.non_ascii_paths_in_old_format
             .extend(other.non_ascii_paths_in_old_format);
         self.sealed_path_collisions
@@ -404,6 +409,22 @@ pub(super) fn verify_objects(
         &mut topological.outcomes,
         &unreached_blocks,
     );
+    // 0.71.0 Series 3c: a block that does not replay and that no local ref, tag, queued work or retirement's point reaches is received history: a note, not a failure.
+    for (block_id, reason) in
+        crate::block_state::excuse_received_history_not_replayed(&mut topological.outcomes, |id| {
+            (reachability.all.contains(id) || reachability.taken_away_reached.contains(id))
+                && !reachability.local.contains(id)
+                && !reachability.trust_reached.contains(id)
+        })
+    {
+        summary
+            .received_history_notes
+            .push(super::ReceivedHistoryNote {
+                object_id: block_id,
+                object_type: ObjectType::Block,
+                reason,
+            });
+    }
     // 0.57.0 U3b: one finding per distinct colliding pair, counting the **tip** blocks whose state holds it. Only a reached block
     // that no other block derives its state from is a tip: that is the state `extract`, a checkout and `branch switch` would
     // write, and the one a rename-and-reseal changes. An earlier block of a branch that has since renamed one of the two paths is
@@ -569,6 +590,9 @@ fn verify_object_type_container(
                 closed_only: &reachability.closed_only,
                 remnants: &mut summary.unreferenced_remnants,
                 unreached: &mut summary.unreached_objects,
+                trust_reached: &reachability.trust_reached,
+                taken_away_reached: &reachability.taken_away_reached,
+                received_notes: Some(&mut summary.received_history_notes),
             },
         };
         match verify_object_record(

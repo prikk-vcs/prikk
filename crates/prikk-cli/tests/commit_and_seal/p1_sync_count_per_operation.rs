@@ -371,14 +371,17 @@ const DIRECTORY_SYNC_EXISTS: bool = cfg!(any(target_os = "linux", target_os = "m
 /// directory sync more (seal 52/17, sync seal 30/25 before). A later write appends to it and syncs nothing; an import's cache write is counted in its row.
 /// **0.70.0 Series 4d:** `archive import` took two directory syncs off (16 before, 14 now) and left the file column alone: the journal is written into the file `init` made, where it used to be
 /// removed (a directory sync) and created again (a directory sync and a file sync), so the file sync of its bytes is the one that stays. No other row moves: a write command only looks for the journal.
+/// **0.71.0 Series 3b:** the three importers' file column fell: **bundle import 51 to 10, archive import 55 to 17, sync accept 45 to 8**, and the directory column did not move. A
+/// chunk of records (4 MiB or 4,000 objects) is one wait on each container it touched and one on the index, where each object had two (its record, its index entry); on these fixtures every
+/// import is one chunk. `sync seal` is unchanged (its waits are the publications').
 const PINNED: &[(&str, usize, usize)] = &[
     ("commit", 31, 12),
     ("seal", 53, 18),
     ("status", 0, 1),
     ("verify", 0, 1),
     ("log", 0, 1),
-    ("bundle import", 51, 12),
-    ("archive import", 55, 14),
-    ("sync accept", 45, 9),
+    ("bundle import", 10, 12),
+    ("archive import", 17, 14),
+    ("sync accept", 8, 9),
     ("sync seal", 31, 26),
 ];

@@ -537,9 +537,16 @@ pub fn accept_exchange_artifact_streaming(
         dropped_signatures: Vec::new(),
     };
     // Item 10: patches and blobs. Content-addressed and idempotent -- a replayed accept (§4.3) writes nothing new here.
-    for index in content_order {
-        writer.write(&content, index, &author_material)?;
-    }
+    let wrote = (|| -> Result<()> {
+        for index in content_order {
+            writer.write(&content, index, &author_material)?;
+        }
+        Ok(())
+    })();
+    // 0.71.0 Series 3b: the last chunk of patches and blobs is durable and named before the author keys are recorded (and a loop that stopped on an error is flushed too, best effort: its error is the one reported).
+    let flushed = writer.object_store.flush_batch(&object_store_lock);
+    wrote?;
+    flushed?;
 
     // Item 11: record every entry, each already checked above under this same lock
     // (`multi-key-import-partial-write-v1.md`: never check-then-record one entry at a time).
@@ -566,9 +573,15 @@ pub fn accept_exchange_artifact_streaming(
         }
         layout.repository_mutation_root().check_held_directories()?;
     }
-    for index in publication_order {
-        writer.write(&publication, index, &author_material)?;
-    }
+    let wrote = (|| -> Result<()> {
+        for index in publication_order {
+            writer.write(&publication, index, &author_material)?;
+        }
+        Ok(())
+    })();
+    let flushed = writer.object_store.flush_batch(&object_store_lock);
+    wrote?;
+    flushed?;
     let written_object_count = writer.written_object_count;
     let merged_object_count = writer.merged_object_count;
     let dropped_signatures = writer.dropped_signatures;
@@ -758,12 +771,11 @@ impl PassTwo<'_> {
         // 0.68.0 Series 1a: unless a signature time was written as 0, which the frame still holds.
         let known_body =
             (outcome == AdmissionOutcomeKind::New && !admitted.times_zeroed).then_some(frame_body);
-        self.object_store
-            .write_object_under_held_lock_with_known_body(
-                &admitted.envelope,
-                self.object_store_lock,
-                known_body,
-            )?;
+        self.object_store.write_object_batched(
+            &admitted.envelope,
+            self.object_store_lock,
+            known_body,
+        )?;
         self.objects_done += 1;
         Ok(())
     }

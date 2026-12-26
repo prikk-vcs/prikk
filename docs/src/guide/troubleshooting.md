@@ -553,6 +553,8 @@ signs, or a block it could not read. The blocks before it are confirmed; that bl
 it names the block and the cause. Then import again from a source with a good copy, or restore a backup ([Backup and
 Restore](backup-restore.md)).
 
+**0.71.0: a first adoption of a history that does not replay no longer gets this far.** `bundle import --adopt` of a branch new here, `archive import --adopt` of a ref new here and `merge` of a received branch judge the history by what `verify` checks before the first write, and refuse (`delivered-history-fails-verify`, exit `1`, nothing written). The same import **without `--adopt`** brings the history as a received branch: `prikk verify` then says *note: received history block … does not replay* and exits `0`, `prikk cat --ref remotes/<ref> --path <file>` and `prikk extract --ref remotes/<ref> <dir>` read its files, and `prikk received remove remotes/<ref>` forgets the ref. The line above is what is left for a history the replay finds after it was adopted (a resumed archive import, say).
+
 ### ``error: integrity error: the history does not replay cleanly at block <id> (<reason>); run `prikk verify` ``
 
 A `commit` that edits a text file needed the history behind it, and a block on that history does not replay to the state root it signs.

@@ -744,6 +744,11 @@ pub enum BlockStateStatus {
         /// What the check said, or why it was not attempted.
         message: String,
     },
+    /// 0.71.0 Series 3c: a block that does not replay and that nothing local reaches (received history): a note, exit `0`; reached locally it is [`Self::Failed`] again.
+    ReceivedHistoryNotReplayed {
+        /// What the check said, or why it was not attempted.
+        message: String,
+    },
 }
 
 impl BlockStateStatus {
@@ -801,6 +806,37 @@ pub(crate) fn excuse_unreached_outside_version_rule(
         excused.insert(outcome.block_id);
         outcome.status = BlockStateStatus::UnreachedOutsideVersionRule { message };
     }
+}
+
+/// 0.71.0 Series 3c: a `Failed` outcome (or one blocked behind such) of a block `excused` says nothing local reaches becomes [`BlockStateStatus::ReceivedHistoryNotReplayed`]; returns what each said. Run after [`excuse_unreached_outside_version_rule`].
+pub(crate) fn excuse_received_history_not_replayed(
+    outcomes: &mut [BlockStateOutcome],
+    excused: impl Fn(&ObjectId) -> bool,
+) -> Vec<(ObjectId, String)> {
+    let mut notes: Vec<(ObjectId, String)> = Vec::new();
+    let mut now_excused: BTreeSet<ObjectId> = BTreeSet::new();
+    for outcome in outcomes {
+        if !excused(&outcome.block_id) {
+            continue;
+        }
+        let message = match &outcome.status {
+            BlockStateStatus::Failed { message, kind }
+                if *kind == prikk_error::DecodeFailureKind::Corrupt =>
+            {
+                message.clone()
+            }
+            BlockStateStatus::NotEvaluated { blocked_by } if now_excused.contains(blocked_by) => {
+                format!(
+                    "state root not evaluated: its state-derivation parent {blocked_by} does not replay"
+                )
+            }
+            _ => continue,
+        };
+        now_excused.insert(outcome.block_id);
+        notes.push((outcome.block_id, message.clone()));
+        outcome.status = BlockStateStatus::ReceivedHistoryNotReplayed { message };
+    }
+    notes
 }
 
 /// One block's resolved outcome from `verify_blocks_topological`.
@@ -955,7 +991,8 @@ pub(crate) fn verify_blocks_topological(
                 Some(
                     BlockStateStatus::Failed { .. }
                     | BlockStateStatus::NotEvaluated { .. }
-                    | BlockStateStatus::UnreachedOutsideVersionRule { .. },
+                    | BlockStateStatus::UnreachedOutsideVersionRule { .. }
+                    | BlockStateStatus::ReceivedHistoryNotReplayed { .. },
                 ) => Some(parent_id),
             });
         let mut path_collision = None;

@@ -196,6 +196,11 @@ requested id.
 — recoverable by rebuilding the index from a container scan. The reverse ordering would let a reader see
 a valid index entry pointing at bytes that are not there, so the ordering is load-bearing.
 
+**An import waits once for a chunk of objects, not once for each (0.71.0).** `bundle import`, `archive import` and `sync accept` place a chunk of records in their containers, wait once on each container the chunk
+touched, append the chunk's index entries in one write, and wait once on the index; a chunk ends at 4 MiB of records or 4,000 objects, whichever comes first. The ordering above holds for the chunk as it did for one
+object: every record is durable before any entry names it, and what the import does after its objects (author keys, the received pointer, an adoption's publication, the claims) begins after the last index wait. A
+stopped import leaves the chunk's records present and unindexed, which a resume appends again (the duplicates stay; `verify` does not mind them). A single write (`commit`, `seal`, `tag create`) is unchanged.
+
 **Nothing deletes an object, and nothing is rewritten.** Writing an id that already exists with
 identical bytes is a no-op. In formats 7 to 10 an id may hold several records, and **the last one is
 authoritative**: another signer's copy of a stored object — the same type, schema and payload under other

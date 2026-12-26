@@ -657,6 +657,23 @@ impl ObjectReader for KeptContainerReader<'_> {
 pub struct ObjectWriteSession {
     layout: RepositoryLayout,
     snapshot: IndexSnapshot,
+    /// 0.71.0 Series 3b: the records the current chunk has placed in their containers and **not yet named in the index** (see [`PendingChunk`]). Empty except between a batched write and its flush.
+    pending: PendingChunk,
+}
+
+/// A chunk ends at 4 MiB of records **or** 4,000 objects, whichever comes first (0.71.0 Series 3b): the waits grow with the bytes, and no run of large objects is one long chunk.
+const CHUNK_BYTES: u64 = 4 * 1024 * 1024;
+const CHUNK_OBJECTS: usize = 4_000;
+
+/// 0.71.0 Series 3b: one chunk of an import's writes. **Records first** (appended to their containers, in order, with no wait), **then one wait on each container touched, then the chunk's index
+/// entries in one write and one wait on the index** (`ObjectWriteSession::flush_batch`). Until the flush the session answers from this map as well as from the index, so a later object of
+/// the chunk is decided and read exactly as it was when each object was named at once.
+#[derive(Default)]
+struct PendingChunk {
+    entries: Vec<IndexEntry>,
+    by_id: HashMap<ObjectId, IndexEntry>,
+    touched: std::collections::BTreeSet<ObjectType>,
+    bytes: u64,
 }
 
 impl ObjectWriteSession {
@@ -665,6 +682,7 @@ impl ObjectWriteSession {
         Ok(Self {
             layout: layout.clone(),
             snapshot: IndexSnapshot::open(layout)?,
+            pending: PendingChunk::default(),
         })
     }
 
@@ -681,7 +699,26 @@ impl ObjectWriteSession {
             return Ok(false);
         }
         self.snapshot.ensure_current(&self.layout)?;
-        Ok(matches!(self.snapshot.lookup(id), Some(entry) if entry.object_type == object_type))
+        Ok(matches!(self.lookup(id), Some(entry) if entry.object_type == object_type))
+    }
+
+    /// Where the session finds `id`: the chunk in progress first (its record is placed and not yet named in the index), then the index.
+    fn lookup(&self, id: ObjectId) -> Option<&IndexEntry> {
+        self.pending
+            .by_id
+            .get(&id)
+            .or_else(|| self.snapshot.lookup(id))
+    }
+
+    /// The refusal of every single-object write while a chunk is open: its records are placed and not named, and a single write would name its own record in front of them.
+    fn refuse_while_a_chunk_is_open(&self) -> Result<()> {
+        if self.pending.entries.is_empty() {
+            return Ok(());
+        }
+        Err(PrikkError::Integrity(
+            "an object write was made while a batch of placed records was not yet flushed (an internal error: the import must flush before it writes one object at a time)"
+                .to_string(),
+        ))
     }
 }
 
@@ -691,7 +728,7 @@ impl ObjectReader for ObjectWriteSession {
     }
 
     fn read_object(&self, id: ObjectId) -> Result<Option<ObjectEnvelope>> {
-        let Some(entry) = self.snapshot.lookup(id) else {
+        let Some(entry) = self.lookup(id) else {
             return Ok(None);
         };
         read_object_at_entry(&self.layout, entry, id)
@@ -700,7 +737,7 @@ impl ObjectReader for ObjectWriteSession {
     /// Answers from the same snapshot `read_object` reads, without refreshing it -- a session's own
     /// writes are already in it (`write_object` refreshes after every append).
     fn has_object(&self, id: ObjectId, object_type: ObjectType) -> Result<bool> {
-        Ok(matches!(self.snapshot.lookup(id), Some(entry) if entry.object_type == object_type))
+        Ok(matches!(self.lookup(id), Some(entry) if entry.object_type == object_type))
     }
 }
 
@@ -726,7 +763,7 @@ impl ObjectWriteSession {
         self.layout.validate_format()?;
         crate::format::validate_object_envelope(self.layout.format(), envelope)?;
         self.snapshot.ensure_current(&self.layout)?;
-        let existing = self.snapshot.lookup(envelope.object_id());
+        let existing = self.lookup(envelope.object_id());
         decide_write_outcome(&self.layout, envelope.object_type, envelope, existing)
     }
 }
@@ -762,6 +799,7 @@ impl ObjectWriteSession {
         guard: &ContainerLockGuard,
         known_body: Option<&[u8]>,
     ) -> Result<ObjectId> {
+        self.refuse_while_a_chunk_is_open()?;
         match self.decide_write(envelope)? {
             WriteDecision::AlreadyPresent(id) => Ok(id),
             WriteDecision::New | WriteDecision::Merge(_) => {
@@ -790,8 +828,76 @@ impl ObjectWriteSession {
     }
 }
 
+impl ObjectWriteSession {
+    /// 0.71.0 Series 3b: [`Self::write_object_under_held_lock_with_known_body`] for an import that writes many objects under one hold of the object-store lock: the decision is the same
+    /// (and is made against the chunk in progress as well as the index), and the record is **placed in its container with no wait**; the index entry waits for the flush.
+    /// A chunk is flushed here when it reaches [`CHUNK_BYTES`] or [`CHUNK_OBJECTS`]; **the caller flushes the last one ([`Self::flush_batch`]) before it does anything else that depends on
+    /// its objects** (author keys, a pointer, a publication, the report).
+    pub(crate) fn write_object_batched(
+        &mut self,
+        envelope: &ObjectEnvelope,
+        guard: &ContainerLockGuard,
+        known_body: Option<&[u8]>,
+    ) -> Result<ObjectId> {
+        Self::require_object_store_lock(guard)?;
+        if let WriteDecision::AlreadyPresent(id) = self.decide_write(envelope)? {
+            return Ok(id);
+        }
+        // Decided again under the hold, against the index as it is now and the chunk placed so far (as every held-lock write does).
+        self.snapshot.ensure_current_locked(&self.layout)?;
+        let existing = self.lookup(envelope.object_id()).copied();
+        let appended = match locked_write(&self.layout, envelope, existing.as_ref())? {
+            LockedWrite::AlreadyPresent(id) => return Ok(id),
+            LockedWrite::Append(appended) => appended,
+        };
+        let body_override = match &appended {
+            std::borrow::Cow::Borrowed(_) => known_body,
+            std::borrow::Cow::Owned(_) => None,
+        };
+        let entry = index::place_object_record(
+            &self.layout,
+            envelope.object_type,
+            &appended,
+            body_override,
+        )?;
+        let object_id = entry.object_id;
+        self.pending.bytes = self.pending.bytes.saturating_add(entry.length);
+        self.pending.touched.insert(entry.object_type);
+        self.pending.by_id.insert(object_id, entry);
+        self.pending.entries.push(entry);
+        if self.pending.bytes >= CHUNK_BYTES || self.pending.entries.len() >= CHUNK_OBJECTS {
+            self.flush_batch(guard)?;
+        }
+        Ok(object_id)
+    }
+
+    /// 0.71.0 Series 3b: end the chunk in progress. **One wait on each container it placed a record in, then its index entries in one write, then one wait on the index.** Nothing is named before
+    /// its record is durable, and nothing the caller does after this returns can be on the disk before the index entries are. A flush of an empty chunk does nothing.
+    pub(crate) fn flush_batch(&mut self, guard: &ContainerLockGuard) -> Result<()> {
+        Self::require_object_store_lock(guard)?;
+        if self.pending.entries.is_empty() {
+            return Ok(());
+        }
+        index::make_placed_records_durable(&self.layout, &self.pending.touched)?;
+        index::append_index_entries(&self.layout, &self.pending.entries)?;
+        self.pending = PendingChunk::default();
+        self.snapshot.ensure_current(&self.layout)
+    }
+
+    fn require_object_store_lock(guard: &ContainerLockGuard) -> Result<()> {
+        if guard.holds(LockableContainer::ObjectStore) {
+            return Ok(());
+        }
+        Err(PrikkError::lock_conflict(
+            "a batched object write was made without the object-store lock actually held -- refusing rather than appending unsynchronized"
+                .to_string(),
+        ))
+    }
+}
+
 impl ObjectWriter for ObjectWriteSession {
     fn write_object(&mut self, envelope: &ObjectEnvelope) -> Result<ObjectId> {
+        self.refuse_while_a_chunk_is_open()?;
         // Every refusal first, outside the lock (the same decision `check_write` makes)...
         match self.decide_write(envelope)? {
             WriteDecision::AlreadyPresent(id) => Ok(id),

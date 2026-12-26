@@ -22,6 +22,8 @@ mod checked_out;
 mod g3;
 #[path = "real_kill_sweep/harness.rs"]
 mod harness;
+#[path = "real_kill_sweep/imports.rs"]
+mod imports;
 #[path = "real_kill_sweep/inventory.rs"]
 mod inventory;
 #[path = "real_kill_sweep/rerun_files.rs"]
@@ -44,6 +46,22 @@ fn sweep(tag: &str, build: impl FnOnce(&Ctx) -> Shape) {
     let shape = build(&ctx);
     run_shape(&ctx, &shape);
     let _ = std::fs::remove_dir_all(&ctx.root);
+}
+
+/// 0.71.0 Series 3b: the three importers that wait once for a chunk.
+#[test]
+fn bundle_import() {
+    sweep("bundle-import", imports::bundle_import);
+}
+
+#[test]
+fn archive_import() {
+    sweep("archive-import", imports::archive_import);
+}
+
+#[test]
+fn sync_accept() {
+    sweep("sync-accept", imports::sync_accept);
 }
 
 #[test]

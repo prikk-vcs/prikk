@@ -1244,6 +1244,18 @@ pub fn doctor_repository(layout: &RepositoryLayout) -> DoctorReport {
                         ));
                         continue;
                     }
+                    // 0.71.0 Series 3c: received history that does not replay and that nothing local reaches: a warning, with the way out `verify` names.
+                    BlockStateStatus::ReceivedHistoryNotReplayed { message } => {
+                        issues.push(DoctorIssue::warning_with(
+                            "PRIKK-DOCTOR-VERIFY-RECEIVED-HISTORY-NOT-REPLAYED",
+                            format!(
+                                "Block {} does not replay: {message}; received history, not trusted, and nothing local reaches it",
+                                outcome.block_id
+                            ),
+                            "no repair is needed: it is received history, not this repository's own, and not a failure; the files of the received branch can still be read, and `verify` says how to forget it",
+                        ));
+                        continue;
+                    }
                     // 0.56.0 step 3d (A6): same split as the object loop above -- a path this
                     // version's own path rule refuses is not damage.
                     BlockStateStatus::Failed {

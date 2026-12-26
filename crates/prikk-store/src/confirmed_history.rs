@@ -66,19 +66,21 @@ fn record_lineage(
     reader: &impl ObjectReader,
     tip: ObjectId,
 ) -> Option<AdoptedHistoryNote> {
-    // A recorded Block was recorded with its whole lineage confirmed, so an import run again over what is already recorded walks nothing.
-    if crate::verified_blocks::load_verified_blocks(layout).contains(&tip) {
-        return None;
-    }
-    let walked = confirm_lineage(reader, tip);
-    record_verified_blocks(layout, walked.confirmed);
+    // A recorded Block was recorded with its whole lineage confirmed, so an import run again over what is already recorded walks nothing. (0.71.0 Series 3c: so does one whose judgement before the
+    // first write confirmed it and recorded it.)
+    let already_recorded = crate::verified_blocks::load_verified_blocks(layout).contains(&tip);
+    let failure = if already_recorded {
+        None
+    } else {
+        let walked = confirm_lineage(reader, tip);
+        record_verified_blocks(layout, walked.confirmed);
+        walked.failure
+    };
     #[cfg(feature = "test-support")]
     if let Some(note) = note_forced_for_test(tip) {
         return Some(note);
     }
-    walked
-        .failure
-        .map(|(block_id, _)| AdoptedHistoryNote { block_id })
+    failure.map(|(block_id, _)| AdoptedHistoryNote { block_id })
 }
 
 /// 0.58.0 P3m's test hook for a command run as a binary: with `PRIKK_TEST_ADOPTED_HISTORY_NOTE` set (and `prikk-store`'s `test-support`

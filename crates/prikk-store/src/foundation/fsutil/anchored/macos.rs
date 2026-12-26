@@ -109,6 +109,33 @@ impl DurabilityContract for MacosDurability {
         Ok(offset)
     }
 
+    fn append_pair_reporting_offset_without_sync(
+        &self,
+        root: &MutationRoot,
+        relative: &Path,
+        head: &[u8],
+        body: &[u8],
+    ) -> Result<u64> {
+        let directory = open_existing_directory_required(root, required_parent(relative)?)?;
+        // `durable_append_pair_reporting_offset` without its wait: the same open, length and one `writev`.
+        let fd = open_append_regular(&directory.fd, root, relative)?;
+        let file = File::from(fd);
+        let offset = file.metadata()?.len();
+        failpoints::append_write()?;
+        append_all_vectored(&file, head, body)?;
+        Ok(offset)
+    }
+
+    fn sync_appended_file(&self, root: &MutationRoot, relative: &Path) -> Result<()> {
+        let directory = open_existing_directory_required(root, required_parent(relative)?)?;
+        // The wait of every append made to this file since its last one: any descriptor of the file waits for all of its written bytes. No directory wait: the file already has its name.
+        let fd = open_append_regular(&directory.fd, root, relative)?;
+        let file = File::from(fd);
+        failpoints::required_file_sync()?;
+        super::sync_file(&file)?;
+        Ok(())
+    }
+
     fn durable_overwrite(
         &self,
         root: &MutationRoot,

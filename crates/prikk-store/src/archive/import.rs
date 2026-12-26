@@ -858,6 +858,8 @@ fn import_archive_stages<R: Read + Seek>(
     // trust_policy_or_empty`'s own cheap, idempotent read already was at the old call site.
     let adopted_policy = load_maintainer_trust_policy_or_empty(layout)?;
 
+    // 0.71.0 Series 3c: the Blocks the pre-write judgement of a first adoption confirmed by replay, recorded once something is adopted (the lineage is walked once, not again after the landing).
+    let mut confirmed_before_admission: Vec<ObjectId> = Vec::new();
     let (journal, resumed) = match existing_journal {
         Some(journal) => {
             progress.journal = Some(journal.archive_identity);
@@ -901,6 +903,18 @@ fn import_archive_stages<R: Read + Seek>(
                 options,
                 &adopted_policy,
             )?;
+            // 0.71.0 Series 3c: `--adopt` of a ref new here brings its whole history, and it passes what `verify` checks **before the first write** (the journal included): an import that
+            // succeeded and left `verify` failing is what this refuses. The plain import lands the same history as a received branch, which `verify` notes and does not fail.
+            if options.adopt {
+                confirmed_before_admission =
+                    refuse_adopted_history_that_fails_verify_before_admission(
+                        layout,
+                        source,
+                        &manifest,
+                        &landing,
+                        &author_material,
+                    )?;
+            }
             // 0.56.0 step W3c-5 (R3, the fail-fast gate): when this plan has a `Local` landing
             // destined for `current_branch`, and `--adopt` was requested, refuse here for an
             // unclean worktree -- a pure courtesy refusal, before stage 1 ever writes a single
@@ -1091,7 +1105,7 @@ fn import_archive_stages<R: Read + Seek>(
         let admitter = CarriedSignatureAdmitter::new(layout, "archive-import")?;
         let mut written = 0usize;
         let mut type_merged_count = 0usize;
-        for_each_object_record_tied(source, entry, object_type, |envelope| {
+        let walked = for_each_object_record_tied(source, entry, object_type, |envelope| {
             // RFC 156 §4 rules 1-3: for every carried object of this type this repository already
             // holds, which of its signatures may join the stored record -- verified here, before
             // this one object is written, the same rule `import_bundle` already follows, over one
@@ -1140,7 +1154,7 @@ fn import_archive_stages<R: Read + Seek>(
             }
             let id = admitted.envelope.object_id();
             let already_present = object_store.contains_object(object_type, id)?;
-            object_store.write_object_under_held_lock(&admitted.envelope, &_container_locks)?;
+            object_store.write_object_batched(&admitted.envelope, &_container_locks, None)?;
             if !already_present {
                 written = written.checked_add(1).ok_or_else(|| {
                     PrikkError::Integrity(
@@ -1192,7 +1206,12 @@ fn import_archive_stages<R: Read + Seek>(
                 block_after_n_objects_for_real_kill_test(test_support_objects_written_so_far);
             }
             Ok(())
-        })?;
+        });
+        // 0.71.0 Series 3b: the type's last chunk is made durable and named before the next type's objects are admitted, and before anything the import does after them. A walk that stopped on an
+        // error is flushed too (best effort: its error is the one reported), so what it placed is named and a rerun finds it present.
+        let flushed = object_store.flush_batch(&_container_locks);
+        walked?;
+        flushed?;
         written_object_counts.push((object_type, written));
         merged_object_counts.push((object_type, type_merged_count));
     }
@@ -1469,6 +1488,12 @@ fn import_archive_stages<R: Read + Seek>(
 
     // 0.58.0 R2 (i), after the commit point so it can never be part of the import's crash semantics: record what each adopted branch's
     // history confirms, in `verify`'s record. Best effort; never a refusal.
+    if landing_outcomes.iter().any(|outcome| outcome.adopted) {
+        crate::confirmed_history::record_confirmed_advance(
+            layout,
+            std::mem::take(&mut confirmed_before_admission),
+        );
+    }
     let adopted_history_notes: Vec<crate::AdoptedHistoryNote> = landing_outcomes
         .iter()
         .filter(|outcome| outcome.adopted)
@@ -2830,6 +2855,60 @@ fn refuse_ref_log_above_signature_bound_before_admission<R: Read + Seek>(
         )?;
     }
     Ok(())
+}
+
+/// 0.71.0 Series 3c: every `Local` landing `--adopt` would make a ref that is **new here** (a branch or a tag) is judged by what `verify` checks over everything its tip reaches (`advance_check`, with no base),
+/// over the archive alone (a complete archive's reference closure is what stage 0 already confirmed), before stage 1 writes an object or the journal exists. A landing that does not pass refuses the import,
+/// with `delivered-history-fails-verify` and the way that still reads the files. A ref that exists here is judged where it was: it lands as received, or advances under the rules of an advance.
+fn refuse_adopted_history_that_fails_verify_before_admission<R: Read + Seek>(
+    layout: &RepositoryLayout,
+    source: &mut R,
+    manifest: &super::verify::ManifestView,
+    landings: &[PlannedRefLanding],
+    author_material: &HashMap<String, Vec<crate::author::author_key_index::AuthorKeyEntry>>,
+) -> Result<Vec<ObjectId>> {
+    let new_here: Vec<&PlannedRefLanding> = landings
+        .iter()
+        .filter(|landing| {
+            landing.origin == LandingOrigin::Local
+                && landing.plan_time_local_ref_state == PlanTimeRefState::Absent
+        })
+        .collect();
+    if new_here.is_empty() {
+        return Ok(Vec::new());
+    }
+    let graph = build_archive_ref_graph(source, manifest)?;
+    let mut tips: BTreeSet<ObjectId> = BTreeSet::new();
+    for landing in &new_here {
+        tips.insert(archive_resolve_tip_block(&graph, landing.ref_state_id)?);
+    }
+    let keys: Vec<crate::author::author_key_index::AuthorKeyEntry> =
+        author_material.values().flatten().cloned().collect();
+    let reader = ArchiveEarlyCheckReader::build(source, manifest)?;
+    let mut confirmed_all: Vec<ObjectId> = Vec::new();
+    for tip in tips {
+        match crate::bundle::advance_check::verify_advance(layout, &reader, &keys, None, tip)? {
+            crate::bundle::advance_check::AdvanceVerdict::Sound { confirmed } => {
+                confirmed_all.extend(confirmed);
+            }
+            crate::bundle::advance_check::AdvanceVerdict::Fails(failure) => {
+                return Err(PrikkError::Refusal {
+                    kind: prikk_error::RefusalKind::Named {
+                        id: crate::bundle::adopt::DELIVERED_HISTORY_FAILS_VERIFY,
+                    },
+                    message: format!(
+                        "archive import --adopt: {} {} of the archive's history fails `prikk verify`: {}; nothing was written and no file was changed. \
+                     The sender runs `prikk verify` there; {}",
+                        failure.object_type,
+                        failure.object_id,
+                        failure.reason,
+                        crate::bundle::advance_check::THE_ROUTE_THAT_STILL_READS_FILES
+                    ),
+                });
+            }
+        }
+    }
+    Ok(confirmed_all)
 }
 
 /// 0.56.0 step 3c2 (R1): classify every planned landing against the local store, before stage 1

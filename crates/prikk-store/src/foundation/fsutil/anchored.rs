@@ -231,6 +231,21 @@ pub(crate) fn append_file_pair_reporting_offset_required(
     ACTIVE_DURABILITY.durable_append_pair_reporting_offset(root, relative, head, body)
 }
 
+/// 0.71.0 Series 3b: [`append_file_pair_reporting_offset_required`] **without its wait**. The caller owes [`sync_appended_file_required`] on the same file before anything names the record.
+pub(crate) fn append_file_pair_reporting_offset_unsynced(
+    root: &MutationRoot,
+    relative: &Path,
+    head: &[u8],
+    body: &[u8],
+) -> Result<u64> {
+    ACTIVE_DURABILITY.append_pair_reporting_offset_without_sync(root, relative, head, body)
+}
+
+/// 0.71.0 Series 3b: the one wait for the unsynced appends made to `relative` (`DurabilityContract::sync_appended_file`).
+pub(crate) fn sync_appended_file_required(root: &MutationRoot, relative: &Path) -> Result<()> {
+    ACTIVE_DURABILITY.sync_appended_file(root, relative)
+}
+
 /// RFC 168 §3.3, the pointer and `ref-name` writer (RFC 166 D1): empty the file, then append the bytes, both in place and both
 /// flushed. A torn state is an empty or short value, which the readers already refuse. An absent file (a repository created
 /// before the file existed) is created exclusively, the one new-name case.

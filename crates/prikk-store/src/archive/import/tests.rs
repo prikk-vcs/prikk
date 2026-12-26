@@ -3797,9 +3797,9 @@ fn add_extra_local_ref_to_source_repository(layout: &RepositoryLayout, extra_ref
         parent_block_ids: Vec::new(),
         kind: BlockKind::Root,
         patch_ids: Vec::new(),
-        // Distinct from the primary ref's own root block, which otherwise carries an identical
-        // (empty-genesis) payload.
-        state_merkle_root: MerkleRoot([0xCD; 32]),
+        // The primary ref's own root block carries this identical (empty-genesis) payload, so the extra ref reaches the same Block: the two archives differ by the extra ref and nothing else.
+        // (0.71.0 Series 3c: it must be a root that replays -- a root block claiming a state of its own is history `--adopt` now refuses before the first write.)
+        state_merkle_root: crate::compute_state_root(&[]).expect("empty state root"),
         snapshot_blob_ref: None,
         mainline_parent_id: None,
         merge_baseline_block_id: None,

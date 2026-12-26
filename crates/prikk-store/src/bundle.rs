@@ -75,7 +75,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io::{Seek, SeekFrom};
 use std::ops::Range;
 
-mod adopt;
+pub(crate) mod adopt;
 pub(crate) mod adopt_local_ref;
 mod adopt_meet;
 mod adopt_reasons;
@@ -2490,114 +2490,120 @@ fn import_bundle_adopting_locked(
     let mut dropped_signatures: Vec<crate::DroppedSignature> = Vec::new();
     #[cfg(feature = "test-support")]
     let mut test_support_objects_written_so_far = 0_usize;
-    for index in write_order {
-        let Some(prepared_object) = prepared.get(index) else {
-            return Err(PrikkError::Integrity(
-                "bundle import: dependency ordering produced an index outside the prepared set"
-                    .to_string(),
-            ));
-        };
-        check_simulated_pass_two_read_failure_for_test(
-            prepared_object.object_id,
-            written_object_count,
-            object_count,
-        )?;
-        let read_failure_message = || {
-            format!(
-                "bundle import: object {} could not be re-read for its own pass-2 check -- \
+    let wrote: Result<()> = (|| {
+        for index in write_order {
+            let Some(prepared_object) = prepared.get(index) else {
+                return Err(PrikkError::Integrity(
+                    "bundle import: dependency ordering produced an index outside the prepared set"
+                        .to_string(),
+                ));
+            };
+            check_simulated_pass_two_read_failure_for_test(
+                prepared_object.object_id,
+                written_object_count,
+                object_count,
+            )?;
+            let read_failure_message = || {
+                format!(
+                    "bundle import: object {} could not be re-read for its own pass-2 check -- \
                  {written_object_count} of {object_count} objects were already written, each \
                  validated and admitted before being written; no received pointer was written; \
                  re-running the import once the file is stable will complete it",
-                prepared_object.object_id
-            )
-        };
-        if let Err(_seek_err) =
-            source.seek(SeekFrom::Start(prepared_object.frame_range.start as u64))
-        {
-            return Err(PrikkError::Integrity(read_failure_message()));
-        }
-        let frame_len = prepared_object.frame_range.end - prepared_object.frame_range.start;
-        let frame = match read_exact_from(source, frame_len) {
-            Ok(frame) => frame,
-            Err(_read_err) => return Err(PrikkError::Integrity(read_failure_message())),
-        };
-        // R3: the per-frame digest, recomputed from the same bytes pass 1 read and re-verified
-        // before this object is admitted or written again. K2: this is not the manifest digest
-        // `bundle.rs:209`-`215` declined to add -- that field would duplicate the check that an
-        // object's id is already a content hash of its own bytes. This digest is a private,
-        // in-memory record kept only between this function's own two passes, covering the whole
-        // frame including its signatures, which the object id does not cover.
-        if prikk_hash::sha256(&frame) != prepared_object.frame_digest {
-            return Err(PrikkError::Integrity(format!(
-                "bundle import: object {} changed between validation and writing -- \
+                    prepared_object.object_id
+                )
+            };
+            if let Err(_seek_err) =
+                source.seek(SeekFrom::Start(prepared_object.frame_range.start as u64))
+            {
+                return Err(PrikkError::Integrity(read_failure_message()));
+            }
+            let frame_len = prepared_object.frame_range.end - prepared_object.frame_range.start;
+            let frame = match read_exact_from(source, frame_len) {
+                Ok(frame) => frame,
+                Err(_read_err) => return Err(PrikkError::Integrity(read_failure_message())),
+            };
+            // R3: the per-frame digest, recomputed from the same bytes pass 1 read and re-verified
+            // before this object is admitted or written again. K2: this is not the manifest digest
+            // `bundle.rs:209`-`215` declined to add -- that field would duplicate the check that an
+            // object's id is already a content hash of its own bytes. This digest is a private,
+            // in-memory record kept only between this function's own two passes, covering the whole
+            // frame including its signatures, which the object id does not cover.
+            if prikk_hash::sha256(&frame) != prepared_object.frame_digest {
+                return Err(PrikkError::Integrity(format!(
+                    "bundle import: object {} changed between validation and writing -- \
                  {written_object_count} of {object_count} objects were already written, each \
                  validated and admitted before being written; no received pointer was written; \
                  re-running the import once the file is stable will complete it",
-                prepared_object.object_id
-            )));
-        }
-        let Some(frame_body) = frame.get(8..) else {
-            return Err(PrikkError::Integrity(
+                    prepared_object.object_id
+                )));
+            }
+            let Some(frame_body) = frame.get(8..) else {
+                return Err(PrikkError::Integrity(
                 "bundle import: a prepared object's own frame is shorter than its length prefix"
                     .to_string(),
             ));
-        };
-        let envelope = decode_envelope_file(frame_body)?;
-        let already_present =
-            object_store.contains_object(prepared_object.object_type, prepared_object.object_id)?;
-        let admitted = admitter.admit_one(&object_store, envelope, &mut author_material_closure)?;
-        let recomputed_outcome = if !already_present {
-            AdmissionOutcomeKind::New
-        } else if admitted.merged {
-            AdmissionOutcomeKind::Merged
-        } else {
-            AdmissionOutcomeKind::AlreadyPresent
-        };
-        // R4's own assertion: the store cannot change while this lock is held, so pass 2 must
-        // reach the identical outcome pass 1 recorded. A mismatch here is an internal error,
-        // before this object's write -- never a legitimate result.
-        if recomputed_outcome != prepared_object.admission_outcome {
-            return Err(PrikkError::Integrity(format!(
-                "bundle import: object {} admitted differently on its second pass ({recomputed_outcome:?}) \
+            };
+            let envelope = decode_envelope_file(frame_body)?;
+            let already_present = object_store
+                .contains_object(prepared_object.object_type, prepared_object.object_id)?;
+            let admitted =
+                admitter.admit_one(&object_store, envelope, &mut author_material_closure)?;
+            let recomputed_outcome = if !already_present {
+                AdmissionOutcomeKind::New
+            } else if admitted.merged {
+                AdmissionOutcomeKind::Merged
+            } else {
+                AdmissionOutcomeKind::AlreadyPresent
+            };
+            // R4's own assertion: the store cannot change while this lock is held, so pass 2 must
+            // reach the identical outcome pass 1 recorded. A mismatch here is an internal error,
+            // before this object's write -- never a legitimate result.
+            if recomputed_outcome != prepared_object.admission_outcome {
+                return Err(PrikkError::Integrity(format!(
+                    "bundle import: object {} admitted differently on its second pass ({recomputed_outcome:?}) \
                  than its first ({:?}) -- the store must not change while the import's own lock is \
                  held; refusing before this object's write",
-                prepared_object.object_id, prepared_object.admission_outcome
-            )));
+                    prepared_object.object_id, prepared_object.admission_outcome
+                )));
+            }
+            if admitted.merged {
+                merged_object_count = merged_object_count.checked_add(1).ok_or_else(|| {
+                    PrikkError::Integrity("merged-object count overflow".to_string())
+                })?;
+            }
+            dropped_signatures.extend(admitted.dropped);
+            if !already_present {
+                written_object_count = written_object_count.checked_add(1).ok_or_else(|| {
+                    PrikkError::Integrity("bundle import written-object count overflow".to_string())
+                })?;
+            }
+            // 0.55.0 step 3 Part 3b-ii: for a `New` object, `admitted.envelope` is `frame_body`
+            // decoded and handed back unchanged (`admit_one`'s own new-object branch) -- its canonical
+            // encoding is provably `frame_body` itself (R3's digest, verified above, is exactly over
+            // these bytes), so the hint lets the write skip re-encoding what it already has. A `Merge`
+            // genuinely changes the content, so it always re-encodes (the write path only honors the
+            // hint when its own fresh decision confirms `New`, never trusting the caller's label
+            // alone).
+            // 0.68.0 Series 1a: unless a signature time was written as 0, which the frame still holds.
+            let known_body = (recomputed_outcome == AdmissionOutcomeKind::New
+                && !admitted.times_zeroed)
+                .then_some(frame_body);
+            // 0.71.0 Series 3b: placed in its container with no wait; a chunk (4 MiB or 4,000 objects) is made durable and named in the index by one wait on each container it touched and one on the index.
+            object_store.write_object_batched(&admitted.envelope, &_container_locks, known_body)?;
+            #[cfg(feature = "test-support")]
+            {
+                test_support_objects_written_so_far =
+                    test_support_objects_written_so_far.saturating_add(1);
+                block_after_n_objects_for_real_kill_test(test_support_objects_written_so_far);
+            }
         }
-        if admitted.merged {
-            merged_object_count = merged_object_count
-                .checked_add(1)
-                .ok_or_else(|| PrikkError::Integrity("merged-object count overflow".to_string()))?;
-        }
-        dropped_signatures.extend(admitted.dropped);
-        if !already_present {
-            written_object_count = written_object_count.checked_add(1).ok_or_else(|| {
-                PrikkError::Integrity("bundle import written-object count overflow".to_string())
-            })?;
-        }
-        // 0.55.0 step 3 Part 3b-ii: for a `New` object, `admitted.envelope` is `frame_body`
-        // decoded and handed back unchanged (`admit_one`'s own new-object branch) -- its canonical
-        // encoding is provably `frame_body` itself (R3's digest, verified above, is exactly over
-        // these bytes), so the hint lets the write skip re-encoding what it already has. A `Merge`
-        // genuinely changes the content, so it always re-encodes (the write path only honors the
-        // hint when its own fresh decision confirms `New`, never trusting the caller's label
-        // alone).
-        // 0.68.0 Series 1a: unless a signature time was written as 0, which the frame still holds.
-        let known_body = (recomputed_outcome == AdmissionOutcomeKind::New
-            && !admitted.times_zeroed)
-            .then_some(frame_body);
-        object_store.write_object_under_held_lock_with_known_body(
-            &admitted.envelope,
-            &_container_locks,
-            known_body,
-        )?;
-        #[cfg(feature = "test-support")]
-        {
-            test_support_objects_written_so_far =
-                test_support_objects_written_so_far.saturating_add(1);
-            block_after_n_objects_for_real_kill_test(test_support_objects_written_so_far);
-        }
-    }
+        Ok(())
+    })();
+    // The last chunk, **before anything the import does after its objects**: author keys, the pointer, an adoption's publication, the worktree, the report. A loop that stopped on an error is
+    // flushed too (best effort: the error it stopped on is the one reported), so what it placed is named and a rerun finds it present.
+    let flushed = object_store.flush_batch(&_container_locks);
+    wrote?;
+    flushed?;
 
     #[cfg(test)]
     if let Some(change) = DURING_IMPORT_WRITES.with(|slot| slot.borrow_mut().take()) {
@@ -2667,12 +2673,16 @@ fn import_bundle_adopting_locked(
             if let Some(blocks) = &plan.confirmed_blocks {
                 // An advance walked its lineage before its first write (0.70.0 fix round 3): what that walk confirmed is recorded, and it is not walked again.
                 crate::confirmed_history::record_confirmed_advance(layout, blocks.clone());
-            } else if let Some((final_state_id, _)) = plan.states.last() {
-                adopted_history_note = crate::confirmed_history::record_adopted_history(
-                    layout,
-                    &object_store,
-                    *final_state_id,
-                );
+            }
+            // 0.71.0 Series 3c: a first adoption's lineage was judged the same way (before the first write), so the walk finds it recorded and walks nothing; the note it can still return is the walk's own.
+            if plan.confirmed_blocks.is_none() || plan.base.is_none() {
+                if let Some((final_state_id, _)) = plan.states.last() {
+                    adopted_history_note = crate::confirmed_history::record_adopted_history(
+                        layout,
+                        &object_store,
+                        *final_state_id,
+                    );
+                }
             }
         }
         (

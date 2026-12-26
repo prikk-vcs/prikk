@@ -102,14 +102,15 @@ pub(crate) use anchored::append_pieces;
 pub(crate) use anchored::{
     ChangeStamp, DirectoryHold, EntryKind, FileIdentity, KeptRangeReader, MutationRoot,
     RootDirEntry, RootFileStat, append_cache_file, append_file_pair_reporting_offset_required,
-    append_file_reporting_offset_required, append_file_required, create_lock_file_required,
-    create_new_file_required, ensure_directory_required, inspect_entry, list_directory,
-    overwrite_in_place_required, read_file_if_exists, read_file_range_if_exists,
-    read_file_required, remove_lock_file_best_effort, remove_worktree_file_required,
+    append_file_pair_reporting_offset_unsynced, append_file_reporting_offset_required,
+    append_file_required, create_lock_file_required, create_new_file_required,
+    ensure_directory_required, inspect_entry, list_directory, overwrite_in_place_required,
+    read_file_if_exists, read_file_range_if_exists, read_file_required,
+    remove_lock_file_best_effort, remove_worktree_file_required,
     rewrite_in_place_or_create_required, set_regular_file_mode_required,
     stat_file_content_state_if_exists, stat_file_identity_if_exists, stat_file_state_if_exists,
-    sync_directory_required, truncate_existing_file_required, truncate_file_empty_required,
-    write_file_atomically, write_worktree_file_atomically,
+    sync_appended_file_required, sync_directory_required, truncate_existing_file_required,
+    truncate_file_empty_required, write_file_atomically, write_worktree_file_atomically,
 };
 
 #[cfg(all(test, target_os = "linux"))]

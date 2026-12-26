@@ -501,9 +501,10 @@ pub use verify::{
     AuthorSignatureVerification, BlockSealVerification, BlockSealers, ClosedBranchSetAside,
     ConnectivityIssue, ContainerInteriorDamage, GenerationLogDeductionNote, InterruptedAppend,
     NonAsciiPathInOldFormat, ObjectItemOutcome, ObjectItemStatus, ObjectVerification,
-    ReceivedUnadopted, RefTmpNonFile, RepositoryVerification, SealedPathCollision, StageOutcome,
-    StageStatus, UnreachedContent, UnreachedObject, UnreferencedRemnant, VerificationStage,
-    VerifyOptions, verify_repository, verify_repository_with_options,
+    ReceivedHistoryNote, ReceivedUnadopted, RefTmpNonFile, RepositoryVerification,
+    SealedPathCollision, StageOutcome, StageStatus, UnreachedContent, UnreachedObject,
+    UnreferencedRemnant, VerificationStage, VerifyOptions, verify_repository,
+    verify_repository_with_options,
 };
 pub use wal::{Wal, WalRecord, WalRepair, WalReplay};
 pub use worktree::{

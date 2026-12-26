@@ -372,6 +372,34 @@ impl DurabilityContract for WindowsDurability {
         Ok(offset)
     }
 
+    fn append_pair_reporting_offset_without_sync(
+        &self,
+        root: &MutationRoot,
+        relative: &Path,
+        head: &[u8],
+        body: &[u8],
+    ) -> Result<u64> {
+        let path = resolved_existing_path(root, relative)?;
+        let mut file = required_existing_file_no_follow(&path, OpenOptions::new().append(true))?;
+        let offset = file
+            .metadata()
+            .map_err(|error| io_error(&path, error))?
+            .len();
+        failpoints::append_write()?;
+        let bytes = [head, body].concat();
+        file.write_all(&bytes)
+            .map_err(|error| io_error(&path, error))?;
+        Ok(offset)
+    }
+
+    fn sync_appended_file(&self, root: &MutationRoot, relative: &Path) -> Result<()> {
+        let path = resolved_existing_path(root, relative)?;
+        let file = required_existing_file_no_follow(&path, OpenOptions::new().append(true))?;
+        failpoints::required_file_sync()?;
+        super::sync_file(&file).map_err(|error| io_error(&path, error))?;
+        Ok(())
+    }
+
     fn durable_overwrite(
         &self,
         root: &MutationRoot,
