@@ -923,7 +923,7 @@ wrong with your repository: the delivery does not extend what you have. If you w
 `prikk bundle import --adopt` did not move the branch (exit `0`): the bundle and your branch each added states after one shared state, so neither extends the other. The delivery is kept under `remotes/heads/main` and nothing else was written.
 **With a maintainer key here,** the sentence names `prikk merge --allow-no-audit --into heads/main --from remotes/heads/main`; **if the other repository has a maintainer key of its own** (since 0.71.0) `prikk bundle import --adopt` of your `--with-ref-log` bundle there moves its branch to your merge by one state of its own (*moved to block …*), with no new repository; **if it has none,** the merged branch is one chain that the other maintainer follows from a new repository
 (the same import there). **Without one,** the sentence says the other maintainer does the merge, in a new repository, and sends you a `--with-ref-log` bundle that this repository adopts.
-Why the order matters is in [Following One Branch From a Shared Place](shared-branch.md#why-a-diverged-branch-does-not-simply-follow-the-other).
+Why the order matters is in [Following One Branch From a Shared Place](shared-branch.md#when-the-delivery-holds-your-tip-the-branch-moves-by-one-state-of-its-own).
 
 ### ``not adopted: … sealing it signs, which needs a maintainer key this repository does not have: whoever holds one runs `prikk seal …` here before adopting …``
 
