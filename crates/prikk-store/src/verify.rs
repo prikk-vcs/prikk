@@ -2177,10 +2177,10 @@ pub fn verify_repository_with_options(
         .unwrap_or_default();
     let ref_state_index_lost = missing_ref_states
         .iter()
-        .any(|id| reachability::object_index_lost_it(layout, *id));
+        .any(|id| crate::object_store::object_index_lost_it(layout, *id));
     let ref_state_missing = missing_ref_states
         .iter()
-        .any(|id| !reachability::object_index_lost_it(layout, *id));
+        .any(|id| !crate::object_store::object_index_lost_it(layout, *id));
     let ref_tmp_non_file = crate::refs::ref_tmp_finding(layout).map(|(name, kind)| RefTmpNonFile {
         name,
         removable: kind == crate::refs::RefTmpEntryKind::EmptyDirectory,

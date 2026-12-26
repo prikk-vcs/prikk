@@ -28,6 +28,13 @@ pub(crate) fn run_merge(
     // (RFC 151 §2.2), and threaded down as a plain `Option<&str>` -- `branch_switch.rs`'s own idiom
     // for `switch_branch`'s `from` parameter, never read from inside the store crate.
     let current_branch = crate::current_branch::defaulted_current_branch(&layout);
+    // 0.71.0 Series 3c: what the merge takes from a received branch must pass what `verify` checks; refused before anything is written, under the lock held above.
+    prikk_store::refuse_a_received_branch_that_fails_verify(
+        &layout,
+        &args.from_ref,
+        &args.into_ref,
+    )
+    .map_err(CliError::from)?;
     execute_merge_under_lock(
         &layout,
         &lock,

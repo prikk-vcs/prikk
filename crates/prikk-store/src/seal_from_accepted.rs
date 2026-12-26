@@ -79,7 +79,7 @@ use crate::maintainer_signing::{MaintainerSigner, maintainer_signature};
 use crate::merge::evidence::ancestors_inclusive;
 use crate::object_store::{ObjectReadSnapshot, ObjectReader, ObjectWriteSession};
 use crate::recognition_claim::{ClaimSignatureVerification, verify_claim_signature};
-use crate::refs::{RefPublication, RefStore, validate_local_branch_ref};
+use crate::refs::{RefPublication, RefStore, missing_ref_state_in, validate_local_branch_ref};
 use crate::trust::{GatedOperation, load_maintainer_trust_policy_or_empty, verify_signer_trusted};
 use crate::wal::Wal;
 
@@ -663,9 +663,7 @@ fn read_current_tip(
     };
     let envelope = object_store
         .read_typed(ref_state_id, ObjectType::RefState)?
-        .ok_or_else(|| {
-            crate::refs::missing_ref_state_in(object_store, Some(ref_name), ref_state_id)
-        })?;
+        .ok_or_else(|| missing_ref_state_in(object_store, Some(ref_name), ref_state_id))?;
     let payload =
         RefStatePayload::decode_canonical(&envelope.canonical_payload, envelope.schema_version)?;
     if payload.ref_name != ref_name {

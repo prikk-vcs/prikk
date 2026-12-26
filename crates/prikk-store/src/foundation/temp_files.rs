@@ -226,7 +226,7 @@ pub struct TempFile {
     /// `None` when its writer is judged gone; otherwise why it cannot be judged.
     pub unjudgeable: Option<TempUnjudgeable>,
     /// 0.71.0 Series 3e: the file is in the **worktree** (`relative` is then the repository path, not a path below `.prikk`): a temporary a stopped checkout, import or switch left
-    /// beside a file the repository tracks. The scan lists it; only [`scan_worktree_temp_files`] finds one.
+    /// beside a file the repository tracks. The scan lists it; only `scan_worktree_temp_files` finds one.
     pub in_worktree: bool,
 }
 

@@ -480,12 +480,11 @@ pub(crate) fn paths_tracked_for_temporaries(
             prikk_error::PrikkError::Precondition("no current branch is known".to_string())
         })?;
         let replay = Wal::for_layout(layout, DEFAULT_ACTIVE_NAME).replay()?;
-        let folded = crate::patch_replay::resolve_folded_worktree_baseline_without_cache_write(
+        let folded = crate::patch_replay::resolve_folded_worktree_baseline_without_cache_write_with_own_cache(
             layout,
             &ObjectReadSnapshot::open(layout)?,
             branch,
             &replay,
-            &mut crate::lifecycle_cache::replay::TextCache::new(),
         )?;
         Ok(path_states(&folded.state).into_keys().collect())
     };

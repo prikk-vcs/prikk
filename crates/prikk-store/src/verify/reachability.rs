@@ -65,7 +65,7 @@ use prikk_object::{
     BlockPayload, ObjectEnvelope, ObjectId, ObjectType, RefStatePayload, TagPayload,
 };
 
-use crate::foundation::layout::{ContainerSlot, DEFAULT_ACTIVE_NAME, RepositoryLayout};
+use crate::foundation::layout::{DEFAULT_ACTIVE_NAME, RepositoryLayout};
 use crate::object_store::ObjectReader;
 use crate::received::list_received_pointers;
 use crate::refs::{PointerIndexReplay, pointer_summaries_of};
@@ -330,7 +330,7 @@ fn compute_reachable_object_ids_with_pending_roots(
     }
     for id in trust_named {
         if !reached.contains(&id) && matches!(object_store.read_object(id), Ok(None)) {
-            match a_container_holds_a_record_of(layout, id) {
+            match crate::object_store::a_container_holds_a_record_of(layout, id) {
                 Ok(false) => continue,
                 Ok(true) => note_incomplete(format!(
                     "{id} is named by the trust chain, is in a container, and is not in the object index"
@@ -377,13 +377,6 @@ fn compute_reachable_object_ids_with_pending_roots(
     })
 }
 
-/// **Series 3f**: a container holds a record of `id` and the object index does not list it (the caller found the object absent). `false` when nothing can be read: the sentence then says
-/// what it said before. Asked only when a sentence about a missing object is about to be printed.
-#[must_use]
-pub(crate) fn object_index_lost_it(layout: &RepositoryLayout, id: ObjectId) -> bool {
-    a_container_holds_a_record_of(layout, id).unwrap_or(false)
-}
-
 /// **Series 3f, for a sentence nobody wrote a hint for**: a message that says an object is missing or not held (`"missing"`, `"not held"`, `"does not hold"`, `"not listed"`) and names one by its id. When a container
 /// holds a record of such an id and the object index does not list it, this is the sentence's advice (what to do, and that nothing is lost); `None` otherwise, and `None` when the message already says it. Asked
 /// **only when a message is about to be printed**; the containers are not read for a message that says nothing of the kind.
@@ -398,7 +391,7 @@ pub fn index_lost_advice(layout: &RepositoryLayout, message: &str) -> Option<Str
     ]
     .iter()
     .any(|phrase| message.contains(phrase));
-    if !says_not_held || message.contains(crate::refs::INDEX_LOST_IT) {
+    if !says_not_held || message.contains(crate::object_store::INDEX_LOST_IT) {
         return None;
     }
     let mut seen: Vec<&str> = Vec::new();
@@ -410,41 +403,14 @@ pub fn index_lost_advice(layout: &RepositoryLayout, message: &str) -> Option<Str
         let Ok(id) = token.parse::<ObjectId>() else {
             continue;
         };
-        if object_index_lost_it(layout, id) {
+        if crate::object_store::object_index_lost_it(layout, id) {
             return Some(format!(
                 " ({token}: a container holds it and the object index does not list it: {})",
-                crate::refs::INDEX_LOST_IT
+                crate::object_store::INDEX_LOST_IT
             ));
         }
     }
     None
-}
-
-/// Whether any object container holds a (parsing) record of `id`, whatever the index says: the answer to *was it given to this repository and lost from its index*, asked only of
-/// an object the trust chain names and the index does not hold.
-fn a_container_holds_a_record_of(layout: &RepositoryLayout, id: ObjectId) -> Result<bool> {
-    #[cfg(test)]
-    let _whole_read_scope = crate::foundation::fsutil::whole_read_guard::declare("verify-scan");
-    for object_type in crate::foundation::layout::persisted_object_types() {
-        let path = layout.container_slot_path(object_type, ContainerSlot::A);
-        let relative = layout.repository_relative(&path)?;
-        let Some(bytes) = crate::foundation::fsutil::read_file_if_exists(
-            layout.repository_mutation_root(),
-            &relative,
-        )?
-        else {
-            continue;
-        };
-        let replay = crate::foundation::container::decode_container_records(object_type, &bytes)?;
-        if replay
-            .records
-            .iter()
-            .any(|record| record.envelope.object_id() == id)
-        {
-            return Ok(true);
-        }
-    }
-    Ok(false)
 }
 
 /// 0.71.0 Series 2: what `archive export` filters by -- **`verify`'s own walk** (one function, [`compute_reachability`]), read for the export's five locks, and whether it

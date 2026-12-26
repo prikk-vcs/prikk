@@ -184,6 +184,7 @@ pub use branch_switch::{
     BranchSwitchReport, WayOutReader, current_branch_way_out, switch_branch,
     with_current_branch_way_out,
 };
+pub use bundle::advance_check::refuse_a_received_branch_that_fails_verify;
 pub use bundle::{
     AdoptionRequest, BundleAdoption, BundleConnectivityClass, BundleExportReport,
     BundleImportAdoption, BundleImportOptions, BundleImportRefusal, BundleImportReport,

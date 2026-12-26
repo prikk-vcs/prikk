@@ -8,7 +8,7 @@
 mod blocked;
 mod container;
 mod evidence;
-pub use blocked::{INDEX_LOST_IT, missing_ref_state_sentence};
+pub use blocked::missing_ref_state_sentence;
 pub(crate) use blocked::{
     PublicationBlock, RefTmpEntryKind, SOUND_COPY, candidate_in_flight, classify_publication_block,
     decode_legacy_pointer_candidate, missing_received_ref_state, missing_received_ref_state_in,

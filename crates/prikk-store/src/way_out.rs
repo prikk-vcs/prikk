@@ -262,7 +262,7 @@ impl WayOut {
             ),
             Self::RefStateIndexLost => format!(
                 "a container holds this RefState and the object index does not list it, so nothing is lost: {}",
-                crate::refs::INDEX_LOST_IT
+                crate::object_store::INDEX_LOST_IT
             ),
             Self::RefStateMissing => format!(
                 "no command repairs a missing RefState in place (`prikk doctor --repair-index` and `--rebuild-pointer-index` do not restore an \

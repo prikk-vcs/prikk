@@ -967,9 +967,8 @@ pub(crate) struct FoldedWorktreeBaseline {
     pub(crate) queued_on_other_ref: Option<String>,
 }
 
-/// [`resolve_folded_worktree_baseline`] with a text cache of its own, for a caller that has no later
-/// use for one (RFC 151's `branch_switch`) -- so that caller depends on this module alone rather than
-/// also reaching into `lifecycle_cache::replay` for the cache type.
+/// [`resolve_folded_worktree_baseline`] with a text cache of its own, for a caller with no later use for one (RFC 151's `branch_switch`),
+/// so it depends on this module alone and not on `lifecycle_cache::replay` for the cache type.
 pub(crate) fn resolve_folded_worktree_baseline_with_own_cache(
     layout: &RepositoryLayout,
     object_store: &impl ObjectReader,
@@ -978,6 +977,23 @@ pub(crate) fn resolve_folded_worktree_baseline_with_own_cache(
 ) -> Result<FoldedWorktreeBaseline> {
     let mut text_cache = crate::lifecycle_cache::replay::TextCache::new();
     resolve_folded_worktree_baseline(
+        layout,
+        object_store,
+        ref_name,
+        active_replay,
+        &mut text_cache,
+    )
+}
+
+/// [`resolve_folded_worktree_baseline_with_own_cache`] for a caller that writes nothing (0.71.0 Series 3e): the baseline cache is read, never refreshed.
+pub(crate) fn resolve_folded_worktree_baseline_without_cache_write_with_own_cache(
+    layout: &RepositoryLayout,
+    object_store: &impl ObjectReader,
+    ref_name: &str,
+    active_replay: &WalReplay,
+) -> Result<FoldedWorktreeBaseline> {
+    let mut text_cache = crate::lifecycle_cache::replay::TextCache::new();
+    resolve_folded_worktree_baseline_without_cache_write(
         layout,
         object_store,
         ref_name,

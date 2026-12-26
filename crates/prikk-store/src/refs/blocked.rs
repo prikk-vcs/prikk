@@ -131,7 +131,7 @@ pub fn missing_ref_state_sentence(
     ref_name: Option<&str>,
     ref_state_id: &ObjectId,
 ) -> String {
-    if crate::verify::reachability::object_index_lost_it(layout, *ref_state_id) {
+    if crate::object_store::object_index_lost_it(layout, *ref_state_id) {
         return match ref_name {
             Some(name) => format!(
                 "{name} names RefState {ref_state_id}, which the object index does not list although a container holds it: {INDEX_LOST_IT}"
@@ -188,8 +188,7 @@ fn missing_received_plain(ref_name: &str, ref_state_id: &ObjectId) -> String {
     )
 }
 
-/// What to do when a container holds an object the object index does not list (Series 3f).
-pub const INDEX_LOST_IT: &str = "run `prikk doctor --repair-index`, which rebuilds the object index from the containers (nothing is lost, and commits waiting for a `seal` are kept)";
+use crate::object_store::INDEX_LOST_IT;
 
 /// [`missing_ref_state_sentence`] as the `Integrity` error every store reader returns for it.
 #[must_use]
@@ -209,7 +208,7 @@ pub(crate) fn missing_received_ref_state(
     ref_name: &str,
     ref_state_id: ObjectId,
 ) -> PrikkError {
-    if crate::verify::reachability::object_index_lost_it(layout, ref_state_id) {
+    if crate::object_store::object_index_lost_it(layout, ref_state_id) {
         return PrikkError::Integrity(format!(
             "received ref {ref_name} names RefState {ref_state_id}, which the object index does not list although a container holds it: {INDEX_LOST_IT}"
         ));

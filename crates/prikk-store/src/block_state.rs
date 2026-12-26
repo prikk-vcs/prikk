@@ -826,9 +826,7 @@ pub(crate) fn excuse_received_history_not_replayed(
                 message.clone()
             }
             BlockStateStatus::NotEvaluated { blocked_by } if now_excused.contains(blocked_by) => {
-                format!(
-                    "state root not evaluated: its state-derivation parent {blocked_by} does not replay"
-                )
+                format!("state root not evaluated: parent {blocked_by} does not replay")
             }
             _ => continue,
         };

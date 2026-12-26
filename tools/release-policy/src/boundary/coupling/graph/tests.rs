@@ -218,7 +218,8 @@ fn walk_finds_the_confirmed_production_module_count() {
     // 0.70.0 fix 5 added `bundle::reach` (what a bundle's own ref reaches: an object nothing names, and a Block or RefState with no maintainer signature, are refused): 253 -> 254.
     // 0.71.0 Series 2 added `archive::reached` (what `archive export` leaves out: the plan of the filtered sections; `archive.rs` is near the line limit) and `trust_chain::named_objects` (what a record of the chain names, a root of `verify`'s walk): 254 -> 256.
     // 0.71.0 Series 4 added `bundle::adopt_meet` (rule J: the branch takes a delivered block that holds its own) and `bundle::adopt_reasons` (the reason sentences `adopt.rs`, at the line limit, shared): 256 -> 258.
-    assert_eq!(modules.len(), 258, "modules: {modules:?}");
+    // 0.71.0 Series 3a added `foundation::index::container_scan` (the scan of every container for the index's rebuild, split from `index.rs` for its size): 258 -> 259.
+    assert_eq!(modules.len(), 259, "modules: {modules:?}");
     assert!(
         !modules
             .iter()

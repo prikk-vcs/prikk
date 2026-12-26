@@ -294,32 +294,6 @@ fn merge_under(
         )?;
     }
 
-    // 0.71.0 Series 3c: what the merge takes from a received branch passes what `verify` checks, **before anything is written**: every Block `from_ref` reaches that `into_ref` does not, with its Patches
-    // (`advance_check`). A merge on top of received history that does not replay would seal a Block `verify` fails; the received branch itself is only noted. The way that still reads its files is named.
-    if from_is_received {
-        let into_tip = ref_store_tip_block(layout, &object_store, &into_ref)?;
-        if let crate::bundle::advance_check::AdvanceVerdict::Fails(failure) =
-            crate::bundle::advance_check::verify_advance(
-                layout,
-                &object_store,
-                &[],
-                into_tip,
-                evidence.right_selector.target_block_id,
-            )?
-        {
-            return Err(PrikkError::Refusal {
-                kind: prikk_error::RefusalKind::Named {
-                    id: crate::bundle::adopt::DELIVERED_HISTORY_FAILS_VERIFY,
-                },
-                message: format!(
-                    "merge refused: {} {} of {from_ref}'s history fails `prikk verify`: {}; nothing was written. A merge would seal on top of it, and `prikk verify` would then fail. \
-                     The received branch itself is kept and is read as it is: `prikk extract --ref {from_ref} <dir>` writes its files and `prikk cat --ref {from_ref} --path <file>` one of them; \
-                     `prikk received remove {from_ref}` takes the pointer",
-                    failure.object_type, failure.object_id, failure.reason
-                ),
-            });
-        }
-    }
     // 0.69.0 Series 3 (M1): the patches adopted are the ones the proof judged (the right's since the baseline, less the ones the left holds), taken from the evidence
     // gathered a moment ago under this lock; the ref was read unmoved below, so it is the set a second read would give.
     let adopted_patch_ids = evidence.adopted_patch_ids.clone();
@@ -698,15 +672,3 @@ fn signed_envelope(
 
 #[cfg(test)]
 mod tests;
-
-/// `into_ref`'s tip Block, for a merge that judges what it takes from a received branch (0.71.0 Series 3c).
-fn ref_store_tip_block(
-    layout: &RepositoryLayout,
-    reader: &impl crate::object_store::ObjectReader,
-    into_ref: &str,
-) -> Result<Option<ObjectId>> {
-    let state = RefStore::new(layout.clone())
-        .read_current_ref_state_id(into_ref)?
-        .ok_or_else(|| PrikkError::Integrity(format!("ref {into_ref} is not published")))?;
-    Ok(Some(crate::confirmed_history::tip_block(reader, state)?))
-}

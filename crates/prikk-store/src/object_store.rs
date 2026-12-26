@@ -23,15 +23,57 @@ use crate::foundation::index::{
 use crate::foundation::layout::{LockableContainer, RepositoryLayout};
 use crate::lock::{ContainerLockGuard, acquire_container_locks};
 
+/// What to do when a container holds an object the object index does not list (Series 3f). **Here, not in `refs` or `verify`:** the object reader's own sentence needs it, and a store layer that
+/// named a higher one for its words would close a dependency cycle through it.
+pub const INDEX_LOST_IT: &str = "run `prikk doctor --repair-index`, which rebuilds the object index from the containers (nothing is lost, and commits waiting for a `seal` are kept)";
+
+/// **Series 3f**: a container holds a record of `id` and the object index does not list it (the caller found the object absent). `false` when nothing can be read: the sentence then says
+/// what it said before. Asked only when a sentence about a missing object is about to be printed.
+#[must_use]
+pub(crate) fn object_index_lost_it(layout: &RepositoryLayout, id: ObjectId) -> bool {
+    a_container_holds_a_record_of(layout, id).unwrap_or(false)
+}
+
+/// Whether any object container holds a (parsing) record of `id`, whatever the index says: the answer to *was it given to this repository and lost from its index*, asked only of
+/// an object the trust chain names and the index does not hold.
+pub(crate) fn a_container_holds_a_record_of(
+    layout: &RepositoryLayout,
+    id: ObjectId,
+) -> Result<bool> {
+    #[cfg(test)]
+    let _whole_read_scope = crate::foundation::fsutil::whole_read_guard::declare("verify-scan");
+    for object_type in crate::foundation::layout::persisted_object_types() {
+        let path =
+            layout.container_slot_path(object_type, crate::foundation::layout::ContainerSlot::A);
+        let relative = layout.repository_relative(&path)?;
+        let Some(bytes) = crate::foundation::fsutil::read_file_if_exists(
+            layout.repository_mutation_root(),
+            &relative,
+        )?
+        else {
+            continue;
+        };
+        let replay = crate::foundation::container::decode_container_records(object_type, &bytes)?;
+        if replay
+            .records
+            .iter()
+            .any(|record| record.envelope.object_id() == id)
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 /// **0.71.0 Series 3f**: what a sentence that says an object is *missing* or *not held* adds when `reader` is a repository's and a container holds a record of `id` that the object index does not
 /// list (the index file is gone, or cut at an entry): `"; a container holds it and the object index does not list it: run `prikk doctor --repair-index` ..."`, else the empty string. The
 /// containers are read **only when the sentence is about to be printed** (the caller already failed to find the object).
 #[must_use]
 pub(crate) fn index_lost_suffix(reader: &(impl ObjectReader + ?Sized), id: ObjectId) -> String {
     match reader.repository_layout() {
-        Some(layout) if crate::verify::reachability::object_index_lost_it(layout, id) => format!(
+        Some(layout) if object_index_lost_it(layout, id) => format!(
             "; a container holds it and the object index does not list it: {}",
-            crate::refs::INDEX_LOST_IT
+            INDEX_LOST_IT
         ),
         _ => String::new(),
     }

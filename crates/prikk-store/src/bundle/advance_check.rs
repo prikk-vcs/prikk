@@ -434,3 +434,55 @@ fn roots(
 
 #[cfg(test)]
 mod tests;
+
+/// **0.71.0 Series 3c, for `merge`:** a merge that takes history from a **received** branch (`from_ref` is `remotes/…`) is refused, **before anything is written**, when a Block `from_ref` reaches that `into_ref`
+/// does not, with its Patches, fails what `verify` checks: it would seal a Block on top of it, and `verify` would then fail. The refusal is `delivered-history-fails-verify` and names the way that still reads
+/// the files. Any other `from_ref` passes. **The caller is the CLI's `merge`, which holds the active lock** (this lives in the exchange subsystem, which `merge` may not reach; the CLI reaches it).
+/// **Only that refusal is raised here:** a ref that does not resolve, an object that cannot be read, is left for the merge, which names it in its own words and order.
+///
+/// # Errors
+/// The refusal above.
+pub fn refuse_a_received_branch_that_fails_verify(
+    layout: &RepositoryLayout,
+    from_ref: &str,
+    into_ref: &str,
+) -> Result<()> {
+    if !from_ref.starts_with("remotes/") {
+        return Ok(());
+    }
+    let judged = || -> prikk_error::Result<Option<DeliveredFailure>> {
+        let object_store = crate::object_store::ObjectReadSnapshot::open(layout)?;
+        let from_tip = crate::ref_resolution::resolve_point(
+            layout,
+            from_ref,
+            crate::ref_resolution::ReceivedRefs::Read,
+        )?
+        .block_id;
+        let into_tip = crate::ref_resolution::resolve_point(
+            layout,
+            into_ref,
+            crate::ref_resolution::ReceivedRefs::Read,
+        )?
+        .block_id;
+        Ok(
+            match verify_advance(layout, &object_store, &[], Some(into_tip), from_tip)? {
+                AdvanceVerdict::Fails(failure) => Some(failure),
+                _ => None,
+            },
+        )
+    };
+    let Ok(Some(failure)) = judged() else {
+        return Ok(());
+    };
+    Err(prikk_error::PrikkError::Refusal {
+        kind: prikk_error::RefusalKind::Named {
+            id: super::adopt::DELIVERED_HISTORY_FAILS_VERIFY,
+        },
+        message: format!(
+            "merge refused: {} {} of {from_ref}'s history fails `prikk verify`: {}; nothing was written. A merge would seal on top of it, and `prikk verify` would then fail. \
+             The received branch itself is kept and is read as it is: `prikk extract --ref {from_ref} <dir>` writes its files and `prikk cat --ref {from_ref} --path <file>` one of them; \
+             `prikk received remove {from_ref}` takes the pointer",
+            failure.object_type, failure.object_id, failure.reason
+        ),
+    })
+}
