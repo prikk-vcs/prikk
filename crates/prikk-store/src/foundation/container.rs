@@ -93,12 +93,32 @@ pub(crate) enum ContainerRecordStatus {
 }
 
 impl ContainerRecordStatus {
-    /// **The one decision of what a frame that does not parse is** (0.71.0 fix 1.2): `true` is damage (`verify` fails, an export carries everything); `false` is the leftover
-    /// of a stopped append (`verify` warns and exits 0, an export does not carry the bytes). `verify`'s object stage and `archive export` both ask this.
+    /// **The one decision of what a frame that does not parse is** (0.71.0 fix 1.2, Series 3a): `true` is damage (`verify` fails, an export carries everything); `false` is the
+    /// leftover of a stopped write (`verify` warns and exits 0, an export does not carry the bytes). `verify`'s object stage and `archive export` both ask this.
+    ///
+    /// A frame that cannot be a torn tail (its bytes are all there and do not parse or fail their checksum) is damage **when an index entry names it**: the entry is appended after the
+    /// record is durable, so a record that **a whole index** does not name was never promised to anyone (a size that reached the disk before its data leaves zeros). The caller
+    /// asks [`crate::foundation::index::IndexNaming::names`], which answers `true` for every record when the index cannot say (damaged, cut, missing or empty); a caller with no index
+    /// to ask (an archive's section) passes `true`.
     #[must_use]
-    pub(crate) fn is_damage(&self) -> bool {
-        matches!(self, Self::Failed { complete: true, .. })
+    pub(crate) fn is_damage(&self, named_by_an_index_entry: bool) -> bool {
+        matches!(self, Self::Failed { complete: true, .. }) && named_by_an_index_entry
     }
+}
+
+/// The length and the header checksum of the frame that starts at `offset` in `bytes`, read from its header alone (the body is not judged): what an index entry for a frame that does not
+/// parse records. `None` when the header is not whole or claims more bytes than there are.
+#[must_use]
+pub(crate) fn frame_extent_at(bytes: &[u8], offset: usize) -> Option<(usize, [u8; 32])> {
+    let header = bytes.get(offset..offset.checked_add(CONTAINER_HEADER_LEN)?)?;
+    let body_len =
+        usize::try_from(u64::from_be_bytes(header.get(10..18)?.try_into().ok()?)).ok()?;
+    let frame_len = CONTAINER_HEADER_LEN.checked_add(body_len)?;
+    if offset.checked_add(frame_len)? > bytes.len() {
+        return None;
+    }
+    let checksum: [u8; 32] = header.get(18..50)?.try_into().ok()?;
+    Some((frame_len, checksum))
 }
 
 /// One attempted container record frame's resolved outcome.

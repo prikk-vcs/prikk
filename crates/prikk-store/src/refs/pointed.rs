@@ -43,7 +43,7 @@ pub(crate) fn branch_is_closed(layout: &RepositoryLayout, ref_name: &str) -> Res
     };
     let envelope = FileObjectStore::new(layout.clone())
         .read_typed(ref_state_id, ObjectType::RefState)?
-        .ok_or_else(|| crate::refs::missing_ref_state(Some(ref_name), ref_state_id))?;
+        .ok_or_else(|| crate::refs::missing_ref_state(layout, Some(ref_name), ref_state_id))?;
     Ok(
         RefStatePayload::decode_canonical(&envelope.canonical_payload, envelope.schema_version)?
             .closed,

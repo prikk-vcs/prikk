@@ -36,6 +36,10 @@ pub(crate) struct DeliveredAndStore<'a> {
 }
 
 impl ObjectReader for DeliveredAndStore<'_> {
+    fn repository_layout(&self) -> Option<&crate::foundation::layout::RepositoryLayout> {
+        self.store.repository_layout()
+    }
+
     fn read_object(&self, id: ObjectId) -> Result<Option<ObjectEnvelope>> {
         match self.delivered.read_object(id)? {
             Some(envelope) => Ok(Some(envelope)),

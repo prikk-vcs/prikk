@@ -374,7 +374,7 @@ fn state_refusal(layout: &RepositoryLayout) -> Result<PrikkError> {
                 &ref_name,
                 format!(
                     "repository mutation is blocked by incomplete ref publication: {}",
-                    crate::refs::missing_ref_state_sentence(Some(&ref_name), &ref_state_id)
+                    crate::refs::missing_ref_state_sentence(layout, Some(&ref_name), &ref_state_id)
                 ),
             ));
         }
@@ -500,7 +500,7 @@ fn judge_known_lead(
     let objects = FileObjectStore::new(layout.clone());
     let state_envelope = objects
         .read_typed(leading_id, ObjectType::RefState)?
-        .ok_or_else(|| crate::refs::missing_ref_state(Some(ref_name), leading_id))?;
+        .ok_or_else(|| crate::refs::missing_ref_state(layout, Some(ref_name), leading_id))?;
     let state = RefStatePayload::decode_canonical(
         &state_envelope.canonical_payload,
         state_envelope.schema_version,
@@ -605,7 +605,7 @@ pub fn complete_ref_publication(
     let ref_state = objects
         .read_typed(plan.leading_ref_state_id, ObjectType::RefState)?
         .ok_or_else(|| {
-            crate::refs::missing_ref_state(Some(&plan.ref_name), plan.leading_ref_state_id)
+            crate::refs::missing_ref_state(layout, Some(&plan.ref_name), plan.leading_ref_state_id)
         })?;
 
     let update = RefUpdatePayload {

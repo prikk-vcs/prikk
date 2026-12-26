@@ -204,6 +204,151 @@ fn an_index_a_received_remove_emptied_says_nothing() {
     assert!(!exported.said.contains("note: "), "{}", exported.said);
 }
 
+/// Round 3 §2: a second received branch (`remotes/heads/two`) into `alice`, from a sender of its own.
+fn receive_a_second_branch(alice: &Path, tag: &str) {
+    let sender = support::unique_repo(&format!("{tag}-s2"));
+    support::init(&sender);
+    support::trust_maintainer(&sender);
+    support::generation(&sender, "heads/main", "t1.txt", b"t-one\n", "t one");
+    support::ok(
+        &support::branch_create(&sender, "heads/two", "heads/main"),
+        "branch create",
+    );
+    support::generation(&sender, "heads/two", "t2.txt", b"t-two\n", "t two");
+    let bundle =
+        std::env::temp_dir().join(format!("f2-{tag}-two-{}.pbndl", support::unique_suffix()));
+    support::ok(
+        &run(
+            &sender,
+            &[
+                "bundle",
+                "export",
+                "--ref",
+                "heads/two",
+                "--output",
+                bundle.to_str().unwrap(),
+            ],
+        ),
+        "bundle export two",
+    );
+    support::ok(
+        &run(
+            alice,
+            &["bundle", "import", "--input", bundle.to_str().unwrap()],
+        ),
+        "bundle import two",
+    );
+}
+
+const RECEIVED_INDEX_B: &str = ".prikk/refs/containers/received-index-b.container";
+
+/// Round 3 §2 (`received.sh`): **a generation record is not proof.** A `received remove` long ago, a later received branch, the index emptied: the later branch's ref-states are left out and **the note is
+/// printed**, because the remove's run names the ref-state it took away and nothing else. The control is the sloppy rule (any generation record explains an empty index), which says nothing here.
+#[test]
+fn a_remove_long_ago_does_not_explain_a_later_loss_of_the_received_index() {
+    let alice = alice_with_a_received_branch("f2-recv-long-ago");
+    support::ok(
+        &run(&alice, &["received", "remove", "remotes/heads/main"]),
+        "received remove",
+    );
+    let honest = export(&alice, "after-remove");
+    assert!(
+        honest.filtered && honest.cautions.is_empty(),
+        "{}",
+        honest.said
+    );
+    receive_a_second_branch(&alice, "f2-recv-long-ago");
+    // Both slots lost, as `received.sh` does: nothing holds main's pointer any more either.
+    std::fs::write(alice.join(RECEIVED_INDEX), b"").unwrap();
+    std::fs::write(alice.join(RECEIVED_INDEX_B), b"").unwrap();
+    let exported = export(&alice, "lost");
+    assert!(exported.filtered, "{}", exported.said);
+    assert_eq!(exported.cautions.len(), 1, "{}", exported.said);
+    assert!(
+        exported
+            .said
+            .contains("note: the received index holds no ref; `prikk received remove` ran")
+            && exported
+                .said
+                .contains("a received branch missing here may have been named in it"),
+        "{}",
+        exported.said
+    );
+    let imported = import_into_new(&exported.archive, "f2-recv-long-ago-imp");
+    assert_eq!(support::verify(&imported).status.code(), Some(0));
+}
+
+/// Round 3 §2: the pointer a remove took away is **named** (the retired slot, checked against the hash the run recorded), and **only that one**. A remove, then the live slot lost, the retired slot intact: the
+/// removed branch is explained and the kept one is not.
+#[test]
+fn only_the_ref_state_a_remove_took_away_is_explained() {
+    let alice = alice_with_a_received_branch("f2-recv-kept");
+    receive_a_second_branch(&alice, "f2-recv-kept");
+    support::ok(
+        &run(&alice, &["received", "remove", "remotes/heads/main"]),
+        "received remove",
+    );
+    // The first remove wrote slot B and left slot A as it was (both branches in it): B is the live slot.
+    std::fs::write(alice.join(RECEIVED_INDEX_B), b"").unwrap();
+    let exported = export(&alice, "kept");
+    assert!(exported.filtered, "{}", exported.said);
+    assert_eq!(exported.cautions.len(), 1, "{}", exported.said);
+    // Four ref-states are unreached; the two of main (its tip and the one before) are explained through the previous link, the two of `heads/two` are not.
+    assert!(
+        exported.said.contains(
+            "and 2 of the 4 ref-state(s) that nothing reaches were left out without a remove's run"
+        ),
+        "{}",
+        exported.said
+    );
+}
+
+/// Round 3 §2: two removes, one after the other, and nothing else: every unreached ref-state is one a remove took away (the first one's pointer is in the bytes the second run saved).
+#[test]
+fn two_removes_in_a_row_say_nothing() {
+    let alice = alice_with_a_received_branch("f2-recv-two-removes");
+    support::ok(
+        &run(&alice, &["received", "remove", "remotes/heads/main"]),
+        "received remove one",
+    );
+    receive_a_second_branch(&alice, "f2-recv-two-removes");
+    support::ok(
+        &run(&alice, &["received", "remove", "remotes/heads/two"]),
+        "received remove two",
+    );
+    let exported = export(&alice, "two-removes");
+    assert!(
+        exported.filtered && exported.cautions.is_empty(),
+        "{}",
+        exported.said
+    );
+    assert!(!exported.said.contains("note: "), "{}", exported.said);
+}
+
+/// Round 3 §2: a run that was cleared names nothing. The remove was honest, and the export cannot tell, so it says what it cannot tell.
+#[test]
+fn a_remove_whose_run_was_cleared_is_said() {
+    let alice = alice_with_a_received_branch("f2-recv-cleared");
+    support::ok(
+        &run(&alice, &["received", "remove", "remotes/heads/main"]),
+        "received remove",
+    );
+    support::ok(
+        &run(&alice, &["doctor", "--recovery-clear"]),
+        "recovery clear",
+    );
+    let exported = export(&alice, "cleared");
+    assert!(exported.filtered, "{}", exported.said);
+    assert_eq!(exported.cautions.len(), 1, "{}", exported.said);
+    assert!(
+        exported
+            .said
+            .contains("without a remove's run in the recovery log naming them"),
+        "{}",
+        exported.said
+    );
+}
+
 /// 1.1, the class: an object index entry whose record is not in its container is damage, whichever file lost it. `verify` fails the same repository.
 #[test]
 fn an_index_entry_whose_record_is_gone_carries_everything() {

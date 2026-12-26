@@ -182,7 +182,11 @@ fn main() -> ExitCode {
         MainDecision::Success => 0,
         MainDecision::SilentExit(code) => code,
         MainDecision::Error(err) => {
-            eprintln!("error: {}", err.message());
+            eprintln!(
+                "error: {}{}",
+                err.message(),
+                index_lost_advice(err.message())
+            );
             // 0.60.0 J-1a: the one place `refusal-v1` is printed.
             if let Some(document) =
                 refusal::due_document(&err, &command_line, !stdout::anything_written())
@@ -194,6 +198,16 @@ fn main() -> ExitCode {
     };
     // 0.69.0 Series 5, D1: a closed stdout stopped the printing and nothing else; a failed one is reported here, when the command has finished.
     ExitCode::from(stdout::exit_code_after_printing(code))
+}
+
+/// 0.71.0 Series 3f: a sentence that says an object is missing, printed in a repository where a container holds a record of it that the object index does not list, ends with what to do. The
+/// containers are read only for a message that says an object is missing, and only when it is about to be printed.
+fn index_lost_advice(message: &str) -> String {
+    current_dir()
+        .ok()
+        .and_then(|root| RepositoryLayout::open(root).ok())
+        .and_then(|layout| prikk_store::index_lost_advice(&layout, message))
+        .unwrap_or_default()
 }
 
 fn run() -> std::result::Result<(), CliError> {
@@ -2337,6 +2351,12 @@ fn run_doctor(args: Vec<String>) -> std::result::Result<(), CliError> {
             );
             println!("  entries relocated: {}", report.entries_relocated);
             println!("  objects recovered: {}", report.objects_recovered);
+        }
+        if report.damaged_records_named != 0 {
+            println!(
+                "  damaged records still named: {} (`prikk verify` keeps reporting them; no command repairs a damaged record in place)",
+                report.damaged_records_named
+            );
         }
         // RFC 162 rule 2: "`--repair-index` never forgets silently." An id the old index named that
         // the rebuild could not re-derive is named on stderr, along with any work `verify`'s own

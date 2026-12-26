@@ -78,6 +78,7 @@ pub fn block_is_in_ref_history(
     };
     let Some(envelope) = object_store.read_typed(ref_state_id, ObjectType::RefState)? else {
         return Err(crate::refs::missing_ref_state(
+            layout,
             Some(ref_name.as_str()),
             ref_state_id,
         ));
@@ -98,7 +99,8 @@ pub fn block_is_in_ref_history(
         }
         let Some(envelope) = object_store.read_typed(current, ObjectType::Block)? else {
             return Err(PrikkError::Integrity(format!(
-                "history Block {current} is missing"
+                "history Block {current} is missing{}",
+                crate::object_store::index_lost_suffix(&object_store, current)
             )));
         };
         let block = BlockPayload::decode_canonical(&envelope.canonical_payload)?;

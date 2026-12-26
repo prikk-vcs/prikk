@@ -58,7 +58,8 @@ scripts/gates.py
 It runs all 15 gates below, prints one `<name> <exit>` line per gate as it finishes (and again as a
 summary), and exits 0 only when every one of them does. Each runs under an R1 (`systemd-run --user`)
 scope when that is on `PATH`; the script says plainly when it is not, rather than silently running
-without one.
+without one. The scope holds 8 GB, so the script sets `CARGO_BUILD_JOBS=4` unless the caller already
+set it: a compile with one job per core peaks above the scope and the kernel ends it.
 
 The gate every candidate change must pass (what
 `scripts/gates.py` runs):

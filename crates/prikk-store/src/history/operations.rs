@@ -63,8 +63,9 @@ pub fn load_history_operations(
     for (index, entry) in history.entries.iter().enumerate().rev() {
         let Some(envelope) = object_store.read_typed(entry.block_id, ObjectType::Block)? else {
             return Err(prikk_error::PrikkError::Integrity(format!(
-                "history Block {} is missing",
-                entry.block_id
+                "history Block {} is missing{}",
+                entry.block_id,
+                crate::object_store::index_lost_suffix(&object_store, entry.block_id)
             )));
         };
         let block = BlockPayload::decode_canonical(&envelope.canonical_payload)?;

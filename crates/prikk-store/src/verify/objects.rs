@@ -250,6 +250,9 @@ pub(super) fn verify_objects(
     // discarded in favor of a fresh container scan.
     summary.trailing_partial_index_bytes = index_replay.trailing_partial_bytes;
     summary.index_interior_damage = index_replay.has_item_failure();
+    // Series 3a: what the index promises is read from the replay **as it is** (not from the in-memory rebuild below, which names no failed frame): a frame that does not parse and that a
+    // whole index does not name is the leftover of a stopped write.
+    let naming = crate::foundation::index::IndexNaming::from_replay(&index_replay);
     let index_entries: Vec<crate::foundation::index::IndexEntry> =
         if index_replay.has_item_failure() {
             crate::foundation::index::rebuild_index_from_containers(layout)?
@@ -341,7 +344,10 @@ pub(super) fn verify_objects(
             object_type,
             trust_verifier,
             &mut blocks,
-            &indexed_ids,
+            IndexView {
+                ids: &indexed_ids,
+                naming: &naming,
+            },
             &reachability,
         )?);
     }
@@ -435,15 +441,26 @@ pub(super) fn verify_objects(
     Ok(summary)
 }
 
+/// What the object index says, read once per run: the ids it lists and which frames it names (Series 3a: a frame that does not parse is damage when an entry names it).
+#[derive(Clone, Copy)]
+struct IndexView<'a> {
+    ids: &'a HashSet<ObjectId>,
+    naming: &'a crate::foundation::index::IndexNaming,
+}
+
 fn verify_object_type_container(
     layout: &RepositoryLayout,
     object_store: &impl ObjectReader,
     object_type: ObjectType,
     trust_verifier: &mut PublicationTrustVerifier<'_>,
     blocks: &mut BlockWork,
-    indexed_ids: &HashSet<ObjectId>,
+    index: IndexView<'_>,
     reachability: &super::reachability::Reachability,
 ) -> Result<ObjectSummary> {
+    let IndexView {
+        ids: indexed_ids,
+        naming,
+    } = index;
     let mut summary = ObjectSummary::empty();
     #[cfg(test)]
     let _whole_read_scope = crate::foundation::fsutil::whole_read_guard::declare("verify-scan");
@@ -506,7 +523,10 @@ fn verify_object_type_container(
             // referencing work (a sealed block's state, a queued patch, a ref tip) names an object this scan cannot read -- is checked
             // separately, in `verify.rs`'s own connectivity pass, and names the referencing work directly rather than reclassifying the
             // frame itself (RFC 160 F3 Addendum 1's index-membership rule is what this replaces).
-            if outcome.status.is_damage() {
+            if outcome
+                .status
+                .is_damage(naming.names(object_type, outcome.offset))
+            {
                 summary.item_outcomes.push(ObjectItemOutcome {
                     object_type,
                     path: locator,

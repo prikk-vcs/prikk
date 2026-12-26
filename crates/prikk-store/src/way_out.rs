@@ -95,6 +95,8 @@ pub enum WayOut {
     RefLogLeadsPointer,
     /// 0.59.0 step G2c: a ref's pointer names a RefState the repository does not hold: no command repairs it in place.
     RefStateMissing,
+    /// 0.71.0 Series 3f: the same finding where **a container holds the RefState** and the object index does not list it: nothing is lost, and `prikk doctor --repair-index` rebuilds the index from the containers.
+    RefStateIndexLost,
     /// 0.59.0 step G2e: an empty directory in `refs/tmp` (`removable`), or an entry no prikk command removes. Chosen by the report's typed
     /// `ref_tmp_non_file`, never by the stage's message.
     RefTmpNonFile {
@@ -257,6 +259,10 @@ impl WayOut {
                  --plan-only`: it names the lead it would drop, a publication the ref log never confirmed; without `--plan-only` it drops that \
                  lead and re-derives the pointer index from the log (the publication's objects stay, unreached). When the plan refuses, no \
                  command repairs it in place: {SOUND_COPY}"
+            ),
+            Self::RefStateIndexLost => format!(
+                "a container holds this RefState and the object index does not list it, so nothing is lost: {}",
+                crate::refs::INDEX_LOST_IT
             ),
             Self::RefStateMissing => format!(
                 "no command repairs a missing RefState in place (`prikk doctor --repair-index` and `--rebuild-pointer-index` do not restore an \
@@ -450,6 +456,7 @@ impl WayOut {
             Self::PublicationKeyNotAdopted => "publication-key-not-adopted",
             Self::RefLogLeadsPointer => "ref-log-leads-pointer",
             Self::RefStateMissing => "ref-state-missing",
+            Self::RefStateIndexLost => "ref-state-index-lost",
             Self::RefTmpNonFile { .. } => "ref-tmp-non-file",
             Self::StaleTemps => "stale-temps",
             Self::UnjudgeableTemps => "unjudgeable-temps",
@@ -479,6 +486,8 @@ impl WayOut {
             | Self::MergeBaseline
             | Self::WalOrdering
             | Self::RefStateMissing => WayOutRepair::of(SoundCopy),
+            // An index-only rewrite (it touches no container); it has no `--plan-only`.
+            Self::RefStateIndexLost => WayOutRepair::command(&["doctor", "--repair-index"], false),
             Self::RefFile | Self::RefLeadUnproved | Self::RefLogLeadsPointer => {
                 WayOutRepair::command(&["doctor", "--rebuild-pointer-index"], true)
             }
@@ -627,13 +636,22 @@ pub fn ways_out(report: &RepositoryVerification) -> Vec<(&'static str, WayOut)> 
         .ref_item_outcomes
         .iter()
         .any(|o| matches!(o.status, crate::refs::RefItemStatus::Failed { .. }));
-    if (ref_files_failed || ref_items_failed) && !report.ref_state_missing {
+    if (ref_files_failed || ref_items_failed)
+        && !report.ref_state_missing
+        && !report.ref_state_index_lost
+    {
         out.push(("a ref file or ref failed", WayOut::RefFile));
     }
     if report.ref_state_missing {
         out.push((
             "a ref's pointer names a RefState this repository does not hold",
             WayOut::RefStateMissing,
+        ));
+    }
+    if report.ref_state_index_lost {
+        out.push((
+            "a ref's pointer names a RefState the object index does not list, and a container holds it",
+            WayOut::RefStateIndexLost,
         ));
     }
     if report

@@ -111,7 +111,27 @@ pub(crate) fn verify_divergence(
     let Some(cached) = load(layout) else {
         return Vec::new();
     };
-    match replay_derived_state(reader, cached.baseline_block_id, cached.horizon_id) {
+    // 0.71.0 Series 3f: an object the replay did not find may be one the object index lost (a container holds it): the sentence says so, and names the repair.
+    let mut lost_from_index = String::new();
+    let derived = match replay::replay_lineage(reader, cached.baseline_block_id, cached.horizon_id)
+    {
+        Ok(state) => {
+            super::ReplayDerivedLifecycleState::from_replay(cached.baseline_block_id, state)
+        }
+        Err(err) => {
+            lost_from_index = match &err {
+                replay::LifecycleReplayError::MissingBlockInLineage { block_id } => {
+                    crate::object_store::index_lost_suffix(reader, *block_id)
+                }
+                replay::LifecycleReplayError::MissingBlobForLifecycleEffect { blob_id } => {
+                    crate::object_store::index_lost_suffix(reader, *blob_id)
+                }
+                _ => String::new(),
+            };
+            Err(err.into())
+        }
+    };
+    match derived {
         Ok(replayed) if replayed.state() == &cached.state => Vec::new(),
         Ok(_) => vec![LifecycleCacheDivergence {
             baseline_block_id: cached.baseline_block_id,
@@ -119,7 +139,9 @@ pub(crate) fn verify_divergence(
         }],
         Err(err) => vec![LifecycleCacheDivergence {
             baseline_block_id: cached.baseline_block_id,
-            detail: format!("cached lifecycle state could not be independently verified: {err}"),
+            detail: format!(
+                "cached lifecycle state could not be independently verified: {err}{lost_from_index}"
+            ),
         }],
     }
 }

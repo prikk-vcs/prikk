@@ -1082,6 +1082,15 @@ The object a ref points at is in no container. Every command that reads the ref 
 `--rebuild-pointer-index` do not restore it. Restore a sound copy: `prikk setup <new-dir>`, then, there, `prikk archive verify <backup>` and
 `prikk archive import <backup> --adopt` ([Backup and Restore](backup-restore.md#restore)).
 
+### ``error: integrity error: <ref> names RefState <id>, which the object index does not list although a container holds it: run `prikk doctor --repair-index` …``
+
+Since 0.71.0. **Nothing is lost.** The object is in a container, and the object index (`containers/index.container`), which is only a list of where
+the records are, does not name it: the file is gone, or it was cut at an entry. Every command that reads the ref prints this, and so do `verify` and `doctor`
+(`ref-state-index-lost`, with `prikk doctor --repair-index` as its typed repair). Run it: it rebuilds the index from the containers and touches no container. Then
+`commit`, `seal` and `verify` work as before, and commits that were waiting for a `seal` are still queued. The same sentence ends with this advice wherever a Block, a
+Blob or a lifecycle replay says an object is missing and a container holds it. Before 0.71.0 the sentence said *no command repairs a missing RefState*, and the repair
+cured it.
+
 ### `error: integrity error: the ref log has a damaged record at byte offset <n>: <detail>; this is not an incomplete publication and no seal retry resolves it -- …`
 
 A complete record in the ref log fails its checksum: damage, not an interrupted write. Every command that publishes refuses, and so do

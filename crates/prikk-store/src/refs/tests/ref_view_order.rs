@@ -133,7 +133,7 @@ fn a_truly_missing_ref_state_is_still_a_failed_local_tag_trust_stage() {
         .expect("one outcome per stage");
     assert!(
         matches!(&local_tag_trust.status, crate::StageStatus::Failed { message }
-            if message == &format!("integrity error: {}", crate::refs::missing_ref_state_sentence(Some("heads/main"), &state_id))),
+            if message == &format!("integrity error: {}", crate::refs::missing_ref_state_sentence(&layout, Some("heads/main"), &state_id))),
         "{:?}",
         local_tag_trust.status
     );

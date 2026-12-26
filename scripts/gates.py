@@ -145,6 +145,9 @@ GATES = [
 # finishes well inside it, and a single shared number is one thing to justify, not fourteen.
 R1_MEMORY_MAX = "8G"
 R1_TIMEOUT_SECONDS = 1800
+# 0.71.0 round 3 §3: a compile with one job per core (20 here) peaks above the 8G scope and the kernel kills the scope (exit -15, the `test-msrv` gate of the 0.71.0 fix round).
+# Four jobs fit; a caller that sets its own `CARGO_BUILD_JOBS` keeps it.
+R1_BUILD_JOBS = "4"
 
 
 def systemd_run_prefix():
@@ -202,6 +205,7 @@ def make_run_tmpdir(base):
 def run_gate(name, argv, env_overrides, tmpdir):
     env = dict(os.environ)
     env["TMPDIR"] = tmpdir
+    env.setdefault("CARGO_BUILD_JOBS", R1_BUILD_JOBS)
     if env_overrides:
         env.update(env_overrides)
     prefix = systemd_run_prefix()

@@ -93,7 +93,7 @@ fn note_forced_for_test(tip: ObjectId) -> Option<AdoptedHistoryNote> {
 pub(crate) fn tip_block(reader: &impl ObjectReader, ref_state_id: ObjectId) -> Result<ObjectId> {
     let envelope = reader
         .read_object(ref_state_id)?
-        .ok_or_else(|| crate::refs::missing_ref_state(None, ref_state_id))?;
+        .ok_or_else(|| crate::refs::missing_ref_state_in(reader, None, ref_state_id))?;
     let payload =
         RefStatePayload::decode_canonical(&envelope.canonical_payload, envelope.schema_version)?;
     Ok(crate::refs::resolve_ref_tip_block(reader, &payload)?.0)

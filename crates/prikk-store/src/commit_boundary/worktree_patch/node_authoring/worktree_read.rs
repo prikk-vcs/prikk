@@ -138,8 +138,9 @@ fn baseline_entry(
         NodeKind::BinaryFile => read_file_blob_bytes_if_present(object_store, base.blob_id)?
             .ok_or_else(|| {
                 PrikkError::Integrity(format!(
-                    "{path}: the baseline's binary blob {} is missing from the object store",
-                    base.blob_id
+                    "{path}: the baseline's binary blob {} is missing from the object store{}",
+                    base.blob_id,
+                    crate::object_store::index_lost_suffix(object_store, base.blob_id)
                 ))
             })?,
         NodeKind::Symlink => return Err(unsupported_symlink(path)),

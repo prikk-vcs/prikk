@@ -235,7 +235,11 @@ fn load_ref_state(
     ref_name: &str,
 ) -> Result<RefStatePayload> {
     let Some(envelope) = object_store.read_typed(ref_state_id, ObjectType::RefState)? else {
-        return Err(crate::refs::missing_ref_state(Some(ref_name), ref_state_id));
+        return Err(crate::refs::missing_ref_state_in(
+            object_store,
+            Some(ref_name),
+            ref_state_id,
+        ));
     };
     let payload =
         RefStatePayload::decode_canonical(&envelope.canonical_payload, envelope.schema_version)?;
@@ -251,7 +255,8 @@ fn load_ref_state(
 fn load_block(object_store: &impl ObjectReader, block_id: ObjectId) -> Result<BlockPayload> {
     let Some(envelope) = object_store.read_typed(block_id, ObjectType::Block)? else {
         return Err(PrikkError::Integrity(format!(
-            "checkout target Block {block_id} is missing"
+            "checkout target Block {block_id} is missing{}",
+            crate::object_store::index_lost_suffix(object_store, block_id)
         )));
     };
     BlockPayload::decode_canonical(&envelope.canonical_payload)

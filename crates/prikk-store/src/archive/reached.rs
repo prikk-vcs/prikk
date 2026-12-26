@@ -37,6 +37,9 @@ pub(super) struct SectionPlan {
     pub(super) superseded: usize,
     /// Bytes of the container that are no record (the leftover of a stopped write, which `verify` accepts): never carried.
     pub(super) leftover_bytes: u64,
+    /// RefState container only: the ids of the ref-states left out as unreached, and each held ref-state's previous one. What the received-index caution judges its unreached ref-states by.
+    pub(super) unreached_ids: Vec<ObjectId>,
+    pub(super) previous_of: std::collections::BTreeMap<ObjectId, ObjectId>,
 }
 
 /// What the export carries.
@@ -72,8 +75,8 @@ pub(super) fn plan(layout: &RepositoryLayout) -> Plan {
     }
     // Fix 1.1 (the class, not one file): **every index entry names a record, and an entry whose record is not there is damage** -- the index is appended only after the record is
     // durable, so no stopped write leaves one. `verify` reads every entry the same way; the walk below cannot see a record that is gone (its objects are simply not reached).
-    let named = match indexed_records(layout) {
-        Ok(named) => named,
+    let (named, naming) = match indexed_records(layout) {
+        Ok(found) => found,
         Err(reason) => return Plan::Everything { reason },
     };
     let mut sections: Vec<(ObjectType, SectionPlan)> = Vec::new();
@@ -83,7 +86,7 @@ pub(super) fn plan(layout: &RepositoryLayout) -> Plan {
             .filter(|(kind, _, _)| *kind == object_type)
             .map(|(_, offset, id)| (*offset, *id))
             .collect();
-        match plan_container(layout, object_type, &reach.reached, &named_here) {
+        match plan_container(layout, object_type, &reach.reached, &named_here, &naming) {
             Ok(section) => sections.push((object_type, section)),
             Err(reason) => {
                 return Plan::Everything {
@@ -94,10 +97,11 @@ pub(super) fn plan(layout: &RepositoryLayout) -> Plan {
     }
     // Fix 1.1: the received refs are roots, and a received index that lost its records cannot say so. What it can say is judged against what it would have named: a
     // ref-state that nothing reaches.
-    let unreached_ref_states = sections
+    let ref_states = sections
         .iter()
         .find(|(object_type, _)| *object_type == ObjectType::RefState)
-        .map_or(0, |(_, section)| section.unreached);
+        .map(|(_, section)| section);
+    let unreached_ref_states = ref_states.map_or(0, |section| section.unreached);
     let mut cautions = Vec::new();
     if unreached_ref_states > 0 {
         match &reach.received {
@@ -122,21 +126,60 @@ pub(super) fn plan(layout: &RepositoryLayout) -> Plan {
             } => cautions.push(format!(
                 "the received index holds no ref, no `prikk received remove` emptied it, and {unreached_ref_states} ref-state(s) that nothing reaches were left out; a stopped import or seal leaves this too, so a received branch missing here may have been named in it"
             )),
+            // Round 3 §2: **a generation record is not proof** -- it says a remove ran once, not that this emptiness is its. Only the ref-states a remove took away (and what they lead back to) are explained.
+            ReceivedIndexShape::Whole {
+                entries: 0,
+                emptied_by_a_remove: true,
+            } => {
+                if let Some(section) = ref_states {
+                    let unexplained = unexplained_by_removes(layout, section);
+                    if unexplained > 0 {
+                        cautions.push(format!(
+                            "the received index holds no ref; `prikk received remove` ran, and {unexplained} of the {unreached_ref_states} ref-state(s) that nothing reaches were left out without a remove's run in the recovery log naming them; a stopped import or seal leaves this too, and so does a lost index, so a received branch missing here may have been named in it"
+                        ));
+                    }
+                }
+            }
             ReceivedIndexShape::Whole { .. } => {}
         }
     }
     Plan::Filtered { sections, cautions }
 }
 
+/// How many of the unreached ref-states of `section` are **not** reached from a ref-state a `received remove` took away ([`crate::received::remove::ref_states_taken_away`]), going back
+/// through each one's previous ref-state.
+fn unexplained_by_removes(layout: &RepositoryLayout, section: &SectionPlan) -> usize {
+    let mut explained: BTreeSet<ObjectId> = BTreeSet::new();
+    let mut frontier: Vec<ObjectId> = crate::received::remove::ref_states_taken_away(layout)
+        .into_iter()
+        .collect();
+    while let Some(id) = frontier.pop() {
+        if explained.insert(id) {
+            frontier.extend(section.previous_of.get(&id).copied());
+        }
+    }
+    section
+        .unreached_ids
+        .iter()
+        .filter(|id| !explained.contains(id))
+        .count()
+}
+
+/// The records the object index lists, and what it names (the second part tells a damaged record from the leftover of a stopped write).
+type IndexedRecords = (
+    Vec<(ObjectType, u64, ObjectId)>,
+    crate::foundation::index::IndexNaming,
+);
+
 /// Every `(type, offset, id)` the object index names, as `verify` reads the index (a damaged index is rebuilt in memory from the containers). An entry in a slot other than `A` is
 /// not a thing this export plans for: in doubt, so an `Err` (the reason) is the export of everything.
-fn indexed_records(
-    layout: &RepositoryLayout,
-) -> std::result::Result<Vec<(ObjectType, u64, ObjectId)>, String> {
+fn indexed_records(layout: &RepositoryLayout) -> std::result::Result<IndexedRecords, String> {
     #[cfg(test)]
     let _whole_read_scope = crate::foundation::fsutil::whole_read_guard::declare("verify-scan");
     let replay = crate::foundation::index::replay_index(layout)
         .map_err(|err| format!("the object index cannot be read: {err}"))?;
+    // Series 3a: what the index promises is read from the replay as it is; a list rebuilt in memory names no failed frame and would make damage look like a leftover.
+    let naming = crate::foundation::index::IndexNaming::from_replay(&replay);
     let entries = if replay.has_item_failure() {
         crate::foundation::index::rebuild_index_from_containers(layout)
             .map_err(|err| format!("the object index cannot be rebuilt in memory: {err}"))?
@@ -153,7 +196,7 @@ fn indexed_records(
         }
         named.push((entry.object_type, entry.offset, entry.object_id));
     }
-    Ok(named)
+    Ok((named, naming))
 }
 
 /// One container, or why it cannot be trusted to be only whole frames. `named` is what the object index says this container holds, `(offset, id)`.
@@ -162,6 +205,7 @@ fn plan_container(
     object_type: ObjectType,
     reached: &BTreeSet<ObjectId>,
     named: &[(u64, ObjectId)],
+    naming: &crate::foundation::index::IndexNaming,
 ) -> std::result::Result<SectionPlan, String> {
     let path = layout.container_slot_path(object_type, ContainerSlot::A);
     let mut file = match File::open(&path) {
@@ -193,8 +237,20 @@ fn plan_container(
     let section_len = usize::try_from(len).map_err(|_| "is too long to scan".to_string())?;
     let mut source = SectionFrameSource::new(&mut file, 0, section_len);
     let mut ids: Vec<ObjectId> = Vec::new();
+    let mut previous_of: std::collections::BTreeMap<ObjectId, ObjectId> =
+        std::collections::BTreeMap::new();
     let summary = decode_frames_with(object_type, &mut source, None, |record| {
         ids.push(record.envelope.object_id());
+        if object_type == ObjectType::RefState {
+            if let Ok(payload) = prikk_object::RefStatePayload::decode_canonical(
+                &record.envelope.canonical_payload,
+                record.envelope.schema_version,
+            ) {
+                if let Some(previous) = payload.previous_ref_state_id {
+                    previous_of.insert(record.envelope.object_id(), previous);
+                }
+            }
+        }
         Ok(())
     })
     .map_err(|err| format!("cannot be scanned: {err}"))?;
@@ -208,7 +264,7 @@ fn plan_container(
                 frames.push((outcome.offset as u64, *frame_len as u64));
             }
             failed @ ContainerRecordStatus::Failed { message, .. } => {
-                if failed.is_damage() {
+                if failed.is_damage(naming.names(object_type, outcome.offset)) {
                     return Err(format!("holds a record that does not parse ({message})"));
                 }
             }
@@ -244,6 +300,7 @@ fn plan_container(
     let mut section = SectionPlan {
         leftover_bytes: len
             .saturating_sub(frames.iter().map(|(_, frame_len)| frame_len).sum::<u64>()),
+        previous_of,
         ..SectionPlan::default()
     };
     for (position, ((offset, frame_len), id)) in frames.iter().zip(&ids).enumerate() {
@@ -254,6 +311,9 @@ fn plan_container(
             true
         } else {
             section.unreached += 1;
+            if object_type == ObjectType::RefState {
+                section.unreached_ids.push(*id);
+            }
             false
         };
         if !travels {

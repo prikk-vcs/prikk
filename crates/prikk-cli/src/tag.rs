@@ -79,7 +79,11 @@ fn run_list(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliErro
             .read_typed(entry.ref_state_id, ObjectType::RefState)
             .map_err(|err| err.to_string())?
             .ok_or_else(|| {
-                prikk_store::missing_ref_state_sentence(Some(&entry.ref_name), &entry.ref_state_id)
+                prikk_store::missing_ref_state_sentence(
+                    ref_store.layout(),
+                    Some(&entry.ref_name),
+                    &entry.ref_state_id,
+                )
             })?;
         let ref_state_payload = RefStatePayload::decode_canonical(
             &ref_state_envelope.canonical_payload,
@@ -223,7 +227,11 @@ fn resolve_target_block(
         .read_typed(target_ref_state_id, ObjectType::RefState)
         .map_err(|err| err.to_string())?
         .ok_or_else(|| {
-            prikk_store::missing_ref_state_sentence(Some(target), &target_ref_state_id)
+            prikk_store::missing_ref_state_sentence(
+                ref_store.layout(),
+                Some(target),
+                &target_ref_state_id,
+            )
         })?;
     let target_payload = RefStatePayload::decode_canonical(
         &target_envelope.canonical_payload,

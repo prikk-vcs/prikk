@@ -90,6 +90,46 @@ impl IndexReplay {
     }
 }
 
+/// **What the object index promises** (0.71.0 Series 3a): the `(type, offset)` of every record an entry names in the first slot of its container. An entry is appended only after its
+/// record is durable, so a record that **a whole index** does not name was never promised to anyone: the leftover of a write that stopped (a size that reached the disk before
+/// its data, which leaves zeros). [`Self::Unknown`] is for an index that cannot say what was named (damaged, cut in the middle of an entry, missing or empty): every record then counts as named.
+pub(crate) enum IndexNaming {
+    Unknown,
+    Entries(BTreeSet<(ObjectType, u64)>),
+}
+
+impl IndexNaming {
+    /// From the replay as it was read.
+    #[must_use]
+    pub(crate) fn from_replay(replay: &IndexReplay) -> Self {
+        if replay.has_item_failure()
+            || replay.trailing_partial_bytes != 0
+            || replay.entries.is_empty()
+        {
+            return Self::Unknown;
+        }
+        Self::Entries(
+            replay
+                .entries
+                .iter()
+                .filter(|entry| entry.slot == ContainerSlot::A)
+                .map(|entry| (entry.object_type, entry.offset))
+                .collect(),
+        )
+    }
+
+    /// Whether a record of `object_type` at `offset` is promised.
+    #[must_use]
+    pub(crate) fn names(&self, object_type: ObjectType, offset: usize) -> bool {
+        match self {
+            Self::Unknown => true,
+            Self::Entries(set) => {
+                u64::try_from(offset).is_ok_and(|offset| set.contains(&(object_type, offset)))
+            }
+        }
+    }
+}
+
 fn slot_code(slot: ContainerSlot) -> u8 {
     match slot {
         ContainerSlot::A => 0,
@@ -767,9 +807,34 @@ fn append_framed_object_record(
 pub(crate) fn rebuild_index_from_containers(layout: &RepositoryLayout) -> Result<Vec<IndexEntry>> {
     #[cfg(test)]
     let _whole_read_scope = crate::foundation::fsutil::whole_read_guard::declare("index-rebuild");
+    Ok(scan_containers_for_index(layout)?.sound)
+}
+
+/// A record that is all there and does not parse (it fails its checksum, or its envelope does not decode): what a complete failed frame is, with what an index entry for it records.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct CompleteFailedFrame {
+    pub(crate) object_type: ObjectType,
+    pub(crate) offset: u64,
+    pub(crate) length: u64,
+    /// The checksum its header carries.
+    pub(crate) container_checksum: [u8; 32],
+    /// **What its bytes give**: the id of the envelope when the body decodes (a flipped checksum leaves it whole), else the SHA-256 of the frame. Never asked for by a reader.
+    pub(crate) id: ObjectId,
+    /// The SHA-256 of the frame, as an id: the name used when the envelope's id is that of a sound record.
+    pub(crate) frame_hash_id: ObjectId,
+}
+
+/// One scan of every container: the sound records (what the index lists) and the complete failed frames.
+pub(crate) struct ContainerScan {
+    pub(crate) sound: Vec<IndexEntry>,
+    pub(crate) complete_failed: Vec<CompleteFailedFrame>,
+}
+
+fn scan_containers_for_index(layout: &RepositoryLayout) -> Result<ContainerScan> {
     #[cfg(test)]
     record_rebuild_index_from_containers_for_test();
-    let mut entries = Vec::new();
+    let mut sound = Vec::new();
+    let mut complete_failed = Vec::new();
     for object_type in persisted_object_types() {
         let relative = layout
             .repository_relative(&layout.container_slot_path(object_type, ContainerSlot::A))?;
@@ -782,29 +847,60 @@ pub(crate) fn rebuild_index_from_containers(layout: &RepositoryLayout) -> Result
         // advancing this iterator once per `Evaluated` outcome pairs each with its own envelope.
         let mut records = replay.records.iter();
         for outcome in &replay.record_outcomes {
-            let ContainerRecordStatus::Evaluated {
-                frame_len,
-                checksum,
-            } = &outcome.status
-            else {
-                continue;
-            };
-            let Some(record) = records.next() else {
-                return Err(PrikkError::Integrity(
-                    "container replay outcome/record count mismatch".to_string(),
-                ));
-            };
-            entries.push(IndexEntry {
-                object_id: record.envelope.object_id(),
-                object_type,
-                slot: ContainerSlot::A,
-                offset: len_to_u64(outcome.offset)?,
-                length: len_to_u64(*frame_len)?,
-                container_checksum: *checksum,
-            });
+            match &outcome.status {
+                ContainerRecordStatus::Evaluated {
+                    frame_len,
+                    checksum,
+                } => {
+                    let Some(record) = records.next() else {
+                        return Err(PrikkError::Integrity(
+                            "container replay outcome/record count mismatch".to_string(),
+                        ));
+                    };
+                    sound.push(IndexEntry {
+                        object_id: record.envelope.object_id(),
+                        object_type,
+                        slot: ContainerSlot::A,
+                        offset: len_to_u64(outcome.offset)?,
+                        length: len_to_u64(*frame_len)?,
+                        container_checksum: *checksum,
+                    });
+                }
+                failed @ ContainerRecordStatus::Failed { .. } => {
+                    if !failed.is_damage(true) {
+                        continue;
+                    }
+                    let Some((frame_len, checksum)) =
+                        container::frame_extent_at(&bytes, outcome.offset)
+                    else {
+                        continue;
+                    };
+                    let frame = bytes
+                        .get(outcome.offset..outcome.offset + frame_len)
+                        .unwrap_or_default();
+                    let frame_hash_id = ObjectId::from_bytes(prikk_hash::sha256(frame));
+                    let id = frame
+                        .get(container::FRAME_HEADER_LEN..)
+                        .and_then(|body| {
+                            crate::foundation::file_codec::decode_envelope_file(body).ok()
+                        })
+                        .map_or(frame_hash_id, |envelope| envelope.object_id());
+                    complete_failed.push(CompleteFailedFrame {
+                        object_type,
+                        offset: len_to_u64(outcome.offset)?,
+                        length: len_to_u64(frame_len)?,
+                        container_checksum: checksum,
+                        id,
+                        frame_hash_id,
+                    });
+                }
+            }
         }
     }
-    Ok(entries)
+    Ok(ContainerScan {
+        sound,
+        complete_failed,
+    })
 }
 
 /// What one `--repair-index` run changed. Counts, not a narrative: an operator needs to know whether
@@ -838,6 +934,56 @@ pub struct IndexRepairReport {
     /// recovery log before the rebuild is installed (the caller's `save_lost` callback), and the repair's own caller must name any work that still references them
     /// (`verify`'s connectivity check, RFC 162 rule 2) and exit non-zero.
     pub lost_ids: Vec<ObjectId>,
+    /// Series 3a: records that are all there and do not parse, which the rebuilt index **names** so that `verify` keeps calling them damage (kept from the old index, or, when the old
+    /// index could not say what it named, one entry for each such record). Never an object a reader asks for.
+    pub damaged_records_named: usize,
+}
+
+/// The entries the rebuilt index holds for the frames that do not parse (module doc of [`IndexNaming`]): an old entry that named the frame is kept **as it was** (its id, unless that id is a
+/// sound record's, when the frame's hash stands in so that no id has two entries); an old index that cannot say what it named gets one entry for each such frame, with the id its bytes give.
+/// An index that is whole and does not name the frame is the evidence that it is the leftover of a stopped write: no entry.
+fn entries_naming_failed_frames(
+    old_entries: &[IndexEntry],
+    old_naming: &IndexNaming,
+    failed: &[CompleteFailedFrame],
+    sound: &[IndexEntry],
+) -> Vec<IndexEntry> {
+    let sound_ids: BTreeSet<ObjectId> = sound.iter().map(|entry| entry.object_id).collect();
+    let mut kept = Vec::new();
+    for frame in failed {
+        let named_before: Vec<&IndexEntry> = old_entries
+            .iter()
+            .filter(|entry| {
+                entry.slot == ContainerSlot::A
+                    && entry.object_type == frame.object_type
+                    && entry.offset == frame.offset
+            })
+            .collect();
+        if !named_before.is_empty() {
+            kept.extend(named_before.into_iter().map(|entry| {
+                let mut kept_entry = *entry;
+                if sound_ids.contains(&kept_entry.object_id) {
+                    kept_entry.object_id = frame.frame_hash_id;
+                }
+                kept_entry
+            }));
+        } else if matches!(old_naming, IndexNaming::Unknown) {
+            // The old index cannot say what it named, so the frame counts as named (as `verify` reads it): an entry that names damage, which no reader ever asks for.
+            kept.push(IndexEntry {
+                object_id: if sound_ids.contains(&frame.id) {
+                    frame.frame_hash_id
+                } else {
+                    frame.id
+                },
+                object_type: frame.object_type,
+                slot: ContainerSlot::A,
+                offset: frame.offset,
+                length: frame.length,
+                container_checksum: frame.container_checksum,
+            });
+        }
+    }
+    kept
 }
 
 /// Rebuild the object index from the containers and install it atomically.
@@ -872,7 +1018,19 @@ pub(crate) fn repair_index_from_containers<S>(
     let existing_replay = decode_index_records(&existing_bytes, 0)?;
     let before = existing_replay.entries.clone();
 
-    let rebuilt = rebuild_index_from_containers(layout)?;
+    let scan = scan_containers_for_index(layout)?;
+    let sound = scan.sound;
+    // Series 3a (addendum 1): **a rebuild keeps what the old index named, and names damage when the old index cannot say.** `verify` calls a frame that does not parse a leftover of a
+    // stopped write unless an entry names it; a rebuilt index that names no failed frame would turn the damage the old index named into a leftover, and `verify` would say 0 over a lost object.
+    let kept = entries_naming_failed_frames(
+        &before,
+        &IndexNaming::from_replay(&existing_replay),
+        &scan.complete_failed,
+        &sound,
+    );
+    let damaged_records_named = kept.len();
+    let mut rebuilt = sound.clone();
+    rebuilt.extend(kept);
 
     // "Recovered" is measured against what the *read path* would have done, not against entry
     // counts: an object whose entry pointed at the wrong record was indexed but unreadable, and that
@@ -883,7 +1041,7 @@ pub(crate) fn repair_index_from_containers<S>(
         .collect();
     let mut entries_relocated = 0_usize;
     let mut objects_recovered = 0_usize;
-    for entry in &rebuilt {
+    for entry in &sound {
         match before_locations.get(&entry.object_id) {
             Some(&(offset, length)) if offset == entry.offset && length == entry.length => {}
             Some(_) => {
@@ -938,8 +1096,10 @@ pub(crate) fn repair_index_from_containers<S>(
     // rebuild -- durably record it *before* installing the rebuild, the same "save first" discipline
     // the WAL repair already uses (`wal.rs::save_removed_bytes`, called before its own truncation).
     let before_ids: BTreeSet<ObjectId> = before.iter().map(|entry| entry.object_id).collect();
-    let rebuilt_ids: BTreeSet<ObjectId> = rebuilt.iter().map(|entry| entry.object_id).collect();
-    let lost_ids: Vec<ObjectId> = before_ids.difference(&rebuilt_ids).copied().collect();
+    // An id whose record is damaged is lost (it cannot be re-derived) **and** still named: the entry stays (above), so the index may come out unchanged. The id is saved all the same,
+    // as every lost id was before: a run that reports a loss leaves the record of it, whether or not it rewrote the index. A second run says it again and saves it again (the index stays idempotent).
+    let sound_ids: BTreeSet<ObjectId> = sound.iter().map(|entry| entry.object_id).collect();
+    let lost_ids: Vec<ObjectId> = before_ids.difference(&sound_ids).copied().collect();
     let saved = if lost_ids.is_empty() {
         None
     } else {
@@ -962,6 +1122,7 @@ pub(crate) fn repair_index_from_containers<S>(
             objects_recovered,
             already_correct,
             lost_ids,
+            damaged_records_named,
         },
         saved,
     ))

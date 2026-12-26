@@ -341,6 +341,49 @@ fn compute_reachable_object_ids_with_pending_roots(
     })
 }
 
+/// **Series 3f**: a container holds a record of `id` and the object index does not list it (the caller found the object absent). `false` when nothing can be read: the sentence then says
+/// what it said before. Asked only when a sentence about a missing object is about to be printed.
+#[must_use]
+pub(crate) fn object_index_lost_it(layout: &RepositoryLayout, id: ObjectId) -> bool {
+    a_container_holds_a_record_of(layout, id).unwrap_or(false)
+}
+
+/// **Series 3f, for a sentence nobody wrote a hint for**: a message that says an object is missing or not held (`"missing"`, `"not held"`, `"does not hold"`, `"not listed"`) and names one by its id. When a container
+/// holds a record of such an id and the object index does not list it, this is the sentence's advice (what to do, and that nothing is lost); `None` otherwise, and `None` when the message already says it. Asked
+/// **only when a message is about to be printed**; the containers are not read for a message that says nothing of the kind.
+#[must_use]
+pub fn index_lost_advice(layout: &RepositoryLayout, message: &str) -> Option<String> {
+    let says_not_held = [
+        "missing",
+        "not held",
+        "does not hold",
+        "not listed",
+        "not hold",
+    ]
+    .iter()
+    .any(|phrase| message.contains(phrase));
+    if !says_not_held || message.contains(crate::refs::INDEX_LOST_IT) {
+        return None;
+    }
+    let mut seen: Vec<&str> = Vec::new();
+    for token in message.split(|c: char| !c.is_ascii_hexdigit()) {
+        if token.len() != 64 || seen.contains(&token) {
+            continue;
+        }
+        seen.push(token);
+        let Ok(id) = token.parse::<ObjectId>() else {
+            continue;
+        };
+        if object_index_lost_it(layout, id) {
+            return Some(format!(
+                " ({token}: a container holds it and the object index does not list it: {})",
+                crate::refs::INDEX_LOST_IT
+            ));
+        }
+    }
+    None
+}
+
 /// Whether any object container holds a (parsing) record of `id`, whatever the index says: the answer to *was it given to this repository and lost from its index*, asked only of
 /// an object the trust chain names and the index does not hold.
 fn a_container_holds_a_record_of(layout: &RepositoryLayout, id: ObjectId) -> Result<bool> {

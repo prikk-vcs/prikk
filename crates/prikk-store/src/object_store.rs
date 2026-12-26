@@ -23,10 +23,30 @@ use crate::foundation::index::{
 use crate::foundation::layout::{LockableContainer, RepositoryLayout};
 use crate::lock::{ContainerLockGuard, acquire_container_locks};
 
+/// **0.71.0 Series 3f**: what a sentence that says an object is *missing* or *not held* adds when `reader` is a repository's and a container holds a record of `id` that the object index does not
+/// list (the index file is gone, or cut at an entry): `"; a container holds it and the object index does not list it: run `prikk doctor --repair-index` ..."`, else the empty string. The
+/// containers are read **only when the sentence is about to be printed** (the caller already failed to find the object).
+#[must_use]
+pub(crate) fn index_lost_suffix(reader: &(impl ObjectReader + ?Sized), id: ObjectId) -> String {
+    match reader.repository_layout() {
+        Some(layout) if crate::verify::reachability::object_index_lost_it(layout, id) => format!(
+            "; a container holds it and the object index does not list it: {}",
+            crate::refs::INDEX_LOST_IT
+        ),
+        _ => String::new(),
+    }
+}
+
 /// Read-only object access boundary.
 pub trait ObjectReader {
     /// Read an object by ID.
     fn read_object(&self, id: ObjectId) -> Result<Option<ObjectEnvelope>>;
+
+    /// The repository this reader reads, when it reads one (0.71.0 Series 3f): what a sentence about an object that is *not held* asks, **only when it is about to be printed**, whether a container
+    /// holds a record the object index does not list. A reader of a delivery, or of memory, has none.
+    fn repository_layout(&self) -> Option<&RepositoryLayout> {
+        None
+    }
 
     /// Read and require a specific object type. Default-implemented in terms of `read_object` alone
     /// (RFC 111 §6.1: every implementor -- `FileObjectStore`, `ObjectReadSnapshot`,
@@ -209,6 +229,10 @@ impl FileObjectStore {
 }
 
 impl ObjectReader for FileObjectStore {
+    fn repository_layout(&self) -> Option<&RepositoryLayout> {
+        Some(&self.layout)
+    }
+
     fn read_object(&self, id: ObjectId) -> Result<Option<ObjectEnvelope>> {
         let Some(entry) = self.resolve_cached(id)? else {
             return Ok(None);
@@ -571,6 +595,10 @@ impl ObjectReadSnapshot {
 }
 
 impl ObjectReader for ObjectReadSnapshot {
+    fn repository_layout(&self) -> Option<&RepositoryLayout> {
+        Some(&self.layout)
+    }
+
     fn read_object(&self, id: ObjectId) -> Result<Option<ObjectEnvelope>> {
         let Some(entry) = self.snapshot.lookup(id) else {
             return Ok(None);
@@ -604,6 +632,10 @@ pub struct KeptContainerReader<'a> {
 }
 
 impl ObjectReader for KeptContainerReader<'_> {
+    fn repository_layout(&self) -> Option<&RepositoryLayout> {
+        Some(&self.snapshot.layout)
+    }
+
     fn read_object(&self, id: ObjectId) -> Result<Option<ObjectEnvelope>> {
         let Some(entry) = self.snapshot.snapshot.lookup(id) else {
             return Ok(None);
@@ -654,6 +686,10 @@ impl ObjectWriteSession {
 }
 
 impl ObjectReader for ObjectWriteSession {
+    fn repository_layout(&self) -> Option<&RepositoryLayout> {
+        Some(&self.layout)
+    }
+
     fn read_object(&self, id: ObjectId) -> Result<Option<ObjectEnvelope>> {
         let Some(entry) = self.snapshot.lookup(id) else {
             return Ok(None);

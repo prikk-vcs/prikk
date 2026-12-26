@@ -130,7 +130,11 @@ fn run_list(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliErro
             .read_typed(entry.ref_state_id, ObjectType::RefState)
             .map_err(|err| err.to_string())?
             .ok_or_else(|| {
-                prikk_store::missing_ref_state_sentence(Some(&entry.ref_name), &entry.ref_state_id)
+                prikk_store::missing_ref_state_sentence(
+                    &layout,
+                    Some(&entry.ref_name),
+                    &entry.ref_state_id,
+                )
             })?;
         let payload =
             RefStatePayload::decode_canonical(&envelope.canonical_payload, envelope.schema_version)
@@ -628,7 +632,11 @@ fn run_close(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliErr
         .read_typed(current_ref_state_id, ObjectType::RefState)
         .map_err(|err| err.to_string())?
         .ok_or_else(|| {
-            prikk_store::missing_ref_state_sentence(Some(&canonical), &current_ref_state_id)
+            prikk_store::missing_ref_state_sentence(
+                &layout,
+                Some(&canonical),
+                &current_ref_state_id,
+            )
         })?;
     let current_payload = RefStatePayload::decode_canonical(
         &current_envelope.canonical_payload,
@@ -813,7 +821,11 @@ fn run_reopen(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliEr
         .read_typed(current_ref_state_id, ObjectType::RefState)
         .map_err(|err| err.to_string())?
         .ok_or_else(|| {
-            prikk_store::missing_ref_state_sentence(Some(&canonical), &current_ref_state_id)
+            prikk_store::missing_ref_state_sentence(
+                &layout,
+                Some(&canonical),
+                &current_ref_state_id,
+            )
         })?;
     let current_payload = RefStatePayload::decode_canonical(
         &current_envelope.canonical_payload,
@@ -985,7 +997,11 @@ fn resolve_published_target(
         .read_typed(from_ref_state_id, ObjectType::RefState)
         .map_err(|err| err.to_string())?
         .ok_or_else(|| {
-            prikk_store::missing_ref_state_sentence(Some(from_ref), &from_ref_state_id)
+            prikk_store::missing_ref_state_sentence(
+                ref_store.layout(),
+                Some(from_ref),
+                &from_ref_state_id,
+            )
         })?;
     let from_payload = RefStatePayload::decode_canonical(
         &from_envelope.canonical_payload,

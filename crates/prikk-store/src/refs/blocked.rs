@@ -121,8 +121,56 @@ pub(crate) fn classify_publication_block(
 /// **The one sentence for a RefState the repository does not hold** (0.59.0 step G2c): every reader that follows a ref to its RefState and finds
 /// it absent says the same thing, and says plainly what no command can do. The sound-copy sequence is the way out (`verify`'s own way-out line
 /// for the state says the same). `ref_name` is the ref the pointer belongs to, when the site knows it.
+///
+/// **0.71.0 Series 3f: *not held* has two causes, and the sentence says which.** Where no container holds a record of the object, nothing in this repository can restore it: the sound
+/// copy. Where a container holds it and the object index does not list it (the index file is gone, or cut at an entry), nothing is lost: `prikk doctor --repair-index` rebuilds the index from
+/// the containers. The containers are read **only when this sentence is about to be printed**.
 #[must_use]
-pub fn missing_ref_state_sentence(ref_name: Option<&str>, ref_state_id: &ObjectId) -> String {
+pub fn missing_ref_state_sentence(
+    layout: &RepositoryLayout,
+    ref_name: Option<&str>,
+    ref_state_id: &ObjectId,
+) -> String {
+    if crate::verify::reachability::object_index_lost_it(layout, *ref_state_id) {
+        return match ref_name {
+            Some(name) => format!(
+                "{name} names RefState {ref_state_id}, which the object index does not list although a container holds it: {INDEX_LOST_IT}"
+            ),
+            None => format!(
+                "RefState {ref_state_id} is not listed by the object index although a container holds it: {INDEX_LOST_IT}"
+            ),
+        };
+    }
+    missing_ref_state_plain(ref_name, ref_state_id)
+}
+
+/// [`missing_ref_state`] for a site that holds only the reader that did not find the object: it asks the reader for its repository (a reader of a delivery has none, and the sentence is the one before).
+#[must_use]
+pub(crate) fn missing_ref_state_in(
+    reader: &(impl crate::object_store::ObjectReader + ?Sized),
+    ref_name: Option<&str>,
+    ref_state_id: ObjectId,
+) -> PrikkError {
+    match reader.repository_layout() {
+        Some(layout) => missing_ref_state(layout, ref_name, ref_state_id),
+        None => PrikkError::Integrity(missing_ref_state_plain(ref_name, &ref_state_id)),
+    }
+}
+
+/// [`missing_received_ref_state`] for a site that holds only the reader.
+#[must_use]
+pub(crate) fn missing_received_ref_state_in(
+    reader: &(impl crate::object_store::ObjectReader + ?Sized),
+    ref_name: &str,
+    ref_state_id: ObjectId,
+) -> PrikkError {
+    match reader.repository_layout() {
+        Some(layout) => missing_received_ref_state(layout, ref_name, ref_state_id),
+        None => PrikkError::Integrity(missing_received_plain(ref_name, &ref_state_id)),
+    }
+}
+
+fn missing_ref_state_plain(ref_name: Option<&str>, ref_state_id: &ObjectId) -> String {
     match ref_name {
         Some(name) => format!(
             "{name} names RefState {ref_state_id}, which this repository does not hold; no command repairs a missing RefState in place: {SOUND_COPY}"
@@ -133,20 +181,40 @@ pub fn missing_ref_state_sentence(ref_name: Option<&str>, ref_state_id: &ObjectI
     }
 }
 
+fn missing_received_plain(ref_name: &str, ref_state_id: &ObjectId) -> String {
+    format!(
+        "received ref {ref_name} names RefState {ref_state_id}, which this repository does not hold; run `prikk received remove {ref_name} \
+         --plan-only`, then `prikk received remove {ref_name}`, and receive it again if you still have it"
+    )
+}
+
+/// What to do when a container holds an object the object index does not list (Series 3f).
+pub const INDEX_LOST_IT: &str = "run `prikk doctor --repair-index`, which rebuilds the object index from the containers (nothing is lost, and commits waiting for a `seal` are kept)";
+
 /// [`missing_ref_state_sentence`] as the `Integrity` error every store reader returns for it.
 #[must_use]
-pub(crate) fn missing_ref_state(ref_name: Option<&str>, ref_state_id: ObjectId) -> PrikkError {
-    PrikkError::Integrity(missing_ref_state_sentence(ref_name, &ref_state_id))
+pub(crate) fn missing_ref_state(
+    layout: &RepositoryLayout,
+    ref_name: Option<&str>,
+    ref_state_id: ObjectId,
+) -> PrikkError {
+    PrikkError::Integrity(missing_ref_state_sentence(layout, ref_name, &ref_state_id))
 }
 
 /// The same for a **received** ref (a pointer to what another repository sent, not local history): the way out is `received remove` and receiving it
-/// again, which is the sentence `verify` prints for a failed received ref.
+/// again, which is the sentence `verify` prints for a failed received ref -- or, when a container holds the RefState, the repair of the object index.
 #[must_use]
-pub(crate) fn missing_received_ref_state(ref_name: &str, ref_state_id: ObjectId) -> PrikkError {
-    PrikkError::Integrity(format!(
-        "received ref {ref_name} names RefState {ref_state_id}, which this repository does not hold; run `prikk received remove {ref_name} \
-         --plan-only`, then `prikk received remove {ref_name}`, and receive it again if you still have it"
-    ))
+pub(crate) fn missing_received_ref_state(
+    layout: &RepositoryLayout,
+    ref_name: &str,
+    ref_state_id: ObjectId,
+) -> PrikkError {
+    if crate::verify::reachability::object_index_lost_it(layout, ref_state_id) {
+        return PrikkError::Integrity(format!(
+            "received ref {ref_name} names RefState {ref_state_id}, which the object index does not list although a container holds it: {INDEX_LOST_IT}"
+        ));
+    }
+    PrikkError::Integrity(missing_received_plain(ref_name, &ref_state_id))
 }
 
 /// `PREFPTR1`, a big-endian u64 length, the ref name, the 32-byte RefState id: the file RFC 102 Stage 4 retired (a ref pointer candidate in

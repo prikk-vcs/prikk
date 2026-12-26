@@ -235,6 +235,93 @@ fn run_received_remove_if(
     ))
 }
 
+/// 0.71.0 round 3 §2: **the ref-states a `received remove` took away**, named from what its runs and the retired slot hold, never guessed.
+///
+/// A remove's own recovery run saves the bytes of the slot it overwrites (the retired one) and the generation log; it does not hold the pointer it removed. That pointer is in the slot
+/// that *was* live, which the remove leaves as it was: the bytes the **next** rewrite of that slot saves, or, until then, the slot file itself. So for each remove run: take the bytes of
+/// the other slot as they were when it ran, and find the one pointer whose removal from them writes exactly the bytes the run says it wrote (`new_hash`). A pointer is named only when
+/// that hash matches; a run that was cleared, a slot a later compaction rewrote, or bytes that do not decode name nothing.
+pub(crate) fn ref_states_taken_away(
+    layout: &RepositoryLayout,
+) -> std::collections::BTreeSet<prikk_object::ObjectId> {
+    use crate::recovery_log::{Kind, list};
+    let mut taken = std::collections::BTreeSet::new();
+    let root = layout.repository_mutation_root();
+    let Ok(listing) = list(root) else {
+        return taken;
+    };
+    let source_of = |slot: ContainerSlot| -> Option<String> {
+        layout
+            .repository_relative(&layout.received_index_slot_path(slot))
+            .ok()
+            .map(|path| path.to_string_lossy().replace('\\', "/"))
+    };
+    let (Some(source_a), Some(source_b)) =
+        (source_of(ContainerSlot::A), source_of(ContainerSlot::B))
+    else {
+        return taken;
+    };
+    let removes: Vec<&crate::recovery_log::Entry> = listing
+        .entries
+        .iter()
+        .map(|listed| &listed.entry)
+        .filter(|entry| {
+            entry.kind == Kind::Replace
+                && entry.label == "received remove"
+                && (entry.source == source_a || entry.source == source_b)
+        })
+        .collect();
+    for (position, run) in removes.iter().enumerate() {
+        let other = if run.source == source_a {
+            &source_b
+        } else {
+            &source_a
+        };
+        // The other slot as it was when this remove ran: what the next remove run on it saved, else the file now (a hash that does not match says it changed).
+        let before = match removes
+            .iter()
+            .skip(position + 1)
+            .find(|later| &later.source == other)
+        {
+            Some(later) => later.removed.clone(),
+            None => {
+                #[cfg(test)]
+                let _whole_read_scope =
+                    crate::foundation::fsutil::whole_read_guard::declare("received-index-replay");
+                match read_file_if_exists(root, std::path::Path::new(other)) {
+                    Ok(Some(bytes)) => bytes,
+                    _ => continue,
+                }
+            }
+        };
+        let Ok(replay) = crate::received::received_index::decode_received_index_records(&before)
+        else {
+            continue;
+        };
+        if replay.has_item_failure() {
+            continue;
+        }
+        let reduced = reduce_received_index_entries(replay.entries);
+        for removed in &reduced {
+            let mut written = Vec::new();
+            let mut encodable = true;
+            for entry in reduced
+                .iter()
+                .filter(|entry| entry.ref_name_key != removed.ref_name_key)
+            {
+                match encode_received_index_record(entry) {
+                    Ok(bytes) => written.extend_from_slice(&bytes),
+                    Err(_) => encodable = false,
+                }
+            }
+            if encodable && prikk_hash::sha256(&written) == run.new_hash {
+                taken.insert(removed.ref_state_id);
+            }
+        }
+    }
+    taken
+}
+
 /// Remove `ref_name`'s received pointer **only if it still names `expected`**, and say whether it did (0.70.0, RFC 154 E1: an adopting
 /// import removes the pointer its adopted chain contains, judged before this lock is taken).
 ///

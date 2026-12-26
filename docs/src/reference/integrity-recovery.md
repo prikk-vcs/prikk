@@ -287,9 +287,18 @@ error: integrity error: index entry for <id> resolves to an envelope with comput
 which means an index entry points at a different record's bytes. The containers are self-describing (each record carries its own magic,
 framed length and checksum), so everything needed to rebuild is still on disk, and a rebuild is a recovery rather than a reconstruction.
 
+**A record that does not parse is not forgotten (0.71.0).** `verify` calls a frame that is all there and does not parse **damage when an index entry names it**, and the leftover of a stopped
+write (a size that reached the disk before its data, which leaves zeros) when a whole index does not: it says so, exits `0`, and the record is not carried by `archive export`. The rebuild
+keeps this true. An entry of the old index that names a record which now fails is written into the new index as it was, and the object it names is still reported as one the repair could not
+re-derive. Where the old index cannot say what it named (missing, empty, cut, a damaged entry), the new one gets an entry for every such record, so `verify` says the same before and after the
+repair, and a second repair changes nothing. **Not closed:** an index that lost whole entries at its end **and** a damaged record among the ones it named (two damages: the first leaves nothing
+that marks it, so the second reads as a stopped write).
+
 The repair reads and writes the index only; container bytes are never touched. It is idempotent: on a healthy repository it reports
 `object index: nothing to repair (<n> entries)` and writes nothing. The new index is installed atomically (written to a temporary file,
 synced, renamed over the old one), so an interruption leaves one whole index, never a mix.
+
+Where the index names records that do not parse, the repair says so: `  damaged records still named: <n> (`prikk verify` keeps reporting them; no command repairs a damaged record in place)`. An id the old index named and the containers cannot give back is listed and saved to the recovery log on every run that reports it, and the command exits `1`; the index itself is rewritten only when its entries change.
 
 **The repair holds the object-store lock for its whole run:** it is a writer to the index like any other. So:
 

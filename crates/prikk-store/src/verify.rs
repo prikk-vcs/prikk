@@ -725,6 +725,9 @@ pub struct RepositoryVerification {
     /// 0.59.0 step G2c: a ref's newest pointer names a RefState the object index does not hold. No command repairs that in place (the rebuild and
     /// `doctor --repair-index` do not restore an object that is in no container), so the way out `verify` prints says so instead of the rebuild's.
     pub ref_state_missing: bool,
+    /// 0.71.0 Series 3f: the same finding where a **container holds the RefState** and the object index does not list it (the index file is gone, or cut at an entry): nothing is lost, and
+    /// `prikk doctor --repair-index` restores it. Never both causes for one pointer; `true` when any pointer's RefState is this case.
+    pub ref_state_index_lost: bool,
     /// 0.59.0 step G2e: a non-file entry (a directory, a symbolic link) in `.prikk/refs/tmp`, read directly (never from the failed `refs` stage's
     /// message). The stage still fails, as it always did; this is what lets `verify` and `doctor` name the way out, which depends on the entry.
     pub ref_tmp_non_file: Option<RefTmpNonFile>,
@@ -2120,12 +2123,27 @@ pub fn verify_repository_with_options(
                     .any(|object| reached.contains(&object.object_id))
             })
         });
-    let ref_state_missing = pointers_read.as_ref().is_ok_and(|replay| {
-        replay
-            .entries
-            .iter()
-            .any(|entry| !object_store.contains_object(ObjectType::RefState, entry.ref_state_id))
-    });
+    // A pointer's RefState that the object index does not hold has two causes (0.71.0 Series 3f): no container holds a record of it (no command restores it: the sound copy), or a container
+    // holds it and the index lost the entry (`doctor --repair-index` restores it). Asked only for the pointers that are missing.
+    let missing_ref_states: Vec<ObjectId> = pointers_read
+        .as_ref()
+        .map(|replay| {
+            replay
+                .entries
+                .iter()
+                .filter(|entry| {
+                    !object_store.contains_object(ObjectType::RefState, entry.ref_state_id)
+                })
+                .map(|entry| entry.ref_state_id)
+                .collect()
+        })
+        .unwrap_or_default();
+    let ref_state_index_lost = missing_ref_states
+        .iter()
+        .any(|id| reachability::object_index_lost_it(layout, *id));
+    let ref_state_missing = missing_ref_states
+        .iter()
+        .any(|id| !reachability::object_index_lost_it(layout, *id));
     let ref_tmp_non_file = crate::refs::ref_tmp_finding(layout).map(|(name, kind)| RefTmpNonFile {
         name,
         removable: kind == crate::refs::RefTmpEntryKind::EmptyDirectory,
@@ -2611,6 +2629,7 @@ pub fn verify_repository_with_options(
         unreached_objects,
         unreached_withheld,
         ref_state_missing,
+        ref_state_index_lost,
         ref_tmp_non_file,
         substituted_with_nothing_published,
         stage_notes: queue_in_flight
@@ -2789,7 +2808,9 @@ pub(crate) fn verify_received_ref_state(
 ) -> Result<()> {
     let envelope = object_store
         .read_typed(ref_state_id, ObjectType::RefState)?
-        .ok_or_else(|| crate::refs::missing_received_ref_state(ref_name, ref_state_id))?;
+        .ok_or_else(|| {
+            crate::refs::missing_received_ref_state_in(object_store, ref_name, ref_state_id)
+        })?;
     let payload =
         RefStatePayload::decode_canonical(&envelope.canonical_payload, envelope.schema_version)?;
     ensure_ref_target_valid(
@@ -2846,7 +2867,11 @@ fn verify_local_tag_publication_trust(
         let ref_state_envelope = object_store
             .read_typed(summary.ref_state_id, ObjectType::RefState)?
             .ok_or_else(|| {
-                crate::refs::missing_ref_state(Some(&summary.ref_name), summary.ref_state_id)
+                crate::refs::missing_ref_state_in(
+                    object_store,
+                    Some(&summary.ref_name),
+                    summary.ref_state_id,
+                )
             })?;
         let ref_state_payload = RefStatePayload::decode_canonical(
             &ref_state_envelope.canonical_payload,
@@ -3143,7 +3168,10 @@ fn verify_queued_patch_connectivity(
                         object_id: blob_id,
                         object_type: ObjectType::Blob,
                         referencing_work,
-                        problem: "missing".to_string(),
+                        problem: format!(
+                            "missing{}",
+                            crate::object_store::index_lost_suffix(object_store, blob_id)
+                        ),
                         active_session: name.clone(),
                     }),
                     Err(err) => issues.push(ConnectivityIssue {

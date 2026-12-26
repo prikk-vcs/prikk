@@ -8,11 +8,11 @@
 mod blocked;
 mod container;
 mod evidence;
-pub use blocked::missing_ref_state_sentence;
+pub use blocked::{INDEX_LOST_IT, missing_ref_state_sentence};
 pub(crate) use blocked::{
     PublicationBlock, RefTmpEntryKind, SOUND_COPY, candidate_in_flight, classify_publication_block,
-    decode_legacy_pointer_candidate, missing_received_ref_state, missing_ref_state,
-    ref_tmp_finding, ref_tmp_non_files,
+    decode_legacy_pointer_candidate, missing_received_ref_state, missing_received_ref_state_in,
+    missing_ref_state, missing_ref_state_in, ref_tmp_finding, ref_tmp_non_files,
 };
 pub(crate) mod in_flight;
 mod kept_pointer_index;
@@ -1096,7 +1096,7 @@ pub fn current_branch(layout: &RepositoryLayout) -> Result<String> {
     };
     let envelope = FileObjectStore::new(layout.clone())
         .read_typed(ref_state_id, ObjectType::RefState)?
-        .ok_or_else(|| crate::refs::missing_ref_state(Some(&canonical), ref_state_id))?;
+        .ok_or_else(|| crate::refs::missing_ref_state(layout, Some(&canonical), ref_state_id))?;
     let state =
         RefStatePayload::decode_canonical(&envelope.canonical_payload, envelope.schema_version)?;
     if state.closed {

@@ -37,7 +37,8 @@ pub(crate) fn nearest_snapshot_within_cadence(
             .read_typed(block_id, ObjectType::Block)?
             .ok_or_else(|| {
                 PrikkError::Integrity(format!(
-                    "checkpoint cadence: ancestor Block {block_id} is missing"
+                    "checkpoint cadence: ancestor Block {block_id} is missing{}",
+                    crate::object_store::index_lost_suffix(reader, block_id)
                 ))
             })?;
         let payload = BlockPayload::decode_canonical(&envelope.canonical_payload)?;

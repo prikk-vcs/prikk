@@ -321,7 +321,11 @@ fn read_ref_state(
     ref_name: &str,
 ) -> Result<RefStatePayload> {
     let Some(envelope) = object_store.read_object(ref_state_id)? else {
-        return Err(crate::refs::missing_ref_state(Some(ref_name), ref_state_id));
+        return Err(crate::refs::missing_ref_state_in(
+            object_store,
+            Some(ref_name),
+            ref_state_id,
+        ));
     };
     if envelope.object_type != ObjectType::RefState {
         return Err(PrikkError::Integrity(format!(
@@ -396,7 +400,8 @@ fn read_block(
 ) -> Result<(BlockPayload, Vec<String>)> {
     let Some(envelope) = object_store.read_object(block_id)? else {
         return Err(PrikkError::Integrity(format!(
-            "history Block {block_id} is missing"
+            "history Block {block_id} is missing{}",
+            crate::object_store::index_lost_suffix(object_store, block_id)
         )));
     };
     if envelope.object_type != ObjectType::Block {

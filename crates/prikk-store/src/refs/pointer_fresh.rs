@@ -32,6 +32,10 @@ impl<'a, R: ObjectReader + ?Sized> PointerFreshReader<'a, R> {
 }
 
 impl<R: ObjectReader + ?Sized> ObjectReader for PointerFreshReader<'_, R> {
+    fn repository_layout(&self) -> Option<&crate::foundation::layout::RepositoryLayout> {
+        self.live.repository_layout()
+    }
+
     fn read_object(&self, id: ObjectId) -> Result<Option<ObjectEnvelope>> {
         match self.inner.read_object(id)? {
             Some(envelope) => Ok(Some(envelope)),
@@ -115,7 +119,7 @@ pub(crate) fn ref_tip_block_of(
     let object_store = &PointerFreshReader::over(layout, object_store);
     let envelope = object_store
         .read_typed(ref_state_id, ObjectType::RefState)?
-        .ok_or_else(|| crate::refs::missing_ref_state(Some(ref_name), ref_state_id))?;
+        .ok_or_else(|| crate::refs::missing_ref_state(layout, Some(ref_name), ref_state_id))?;
     let ref_state =
         RefStatePayload::decode_canonical(&envelope.canonical_payload, envelope.schema_version)?;
     if ref_state.ref_name != ref_name {

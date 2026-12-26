@@ -1079,7 +1079,7 @@ fn classify_frames<S: FrameSource>(
     let mut interrupted_appends = Vec::new();
     for outcome in &summary.record_outcomes {
         if let ContainerRecordStatus::Failed { message, .. } = &outcome.status {
-            if outcome.status.is_damage() {
+            if outcome.status.is_damage(true) {
                 record_damage.push(message.clone());
             } else {
                 interrupted_appends.push(interrupted_append_message(message));

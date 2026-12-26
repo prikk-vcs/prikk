@@ -386,7 +386,8 @@ pub(super) fn checkpoint_due(reader: &impl ObjectReader, parent: Option<ObjectId
             .read_typed(block_id, ObjectType::Block)?
             .ok_or_else(|| {
                 PrikkError::Integrity(format!(
-                    "checkpoint cadence: ancestor Block {block_id} is missing"
+                    "checkpoint cadence: ancestor Block {block_id} is missing{}",
+                    crate::object_store::index_lost_suffix(reader, block_id)
                 ))
             })?;
         let payload = BlockPayload::decode_canonical(&envelope.canonical_payload)?;
@@ -1076,7 +1077,10 @@ fn collect_v2_lineage(
                 )));
             }
             let envelope = reader.read_object(block_id)?.ok_or_else(|| {
-                PrikkError::Integrity(format!("format-2 parent Block {block_id} is missing"))
+                PrikkError::Integrity(format!(
+                    "format-2 parent Block {block_id} is missing{}",
+                    crate::object_store::index_lost_suffix(reader, block_id)
+                ))
             })?;
             if envelope.object_type != ObjectType::Block {
                 return Err(PrikkError::ObjectTypeMismatch {

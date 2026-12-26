@@ -211,24 +211,33 @@ fn a_mutable_handle_is_refreshed_once_on_a_miss() {
     let _ = std::fs::remove_dir_all(root);
 }
 
-/// The other half: a RefState that is truly missing is still called missing, now with the one sentence every reader says (0.59.0 step G2c: it names that
-/// no command repairs it in place and the sound copy; `states.sh` state 5 lists the changed lines).
+/// The other half: a RefState **no container holds** is still called missing, with the one sentence every reader says (0.59.0 step G2c: it names that no command repairs it in place and the sound copy;
+/// `states.sh` state 5 lists the changed lines). 0.71.0 Series 3f: removing only the object index's entry is not this state -- a container still holds the record, and the sentence says the object
+/// index lost it (the next test).
 #[test]
 fn a_truly_missing_ref_state_keeps_its_message() {
     let (layout, root, target) = repository("rs2b-missing");
     let state = publish(&layout, "heads/main", None, 1, target);
     crate::foundation::index::remove_index_entry_for_test(&layout, state).unwrap();
+    std::fs::write(
+        layout.container_slot_path(
+            ObjectType::RefState,
+            crate::foundation::layout::ContainerSlot::A,
+        ),
+        b"",
+    )
+    .unwrap();
     let error = crate::refs::open_at_ref_tip(&layout, "heads/main")
         .map(|_| ())
         .expect_err("missing");
     assert_eq!(
         error,
-        crate::refs::missing_ref_state(Some("heads/main"), state)
+        crate::refs::missing_ref_state(&layout, Some("heads/main"), state)
     );
     let error = crate::history::load_ref_history(&layout, "heads/main", 10).expect_err("missing");
     assert!(
         error.to_string().contains(&format!(
-            "heads/main names RefState {state}, which this repository does not hold"
+            "heads/main names RefState {state}, which this repository does not hold; no command repairs a missing RefState in place"
         )),
         "{error}"
     );
@@ -240,5 +249,39 @@ fn a_truly_missing_ref_state_keeps_its_message() {
             .contains(&format!("RefState {state} is not held by this repository; no command repairs a missing RefState in place")),
         "{error}"
     );
+    let _ = std::fs::remove_dir_all(root);
+}
+
+/// 0.71.0 Series 3f: a RefState whose **index entry** is gone and whose record a container holds is not missing: every reader says the object index lost it and names the repair, and the repair cures it.
+#[test]
+fn a_ref_state_the_object_index_lost_says_so_and_the_repair_cures_it() {
+    let (layout, root, target) = repository("rs3f-index-lost");
+    let state = publish(&layout, "heads/main", None, 1, target);
+    crate::foundation::index::remove_index_entry_for_test(&layout, state).unwrap();
+    let error = crate::refs::open_at_ref_tip(&layout, "heads/main")
+        .map(|_| ())
+        .expect_err("missing");
+    assert_eq!(
+        error,
+        crate::refs::missing_ref_state(&layout, Some("heads/main"), state)
+    );
+    for text in [
+        error.to_string(),
+        crate::history::load_ref_history(&layout, "heads/main", 10)
+            .expect_err("missing")
+            .to_string(),
+        crate::patch_set_digest::compute_patch_set_digest_for_ref(&layout, "heads/main")
+            .expect_err("missing")
+            .to_string(),
+    ] {
+        assert!(
+            text.contains("run `prikk doctor --repair-index`")
+                && text.contains("a container holds it")
+                && !text.contains("no command repairs a missing RefState in place"),
+            "{text}"
+        );
+    }
+    crate::foundation::index::repair_index_from_containers(&layout, |_| Ok(())).unwrap();
+    assert!(crate::refs::open_at_ref_tip(&layout, "heads/main").is_ok());
     let _ = std::fs::remove_dir_all(root);
 }

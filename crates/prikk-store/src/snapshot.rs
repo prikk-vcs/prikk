@@ -207,7 +207,8 @@ pub(crate) fn validate_snapshot_manifest(
         .read_typed(snapshot_blob_id, ObjectType::Blob)?
         .ok_or_else(|| {
             PrikkError::Integrity(format!(
-                "snapshot Blob {snapshot_blob_id} of Block {block_id} is missing"
+                "snapshot Blob {snapshot_blob_id} of Block {block_id} is missing{}",
+                crate::object_store::index_lost_suffix(reader, snapshot_blob_id)
             ))
         })?;
     let manifest = SnapshotManifest::decode(&decode_snapshot_blob(&envelope.canonical_payload)?)?;
@@ -227,8 +228,9 @@ pub(crate) fn validate_snapshot_manifest(
         if let StateRootContent::Blob(blob_id) = &entry.content {
             if !reader.has_object(*blob_id, ObjectType::Blob)? {
                 return Err(PrikkError::Integrity(format!(
-                    "snapshot of Block {block_id} names Blob {blob_id} for {}, which is missing",
-                    entry.path.as_str()
+                    "snapshot of Block {block_id} names Blob {blob_id} for {}, which is missing{}",
+                    entry.path.as_str(),
+                    crate::object_store::index_lost_suffix(reader, *blob_id)
                 )));
             }
         }
@@ -334,7 +336,8 @@ pub(crate) fn read_snapshot_file_bytes(
         .read_typed(blob_id, ObjectType::Blob)?
         .ok_or_else(|| {
             PrikkError::Integrity(format!(
-                "snapshot of Block {block_id} names Blob {blob_id} for {path}, which is missing"
+                "snapshot of Block {block_id} names Blob {blob_id} for {path}, which is missing{}",
+                crate::object_store::index_lost_suffix(reader, blob_id)
             ))
         })?;
     let (blob_kind, bytes) = decode_file_content_blob_with_kind(&content.canonical_payload)?;
