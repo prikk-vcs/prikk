@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 use prikk_error::{PrikkError, RefusalKind, Result};
 
-use super::format_marker::marker_number;
+use super::format_marker::{marker_number, unsupported_format_marker};
 use super::{
     CURRENT_FORMAT_VERSION, FORMAT_6_VERSION, FORMAT_7_VERSION, FORMAT_8_VERSION, FORMAT_9_VERSION,
     FORMAT_11_VERSION, REPO_DIR, RepositoryFormat, RepositoryLayout, create_empty_file_once,
@@ -98,6 +98,14 @@ impl RepositoryLayout {
                 // via `open`), this fires only on a redundant `init` against an already-initialized
                 // repository of some other format, so it stays terse and points at `open` (any other
                 // command) for the detailed migration message rather than duplicating it here.
+                // 0.71.0 round 1 fix 1.5: **a well-formed number this prikk does not read is `unsupported-repository-format`** (a newer prikk's repository, never touched), as every other command says; *damaged* is a
+                // claim this does not know. Anything that is not a number is still the refusal below, which says it is none of the formats it reads.
+                if matches!(
+                    unsupported_format_marker(version),
+                    PrikkError::UnsupportedRepositoryFormat(_)
+                ) {
+                    return Err(unsupported_format_marker(version));
+                }
                 return Err(PrikkError::Integrity(
                     "refusing to initialize an existing Prikk repository that is none of formats 6, \
                      7, 8, 9, 10 and 11 (open it with any other command for a detailed unsupported-format \

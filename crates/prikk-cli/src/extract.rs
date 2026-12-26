@@ -427,10 +427,13 @@ fn run_extract_inner(args: ExtractArgs) -> std::result::Result<(), CliError> {
     let layout = match open_repository(args.root) {
         Ok(layout) => layout,
         Err(err) => {
-            let id = if err.is_unsupported_repository_format() {
-                ExtractRefusalId::UnsupportedRepositoryFormat
-            } else {
-                ExtractRefusalId::NotARepository
+            // 0.71.0 round 1 fix 1.4: the open failure's own id, as `cat` reads it.
+            let id = match err.refusal_id() {
+                Some(crate::refusal::UNSUPPORTED_REPOSITORY_FORMAT) => {
+                    ExtractRefusalId::UnsupportedRepositoryFormat
+                }
+                Some(crate::refusal::DAMAGED_REPOSITORY) => ExtractRefusalId::DamagedRepository,
+                _ => ExtractRefusalId::NotARepository,
             };
             return Err(refuse(id, None, err));
         }

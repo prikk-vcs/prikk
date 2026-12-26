@@ -43,10 +43,12 @@ impl CliError {
         }
     }
 
-    /// Whether this is the refusal of a repository whose `FORMAT` marker this prikk does not read (0.71.0 Series 1b): `cat` and `extract` classify an open that failed as
-    /// `not-a-repository`, which is true of a path with no repository and false of this.
-    pub(crate) fn is_unsupported_repository_format(&self) -> bool {
-        matches!(self, CliError::Refused(refusal) if refusal.id == crate::refusal::UNSUPPORTED_REPOSITORY_FORMAT)
+    /// The `refusal-v1` id this error carries, when it carries one (0.71.0 round 1 fix 1.4): `cat` and `extract` read their open failure's own id instead of calling every failure `not-a-repository`.
+    pub(crate) fn refusal_id(&self) -> Option<&'static str> {
+        match self {
+            CliError::Refused(refusal) => Some(refusal.id),
+            CliError::Usage(_) | CliError::Failure(_) => None,
+        }
     }
 
     pub(crate) fn exit_code(&self) -> u8 {

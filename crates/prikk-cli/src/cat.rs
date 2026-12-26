@@ -224,10 +224,13 @@ pub(crate) fn run_cat(args: Vec<String>) -> std::result::Result<(), CliError> {
 
 fn run_cat_inner(args: CatArgs) -> std::result::Result<(), CatRefusal> {
     let layout = open_repository(args.root).map_err(|error| {
-        let id = if error.is_unsupported_repository_format() {
-            CatRefusalId::UnsupportedRepositoryFormat
-        } else {
-            CatRefusalId::NotARepository
+        // 0.71.0 round 1 fix 1.4: the open failure's own id. A marker that is lost or does not parse is `damaged-repository`, as every other command says; a path with no repository stays `not-a-repository`.
+        let id = match error.refusal_id() {
+            Some(crate::refusal::UNSUPPORTED_REPOSITORY_FORMAT) => {
+                CatRefusalId::UnsupportedRepositoryFormat
+            }
+            Some(crate::refusal::DAMAGED_REPOSITORY) => CatRefusalId::DamagedRepository,
+            _ => CatRefusalId::NotARepository,
         };
         CatRefusal::new(id, error.message())
     })?;

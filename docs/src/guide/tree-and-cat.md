@@ -189,7 +189,7 @@ with the same meaning:
 | `destination-exists` | `--output` names an existing file and `--force` was not given |
 | `destination-inside-repository` | `--output` is inside `.prikk/` |
 | `outside-version-rule` | a path holding a character this version of `prikk` refuses (a control, bidirectional-control, invisible-format, line- or paragraph-separator, or noncharacter code point) that a newer one may have written |
-| `damaged-repository` | a missing or damaged object, or an unresolvable current branch |
+| `damaged-repository` | a missing or damaged object, an unresolvable current branch, or a `.prikk/FORMAT` marker that is lost or is not a number (0.71.0; `not-a-repository` is only a directory with no `.prikk`) |
 | `io-failure` | a real I/O or resource failure |
 
 `reason` is always `null`. Binary content to a terminal is a text-mode refusal only and has no id: it exists

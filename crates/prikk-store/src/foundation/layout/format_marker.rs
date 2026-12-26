@@ -203,7 +203,7 @@ pub(super) fn contradicted_marker_error(marker: &[u8], files: &[String]) -> Prik
 
 /// A `FORMAT` marker this binary does not read, **naming what it holds** (RFC 156 §5b): a number is reported as that version, anything else is a damaged marker
 /// (0.44.0 and earlier said `unsupported format version: 0` whatever the marker held).
-fn unsupported_format_marker(marker: &[u8]) -> PrikkError {
+pub(super) fn unsupported_format_marker(marker: &[u8]) -> PrikkError {
     match classify_unread(marker) {
         Unread::Number(version) => PrikkError::UnsupportedRepositoryFormat(version),
         Unread::Damaged => damaged_marker_error(marker),
