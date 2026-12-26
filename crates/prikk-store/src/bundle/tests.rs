@@ -4394,3 +4394,71 @@ fn bundle_import_refuses_outside_version_rule_for_a_non_ascii_path() -> prikk_er
     let _ = std::fs::remove_dir_all(target_root);
     Ok(())
 }
+
+/// 0.71.0 release preparation P0.1: the twin of `bundle_import_refuses_outside_version_rule_for_a_non_ascii_path` for a patch that **does not decode** (an empty path: damage, never excused). A plain `bundle import` refuses it in pass 1
+/// (`decode_patch_operations_for_admission`, before the first write), whoever reaches it, and leaves every file under `.prikk` as it was: the reason the wider excuse for a block that does not replay never covers it. The archive's twins:
+/// `archive::import::tests::import_refuses_an_archive_carrying_an_undecodable_patch_and_writes_nothing` and `u4b_...::an_unreached_patch_with_a_damaged_path_is_never_excused`.
+#[test]
+fn bundle_import_refuses_a_patch_that_does_not_decode_and_writes_nothing() -> prikk_error::Result<()>
+{
+    use prikk_object::{CanonicalWriter, WireType};
+
+    let root_block = signed_block(BlockKind::Root, Vec::new(), Vec::new(), None);
+    let root_block_id = root_block.object_id();
+
+    // CreateFile tags (payload/patch/operations.rs): 1=path, 2=node_id, 3=blob_id, 4=mode. Built
+    // by driving `CanonicalWriter` directly -- bypassing `CreateFile`'s own validating
+    // `encode_canonical`/`validate_repo_path` -- the identical bypass `archive/tests.rs::seal_
+    // one_block_with_an_outside_version_rule_patch` already uses. The named blob id need not
+    // exist anywhere: decode fails on the path itself, before any dependency is ever resolved.
+    let mut create_file = CanonicalWriter::new();
+    create_file.field_repo_path(1, "")?;
+    create_file.field_bytes(2, NodeId::from_bytes([0x5c; 32]).as_bytes())?;
+    create_file.field_object_id(3, &ObjectId::from_bytes([0x5d; 32]))?;
+    create_file.field_u32(4, 0o100_644)?;
+    let create_file_bytes = create_file.finish();
+
+    let mut operation = CanonicalWriter::new();
+    operation.field_u32(1, 1)?;
+    operation.field_raw(10, WireType::Record, &create_file_bytes)?;
+    let operation_bytes = operation.finish();
+
+    let mut payload = CanonicalWriter::new();
+    payload.field_raw(1, WireType::RecordListItem, &operation_bytes)?;
+    let canonical_payload = payload.finish();
+
+    let mut patch = ObjectEnvelope::unsigned(ObjectType::Patch, 1, canonical_payload);
+    let patch_id = patch.object_id();
+    patch.add_signature(crate::test_gates::test_support::rollback_author_signature())?;
+
+    let child_block = signed_block(BlockKind::Normal, vec![root_block_id], vec![patch_id], None);
+    let child_block_id = child_block.object_id();
+
+    let ref_state = signed_ref_state_envelope("heads/main", None, child_block_id, 1);
+    let ref_name = "heads/main".to_string();
+    let objects = vec![ref_state, root_block, child_block, patch];
+    let bytes = encode_bundle(&ref_name, &objects, &[], &test_manifest())?;
+
+    let target_root = unique_temp_dir("p0-bundle-undecodable-patch");
+    let target = RepositoryLayout::init(target_root.clone())?;
+    let before = crate::test_gates::test_support::repository_bytes(&target)?;
+    let options = BundleImportOptions::default_limits();
+    let result = import_bundle_from_bytes(&target, &bytes, &options);
+    let error = match result {
+        Ok(report) => panic!("an undecodable patch must refuse, not import: {report:?}"),
+        Err(err) => err,
+    };
+    assert_eq!(
+        error.decode_failure_kind(),
+        prikk_error::DecodeFailureKind::Corrupt,
+        "{error}"
+    );
+    assert_eq!(
+        crate::test_gates::test_support::repository_bytes(&target)?,
+        before,
+        "a refused bundle import must leave every file under .prikk unchanged"
+    );
+
+    let _ = std::fs::remove_dir_all(target_root);
+    Ok(())
+}

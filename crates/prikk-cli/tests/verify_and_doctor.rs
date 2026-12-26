@@ -75,6 +75,8 @@ mod j3b_doctor_json;
 mod j3c_unlock_json;
 #[path = "verify_and_doctor/k3_a_later_write_after_a_cut_refuses_the_restore.rs"]
 mod k3_a_later_write_after_a_cut_refuses_the_restore;
+#[path = "verify_and_doctor/p0_a_patch_that_does_not_apply.rs"]
+mod p0_a_patch_that_does_not_apply;
 #[path = "verify_and_doctor/p3c_plain_doctor_writes_nothing.rs"]
 mod p3c_plain_doctor_writes_nothing;
 #[path = "verify_and_doctor/p4_checkpoint_blobs_are_reached.rs"]

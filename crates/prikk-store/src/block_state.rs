@@ -116,7 +116,7 @@ pub(crate) fn state_derivation_parent(payload: &BlockPayload) -> Option<ObjectId
 #[derive(Debug, Default)]
 pub(crate) struct LineageStateMemo {
     verified: BTreeMap<ObjectId, (NodeLifecycleState, TextCache)>,
-    /// The last [`verify_block_v2_state_reporting`] failed at the root comparison, after a replay that finished.
+    /// The last [`verify_block_v2_state_reporting`] failed because the replay disagreed with the block: an operation that decoded and did not apply to the state under it, or a recomputed state root that is not the recorded one. Not a decode failure, an object that is not held or cannot be read, or a wrong shape.
     root_mismatch: bool,
 }
 
@@ -692,7 +692,17 @@ pub(crate) fn verify_block_v2_state_reporting(
     validate_block_v2_shape(payload)?;
     let parent = state_derivation_parent(payload);
     let (mut state, mut text_cache) = resolved_parent_state(reader, parent, memo)?;
-    apply_candidate_patches(reader, &mut state, &mut text_cache, &payload.patch_ids)?;
+    if let Err(err) =
+        apply_candidate_patches(reader, &mut state, &mut text_cache, &payload.patch_ids)
+    {
+        // A well-formed patch that does not apply says nothing false about its own bytes: it is the same kind of claim as a wrong state root. A patch that does not decode, and an object that is not held or cannot be read, are not.
+        memo.root_mismatch = matches!(
+            err,
+            LifecycleReplayError::InconsistentLifecycleEffect { .. }
+                | LifecycleReplayError::TextSpanResolutionFailed { .. }
+        );
+        return Err(err.into());
+    }
     let entries = entries_from_state(&state)?;
     let computed = compute_state_root(&entries)?;
     if computed != payload.state_merkle_root {
@@ -725,7 +735,7 @@ pub enum BlockStateStatus {
         /// `verify::objects::ObjectItemStatus::Failed`'s own doc for why this is a separate field
         /// rather than something re-derived from `message` later.
         kind: prikk_error::DecodeFailureKind,
-        /// Whether the replay finished and the recomputed state root is not the recorded one: the one failure a block nothing local reaches is excused for (not a wrong shape, not an invalid record).
+        /// Whether the replay disagrees with the block (the recomputed state root is not the recorded one, or a well-formed operation does not apply to the state under it): the failure a block nothing local reaches is excused for. A wrong shape, a patch that does not decode and an object that is not held or cannot be read stay failures.
         integrity: bool,
     },
     /// This block's state-derivation parent did not itself evaluate (`Failed` or `NotEvaluated`), so
