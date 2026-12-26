@@ -629,10 +629,29 @@ fn scan_untracked(
                         WorktreeEntryShape::from_symlink_metadata(&metadata),
                         format,
                     );
+                    // 0.71.0 Series 3e: a file with the name a stopped prikk write leaves is **named** as that, and `commit` refuses it by the same sentence
+                    // (`refuse_to_author_worktree_temporaries`), so the entry says what `commit` will say.
+                    let leftover = crate::foundation::temp_files::worktree_temporary_target(&text)
+                        .map(str::to_string);
+                    let refusal = refusal.or_else(|| {
+                        leftover.as_ref().and_then(|_| {
+                            crate::foundation::temp_files::refuse_to_author_worktree_temporaries([
+                                text.as_str(),
+                            ])
+                            .err()
+                            .map(|error| error.to_string())
+                        })
+                    });
+                    let detail = match &leftover {
+                        Some(target) => format!(
+                            "worktree file is not in the baseline: it is a temporary a stopped prikk write left while writing {target}"
+                        ),
+                        None => "worktree file is not in the baseline".to_string(),
+                    };
                     found.changes.push(WorktreeChange {
                         path: text,
                         kind: WorktreeChangeKind::Untracked,
-                        detail: "worktree file is not in the baseline".to_string(),
+                        detail,
                         refusal,
                         content_differs: false,
                         mode_differs: false,

@@ -73,7 +73,9 @@ impl RepositoryLayout {
     fn init_asking(root: PathBuf, asked: Option<&'static [u8]>) -> Result<Self> {
         let prikk_dir = root.join(REPO_DIR);
         refuse_a_prikk_that_is_not_a_directory(&prikk_dir)?;
-        let worktree_mutation = MutationRoot::open(&root)?.observing_modes();
+        let worktree_mutation = MutationRoot::open(&root)?
+            .observing_modes()
+            .with_writer_token(crate::lock_holder::writer_token());
         let repository_mutation = worktree_mutation
             .ensure_root(Path::new(REPO_DIR))?
             .with_writer_token(crate::lock_holder::writer_token());

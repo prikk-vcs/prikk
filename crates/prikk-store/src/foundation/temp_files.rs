@@ -2,9 +2,11 @@
 //!
 //! # The classes, enumerated from the code
 //!
-//! **The worktree's temporaries are a class of their own** (0.63.0 Series 3e): `<file>.tmp.<pid>.<random>`, never with a token, beside a file that `branch switch`, a checkout or a
-//! command that moves the current branch was writing. They are not judged here. The run that writes the file again removes one whose bytes are a prefix of what it writes
-//! ([`remove_leftover_worktree_temporaries`]), and `commit` records none ([`refuse_to_author_worktree_temporaries`]).
+//! **The worktree's temporaries are a class of their own** (0.63.0 Series 3e): beside a file that `branch switch`, a checkout, an adopting import or a command that moves the current
+//! branch was writing. Their name was `<file>.tmp.<pid>.<random>`, with no token, through 0.70.0, and is `<file>.tmp.<pid>.<writer token>.<random>` since 0.71.0 Series 3e, so a leftover can be
+//! judged as a `.prikk` one is. The scan above does not look at them ([`scan_worktree_temp_files`] does, for `doctor --remove-stale-temps` only, and only beside a tracked file). The run that
+//! writes the file again removes one whose bytes are a prefix of what it writes ([`remove_leftover_worktree_temporaries`]), and `commit` records none
+//! ([`refuse_to_author_worktree_temporaries`]).
 //!
 //! | class | name | where | writer |
 //! |---|---|---|---|
@@ -56,10 +58,17 @@ fn is_lower_hex(text: &str, len: usize) -> bool {
             .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 
-/// The file a **worktree** temporary was written for, if `path` (a name, or a repository path) has exactly that shape: `<target>.tmp.<pid>.<32 lowercase hex>`, to the end.
+/// The file a **worktree** temporary was written for, if `path` (a name, or a repository path) has exactly that shape: `<target>.tmp.<pid>.<writer token>.<32 lowercase hex>`
+/// (0.71.0 Series 3e: the name a `.prikk` writer's temporary has, the token being 16 lowercase hex digits), or the shape before it, `<target>.tmp.<pid>.<32 lowercase hex>`
+/// (0.63.0 through 0.70.0, which cannot be judged), to the end.
 pub(crate) fn worktree_temporary_target(path: &str) -> Option<&str> {
     let (target, rest) = path.rsplit_once(".tmp.")?;
-    let (pid, random) = rest.split_once('.')?;
+    let (pid, after_pid) = rest.split_once('.')?;
+    let random = match after_pid.split_once('.') {
+        Some((token, random)) if is_lower_hex(token, 16) => random,
+        Some(_) => return None,
+        None => after_pid,
+    };
     let shaped = !target.is_empty()
         && !target.ends_with('/')
         && !pid.is_empty()
@@ -216,6 +225,9 @@ pub struct TempFile {
     pub pid: u32,
     /// `None` when its writer is judged gone; otherwise why it cannot be judged.
     pub unjudgeable: Option<TempUnjudgeable>,
+    /// 0.71.0 Series 3e: the file is in the **worktree** (`relative` is then the repository path, not a path below `.prikk`): a temporary a stopped checkout, import or switch left
+    /// beside a file the repository tracks. The scan lists it; only [`scan_worktree_temp_files`] finds one.
+    pub in_worktree: bool,
 }
 
 /// What the scan found: the temporaries whose writer is judged gone, and the ones that cannot be judged. **A live writer's temporary is in neither.**
@@ -268,6 +280,7 @@ pub(crate) fn scan_temp_files(layout: &RepositoryLayout) -> Result<TempFindings>
                 stem: parsed.stem,
                 pid: parsed.pid,
                 unjudgeable: None,
+                in_worktree: false,
             };
             match crate::lock_holder::judge_temp_writer_here(parsed.pid, parsed.token.as_deref()) {
                 TempWriter::Gone => findings.stale.push(file),
@@ -280,6 +293,80 @@ pub(crate) fn scan_temp_files(layout: &RepositoryLayout) -> Result<TempFindings>
         }
     }
     Ok(findings)
+}
+
+/// **The worktree's own temporaries** (0.71.0 Series 3e): a temporary a stopped worktree write (`bundle import --adopt`, `archive import --adopt`, `branch switch`, a checkout) left
+/// beside a file **the repository tracks** (`tracked`: the current branch's paths and the recorded baseline's), judged as a `.prikk` temporary is. It is found by its name
+/// alone and **only** in the directories that hold a tracked path, so a worktree of many untracked files is not walked; a name the repository itself tracks is a file, not a
+/// leftover. Reads names only; writes nothing. A directory that cannot be listed is skipped (best effort: this is a listing, not a judgement of the repository).
+///
+/// `stale` is a temporary whose name proves it was made on this machine by a pid that is not running; `unjudgeable` is every other (0.63.0 through 0.70.0 wrote no token, so their
+/// leftovers are always here). **A live writer's temporary is in neither.** The worktree's files are the person's, so the removal verb never removes an `unjudgeable` one,
+/// `--force` included.
+pub(crate) fn scan_worktree_temp_files(
+    layout: &RepositoryLayout,
+    tracked: &BTreeSet<String>,
+) -> TempFindings {
+    let root = layout.worktree_mutation_root();
+    let mut directories: BTreeSet<&str> = BTreeSet::new();
+    for path in tracked {
+        let mut directory = path.as_str();
+        // Every directory above a tracked path, nearest first, until the root (`""`).
+        loop {
+            directory = directory.rsplit_once('/').map_or("", |(parent, _)| parent);
+            if !directories.insert(directory) || directory.is_empty() {
+                break;
+            }
+        }
+    }
+    let mut findings = TempFindings::default();
+    for directory in directories {
+        let Ok(entries) = list_directory(root, Path::new(directory)) else {
+            continue;
+        };
+        for entry in entries {
+            let Some(name) = entry.name.to_str() else {
+                continue;
+            };
+            if entry.kind != EntryKind::Regular {
+                continue;
+            }
+            let Some(parsed) = parse_temp_name(name) else {
+                continue;
+            };
+            let spelled = |name: &str| {
+                if directory.is_empty() {
+                    name.to_string()
+                } else {
+                    format!("{directory}/{name}")
+                }
+            };
+            let (path, target) = (spelled(name), spelled(&parsed.stem));
+            if !tracked.contains(&target) || tracked.contains(&path) {
+                continue;
+            }
+            let mut file = TempFile {
+                relative: path,
+                stem: parsed.stem,
+                pid: parsed.pid,
+                unjudgeable: None,
+                in_worktree: true,
+            };
+            match crate::lock_holder::judge_temp_writer_here(parsed.pid, parsed.token.as_deref()) {
+                TempWriter::Gone => findings.stale.push(file),
+                TempWriter::Running => {}
+                TempWriter::Unjudgeable(why) => {
+                    file.unjudgeable = Some(why);
+                    findings.unjudgeable.push(file);
+                }
+            }
+        }
+    }
+    findings.stale.sort_by(|a, b| a.relative.cmp(&b.relative));
+    findings
+        .unjudgeable
+        .sort_by(|a, b| a.relative.cmp(&b.relative));
+    findings
 }
 
 #[cfg(test)]

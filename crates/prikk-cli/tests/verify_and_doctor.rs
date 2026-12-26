@@ -61,6 +61,8 @@ mod s3p5_retire_and_rotate_crash_rows;
 mod s4p4_statement_apply_crash_rows;
 #[path = "verify_and_doctor/s5p2_trust_import_crash_rows.rs"]
 mod s5p2_trust_import_crash_rows;
+#[path = "verify_and_doctor/series3e_worktree_temporaries.rs"]
+mod series3e_worktree_temporaries;
 #[path = "support/mod.rs"]
 mod support;
 // The file itself keeps its own name; the `mod` identifier is adjusted to snake_case

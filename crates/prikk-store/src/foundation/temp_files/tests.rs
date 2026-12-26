@@ -119,6 +119,9 @@ fn a_worktree_temporary_is_that_shape_to_the_end_of_the_name() {
             format!("c.tmp.9.{random}.tmp.10.{random}"),
             "c.tmp.9.0123456789abcdef0123456789abcdef",
         ),
+        // 0.71.0 Series 3e: the name a worktree writer gives now carries the writer token (16 lowercase hex digits).
+        (format!("a.txt.tmp.1.00ff00ff00ff00ff.{random}"), "a.txt"),
+        (format!("dir/b.tmp.77.0123456789abcdef.{random}"), "dir/b"),
     ] {
         assert_eq!(
             super::worktree_temporary_target(&path),
@@ -137,9 +140,124 @@ fn a_worktree_temporary_is_that_shape_to_the_end_of_the_name() {
         format!("a.tmp.{random}"),
         format!(".tmp.1.{random}"),
         format!("dir/.tmp.1.{random}"),
-        format!("a.tmp.1.0123456789abcdef.{random}"),
+        format!("a.tmp.1.0123456789abcde.{random}"),
+        format!("a.tmp.1.0123456789ABCDEF.{random}"),
+        format!("a.tmp.1.0123456789abcdef0.{random}"),
+        format!("a.tmp.1.0123456789abcdef.{random}.bak"),
+        format!("a.tmp.1.0123456789abcdef.{}", &random[..31]),
         format!("a.tmp-1-{random}"),
     ] {
         assert_eq!(super::worktree_temporary_target(&path), None, "{path}");
     }
+}
+
+/// 0.71.0 Series 3e: **a worktree writer names its temporary as a `.prikk` writer does** (`<file>.tmp.<pid>.<writer token>.<random>`), so a leftover can be judged. A write stopped before
+/// its rename (the failpoint) leaves the file; its name carries this process's pid and this machine's token. **Red control:** a worktree root without the token (the line in
+/// `RepositoryLayout::open` removed) leaves `<file>.tmp.<pid>.<random>`, and the assertion on the token fails.
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[test]
+fn a_stopped_worktree_write_leaves_a_temporary_named_with_the_writer_token() {
+    use crate::foundation::fsutil::{
+        TestFailPoint, fail_once_for_test, write_worktree_file_atomically,
+    };
+    let root = unique_temp_dir("temp-files-worktree-name");
+    let layout = RepositoryLayout::init(root.clone()).unwrap();
+    fail_once_for_test(TestFailPoint::MutableRename);
+    assert!(
+        write_worktree_file_atomically(
+            layout.worktree_mutation_root(),
+            std::path::Path::new("a.txt"),
+            b"bytes"
+        )
+        .is_err()
+    );
+    let left: Vec<String> = std::fs::read_dir(&root)
+        .unwrap()
+        .filter_map(Result::ok)
+        .filter_map(|entry| entry.file_name().into_string().ok())
+        .filter(|name| name.starts_with("a.txt.tmp."))
+        .collect();
+    assert_eq!(left.len(), 1, "one temporary: {left:?}");
+    let parsed = parse_temp_name(&left[0]).expect("a temporary's name");
+    assert_eq!(parsed.stem, "a.txt");
+    assert_eq!(parsed.pid, std::process::id());
+    assert_eq!(
+        parsed.token,
+        crate::lock_holder::writer_token(),
+        "the name carries this machine's writer token"
+    );
+    assert_eq!(super::worktree_temporary_target(&left[0]), Some("a.txt"));
+    let _ = std::fs::remove_dir_all(root);
+}
+
+/// 0.71.0 Series 3e: the worktree scan lists a temporary **beside a tracked file** and judges its writer as the `.prikk` scan does: a gone writer on this machine is `stale`; an old-style
+/// name (a 0.63.0 through 0.70.0 leftover) and another machine's are `unjudgeable`; a live writer's is in neither. A temporary beside a file nothing tracks, and a name the repository itself
+/// tracks, are not listed. **Red control:** the tracked-target test removed lists the one beside `loose.txt`; the tracked-name test removed lists `kept.tmp...`.
+#[test]
+fn the_worktree_scan_lists_a_leftover_beside_a_tracked_file_and_judges_its_writer() {
+    use std::collections::BTreeSet;
+    let root = unique_temp_dir("temp-files-worktree-scan");
+    let layout = RepositoryLayout::init(root.clone()).unwrap();
+    let token = crate::lock_holder::writer_token().expect("this machine has an identity");
+    let gone_pid = {
+        let mut child = std::process::Command::new(std::env::current_exe().unwrap())
+            .arg("--list")
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+        let pid = child.id();
+        child.wait().unwrap();
+        pid
+    };
+    let own = std::process::id();
+    std::fs::create_dir_all(root.join("d")).unwrap();
+    let write = |name: String| std::fs::write(root.join(name), b"x").unwrap();
+    write(format!("a.txt.tmp.{gone_pid}.{token}.{RANDOM}"));
+    write(format!("d/b.txt.tmp.{gone_pid}.{token}.{RANDOM}"));
+    write(format!("a.txt.tmp.{own}.{token}.{RANDOM}"));
+    write(format!("c.txt.tmp.{gone_pid}.{RANDOM}"));
+    write(format!("c.txt.tmp.{gone_pid}.ffffffffffffffff.{RANDOM}"));
+    write(format!("loose.txt.tmp.{gone_pid}.{token}.{RANDOM}"));
+    let tracked_temp = format!("kept.txt.tmp.{gone_pid}.{token}.{RANDOM}");
+    write(tracked_temp.clone());
+    let tracked: BTreeSet<String> = [
+        "a.txt".to_string(),
+        "d/b.txt".to_string(),
+        "c.txt".to_string(),
+        "kept.txt".to_string(),
+        tracked_temp,
+    ]
+    .into_iter()
+    .collect();
+    let findings = super::scan_worktree_temp_files(&layout, &tracked);
+    let stale: Vec<&str> = findings.stale.iter().map(|f| f.relative.as_str()).collect();
+    assert_eq!(
+        stale,
+        vec![
+            format!("a.txt.tmp.{gone_pid}.{token}.{RANDOM}").as_str(),
+            format!("d/b.txt.tmp.{gone_pid}.{token}.{RANDOM}").as_str()
+        ],
+        "a gone writer on this machine, beside a tracked file, in path order"
+    );
+    let cannot: Vec<(&str, &str)> = findings
+        .unjudgeable
+        .iter()
+        .map(|f| (f.stem.as_str(), f.unjudgeable.unwrap().id()))
+        .collect();
+    assert_eq!(
+        cannot,
+        vec![
+            ("c.txt", "old-style-name"),
+            ("c.txt", "other-machine-or-namespace")
+        ]
+    );
+    assert!(
+        findings
+            .stale
+            .iter()
+            .chain(&findings.unjudgeable)
+            .all(|f| f.in_worktree)
+    );
+    let _ = std::fs::remove_dir_all(root);
 }

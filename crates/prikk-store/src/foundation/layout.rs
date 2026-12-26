@@ -329,7 +329,9 @@ impl RepositoryLayout {
             }
         }
         refuse_a_prikk_that_is_not_a_directory(&prikk_dir)?;
-        let worktree_mutation = MutationRoot::open(&root)?.observing_modes();
+        let worktree_mutation = MutationRoot::open(&root)?
+            .observing_modes()
+            .with_writer_token(crate::lock_holder::writer_token());
         // 0.58.0 P1, rule 5: this is the one fsync a read-only command (`status`, `verify`, `log`) makes, and it is a DIRECTORY sync: it exists on Linux and
         // macOS only (a Windows directory has no sync), so on Windows a reader makes none. `open_root` walks `.prikk` with
         // `open_validated_child`, which syncs the PARENT (the worktree root) of every directory it opens, so that a directory entry an
@@ -398,7 +400,9 @@ impl RepositoryLayout {
             }
         }
         refuse_a_prikk_that_is_not_a_directory(&prikk_dir)?;
-        let worktree_mutation = MutationRoot::open(&root)?.observing_modes();
+        let worktree_mutation = MutationRoot::open(&root)?
+            .observing_modes()
+            .with_writer_token(crate::lock_holder::writer_token());
         let repository_mutation = worktree_mutation
             .open_root(Path::new(REPO_DIR))?
             .with_writer_token(crate::lock_holder::writer_token());
@@ -442,7 +446,9 @@ impl RepositoryLayout {
             return Ok(None);
         }
         refuse_a_prikk_that_is_not_a_directory(&prikk_dir)?;
-        let worktree_mutation = MutationRoot::open(&root)?.observing_modes();
+        let worktree_mutation = MutationRoot::open(&root)?
+            .observing_modes()
+            .with_writer_token(crate::lock_holder::writer_token());
         let repository_mutation = worktree_mutation
             .open_root(Path::new(REPO_DIR))?
             .with_writer_token(crate::lock_holder::writer_token());

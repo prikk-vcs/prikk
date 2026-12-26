@@ -50,6 +50,14 @@ pub(crate) fn print_remove_stale_temps_report(report: &RemoveStaleTempsReport, f
             ),
             StaleTempAction::AlreadyAbsent => ("already absent", "nothing to remove".to_string()),
             StaleTempAction::KeptLiveWriter => ("kept", "its writer is running".to_string()),
+            // 0.71.0 Series 3e: a temporary in the worktree whose writer cannot be judged. It is the person's file: listed here, and `--force` does not remove it.
+            StaleTempAction::KeptInWorktree(reason) => (
+                "kept",
+                format!(
+                    "{}; it is in your worktree beside a tracked file, so prikk lists it and removes nothing it cannot prove is a stopped write's: delete it yourself if it is a leftover",
+                    reason.sentence()
+                ),
+            ),
             StaleTempAction::KeptUnjudgeable(reason) => {
                 kept_unjudgeable += 1;
                 (
@@ -62,7 +70,12 @@ pub(crate) fn print_remove_stale_temps_report(report: &RemoveStaleTempsReport, f
                 "an outcome this version of prikk does not name".to_string(),
             ),
         };
-        println!(".prikk/{}: {verb} ({why})", file.relative);
+        // A worktree file is named by its repository path; the others are below `.prikk`.
+        if file.in_worktree {
+            println!("{}: {verb} ({why})", file.relative);
+        } else {
+            println!(".prikk/{}: {verb} ({why})", file.relative);
+        }
     }
     if kept_unjudgeable > 0 && !force {
         println!(

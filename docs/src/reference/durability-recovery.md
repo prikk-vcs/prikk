@@ -211,7 +211,7 @@ entry; see *An interrupted append in an object container* above). A write of an 
 envelope is byte-identical to the candidate, a merge of signatures outside format 6 (RFC 156), and a refusal when the payload differs, or
 when the signatures differ in a format-6 repository. No object temporary file exists. **The temporary files that do exist are the atomic
 replace's** (`<file>.tmp.<pid>.<writer token>.<random>` beside the file it replaces): `verify` counts the ones whose writer is gone, and
-`doctor --remove-stale-temps` removes them.
+`doctor --remove-stale-temps` removes them. A worktree write that is stopped leaves the same shape beside the worktree file it was to replace (0.71.0: with the writer token; 0.63.0 through 0.70.0 wrote none): the verb removes one whose writer is proved gone on this machine, and lists one it cannot judge without ever removing it.
 
 Worktree writes and removals use separately named strict operations. Their errors propagate and may leave partial worktree effects, but
 the worktree does not become repository authority. Lock removal from a guard destructor is explicitly best-effort, because destruction

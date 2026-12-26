@@ -2291,10 +2291,12 @@ fn run_doctor(args: Vec<String>) -> std::result::Result<(), CliError> {
     }
     // 0.61.0 Series 1 part 4: `--remove-stale-temps [--plan-only] [--force]`: its own verb, run alone (args.rs refuses every combination).
     if doctor_args.remove_stale_temps {
+        // 0.71.0 Series 3e: the branch the worktree is on, so the verb lists a stopped write's leftovers beside the files it tracks.
+        let on = current_branch::branch_you_are_on(&layout);
         let report = if doctor_args.plan_only {
-            prikk_store::plan_remove_stale_temps(&layout, doctor_args.force)
+            prikk_store::plan_remove_stale_temps(&layout, doctor_args.force, on.as_deref())
         } else {
-            prikk_store::remove_stale_temps(&layout, doctor_args.force)
+            prikk_store::remove_stale_temps(&layout, doctor_args.force, on.as_deref())
         }
         .map_err(CliError::from)?;
         println!("doctor repository: {}", layout.prikk_dir().display());

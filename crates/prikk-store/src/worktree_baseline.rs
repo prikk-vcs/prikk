@@ -436,21 +436,7 @@ pub(crate) fn paths_held_around(
     manifest: &ReplayManifest,
     old: Option<&BTreeMap<String, RecordedFile>>,
 ) -> Option<BTreeSet<String>> {
-    let at_record = || -> Result<Option<BTreeSet<String>>> {
-        let Some(recorded) = read_worktree_baseline(layout)? else {
-            return Ok(None);
-        };
-        let replay = Wal::for_layout(layout, DEFAULT_ACTIVE_NAME).replay()?;
-        let state = state_at_recorded_baseline_with_own_cache(
-            layout,
-            &ObjectReadSnapshot::open(layout)?,
-            recorded.baseline,
-            recorded.wal_sequence,
-            &replay,
-        )?;
-        Ok(Some(path_states(&state).into_keys().collect()))
-    };
-    let mut held = match at_record().ok()? {
+    let mut held = match paths_at_recorded_baseline(layout).ok()? {
         Some(held) => held,
         None if old.is_some() => BTreeSet::new(),
         None => return None,
@@ -463,6 +449,56 @@ pub(crate) fn paths_held_around(
     );
     held.extend(old.into_iter().flat_map(BTreeMap::keys).cloned());
     Some(held)
+}
+
+/// The paths of the state at the worktree's recorded baseline; `None` when there is no record.
+fn paths_at_recorded_baseline(layout: &RepositoryLayout) -> Result<Option<BTreeSet<String>>> {
+    let Some(recorded) = read_worktree_baseline(layout)? else {
+        return Ok(None);
+    };
+    let replay = Wal::for_layout(layout, DEFAULT_ACTIVE_NAME).replay()?;
+    let state = state_at_recorded_baseline_with_own_cache(
+        layout,
+        &ObjectReadSnapshot::open(layout)?,
+        recorded.baseline,
+        recorded.wal_sequence,
+        &replay,
+    )?;
+    Ok(Some(path_states(&state).into_keys().collect()))
+}
+
+/// **The paths whose leftover temporaries the doctor verb lists** (0.71.0 Series 3e): what the **current branch** (`current_branch`, which the caller resolved: the store does not read the
+/// pointer) tracks, its sealed state with its queue folded on top as `commit` authors against, and what the worktree's **recorded baseline** names. Either may be unreadable (a
+/// damaged record, a branch that does not resolve, no branch given); the other is used, and `None` is returned only when neither can be read, so the verb lists nothing rather than guessing.
+pub(crate) fn paths_tracked_for_temporaries(
+    layout: &RepositoryLayout,
+    current_branch: Option<&str>,
+) -> Option<BTreeSet<String>> {
+    let at_record = paths_at_recorded_baseline(layout).ok().flatten();
+    let at_branch = || -> Result<BTreeSet<String>> {
+        let branch = current_branch.ok_or_else(|| {
+            prikk_error::PrikkError::Precondition("no current branch is known".to_string())
+        })?;
+        let replay = Wal::for_layout(layout, DEFAULT_ACTIVE_NAME).replay()?;
+        let folded = crate::patch_replay::resolve_folded_worktree_baseline_without_cache_write(
+            layout,
+            &ObjectReadSnapshot::open(layout)?,
+            branch,
+            &replay,
+            &mut crate::lifecycle_cache::replay::TextCache::new(),
+        )?;
+        Ok(path_states(&folded.state).into_keys().collect())
+    };
+    match (at_record, at_branch().ok()) {
+        (None, None) => None,
+        (record, branch) => Some(
+            record
+                .into_iter()
+                .flatten()
+                .chain(branch.into_iter().flatten())
+                .collect(),
+        ),
+    }
 }
 
 /// Write `identity` as the worktree's one record, in place. The single writer of the file's bytes:

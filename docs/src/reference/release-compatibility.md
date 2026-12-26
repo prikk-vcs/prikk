@@ -177,6 +177,7 @@ Some things an older release made outlive it, and the current binary meets them:
   move to a distinct id.
 - **A release archive with no licence files.** Archives before 0.57.0 carry neither `LICENSE` nor `THIRD-PARTY-NOTICES`; the installer
   says so when it installs one, and installs the binary.
+- **A temporary a stopped worktree write left (0.63.0 through 0.70.0).** Named `<file>.tmp.<pid>.<random>`, with no writer token, beside the file it was to replace. `prikk doctor --remove-stale-temps` lists it (beside a file the branch tracks) and does not remove it, `--force` included, because nothing in the name says who wrote it or whether that writer is gone; delete it yourself. A stopped write of 0.71.0 and later has the token, and the verb removes it once its writer is gone.
 - **A worktree record that says nothing was written.** `prikk init` of 0.56.0 through 0.63.0, run in a directory whose repository had
   history, wrote a worktree record saying no branch had been written there. `commit`, `branch switch` and `checkout` read it as such and
   say ``its record says nothing was written here``; [Troubleshooting](../guide/troubleshooting.md#the-worktree) has the way out under

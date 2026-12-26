@@ -118,7 +118,9 @@ fn only_the_exact_shape_is_refused() {
         format!("f.tmp..{RANDOM}"),
         format!("g.tmp.{RANDOM}"),
         format!(".tmp.4242.{RANDOM}"),
-        format!("h.tmp.4242.0123456789abcdef.{RANDOM}"),
+        // 0.71.0 Series 3e: a token that is not 16 lowercase hex digits is not the writer-token shape.
+        format!("h.tmp.4242.0123456789abcde.{RANDOM}"),
+        format!("i.tmp.4242.0123456789ABCDEF.{RANDOM}"),
     ];
     for name in &near {
         write(&repo, name, name);
@@ -332,4 +334,24 @@ fn a_tracked_file_of_the_shape_is_never_removed() {
         assert!(!said.contains("delete-file"), "{case}: {said}");
         let _ = std::fs::remove_dir_all(repo);
     }
+}
+
+/// 0.71.0 Series 3e: the name a worktree writer gives now carries the writer token (`<file>.tmp.<pid>.<16 hex>.<random>`); `commit` refuses it as it refuses the shape without one.
+#[test]
+fn the_name_with_a_writer_token_is_refused_like_the_one_without() {
+    let repo = repository("s3e-token", MADE);
+    write(&repo, "a.txt", "one\n");
+    record(&repo, "base");
+    let left = format!("a.txt.tmp.4242.0123456789abcdef.{RANDOM}");
+    write(&repo, &left, "on");
+    let out = commit(&repo);
+    let said = text(&out);
+    assert_ne!(out.status.code(), Some(0), "{said}");
+    assert!(
+        said.contains(&format!(
+            "refusing to commit: {left} is a temporary file prikk leaves when it is stopped while writing a.txt"
+        )),
+        "{said}"
+    );
+    let _ = std::fs::remove_dir_all(repo);
 }
