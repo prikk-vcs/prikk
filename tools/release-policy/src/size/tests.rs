@@ -474,7 +474,8 @@ fn a_cfg_test_subtree_is_never_walked() {
     // 0.70.0 fix 14 added `bundle/advance_check.rs` (what an advance brings, judged with `verify`'s own checks before the first write): 253 -> 254.
     // 0.70.0 fix 5 added `bundle/reach.rs` (what a bundle's own ref reaches: an object nothing names, and a Block or RefState with no maintainer signature, are refused): 254 -> 255.
     // 0.71.0 Series 2 added `archive/reached.rs` and `trust_chain/named_objects.rs`: 255 -> 257.
-    assert_eq!(store.production_files, 257);
+    // 0.71.0 Series 4 added `bundle/adopt_meet.rs` and `bundle/adopt_reasons.rs`: 257 -> 259.
+    assert_eq!(store.production_files, 259);
 }
 
 /// Control 4: the report serialises, and its verdict is the one the exit code is taken from.

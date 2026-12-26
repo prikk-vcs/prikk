@@ -19,7 +19,7 @@ use prikk_object::ObjectId;
 #[cfg(test)]
 pub(crate) use ancestry::walked_block_reads_for_test;
 pub(crate) use ancestry::{
-    closes_its_branch, mainline_or_sole_parent, read_block_envelope, walk_ancestors,
+    block_reaches, closes_its_branch, mainline_or_sole_parent, read_block_envelope, walk_ancestors,
 };
 pub use judge::{Behind, Building, HistoryTrustFinding, ensure_history_trusted};
 pub(crate) use verifier::PublicationTrustVerifier;

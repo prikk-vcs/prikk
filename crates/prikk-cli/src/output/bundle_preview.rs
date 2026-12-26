@@ -95,6 +95,33 @@ pub(crate) fn print_bundle_preview_json(report: &BundlePreviewReport) {
                 Some(how) => json.push_str(&escape_json_string(how.as_str())),
                 None => json.push_str("null"),
             }
+            // 0.71.0 Series 4c (rule J), added: where the import would move the branch by one state of its own; `null` otherwise.
+            for (name, value) in [
+                (
+                    "moved_to_block",
+                    adoption
+                        .meeting
+                        .as_ref()
+                        .map(|meeting| meeting.moved_to_block),
+                ),
+                (
+                    "held_block",
+                    adoption.meeting.as_ref().map(|meeting| meeting.held_block),
+                ),
+                (
+                    "sender_ref_state",
+                    adoption
+                        .meeting
+                        .as_ref()
+                        .map(|meeting| meeting.sender_ref_state),
+                ),
+            ] {
+                json.push_str(&format!(", \"{name}\": "));
+                match value {
+                    Some(id) => json.push_str(&escape_json_string(&id.to_string())),
+                    None => json.push_str("null"),
+                }
+            }
             json.push('}');
         }
         None => json.push_str("null"),
@@ -249,6 +276,12 @@ pub(crate) fn print_bundle_preview_plain(report: &BundlePreviewReport) {
     if let Some(adoption) = &report.import_adoption {
         if adoption.adopted {
             let how = match (adoption.advanced_states, adoption.published_with) {
+                (0, _) if adoption.meeting.is_some() => adoption.meeting.as_ref().map_or_else(String::new, |meeting| {
+                    format!(
+                        "a local branch, moved to block {} (it holds yours: {}), published with your own key as one new state",
+                        meeting.moved_to_block, meeting.held_block
+                    )
+                }),
                 (0, _) => "a local branch that already holds it".to_string(),
                 (states, Some(published)) => format!(
                     "a local branch, advanced by {states} state{}, published with {}",

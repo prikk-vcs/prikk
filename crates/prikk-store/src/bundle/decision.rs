@@ -586,8 +586,21 @@ pub(super) fn decide(
     // A3: when a pointer already existed, a rollback, a divergent rewrite, or an unrelated history
     // all refuse by default -- naming the class, as its own `refusal-v1` id would once `bundle
     // import --format json` exists (0.56.0 step 3b, not this round).
+    // 0.71.0 Series 4b: a pointer whose blocks the local branch holds hides nothing, so a delivery replaces it with no flag. `--allow-non-fast-forward` is left with its one meaning: the
+    // pointer holds work the branch does not.
+    let pointer_is_held = match &received_pointer {
+        Some(pointer) if origin_ref_name.starts_with("heads/") => {
+            super::local_branch_holds_what_the_pointer_names(
+                layout,
+                &*store,
+                &origin_ref_name,
+                pointer.ref_state_id,
+            )?
+        }
+        _ => false,
+    };
     if let Some(refusal) = non_fast_forward_refusal(
-        received_pointer.is_some(),
+        received_pointer.is_some() && !pointer_is_held,
         connectivity_class,
         &received_ref_name,
         options.allow_non_fast_forward,

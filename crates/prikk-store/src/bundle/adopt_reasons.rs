@@ -1,0 +1,135 @@
+//! The sentences `bundle import --adopt` gives for a delivery it does not adopt: which key signed what is not trusted, a plain message from an error, and the rewrite of `merge`'s
+//! sentence for a repository that cannot sign. Moved out of `adopt.rs` (0.71.0 Series 4c) so that file stays under the size limit; nothing here changed.
+
+use prikk_error::PrikkError;
+use prikk_object::{ObjectEnvelope, ObjectId, SignerRole};
+
+use super::carried_records::CarriedRecord;
+use crate::trust::ADOPT_CAVEAT as CAVEAT;
+use crate::trust::MaintainerTrustPolicy;
+
+/// An error's own sentence, without the prefix its variant prints (`precondition not met:`), for a reason that is printed after
+/// `not adopted:`.
+/// `merge`'s dirty-worktree sentence, for a repository that cannot sign (Part 3 review, §5): *commit it* signs, so a keyless forge is told only
+/// what it can do, *restore those files*; `prikk worktree-status` (already in the sentence) lists them.
+pub(super) fn for_the_key_holder_or_not(message: String, has_own_key: bool) -> String {
+    if has_own_key {
+        message
+    } else {
+        // Two rewrites of `merge`'s own text, both pinned by tests: the first sentence's *commit it*, and the clause a stale worktree record
+        // adds (*; or commit it where the worktree was last written, `prikk commit --ref X`, then `prikk seal …`*), which ends that part of the
+        // message. Commit-and-seal sign, and so does the switch it names.
+        let message = message.replacen(
+            "commit it, or restore those files,",
+            "restore those files",
+            1,
+        );
+        // And the queue's *seal it (`prikk seal …`) before adopting …*: sealing signs, so a forge is told who runs it.
+        let message = message
+            .replacen(
+                "seal it (`",
+                "sealing it signs, which needs a maintainer key this repository does not have: whoever holds one runs `",
+                1,
+            )
+            .replacen("`) before adopting", "` here before adopting", 1);
+        let Some(at) = message.find("; or commit it where the worktree was last written") else {
+            return message;
+        };
+        let (head, rest) = message.split_at(at);
+        let tail = rest
+            .find("; the history is kept as")
+            .map_or("", |end| rest.get(end..).unwrap_or_default());
+        format!("{head}{tail}")
+    }
+}
+
+pub(super) fn plain_message(error: &PrikkError) -> String {
+    match error {
+        PrikkError::Precondition(message) | PrikkError::Refusal { message, .. } => message.clone(),
+        other => other.to_string(),
+    }
+}
+
+/// The typeable reason a carried record is not trusted: the record's own signer, and what to do.
+pub(super) fn untrusted_record_reason(
+    policy: &MaintainerTrustPolicy,
+    issue: &crate::trust::PublicationTrustIssue,
+    record: &CarriedRecord,
+    received_ref_name: &str,
+) -> String {
+    let state = record.update.new_ref_state_id;
+    // B4: a key that was retired, and a point that does not reach the object: no trust command makes that count.
+    if let Some(retired) = policy.after_retirement(issue) {
+        return format!(
+            "the bundle's ref-log record for RefState {state}: {}. The history is kept as {received_ref_name}",
+            retired.message
+        );
+    }
+    let keys: Vec<&str> = record
+        .envelope
+        .signatures
+        .iter()
+        .filter(|signature| signature.signer_role == SignerRole::Maintainer)
+        .map(|signature| signature.key_id.as_str())
+        .collect();
+    if issue.code == "PRIKK-TRUST-PUBLICATION-INVALID-SIGNATURE" {
+        format!(
+            "the bundle's ref-log record for RefState {state} carries a MAINTAINER signature by {} key that does not verify; \
+             run `prikk verify` for the finding. The history is kept as {received_ref_name}",
+            policy.invalid_key_kind_with_article(issue)
+        )
+    } else if keys.is_empty() {
+        format!(
+            "the bundle's ref-log record for RefState {state} carries no MAINTAINER signature, so no adopted key vouches for it; the \
+             history is kept as {received_ref_name}"
+        )
+    } else {
+        format!(
+            "the bundle's ref-log record for RefState {state} is signed by {} and this repository has not adopted that key; adopt it \
+             with `prikk trust maintainer add --key-id <id> --public-key <hex>` (the sender gives you the public key out of band; \
+             {CAVEAT}), then run the import again with --adopt. The history is kept as {received_ref_name}",
+            keys.join(", ")
+        )
+    }
+}
+
+/// The typeable reason a delivered RefState is not trusted: which key signed it, and what to do.
+pub(super) fn untrusted_reason(
+    policy: &MaintainerTrustPolicy,
+    issue: &crate::trust::PublicationTrustIssue,
+    envelope: &ObjectEnvelope,
+    id: ObjectId,
+    received_ref_name: &str,
+) -> String {
+    // B4: a key that was retired, and a point that does not reach the object: no trust command makes that count.
+    if let Some(retired) = policy.after_retirement(issue) {
+        return format!(
+            "{}. The history is kept as {received_ref_name}",
+            retired.message
+        );
+    }
+    let keys: Vec<&str> = envelope
+        .signatures
+        .iter()
+        .filter(|signature| signature.signer_role == SignerRole::Maintainer)
+        .map(|signature| signature.key_id.as_str())
+        .collect();
+    if issue.code == "PRIKK-TRUST-PUBLICATION-INVALID-SIGNATURE" {
+        format!(
+            "RefState {id} carries a MAINTAINER signature by {} key that does not verify; run `prikk verify` for the finding. \
+             The history is kept as {received_ref_name}",
+            policy.invalid_key_kind_with_article(issue)
+        )
+    } else if keys.is_empty() {
+        format!(
+            "RefState {id} carries no MAINTAINER signature, so no adopted key vouches for it; it is kept as {received_ref_name}"
+        )
+    } else {
+        format!(
+            "RefState {id} is signed by {} and this repository has not adopted that key; adopt it with `prikk trust maintainer add \
+             --key-id <id> --public-key <hex>` (the sender gives you the public key out of band; {CAVEAT}), then run the import again with \
+             --adopt. The history is kept as {received_ref_name}",
+            keys.join(", ")
+        )
+    }
+}

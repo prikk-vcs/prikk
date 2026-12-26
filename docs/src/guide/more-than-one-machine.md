@@ -251,7 +251,18 @@ Both machines now have the same files, `verify` exits `0` on both, and `sync com
 
 ### One tip again
 
-From the state above (or from the state after `sync`, before the merges: the files are equal there too), the two machines can be given **one branch with one tip**, with nothing redone. The laptop makes a new branch from its tip and sends it; the desktop adopts it as its own:
+**Since 0.71.0, when both machines have a maintainer key of their own, the shortest way is the merge and one import.** The desktop merges the laptop's work (the merge above) and sends the result; the laptop takes it with `--adopt`:
+
+```
+desktop$ prikk bundle export --ref heads/main --with-ref-log --output ../merged.bundle
+laptop$ prikk bundle import --input ../merged.bundle --adopt
+heads/main: moved to block 930f99bb… (it holds yours: a1e6ad31…), published with your own key as one new state
+note: the sender's chain (RefState 9ea43268…) is not published here: heads/main holds every block it names, so no pointer under remotes/heads/main is written
+```
+
+The merge's block holds the laptop's tip block, so the laptop's `heads/main` moves to it by one state of its own: **both machines are at the same block, with the same files, `verify` exits `0` on both, and no new branch is made.** Working on both at once, then merging on one side and taking the merge on the other, does the same every time; where only one machine worked, the other takes it as before (*advanced by 1 state*). A merge made on both sides at once moves nothing (neither holds the other's); the next day one side works alone and one merge on one side and this import on the other brings them together. **What this does not cure** is a machine with no maintainer key: it cannot sign the one state, and the steps below are for it (and for what the section's older text covers). **A shared place with no key of its own** (a forge that only follows) follows whichever machine's chain it was given first: the machine whose chain it follows takes the other's merge this way and pushes it, and the forge follows; the other machine cannot push to the forge directly while its chain differs (the forge refuses it, as before), and pulls from the forge what the first machine pushed.
+
+If a machine has no key, or you want one **branch with one tip** on both, from the state above (or from the state after `sync`, before the merges: the files are equal there too) it can be done with nothing redone. The laptop makes a new branch from its tip and sends it; the desktop adopts it as its own:
 
 ```
 laptop$ prikk branch create heads/shared --from heads/main
@@ -273,7 +284,7 @@ laptop$ prikk branch close heads/main
 
 Both machines are at the same block of `heads/shared`, with the same files, and `verify` exits `0` on both. **Closing `heads/main` keeps it:** nothing is reclaimed, and `prikk branch reopen heads/main` opens it again. From then on **later work goes across with `bundle import --adopt` alone, with no merge, and the tips stay equal:** one side works, exports `heads/shared`, the other imports it with `--adopt` (*heads/shared: advanced by 1 state*), which writes the new files into the worktree, then the other way round.
 
-**Working on both at once splits them again.** If both machines commit before they exchange, the import with `--adopt` is refused (*not adopted: … both advanced from RefState …, so neither holds the other; the history is kept as remotes/heads/shared*), and the way out it prints, a merge into `heads/shared`, goes through when the two edits do not conflict. It does so on each side, in its own block, so the two tips differ again, and the cure is the same as above with a new name (`heads/shared-2`): the steps of this section from the laptop's `branch create` on, run again.
+**Working on both at once splits them again.** If both machines commit before they exchange, the import with `--adopt` is refused (*not adopted: … both advanced from RefState …, so neither holds the other; the history is kept as remotes/heads/shared*), and the way out it prints, a merge into `heads/shared`, goes through when the two edits do not conflict. Where both machines have a key, the machine that did not merge then takes the merge with `--adopt` (*moved to block …, published with your own key as one new state*, above), and the tips are equal again with nothing else to do. Where one has none, the cure is as above with a new name (`heads/shared-2`): the steps of this section from the laptop's `branch create` on, run again.
 
 ### When the two edits conflict
 

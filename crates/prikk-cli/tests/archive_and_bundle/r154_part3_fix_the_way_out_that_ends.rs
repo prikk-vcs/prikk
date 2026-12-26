@@ -228,7 +228,8 @@ fn a_key_holders_way_out_of_a_diverged_delivery_ends_with_the_other_maintainer_f
     assert!(said.contains("both advanced from RefState"), "{said}");
     assert!(
         said.contains("Merge it here, where heads/main is the chain to keep: `prikk merge --allow-no-audit --into heads/main --from remotes/heads/main`")
-            && said.contains("then the other maintainer makes a new repository (in a new, empty directory they have created: `prikk init`")
+            && said.contains("the other maintainer makes a new repository (in a new, empty directory they have created: `prikk init`")
+            && said.contains("moves its heads/main to it by one state of its own")
             && said.contains("`prikk bundle import --adopt`")
             && said.contains("their original repository cannot follow this one again and stays as it is"),
         "{said}"

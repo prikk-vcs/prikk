@@ -69,6 +69,30 @@ pub(crate) fn walk_ancestors(
     Ok(())
 }
 
+/// **Whether `from` holds `target`: `target` is `from` itself, or lies behind it through any parent** (0.71.0 Series 4a). The one predicate *the local branch holds every block this names*
+/// asks (a received pointer that hides nothing the branch lacks; a delivery whose tip descends from the branch's tip), over the history `object_store` reads. The walk stops where it finds
+/// `target`, and reads each Block once. A Block the walk needs and `object_store` does not hold is the error [`read_block_envelope`] gives.
+pub(crate) fn block_reaches(
+    object_store: &impl ObjectReader,
+    from: ObjectId,
+    target: ObjectId,
+) -> Result<bool> {
+    let mut found = false;
+    let mut seen = std::collections::BTreeSet::new();
+    walk_ancestors(
+        object_store,
+        from,
+        |id| {
+            if id == target {
+                found = true;
+            }
+            !found && seen.insert(id)
+        },
+        |_, _, _| {},
+    )?;
+    Ok(found)
+}
+
 #[cfg(test)]
 std::thread_local! {
     static WALKED_BLOCK_READS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };

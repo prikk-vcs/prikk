@@ -244,7 +244,7 @@ One section per schema, in alphabetical order. A heading is the schema name; the
 | `dropped_signatures[].object_id` | string | P | 0.56.0 | [code] a signature not stored |
 | `dropped_signatures[].object_type` | string | P | 0.56.0 | [code] a signature not stored |
 | `dropped_signatures[].reason` | string | P | 0.56.0 | [code] a signature not stored; **one value for a key not adopted and for a key this repository retired** (the text of 0.70.0 says *retired here* for the second) |
-| `advanced_states` | integer | P | 0.70.0 | the states `--adopt` published: for an existing branch, the ones after its tip; `0` when nothing was adopted |
+| `advanced_states` | integer | P | 0.70.0 | the states `--adopt` published: for an existing branch, the ones after its tip; `0` when nothing was adopted, **and `0` where rule J moved the branch (0.71.0: the one state published is the receiver's own, not one of the sender's; `moved_to_block` is then set and `published_with` is `own-key`)** |
 | `landed_as` | string | P | 0.56.0 | where the delivery landed; **since 0.70.0, with `adopted` false and `landed_as` the local ref (`heads/main`), the ref already held the bundle's tip, or a state that contains it, and nothing was written** (`remote_reason` says which) |
 | `materialized_deleted_files` | integer | P | 0.56.0 |  |
 | `materialized_into_worktree` | boolean | P | 0.56.0 |  |
@@ -255,6 +255,9 @@ One section per schema, in alphabetical order. A heading is the schema name; the
 | `kept_received_pointer` | string | N | 0.70.0 | the RefState a received pointer holds that the adopted chain does **not** contain, which an adopting import leaves and names; `null` otherwise |
 | `pointer_updated` | boolean | P | 0.56.0 |  |
 | `recorded_author_key_count` | integer | P | 0.56.0 |  |
+| `moved_to_block` | string | N | 0.71.0 | the Block an adopting import moved the branch to **by rule J** (the delivered tip's Block holds the branch's own tip Block: one new state, signed with this repository's own maintainer key, after the branch's last); `null` otherwise |
+| `held_block` | string | N | 0.71.0 | with `moved_to_block`: the branch's own tip Block that it holds; `null` otherwise |
+| `sender_ref_state` | string | N | 0.71.0 | with `moved_to_block`: the sender's tip RefState, which is stored and **not published here** (no `remotes/` pointer is written for it); `null` otherwise |
 | `published_with` | string | N | 0.70.0 | open: carried-records, own-key; how an adopted branch was published (the sender's own records, unchanged, or the receiver's key); `null` when nothing was adopted |
 | `removed_received_pointer` | string | N | 0.70.0 | the RefState a received pointer held, **removed** by an adopting import because the adopted chain contains it; `null` otherwise |
 | `ref_log_record_count` | integer | P | 0.70.0 | the sender's signed ref-log records the bundle carried; **not** counted in `object_count`; **none is stored** by a plain import: a plain import keeps the history as received and moves no branch |
@@ -284,9 +287,12 @@ One section per schema, in alphabetical order. A heading is the schema name; the
 | `effects[].path` | string | P | 0.37.0 |  |
 | `import_adoption` | object | N | 0.58.0 | `null` unless `--adopt` was given |
 | `import_adoption.adopted` | boolean | P | 0.58.0 | [code] whether the delivery would land as a local branch |
-| `import_adoption.advanced_states` | integer | P | 0.70.0 | [code] the states it would publish; `0` when it would not adopt |
+| `import_adoption.advanced_states` | integer | P | 0.70.0 | [code] the states it would publish; `0` when it would not adopt, and `0` where rule J would move the branch (`moved_to_block` is then set) |
 | `import_adoption.landed_as` | string | P | 0.58.0 | [code] where it would land |
 | `import_adoption.published_with` | string | N | 0.70.0 | [code] open: carried-records, own-key; `null` when it would not adopt |
+| `import_adoption.moved_to_block` | string | N | 0.71.0 | [code] the Block the branch would move to by rule J (one state of its own); `null` when it would not move so |
+| `import_adoption.held_block` | string | N | 0.71.0 | [code] with `moved_to_block`: the branch's own tip Block, which that Block holds; `null` otherwise |
+| `import_adoption.sender_ref_state` | string | N | 0.71.0 | [code] with `moved_to_block`: the sender's tip RefState, stored and not published here; `null` otherwise |
 | `import_adoption.reason` | string | N | 0.58.0 | [code] why it would not be adopted; `null` when it would |
 | `import_class` | string | P | 0.56.0 | open: no-local-history, already-at-tip, rollback, fast-forward, diverged, does-not-connect; what `bundle import` of this delivery would classify as against the received pointer (`remotes/…`), not against `local_ref` (the text's `bundle import of this delivery would classify as:` line) |
 | `import_ref_state_chain` | string | N | 0.56.0 | open: extends, older, unrelated; the delivery's ref state against the received pointer; `null` when no pointer was compared |

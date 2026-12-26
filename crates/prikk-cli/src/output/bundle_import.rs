@@ -93,6 +93,33 @@ pub(crate) fn print_bundle_import_json(report: &BundleImportReport) {
             None => json.push_str("null"),
         }
     }
+    // 0.71.0 Series 4c (rule J), added: the block the branch moved to, the block it held (which the first holds), and the sender's tip RefState; `null` when the branch did not move so.
+    for (name, value) in [
+        (
+            "moved_to_block",
+            report
+                .meeting
+                .as_ref()
+                .map(|meeting| meeting.moved_to_block),
+        ),
+        (
+            "held_block",
+            report.meeting.as_ref().map(|meeting| meeting.held_block),
+        ),
+        (
+            "sender_ref_state",
+            report
+                .meeting
+                .as_ref()
+                .map(|meeting| meeting.sender_ref_state),
+        ),
+    ] {
+        json.push_str(&format!(",\n  \"{name}\": "));
+        match value {
+            Some(id) => json.push_str(&escape_json_string(&id.to_string())),
+            None => json.push_str("null"),
+        }
+    }
     json.push_str(",\n  \"remote_reason\": ");
     match &report.adopt_reason {
         Some(reason) => json.push_str(&escape_json_string(reason)),

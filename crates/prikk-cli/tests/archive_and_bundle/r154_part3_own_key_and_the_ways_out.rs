@@ -350,32 +350,19 @@ fn a_closed_local_branch_lands_as_received_with_the_way_that_fits_the_key() {
             && said.contains("needs a maintainer key this repository does not have"),
         "{said}"
     );
-    // The walk with a key: reopen, the delivery no longer extends, `merge`, `verify` 0.
+    // The walk with a key: reopen. The delivery's tip block holds the block the branch is at (the reopening state names the same block), so since 0.71.0 (rule J) the branch takes it by
+    // one state of its own, and `verify` is 0; before 0.71.0 the delivery "no longer extended" and `merge` was the way.
     support::ok(
         &as_receiver(&receiver, &["branch", "reopen", "heads/main"]),
         "reopen",
     );
     let after = import_as(&receiver, &second, &["--adopt"]);
     assert!(
-        text(&after).contains("both advanced from RefState"),
+        text(&after).contains("moved to block") && text(&after).contains("one new state"),
         "{}",
         text(&after)
     );
-    support::ok(
-        &as_receiver(
-            &receiver,
-            &[
-                "merge",
-                "--allow-no-audit",
-                "--into",
-                "heads/main",
-                "--from",
-                "remotes/heads/main",
-            ],
-        ),
-        "merge",
-    );
-    support::ok(&verify(&receiver), "verify after reopening and merging");
+    support::ok(&verify(&receiver), "verify after reopening and the import");
 }
 
 /// The sender closes `heads/main`, the branch it works on.

@@ -77,6 +77,8 @@ use std::ops::Range;
 
 mod adopt;
 pub(crate) mod adopt_local_ref;
+mod adopt_meet;
+mod adopt_reasons;
 pub(crate) mod advance_check;
 pub use adopt::PublishedWith;
 pub(crate) mod carried_records;
@@ -86,7 +88,7 @@ mod reach;
 mod write_order;
 
 pub use adopt::{
-    AdoptionRequest, BundleAdoption, CurrentBranchReader, NO_RECORDS_NO_KEY,
+    AdoptionRequest, BundleAdoption, CurrentBranchReader, NO_RECORDS_NO_KEY, OpenSigner,
     maintainer_key_is_adopted,
 };
 
@@ -400,6 +402,8 @@ pub struct BundleImportReport {
     pub extended_existing_branch: bool,
     /// 0.70.0 (E1): the RefState a received pointer holds that the adopted chain does **not** contain, which stays and is named.
     pub kept_received_pointer: Option<ObjectId>,
+    /// 0.71.0 Series 4c (rule J): set when the branch moved to the delivered block by one state of its own; `advanced_states` is `0` then and `published_with` is `own-key`.
+    pub meeting: Option<BundleMeeting>,
 }
 
 /// The six block-content connectivity classes (0.56.0 step 3a, design review v2 ruling A2), from
@@ -619,6 +623,19 @@ pub struct BundleImportRefusal {
     pub message: String,
 }
 
+/// **Rule J** (0.71.0 Series 4c): the branch moved, or would move, to a block the delivery brought, which holds the block the branch was at, by **one state of its own**, signed with the
+/// receiver's key. The delivered chain is not published and no pointer under `remotes/` is written for it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct BundleMeeting {
+    /// The block the branch now names: the delivery's tip block.
+    pub moved_to_block: ObjectId,
+    /// The block the branch named before, which `moved_to_block` holds.
+    pub held_block: ObjectId,
+    /// The delivery's tip RefState: the sender's chain, which is not published here.
+    pub sender_ref_state: ObjectId,
+}
+
 /// Where `bundle import --adopt` of this exact delivery would land it (0.58.0 B′b), reported by `bundle preview --adopt`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
@@ -633,6 +650,8 @@ pub struct BundleImportAdoption {
     pub advanced_states: usize,
     /// 0.70.0: how it would be published (`carried-records` or `own-key`); `None` when it would not be adopted.
     pub published_with: Option<PublishedWith>,
+    /// 0.71.0 Series 4c (rule J): set when the branch would move to the delivered block by one state of its own; `advanced_states` is `0` then.
+    pub meeting: Option<BundleMeeting>,
 }
 
 /// Full report of previewing a bundle's impact on a local ref (RFC 144 §4m), never mutating
@@ -942,19 +961,29 @@ pub fn preview_bundle_adopting(
         })
         .collect();
     let import_adoption = adoption.and_then(|_| match &adoption_decision {
-        adopt::AdoptionDecision::Adopt(plan) => Some(BundleImportAdoption {
-            adopted: true,
-            landed_as: origin_ref_name.clone(),
-            reason: plan.remote_reason.clone(),
-            advanced_states: plan.states.len(),
-            published_with: Some(plan.published_with),
-        }),
+        adopt::AdoptionDecision::Adopt(plan) => {
+            // Rule J's finishing of a stopped run writes only a log record: the delivery is nothing to adopt.
+            let moved = plan.meet.as_ref().is_none_or(|meet| meet.moves);
+            Some(BundleImportAdoption {
+                adopted: moved,
+                landed_as: origin_ref_name.clone(),
+                reason: plan.remote_reason.clone(),
+                advanced_states: plan.states.len(),
+                published_with: moved.then_some(plan.published_with),
+                meeting: plan
+                    .meet
+                    .as_ref()
+                    .filter(|meet| meet.moves)
+                    .map(adopt_meet::MeetPlan::report),
+            })
+        }
         adopt::AdoptionDecision::NothingToAdopt { reason, .. } => Some(BundleImportAdoption {
             adopted: false,
             landed_as: origin_ref_name.clone(),
             reason: Some(reason.clone()),
             advanced_states: 0,
             published_with: None,
+            meeting: None,
         }),
         adopt::AdoptionDecision::FellThrough { reason } => Some(BundleImportAdoption {
             adopted: false,
@@ -962,6 +991,7 @@ pub fn preview_bundle_adopting(
             reason: Some(reason.clone()),
             advanced_states: 0,
             published_with: None,
+            meeting: None,
         }),
         // A hard adoption refusal: `import_refusals` says which.
         adopt::AdoptionDecision::NotRequested => None,
@@ -2272,7 +2302,15 @@ fn settle_received_pointer(
         return Ok(());
     };
     let reader = crate::FileObjectStore::new(layout.clone());
-    if ref_state_chain_contains(&reader, tip, pointer.ref_state_id)? {
+    // The adopted chain holds the pointer's state, **or the branch holds every block the pointer names** (0.71.0 Series 4b: after rule J the chains stay two and the blocks are one).
+    if ref_state_chain_contains(&reader, tip, pointer.ref_state_id)?
+        || local_branch_holds_what_the_pointer_names(
+            layout,
+            &reader,
+            &report.landed_as,
+            pointer.ref_state_id,
+        )?
+    {
         if crate::received::remove::remove_received_pointer_if_unchanged(
             layout,
             &report.ref_name,
@@ -2358,6 +2396,69 @@ fn import_bundle_adopting_locked(
     drop(carried_records);
     if let Some(refusal) = refusals.into_iter().next() {
         return Err(refusal.error);
+    }
+    // Rule J (0.71.0 Series 4c) signs one state of the receiver's own, **also for a bundle that carries records**, which reads no seed otherwise: the key is opened here, before the first
+    // write, and must be adopted here as every publisher's is. A key that cannot be opened or is not the adopted one refuses, and nothing was written.
+    let meeting_signer: Option<Box<dyn crate::MaintainerSigner>> = match (
+        &adoption_decision,
+        adoption,
+    ) {
+        (adopt::AdoptionDecision::Adopt(plan), Some(adoption))
+            if plan.meet.is_some() && adoption.signer.is_none() =>
+        {
+            let Some(open) = adoption.open_signer else {
+                return Err(PrikkError::Precondition(NO_RECORDS_NO_KEY.to_string()));
+            };
+            let signer = open().map_err(|why| {
+                PrikkError::Precondition(format!(
+                    "bundle import --adopt: moving {origin_ref_name} to the delivered block signs one state with your own key, and the key cannot be opened: {why}"
+                ))
+            })?;
+            crate::trust::verify_key_identity_trusted(
+                layout,
+                signer.key_id(),
+                Some(signer.public_key_bytes()),
+            )
+            .map_err(|err| match err {
+                precondition @ PrikkError::Precondition(_) => precondition,
+                other => PrikkError::Precondition(other.to_string()),
+            })?;
+            Some(signer)
+        }
+        _ => None,
+    };
+
+    // 0.71.0 Series 4c: the delivery's tip block is the branch's own (what rule J wrote, sent back): nothing is adopted and **nothing is written**: no object, no pointer, no author key.
+    if let adopt::AdoptionDecision::NothingToAdopt {
+        reason,
+        finish_files: None,
+        writes_nothing: true,
+    } = &adoption_decision
+    {
+        return Ok(BundleImportReport {
+            ref_name: received_ref_name,
+            ref_state_id,
+            ref_log_record_count,
+            object_count: object_count.saturating_sub(ref_log_record_count),
+            written_object_count: 0,
+            merged_object_count: 0,
+            dropped_signatures: Vec::new(),
+            recorded_author_key_count: 0,
+            class: connectivity_class,
+            ref_state_chain,
+            pointer_updated: false,
+            adopted: false,
+            landed_as: origin_ref_name,
+            adopt_reason: Some(reason.clone()),
+            materialization: None,
+            adopted_history_note: None,
+            advanced_states: 0,
+            published_with: None,
+            removed_received_pointer: None,
+            extended_existing_branch: false,
+            kept_received_pointer: None,
+            meeting: None,
+        });
     }
 
     // The plan is applied from here. The write session, the admitter and the author material are the apply phase's own.
@@ -2534,22 +2635,30 @@ fn import_bundle_adopting_locked(
     let mut adopt_reason: Option<String> = None;
     let mut materialization = None;
     let mut adopted_history_note = None;
+    let mut meeting = None;
     match (&adoption_decision, adoption) {
         (adopt::AdoptionDecision::Adopt(plan), Some(adoption)) => {
             let outcome = adopt::publish_adoption(
                 layout,
                 &mut object_store,
                 &_container_locks,
-                adoption.signer,
+                adoption.signer.or(meeting_signer.as_deref()),
                 plan,
                 &origin_ref_name,
                 current_branch.as_deref(),
             )?;
             plan.judged.published(layout, &active_lock, &[]);
-            adopted = true;
+            // Rule J's finishing of a stopped run publishes only a log record: nothing is adopted, and the report says so with the reason.
+            let moved = plan.meet.as_ref().is_none_or(|meet| meet.moves);
+            adopted = moved;
             advanced_states = plan.states.len();
-            extended_existing_branch = plan.base.is_some();
-            published_with = Some(plan.published_with);
+            extended_existing_branch = moved && plan.base.is_some();
+            published_with = moved.then_some(plan.published_with);
+            meeting = plan
+                .meet
+                .as_ref()
+                .filter(|meet| meet.moves)
+                .map(adopt_meet::MeetPlan::report);
             pointer_updated = false;
             landed_as.clone_from(&origin_ref_name);
             adopt_reason.clone_from(&plan.remote_reason);
@@ -2570,6 +2679,7 @@ fn import_bundle_adopting_locked(
             adopt::AdoptionDecision::NothingToAdopt {
                 reason,
                 finish_files,
+                ..
             },
             _,
         ) => {
@@ -2622,6 +2732,7 @@ fn import_bundle_adopting_locked(
         removed_received_pointer: None,
         extended_existing_branch,
         kept_received_pointer: None,
+        meeting,
     })
 }
 
@@ -3224,6 +3335,30 @@ fn read_required(
         .ok_or_else(|| PrikkError::Integrity(format!("missing {object_type} object: {id}")))
 }
 
+/// **The predicate *the local branch holds every block this names*** (0.71.0 Series 4a, used by 4b and 4c): the local branch `branch` (`heads/<name>`) is at a block that holds the tip block of
+/// `pointer_ref_state`, through any parent, so replacing or removing the received pointer hides nothing the branch lacks. `false` where the branch is absent, is not a branch, or the walk
+/// cannot read a block it needs (the answer that keeps today's refusal).
+pub(crate) fn local_branch_holds_what_the_pointer_names(
+    layout: &RepositoryLayout,
+    reader: &impl ObjectReader,
+    branch: &str,
+    pointer_ref_state: ObjectId,
+) -> Result<bool> {
+    if !branch.starts_with("heads/") {
+        return Ok(false);
+    }
+    let Some(local) = RefStore::new(layout.clone()).read_current_ref_state_id(branch)? else {
+        return Ok(false);
+    };
+    let (Ok(local_block), Ok(pointer_block)) = (
+        crate::confirmed_history::tip_block(reader, local),
+        crate::confirmed_history::tip_block(reader, pointer_ref_state),
+    ) else {
+        return Ok(false);
+    };
+    Ok(crate::history_gate::block_reaches(reader, local_block, pointer_block).unwrap_or(false))
+}
+
 /// The refusal `bundle import` raises for a delivery that does not simply extend the received pointer it
 /// would replace (0.56.0 step 3a/3b): when a pointer exists and the delivery classifies as `rollback`,
 /// `diverged` or `does-not-connect`, unless `--allow-non-fast-forward` was passed. **The one
@@ -3253,7 +3388,8 @@ pub(crate) fn non_fast_forward_refusal(
                 "bundle import: this delivery classifies as `{}` against {received_ref_name}'s \
                  current pointer -- refusing rather than silently rewriting received history; pass \
                  --allow-non-fast-forward to accept a delivery that does not simply extend the \
-                 pointer it would replace",
+                 pointer it would replace. That pointer holds work the local branch does not (a pointer \
+                 whose blocks the branch holds is replaced without a flag): merge it first",
                 class.as_str()
             ),
         });

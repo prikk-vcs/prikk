@@ -160,7 +160,16 @@ fn run_import(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliEr
     };
     // Whether a maintainer key is usable decides which way out a refusal names; read without opening the seed.
     let has_own_key = parsed.adopt && own_key_can_sign(&layout);
+    // Rule J (0.71.0 Series 4c): a bundle that carries records reads no seed, **unless** the branch takes the delivered block by one state of the receiver's own; the key is opened then,
+    // by this, and only where this repository has a key that can sign.
+    let open_signer = || -> std::result::Result<Box<dyn prikk_store::MaintainerSigner>, String> {
+        crate::maintainer_signer_from_env()
+            .map(|signer| Box::new(signer) as Box<dyn prikk_store::MaintainerSigner>)
+            .map_err(|err| err.message().to_string())
+    };
     let adoption = parsed.adopt.then(|| BundleAdoption {
+        open_signer: (has_own_key && carries_records)
+            .then_some(&open_signer as &prikk_store::OpenSigner<'_>),
         has_own_key,
         signer: adopt_signer
             .as_ref()
@@ -195,6 +204,12 @@ fn print_bundle_import_plain(
     let nothing_to_adopt = !report.adopted && report.landed_as != report.ref_name;
     if nothing_to_adopt {
         println!("{}: nothing to adopt", report.landed_as);
+    } else if let Some(meeting) = &report.meeting {
+        // 0.71.0 Series 4c (rule J): the branch took the delivered block, which holds the one it was at, by one state of its own.
+        println!(
+            "{}: moved to block {} (it holds yours: {}), published with your own key as one new state",
+            report.landed_as, meeting.moved_to_block, meeting.held_block
+        );
     } else if report.adopted && report.extended_existing_branch && report.advanced_states == 0 {
         // 0.70.0 fix round: no state follows; only the publication an earlier run was stopped in is finished, and the sentence says that, not *advanced by 0 states*.
         println!(
@@ -291,6 +306,11 @@ fn print_bundle_import_plain(
                 states = report.advanced_states,
                 plural = if report.advanced_states == 1 { "" } else { "s" },
             ),
+            _ if report.meeting.is_some() => println!(
+                "note: {ref_name} names the block the sender's chain ends at, by one state signed with your own maintainer key; the sender's states and records are stored and not published \
+                 here, and no MAINTAINER key was trusted by this import",
+                ref_name = report.landed_as
+            ),
             _ => println!(
                 "note: {ref_name} is now a local branch, published by your own maintainer key over the RefStates the bundle carried; \
                  the original signers stay on those RefStates, and no MAINTAINER key was trusted by this import",
@@ -300,13 +320,13 @@ fn print_bundle_import_plain(
         // E1: what became of a received pointer this adoption made redundant, or did not.
         if let Some(removed) = report.removed_received_pointer {
             println!(
-                "removed the received pointer {}: {} now holds its state (RefState {removed})",
+                "removed the received pointer {}: {} now holds what it names (RefState {removed})",
                 report.ref_name, report.landed_as
             );
         }
         if let Some(kept) = report.kept_received_pointer {
             println!(
-                "kept the received pointer {} (RefState {kept}): {} does not hold that state; `prikk received remove {}` drops it (its objects stay)",
+                "kept the received pointer {} (RefState {kept}): {} does not hold what it names; `prikk received remove {}` drops it (its objects stay)",
                 report.ref_name, report.landed_as, report.ref_name
             );
         }

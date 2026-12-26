@@ -18,17 +18,20 @@
 //! (adoption is opt-in; the history is still wanted): it lands under `remotes/` exactly as without `--adopt`, **with the reason
 //! in the report and the typeable way forward**, never silently. [`publish_adoption`] runs after the writes and only does I/O.
 
-use crate::trust::ADOPT_CAVEAT as CAVEAT;
 use prikk_error::{PrikkError, Result};
 use prikk_object::{
     CanonicalEncode, ObjectEnvelope, ObjectId, ObjectType, RefKind, RefStatePayload,
-    RefUpdatePayload, SignerRole,
+    RefUpdatePayload,
 };
 
 use super::adopt_local_ref::{
     AdoptionInputs, AdoptionStart, CurrentBranchMaterializeReport, Importer, begin_adoption,
     capture_for_current_branch, finish_current_branch_materialization,
     refuse_current_branch_obstacles, require_queue_does_not_own,
+};
+use super::adopt_meet::{MeetInputs, MeetPlan, Meeting};
+use super::adopt_reasons::{
+    for_the_key_holder_or_not, plain_message, untrusted_reason, untrusted_record_reason,
 };
 use super::carried_records::CarriedRecord;
 use super::{BundleConnectivityClass, RefStateChainRelation};
@@ -48,6 +51,9 @@ pub(super) const BUNDLE_IMPORTER: Importer = Importer {
 /// is only good while no `branch switch` can run, so the importer calls this **after it holds the active lock** (0.64.0 Series 2d C1).
 pub type CurrentBranchReader = fn(&RepositoryLayout) -> Option<String>;
 
+/// Opens the receiver's maintainer key (the seed), or says why it cannot.
+pub type OpenSigner<'a> = dyn Fn() -> std::result::Result<Box<dyn MaintainerSigner>, String> + 'a;
+
 /// What the caller supplies to make `--adopt` possible: the receiver's own maintainer key, **when the bundle needs one**, and the
 /// current branch (adopting it also materializes it).
 ///
@@ -58,6 +64,9 @@ pub struct BundleAdoption<'a> {
     /// The receiver's maintainer signer, for a bundle that carries no records. Its key must be adopted here
     /// (`verify_signer_trusted`), as for every publisher. `None` for a bundle that carries records.
     pub signer: Option<&'a dyn MaintainerSigner>,
+    /// 0.71.0 Series 4c (rule J): opens the receiver's key **only when the import needs it for a bundle that carries records**, which publishes the sender's and reads no seed unless the branch
+    /// takes the delivered block by a state of its own. `None` where the caller has no key to open. The key it opens must be adopted here, as every publisher's is.
+    pub open_signer: Option<&'a OpenSigner<'a>>,
     /// Whether this repository has a usable maintainer key, **even when this import does not use it**: a refusal's way out depends on
     /// it (a key holder can `ref complete` or `merge`; a forge with none cannot). The caller says so without opening the seed.
     pub has_own_key: bool,
@@ -94,7 +103,7 @@ impl BundleAdoption<'_> {
 }
 
 /// A [`MaintainerSigner`] over a `&dyn`, so `maintainer_signature` (which takes `&impl`) can sign with it.
-struct DynSigner<'a>(&'a dyn MaintainerSigner);
+pub(super) struct DynSigner<'a>(pub(super) &'a dyn MaintainerSigner);
 
 impl MaintainerSigner for DynSigner<'_> {
     fn key_id(&self) -> &str {
@@ -163,6 +172,9 @@ pub(super) enum AdoptionDecision {
     NothingToAdopt {
         reason: String,
         finish_files: Option<ObjectId>,
+        /// 0.71.0 Series 4c: the delivery's tip block is the branch's own (what rule J wrote, sent back): **nothing is written**, not even the sender's states, which no ref would reach.
+        /// `false`: the objects the delivery carries are stored, as they always were.
+        writes_nothing: bool,
     },
     /// Adopt: the states to publish, oldest first, and what the report says.
     Adopt(Box<AdoptionPlan>),
@@ -190,6 +202,8 @@ pub(super) struct AdoptionPlan {
     pub(super) remote_reason: Option<String>,
     /// The delivered history, judged clean: kept once the branch is published.
     pub(super) judged: crate::history_gate::Judged,
+    /// Rule J (0.71.0 Series 4c): the branch takes the delivered block by one state of its own, which no delivered state is; `states` is empty and `records` too.
+    pub(super) meet: Option<MeetPlan>,
 }
 
 /// What an adopted import did, for the report.
@@ -197,51 +211,9 @@ pub(super) struct AdoptedOutcome {
     pub(super) materialization: Option<CurrentBranchMaterializeReport>,
 }
 
-/// An error's own sentence, without the prefix its variant prints (`precondition not met:`), for a reason that is printed after
-/// `not adopted:`.
-/// `merge`'s dirty-worktree sentence, for a repository that cannot sign (Part 3 review, §5): *commit it* signs, so a keyless forge is told only
-/// what it can do, *restore those files*; `prikk worktree-status` (already in the sentence) lists them.
-fn for_the_key_holder_or_not(message: String, has_own_key: bool) -> String {
-    if has_own_key {
-        message
-    } else {
-        // Two rewrites of `merge`'s own text, both pinned by tests: the first sentence's *commit it*, and the clause a stale worktree record
-        // adds (*; or commit it where the worktree was last written, `prikk commit --ref X`, then `prikk seal …`*), which ends that part of the
-        // message. Commit-and-seal sign, and so does the switch it names.
-        let message = message.replacen(
-            "commit it, or restore those files,",
-            "restore those files",
-            1,
-        );
-        // And the queue's *seal it (`prikk seal …`) before adopting …*: sealing signs, so a forge is told who runs it.
-        let message = message
-            .replacen(
-                "seal it (`",
-                "sealing it signs, which needs a maintainer key this repository does not have: whoever holds one runs `",
-                1,
-            )
-            .replacen("`) before adopting", "` here before adopting", 1);
-        let Some(at) = message.find("; or commit it where the worktree was last written") else {
-            return message;
-        };
-        let (head, rest) = message.split_at(at);
-        let tail = rest
-            .find("; the history is kept as")
-            .map_or("", |end| rest.get(end..).unwrap_or_default());
-        format!("{head}{tail}")
-    }
-}
-
-fn plain_message(error: &PrikkError) -> String {
-    match error {
-        PrikkError::Precondition(message) | PrikkError::Refusal { message, .. } => message.clone(),
-        other => other.to_string(),
-    }
-}
-
 /// **Whether the worktree's own record says an earlier run of an adopting import published `branch` and was stopped before it wrote the worktree** (0.70.0 fix round): this
 /// branch is the current branch and the marker names a switch of it.
-fn files_of_the_current_branch_are_missing(
+pub(super) fn files_of_the_current_branch_are_missing(
     layout: &RepositoryLayout,
     adoption: &AdoptionRequest,
     origin_ref_name: &str,
@@ -265,11 +237,13 @@ fn nothing_to_adopt(
     origin_ref_name: &str,
     local: ObjectId,
     reason: String,
+    writes_nothing: bool,
 ) -> Result<AdoptionDecision> {
     if !files_of_the_current_branch_are_missing(layout, adoption, origin_ref_name)? {
         return Ok(AdoptionDecision::NothingToAdopt {
             reason,
             finish_files: None,
+            writes_nothing,
         });
     }
     let local_envelope = reader.read_object(local)?.ok_or_else(|| {
@@ -292,6 +266,7 @@ fn nothing_to_adopt(
             Ok(_) => AdoptionDecision::NothingToAdopt {
                 reason: format!("{reason}; the files an earlier run did not write are written"),
                 finish_files: Some(local),
+                writes_nothing: false,
             },
             Err(error) => AdoptionDecision::NothingToAdopt {
                 reason: format!(
@@ -299,6 +274,7 @@ fn nothing_to_adopt(
                     for_the_key_holder_or_not(plain_message(&error), adoption.has_own_key)
                 ),
                 finish_files: None,
+                writes_nothing: false,
             },
         },
     )
@@ -446,7 +422,9 @@ fn bring_in_sentence(
     // there ever extends the other. The sentence gives the commands and their order; the guide says why.
     if has_own_key {
         format!(
-            "Merge it here, where {origin_ref_name} is the chain to keep: {}; then the other maintainer makes a new repository (in a new, empty \
+            "Merge it here, where {origin_ref_name} is the chain to keep: {}. If the other repository has a maintainer key of its own, send the merge (`prikk bundle export --with-ref-log \
+             --ref {origin_ref_name}`): `prikk bundle import --adopt` there moves its {origin_ref_name} to it by one state of its own, because the merge holds that repository's tip, and no new \
+             repository is made. If it has none, or the merge does not hold its tip, the other maintainer makes a new repository (in a new, empty \
              directory they have created: `prikk init`, then `prikk trust maintainer add` for both keys), adopts this repository's `prikk bundle export --with-ref-log \
              --ref {origin_ref_name}` bundle there with `prikk bundle import --adopt`, and works from it from then on; their original \
              repository cannot follow this one again and stays as it is",
@@ -460,49 +438,6 @@ fn bring_in_sentence(
              bundle, {} there, and a bundle made with `prikk bundle export --with-ref-log`, which this repository adopts. Their \
              original repository cannot follow this one again, stays as it is, and the new repository is where they work from then on",
             crate::ref_resolution::merge_received_command(origin_ref_name, received_ref_name)
-        )
-    }
-}
-
-/// The typeable reason a carried record is not trusted: the record's own signer, and what to do.
-fn untrusted_record_reason(
-    policy: &MaintainerTrustPolicy,
-    issue: &crate::trust::PublicationTrustIssue,
-    record: &CarriedRecord,
-    received_ref_name: &str,
-) -> String {
-    let state = record.update.new_ref_state_id;
-    // B4: a key that was retired, and a point that does not reach the object: no trust command makes that count.
-    if let Some(retired) = policy.after_retirement(issue) {
-        return format!(
-            "the bundle's ref-log record for RefState {state}: {}. The history is kept as {received_ref_name}",
-            retired.message
-        );
-    }
-    let keys: Vec<&str> = record
-        .envelope
-        .signatures
-        .iter()
-        .filter(|signature| signature.signer_role == SignerRole::Maintainer)
-        .map(|signature| signature.key_id.as_str())
-        .collect();
-    if issue.code == "PRIKK-TRUST-PUBLICATION-INVALID-SIGNATURE" {
-        format!(
-            "the bundle's ref-log record for RefState {state} carries a MAINTAINER signature by {} key that does not verify; \
-             run `prikk verify` for the finding. The history is kept as {received_ref_name}",
-            policy.invalid_key_kind_with_article(issue)
-        )
-    } else if keys.is_empty() {
-        format!(
-            "the bundle's ref-log record for RefState {state} carries no MAINTAINER signature, so no adopted key vouches for it; the \
-             history is kept as {received_ref_name}"
-        )
-    } else {
-        format!(
-            "the bundle's ref-log record for RefState {state} is signed by {} and this repository has not adopted that key; adopt it \
-             with `prikk trust maintainer add --key-id <id> --public-key <hex>` (the sender gives you the public key out of band; \
-             {CAVEAT}), then run the import again with --adopt. The history is kept as {received_ref_name}",
-            keys.join(", ")
         )
     }
 }
@@ -667,6 +602,7 @@ pub(super) fn plan_adoption(
                         "{origin_ref_name} already holds RefState {local}, which contains this bundle's tip {tip_ref_state_id}; there is \
                          nothing to adopt, and no pointer under {received_ref_name} is written"
                     ),
+                    false,
                 );
             }
             let bundle_ids: std::collections::BTreeSet<ObjectId> =
@@ -681,6 +617,49 @@ pub(super) fn plan_adoption(
                     received_ref_name,
                     local,
                 )));
+            }
+            // Rule J (0.71.0 Series 4c): the delivered block holds the branch's own, and the branch takes it by one state of its own.
+            let local_envelope =
+                reader
+                    .read_typed(local, ObjectType::RefState)?
+                    .ok_or_else(|| {
+                        PrikkError::Integrity(format!(
+                            "missing RefState {local}, the local tip of {origin_ref_name}"
+                        ))
+                    })?;
+            let local_state = RefStatePayload::decode_canonical(
+                &local_envelope.canonical_payload,
+                local_envelope.schema_version,
+            )?;
+            match super::adopt_meet::meet(&MeetInputs {
+                layout,
+                adoption,
+                reader,
+                policy: adopted_policy,
+                bundle_author_keys,
+                origin_ref_name,
+                received_ref_name,
+                tip_ref_state_id,
+                local,
+                local_payload: &local_state,
+                newest_first: &walked.newest_first,
+                common,
+                ref_store: &ref_store,
+            })? {
+                Meeting::Not => {}
+                Meeting::SameBlock(reason) => {
+                    return nothing_to_adopt(
+                        layout,
+                        reader,
+                        adoption,
+                        origin_ref_name,
+                        local,
+                        reason,
+                        true,
+                    );
+                }
+                Meeting::Kept(reason) => return Ok(kept(reason)),
+                Meeting::Meet(plan) => return Ok(AdoptionDecision::Adopt(plan)),
             }
             return Ok(kept(match common {
                 Some(common) => format!(
@@ -916,6 +895,7 @@ pub(super) fn plan_adoption(
                     "{origin_ref_name} already holds RefState {local}, the bundle's tip, so there is nothing to adopt; no pointer under \
                      {received_ref_name} is written"
                 ),
+                false,
             );
         }
         // Only the interrupted publication is finished (no state follows it): its files too, where the run that published it was stopped before it wrote them.
@@ -1018,48 +998,8 @@ pub(super) fn plan_adoption(
         published_with,
         remote_reason: note,
         judged,
+        meet: None,
     })))
-}
-
-/// The typeable reason a delivered RefState is not trusted: which key signed it, and what to do.
-fn untrusted_reason(
-    policy: &MaintainerTrustPolicy,
-    issue: &crate::trust::PublicationTrustIssue,
-    envelope: &ObjectEnvelope,
-    id: ObjectId,
-    received_ref_name: &str,
-) -> String {
-    // B4: a key that was retired, and a point that does not reach the object: no trust command makes that count.
-    if let Some(retired) = policy.after_retirement(issue) {
-        return format!(
-            "{}. The history is kept as {received_ref_name}",
-            retired.message
-        );
-    }
-    let keys: Vec<&str> = envelope
-        .signatures
-        .iter()
-        .filter(|signature| signature.signer_role == SignerRole::Maintainer)
-        .map(|signature| signature.key_id.as_str())
-        .collect();
-    if issue.code == "PRIKK-TRUST-PUBLICATION-INVALID-SIGNATURE" {
-        format!(
-            "RefState {id} carries a MAINTAINER signature by {} key that does not verify; run `prikk verify` for the finding. \
-             The history is kept as {received_ref_name}",
-            policy.invalid_key_kind_with_article(issue)
-        )
-    } else if keys.is_empty() {
-        format!(
-            "RefState {id} carries no MAINTAINER signature, so no adopted key vouches for it; it is kept as {received_ref_name}"
-        )
-    } else {
-        format!(
-            "RefState {id} is signed by {} and this repository has not adopted that key; adopt it with `prikk trust maintainer add \
-             --key-id <id> --public-key <hex>` (the sender gives you the public key out of band; {CAVEAT}), then run the import again with \
-             --adopt. The history is kept as {received_ref_name}",
-            keys.join(", ")
-        )
-    }
 }
 
 /// Publish the planned advance as the local branch, after the importer has written every carried object. Each state is published with
@@ -1076,6 +1016,17 @@ pub(super) fn publish_adoption(
     origin_ref_name: &str,
     current_branch: Option<&str>,
 ) -> Result<AdoptedOutcome> {
+    if plan.meet.is_some() {
+        return super::adopt_meet::publish_meeting(
+            layout,
+            object_store,
+            container_locks,
+            signer,
+            plan,
+            origin_ref_name,
+            current_branch,
+        );
+    }
     let ref_store = RefStore::new(layout.clone());
     // Nothing moves when there is nothing to publish, so no worktree is captured or written for it.
     let materialize_tip = plan

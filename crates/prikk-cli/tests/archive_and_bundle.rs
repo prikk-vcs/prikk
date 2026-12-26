@@ -91,6 +91,8 @@ mod series1b_a_point_the_repository_does_not_hold_is_not_known_here;
 mod series1b_fix_a_branch_never_given_is_named_and_two_ways_on;
 #[path = "archive_and_bundle/series2_export_leaves_out_what_nothing_reaches.rs"]
 mod series2_export_leaves_out_what_nothing_reaches;
+#[path = "archive_and_bundle/series4_two_machines_meet_again.rs"]
+mod series4_two_machines_meet_again;
 #[path = "archive_and_bundle/step0_c1_closure_shapes.rs"]
 mod step0_c1_closure_shapes;
 #[path = "archive_and_bundle/step3b_bundle_import_json.rs"]

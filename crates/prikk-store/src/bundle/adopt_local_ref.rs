@@ -337,11 +337,9 @@ pub(crate) fn capture_for_current_branch(
     final_ref_state_id: ObjectId,
     backstop_note: Option<&str>,
 ) -> Result<Option<PendingCurrentBranchMaterialization>> {
-    let Some(branch) = current_branch.filter(|branch| *branch == ref_name) else {
+    if current_branch.is_none_or(|branch| branch != ref_name) {
         return Ok(None);
-    };
-    let active_replay =
-        Wal::for_layout(layout, crate::foundation::layout::DEFAULT_ACTIVE_NAME).replay()?;
+    }
     let target_envelope = reader.read_object(final_ref_state_id)?.ok_or_else(|| {
         PrikkError::Integrity(format!(
             "adopting {ref_name}: RefState {final_ref_state_id} was not written by the import -- refusing to adopt"
@@ -351,19 +349,38 @@ pub(crate) fn capture_for_current_branch(
         &target_envelope.canonical_payload,
         target_envelope.schema_version,
     )?;
-    let pending = capture_resuming_into(
+    capture_for_current_branch_at_block(
         layout,
-        branch,
-        &active_replay,
+        current_branch,
+        ref_name,
         reader,
         target_state.target_object_id,
-    )?;
+        backstop_note,
+    )
+}
+
+/// [`capture_for_current_branch`] for a branch that will name `target_block` by a RefState **not yet written** (0.71.0 Series 4c: the one state an import signs when the branch takes a
+/// delivered block that holds its own). The block is held: the importer wrote every carried object before this runs.
+pub(crate) fn capture_for_current_branch_at_block(
+    layout: &RepositoryLayout,
+    current_branch: Option<&str>,
+    ref_name: &str,
+    reader: &impl ObjectReader,
+    target_block: ObjectId,
+    backstop_note: Option<&str>,
+) -> Result<Option<PendingCurrentBranchMaterialization>> {
+    let Some(branch) = current_branch.filter(|branch| *branch == ref_name) else {
+        return Ok(None);
+    };
+    let active_replay =
+        Wal::for_layout(layout, crate::foundation::layout::DEFAULT_ACTIVE_NAME).replay()?;
+    let pending = capture_resuming_into(layout, branch, &active_replay, reader, target_block)?;
     require_nothing_in_the_way_for_block(
         layout,
         &pending,
         reader,
         branch,
-        target_state.target_object_id,
+        target_block,
         &format!("adopting {branch}"),
         backstop_note,
     )?;
