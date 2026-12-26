@@ -169,6 +169,15 @@ later.
 **The commit index.** `commit` keeps `.prikk/cache/commit-index.v2`; 0.63.0 and earlier do not read it: they rebuild their own
 `commit-index.v1`.
 
+**0.70.0 and 0.71.0 (no format step, no new artifact version).** *What 0.70.0 does with what 0.71.0 writes:* an archive from 0.71.0 is imported by every
+release from 0.60.0 to 0.70.0 with exit `0`, and `verify` and `archive verify` read `0` (run: three archives, a taken-back commit left out, a received
+ref removed with its tag, and 130 blocks, each into a repository that had adopted the sender's key first). A bundle from 0.71.0, plain or with `--with-ref-log`, is
+read by 0.70.0 the same way, and the reverse holds. An archive from 0.71.0 is smaller where it leaves out what nothing reaches, and says nothing a 0.70.0 reader needs to read.
+*Where the two judge one repository differently:* a received history that does not replay and that nothing local reaches is a **note** and `verify` exits `0` in 0.71.0;
+0.70.0 exits `1` for it (it fails while the history is held, and goes on failing after `prikk received remove`). A fleet that runs both on one repository sees both answers
+until every binary is 0.71.0 or later. A first adoption (`bundle import --adopt`, `archive import --adopt`, `merge`) of history that fails `verify` is refused from 0.71.0;
+0.70.0 adopted it.
+
 ### What older releases left
 
 Some things an older release made outlive it, and the current binary meets them:
