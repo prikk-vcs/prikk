@@ -116,6 +116,8 @@ pub(crate) fn state_derivation_parent(payload: &BlockPayload) -> Option<ObjectId
 #[derive(Debug, Default)]
 pub(crate) struct LineageStateMemo {
     verified: BTreeMap<ObjectId, (NodeLifecycleState, TextCache)>,
+    /// The last [`verify_block_v2_state_reporting`] failed at the root comparison, after a replay that finished.
+    root_mismatch: bool,
 }
 
 impl LineageStateMemo {
@@ -686,6 +688,7 @@ pub(crate) fn verify_block_v2_state_reporting(
     payload: &BlockPayload,
     memo: &mut LineageStateMemo,
 ) -> Result<Option<(String, String)>> {
+    memo.root_mismatch = false;
     validate_block_v2_shape(payload)?;
     let parent = state_derivation_parent(payload);
     let (mut state, mut text_cache) = resolved_parent_state(reader, parent, memo)?;
@@ -693,6 +696,7 @@ pub(crate) fn verify_block_v2_state_reporting(
     let entries = entries_from_state(&state)?;
     let computed = compute_state_root(&entries)?;
     if computed != payload.state_merkle_root {
+        memo.root_mismatch = true;
         return Err(PrikkError::Integrity(format!(
             "format-2 Block {block_id} state root does not match authoritative replay"
         )));
@@ -721,6 +725,8 @@ pub enum BlockStateStatus {
         /// `verify::objects::ObjectItemStatus::Failed`'s own doc for why this is a separate field
         /// rather than something re-derived from `message` later.
         kind: prikk_error::DecodeFailureKind,
+        /// Whether the replay finished and the recomputed state root is not the recorded one: the one failure a block nothing local reaches is excused for (not a wrong shape, not an invalid record).
+        integrity: bool,
     },
     /// This block's state-derivation parent did not itself evaluate (`Failed` or `NotEvaluated`), so
     /// this block's own state is undefined by construction and `verify_block_v2_state` was never
@@ -744,10 +750,12 @@ pub enum BlockStateStatus {
         /// What the check said, or why it was not attempted.
         message: String,
     },
-    /// 0.71.0 Series 3c: a block that does not replay and that nothing local reaches (received history): a note, exit `0`; reached locally it is [`Self::Failed`] again.
-    ReceivedHistoryNotReplayed {
+    /// A block that does not replay and that nothing local reaches (a received ref, or nothing): a note, exit `0`; reached locally it is [`Self::Failed`] again.
+    NotReplayed {
         /// What the check said, or why it was not attempted.
         message: String,
+        /// A received ref, or nothing.
+        reached_by: NotReplayedReachedBy,
     },
 }
 
@@ -788,7 +796,7 @@ pub(crate) fn excuse_unreached_outside_version_rule(
     for outcome in outcomes {
         let reached = !unreached_blocks.contains(&outcome.block_id);
         let message = match &outcome.status {
-            BlockStateStatus::Failed { message, kind }
+            BlockStateStatus::Failed { message, kind, .. }
                 if outside_version_rule_is_excused(*kind, reached) =>
             {
                 message.clone()
@@ -808,33 +816,14 @@ pub(crate) fn excuse_unreached_outside_version_rule(
     }
 }
 
-/// 0.71.0 Series 3c: a `Failed` outcome (or one blocked behind such) of a block `excused` says nothing local reaches becomes [`BlockStateStatus::ReceivedHistoryNotReplayed`]; returns what each said. Run after [`excuse_unreached_outside_version_rule`].
-pub(crate) fn excuse_received_history_not_replayed(
-    outcomes: &mut [BlockStateOutcome],
-    excused: impl Fn(&ObjectId) -> bool,
-) -> Vec<(ObjectId, String)> {
-    let mut notes: Vec<(ObjectId, String)> = Vec::new();
-    let mut now_excused: BTreeSet<ObjectId> = BTreeSet::new();
-    for outcome in outcomes {
-        if !excused(&outcome.block_id) {
-            continue;
-        }
-        let message = match &outcome.status {
-            BlockStateStatus::Failed { message, kind }
-                if *kind == prikk_error::DecodeFailureKind::Corrupt =>
-            {
-                message.clone()
-            }
-            BlockStateStatus::NotEvaluated { blocked_by } if now_excused.contains(blocked_by) => {
-                format!("state root not evaluated: parent {blocked_by} does not replay")
-            }
-            _ => continue,
-        };
-        now_excused.insert(outcome.block_id);
-        notes.push((outcome.block_id, message.clone()));
-        outcome.status = BlockStateStatus::ReceivedHistoryNotReplayed { message };
-    }
-    notes
+/// What reaches a block that does not replay, and that nothing local reaches.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum NotReplayedReachedBy {
+    /// A `remotes/` ref reaches it: received history, and `prikk received remove` takes the pointer.
+    Received,
+    /// Nothing reaches it (a plain import stopped before its pointer, or a ref that was removed): it is not "received history", and there is no ref to remove.
+    Nothing,
 }
 
 /// One block's resolved outcome from `verify_blocks_topological`.
@@ -990,7 +979,7 @@ pub(crate) fn verify_blocks_topological(
                     BlockStateStatus::Failed { .. }
                     | BlockStateStatus::NotEvaluated { .. }
                     | BlockStateStatus::UnreachedOutsideVersionRule { .. }
-                    | BlockStateStatus::ReceivedHistoryNotReplayed { .. },
+                    | BlockStateStatus::NotReplayed { .. },
                 ) => Some(parent_id),
             });
         let mut path_collision = None;
@@ -1008,6 +997,7 @@ pub(crate) fn verify_blocks_topological(
                     BlockStateStatus::Failed {
                         message: err.to_string(),
                         kind,
+                        integrity: std::mem::take(&mut memo.root_mismatch),
                     }
                 }
             }

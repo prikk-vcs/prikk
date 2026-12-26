@@ -15,7 +15,8 @@
 //! | outside the rule | a received ref | **fails** (unchanged: history this version cannot read) |
 //! | outside the rule | nothing, after `received remove` | **passes**, a warning for the block and its patch |
 //! | a child of that block | nothing | **passes**, the same warning |
-//! | wrong state root (real damage) | nothing | **fails** (unchanged: only the path rule is excused) |
+//! | wrong state root | a local ref | **fails** (damage: something local stands on it) |
+//! | wrong state root | a received ref, or nothing | **passes**, a note (0.71.0 Series 3 fix round §2: not replayed, and nothing local reaches it) |
 
 #![allow(clippy::expect_used, clippy::indexing_slicing, clippy::unwrap_used)]
 
@@ -302,22 +303,125 @@ fn an_unreached_child_of_the_unreadable_block_is_excused_too() {
     let _ = std::fs::remove_dir_all(&repo);
 }
 
+/// A child of the genesis block that carries no patch, with the state root of an empty tree: the recorded root does not verify (the genesis state holds a file). It names nothing missing, so a walk through it finishes.
+fn block_with_a_wrong_state_root(tag: &str) -> (PathBuf, FileObjectStore, ObjectId) {
+    let (repo, mut store, genesis) = fresh(tag);
+    let block = write_block(&mut store, genesis, Vec::new());
+    (repo, store, block)
+}
+
+/// **A local ref reaches it: damage.** Something local stands on a state that does not replay; `verify` fails, whatever else it says (the pointer here has no log, which `verify` says too: the assertion is that
+/// the block is judged `state-root failed`, which only a block nobody excuses is).
 #[test]
-fn an_unreached_block_with_a_wrong_state_root_is_still_damage() {
-    let (repo, mut store, genesis) = fresh("u4-unreached-damage");
-    // An ASCII path, but the block's state root is that of an empty tree: the recorded root does not verify.
-    let patch = write_create_file_patch(&mut store, "pages/a.md", 0x73);
-    let block = write_block(&mut store, genesis, vec![patch]);
+fn a_block_with_a_wrong_state_root_that_a_local_ref_reaches_is_still_damage() {
+    let (repo, mut store, block) = block_with_a_wrong_state_root("u4-wrong-root-local");
+    let state = write_ref_state(&mut store, "heads/side", block);
+    prikk_store::force_ref_pointer_to_arbitrary_state_for_test_support(
+        &RepositoryLayout::open(&repo).unwrap(),
+        "heads/side",
+        state,
+    )
+    .unwrap();
     let output = verify(&repo);
     let said = text(&output);
-    assert_eq!(
-        output.status.code(),
-        Some(1),
-        "only the path rule is excused, never a state root that does not verify\n{said}"
-    );
+    assert_eq!(output.status.code(), Some(1), "{said}");
     assert!(
         said.contains(&format!("block {block}: state-root failed")),
         "{said}"
+    );
+    assert!(!said.contains("does not replay"), "no note for it: {said}");
+    let _ = std::fs::remove_dir_all(&repo);
+}
+
+/// **Nothing reaches it: a note, and not "received history".** The words are true of a block nothing reaches: no way out through `received remove` is named, the JSON says `reached_by` `nothing`, and `doctor`
+/// warns under `PRIKK-DOCTOR-VERIFY-HISTORY-NOT-REPLAYED`.
+#[test]
+fn an_unreached_block_with_a_wrong_state_root_is_a_note_and_not_received_history() {
+    let (repo, _store, block) = block_with_a_wrong_state_root("u4-wrong-root-nothing");
+    let output = verify(&repo);
+    let said = text(&output);
+    assert_eq!(output.status.code(), Some(0), "{said}");
+    assert!(
+        said.contains(&format!("note: block {block} does not replay")),
+        "{said}"
+    );
+    assert!(
+        !said.contains("received history") && !said.contains("received remove"),
+        "a block nothing reaches is not received history, and has no ref to remove: {said}"
+    );
+    let json = support::prikk(&repo)
+        .args(["verify", "--format", "json"])
+        .output()
+        .unwrap();
+    let json = text(&json);
+    assert!(
+        json.contains("\"not_replayed_notes\": [")
+            && json.contains(&format!("\"object_id\": \"{block}\""))
+            && json.contains("\"reached_by\": \"nothing\""),
+        "{json}"
+    );
+    let output = doctor(&repo);
+    let said = text(&output);
+    assert_eq!(output.status.code(), Some(0), "{said}");
+    assert!(
+        said.contains("warning [PRIKK-DOCTOR-VERIFY-HISTORY-NOT-REPLAYED]")
+            && !said.contains("received remove"),
+        "{said}"
+    );
+    let _ = std::fs::remove_dir_all(&repo);
+}
+
+/// **A received ref reaches it: a note that names the way out.**
+#[test]
+fn a_received_block_with_a_wrong_state_root_is_a_note_that_names_the_way_out() {
+    let (repo, mut store, block) = block_with_a_wrong_state_root("u4-wrong-root-received");
+    let state = write_ref_state(&mut store, "heads/side", block);
+    prikk_store::write_received_pointer_for_test(
+        &RepositoryLayout::open(&repo).unwrap(),
+        "remotes/heads/side",
+        state,
+    )
+    .unwrap();
+    let output = verify(&repo);
+    let said = text(&output);
+    assert_eq!(output.status.code(), Some(0), "{said}");
+    assert!(
+        said.contains(&format!(
+            "note: received history block {block} does not replay"
+        )) && said.contains("prikk received remove"),
+        "{said}"
+    );
+    let json = text(
+        &support::prikk(&repo)
+            .args(["verify", "--format", "json"])
+            .output()
+            .unwrap(),
+    );
+    assert!(json.contains("\"reached_by\": \"received\""), "{json}");
+    let _ = std::fs::remove_dir_all(&repo);
+}
+
+/// **If the reachability walk did not finish, nothing is excused.** A received ref whose chain names a blob this repository does not hold leaves the walk unfinished (what it could not read may reach the
+/// other block): the unreached block with a wrong state root is `state-root failed` again, and `verify` exits 1.
+#[test]
+fn when_the_walk_did_not_finish_a_block_that_does_not_replay_is_not_excused() {
+    let (repo, mut store, block) = block_with_a_wrong_state_root("u4-wrong-root-unfinished");
+    let genesis = genesis_block(&repo);
+    let patch = write_create_file_patch(&mut store, "pages/b.md", 0x75);
+    let other = write_block(&mut store, genesis, vec![patch]);
+    let state = write_ref_state(&mut store, "heads/side", other);
+    prikk_store::write_received_pointer_for_test(
+        &RepositoryLayout::open(&repo).unwrap(),
+        "remotes/heads/side",
+        state,
+    )
+    .unwrap();
+    let output = verify(&repo);
+    let said = text(&output);
+    assert_eq!(output.status.code(), Some(1), "{said}");
+    assert!(
+        said.contains(&format!("block {block}: state-root failed")),
+        "the unreached block is not excused while the walk is unfinished: {said}"
     );
     let _ = std::fs::remove_dir_all(&repo);
 }

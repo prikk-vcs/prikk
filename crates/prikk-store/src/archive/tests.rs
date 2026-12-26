@@ -236,7 +236,7 @@ fn verify_and_doctor_classify_the_outside_version_rule_fixture_not_as_damage() {
         .block_state_outcomes
         .iter()
         .find_map(|outcome| match &outcome.status {
-            crate::BlockStateStatus::Failed { message, kind } => Some((message.clone(), *kind)),
+            crate::BlockStateStatus::Failed { message, kind, .. } => Some((message.clone(), *kind)),
             _ => None,
         })
         .expect("the fixture's own block must be a Failed block-state outcome");

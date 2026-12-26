@@ -487,7 +487,7 @@ Its own (`PRIKK-DOCTOR-*`) and the ones it passes through from `verify`. **Gener
 - `PRIKK-DOCTOR-VERIFY-OBJECT-INCOMPLETE`
 - `PRIKK-DOCTOR-VERIFY-OBJECT-OUTSIDE-VERSION-RULE`
 - `PRIKK-DOCTOR-VERIFY-OK`
-- `PRIKK-DOCTOR-VERIFY-RECEIVED-HISTORY-NOT-REPLAYED`
+- `PRIKK-DOCTOR-VERIFY-HISTORY-NOT-REPLAYED`
 - `PRIKK-DOCTOR-VERIFY-REF-FILE-INCOMPLETE`
 - `PRIKK-DOCTOR-VERIFY-REF-ITEM-INCOMPLETE`
 - `PRIKK-DOCTOR-VERIFY-STAGE-INCOMPLETE`
@@ -1301,11 +1301,12 @@ What the text prints, and the ids the document carries. **Generated from the one
 | `publication_trust_issues[].object_id` | string | N | 0.57.0 | `null` for an issue about no object |
 | `publication_trust_issues[].object_type` | string | N | 0.57.0 | `null` for an issue about no object |
 | `publication_trust_issues[].outcome` | string | N | 0.57.0 | `null` for an issue about no object |
-| `received_history_notes` | array | P | 0.71.0 | **received history that does not replay and that nothing local reaches** (a Block whose state root does not recompute, or whose checkpoint does not describe it, reached by a `remotes/` ref and by no local ref, tag, queued work or retirement point): a note, not a failure, so it is not in `warning_counts` and the verdict is not failed by it. The same object while something local reaches it is a failure |
-| `received_history_notes[]` | object | P | 0.71.0 | [code] {object_id, object_type, reason} |
-| `received_history_notes[].object_id` | string | P | 0.71.0 | [code] the object that does not replay |
-| `received_history_notes[].object_type` | string | P | 0.71.0 | [code] its type (`block`) |
-| `received_history_notes[].reason` | string | P | 0.71.0 | [code] prose, not promised: what the check said |
+| `not_replayed_notes` | array | P | 0.71.0 | **a Block that does not replay and that nothing local reaches** (its state root does not recompute, or its checkpoint does not describe it; no local ref, tag, queued work or retirement point reaches it, **whether a `remotes/` ref reaches it or nothing does**): a note, not a failure, so it is not in `warning_counts` and the verdict is not failed by it. It is a note only when the reachability walk finished; when it did not, nothing is excused. The same object while something local reaches it is a failure. A wrong shape, a changed checksum and a changed id are never notes |
+| `not_replayed_notes[]` | object | P | 0.71.0 | [code] {object_id, object_type, reached_by, reason} |
+| `not_replayed_notes[].object_id` | string | P | 0.71.0 | [code] the object that does not replay |
+| `not_replayed_notes[].object_type` | string | P | 0.71.0 | [code] its type (`block`) |
+| `not_replayed_notes[].reached_by` | string | P | 0.71.0 | [code] what reaches it: `received` (a `remotes/` ref does; `prikk received remove` takes the pointer) or `nothing` (no ref does: a plain import stopped before its pointer, or a ref that was removed) |
+| `not_replayed_notes[].reason` | string | P | 0.71.0 | [code] prose, not promised: what the check said |
 | `received_unadopted` | array | P | 0.60.0 | **received history signed by a key this repository has not adopted: information, never a failure, and never an item of `publication_trust_issues[]`.** An object reachable from `remotes/` refs alone, every MAINTAINER signature of which is by an unadopted key; one that any local ref (a branch or a tag) also reaches is a `publication_trust_issues[]` item and blocks, as before. Empty when there is none. **A report whose only trust findings are here exits `0`** |
 | `received_unadopted[]` | object | P | 0.60.0 | one item per object and signing key; **no `repair` and no `argv`: adopting a key is a decision a person makes**, and the sentence names the line that does it |
 | `received_unadopted[].code` | string | P | 0.60.0 | open: PRIKK-TRUST-RECEIVED-UNADOPTED |

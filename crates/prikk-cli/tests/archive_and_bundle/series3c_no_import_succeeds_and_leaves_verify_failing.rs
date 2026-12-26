@@ -5,7 +5,7 @@
 //!
 //! - **a first adoption** (`bundle import --adopt` of a branch new here, `archive import --adopt`): refused before the first write, `delivered-history-fails-verify`, the whole `.prikk` tree byte for
 //!   byte as it was, and the sentence names the way that still reads files;
-//! - **the plain import** (no `--adopt`): lands under `remotes/`; `verify` **notes** it (exit 0) and says how to forget it; `cat` and `extract` read the files from there; `received remove` takes the
+//! - **the plain import** (no `--adopt`): lands under `remotes/`; `verify` **notes** it (exit 0) and says how to forget it (§2 of the fix round: a block nothing reaches is a note too, with no way out named); `cat` and `extract` read the files from there; `received remove` takes the
 //!   pointer and the note goes;
 //! - **`merge` of the received branch**: refused before anything is written;
 //! - **everything that makes a received block local** (`branch create --from`, `tag create`, `commit` on it): each refuses, or `verify` then fails -- never succeeds and leaves `verify` quiet about a
@@ -222,7 +222,8 @@ fn the_plain_import_lands_it_verify_notes_it_and_the_files_can_still_be_read() {
         let json = run(&receiver, &["verify", "--format", "json"]);
         assert_eq!(json.status.code(), Some(0));
         assert!(
-            text(&json).contains("received_history_notes"),
+            text(&json).contains("not_replayed_notes")
+                && text(&json).contains("\"reached_by\": \"received\""),
             "{}",
             text(&json)
         );
@@ -364,5 +365,104 @@ fn nothing_makes_received_history_local_and_leaves_verify_quiet() {
                 );
             }
         }
+    }
+}
+
+/// A copy of `from` at `to`, directories and files (the tree a stopped import leaves behind is made by putting a copy back).
+fn copy_tree(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).unwrap();
+    for entry in std::fs::read_dir(from).unwrap().flatten() {
+        let target = to.join(entry.file_name());
+        if entry.path().is_dir() {
+            copy_tree(&entry.path(), &target);
+        } else {
+            std::fs::copy(entry.path(), target).unwrap();
+        }
+    }
+}
+
+/// 0.71.0 Series 3 fix round §2, the two walks the architect measured (`forged.sh`) that ended with `verify` failing and no command to bring it back. **A block that does not replay and that nothing local
+/// reaches is a note, whether a received ref reaches it or nothing does**, so `verify` ends at 0 and the note names a way out only where one exists.
+/// - a plain import, `received remove`, then `doctor --recovery-clear` (the excuse used to stand on the recovery log, which a person may clear): `verify` 0 at each step;
+/// - a plain import stopped before its pointer (the refs container as it was before the import put back): `verify` 0, a note that names no `received remove`.
+///
+/// **Red control:** the excuse made to ask for a received ref (or for the recovery log) fails the second step of each walk.
+#[test]
+fn a_plain_import_that_was_forgotten_or_stopped_before_its_pointer_ends_with_verify_quiet() {
+    for forge in ["root", "checkpoint"] {
+        let repo = forged_sender(&format!("walks-{forge}"), forge);
+        let bundle = bundle_of(&repo, forge, forge);
+
+        // Walk 1: import, received remove, doctor --recovery-clear.
+        let receiver = keyed_receiver(&format!("s3c-walk1-{forge}-receiver"));
+        support::ok(
+            &run(
+                &receiver,
+                &["bundle", "import", "--input", bundle.to_str().unwrap()],
+            ),
+            "the plain import",
+        );
+        support::ok(&verify(&receiver), &format!("{forge}: after the import"));
+        support::ok(
+            &run(&receiver, &["received", "remove", "remotes/heads/main"]),
+            "received remove",
+        );
+        let removed = verify(&receiver);
+        assert_eq!(
+            removed.status.code(),
+            Some(0),
+            "{forge}: {}",
+            text(&removed)
+        );
+        let said = text(&removed);
+        assert!(
+            said.contains("does not replay")
+                && !said.contains("received history")
+                && !said.contains("received remove"),
+            "{forge}: the words are true of a block nothing reaches: {said}"
+        );
+        let cleared = run(&receiver, &["doctor", "--recovery-clear"]);
+        assert!(
+            cleared.status.code() == Some(0),
+            "{forge}: doctor --recovery-clear ran: {}",
+            text(&cleared)
+        );
+        let after = verify(&receiver);
+        assert_eq!(
+            after.status.code(),
+            Some(0),
+            "{forge}: after --recovery-clear: {}",
+            text(&after)
+        );
+        let json = run(&receiver, &["verify", "--format", "json"]);
+        assert!(
+            text(&json).contains("\"reached_by\": \"nothing\""),
+            "{forge}: {}",
+            text(&json)
+        );
+
+        // Walk 2: an import stopped before its pointer.
+        let stopped = keyed_receiver(&format!("s3c-walk2-{forge}-receiver"));
+        let containers = stopped.join(".prikk/refs/containers");
+        let before =
+            std::env::temp_dir().join(format!("s3c-walk2-{forge}-{}", support::unique_suffix()));
+        copy_tree(&containers, &before);
+        support::ok(
+            &run(
+                &stopped,
+                &["bundle", "import", "--input", bundle.to_str().unwrap()],
+            ),
+            "the plain import",
+        );
+        std::fs::remove_dir_all(&containers).unwrap();
+        copy_tree(&before, &containers);
+        let verified = verify(&stopped);
+        let said = text(&verified);
+        assert_eq!(verified.status.code(), Some(0), "{forge}: {said}");
+        assert!(
+            said.contains("does not replay") && !said.contains("received remove"),
+            "{forge}: {said}"
+        );
+        let _ = std::fs::remove_dir_all(before);
     }
 }

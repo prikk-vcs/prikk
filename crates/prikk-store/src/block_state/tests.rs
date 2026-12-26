@@ -768,8 +768,10 @@ fn two_blocks_naming_each_other_as_state_parent_are_caught_as_a_cycle() -> prikk
 /// one blocked behind a block that stays a failure is not.
 #[test]
 #[allow(clippy::indexing_slicing)]
-fn received_history_that_does_not_replay_is_excused_only_where_nothing_local_reaches_it() {
-    use super::{BlockStateOutcome, excuse_received_history_not_replayed};
+fn a_block_that_does_not_replay_is_excused_only_where_nothing_local_reaches_it() {
+    use super::BlockStateOutcome;
+    use crate::block_state::NotReplayedReachedBy::{Nothing, Received};
+    use crate::not_replayed::excuse_not_replayed;
     let (a, b, c, d) = (
         ObjectId::from_bytes([1; 32]),
         ObjectId::from_bytes([2; 32]),
@@ -781,6 +783,7 @@ fn received_history_that_does_not_replay_is_excused_only_where_nothing_local_rea
         status: BlockStateStatus::Failed {
             message: "state root does not match".to_string(),
             kind: prikk_error::DecodeFailureKind::Corrupt,
+            integrity: true,
         },
         path_collision: None,
     };
@@ -791,19 +794,36 @@ fn received_history_that_does_not_replay_is_excused_only_where_nothing_local_rea
     };
     // a fails (received only), b is blocked behind a; c fails and a local ref reaches it, d is blocked behind c.
     let mut outcomes = vec![failed(a), blocked(b, a), failed(c), blocked(d, c)];
-    let notes =
-        excuse_received_history_not_replayed(&mut outcomes, |id| *id == a || *id == b || *id == d);
+    // a is reached by a received ref, b by nothing: each is excused with its own word.
+    let notes = excuse_not_replayed(&mut outcomes, |id| {
+        if *id == a {
+            Some(Received)
+        } else if *id == b || *id == d {
+            Some(Nothing)
+        } else {
+            None
+        }
+    });
     assert_eq!(
-        notes.iter().map(|(id, _)| *id).collect::<Vec<_>>(),
-        vec![a, b]
+        notes
+            .iter()
+            .map(|(id, _, by)| (*id, *by))
+            .collect::<Vec<_>>(),
+        vec![(a, Received), (b, Nothing)]
     );
     assert!(matches!(
         outcomes[0].status,
-        BlockStateStatus::ReceivedHistoryNotReplayed { .. }
+        BlockStateStatus::NotReplayed {
+            reached_by: Received,
+            ..
+        }
     ));
     assert!(matches!(
         outcomes[1].status,
-        BlockStateStatus::ReceivedHistoryNotReplayed { .. }
+        BlockStateStatus::NotReplayed {
+            reached_by: Nothing,
+            ..
+        }
     ));
     assert!(
         outcomes[2].status.is_failure(),
@@ -814,4 +834,16 @@ fn received_history_that_does_not_replay_is_excused_only_where_nothing_local_rea
         "behind a block that stays a failure: not excused, even though nothing local reaches it itself"
     );
     assert!(!outcomes[0].status.is_failure() && !outcomes[1].status.is_failure());
+    // A failure that is not an integrity mismatch (an invalid path, a malformed record) is never excused, wherever the block is.
+    let mut malformed = vec![BlockStateOutcome {
+        block_id: a,
+        status: BlockStateStatus::Failed {
+            message: "repository path must not be empty".to_string(),
+            kind: prikk_error::DecodeFailureKind::Corrupt,
+            integrity: false,
+        },
+        path_collision: None,
+    }];
+    assert!(excuse_not_replayed(&mut malformed, |_| Some(Nothing)).is_empty());
+    assert!(malformed[0].status.is_failure());
 }

@@ -175,7 +175,8 @@ fn removing_a_declaration_names_its_file() {
         // 0.66.0 Series 4 fix H1: the closed branches asked once, with the trust of each close, 3,216 -> 3,222.
         // 0.69.0 Series 1c: format 11 is one more arm in each of the two format matches of `verify_block_payload`, 3,222 -> 3,224.
         // 0.71.0 Series 1 to 3: the archive's reached-set walk, the unreached-content classes, the received-history notes of 3c (`ReceivedHistoryNote`, the classifier's three fields, the export of the type), and the 3f lost-index checks, 3,224 -> 3,304.
-        detail.contains("3304"),
+        // 0.71.0 Series 3 fix round §2: `NotReplayedNote` (and its reached-by word) moved to `not_replayed.rs`, and the walk-finished flag replaces the taken-away set, 3,304 -> 3,295.
+        detail.contains("3295"),
         "the line count is in the message: {detail}"
     );
     assert!(
@@ -477,7 +478,8 @@ fn a_cfg_test_subtree_is_never_walked() {
     // 0.71.0 Series 2 added `archive/reached.rs` and `trust_chain/named_objects.rs`: 255 -> 257.
     // 0.71.0 Series 4 added `bundle/adopt_meet.rs` and `bundle/adopt_reasons.rs`: 257 -> 259.
     // 0.71.0 Series 3a added `foundation/index/container_scan.rs` (the scan of every container for the index's rebuild, split from `index.rs` for its size): 259 -> 260.
-    assert_eq!(store.production_files, 260);
+    // 0.71.0 Series 3 fix round §2 added `not_replayed.rs` (the note of a block that does not replay and that nothing local reaches, and the excuse): 260 -> 261.
+    assert_eq!(store.production_files, 261);
 }
 
 /// Control 4: the report serialises, and its verdict is the one the exit code is taken from.

@@ -1,9 +1,9 @@
 // RFC 121 §2.1: shadows the prelude's `println!`/`print!` -- see `crate::stdout`'s module doc.
 use crate::stdout::println;
 use prikk_store::{
-    ActiveWalMetadataStatus, AuthorSignatureVerification, BlockStateStatus, ObjectItemStatus,
-    RefFileStatus, RefItemStatus, RepairTailsReport, RepositoryLayout, StageStatus, Verdict,
-    write_refusal_reason,
+    ActiveWalMetadataStatus, AuthorSignatureVerification, BlockStateStatus, NotReplayedReachedBy,
+    ObjectItemStatus, RefFileStatus, RefItemStatus, RepairTailsReport, RepositoryLayout,
+    StageStatus, Verdict, write_refusal_reason,
 };
 
 /// The warning for one unreferenced remnant (RFC 164 Rule E, in the canonical form RFC 165 R6
@@ -262,9 +262,9 @@ pub(crate) fn verify_report_json(
         json.push_str("\n  ");
     }
     json.push_str("],\n");
-    // 0.71.0 Series 3c: additive. Received history that does not replay and that nothing local reaches (a note, not a failure).
-    json.push_str("  \"received_history_notes\": [");
-    for (index, note) in report.received_history_notes.iter().enumerate() {
+    // 0.71.0 Series 3c: additive. A block that does not replay and that nothing local reaches, a received ref or nothing (a note, not a failure).
+    json.push_str("  \"not_replayed_notes\": [");
+    for (index, note) in report.not_replayed_notes.iter().enumerate() {
         if index > 0 {
             json.push(',');
         }
@@ -272,11 +272,13 @@ pub(crate) fn verify_report_json(
         json.push_str(&escape_json_string(&note.object_id.to_string()));
         json.push_str(", \"object_type\": ");
         json.push_str(&escape_json_string(&note.object_type.to_string()));
+        json.push_str(", \"reached_by\": ");
+        json.push_str(&escape_json_string(note.reached_by.as_str()));
         json.push_str(", \"reason\": ");
         json.push_str(&escape_json_string(&note.reason));
         json.push('}');
     }
-    if !report.received_history_notes.is_empty() {
+    if !report.not_replayed_notes.is_empty() {
         json.push_str("\n  ");
     }
     json.push_str("],\n");
@@ -601,7 +603,7 @@ pub(crate) fn print_verify_report(
         match &outcome.status {
             BlockStateStatus::Verified
             | BlockStateStatus::UnreachedOutsideVersionRule { .. }
-            | BlockStateStatus::ReceivedHistoryNotReplayed { .. } => {}
+            | BlockStateStatus::NotReplayed { .. } => {}
             BlockStateStatus::Failed { message, .. } => {
                 println!("block {}: state-root failed: {message}", outcome.block_id);
             }
@@ -773,14 +775,21 @@ pub(crate) fn print_verify_report(
             first.warning(report.non_ascii_paths_in_old_format.len())
         );
     }
-    // 0.71.0 Series 3c: received history that does not replay, and that nothing local reaches: a note (exit 0).
-    for note in &report.received_history_notes {
-        println!(
-            "note: received history {} {} does not replay: {}; it is not trusted, and no local ref, tag, queued work or retirement point reaches it, so this is not a failure. \
-             While its ref is held, `prikk cat --ref remotes/<ref> --path <file>` and `prikk extract --ref remotes/<ref> <dir>` still read it; `prikk received remove remotes/<ref>` forgets the ref \
-             (this note stays, as the objects do), and `prikk archive export` then leaves them out",
-            note.object_type, note.object_id, note.reason
-        );
+    // A block that does not replay and that nothing local reaches: a note (exit 0). The way out is named only where a received ref reaches it.
+    for note in &report.not_replayed_notes {
+        match note.reached_by {
+            NotReplayedReachedBy::Received => println!(
+                "note: received history {} {} does not replay: {}; it is not trusted, and no local ref, tag, queued work or retirement point reaches it, so this is not a failure. \
+                 While its ref is held, `prikk cat --ref remotes/<ref> --path <file>` and `prikk extract --ref remotes/<ref> <dir>` still read it; `prikk received remove remotes/<ref>` forgets the ref \
+                 (this note stays, as the objects do), and `prikk archive export` then leaves them out",
+                note.object_type, note.object_id, note.reason
+            ),
+            _ => println!(
+                "note: {} {} does not replay: {}; no ref, tag, queued work or retirement point reaches it, so this is not a failure. \
+                 It stays in the store as every unreached object does, `prikk archive export` leaves it out, and the moment something local reaches it, `prikk verify` fails",
+                note.object_type, note.object_id, note.reason
+            ),
+        }
     }
     // 0.57.0 U3b: a sealed block whose paths collide under this version's rule is valid history -- a warning (one per distinct
     // pair), never a failure.

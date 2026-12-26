@@ -79,6 +79,7 @@ mod new_key_route;
 // (4.4a-2) for fresh-node creation. RFC 131 §2.2a ruling (b): the `node` name family (node_id_gen,
 // node_lifecycle).
 mod node;
+mod not_replayed;
 mod object_store;
 // Patch algebra foundation and evidence contract (DC-16/DC-21), now production-compiled through the
 // DC-22 read-only merge-evidence store boundary. RFC 131 §2.2a: the `patch` name family is NOT
@@ -177,8 +178,8 @@ pub use author::author_signing::{AuthorSigner, Ed25519AuthorSigner, author_signa
 #[cfg(feature = "test-support")]
 pub use block_state::anchored_parent::{Rfc159IdentityReport, rfc159_identity_probe};
 pub use block_state::{
-    BlockLineage, BlockStateOutcome, BlockStateStatus, derive_next_state_root, seal_block,
-    validate_block_v2_shape,
+    BlockLineage, BlockStateOutcome, BlockStateStatus, NotReplayedReachedBy,
+    derive_next_state_root, seal_block, validate_block_v2_shape,
 };
 pub use branch_switch::{
     BranchSwitchReport, WayOutReader, current_branch_way_out, switch_branch,
@@ -438,6 +439,7 @@ pub use lock_holder::{lock_body_naming_pid_for_test, lock_body_naming_running_pr
 pub use new_key_route::{
     NewKeyRole, new_key_command, new_key_command_at, new_key_makes, new_key_to_path,
 };
+pub use not_replayed::NotReplayedNote;
 pub use seal_from_accepted::{
     SealBatchPlan, SealFromAcceptedOutcome, plan_seal_batch,
     require_nothing_in_the_way_for_seal_batch, seal_from_accepted_claim,
@@ -502,10 +504,9 @@ pub use verify::{
     AuthorSignatureVerification, BlockSealVerification, BlockSealers, ClosedBranchSetAside,
     ConnectivityIssue, ContainerInteriorDamage, GenerationLogDeductionNote, InterruptedAppend,
     NonAsciiPathInOldFormat, ObjectItemOutcome, ObjectItemStatus, ObjectVerification,
-    ReceivedHistoryNote, ReceivedUnadopted, RefTmpNonFile, RepositoryVerification,
-    SealedPathCollision, StageOutcome, StageStatus, UnreachedContent, UnreachedObject,
-    UnreferencedRemnant, VerificationStage, VerifyOptions, verify_repository,
-    verify_repository_with_options,
+    ReceivedUnadopted, RefTmpNonFile, RepositoryVerification, SealedPathCollision, StageOutcome,
+    StageStatus, UnreachedContent, UnreachedObject, UnreferencedRemnant, VerificationStage,
+    VerifyOptions, verify_repository, verify_repository_with_options,
 };
 pub use wal::{Wal, WalRecord, WalRepair, WalReplay};
 pub use worktree::{

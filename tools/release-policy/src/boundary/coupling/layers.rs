@@ -101,7 +101,7 @@ pub(super) const UPPER_LAYER: [&str; 37] = [
 /// A new top-level module appears on neither list and fails the gate until someone decides which
 /// side it belongs on. That decision is the growth-direction control: without it, a new module lands
 /// on whichever side a default puts it and the rule silently stops describing the store.
-pub(super) const LOWER_LAYER: [&str; 48] = [
+pub(super) const LOWER_LAYER: [&str; 49] = [
     // The core: the five modules of the declared cycles.
     "commit_boundary",
     "lifecycle_cache",
@@ -203,6 +203,8 @@ pub(super) const LOWER_LAYER: [&str; 48] = [
     "block_state",
     "checkout",
     "memory_store",
+    // 0.71.0 Series 3 fix round §2: the note of a block that does not replay and that nothing local reaches, and the excuse that makes it one. Built on `block_state` (lower) only; `verify` (upper) reads it.
+    "not_replayed",
     "rfc111_seal_simulation",
     "state_root",
     "worktree",

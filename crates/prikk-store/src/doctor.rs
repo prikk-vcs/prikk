@@ -7,6 +7,7 @@
 use prikk_error::{PrikkError, Result};
 
 use crate::block_state::BlockStateStatus;
+use crate::block_state::NotReplayedReachedBy;
 use crate::commit_boundary::classification::{Verdict, classify};
 use crate::commit_boundary::witness::read_witness;
 use crate::foundation::fsutil::{EntryKind, inspect_entry};
@@ -1244,15 +1245,28 @@ pub fn doctor_repository(layout: &RepositoryLayout) -> DoctorReport {
                         ));
                         continue;
                     }
-                    // 0.71.0 Series 3c: received history that does not replay and that nothing local reaches: a warning, with the way out `verify` names.
-                    BlockStateStatus::ReceivedHistoryNotReplayed { message } => {
+                    // A block that does not replay and that nothing local reaches: a warning. The way out is named only where a received ref reaches it.
+                    BlockStateStatus::NotReplayed {
+                        message,
+                        reached_by,
+                    } => {
+                        let (said, fix) = match reached_by {
+                            NotReplayedReachedBy::Received => (
+                                "reached only by a received ref, not trusted, and nothing local reaches it",
+                                "no repair is needed: it is received history, not this repository's own, and not a failure; the files of the received branch can still be read, and `verify` says how to forget the ref",
+                            ),
+                            NotReplayedReachedBy::Nothing => (
+                                "nothing reaches it, and nothing local does",
+                                "no repair is needed: no ref, tag, queued work or retirement point reaches it, so it is not a failure; the bytes stay, and no command removes them",
+                            ),
+                        };
                         issues.push(DoctorIssue::warning_with(
-                            "PRIKK-DOCTOR-VERIFY-RECEIVED-HISTORY-NOT-REPLAYED",
+                            "PRIKK-DOCTOR-VERIFY-HISTORY-NOT-REPLAYED",
                             format!(
-                                "Block {} does not replay: {message}; received history, not trusted, and nothing local reaches it",
+                                "Block {} does not replay: {message}; {said}",
                                 outcome.block_id
                             ),
-                            "no repair is needed: it is received history, not this repository's own, and not a failure; the files of the received branch can still be read, and `verify` says how to forget it",
+                            fix,
                         ));
                         continue;
                     }
@@ -1261,6 +1275,7 @@ pub fn doctor_repository(layout: &RepositoryLayout) -> DoctorReport {
                     BlockStateStatus::Failed {
                         message,
                         kind: prikk_error::DecodeFailureKind::OutsideVersionRule,
+                        ..
                     } => (
                         "PRIKK-DOCTOR-VERIFY-BLOCK-STATE-OUTSIDE-VERSION-RULE",
                         format!(

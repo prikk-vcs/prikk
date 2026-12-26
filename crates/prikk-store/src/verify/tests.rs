@@ -348,7 +348,7 @@ fn verify_repository_detects_block_with_state_root_mismatch() -> Result<()> {
     // A Root block over empty history, claiming a state root that is not the true empty-state root
     // (`derive_next_state_root(&store, None, &[])`) -- wrong only in what it claims, otherwise
     // shape-valid and schema-valid.
-    write_signed_block(
+    let block_id = write_signed_block(
         &mut store,
         &BlockPayload {
             parent_block_ids: Vec::new(),
@@ -361,8 +361,54 @@ fn verify_repository_detects_block_with_state_root_mismatch() -> Result<()> {
         },
     )?;
 
+    // A local ref reaches the block: its state root is damage, and `verify` fails (0.71.0: what nothing local reaches is a note, below).
+    publish_root_branch(&layout, "heads/main", block_id)?;
     let report = verify_repository(&layout)?;
     assert_block_state_failed(&report, "state root does not match authoritative replay");
+    assert!(
+        report.not_replayed_notes.is_empty(),
+        "a block a local ref reaches is no note: {:?}",
+        report.not_replayed_notes
+    );
+    let _ = std::fs::remove_dir_all(root);
+    Ok(())
+}
+
+/// 0.71.0 Series 3 fix round §2: **a block that does not replay and that nothing local reaches is a note**, whether a received ref reaches it or nothing does. Here nothing does (no ref at all): `verify` does not
+/// fail over it, says it under `not_replayed_notes` with `reached_by` `nothing`, and the block-state outcome is `NotReplayed`. A wrong **shape** is not excused (`verify_repository_detects_every_block_shape_violation`).
+#[test]
+#[allow(clippy::indexing_slicing)]
+fn a_block_with_a_wrong_state_root_that_nothing_reaches_is_a_note() -> Result<()> {
+    let root = unique_temp_dir("block-state-root-nothing-reaches");
+    let layout = RepositoryLayout::init(root.clone())?;
+    let mut store = FileObjectStore::new(layout.clone());
+    let block_id = write_signed_block(
+        &mut store,
+        &BlockPayload {
+            parent_block_ids: Vec::new(),
+            kind: BlockKind::Root,
+            patch_ids: Vec::new(),
+            state_merkle_root: MerkleRoot([0xEE_u8; 32]),
+            snapshot_blob_ref: None,
+            mainline_parent_id: None,
+            merge_baseline_block_id: None,
+        },
+    )?;
+    let report = verify_repository(&layout)?;
+    assert!(
+        !report
+            .block_state_outcomes
+            .iter()
+            .any(|outcome| outcome.status.is_failure()),
+        "no block-state failure: {:?}",
+        report.block_state_outcomes
+    );
+    assert_eq!(report.not_replayed_notes.len(), 1);
+    assert_eq!(report.not_replayed_notes[0].object_id, block_id);
+    assert_eq!(
+        report.not_replayed_notes[0].reached_by,
+        crate::NotReplayedReachedBy::Nothing
+    );
     let _ = std::fs::remove_dir_all(root);
     Ok(())
 }

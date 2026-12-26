@@ -18,6 +18,7 @@ use crate::foundation::fsutil::{EntryKind, inspect_entry, list_directory, read_f
 use crate::foundation::index::replay_index;
 use crate::foundation::layout::{ContainerSlot, RepositoryLayout, persisted_object_types};
 use crate::merge::evidence::AncestryMemo;
+use crate::not_replayed::NotReplayedNote;
 use crate::object_store::ObjectReader;
 use crate::signature_diagnostics::{
     SignatureEnvelopeIssue, SignatureEnvelopeSource, classify_signature_envelope,
@@ -150,7 +151,7 @@ pub(super) struct ObjectSummary {
     /// references.
     pub(super) unreached_objects: Vec<super::UnreachedObject>,
     /// 0.71.0 Series 3c: received history that does not replay and that nothing local reaches.
-    pub(super) received_history_notes: Vec<super::ReceivedHistoryNote>,
+    pub(super) not_replayed_notes: Vec<crate::not_replayed::NotReplayedNote>,
     /// 0.57.0 U3: a patch naming a non-ASCII path in a repository whose format does not admit one.
     pub(super) non_ascii_paths_in_old_format: Vec<super::NonAsciiPathInOldFormat>,
     /// 0.57.0 U3b: sealed blocks whose paths collide under this version's rule (a warning).
@@ -173,7 +174,7 @@ impl ObjectSummary {
             object_container_tails: Vec::new(),
             unreferenced_remnants: Vec::new(),
             unreached_objects: Vec::new(),
-            received_history_notes: Vec::new(),
+            not_replayed_notes: Vec::new(),
             non_ascii_paths_in_old_format: Vec::new(),
             sealed_path_collisions: Vec::new(),
         }
@@ -211,8 +212,7 @@ impl ObjectSummary {
         self.object_container_tails
             .extend(other.object_container_tails);
         self.unreached_objects.extend(other.unreached_objects);
-        self.received_history_notes
-            .extend(other.received_history_notes);
+        self.not_replayed_notes.extend(other.not_replayed_notes);
         self.non_ascii_paths_in_old_format
             .extend(other.non_ascii_paths_in_old_format);
         self.sealed_path_collisions
@@ -409,21 +409,38 @@ pub(super) fn verify_objects(
         &mut topological.outcomes,
         &unreached_blocks,
     );
-    // 0.71.0 Series 3c: a block that does not replay and that no local ref, tag, queued work or retirement's point reaches is received history: a note, not a failure.
-    for (block_id, reason) in
-        crate::block_state::excuse_received_history_not_replayed(&mut topological.outcomes, |id| {
-            (reachability.all.contains(id) || reachability.taken_away_reached.contains(id))
-                && !reachability.local.contains(id)
-                && !reachability.trust_reached.contains(id)
+    // A block that does not replay and that no local ref, tag, queued work or retirement's point reaches is a note, not a failure -- whether a received ref reaches it or nothing does -- **when the
+    // reachability walk finished** (if it did not, what it could not read may reach the block, and nothing is excused).
+    // A wrong shape is not a state that does not replay: it stays a failure wherever the block is (the record is not what a writer of this version makes).
+    let wrong_shape: std::collections::BTreeSet<ObjectId> = blocks
+        .pending_v3_blocks
+        .iter()
+        .filter(|(_, payload)| crate::block_state::validate_block_v2_shape(payload).is_err())
+        .map(|(id, _)| *id)
+        .collect();
+    for (block_id, reason, reached_by) in
+        crate::not_replayed::excuse_not_replayed(&mut topological.outcomes, |id| {
+            if wrong_shape.contains(id) {
+                None
+            } else {
+                crate::not_replayed::what_reaches(
+                    id,
+                    [
+                        &reachability.all,
+                        &reachability.local,
+                        &reachability.trust_reached,
+                    ],
+                    reachability.incomplete.is_none(),
+                )
+            }
         })
     {
-        summary
-            .received_history_notes
-            .push(super::ReceivedHistoryNote {
-                object_id: block_id,
-                object_type: ObjectType::Block,
-                reason,
-            });
+        summary.not_replayed_notes.push(NotReplayedNote {
+            object_id: block_id,
+            object_type: ObjectType::Block,
+            reached_by,
+            reason,
+        });
     }
     // 0.57.0 U3b: one finding per distinct colliding pair, counting the **tip** blocks whose state holds it. Only a reached block
     // that no other block derives its state from is a tip: that is the state `extract`, a checkout and `branch switch` would
@@ -591,8 +608,8 @@ fn verify_object_type_container(
                 remnants: &mut summary.unreferenced_remnants,
                 unreached: &mut summary.unreached_objects,
                 trust_reached: &reachability.trust_reached,
-                taken_away_reached: &reachability.taken_away_reached,
-                received_notes: Some(&mut summary.received_history_notes),
+                walk_finished: reachability.incomplete.is_none(),
+                received_notes: Some(&mut summary.not_replayed_notes),
             },
         };
         match verify_object_record(

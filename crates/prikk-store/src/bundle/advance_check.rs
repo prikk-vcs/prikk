@@ -117,7 +117,7 @@ pub(crate) fn verify_advance(
         remnants: &mut remnants,
         unreached: &mut unreached,
         trust_reached: &BTreeSet::new(),
-        taken_away_reached: &BTreeSet::new(),
+        walk_finished: false,
         received_notes: None,
     };
     let mut ancestry = AncestryMemo::default();
