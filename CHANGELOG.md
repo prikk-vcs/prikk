@@ -39,6 +39,7 @@ All notable changes to prikk are recorded here, and for releases before the curr
 
 ### Fixed
 
+- **A file edited, sealed, then deleted and committed, and not yet sealed, made `verify` and `prikk doctor` exit `1`** (0.70.0, run, and every release from 0.60.0 to 0.70.0): `blob … cannot be read (missing), referenced by queued patch …`, a healthy repository called damaged until the next `prikk seal`. Both exit `0` now. A delete records the old content's id as a statement that replay checks; after text edits no blob was stored for it, and it is not a hole.
 - **A first adoption, an `archive import --adopt` and a `merge` left `verify` failing** over a history that does not replay (0.70.0, run; see *Upgrading*).
 - **A plain import of a history that does not replay left `verify` at `1` for good** (0.70.0, run): `prikk received remove` and clearing the recovery log did not end it. It is a note now.
 - **`prikk doctor --repair-index` made a damaged record read `0`** where a flipped length field cut it short (0.70.0, run: 20 of 70 cases).
