@@ -96,8 +96,8 @@ const ALLOWED: &[Allowed] = &[
     Allowed {
         file: "foundation/frame_source.rs",
         expr: "read_len",
-        bound: "0.52.0 step 2 (RFC 155 §9.4): `SectionFrameSource::read_at`'s one `resize`, the streamed half of the shared container-frame primitive. Its only two callers are outside this file: `FrameSource::scan_for_magic`'s own default windowed body (`foundation/frame_source.rs`) always clamps its request to the fixed `DEFAULT_SCAN_WINDOW_BYTES` constant first; `foundation::container::parse_frame_at_reporting`'s own body read only reaches this call once a claim over `max_body_len` (`Some(DEFAULT_BUNDLE_MAX_OBJECT_BYTES)`, DC-86) has already been refused",
-        witness: "DEFAULT_BUNDLE_MAX_OBJECT_BYTES",
+        bound: "0.52.0 step 2 (RFC 155 §9.4): `SectionFrameSource::read_at`'s one `resize`, the streamed half of the shared container-frame primitive (0.71.0: moved here from `archive/verify.rs`, so the object store's own container search reads one frame at a time too). The request is checked against the section's own length (`end > self.section_len` returns `Ok(None)`) before the `resize`, so no read is larger than the file it reads; the archive's per-object bound (DC-86, `Some(DEFAULT_BUNDLE_MAX_OBJECT_BYTES)`) is applied by the archive's callers, before a claim this large is ever asked for",
+        witness: "if end > self.section_len",
     },
     Allowed {
         file: "archive/import.rs",
