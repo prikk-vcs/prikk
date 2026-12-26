@@ -281,7 +281,7 @@ fn the_preview_answers_for_adopt_with_the_imports_own_refusals() {
     let found = listed(&stdout);
     assert_eq!(
         found.first().map(|(id, _)| id.as_str()),
-        Some("adoption-refused"),
+        Some("worktree-files-in-the-way"),
         "{stdout}"
     );
     assert_eq!(tree_bytes(&in_the_way), before);

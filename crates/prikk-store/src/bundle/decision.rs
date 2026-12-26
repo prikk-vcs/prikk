@@ -80,12 +80,15 @@ impl ImportRefusal {
         let id = match &error {
             PrikkError::BundleNonFastForward { class, .. } => class,
             PrikkError::ForgedPublicationSignature { .. } => "forged-publication-signature",
+            // 0.71.0 Series 3d: a refusal that carries its own id (`worktree-files-in-the-way`, `delivered-history-fails-verify`, ...) is listed by it.
             PrikkError::Refusal {
                 kind: prikk_error::RefusalKind::Named { id },
                 ..
-            } if *id == adopt::DELIVERED_HISTORY_FAILS_VERIFY => id,
+            } => id,
             _ => kind,
         };
+        // The import raises this same error, so it prints the id the preview lists.
+        let error = adopt_local_ref::refused_as(id, error);
         Self { id, object, error }
     }
 }

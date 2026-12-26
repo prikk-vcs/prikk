@@ -17,7 +17,7 @@
 //!
 //! The bundle importer's tests hold each shared half through the bundle path (a dirty worktree, a rollback that needs the flag).
 
-use prikk_error::{PrikkError, Result};
+use prikk_error::{PrikkError, RefusalKind, Result};
 use prikk_object::{ObjectId, RefStatePayload};
 
 use super::{BundleConnectivityClass, RefStateChainRelation};
@@ -386,4 +386,29 @@ pub(crate) fn capture_for_current_branch_at_block(
     )?;
     mark_current_branch_switch_pending(layout, &pending)?;
     Ok(Some(pending))
+}
+
+/// **0.71.0 Series 3d: one id for one refusal.** `error`, as the refusal of the raise site that gave it `id`: a `Precondition` or an `Integrity` (what the import's own checks raise for a delivery that is refused)
+/// becomes a [`PrikkError::Refusal`] with that id and the same message, so `bundle import`, `bundle preview` and `archive import` print the id the raise site gave it, and not `refused` or
+/// `damaged-repository`. An error that already says what it is (a typed refusal, the delivery-class refusals, a forged signature, a lock, an I/O failure, an unsupported format) is returned as it was.
+#[must_use]
+pub(crate) fn refused_as(id: &'static str, error: PrikkError) -> PrikkError {
+    match error {
+        PrikkError::Precondition(message) | PrikkError::Integrity(message) => PrikkError::Refusal {
+            kind: RefusalKind::Named { id },
+            message,
+        },
+        error @ (PrikkError::Refusal { .. }
+        | PrikkError::BundleNonFastForward { .. }
+        | PrikkError::ForgedPublicationSignature { .. }
+        | PrikkError::Io { .. }
+        | PrikkError::LockConflict { .. }
+        | PrikkError::IncompletePublication(_)
+        | PrikkError::UnsupportedRepositoryFormat(_)
+        | PrikkError::MaintainerKeyIdBound { .. }) => error,
+        other => PrikkError::Refusal {
+            kind: RefusalKind::Named { id },
+            message: other.to_string(),
+        },
+    }
 }

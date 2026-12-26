@@ -97,6 +97,8 @@ mod series2_export_leaves_out_what_nothing_reaches;
 mod series3b_the_crash_states_of_a_chunk;
 #[path = "archive_and_bundle/series3c_no_import_succeeds_and_leaves_verify_failing.rs"]
 mod series3c_no_import_succeeds_and_leaves_verify_failing;
+#[path = "archive_and_bundle/series3d_one_id_for_one_refusal.rs"]
+mod series3d_one_id_for_one_refusal;
 #[path = "archive_and_bundle/series4_two_machines_meet_again.rs"]
 mod series4_two_machines_meet_again;
 #[path = "archive_and_bundle/step0_c1_closure_shapes.rs"]

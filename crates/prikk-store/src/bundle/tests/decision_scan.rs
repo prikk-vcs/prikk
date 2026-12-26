@@ -42,3 +42,48 @@ fn the_decision_names_no_writer() {
         "bundle/decision.rs names a writer: {found:?} -- the decision reads only (see its module doc)"
     );
 }
+
+/// 0.71.0 Series 3d: `refused_as` gives a refusal the id of its raise site, and leaves an error that says what it is as it was. **Red control:** `refused_as` returning its argument turns the first two assertions red.
+#[test]
+fn a_refusal_of_a_delivery_carries_the_id_of_its_raise_site() {
+    use crate::bundle::adopt_local_ref::refused_as;
+    use prikk_error::{PrikkError, RefusalKind};
+    for error in [
+        PrikkError::Precondition("the store would not write it".to_string()),
+        PrikkError::Integrity("the store would not write it".to_string()),
+    ] {
+        match refused_as("store-refused", error) {
+            PrikkError::Refusal {
+                kind: RefusalKind::Named { id },
+                message,
+            } => {
+                assert_eq!(id, "store-refused");
+                assert_eq!(message, "the store would not write it");
+            }
+            other => panic!("not a typed refusal: {other}"),
+        }
+    }
+    // What already says what it is keeps it: a typed refusal with its own id, a lock, an I/O failure.
+    let own = PrikkError::Refusal {
+        kind: RefusalKind::Named {
+            id: "worktree-files-in-the-way",
+        },
+        message: "a file is in the way".to_string(),
+    };
+    assert!(matches!(
+        refused_as("adoption-refused", own),
+        PrikkError::Refusal {
+            kind: RefusalKind::Named {
+                id: "worktree-files-in-the-way"
+            },
+            ..
+        }
+    ));
+    assert!(matches!(
+        refused_as(
+            "admission-refused",
+            PrikkError::lock_conflict("held".to_string())
+        ),
+        PrikkError::LockConflict { .. }
+    ));
+}

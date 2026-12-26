@@ -752,12 +752,18 @@ fn import_archive_stages<R: Read + Seek>(
     let (verify_report, manifest, manifest_checksum) =
         super::verify::verify_archive_checked(source, Some(layout.format()))?;
     if !verify_report.is_internally_consistent() {
-        return Err(PrikkError::Integrity(format!(
-            "archive is not internally consistent -- refusing the import; see `archive verify` \
-             for the detail ({} unresolvable signature(s), {} damage line(s))",
-            verify_report.unresolvable_signatures.len(),
-            verify_report.damaged.len()
-        )));
+        // 0.71.0 Series 3d: the id of this raise site (the archive is not what `archive verify` accepts: a signature that does not resolve, or a damaged record), not `refused`.
+        return Err(PrikkError::Refusal {
+            kind: prikk_error::RefusalKind::Named {
+                id: "archive-not-consistent",
+            },
+            message: format!(
+                "integrity error: archive is not internally consistent -- refusing the import; see `archive verify` \
+                 for the detail ({} unresolvable signature(s), {} damage line(s))",
+                verify_report.unresolvable_signatures.len(),
+                verify_report.damaged.len()
+            ),
+        });
     }
 
     // 0.57.0 U4: an archive from a repository that can hold non-ASCII paths (format 8 and later) is refused by one
@@ -781,8 +787,9 @@ fn import_archive_stages<R: Read + Seek>(
     let mut any_new_author_key = false;
     for entries in author_material.values() {
         for entry in entries {
-            if check_author_key_conflict(layout, &entry.key_id, entry.public_key)?
-                == crate::author::author_key_index::AuthorKeyCheck::New
+            if check_author_key_conflict(layout, &entry.key_id, entry.public_key).map_err(
+                |error| crate::bundle::adopt_local_ref::refused_as("author-key-conflict", error),
+            )? == crate::author::author_key_index::AuthorKeyCheck::New
             {
                 any_new_author_key = true;
             }
@@ -1117,13 +1124,17 @@ fn import_archive_stages<R: Read + Seek>(
             // merge" branches can move rather than clone); this callback only ever holds a borrow
             // from `for_each_object_record`'s own record decode, so it clones here instead -- a
             // scoped cost for this caller, not `admit_one`'s.
-            let admitted = admitter.admit_one(&object_store, envelope.clone(), |key_id| {
-                let mut entries = lookup_author_key_entries(layout, key_id)?;
-                if let Some(carried) = author_material.get(key_id) {
-                    entries.extend(carried.iter().cloned());
-                }
-                Ok(entries)
-            })?;
+            let admitted = admitter
+                .admit_one(&object_store, envelope.clone(), |key_id| {
+                    let mut entries = lookup_author_key_entries(layout, key_id)?;
+                    if let Some(carried) = author_material.get(key_id) {
+                        entries.extend(carried.iter().cloned());
+                    }
+                    Ok(entries)
+                })
+                .map_err(|error| {
+                    crate::bundle::adopt_local_ref::refused_as("admission-refused", error)
+                })?;
             if admitted.merged {
                 type_merged_count = type_merged_count.checked_add(1).ok_or_else(|| {
                     PrikkError::Integrity("merged-object count overflow".to_string())
