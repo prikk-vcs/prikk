@@ -2768,7 +2768,7 @@ fn an_import_refused_for_a_conflicting_author_key_writes_nothing() -> prikk_erro
     let before = crate::test_gates::test_support::repository_bytes(&target)?;
     let result = import_bundle_from_bytes(&target, &bytes, &BundleImportOptions::default_limits());
     assert!(
-        matches!(result, Err(prikk_error::PrikkError::Integrity(ref message)) if message.contains("already has a different recorded public key")),
+        matches!(&result, Err(error) if refusal_id_and_message(error).is_some_and(|(id, message)| id == "author-key-conflict" && message.contains("already has a different recorded public key"))),
         "the conflict must refuse the import: {result:?}"
     );
     assert_eq!(
@@ -3075,7 +3075,7 @@ fn an_invalid_signature_for_a_held_object_refuses_the_import_with_nothing_writte
     let refused =
         import_bundle_from_bytes(&target, &tampered, &BundleImportOptions::default_limits());
     assert!(
-        matches!(refused, Err(prikk_error::PrikkError::InvalidSignature(_))),
+        matches!(&refused, Err(error) if refusal_id_and_message(error).is_some_and(|(id, message)| id == "admission-refused" && message.contains("invalid signature"))),
         "{refused:?}"
     );
     assert_eq!(
@@ -3195,16 +3195,27 @@ fn target_knowing(tag: &str, signers: &[u8]) -> prikk_error::Result<RepositoryLa
     Ok(target)
 }
 
+/// 0.71.0 Series 3d: the id a refused delivery carries (the raise site's own, `bundle::adopt_local_ref::refused_as`) and its message.
+fn refusal_id_and_message(error: &prikk_error::PrikkError) -> Option<(&'static str, &str)> {
+    match error {
+        prikk_error::PrikkError::Refusal {
+            kind: prikk_error::RefusalKind::Named { id },
+            message,
+        } => Some((*id, message.as_str())),
+        _ => None,
+    }
+}
+
 fn assert_bound_refusal(
     result: &prikk_error::Result<crate::BundleImportReport>,
     patch_id: ObjectId,
     count: usize,
 ) {
     assert!(
-        matches!(result, Err(prikk_error::PrikkError::Precondition(message))
-            if message.contains(&format!("patch {patch_id}"))
+        matches!(&result, Err(error) if refusal_id_and_message(error).is_some_and(|(id, message)| id == "admission-refused"
+            && message.contains(&format!("patch {patch_id}"))
                 && message.contains(&format!("{count} counted signatures"))
-                && message.contains("limit of 4")),
+                && message.contains("limit of 4"))),
         "{result:?}"
     );
 }
@@ -3398,8 +3409,8 @@ fn the_bound_stops_verifying_once_the_count_passes_the_limit() -> prikk_error::R
     );
     let verifications = crate::signature_admission::take_bound_maintainer_verifications_for_test();
     assert!(
-        matches!(&refused, Err(prikk_error::PrikkError::Precondition(message))
-            if message.contains(&format!("patch {patch_id}")) && message.contains("limit of 4")),
+        matches!(&refused, Err(error) if refusal_id_and_message(error).is_some_and(|(id, message)| id == "admission-refused"
+            && message.contains(&format!("patch {patch_id}")) && message.contains("limit of 4"))),
         "{refused:?}"
     );
     assert!(
