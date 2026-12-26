@@ -87,6 +87,8 @@ mod s4dfix_an_unreadable_import_journal_has_a_way_out;
 mod s5b_d2_archive_import_adopts_tags;
 #[path = "archive_and_bundle/series1b_a_point_the_repository_does_not_hold_is_not_known_here.rs"]
 mod series1b_a_point_the_repository_does_not_hold_is_not_known_here;
+#[path = "archive_and_bundle/series1b_fix_a_branch_never_given_is_named_and_two_ways_on.rs"]
+mod series1b_fix_a_branch_never_given_is_named_and_two_ways_on;
 #[path = "archive_and_bundle/step0_c1_closure_shapes.rs"]
 mod step0_c1_closure_shapes;
 #[path = "archive_and_bundle/step3b_bundle_import_json.rs"]

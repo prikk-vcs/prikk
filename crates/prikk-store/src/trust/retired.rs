@@ -135,23 +135,43 @@ impl RetiredAdoption {
         self.walk().as_ref().err().map(String::as_str)
     }
 
-    /// **The first object a point of this retirement names that the reader does not hold** (0.71.0 Series 1b): the walk stopped there, so what the point reaches is not known here.
-    /// `None` when every point was walked to its end, or a walk failed (that is [`Self::walk_error`], a different thing).
-    pub(crate) fn first_unheld(&self) -> Option<ObjectId> {
-        if let Ok(reach) = self.walk() {
-            if let Some(id) = reach.first_unheld() {
-                return Some(id);
-            }
-        }
+    /// **What of a point this repository does not hold, by ref** (0.71.0 round 1 fix 1.1): the refs the point lists whose block or ref-state the walk could not read, and the ones it could.
+    /// A retirement names **every local branch** of the retiring repository, so a private branch the follower is never given is ordinary: `held` is then not empty, and **the point cannot be
+    /// ruled out, nor can it be waited for**. `None` when every point was walked to its end, or a walk failed.
+    pub(crate) fn point_not_held(&self) -> Option<PointNotHeld> {
+        let mut points = vec![(&self.point, self.walk())];
         for (_, point, walk) in &self.tighter {
-            let walked = walk.get_or_init(|| {
-                PointReach::compute(&self.layout, point).map_err(|err| err.to_string())
-            });
-            if let Ok(reach) = walked {
-                if let Some(id) = reach.first_unheld() {
-                    return Some(id);
+            points.push((
+                point,
+                walk.get_or_init(|| {
+                    PointReach::compute(&self.layout, point).map_err(|err| err.to_string())
+                }),
+            ));
+        }
+        for (point, walked) in points {
+            let Ok(reach) = walked else { continue };
+            let Some(missing) = reach.first_unheld() else {
+                continue;
+            };
+            let mut not_held = Vec::new();
+            let mut held = Vec::new();
+            for entry in &point.refs {
+                let absent = reach.is_unheld(&entry.tip_block)
+                    || entry
+                        .tip_ref_state
+                        .as_ref()
+                        .is_some_and(|state| reach.is_unheld(state));
+                if absent {
+                    not_held.push((entry.ref_name.clone(), entry.tip_block));
+                } else {
+                    held.push(entry.ref_name.clone());
                 }
             }
+            return Some(PointNotHeld {
+                missing,
+                not_held,
+                held,
+            });
         }
         None
     }
@@ -307,13 +327,80 @@ pub(crate) const WAY_ON_IN_PLACE: &str = "(1) here, under an adopted key, `prikk
      (2) `prikk branch close <ref>` for each ref that holds the stopped work (`prikk verify` names them, and so does `prikk trust maintainer retire --key-id <id> --at <ref>=<block> --plan-only`); \
      (3) `prikk diff --from <point block> --to <old tip>` shows what came after the point: commit on the new branch only what you trust";
 
+/// **What a retirement's point names that this repository does not hold** (0.71.0 round 1 fix 1.1): see [`RetiredAdoption::point_not_held`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct PointNotHeld {
+    /// The first object the walk could not read (the lowest id).
+    pub(crate) missing: ObjectId,
+    /// The refs of the point whose tip block (or recorded ref-state) is not held, each with its block.
+    pub(crate) not_held: Vec<(String, ObjectId)>,
+    /// The refs of the point this repository holds. **Not empty: a branch of the retiring repository was never given here**, and a delivery that holds it may never come.
+    pub(crate) held: Vec<String>,
+}
+
+impl PointNotHeld {
+    /// **Which branch is not held, by name and block**: `heads/wip at <block>`; several joined; or, when no listed tip is the missing object (it lies under a held tip), the object.
+    pub(crate) fn what_is_not_held(&self) -> String {
+        if self.not_held.is_empty() {
+            return format!("{} (under a block the point names)", self.missing);
+        }
+        self.not_held
+            .iter()
+            .map(|(name, block)| format!("{name} at {block}"))
+            .collect::<Vec<_>>()
+            .join(", ")
+    }
+
+    /// **What is known and what is not**, as the sentence of a finding begins it: with a ref of the point held, *nothing that is held reaches it, and the ref not held cannot be ruled out*; with none held,
+    /// *this repository does not hold what the point names*.
+    pub(crate) fn lead(&self) -> String {
+        if self.some_are_held() {
+            format!(
+                "Nothing the point names and this repository holds reaches it, and {} is not held here, so it cannot be ruled out that the point reaches it",
+                self.what_is_not_held()
+            )
+        } else {
+            format!(
+                "This repository does not hold {}, which the point names, so it is not known here whether the point reaches it",
+                self.what_is_not_held()
+            )
+        }
+    }
+
+    /// Whether the point also names a ref this repository holds, so the one not held may be a branch it is never given.
+    pub(crate) fn some_are_held(&self) -> bool {
+        !self.held.is_empty() && !self.not_held.is_empty()
+    }
+
+    /// **The way on, in the order the facts allow it**: bring a delivery that holds what is not held; and where the point also names a ref that is held, **if it is not a branch you are given, or whoever
+    /// retired the key says so, treat the object as signed after the retirement**, with that finding's way on.
+    pub(crate) fn way_on(&self) -> String {
+        if self.some_are_held() {
+            format!(
+                "If you are to have {}, import a delivery that holds it ({POINT_DELIVERY}), and `prikk verify` judges it again with the history it names. \
+                 **If it is not a branch you are given, or whoever retired the key says so, treat this as signed after the retirement**, which is the way on of `{SIGNED_AFTER_RETIREMENT_CODE}`: {WAY_ON_IN_PLACE}",
+                self.what_is_not_held()
+            )
+        } else {
+            POINT_NOT_HELD_WAY_ON.to_string()
+        }
+    }
+}
+
 /// The code of a finding about an object signed by a retired key that the retirement's point does not reach (RFC 172 §3C).
 pub(crate) const SIGNED_AFTER_RETIREMENT_CODE: &str = "PRIKK-TRUST-SIGNED-AFTER-RETIREMENT";
 
-/// **The way on when the point's block is not held** (0.71.0 Series 1b), for a follower with no key as for anyone: bring a delivery that holds the history the point names, and the object is
-/// judged again with it. Run end to end, a keyless follower's, by `trust_and_keys/series1b_the_point_is_not_held_here.rs`.
+/// **The way on when no ref the point names is held** (0.71.0 Series 1b; round 1 fix 1.1), for a follower with no key as for anyone: bring a delivery that holds the history the point names, and the
+/// object is judged again with it. Run end to end, a keyless follower's, by `trust_and_keys/series1b_the_point_is_not_held_here.rs`.
 pub(crate) const POINT_NOT_HELD_WAY_ON: &str = "The way on needs no key of yours: import a delivery that holds the point's block (a bundle or an archive of that history, from whoever sent you the trust record or anyone who holds it: \
      `prikk bundle import --input <file> --adopt` or `prikk archive import <file> --adopt`), and `prikk verify` judges it again with the history it names";
+
+/// The delivery half of the way on, as the sentence for a point of which only some refs are held says it.
+const POINT_DELIVERY: &str = "a bundle or an archive of that history, from whoever sent you the trust record or anyone who holds it: `prikk bundle import --input <file> --adopt` or `prikk archive import <file> --adopt`";
+
+/// **The way on where a finding of this kind is described without the point in hand** (`doctor`'s way out, the gate's refusal): both ways, in order.
+pub(crate) const POINT_NOT_HELD_EITHER_WAY: &str = "bring a delivery that holds the history the point names (a bundle or an archive, from whoever sent you the trust record or anyone who holds it: `prikk bundle import --input <file> --adopt` or `prikk archive import <file> --adopt`), \
+     and `prikk verify` judges it again with the history it names; **if the point also names a branch that was never given to this repository, or whoever retired the key says so, treat the object as signed after the retirement** (the way on of `PRIKK-TRUST-SIGNED-AFTER-RETIREMENT`, which `prikk verify` prints for an object a held point does not reach)";
 
 /// **The code of a finding about an object signed by a retired key when this repository does not hold what the point names** (0.71.0 Series 1b; external reply 100 §5): the walk of
 /// the point stopped at a block (or a ref-state) it does not hold, so *the point does not reach it* is **not known here**, which is not *no*. It is **not damage and not a finding against the key**;
@@ -337,12 +424,12 @@ impl MaintainerTrustPolicy {
             .iter()
             .find_map(|finding| self.retired_find(finding.key_id.as_deref()?))?;
         // 0.71.0 Series 1b: a point whose block this repository does not hold says nothing of the object: *not known here* is not *no*.
-        if let Some(missing) = retired.first_unheld() {
+        // Round 1 fix 1.1: it names the ref that is not held, says the key **was retired**, and where the point also names a ref that is held, says the private-branch way on.
+        if let Some(not_held) = retired.point_not_held() {
             return Some(PublicationTrustIssue::about(
                 POINT_NOT_HELD_CODE,
                 format!(
-                    "{} {} is signed by {}, which {} retired at {}, and this repository does not hold {missing}, which the point names, so it is not known here whether the point reaches it: \
-                     the signature does not count until it is known. Nothing is damaged and no key is wrong. {POINT_NOT_HELD_WAY_ON}",
+                    "{} {} is signed by {}, which {} retired at {}. {}: the signature does not count until it is known. Nothing is damaged. {}",
                     subject.object_type,
                     subject.object_id,
                     retired.key_id,
@@ -351,7 +438,9 @@ impl MaintainerTrustPolicy {
                     } else {
                         "was"
                     },
-                    retired.describe_point()
+                    retired.describe_point(),
+                    not_held.lead(),
+                    not_held.way_on()
                 ),
                 subject.clone(),
             ));

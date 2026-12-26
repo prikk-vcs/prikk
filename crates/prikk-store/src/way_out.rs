@@ -275,8 +275,8 @@ impl WayOut {
                  (3) where a local branch or tag reaches it, restore `.prikk/` from a sound copy taken before the delivery ({SOUND_COPY})"
             ),
             Self::RetirementPointNotHeld => format!(
-                "nothing is damaged and no key is wrong: this repository does not hold a block the retirement's point names, so it cannot tell whether the point reaches the object, and it does not count until it can. {}",
-                crate::trust::retired::POINT_NOT_HELD_WAY_ON
+                "the key was retired, and this repository does not hold everything the retirement's point names, so it cannot tell whether the point reaches the object, and it does not count until it can. Nothing is damaged. {}",
+                crate::trust::retired::POINT_NOT_HELD_EITHER_WAY
             ),
             Self::PublicationKeyNotAdopted => format!(
                 "adopt the key that signed it with `prikk trust maintainer add --key-id <id> --public-key <hex>` and run `prikk verify` \

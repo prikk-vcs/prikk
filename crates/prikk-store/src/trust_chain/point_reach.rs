@@ -148,6 +148,11 @@ impl PointReach {
         self.unheld.iter().next().copied()
     }
 
+    /// Whether the walk could not read `id` (a block or a ref-state the point names that the reader does not hold).
+    pub(crate) fn is_unheld(&self, id: &ObjectId) -> bool {
+        self.unheld.contains(id)
+    }
+
     /// Whether everything this reaches `other` reaches too.
     pub(crate) fn within(&self, other: &Self) -> bool {
         self.blocks.is_subset(&other.blocks)

@@ -91,7 +91,7 @@ fn a_keyless_follower_is_told_the_block_is_not_held_and_the_delivery_that_holds_
     assert_eq!(first.status.code(), Some(0), "{said}");
     assert!(!has_local_branch(&repo), "{said}");
     assert!(
-        said.contains("this repository does not hold") && said.contains("which the point names"),
+        said.contains("This repository does not hold") && said.contains("which the point names"),
         "{said}"
     );
     assert!(

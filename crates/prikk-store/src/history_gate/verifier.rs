@@ -292,14 +292,24 @@ fn received_unadopted_of(
         // 0.71.0 Series 1b: a retired key whose point names a block this repository does not hold is *not known here*, which is not *adopt the key* (a retired key is never adopted again).
         let unheld = policy
             .and_then(|policy| policy.retired_find(&key_id))
-            .and_then(|retired| retired.first_unheld().map(|missing| (retired, missing)));
-        if let Some((retired, missing)) = unheld {
+            .and_then(|retired| retired.point_not_held().map(|held| (retired, held)));
+        if let Some((retired, not_held)) = unheld {
             found.push(ReceivedUnadopted::point_not_held(
                 subject.object_type,
                 subject.object_id,
                 key_id,
                 &retired.describe_point(),
-                missing,
+                &not_held,
+            ));
+            continue;
+        }
+        // Round 1 fix 1.2: a retired key whose point **is** held and does not reach the object: the key was retired, the point does not reach this, and a retired key is not adopted again.
+        if let Some(retired) = policy.and_then(|policy| policy.retired_find(&key_id)) {
+            found.push(ReceivedUnadopted::signed_after_retirement(
+                subject.object_type,
+                subject.object_id,
+                key_id,
+                &retired.describe_point(),
             ));
             continue;
         }
@@ -357,18 +367,39 @@ impl ReceivedUnadopted {
 }
 
 impl ReceivedUnadopted {
+    /// **Signed by a retired key whose point is held and does not reach the object** (0.71.0 round 1 fix 1.2): the key was retired, the point does not reach this, and a retired key is not adopted again; what is
+    /// left is to forget the received history. `prikk verify` says it for a ref `remotes/…` reaches; a local branch that reaches it is the finding `PRIKK-TRUST-SIGNED-AFTER-RETIREMENT`.
+    fn signed_after_retirement(
+        object_type: prikk_object::ObjectType,
+        object_id: ObjectId,
+        key_id: String,
+        point: &str,
+    ) -> Self {
+        let message = format!(
+            "received history signed by {key_id}, which was retired here at {point}, is not verified ({object_type} {object_id}): the point does not reach it, so the signature does not count, and a retired key is not \
+             adopted again, under any id. Nothing is damaged. `prikk received remove <ref>` forgets the received history (what is stored stays stored); nothing re-signs it"
+        );
+        Self {
+            code: RECEIVED_UNADOPTED_CODE,
+            object_type,
+            object_id,
+            key_id,
+            message,
+        }
+    }
+
     /// **Signed by a retired key whose point names a block this repository does not hold** (0.71.0 Series 1b): not verified *yet*, and the way on is a delivery that holds the block, not a key.
     fn point_not_held(
         object_type: prikk_object::ObjectType,
         object_id: ObjectId,
         key_id: String,
         point: &str,
-        missing: ObjectId,
+        not_held: &crate::trust::retired::PointNotHeld,
     ) -> Self {
         let message = format!(
-            "received history signed by {key_id}, which was retired here at {point}, is not verified yet ({object_type} {object_id}): this repository does not hold {missing}, which the point names, \
-             so it is not known here whether the point reaches it. {}; or forget it with `prikk received remove`",
-            crate::trust::retired::POINT_NOT_HELD_WAY_ON
+            "received history signed by {key_id}, which was retired here at {point}, is not verified yet ({object_type} {object_id}). {}: it does not count until it is known. Nothing is damaged. {}; or forget it with `prikk received remove`",
+            not_held.lead(),
+            not_held.way_on()
         );
         Self {
             code: RECEIVED_UNADOPTED_CODE,
