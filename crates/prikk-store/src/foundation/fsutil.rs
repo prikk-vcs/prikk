@@ -109,7 +109,8 @@ pub(crate) use anchored::{
     remove_lock_file_best_effort, remove_worktree_file_required,
     rewrite_in_place_or_create_required, set_regular_file_mode_required,
     stat_file_content_state_if_exists, stat_file_identity_if_exists, stat_file_state_if_exists,
-    sync_appended_file_required, sync_directory_required, truncate_existing_file_required,
+    sync_appended_file_required, sync_directory_required,
+    tolerating_a_path_that_holds_no_regular_file, truncate_existing_file_required,
     truncate_file_empty_required, write_file_atomically, write_worktree_file_atomically,
 };
 

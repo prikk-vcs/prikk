@@ -168,6 +168,8 @@ A write to a file under `.prikk` was refused by the operating system, and the me
 the directory is not writable by the user running prikk: make it writable (`chmod u+w .prikk/cache`, or give it back to the user that owns the repository) and run the command
 again. Nothing was written by the refused write.
 
+The same message, naming a **working file or folder** (`commit`, `diff`, `worktree-status`, `doctor --rebuild-caches`), means this user may not read or enter it: give back the permission, or move it out of the way and `commit` again. `verify` and `doctor` do not fail for it: a path of the working tree that does not hold a readable file is, for the commit-index, an entry that no longer matches (a cache; nothing recorded is wrong).
+
 ### `error: i/o error: repository mutation requires Linux, macOS, or Windows root-scoped filesystem capabilities`
 
 You ran a command that writes (`init`, `commit`, `seal`, …) on a platform other than Linux, macOS or Windows. Commands that only read
@@ -255,7 +257,7 @@ it out and changes no file (it takes the newest queued commit, so take later one
 ### `PRIKK-DOCTOR-COMMIT-INDEX-DIVERGENCE`
 
 The commit-index (`.prikk/cache/commit-index.v2`) lets `commit` skip reading a file whose size, times and identity match what it
-recorded. It is a cache and holds no history: nothing recorded in the repository is wrong. `verify` and `doctor` report a disagreeing
+recorded. It is a cache and holds no history: nothing recorded in the repository is wrong. A path that no longer holds a regular file (a folder, a link, a pipe, a file gone, a parent that became a file) is not a disagreement: there is no stat to match, `commit` reads what stands there, and `verify` and `doctor` say nothing of it. `verify` and `doctor` report a disagreeing
 entry by what `commit` would do with it:
 - **`commit` would not read the file, and leaves the edit out.** `verify` prints `error: commit-index cache disagrees with the worktree for
   at least one path` and `doctor` prints `error [PRIKK-DOCTOR-COMMIT-INDEX-DIVERGENCE]: … the edit is left out of the commit`. The file's

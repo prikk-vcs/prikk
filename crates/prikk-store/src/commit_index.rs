@@ -32,7 +32,8 @@ use prikk_object::{BlobKind, CanonicalEncode, ObjectId};
 
 use crate::foundation::fsutil::{
     ChangeStamp, RootFileStat, read_file_if_exists, remove_file_if_present_required,
-    stat_file_content_state_if_exists, stat_file_state_if_exists, write_file_atomically,
+    stat_file_content_state_if_exists, stat_file_state_if_exists,
+    tolerating_a_path_that_holds_no_regular_file, write_file_atomically,
 };
 use crate::foundation::layout::RepositoryLayout;
 
@@ -240,15 +241,26 @@ pub(crate) fn verify_divergence(
     let mut disagreeing = Vec::new();
     for (path, entry) in index.entries() {
         let relative = Path::new(path);
-        let Some(stat) =
-            stat_file_content_state_if_exists(layout.worktree_mutation_root(), relative)?
+        // 0.72.0 Series 1a: where the path no longer holds a regular file (a folder, a link, a pipe, a parent that became a file, a place this user may not enter) there is no stat to match: the entry is
+        // one `commit` does not rely on, and nothing is damaged. Only a failure to read stays a failure.
+        let root = layout.worktree_mutation_root();
+        let Some(stat) = tolerating_a_path_that_holds_no_regular_file(
+            root,
+            relative,
+            stat_file_content_state_if_exists(root, relative),
+        )?
         else {
             continue;
         };
         if !entry.matches_stat(&stat) {
             continue;
         }
-        let Some(bytes) = read_file_if_exists(layout.worktree_mutation_root(), relative)? else {
+        let Some(bytes) = tolerating_a_path_that_holds_no_regular_file(
+            root,
+            relative,
+            read_file_if_exists(root, relative),
+        )?
+        else {
             continue;
         };
         let actual_hash = content_hash(entry.kind, &bytes)?;

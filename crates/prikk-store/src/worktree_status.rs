@@ -470,7 +470,7 @@ fn worktree_status_from_resolved(
             });
             continue;
         }
-        let bytes = fs::read(&target)?;
+        let bytes = fs::read(&target).map_err(|error| io_naming(&target, &error))?;
         let content_changed = ensure_blob_matches_node_kind(&bytes, *blob_id, node.kind).is_err();
         // 0.64.0 Series 2h: and the permission `commit` records, or a mode change reads as clean and a switch resets it.
         let observed = mode_in(layout.worktree_mutation_root(), &metadata);
@@ -547,6 +547,14 @@ struct UntrackedFound<'a> {
     skipped_nested_repositories: &'a mut Vec<String>,
 }
 
+/// **An i/o failure on a working file or folder, naming it** (0.72.0 Series 1a): `<path>: <error>`, the kind kept. `std::io::Error` alone says *Permission denied* and nothing of where.
+fn io_naming(path: &Path, error: &std::io::Error) -> PrikkError {
+    PrikkError::Io {
+        kind: Some(error.kind()),
+        context: format!("{}: {error}", path.display()),
+    }
+}
+
 fn scan_untracked(
     root: &Path,
     current: &Path,
@@ -558,15 +566,10 @@ fn scan_untracked(
 ) -> Result<()> {
     let entries = match fs::read_dir(current) {
         Ok(entries) => entries,
-        Err(err) => {
-            return Err(PrikkError::Io {
-                kind: None,
-                context: err.to_string(),
-            });
-        }
+        Err(err) => return Err(io_naming(current, &err)),
     };
     for entry in entries {
-        let entry = entry?;
+        let entry = entry.map_err(|error| io_naming(current, &error))?;
         let path = entry.path();
         if is_prikk_metadata_path(root, &path) {
             continue;
@@ -593,7 +596,7 @@ fn scan_untracked(
                 continue;
             }
         }
-        let metadata = fs::symlink_metadata(&path)?;
+        let metadata = fs::symlink_metadata(&path).map_err(|error| io_naming(&path, &error))?;
         if metadata.is_dir() && !metadata.file_type().is_symlink() {
             scan_untracked(
                 root,

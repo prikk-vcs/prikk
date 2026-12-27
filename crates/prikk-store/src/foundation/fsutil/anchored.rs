@@ -47,7 +47,7 @@ pub(crate) use read::{
     ChangeStamp, EntryKind, FileIdentity, KeptRangeReader, RootDirEntry, RootFileStat,
     inspect_entry, list_directory, read_file_if_exists, read_file_range_if_exists,
     read_file_required, stat_file_content_state_if_exists, stat_file_identity_if_exists,
-    stat_file_state_if_exists,
+    stat_file_state_if_exists, tolerating_a_path_that_holds_no_regular_file,
 };
 #[cfg(all(test, any(target_os = "linux", target_os = "macos")))]
 pub(crate) use regular::append_pieces;
@@ -139,12 +139,14 @@ fn naming_the_file<'a>(
             context,
         } => {
             let shown = shown_path(root, relative);
-            let context =
-                if context.contains(&shown) || context.contains(&relative.display().to_string()) {
-                    context
-                } else {
-                    format!("{shown}: {context}")
-                };
+            // "Already names it" is the whole path, or the relative one followed by `: ` (0.72.0: a bare `contains` of a short relative name such as `d` is true of *Permission denied*).
+            let context = if context.contains(&shown)
+                || context.contains(&format!("{}: ", relative.display()))
+            {
+                context
+            } else {
+                format!("{shown}: {context}")
+            };
             PrikkError::Io {
                 kind: Some(kind),
                 context,

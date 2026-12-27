@@ -2,6 +2,13 @@
 
 All notable changes to prikk are recorded here, and for releases before the current block of ten, in `changelog/`. From 0.69.0 this file follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/): one heading per kind (`Security`, `Upgrading`, `Added`, `Changed`, `Deprecated`, `Removed`, `Fixed`, `Output changes`), one short bullet per change, written for a user and linking to the page that explains it. Two kinds are this project's own promise to its consumers: **Upgrading** (what a user or a script must do) and **Output changes** (every changed sentence, before and after, for scripts that match on them). The reasoning and the measurements live in the pages and the RFCs, not here. Sections before 0.69.0 keep the older shape: they are what those releases published.
 
+## Unreleased
+
+### Fixed
+
+- **A tracked file replaced by a folder, a link or a pipe, or a folder replaced by a file or a link, made `prikk verify` and `prikk doctor` exit `1`** (0.60.0 to 0.71.0, run, for a file or a folder alike; it showed only when the file was older than the commit's clock tick): *stage commit-index: failed: … stat target is not a regular file*, or *Not a directory (os error 20)*, and the advice *restore a sound copy*, though nothing was damaged. An entry of the commit-index whose path no longer holds a regular file is now an entry whose stat does not match: the index is a cache, `commit` does not rely on it there, `verify` and `doctor` exit `0`, and `worktree-status` goes on saying what stands there. This holds for a folder, a link, a dangling link and a pipe in place of the file, a parent that became a file, a link, a dangling link or a pipe, a file or folder gone, and a file or a folder this user may not read or enter (before: `verify` and `doctor` exited `1` for a folder that could not be entered). A failure to read (`EIO`) stays a failure, and an entry whose content was changed behind an equal stat is still found. `doctor --rebuild-caches` reads the same way.
+- **`commit`, `diff`, `worktree-status` and `doctor --rebuild-caches` over a file or a folder this user may not read said *i/o error: Permission denied (os error 13)* and nothing else** (0.60.0 to 0.71.0). They now say which: `<path>: Permission denied (os error 13)`, the whole path.
+
 ## 0.71.0 — 2026-12-28
 
 ### Upgrading

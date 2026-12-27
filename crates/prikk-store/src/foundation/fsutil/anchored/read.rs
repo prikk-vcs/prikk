@@ -140,7 +140,9 @@ pub(crate) fn read_file_if_exists(root: &MutationRoot, relative: &Path) -> Resul
     // P1 (RFC 160): a whole read of a store-growing file fails the test that does it, unless a declared scope covers it.
     #[cfg(test)]
     super::whole_read_guard::check_whole_read(relative);
-    let read = ACTIVE_READER.read_file_if_exists(root, relative)?;
+    let read = ACTIVE_READER
+        .read_file_if_exists(root, relative)
+        .map_err(super::naming_the_file(root, relative))?;
     #[cfg(test)]
     if let Some(bytes) = &read {
         read_tally::record(relative, bytes.len());
@@ -158,7 +160,9 @@ pub(crate) fn read_file_range_if_exists(
     offset: u64,
     len: usize,
 ) -> Result<Option<Vec<u8>>> {
-    let read = ACTIVE_READER.read_file_range_if_exists(root, relative, offset, len)?;
+    let read = ACTIVE_READER
+        .read_file_range_if_exists(root, relative, offset, len)
+        .map_err(super::naming_the_file(root, relative))?;
     #[cfg(test)]
     if let Some(bytes) = &read {
         read_tally::record(relative, bytes.len());
@@ -171,7 +175,9 @@ pub(crate) fn stat_file_state_if_exists(
     root: &MutationRoot,
     relative: &Path,
 ) -> Result<Option<RootFileStat>> {
-    ACTIVE_READER.stat_file_state_if_exists(root, relative, true)
+    ACTIVE_READER
+        .stat_file_state_if_exists(root, relative, true)
+        .map_err(super::naming_the_file(root, relative))
 }
 
 /// [`stat_file_state_if_exists`] for a caller that does not read the mode: `mode` is `None`, and the filesystem is not asked whether it keeps one
@@ -180,7 +186,43 @@ pub(crate) fn stat_file_content_state_if_exists(
     root: &MutationRoot,
     relative: &Path,
 ) -> Result<Option<RootFileStat>> {
-    ACTIVE_READER.stat_file_state_if_exists(root, relative, false)
+    ACTIVE_READER
+        .stat_file_state_if_exists(root, relative, false)
+        .map_err(super::naming_the_file(root, relative))
+}
+
+/// **A tracked path that no longer holds a regular file is a path whose stat does not match** (0.72.0 Series 1a). `result` is a read or a stat of one path of a cache's entry
+/// ([`stat_file_content_state_if_exists`], [`read_file_if_exists`]); where it failed because the user changed what stands there (a directory, a link, a pipe or a device in place of the file, a
+/// parent directory that became a file or a link, a path this user may not enter or read), that is `Ok(None)`, the answer for a file that is not there. Any other failure (`EIO`, a damaged
+/// descriptor) is returned as it was. The commit-index is a cache that `commit` does not rely on where the file differs, so a changed working tree is never damage in it.
+pub(crate) fn tolerating_a_path_that_holds_no_regular_file<T>(
+    root: &MutationRoot,
+    relative: &Path,
+    result: Result<Option<T>>,
+) -> Result<Option<T>> {
+    match result {
+        Err(error) if holds_no_regular_file(root, relative, &error) => Ok(None),
+        other => other,
+    }
+}
+
+/// Whether `error`, from a read or stat of `relative`, says that the user changed what stands there rather than that reading failed.
+fn holds_no_regular_file(root: &MutationRoot, relative: &Path, error: &PrikkError) -> bool {
+    match error {
+        // A parent that is a file or a link, or a path this user may not enter or read.
+        PrikkError::Io {
+            kind: Some(std::io::ErrorKind::NotADirectory | std::io::ErrorKind::PermissionDenied),
+            ..
+        } => true,
+        // The final component is a directory, a link, a pipe or a device: the reader's own refusal (`not_a_regular_file`); asked again, what is there.
+        PrikkError::Integrity(_) => matches!(
+            inspect_entry(root, relative),
+            Ok(Some(
+                EntryKind::Directory | EntryKind::Symlink | EntryKind::Other
+            ))
+        ),
+        _ => false,
+    }
 }
 
 /// Stat a regular file's size and, on Linux and macOS, its `(device, inode)`, without opening or reading its content.
@@ -188,12 +230,16 @@ pub(crate) fn stat_file_identity_if_exists(
     root: &MutationRoot,
     relative: &Path,
 ) -> Result<Option<RootFileIdentity>> {
-    ACTIVE_READER.stat_file_identity_if_exists(root, relative)
+    ACTIVE_READER
+        .stat_file_identity_if_exists(root, relative)
+        .map_err(super::naming_the_file(root, relative))
 }
 
 /// List a root-relative directory and classify entries without following symlinks.
 pub(crate) fn list_directory(root: &MutationRoot, relative: &Path) -> Result<Vec<RootDirEntry>> {
-    ACTIVE_READER.list_directory(root, relative)
+    ACTIVE_READER
+        .list_directory(root, relative)
+        .map_err(super::naming_the_file(root, relative))
 }
 
 /// Read and require a root-relative regular file.
