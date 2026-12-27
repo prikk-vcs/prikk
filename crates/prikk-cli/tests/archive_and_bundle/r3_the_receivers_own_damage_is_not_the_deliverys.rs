@@ -153,7 +153,7 @@ fn a_receivers_own_damaged_file_is_never_the_deliverys_fault() {
             .any(|file| file.ends_with("author-keys.container"))
             && files
                 .iter()
-                .any(|file| file.to_string_lossy().contains("containers/blob")),
+                .any(|file| file.starts_with(Path::new("containers").join("blob"))),
         "the sweep reaches the author keys and the object containers: {files:?}"
     );
     let archive_arg = archive.to_str().unwrap().to_string();
