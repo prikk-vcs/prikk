@@ -860,7 +860,7 @@ would admit the delivery. Otherwise each entry is `{"id", "message", "object_typ
 1. an **admission** refusal of an object, found in the import's first pass: `forged-publication-signature` (a held Block or RefState re-sent with an extra MAINTAINER signature by an adopted key that does not
    verify), or `admission-refused` (the signature-count bound, an AUTHOR signature that does not verify), or `store-refused` (the store would not write the object: the same id with a different envelope, an envelope the repository format rejects);
    the first of these in the bundle's own order;
-2. **`author-key-conflict`**: a key id the bundle carries that conflicts with one this repository has recorded;
+2. **`author-key-conflict`**: a key id the bundle carries that conflicts with one this repository has recorded (a failure to read this repository's own author keys is not this: it is listed as `refused`, as is a damaged container at 1);
 3. the **delivery-class refusal** (`id` is `rollback`, `diverged` or `does-not-connect`; `object_type` and `object_id` are `null`), lifted by `--allow-non-fast-forward`;
 4. **`forged-publication-signature`, on a new object** (listed once: not again if the same refusal is already at 1);
 5. **`worktree-files-in-the-way`** (0.71.0; listed as `adoption-refused` before), with `--adopt`: a file is in the way of the tip; and **`adoption-refused`**, with `--adopt`: the queue owns the branch name, the receiver's maintainer key is not adopted here, and the rest of `bundle import --adopt`'s hard refusals.
