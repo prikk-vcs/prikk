@@ -49,6 +49,8 @@ mod r154_part3_own_key_and_the_ways_out;
 mod r154_part4_remaining_controls;
 #[path = "archive_and_bundle/r2_adopting_import_records.rs"]
 mod r2_adopting_import_records;
+#[path = "archive_and_bundle/r3_the_receivers_own_damage_is_not_the_deliverys.rs"]
+mod r3_the_receivers_own_damage_is_not_the_deliverys;
 #[path = "archive_and_bundle/rfc144_bundle_preview.rs"]
 mod rfc144_bundle_preview;
 #[path = "archive_and_bundle/rfc155_archive_export_memory.rs"]

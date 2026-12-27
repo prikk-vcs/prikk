@@ -99,7 +99,7 @@ use prikk_object::{
 };
 
 use crate::author::author_key_index::{
-    check_author_key_conflict, lookup_author_key_entries, record_author_key_material,
+    check_author_key_conflict_judged, lookup_author_key_entries, record_author_key_material,
 };
 use crate::bundle::adopt_local_ref::{
     AdoptionInputs, AdoptionStart, Importer, begin_adoption, capture_for_current_branch,
@@ -787,7 +787,8 @@ fn import_archive_stages<R: Read + Seek>(
     let mut any_new_author_key = false;
     for entries in author_material.values() {
         for entry in entries {
-            if check_author_key_conflict(layout, &entry.key_id, entry.public_key).map_err(
+            // Only the verdict (*this key id has another key*) is `author-key-conflict`; a failure to read this repository's own author keys keeps its class (review 3).
+            if check_author_key_conflict_judged(layout, &entry.key_id, entry.public_key)?.map_err(
                 |error| crate::bundle::adopt_local_ref::refused_as("author-key-conflict", error),
             )? == crate::author::author_key_index::AuthorKeyCheck::New
             {
@@ -1125,15 +1126,19 @@ fn import_archive_stages<R: Read + Seek>(
             // from `for_each_object_record`'s own record decode, so it clones here instead -- a
             // scoped cost for this caller, not `admit_one`'s.
             let admitted = admitter
-                .admit_one(&object_store, envelope.clone(), |key_id| {
+                .admit_one_judged(&object_store, envelope.clone(), |key_id| {
                     let mut entries = lookup_author_key_entries(layout, key_id)?;
                     if let Some(carried) = author_material.get(key_id) {
                         entries.extend(carried.iter().cloned());
                     }
                     Ok(entries)
                 })
-                .map_err(|error| {
-                    crate::bundle::adopt_local_ref::refused_as("admission-refused", error)
+                .map_err(|failure| match failure {
+                    // A verdict on what the archive carries has the id; a failure to read this repository's own objects or keys keeps its class (review 3).
+                    crate::bundle::AdmitFailure::Delivery(error) => {
+                        crate::bundle::adopt_local_ref::refused_as("admission-refused", error)
+                    }
+                    crate::bundle::AdmitFailure::Receiver(error) => error,
                 })?;
             if admitted.merged {
                 type_merged_count = type_merged_count.checked_add(1).ok_or_else(|| {

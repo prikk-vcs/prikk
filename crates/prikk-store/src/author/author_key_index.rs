@@ -534,11 +534,22 @@ pub(crate) fn check_author_key_conflict(
     key_id: &str,
     public_key: [u8; ED25519_KEY_LEN],
 ) -> Result<AuthorKeyCheck> {
+    check_author_key_conflict_judged(layout, key_id, public_key)?
+}
+
+/// [`check_author_key_conflict`] with its two kinds of failure kept apart (0.71.0, review 3): the **outer** `Err` is a failure to read this repository's own author keys (a damaged
+/// container, an unclean tail, an I/O error) and says nothing about the key asked about; the **inner** `Err` is the verdict, *this key id already has another key*. An import that gives
+/// the verdict an id (`author-key-conflict`) gives it to the inner error only.
+pub(crate) fn check_author_key_conflict_judged(
+    layout: &RepositoryLayout,
+    key_id: &str,
+    public_key: [u8; ED25519_KEY_LEN],
+) -> Result<Result<AuthorKeyCheck>> {
     // RFC 150 §2: the three-valued answer is computed once, in `author_key_binding` above, and this
     // function is the half that turns `Mismatch` into the refusal. `key status` reads the same
     // query, so the two cannot drift -- `author_binding_and_commit_agree` perturbs it to prove so.
     match author_key_binding(layout, key_id, public_key)? {
-        AuthorKeyBinding::Matches => return Ok(AuthorKeyCheck::AlreadyRecorded),
+        AuthorKeyBinding::Matches => return Ok(Ok(AuthorKeyCheck::AlreadyRecorded)),
         AuthorKeyBinding::Unrecorded => {
             // RFC 163 §2, Addendum 1 item 2: the write-side tail guard belongs exactly here -- the one
             // outcome that is about to append (`record_author_key_material`'s own `None` arm). A key
@@ -554,14 +565,14 @@ pub(crate) fn check_author_key_conflict(
                 tail_offset,
                 "run `prikk doctor --repair-tails`, then retry",
             )?;
-            return Ok(AuthorKeyCheck::New);
+            return Ok(Ok(AuthorKeyCheck::New));
         }
         AuthorKeyBinding::Mismatch => {}
     }
     let existing = lookup_author_key_entries(layout, key_id)?;
     if let Some(conflicting) = existing.first() {
         if key_id == LEGACY_AUTHOR_KEY_ID {
-            return Err(PrikkError::Integrity(format!(
+            return Ok(Err(PrikkError::Integrity(format!(
                 "author key_id {key_id} already has a different recorded public key ({}): both \
                  installations use the legacy default key id `{LEGACY_AUTHOR_KEY_ID}`, and one \
                  key_id binds to one public key. History already signed under \
@@ -570,16 +581,16 @@ pub(crate) fn check_author_key_conflict(
                  (point PRIKK_AUTHOR_SEED_FILE at it), or set PRIKK_AUTHOR_KEY_ID -- and new history signed that way commits and imports",
                 prikk_hash::to_hex(&conflicting.public_key),
                 crate::new_key_route::new_key_command(crate::new_key_route::NewKeyRole::Author)
-            )));
+            ))));
         }
-        return Err(PrikkError::Integrity(format!(
+        return Ok(Err(PrikkError::Integrity(format!(
             "author key_id {key_id} already has a different recorded public key ({}); one key_id \
              binds to one public key -- this looks like a key-rotation attempt, which is not \
              supported and is indistinguishable from impersonation",
             prikk_hash::to_hex(&conflicting.public_key)
-        )));
+        ))));
     }
-    Ok(AuthorKeyCheck::New)
+    Ok(Ok(AuthorKeyCheck::New))
 }
 
 /// Record `key_id`'s public key at authoring time. Idempotent if this exact `(key_id, public_key)`

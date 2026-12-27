@@ -3113,25 +3113,42 @@ impl CarriedSignatureAdmitter {
         })
     }
 
-    /// RFC 156 §4 rules 1-3 for one carried object.
+    /// RFC 156 §4 rules 1-3 for one carried object, the failure as one error (every caller that does not tell the two kinds apart: `sync accept`, the first-write check of `bundle import`).
+    pub(crate) fn admit_one(
+        &self,
+        stored_objects: &impl ObjectReader,
+        envelope: ObjectEnvelope,
+        author_material: impl FnMut(&str) -> Result<Vec<AuthorKeyEntry>>,
+    ) -> Result<AdmittedOne> {
+        self.admit_one_judged(stored_objects, envelope, author_material)
+            .map_err(AdmitFailure::into_error)
+    }
+
+    /// RFC 156 §4 rules 1-3 for one carried object, **with the failure told by whose it is** (0.71.0, review 3): [`AdmitFailure::Delivery`] is a verdict on what was carried (a signature that does
+    /// not verify, a signer set over the bound, two records that disagree); [`AdmitFailure::Receiver`] is a failure to read **this repository** (the stored copy of the object, the author keys it
+    /// is judged against) and says nothing about the delivery. An import gives its id for a verdict on the delivery (`admission-refused`) to the first and not to the second.
     ///
     /// Takes `envelope` by value (0.55.0 step 3 Part 3b-ii): the two "nothing to merge" branches
     /// (not already stored, and format 6) move it straight into the returned [`AdmittedOne`]
     /// instead of cloning it, since neither branch changes it.
-    pub(crate) fn admit_one(
+    pub(crate) fn admit_one_judged(
         &self,
         stored_objects: &impl ObjectReader,
         mut envelope: ObjectEnvelope,
         mut author_material: impl FnMut(&str) -> Result<Vec<AuthorKeyEntry>>,
-    ) -> Result<AdmittedOne> {
+    ) -> std::result::Result<AdmittedOne, AdmitFailure> {
         // 0.68.0 Series 1a: a received signature's unsigned `created_at` is written as 0, here, before anything is judged or stored.
         let times_zeroed =
             crate::signature_admission::write_received_signature_times_as_zero(&mut envelope);
         // Read through the caller's session, opened under the active lock, so the count below is the one
         // every other importer sees (RFC 156 §7.4 rule 5).
-        let Some(stored) = stored_objects.read_object(envelope.object_id())? else {
+        let Some(stored) = stored_objects
+            .read_object(envelope.object_id())
+            .map_err(AdmitFailure::Receiver)?
+        else {
             // A new object is stored as carried; the bound applies to it as to a merge.
-            crate::signature_admission::require_within_signature_bound(&envelope, &self.policy)?;
+            crate::signature_admission::require_within_signature_bound(&envelope, &self.policy)
+                .map_err(AdmitFailure::Delivery)?;
             return Ok(AdmittedOne {
                 envelope,
                 merged: false,
@@ -3148,20 +3165,30 @@ impl CarriedSignatureAdmitter {
                 times_zeroed,
             });
         }
+        // The author keys are this repository's own (plus the delivery's carried ones): a failure to read them is the receiver's.
+        let mut material_unreadable = false;
+        let mut judged_material =
+            |key_id: &str| author_material(key_id).inspect_err(|_| material_unreadable = true);
         let decided = crate::signature_admission::admit_signatures(
             stored,
             &envelope,
             &self.policy,
             self.command,
-            &mut author_material,
-        )?;
+            &mut judged_material,
+        );
+        let decided = match decided {
+            Ok(decided) => decided,
+            Err(error) if material_unreadable => return Err(AdmitFailure::Receiver(error)),
+            Err(error) => return Err(AdmitFailure::Delivery(error)),
+        };
         if decided.adds_signatures {
             // Judged as it would be stored: the union. A copy adding nothing writes nothing, so a set a
             // local writer filled past the limit never refuses a re-import.
             crate::signature_admission::require_within_signature_bound(
                 &decided.envelope,
                 &self.policy,
-            )?;
+            )
+            .map_err(AdmitFailure::Delivery)?;
         }
         Ok(AdmittedOne {
             envelope: decided.envelope,
@@ -3169,6 +3196,23 @@ impl CarriedSignatureAdmitter {
             dropped: decided.dropped,
             times_zeroed,
         })
+    }
+}
+
+/// Whose failure an admission is (see [`CarriedSignatureAdmitter::admit_one_judged`]).
+pub(crate) enum AdmitFailure {
+    /// A verdict on what the delivery carries.
+    Delivery(PrikkError),
+    /// A failure to read this repository's own objects or author keys.
+    Receiver(PrikkError),
+}
+
+impl AdmitFailure {
+    /// The error, whichever it is.
+    pub(crate) fn into_error(self) -> PrikkError {
+        match self {
+            Self::Delivery(error) | Self::Receiver(error) => error,
+        }
     }
 }
 

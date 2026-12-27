@@ -206,8 +206,12 @@ pub(crate) fn verify_advance(
                 }
             }
         }
+        // A failure to read this repository's own author keys is not a verdict on the patch (review 3): it is returned as it is, and the import says what could not be read.
+        let mut own_keys_unreadable = false;
         if let Err(error) = verify_author_signatures_with(&envelope, |key_id| {
-            let mut entries = lookup_author_key_entries(layout, key_id)?;
+            let mut entries = lookup_author_key_entries(layout, key_id).inspect_err(|_| {
+                own_keys_unreadable = true;
+            })?;
             for entry in bundle_author_keys
                 .iter()
                 .filter(|entry| entry.key_id == key_id)
@@ -221,6 +225,9 @@ pub(crate) fn verify_advance(
             }
             Ok(entries)
         }) {
+            if own_keys_unreadable {
+                return Err(error);
+            }
             return Ok(fails(ObjectType::Patch, *patch_id, error));
         }
     }

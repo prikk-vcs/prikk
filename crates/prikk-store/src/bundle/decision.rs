@@ -43,7 +43,7 @@ use super::{
     force_connectivity_class_for_test,
 };
 use crate::author::author_key_index::{
-    AuthorKeyEntry, check_author_key_conflict, lookup_author_key_entries,
+    AuthorKeyEntry, check_author_key_conflict_judged, lookup_author_key_entries,
 };
 use crate::foundation::file_codec::decode_envelope_file;
 use crate::foundation::fsutil::len_to_u64;
@@ -90,6 +90,16 @@ impl ImportRefusal {
         // The import raises this same error, so it prints the id the preview lists.
         let error = adopt_local_ref::refused_as(id, error);
         Self { id, object, error }
+    }
+
+    /// 0.71.0, review 3: a refusal that is **the receiver's own** -- this repository's objects or keys could not be read -- and so judges nothing the delivery carries. It is listed as `refused`
+    /// and the import prints the error with the class it had, as 0.70.0's imports did (the preview listed it as `admission-refused` or `author-key-conflict`, which was wrong then too).
+    fn receivers_own(object: Option<(ObjectType, ObjectId)>, error: PrikkError) -> Self {
+        Self {
+            id: "refused",
+            object,
+            error,
+        }
     }
 }
 
@@ -462,7 +472,7 @@ pub(super) fn decide(
             }
         }
         if pass1_refusal.is_none() {
-            match admitter.admit_one(&*store, envelope, &author_material_closure) {
+            match admitter.admit_one_judged(&*store, envelope, &author_material_closure) {
                 Ok(admitted) => {
                     if let Err(error) = store.check_write(&admitted.envelope) {
                         pass1_refusal = Some(ImportRefusal::new(
@@ -476,9 +486,15 @@ pub(super) fn decide(
                     // read again once `check_write` has judged it -- pass 1 keeps only `merged` from here on.
                     drop(admitted);
                 }
-                Err(error) => {
+                Err(crate::bundle::AdmitFailure::Delivery(error)) => {
                     pass1_refusal = Some(ImportRefusal::new(
                         "admission-refused",
+                        Some((object_type, object_id)),
+                        error,
+                    ));
+                }
+                Err(crate::bundle::AdmitFailure::Receiver(error)) => {
+                    pass1_refusal = Some(ImportRefusal::receivers_own(
                         Some((object_type, object_id)),
                         error,
                     ));
@@ -549,9 +565,16 @@ pub(super) fn decide(
     // first object write, under the same lock the pointer write later runs under.
     let mut refusals: Vec<ImportRefusal> = pass1_refusal.into_iter().collect();
     for (key_id, public_key) in &bundle_key_ids {
-        if let Err(error) = check_author_key_conflict(layout, key_id, *public_key) {
-            refusals.push(ImportRefusal::new("author-key-conflict", None, error));
-            break;
+        match check_author_key_conflict_judged(layout, key_id, *public_key) {
+            Ok(Ok(_)) => {}
+            Ok(Err(error)) => {
+                refusals.push(ImportRefusal::new("author-key-conflict", None, error));
+                break;
+            }
+            Err(error) => {
+                refusals.push(ImportRefusal::receivers_own(None, error));
+                break;
+            }
         }
     }
 
