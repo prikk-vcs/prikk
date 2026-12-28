@@ -49,7 +49,7 @@ Scripts and outputs: `.git-exclude/logs/0.70.0-series-3-rfc/`.
 
 ## 3. K2a: an AUTHOR key can be retired
 
-**`prikk trust author retire --key-id ID [--public-key HEX] [--reason TEXT] [--plan-only]`.** It reads no seed.
+**`prikk trust author retire --key-id ID [--reason TEXT] [--plan-only]`.** It reads no seed.
 
 - **The point is now:** the patches reachable from this repository's local refs when it runs. Those stay `sound`. No `--at`: nothing asks for
   an earlier point yet.
@@ -64,8 +64,23 @@ Scripts and outputs: `.git-exclude/logs/0.70.0-series-3-rfc/`.
   `author.key-id` away, then `prikk key generate --role author --out <path>`. The second alone refuses, because the files exist (measured). On Windows the
   sentence gives the Windows route.
 - **There is no "un-retire".** A key retired by mistake is replaced by a new one, which costs one command. What it signed stays `sound`.
-- **One id with two recorded keys:** `--public-key` names which of the two is retired. The other is then the one the id means, and the state
-  is cleared. Without `--public-key`, such an id is refused and both keys are printed.
+- **One id with two recorded keys:** no released prikk ever made one (0.23.0 brought the record and its check together), so there is no `--public-key`.
+
+**Amended 2026-12-28, after the design round of 0.72.0:**
+- **It needs repository format 12,** made only by `prikk format upgrade --to 12`; `init` keeps making 10. Shown by runs: 0.63.0 to 0.71.0 go on saying `sound`.
+- **The retirement is a record of the trust chain,** with the local tips as its point. So `trust export` and `trust import` carry it, and an archive does not. The guide's restore and `archive export` say so. An archive that
+  carried it could stop the receiver from committing with their own key, because a retired key is refused.
+- It asks no question, as `trust maintainer retire` asks none. `--plan-only` is where the advice stands that is only true before.
+
+## 3a. Accepted work can be taken back (added 2026-12-28; scope of 0.72.0, approved by the owner the same day)
+
+**`prikk sync unaccept <patch-id>…`** is to `sync accept` what `uncommit` is to `commit`. Accepted work that nobody will seal leaves `sync pending`, and an archive made afterwards does not hold it.
+
+- **It takes back exactly the patches you name, or nothing.** If others must go with them (the same claim, another claim that holds the patch, work that builds on it), it refuses, names them, and prints the whole command.
+- **The content stays on this disk,** and in every archive made before. The command says so.
+- **Accepting the same work again brings it back.** Nothing else does: `archive import` does not.
+- Sealed work is refused, and the sentence names the way for it.
+- It needs format 12 too: an older prikk goes on listing the work and putting it into archives (run). **One step for both.**
 
 ## 4. K2b: a new key continues an old one
 
