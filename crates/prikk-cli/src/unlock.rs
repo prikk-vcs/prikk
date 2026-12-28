@@ -219,7 +219,7 @@ fn clear_one_holder(
         Ok(())
     } else {
         Err(format!(
-            "{} of {} lock(s) were not cleared: they no longer hold what was listed (see `kept:` above); run `prikk unlock` to list what is held now",
+            "{} of {} lock(s) were not cleared (each `kept:` line above says why: it changed hands since the listing, or removing it failed); run `prikk unlock` to list what is held now",
             report.kept.len(),
             held.len()
         )
@@ -263,7 +263,9 @@ fn refuse_group_not_shown_gone(pid: u32, lock: &HeldLock) -> String {
     format!(
         "precondition not met: {what} -- refusing to clear any lock of pid {pid}; nothing was cleared. `unlock --pid` clears only holders that do not appear to be running; \
          `--lock <path> --force` clears one lock anyway, {}. What these words mean: {LIVENESS_WORDS_URL}",
-        FORCE_RISK.trim_start_matches("--force clears it anyway, ")
+        FORCE_RISK
+            .trim_start_matches("--force clears it anyway, ")
+            .trim_end_matches('.')
     )
 }
 

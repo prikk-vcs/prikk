@@ -608,6 +608,52 @@ fn a_lock_taken_again_or_gone_since_the_listing_is_kept_and_the_untouched_one_is
     Ok(())
 }
 
+/// 0.72.0 round 1 review, F5: a removal that fails (here: the folder of one of the three locks may not be written) is **kept with its reason**, the third lock is still cleared, and the
+/// report is returned: the user is told which locks are gone and which are not.
+#[cfg(unix)]
+#[test]
+#[allow(clippy::expect_used)]
+fn a_removal_that_fails_is_kept_with_its_reason_and_the_report_is_not_lost() -> Result<()> {
+    use std::os::unix::fs::PermissionsExt as _;
+    let root = unique_temp_dir("unlock-holder-removal-fails");
+    let layout = RepositoryLayout::init(root.clone())?;
+    let facts = crate::lock_holder::own_facts();
+    let objects = layout.lockable_container_lock_path(LockableContainer::ObjectStore);
+    let log = layout.lockable_container_lock_path(LockableContainer::RefLog);
+    let active = layout.default_active_lock_path();
+    for (path, kind) in [
+        (&objects, "container:object-store"),
+        (&log, "container:ref-log"),
+        (&active, "active"),
+    ] {
+        std::fs::write(path, crate::lock_holder::render_body(kind, 999_999, facts))?;
+    }
+    let locks = list_held_locks(&layout)?;
+    let held = locks_of_holder(&locks, 999_999);
+    assert_eq!(held.len(), 3);
+    // The folder the object-store lock is in may be read and entered and not written: its removal is refused by the system.
+    let containers = objects.parent().expect("a lock has a folder").to_path_buf();
+    assert_ne!(Some(containers.as_path()), log.parent());
+    assert_ne!(Some(containers.as_path()), active.parent());
+    std::fs::set_permissions(&containers, std::fs::Permissions::from_mode(0o500))?;
+    let report = clear_locks_of_holder(&layout, &held);
+    std::fs::set_permissions(&containers, std::fs::Permissions::from_mode(0o700))?;
+    let report = report?;
+    assert_eq!(report.cleared.len(), 2, "{report:?}");
+    assert!(
+        report.cleared.contains(&log) && report.cleared.contains(&active),
+        "{report:?}"
+    );
+    assert_eq!(report.kept.len(), 1, "{report:?}");
+    assert!(
+        report.kept[0].0 == objects && report.kept[0].1.contains("removing it failed"),
+        "{report:?}"
+    );
+    assert!(objects.is_file() && !log.exists() && !active.exists());
+    let _ = std::fs::remove_dir_all(root);
+    Ok(())
+}
+
 /// The same pid with **another start time** is another holder (a pid used again): the lock is kept.
 #[test]
 fn a_lock_whose_recorded_start_time_changed_is_another_holder_and_is_kept() -> Result<()> {

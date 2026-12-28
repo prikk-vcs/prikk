@@ -215,22 +215,43 @@ pub(crate) fn tolerating_a_path_that_holds_no_regular_file<T>(
 }
 
 /// Whether `error`, from a read or stat of `relative`, says that the user changed what stands there rather than that reading failed.
+///
+/// **By what stands on the disk, never by the words of the error** (0.72.0 round 1 review, F7). The refusal of a parent that became a file or a link comes with another `kind` on each
+/// backend: `NotADirectory` or `PermissionDenied` from the operating system on Linux and macOS, and **no kind** on Windows (`windows.rs::validate_directory_not_reparse_point`:
+/// *expected a directory*, *refusing to resolve through a reparse point*, a folder replaced by a file, a link or a junction) and on the path-only backend. So an error that is an integrity
+/// refusal or has no kind is judged by asking again, entry by entry from the top, what stands at each component ([`a_component_is_not_what_a_cache_entry_names`]).
 fn holds_no_regular_file(root: &MutationRoot, relative: &Path, error: &PrikkError) -> bool {
     match error {
-        // A parent that is a file or a link, or a path this user may not enter or read.
+        // A parent that is a file or a link, or a path this user may not enter or read (the operating system's own word).
         PrikkError::Io {
             kind: Some(std::io::ErrorKind::NotADirectory | std::io::ErrorKind::PermissionDenied),
             ..
         } => true,
-        // The final component is a directory, a link, a pipe or a device: the reader's own refusal (`not_a_regular_file`); asked again, what is there.
-        PrikkError::Integrity(_) => matches!(
-            inspect_entry(root, relative),
-            Ok(Some(
-                EntryKind::Directory | EntryKind::Symlink | EntryKind::Other
-            ))
-        ),
+        // The reader's own refusal of a final component that is a directory, a link, a pipe or a device (`not_a_regular_file`), or a refusal that says nothing of its kind: asked again.
+        PrikkError::Integrity(_) | PrikkError::Io { kind: None, .. } => {
+            a_component_is_not_what_a_cache_entry_names(root, relative)
+        }
         _ => false,
     }
+}
+
+/// Walk `relative` from its first component, asking what stands at each prefix **without following a link** ([`inspect_entry`]): a prefix that is not a folder (a file, a link, a
+/// junction, a pipe) before the last component, or a last component that is not a regular file, is a path the user changed. A component that is absent, or any failure of the question
+/// itself, is `false`: the error is then returned as it was.
+fn a_component_is_not_what_a_cache_entry_names(root: &MutationRoot, relative: &Path) -> bool {
+    let components: Vec<_> = relative.components().collect();
+    let mut prefix = PathBuf::new();
+    for (position, component) in components.iter().enumerate() {
+        prefix.push(component);
+        let last = position + 1 == components.len();
+        match inspect_entry(root, &prefix) {
+            Ok(Some(EntryKind::Directory)) if !last => {}
+            Ok(Some(EntryKind::Regular)) if last => return false,
+            Ok(Some(_)) => return true,
+            Ok(None) | Err(_) => return false,
+        }
+    }
+    false
 }
 
 /// Stat a regular file's size and, on Linux and macOS, its `(device, inode)`, without opening or reading its content.

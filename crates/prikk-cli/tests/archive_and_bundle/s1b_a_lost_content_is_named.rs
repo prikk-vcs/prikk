@@ -108,8 +108,14 @@ fn archive_verify_names_the_lost_content_what_needs_it_and_the_way_out() {
         let (repo, good, lost) = lost_content(tag, with_delete);
         let verify = run(&repo, &["archive", "verify", lost.to_str().unwrap()]);
         let text = said(&verify);
-        // The exit code is what it was: an archive that agrees with itself.
-        assert!(verify.status.success(), "{tag}: {text}");
+        // Round 1 review, F1: the archive agrees with itself and is not one to rely on, so the exit is 1 and the last line says what to do.
+        assert_eq!(verify.status.code(), Some(1), "{tag}: {text}");
+        assert!(
+            text.contains("error: the history this archive was made from needs ")
+                && text.contains("keep any older backup")
+                && text.contains("`prikk archive import` still takes this one"),
+            "{tag}: the error: {text}"
+        );
         assert!(
             text.contains("missing content: blob ")
                 && text.contains(" is needed by patch ")
@@ -137,8 +143,17 @@ fn archive_verify_names_the_lost_content_what_needs_it_and_the_way_out() {
                 && json.contains("\"object_type\": \"blob\""),
             "{tag}: {json}"
         );
+        // `ok` is the exit code's answer, and `structure` and `closure` say the archive agrees with itself.
+        assert!(
+            json.contains("\"ok\": false")
+                && json.contains("\"structure\": { \"ok\": true }")
+                && json.contains("\"closure\": { \"ok\": true }"),
+            "{tag}: {json}"
+        );
         // The sound archive of the same history says nothing of it.
-        let sound = said(&run(&repo, &["archive", "verify", good.to_str().unwrap()]));
+        let sound_run = run(&repo, &["archive", "verify", good.to_str().unwrap()]);
+        let sound = said(&sound_run);
+        assert!(sound_run.status.success(), "{tag}: {sound}");
         assert!(!sound.contains("missing content"), "{tag}: {sound}");
         let _ = std::fs::remove_dir_all(&repo);
     }

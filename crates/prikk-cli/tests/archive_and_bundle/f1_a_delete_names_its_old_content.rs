@@ -378,9 +378,15 @@ fn a_needed_blob_that_is_gone_is_refused_by_a_first_adoption_with_and_without_a_
             "{tag}: {}",
             said(&export)
         );
-        support::ok(
-            &run(&repo, &["archive", "verify", archive.to_str().unwrap()]),
-            "archive verify judges what the archive holds",
+        // 0.72.0 round 1 review, F1: the archive agrees with itself and says what it lacks, and the exit is 1 for the content the history needs and the archive does not carry.
+        let verified = run(&repo, &["archive", "verify", archive.to_str().unwrap()]);
+        assert_eq!(verified.status.code(), Some(1), "{}", {
+            String::from_utf8_lossy(&verified.stdout)
+        });
+        assert!(
+            String::from_utf8_lossy(&verified.stdout).contains("structurally sound: true")
+                && String::from_utf8_lossy(&verified.stdout).contains("missing content: blob "),
+            "archive verify judges what the archive holds"
         );
 
         let receiver = receiver(&format!("{tag}-receiver"));

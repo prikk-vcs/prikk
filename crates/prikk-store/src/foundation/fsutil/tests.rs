@@ -576,3 +576,61 @@ fn a_kept_descriptor_opens_once_and_reads_the_file_as_it_is_at_each_read() {
     );
     let _ = fs::remove_dir_all(&path);
 }
+
+/// 0.72.0 round 1 review, F7: the refusal of a parent that became a file, a link or a junction has **no `kind`** on Windows (and on the path-only backend), so `tolerating_a_path_that_holds_no_regular_file`
+/// judges an error without a kind (and an integrity refusal) by asking again what stands at each component, never by the words of the error. Run on every platform with a made-up error
+/// that has no kind: a changed path is `Ok(None)`, a path nothing changed is the error as it was.
+#[test]
+#[allow(clippy::unwrap_used)]
+fn an_error_without_a_kind_is_judged_by_what_stands_at_each_component() {
+    use super::tolerating_a_path_that_holds_no_regular_file;
+    use prikk_error::PrikkError;
+
+    fn no_kind() -> prikk_error::Result<Option<()>> {
+        Err(PrikkError::Io {
+            kind: None,
+            context: "expected a directory: d".to_string(),
+        })
+    }
+    let path = unique_temp_dir("tolerating-no-kind");
+    let root = mutation_root(&path);
+    fs::create_dir(path.join("folder")).unwrap();
+    fs::write(path.join("folder").join("one.txt"), b"x").unwrap();
+    fs::write(path.join("file"), b"x").unwrap();
+    // A parent that is a file, a final component that is a folder: the user changed them.
+    for changed in ["file/one.txt", "folder/one.txt/deeper", "folder"] {
+        // `folder/one.txt/deeper`: the parent `folder/one.txt` is a file. `folder` as a final component is a folder, not a file.
+        assert!(
+            matches!(
+                tolerating_a_path_that_holds_no_regular_file(&root, Path::new(changed), no_kind()),
+                Ok(None)
+            ),
+            "{changed}"
+        );
+    }
+    // A link as a parent, where one can be made.
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink("folder", path.join("link")).unwrap();
+        assert!(
+            matches!(
+                tolerating_a_path_that_holds_no_regular_file(
+                    &root,
+                    Path::new("link/one.txt"),
+                    no_kind()
+                ),
+                Ok(None)
+            ),
+            "a link as a parent"
+        );
+    }
+    // Nothing changed: a regular file under real folders, a path that is absent, a parent that is absent: the error stays.
+    for unchanged in ["folder/one.txt", "folder/absent.txt", "absent/one.txt"] {
+        assert!(
+            tolerating_a_path_that_holds_no_regular_file(&root, Path::new(unchanged), no_kind())
+                .is_err(),
+            "{unchanged}"
+        );
+    }
+    let _ = fs::remove_dir_all(&path);
+}

@@ -274,7 +274,19 @@ pub fn clear_locks_of_holder(
         kept: Vec::new(),
     };
     for listed in locks {
-        let Some(now) = read_lock_if_present(layout, &listed.path)? else {
+        // A failure on one lock (it cannot be read, or its removal is refused) is **kept with its reason** and the rest go on: the user is told which locks are gone and which are
+        // not, and the report is never dropped by a `?` after some were already removed (0.72.0 round 1 review, F5).
+        let now = match read_lock_if_present(layout, &listed.path) {
+            Ok(now) => now,
+            Err(error) => {
+                report.kept.push((
+                    listed.path.clone(),
+                    format!("it could not be read again: {error}"),
+                ));
+                continue;
+            }
+        };
+        let Some(now) = now else {
             report.kept.push((
                 listed.path.clone(),
                 "the lock file is already gone".to_string(),
@@ -295,8 +307,12 @@ pub fn clear_locks_of_holder(
             ));
             continue;
         }
-        clear_lock(layout, &listed.path)?;
-        report.cleared.push(listed.path.clone());
+        match clear_lock(layout, &listed.path) {
+            Ok(_) => report.cleared.push(listed.path.clone()),
+            Err(error) => report
+                .kept
+                .push((listed.path.clone(), format!("removing it failed: {error}"))),
+        }
     }
     Ok(report)
 }

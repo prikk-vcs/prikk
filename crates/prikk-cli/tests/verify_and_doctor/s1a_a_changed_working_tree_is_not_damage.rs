@@ -6,7 +6,7 @@
 //!
 //! One row for each member of the class: folder, link, dangling link, pipe, a parent that became a file, a link, a dangling link or a pipe, the file gone, the folder gone, the file or the
 //! folder not readable. **Red on 0.71.0's source** (`.git-exclude/logs/0.72.0-s1a/`). The control: an entry that hides a rewrite behind an equal stat is still found, beside a path that is a folder now.
-//! Unix-only rows (links, pipes, mode bits) are gated by `cfg(unix)`; a folder, a file and a gone path run everywhere.
+//! Unix-only rows (links, pipes, mode bits) are gated by `cfg(unix)`; the Windows rows (a junction, a symbolic link where one can be made) by `cfg(windows)`; a folder, a file and a gone path run everywhere.
 
 #![allow(clippy::expect_used, clippy::unwrap_used)]
 
@@ -88,6 +88,68 @@ fn a_file_or_a_folder_gone() {
     std::fs::remove_dir_all(repo.join("d")).unwrap();
     is_not_damage(&repo, "gone");
     let _ = std::fs::remove_dir_all(&repo);
+}
+
+/// Windows rows (0.72.0 round 1 review, F7): a parent that became a **junction** (`mklink /J`, no privilege needed), and a file or a folder that became a symbolic link where this
+/// user may make one (it needs the privilege or developer mode: where `symlink_*` is refused the row says so and passes). The refusal of such a parent has **no kind** on Windows, so
+/// the rule asks again what stands at each component. Run by the Windows CI job; not run on the machine the change was written on.
+#[cfg(windows)]
+mod windows_only {
+    use super::*;
+
+    fn junction(link: &Path, target: &Path) {
+        let status = std::process::Command::new("cmd")
+            .args(["/C", "mklink", "/J"])
+            .arg(link)
+            .arg(target)
+            .output()
+            .unwrap();
+        assert!(
+            status.status.success(),
+            "mklink /J: {}",
+            String::from_utf8_lossy(&status.stdout)
+        );
+    }
+
+    #[test]
+    fn a_folder_replaced_by_a_junction() {
+        let repo = committed("s1a-folder-junction", &["d/one.txt"]);
+        std::fs::rename(repo.join("d"), repo.join("e")).unwrap();
+        junction(&repo.join("d"), &repo.join("e"));
+        is_not_damage(&repo, "folder -> junction");
+        let _ = std::fs::remove_dir(repo.join("d"));
+        let _ = std::fs::remove_dir_all(&repo);
+    }
+
+    #[test]
+    fn a_file_replaced_by_a_junction_to_a_folder() {
+        let repo = committed("s1a-file-junction", &["one.txt"]);
+        std::fs::remove_file(repo.join("one.txt")).unwrap();
+        std::fs::create_dir(repo.join("e")).unwrap();
+        junction(&repo.join("one.txt"), &repo.join("e"));
+        is_not_damage(&repo, "file -> junction");
+        let _ = std::fs::remove_dir(repo.join("one.txt"));
+        let _ = std::fs::remove_dir_all(&repo);
+    }
+
+    #[test]
+    fn a_file_or_a_folder_replaced_by_a_symbolic_link_where_one_can_be_made() {
+        use std::os::windows::fs::{symlink_dir, symlink_file};
+        let repo = committed("s1a-file-symlink", &["one.txt", "d/two.txt"]);
+        std::fs::remove_file(repo.join("one.txt")).unwrap();
+        std::fs::rename(repo.join("d"), repo.join("e")).unwrap();
+        if symlink_file(repo.join("e").join("two.txt"), repo.join("one.txt")).is_err()
+            || symlink_dir(repo.join("e"), repo.join("d")).is_err()
+        {
+            eprintln!("no symbolic link can be made by this user here: row not run");
+            let _ = std::fs::remove_dir_all(&repo);
+            return;
+        }
+        is_not_damage(&repo, "file and folder -> symbolic link");
+        let _ = std::fs::remove_dir(repo.join("d"));
+        let _ = std::fs::remove_file(repo.join("one.txt"));
+        let _ = std::fs::remove_dir_all(&repo);
+    }
 }
 
 #[cfg(unix)]

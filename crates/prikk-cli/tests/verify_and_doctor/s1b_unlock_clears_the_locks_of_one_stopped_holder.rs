@@ -195,7 +195,8 @@ fn a_holder_that_appears_running_is_refused_and_nothing_is_cleared() {
             said.contains("appears running")
                 && said.contains("nothing was cleared")
                 && said.contains("--lock <path> --force")
-                && !said.contains("cleared: "),
+                && !said.contains("cleared: ")
+                && !said.contains(".. What these words mean"),
             "{said}"
         );
     }
@@ -224,7 +225,8 @@ fn a_holder_whose_liveness_is_unknown_is_refused_whole() {
     assert_eq!(output.status.code(), Some(1), "{}", text(&output));
     assert!(
         text(&output).contains("cannot be established")
-            && text(&output).contains("nothing was cleared"),
+            && text(&output).contains("nothing was cleared")
+            && !text(&output).contains(".. What these words mean"),
         "{}",
         text(&output)
     );

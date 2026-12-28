@@ -71,6 +71,9 @@ mod s1b_archive_import_writes_only_what_it_checked;
 mod s1b_bundle_adopt;
 #[path = "archive_and_bundle/s2_a_cut_import_takes_its_files_with_it.rs"]
 mod s2_a_cut_import_takes_its_files_with_it;
+// 0.72.0 round 1, F2: only where the object index is kept (Linux and macOS: `object_store/index_snapshot.rs`, *Platform*). On Windows the identity of a file is not
+// available to `std`, each `open` decodes the whole index, and the reads of an adopting import still grow with the square of the delivery (a ROADMAP row).
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 #[path = "archive_and_bundle/s2_adopting_a_long_history_reads_in_proportion.rs"]
 mod s2_adopting_a_long_history_reads_in_proportion;
 #[path = "archive_and_bundle/s3b_received_signature_time.rs"]

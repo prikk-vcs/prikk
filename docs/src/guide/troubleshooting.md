@@ -168,7 +168,7 @@ A write to a file under `.prikk` was refused by the operating system, and the me
 the directory is not writable by the user running prikk: make it writable (`chmod u+w .prikk/cache`, or give it back to the user that owns the repository) and run the command
 again. Nothing was written by the refused write.
 
-The same message, naming a **working file or folder** (`commit`, `diff`, `worktree-status`, `doctor --rebuild-caches`), means this user may not read or enter it: give back the permission, or move it out of the way and `commit` again. `verify` and `doctor` do not fail for it: a path of the working tree that does not hold a readable file is, for the commit-index, an entry that no longer matches (a cache; nothing recorded is wrong).
+The same message, naming a **working file or folder** (`commit`, `diff`, `worktree-status`, `doctor --rebuild-caches`), means this user may not read or enter it: give the permission back (`chmod u+r <file>`, or `chmod u+rx <folder>`) and run the command again. Do not move the file away and `commit`: a commit then records that the file is **deleted**, and its content is out of the next state. `verify` and `doctor` do not fail for it: a path of the working tree that does not hold a readable file is, for the commit-index, an entry that no longer matches (a cache; nothing recorded is wrong).
 
 ### `error: i/o error: repository mutation requires Linux, macOS, or Windows root-scoped filesystem capabilities`
 

@@ -273,14 +273,23 @@ fn run_verify(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliEr
         print_verify_report(&report, &key_statuses);
     }
 
-    if report.is_internally_consistent() {
-        Ok(())
-    } else {
+    if !report.is_internally_consistent() {
         Err(
             "archive is not internally consistent -- see the report above"
                 .to_string()
                 .into(),
         )
+    } else if !report.missing_content.is_empty() {
+        // 0.72.0 (round 1 review, F1): the archive agrees with itself, and it is still **not one to rely on**: a script that keeps the
+        // newest archive that verifies would delete the last sound one. `archive import` of it still succeeds (it did what it was asked).
+        Err(format!(
+            "the history this archive was made from needs {} content(s) the archive does not carry (see `missing content` above); \
+             keep any older backup, and `prikk archive import` still takes this one",
+            report.missing_content.len()
+        )
+        .into())
+    } else {
+        Ok(())
     }
 }
 
@@ -535,9 +544,10 @@ fn print_verify_report_json(
     let mut json = String::new();
     json.push_str("{\n");
     json.push_str("  \"schema_version\": \"prepo-verify-report-v1\",\n");
+    // `ok` is the answer to one question, and it is the exit code: false when the exit is 1 (F1: also for a content the history needs and the archive lacks).
     json.push_str(&format!(
         "  \"ok\": {},\n",
-        report.is_internally_consistent()
+        report.is_internally_consistent() && report.missing_content.is_empty()
     ));
     json.push_str(&format!(
         "  \"repository_format\": {},\n",
