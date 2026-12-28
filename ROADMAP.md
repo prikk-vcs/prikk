@@ -150,7 +150,9 @@ Row: *SCHEDULE for 0.70.0*.
 
 **0.73.0: `prikk remote`** (RFC 175 R2, with `received adopt`, which only a push needs, **and rule T: the sender signs onto the chain a server with no key holds**, owner 2026-12-26). **In the 0.71.0 letter to planeter:** the shared-server limit of our letter of 2026-12-24 stays until then.
 
-### After those: "time at scale"
+### 0.74.0: "time at scale", merging and long histories stay fast (theme accepted 2026-12-28)
+
+**Owner, 2026-12-28:** *"Accepted."* The scope comes after 0.73.0 is out, with fresh measurements. The merge costs come first. **History import (RFC 113) is considered later** (owner: *"there may be themes or challenges that should be prioritized over B"*, B being the import); it has no release.
 
 - *one walk for all retirement points*;
 - *the merge proof's cost* (it takes in *`merge-plan` and `merge` take about 6 minutes*);
