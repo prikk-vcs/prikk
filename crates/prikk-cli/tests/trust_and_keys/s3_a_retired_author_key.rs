@@ -400,7 +400,18 @@ fn the_thieves_work_reads_retired_before_and_after_it_is_sealed() {
     thief.work("stolen-2.txt");
     thief.seal("heads/main");
     let second = artifact(&user, &thief, "two");
-    accept(&user, &second);
+    // `sync accept` itself says `retired` in its JSON (the patch it accepts is on no branch here).
+    let accepted = user.ok(&[
+        "sync",
+        "accept",
+        &second.display().to_string(),
+        "--format",
+        "json",
+    ]);
+    assert!(
+        accepted.contains("\"outcome\": \"retired\""),
+        "sync accept after the retirement: {accepted}"
+    );
     let both = pending(&user);
     assert_eq!(both.len(), 2, "{both:?}");
     for id in &both {

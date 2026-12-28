@@ -89,7 +89,7 @@ fixture yet**: the test requires such a row *not* to be emitted by its corpus, s
 | `retired` | the key | **0.72.0, format 12 only:** the signature verifies against the key recorded for the id (what `sound` says), and this repository retired the AUTHOR key (`prikk trust author retire`) when the patch was on no local branch; shown beside the work, refusing nothing (`prikk verify` prints nothing for it) |
 | `unreadable` | `null` | the recorded keys cannot be read, so the signature was not checked: restore this repository's `.prikk/` from a backup taken before the damage, or, in a new repository that trusts the same maintainers (`prikk trust maintainer add`, or `prikk trust import`), run `prikk archive import <archive> --adopt` on an earlier archive (`prikk verify` fails over the same damage) |
 
-`sync accept` refuses a signature that does not verify and a damaged store, and prints no author outcome of its own (its patches are not yet on a branch of this repository: `prikk sync pending` gives each the `retired` it calls for), so its `author_signatures` hold only the first two rows. With several AUTHOR signatures on one patch, the object is about the one that failed, and where none failed, the first without a recorded key, else the first.
+`sync accept` refuses a signature that does not verify and a damaged store, so its `author_signatures` hold only the `sound`, `unverifiable` and (0.72.0) `retired` rows: what it accepts is on no branch here, so a key this repository retired reads `retired` there too. With several AUTHOR signatures on one patch, the object is about the one that failed, and where none failed, the first without a recorded key, else the first.
 
 ## Exit codes
 
@@ -1046,7 +1046,7 @@ What the text prints, and the ids the document carries. **Generated from the one
 | `author_signatures[].patch_id` | string | P | 0.60.0 |  |
 | `author_signatures[].signature` | object | P | 0.60.0 |  |
 | `author_signatures[].signature.key_id` | string | P | 0.60.0 | the AUTHOR key id the signature names |
-| `author_signatures[].signature.outcome` | string | P | 0.60.0 | open: sound, unverifiable |
+| `author_signatures[].signature.outcome` | string | P | 0.60.0 | open: sound, unverifiable, retired (0.72.0: the key was retired in this repository; see [the table above](#the-author-key-a-patch-names)) |
 | `author_signatures[].signature.public_key` | string | N | 0.70.0 | the key recorded for the id, which the signature verified against; `null` for `unverifiable`: none is recorded ([the table above](#the-author-key-a-patch-names)) |
 | `blob_count` | integer | P | 0.60.0 | blobs the artifact carried |
 | `claim_count` | integer | P | 0.60.0 | recognition claims the artifact carried |

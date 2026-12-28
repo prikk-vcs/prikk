@@ -138,6 +138,9 @@ pub struct AcceptedAuthorSignature {
     pub outcome: AuthorSignatureVerification,
     /// The public key (64 hex digits) the signature verified against; `None` with `Unverifiable`.
     pub public_key: Option<String>,
+    /// **0.72.0, format 12: the key was retired in this repository** (`prikk trust author retire`), so the accepted patch, which no branch holds, reads `retired` where it would read
+    /// `sound`. `false` for `Unverifiable` and in every repository of a format below 12.
+    pub retired: bool,
 }
 
 /// Accept a `PEXCH002` exchange artifact held in memory (handoff §4). A thin wrapper over [`accept_exchange_artifact_streaming`] for a caller
@@ -455,10 +458,18 @@ pub fn accept_exchange_artifact_streaming(
 
     // Phase C item 7: every carried patch's AUTHOR signature (RFC 156 Stage 1: every AUTHOR signature on each patch, not only the first).
     let mut author_signature_outcomes = Vec::with_capacity(patch_signatures.len());
+    let retirements = crate::author::author_retirement::RetirementJudge::open(layout)?;
     for (patch_id, signature) in patch_signatures {
         let Some((key_id, verifies, public_key)) = signature? else {
             continue;
         };
+        // An accepted patch is named by no held block: it was on no branch, whatever the point of a retirement is.
+        let retired = verifies
+            && retirements.reads_retired(
+                &key_id,
+                patch_id,
+                crate::author::author_retirement::Standing::NamedByNoBlock,
+            )?;
         let outcome = if verifies {
             AuthorSignatureVerification::Sound { key_id }
         } else {
@@ -469,6 +480,7 @@ pub fn accept_exchange_artifact_streaming(
             AcceptedAuthorSignature {
                 outcome,
                 public_key,
+                retired,
             },
         ));
     }

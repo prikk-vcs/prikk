@@ -127,6 +127,7 @@ fn a_healthy_artifact_is_accepted_and_writes_everything_it_carries() -> Result<(
                 },
                 // 0.70.0 K1: the key the signature verified against, which is the signer's.
                 public_key: Some(prikk_hash::to_hex(&signer.public_key_bytes())),
+                retired: false,
             }
         )]
     );
@@ -458,6 +459,7 @@ fn row6_a_patch_with_no_material_anywhere_reads_unverifiable_not_sound() -> Resu
                 },
                 // No key is recorded for the id: nothing to print (0.70.0 K1).
                 public_key: None,
+                retired: false,
             }
         )]
     );

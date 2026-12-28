@@ -218,7 +218,9 @@ pub(crate) fn print_sync_accept_json(
                     // 0.70.0 K1: the key the signature verified against (`null` for `unverifiable`: none is recorded for the id).
                     match &accepted.outcome {
                         prikk_store::AuthorSignatureVerification::Sound { key_id } => {
-                            author_signature_object("sound", key_id, accepted.public_key.as_deref())
+                            // 0.72.0: a key this repository retired reads `retired`, as `sync pending` says of the same patch.
+                            let word = if accepted.retired { "retired" } else { "sound" };
+                            author_signature_object(word, key_id, accepted.public_key.as_deref())
                         }
                         prikk_store::AuthorSignatureVerification::Unverifiable { key_id } => {
                             author_signature_object(
