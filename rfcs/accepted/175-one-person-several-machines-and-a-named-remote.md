@@ -4,6 +4,8 @@
 0.71.0. **The verification found six places that did not match; the text below is corrected, and §12 lists them.** One of them, §6.1, is a new
 behaviour, **approved by the owner separately the same day** (*"Yes. Approved."*). Nothing of the 0.71.0 build is handed off yet.
 
+**`remote` (§6, §13) is carried on in [RFC 176](../proposed/176-prikk-remote.md) (proposed 2026-12-28),** which gathers these rulings and marks what it would change.
+
 **Owner's direction (2026-12-17):** *"not to limit prikk to a local-centric tool … remote communication and data synchronization … migrate and
 synchronize keys appropriately, or authenticate signers and authors when migrating local machines."*
 

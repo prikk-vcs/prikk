@@ -50,6 +50,8 @@ These records are under design review. All proposed RFCs must respect the depend
 
 | ID | Title | Milestone |
 |---|---|---|
+| 177 | [Time at scale: a merge costs what it changes](./proposed/177-time-at-scale.md) | Proposed 2026-12-28 at the owner's request, not frozen; build 0.74.0, measured again after 0.73.0 |
+| 176 | [`prikk remote`: pull and push by name](./proposed/176-prikk-remote.md) | Proposed 2026-12-28 at the owner's request, not frozen; build 0.73.0; carries RFC 175 §6 and §13 on |
 | 170 | [Embedding prikk as a library: an investigation](./proposed/170-embedding-prikk-as-a-library.md) | Proposed 2026-10-07 at the owner's request; investigation only, unscheduled (after 0.52.0 at the earliest) |
 | 169 | [When the release key is lost or compromised](./proposed/169-when-the-release-key-is-lost-or-compromised.md) | Proposed 2026-10-06; accepted 2026-10-07, then parked by the owner the same day (deprioritized, not in 0.49.0) |
 | 136 | [Block Aggregation Payoff](./done/136-block-aggregation-payoff.md) | **Done — shipped in 0.43.0 (2026-09-16)** as "sealed snapshots": checkpoints every 64 blocks, anchored checkouts, provisional worktrees behind a derivation gate. Increment 2c (baseline reconstruction) follows 0.43.0 |

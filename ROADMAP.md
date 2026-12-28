@@ -148,11 +148,22 @@ Row: *SCHEDULE for 0.70.0*.
 - **Series 2: BUILT 2026-12-28** (`cb6205c6`; Linux and macOS; in review). `bundle import --adopt` and `archive import --adopt` read the square of the history. `rfcs/handoffs/175-one-person-several-machines/0.72.0-series-2-adopting-a-long-history-handoff-v1.md`
 - **Series 3:** an AUTHOR key can be retired (RFC 175 K2a). **Series 4:** accepted work that will not be sealed can be dropped, by an id that `sync pending` prints. **One design round for both: LIVE 2026-12-28** (planeter answered; `rfcs/handoffs/175-one-person-several-machines/0.72.0-series-3-4-design-round-handoff-v1.md`): what an older prikk misreads, and so whether one format step is needed, made only on first use; whether a restore keeps a retirement.
 
-**0.73.0: `prikk remote`** (RFC 175 R2, with `received adopt`, which only a push needs, **and rule T: the sender signs onto the chain a server with no key holds**, owner 2026-12-26). **In the 0.71.0 letter to planeter:** the shared-server limit of our letter of 2026-12-24 stays until then.
+### 0.73.0: `prikk remote`, pull and push by name (design ahead of time, 2026-12-28)
+
+**Designed before 0.72.0 is finished** (owner, 2026-12-28): a separate project will build on `prikk remote`. **Not frozen:** reviews change it as the work goes on. **RFC 176** (`rfcs/proposed/176-prikk-remote.md`) holds the design; the build starts after 0.72.0 is out, with the scope approved by the owner.
+1. *an advance never leaves out work* (a rule for every adopting import), and `received adopt`;
+2. `remote add`, `list`, `remove`, and `pull`, sending only what is missing, a long history in parts;
+3. `push` to a machine where somebody works: it lands beside the branch;
+4. `push` to a server with no key: rule T (owner, 2026-12-26), the sender signs onto the chain the server holds;
+5. the guide, the threat model, and every page that says prikk has no network code.
+
+**K3 of RFC 175 (a portable trust statement) is weighed there:** the architect leans to leaving it out. **In the 0.71.0 letter to planeter:** the shared-server limit of our letter of 2026-12-24 stays until then.
 
 ### 0.74.0: "time at scale", merging and long histories stay fast (theme accepted 2026-12-28)
 
-**Owner, 2026-12-28:** *"Accepted."* The scope comes after 0.73.0 is out, with fresh measurements. The merge costs come first. **History import (RFC 113) is considered later** (owner: *"there may be themes or challenges that should be prioritized over B"*, B being the import); it has no release.
+**Owner, 2026-12-28:** *"Accepted."* The scope comes after 0.73.0 is out, with fresh measurements. The merge costs come first. **History import (RFC 113) is considered later** (owner: *"there may be themes or challenges that should be prioritized over B"*, B being the import); it has no release. **RFC 177** (`rfcs/proposed/177-time-at-scale.md`, proposed 2026-12-28, not frozen) holds the measurements, the cause and the order.
+
+**Measured 2026-12-28 on 0.71.0: the merge proof's time follows *files changed here* × *files changed there* × *files in the project*, not the number of commits.** 250 files changed on each side in a project of 2,000 files: 15 s.
 
 - *one walk for all retirement points*;
 - *the merge proof's cost* (it takes in *`merge-plan` and `merge` take about 6 minutes*);
@@ -409,6 +420,10 @@ review records** — `.git-exclude/reviewed/` stays where reasoning lives; this 
 item is open.
 
 <!-- open-work-index:start -->
+
+- [`177-time-at-scale.md`](rfcs/proposed/177-time-at-scale.md) — a merge costs what it changes: the pair proof without a copy of the project for each pair, then what is measured; proposed 2026-12-28 at the owner's request; build 0.74.0
+
+- [`176-prikk-remote.md`](rfcs/proposed/176-prikk-remote.md) — `prikk remote`: pull and push by name over the user's own `ssh`, `received adopt`, a server with no key; proposed 2026-12-28 at the owner's request; build 0.73.0
 
 
 - [`170-embedding-prikk-as-a-library.md`](rfcs/proposed/170-embedding-prikk-as-a-library.md) — investigation: embedding prikk as a library (a `prikk-core` facade, worktree-less commits, a caller-chosen storage path, a key API for embedders, a stability promise); proposed 2026-10-07 at the owner's request; unscheduled, after 0.52.0 at the earliest; RFC 112 first
@@ -712,6 +727,7 @@ shipped; RFC 137's increment 5 is DNS-blocked), so nothing is being displaced by
 | **Candidate (0.70.0): an adopting import lands a tag that is already here as `remotes/tags/<name>`** (external architect, reply 090 to our 090, 2026-12-19; reproduced by the architect on the candidate build `24d2a2e6`: `.git-exclude/logs/release-0.69.0-prep-arch/arch-090-*`). Importing the same archive twice, or the *re-run with --adopt* the import's own note asks for, leaves a received ref for a tag the receiver holds at the same block. 0.69.0's fix 3 corrects the sentence (it named a `merge --into tags/<name>` that is refused); what is written is unchanged. | **scheduled 0.70.0 Series 4.3** | `arch-090-import-tags.txt` |
 | **Candidate (0.70.0): `doctor` warns for good after an id is removed only to tidy** (external architect, reply 090 to our 090, 2026-12-19; reproduced by the architect on the candidate build `24d2a2e6`: `.git-exclude/logs/release-0.69.0-prep-arch/arch-090-*`). With the same key adopted as `k-second`, `remove --key-id K` leaves `PRIKK-DOCTOR-ENDED-KEY-STILL-ADOPTED` for as long as `k-second` is adopted. It is true and `doctor` exits 0, but it is a warning that the user who meant it cannot clear. Decide whether the removal's own record can say *intended*, or the warning names what ends it. | **no change (0.70.0 scope §5, approved 2026-12-20):** the only signal for a user who removed the wrong id of a compromised key, and it says what is true | `arch-089-one-id-cand.txt` |
 | **Candidate ("time at scale"): tag-count timings, a hint only** (external architect, reply 090 §7, `scale-tags.sh`, one run each, not reproduced): `trust maintainer remove` at 1,000 tags 0.32 s (0.68.0: 0.20 s); one `tag create` at 2,000 tags 0.74 s (0.12 s); at 4,000 tags both in line. Re-measure, n ≥ 3, before any work. | candidate: re-measure first | — |
+| **Finding: an adopting import advances a branch to a state whose block does not hold the branch's own block** (architect, 2026-12-28, prototype sender, published 0.71.0 as receiver). The work left out disappears from branch and worktree with no word, `verify` 0; the store still holds it. Only a sender whose key is adopted can make such a state. | **scheduled: 0.73.0, first part** (RFC 176 §5); earlier if the owner wishes | `.git-exclude/logs/0.73.0-design/drop.txt` |
 | **Candidate ("time at scale"; weigh with `remote pull`, 0.73.0): an adopting import waits for the disk about three times for each state** — 7,339 `fsync` at 2,400 states, so about 33 s on an encrypted disk where a RAM disk takes 1.2 s (dev team, 0.72.0 Series 2 report §4). It grows in proportion to the delivery. Fewer waits change what a stopped import leaves: a design of its own. | candidate | — |
 | **Candidate ("time at scale"): `commit` reads the whole object index three times, and `seal` four** (0.72.0; five before) — 26 and 43 ms at 2,400 states on 0.71.0. One snapshot for each command would do; it touches authoring, sealing and refs together. | candidate | — |
 | **Candidate ("time at scale"): Windows keeps no decoded index while a command holds its locks** (`object_store/index_snapshot.rs`, `DirectoryHold`: Linux and macOS), so an adopting import there still reads the object index once for each state. It needs a file identity that prikk trusts on Windows. | candidate | — |
