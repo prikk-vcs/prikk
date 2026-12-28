@@ -507,7 +507,7 @@ fn trust_author_takes_list_and_nothing_else() {
     }
     let help = text(&run(&repo, &["help"]));
     assert!(
-        help.contains("Choose trusted maintainer keys; list author keys"),
+        help.contains("Trust maintainer keys; list or retire author keys"),
         "{help}"
     );
     let trust_help = text(&run(&repo, &["trust", "--help"]));

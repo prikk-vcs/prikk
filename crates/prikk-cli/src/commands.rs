@@ -438,7 +438,7 @@ pub(crate) const COMMANDS: &[Command] = &[
     Command {
         name: "sync",
         group: Group::Share,
-        summary: "Exchange patches with another repository, as files",
+        summary: "Exchange patches as files; take accepted work back",
         run: crate::run_sync,
         help_lines: &[
             "  prikk sync summary --output <file>        Write this repository's PSYNCSU1 sync summary",
@@ -471,7 +471,7 @@ pub(crate) const COMMANDS: &[Command] = &[
     Command {
         name: "trust",
         group: Group::Trust,
-        summary: "Choose trusted maintainer keys; list author keys",
+        summary: "Trust maintainer keys; list or retire author keys",
         run: crate::run_trust,
         help_lines: &[
             "  prikk trust maintainer add --key-id ID --public-key HEX [--format json]  Trust one MAINTAINER key",
