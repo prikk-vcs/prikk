@@ -284,3 +284,108 @@ fn a_log_that_does_not_read_refuses_and_names_the_way_out() -> Result<()> {
     );
     Ok(())
 }
+
+// ---- more claims than one record holds -------------------------------------------------------------
+
+/// **`sync unaccept` is one record, all or nothing, and over what one record holds it refuses before it writes.** The writer's limit is lowered to 2; three claims are named; the log is
+/// byte for byte as it was, all three are still pending, and at the real limit the same call works. Fails if it writes a part (two records) or a record the reader would refuse.
+#[test]
+fn unaccept_over_what_one_record_holds_refuses_before_it_writes() -> Result<()> {
+    let mut f = Fixture::new("unaccept-over-limit")?;
+    let (p1, p2, p3) = (f.patch("one")?, f.patch("two")?, f.patch("three")?);
+    for (byte, patch) in [(0xA1, p1), (0xA2, p2), (0xA3, p3)] {
+        f.claim(block(byte), &[patch], &[])?;
+    }
+    let before = f.log_bytes();
+    let said = crate::unaccepted_log::with_write_limit(2, || {
+        unaccept_patches(&f.layout, &[p1, p2, p3])
+            .unwrap_err()
+            .to_string()
+    });
+    assert!(
+        said.contains("one record, all or nothing") && said.contains("Nothing was written"),
+        "{said}"
+    );
+    assert_eq!(f.log_bytes(), before, "nothing was written");
+    assert_eq!(patch_ids_pending(&f.layout)?.len(), 3);
+    f.done(&[p1, p2, p3]);
+    assert!(patch_ids_pending(&f.layout)?.is_empty());
+    Ok(())
+}
+
+/// **The claims `sync accept` brings back may be more than one record holds: several records, and a stop between two is safe.** Three claims are taken back; with the limit at 2,
+/// `append_all` writes two records and all three are back. Then again, with the stop *between* the two records simulated (only the first is written): the one claim left is still taken
+/// back, and the run again (the claims still taken back among those carried) writes the rest. Fails if a claim is in no record, in two, or if a rerun after the stop writes the whole again.
+#[test]
+fn accepting_again_over_the_limit_writes_several_records_and_a_stop_between_is_safe() -> Result<()>
+{
+    use crate::foundation::layout::DEFAULT_ACTIVE_NAME;
+    use crate::lock::ActiveLock;
+    use crate::unaccepted_log::{Kind, append, append_all, encode_records, taken_back_claims};
+    let mut f = Fixture::new("unaccept-several-records")?;
+    let (p1, p2, p3) = (f.patch("one")?, f.patch("two")?, f.patch("three")?);
+    let claims: Vec<ObjectId> = [(0xA1, p1), (0xA2, p2), (0xA3, p3)]
+        .iter()
+        .map(|(byte, patch)| f.claim(block(*byte), &[*patch], &[]))
+        .collect::<Result<_>>()?;
+    f.done(&[p1, p2, p3]);
+    let all: std::collections::BTreeSet<ObjectId> = claims.iter().copied().collect();
+    assert_eq!(taken_back_claims(&f.layout)?, all);
+    let records_before = f.log_bytes();
+
+    // All at once: two records, every claim in exactly one.
+    crate::unaccepted_log::with_write_limit(2, || -> Result<()> {
+        let lock = ActiveLock::acquire_for_write(&f.layout, DEFAULT_ACTIVE_NAME)?;
+        append_all(&f.layout, &lock, Kind::Accepted, &all)
+    })?;
+    assert!(taken_back_claims(&f.layout)?.is_empty());
+    let added = f.log_bytes()[records_before.len()..].to_vec();
+    let frames =
+        crate::trust_chain::framed::decode_frames::<crate::unaccepted_log::LogSpec>(&added)?;
+    assert_eq!(
+        frames.items.len(),
+        2,
+        "two records for three claims at a limit of 2"
+    );
+    let mut seen: Vec<ObjectId> = frames.items.iter().flat_map(|r| r.claims.clone()).collect();
+    seen.sort_unstable();
+    assert_eq!(
+        seen,
+        sorted(claims.clone()),
+        "each claim is in exactly one record"
+    );
+
+    // Taken back again; a stop after the first of two records.
+    f.done(&[p1, p2, p3]);
+    let first_only = crate::unaccepted_log::with_write_limit(2, || {
+        encode_records(Kind::Accepted, &all).map(|frames| frames[0].clone())
+    })?;
+    let one_record_claims: std::collections::BTreeSet<ObjectId> = {
+        let replay = crate::trust_chain::framed::decode_frames::<crate::unaccepted_log::LogSpec>(
+            &first_only,
+        )?;
+        replay.items[0].claims.iter().copied().collect()
+    };
+    {
+        let lock = ActiveLock::acquire_for_write(&f.layout, DEFAULT_ACTIVE_NAME)?;
+        append(&f.layout, &lock, Kind::Accepted, &one_record_claims)?;
+    }
+    let left: std::collections::BTreeSet<ObjectId> =
+        all.difference(&one_record_claims).copied().collect();
+    assert_eq!(
+        taken_back_claims(&f.layout)?,
+        left,
+        "the claims after the stop are still taken back"
+    );
+    // The run again: what is still taken back among the carried claims.
+    let still: std::collections::BTreeSet<ObjectId> = all
+        .intersection(&taken_back_claims(&f.layout)?)
+        .copied()
+        .collect();
+    {
+        let lock = ActiveLock::acquire_for_write(&f.layout, DEFAULT_ACTIVE_NAME)?;
+        append_all(&f.layout, &lock, Kind::Accepted, &still)?;
+    }
+    assert!(taken_back_claims(&f.layout)?.is_empty());
+    Ok(())
+}

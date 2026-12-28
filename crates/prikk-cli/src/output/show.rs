@@ -177,10 +177,10 @@ pub(crate) fn print_show(patches: &[ShowPatch], recognized_by: &[RecognizingClai
         // 0.72.0 (format 12): one line when the log of work taken back says something about the patch.
         match patch.acceptance_note {
             Some(prikk_store::AcceptanceNote::TakenBack) => println!(
-                "no longer accepted here: `prikk sync unaccept` took back every claim that named this patch; it is still held on this disk, and `prikk sync accept` of its artifact brings it back"
+                "no longer accepted here: `prikk sync unaccept` took back every claim that named this patch; it is still held on this disk, and `prikk sync accept` of an artifact that carries it brings it back (the same one, or a later one from the same branch)"
             ),
             Some(prikk_store::AcceptanceNote::NotKnown) => println!(
-                "not known whether it is still accepted here: the log of work taken back (.prikk/unaccepted.container) cannot be read; `prikk verify` names the damage and `prikk doctor --unaccept-all --plan-only` the way out"
+                "not known whether it is still accepted here: the log of work taken back (.prikk/unaccepted.container) cannot be read (`prikk doctor --unaccept-all --plan-only` is the way out; `prikk verify` names the damage)"
             ),
             _ => {}
         }

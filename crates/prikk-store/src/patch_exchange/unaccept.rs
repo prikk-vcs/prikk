@@ -8,7 +8,7 @@
 //! any other id is refused, naming `prikk sync pending`.
 //!
 //! **What it writes is one record** of the log of work taken back ([`crate::unaccepted_log`]) naming every claim taken back, so a stop leaves the command done or not done. The patches,
-//! the blobs and the claims stay on this disk and nothing deletes them; the work comes back only by `prikk sync accept` of its artifact again.
+//! the blobs and the claims stay on this disk and nothing deletes them; the work comes back when `prikk sync accept` meets an artifact that carries it (the same one, or a later one from the same branch).
 
 use std::collections::{BTreeMap, BTreeSet};
 

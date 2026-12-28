@@ -66,16 +66,17 @@ pub(crate) fn usage() -> CliError {
     )
 }
 
-/// **The two steps to a new AUTHOR key, with the paths this machine uses** (0.72.0): move the key's two files out of that folder, then `key generate --role author --out <seed path>`.
-/// The second step alone refuses, because the files exist (measured on 0.71.0), so the sentence gives both. `None` where the key directory cannot be named.
+/// **The two steps to a new AUTHOR key, with the paths this machine uses** (0.72.0): move the key's two files out of that folder, then the route to a new key **of the platform where
+/// this is printed** (`prikk_store::new_key_command_at`: `key generate --out <seed path>` on Unix, which names the role by the file's name inside the key folder; on Windows, where `--out`
+/// refuses, `key generate` and where to save what it prints). On Unix the second step alone refuses, because the files exist (measured on 0.71.0), so the sentence gives both. `None`
+/// where the key directory cannot be named.
 pub(crate) fn steps_to_a_new_key() -> Option<String> {
     let seed = crate::key_material::seed_path(crate::key_material::Role::Author).ok()?;
     let key_id = crate::key_material::key_id_path(&seed);
+    let (seed_text, key_id_text) = (quoted(&seed), quoted(&key_id));
     Some(format!(
-        "to use a new key: move {} and {} out of that folder, then run `prikk key generate --role author --out {}`",
-        quoted(&seed),
-        quoted(&key_id),
-        quoted(&seed)
+        "to use a new key: move {seed_text} and {key_id_text} out of that folder, then run {}",
+        prikk_store::new_key_command_at(&seed_text, &key_id_text)
     ))
 }
 
@@ -92,7 +93,10 @@ fn quoted(path: &std::path::Path) -> String {
 /// What `commit` and `rollback-draft` say when the store refuses a retired AUTHOR key (`author-key-retired`): the store's refusal made whole with the key's files by path.
 pub(crate) fn retired_key_sentence(key_id: &str, verb: &str) -> String {
     let steps = steps_to_a_new_key().unwrap_or_else(|| {
-        "`prikk key status --role author` names the key's files; `prikk key generate --role author --out <the seed path>` makes a new one once they are moved away".to_string()
+        format!(
+            "`prikk key status --role author` names the key's files; once they are moved away, {}",
+            prikk_store::new_key_to_path(prikk_store::NewKeyRole::Author)
+        )
     });
     format!(
         "author key {key_id} was retired in this repository, so {verb} will not sign with it; {steps}. Nothing was written"

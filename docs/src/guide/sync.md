@@ -98,13 +98,13 @@ $ prikk sync unaccept 6d04ff5e… d252a7e3…
 taken back: 2 patch(es) in 2 claim(s)
 …
 what was taken back stays on this disk (`prikk verify` calls it unreached, as after `prikk uncommit`), and an archive made before this still holds it
-the same work comes back only by accepting its artifact again (`prikk sync accept <artifact>`): keep the artifact if you may want it
+the same work comes back when you accept an artifact that carries it (`prikk sync accept <artifact>`): the same one, or a later one from the same branch; keep the artifact if you may want it, and to keep the work away, do not accept from that branch, and look at `prikk sync pending` before you seal
 ```
 
 - **Sealed work is not taken back** (`prikk rollback-draft` is the verb for a sealed patch), and an id that is no accepted patch here is refused, naming `prikk sync pending`. An id that was taken back before counts as named and changes nothing.
 - **It removes nothing.** The patches, blobs and claims stay in the store, and an archive made earlier holds them. A store without them is an archive imported into a new repository: see [Backup and Restore](backup-restore.md#what-an-archive-leaves-out-and-how-to-get-a-store-without-a-taken-back-commit).
 - **Who learns of it:** `sync pending` stops listing the patches and says `taken back here: N patch(es) …`; `sync seal --claim` refuses the claim, naming accepting again; `archive export` leaves the claims, patches and blobs out and counts them; `show` says *no longer accepted here*; `verify` calls them unreached.
-- **It comes back only by `prikk sync accept` of the artifact again**, which says `accepted again: N claim(s) …` (also when nothing in the artifact was new). `archive import` never brings a claim back.
+- **It comes back when you accept an artifact that carries it: the same one, or a later one from the same branch.** A later artifact of the same branch carries the earlier work it builds on (the sender cannot know you took it back), so an ordinary `prikk sync accept` of the next delivery from a sender whose work you took back puts that work in the pending list again; `sync accept` says `accepted again: N claim(s) …` (also when nothing in the artifact was new). **To keep it away, do not accept from that branch, and look at `prikk sync pending` before you seal.** `archive import` never brings a claim back.
 - **If the log that remembers it is damaged** (`.prikk/unaccepted.container`), nothing reads it as *nothing was taken back*: [Troubleshooting](troubleshooting.md#sync-and-bundles) has the two ways out. An incomplete record at its end: `prikk doctor --repair-tails`. Damaged inside, or missing: `prikk doctor --unaccept-all --plan-only` lists what it would do, and `prikk doctor --unaccept-all` sets the damaged file aside and takes back **every** accepted claim whose patches no block holds: accepted work that you still wanted is no longer pending either, and you accept its artifact again to have it back.
 
 ## What it does — and does not do

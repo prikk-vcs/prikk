@@ -615,7 +615,7 @@ fn work_on_any_local_branch_stays_sound_and_work_on_none_does_not() {
     );
 }
 
-/// The two paths and the command a refusal of a retired key prints: `to use a new key: move <seed> and <key id file> out of that folder, then run \`prikk key generate --role author --out <seed>\``.
+/// The two paths and the command a refusal of a retired key prints: `to use a new key: move <seed> and <key id file> out of that folder, then run <the route of this platform>` (`prikk_store::new_key_command_at`).
 struct PrintedSteps {
     seed: String,
     key_id_file: String,
@@ -638,12 +638,17 @@ impl PrintedSteps {
             .nth(1)
             .and_then(|rest| rest.split('`').next())
             .unwrap_or_else(|| panic!("no command in {said}"));
-        let (head, out) = typed
-            .split_once(" --out ")
-            .unwrap_or_else(|| panic!("no --out in {typed}"));
-        let mut command: Vec<String> = head.split_whitespace().map(str::to_string).collect();
-        command.push("--out".to_string());
-        command.push(unquote(out));
+        // Unix: `key generate --out <seed>` (the path may be quoted). Windows: `key generate` alone (`--out` refuses there), and the sentence says where to save what it prints.
+        let command: Vec<String> = match typed.split_once(" --out ") {
+            Some((head, out)) => {
+                let mut command: Vec<String> =
+                    head.split_whitespace().map(str::to_string).collect();
+                command.push("--out".to_string());
+                command.push(unquote(out));
+                command
+            }
+            None => typed.split_whitespace().map(str::to_string).collect(),
+        };
         Self {
             seed: unquote(seed),
             key_id_file: unquote(key_id_file),
@@ -655,7 +660,7 @@ impl PrintedSteps {
 // ---- a retired key signs nothing ------------------------------------------------------------------
 
 /// **`commit` and `rollback-draft` refuse a retired key before the first write, the repository is byte for byte as it was, and the steps the sentence prints end in a commit.** Fails
-/// if either command wrote anything, if the sentence names no path, or if the printed steps (moved by hand, then `key generate --role author --out`) do not end in a new commit.
+/// if either command wrote anything, if the sentence names no path, or if the printed steps (moved by hand, then the new-key route of the platform) do not end in a new commit.
 #[test]
 fn a_retired_key_signs_nothing_and_the_printed_steps_end_in_a_commit() {
     let user = the_user("s3-signs-nothing", true);
@@ -690,40 +695,52 @@ fn a_retired_key_signs_nothing_and_the_printed_steps_end_in_a_commit() {
     let printed = PrintedSteps::read(&said);
     support::assert_same_path(&printed.seed, &user.key_dir().join("author.seed"));
     support::assert_same_path(&printed.key_id_file, &user.key_dir().join("author.key-id"));
-    assert_eq!(
-        printed.command,
-        [
-            "key",
-            "generate",
-            "--role",
-            "author",
-            "--out",
-            &printed.seed
-        ],
-        "the command is typed with the seed's path: {said}"
-    );
-    // The second step alone refuses, because the files exist; so the first step comes first.
-    let alone = user.run(
-        &printed
-            .command
-            .iter()
-            .map(String::as_str)
-            .collect::<Vec<_>>(),
-    );
-    assert_ne!(
-        alone.status.code(),
-        Some(0),
-        "the new key cannot be made over the old files"
-    );
+    // **The route of the platform where this runs** (`new_key_command_at`): `--out` on Unix, and on Windows, where `--out` refuses, `key generate` alone and the two files saved by hand.
+    if cfg!(windows) {
+        assert_eq!(
+            printed.command,
+            ["key", "generate"],
+            "Windows is told `key generate`, never `--out`: {said}"
+        );
+        assert!(!said.contains("--out"), "{said}");
+    } else {
+        assert_eq!(
+            printed.command,
+            ["key", "generate", "--out", &printed.seed],
+            "the command is typed with the seed's path: {said}"
+        );
+        // The second step alone refuses, because the files exist; so the first step comes first.
+        let alone = user.run(
+            &printed
+                .command
+                .iter()
+                .map(String::as_str)
+                .collect::<Vec<_>>(),
+        );
+        assert_ne!(
+            alone.status.code(),
+            Some(0),
+            "the new key cannot be made over the old files"
+        );
+    }
     let aside = user.key_dir().join("retired-keys");
     std::fs::create_dir_all(&aside).unwrap();
     std::fs::rename(&printed.seed, aside.join("author.seed")).unwrap();
     std::fs::rename(&printed.key_id_file, aside.join("author.key-id")).unwrap();
-    user.ok(&printed
-        .command
-        .iter()
-        .map(String::as_str)
-        .collect::<Vec<_>>());
+    // The step, as printed, on every platform: Unix runs the command; Windows runs `key generate` and saves the seed and the key id where the sentence says (the by-hand route).
+    if cfg!(windows) {
+        support::new_key_by_hand(
+            &|args| user.run(args),
+            std::path::Path::new(&printed.seed),
+            std::path::Path::new(&printed.key_id_file),
+        );
+    } else {
+        user.ok(&printed
+            .command
+            .iter()
+            .map(String::as_str)
+            .collect::<Vec<_>>());
+    }
     user.ok(&["commit", "--from-worktree", "-m", "next"]);
     support::ok(
         &support::verify(&user.dir),
@@ -1147,4 +1164,37 @@ fn accepting_again_work_that_is_on_a_branch_says_sound() {
         !again.contains("\"outcome\": \"retired\""),
         "work on a branch is not `retired` when it is accepted again: {again}"
     );
+}
+
+/// **The route Windows is told (`key generate`, then the seed and the key id saved by hand where the sentence says), walked on every platform.** The printed sentence of the
+/// platform is held by the test above; this one types the Windows steps on Unix too, so Linux CI walks what a Windows person does: retire, the refusal, the two files moved, `key generate`,
+/// the seed and the key id written at the old paths, then a commit signed by the new key. Fails if a seed saved that way is not read as the author key, or the commit is refused.
+#[test]
+fn the_windows_route_to_a_new_author_key_is_walked_by_hand_on_every_platform() {
+    let user = the_user("s3-windows-route", true);
+    let key = user.author_key_id();
+    user.ok(&["trust", "author", "retire", "--key-id", &key]);
+    std::fs::write(user.dir.join("next.txt"), "next\n").unwrap();
+    let said = user.refused(&["commit", "--from-worktree", "-m", "next"]);
+    let printed = PrintedSteps::read(&said);
+    let aside = user.key_dir().join("retired-keys");
+    std::fs::create_dir_all(&aside).unwrap();
+    std::fs::rename(&printed.seed, aside.join("author.seed")).unwrap();
+    std::fs::rename(&printed.key_id_file, aside.join("author.key-id")).unwrap();
+    let made = support::new_key_by_hand(
+        &|args| user.run(args),
+        std::path::Path::new(&printed.seed),
+        std::path::Path::new(&printed.key_id_file),
+    );
+    user.ok(&["commit", "--from-worktree", "-m", "next"]);
+    support::ok(
+        &support::verify(&user.dir),
+        "verify after the new key's commit",
+    );
+    assert_eq!(
+        user.author_key_id(),
+        made.id,
+        "the commit is signed by the key saved by hand"
+    );
+    assert_ne!(made.id, key);
 }

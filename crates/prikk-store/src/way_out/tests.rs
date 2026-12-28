@@ -18,6 +18,7 @@ fn samples() -> Vec<WayOut> {
         WayOut::WalRecord,
         WayOut::Connectivity,
         WayOut::AppendedFileInterior,
+        WayOut::UnacceptedLog,
         WayOut::ActiveMetadata,
         WayOut::AcknowledgedCommit,
         WayOut::OwnershipMismatch,

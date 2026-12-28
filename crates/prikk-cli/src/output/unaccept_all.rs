@@ -29,7 +29,7 @@ pub(crate) fn print_unaccept_all_report(report: &UnacceptAllReport) {
         println!("  patch {patch_id}");
     }
     println!(
-        "this takes back more than was lost: accepted work that you still wanted is no longer pending either. Accept its artifact again (`prikk sync accept <artifact>`) to have it back; nothing that was taken back returns"
+        "this takes back more than was lost: accepted work that you still wanted is no longer pending either. An artifact that carries it brings it back (`prikk sync accept <artifact>`: the same one, or a later one from the same branch); nothing that was taken back returns by itself"
     );
     if report.plan_only {
         println!("plan only -- nothing written");

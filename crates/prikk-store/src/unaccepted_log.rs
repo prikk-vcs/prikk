@@ -33,8 +33,36 @@ use crate::trust_chain::framed::{FrameSpec, FramedReplay, decode_frames, encode_
 const LOG_MAGIC: &[u8; 8] = b"PUNACLG1";
 /// The log's frame version.
 const LOG_VERSION: u16 = 1;
-/// The most claims one record can name (one command's worth): a command over more refuses before it writes.
+/// The most claims one record can name: **the format's bound, which a reader enforces.** A writer that has more claims writes several records (`encode_records`), except
+/// `sync unaccept`, which is one record, all or nothing, and refuses before it writes over more.
 pub(crate) const MAX_CLAIMS_PER_RECORD: usize = 65_536;
+
+#[cfg(test)]
+thread_local! {
+    /// A test lowers the writer's limit to see the several-records paths without 65,537 claims. The reader's bound stays [`MAX_CLAIMS_PER_RECORD`].
+    static WRITE_LIMIT: std::cell::Cell<usize> = const { std::cell::Cell::new(MAX_CLAIMS_PER_RECORD) };
+}
+
+/// How many claims a writer puts in one record.
+fn write_limit() -> usize {
+    #[cfg(test)]
+    {
+        WRITE_LIMIT.with(std::cell::Cell::get)
+    }
+    #[cfg(not(test))]
+    {
+        MAX_CLAIMS_PER_RECORD
+    }
+}
+
+/// Run `body` with the writer's limit lowered to `limit` (this thread only).
+#[cfg(test)]
+pub(crate) fn with_write_limit<T>(limit: usize, body: impl FnOnce() -> T) -> T {
+    let before = WRITE_LIMIT.with(|cell| cell.replace(limit));
+    let out = body();
+    WRITE_LIMIT.with(|cell| cell.set(before));
+    out
+}
 const MAX_BODY: u64 = 1 + 4 + 32 * MAX_CLAIMS_PER_RECORD as u64;
 
 /// What a record says.
@@ -62,7 +90,7 @@ pub(crate) struct LogRecord {
     pub(crate) claims: Vec<ObjectId>,
 }
 
-struct LogSpec;
+pub(crate) struct LogSpec;
 
 impl FrameSpec for LogSpec {
     const MAGIC: &'static [u8; 8] = LOG_MAGIC;
@@ -130,9 +158,10 @@ fn encode_body(record: &LogRecord) -> Result<Vec<u8>> {
 /// # Errors
 /// A record with no claim, or with more than a record can hold.
 pub(crate) fn encode_record(kind: Kind, claims: &BTreeSet<ObjectId>) -> Result<Vec<u8>> {
-    if claims.is_empty() || claims.len() > MAX_CLAIMS_PER_RECORD {
+    let limit = write_limit();
+    if claims.is_empty() || claims.len() > limit {
         return Err(PrikkError::Precondition(format!(
-            "one command can take back or bring back 1 to {MAX_CLAIMS_PER_RECORD} claims; this one names {}. Nothing was written",
+            "taking work back is one record, all or nothing, and one record holds 1 to {limit} claims; this one names {}. Nothing was written",
             claims.len()
         )));
     }
@@ -141,6 +170,19 @@ pub(crate) fn encode_record(kind: Kind, claims: &BTreeSet<ObjectId>) -> Result<V
         claims: claims.iter().copied().collect(),
     };
     encode_frame_of::<LogSpec>(&encode_body(&record)?)
+}
+
+/// **Several records for more claims than one record holds**, each ascending (the claims are split in id order); no claim is in two of them. A set of no claims is refused.
+pub(crate) fn encode_records(kind: Kind, claims: &BTreeSet<ObjectId>) -> Result<Vec<Vec<u8>>> {
+    if claims.is_empty() {
+        return Err(PrikkError::Precondition(
+            "a record of the log of work taken back names at least one claim".into(),
+        ));
+    }
+    let ids: Vec<ObjectId> = claims.iter().copied().collect();
+    ids.chunks(write_limit().max(1))
+        .map(|chunk| encode_record(kind, &chunk.iter().copied().collect()))
+        .collect()
 }
 
 fn relative(layout: &RepositoryLayout) -> Result<PathBuf> {
@@ -167,10 +209,19 @@ pub(crate) struct LogState {
     pub(crate) trailing_partial_bytes: usize,
 }
 
+/// **The way out of a log that is damaged inside or missing, as `verify` and `doctor` say it** (`WayOut::UnacceptedLog`): nothing of the sealed history is damaged, so the
+/// sound-copy sequence is not it.
+pub(crate) fn way_out_sentence() -> String {
+    "nothing of the sealed history is damaged, and no sound copy is needed: run `prikk doctor --unaccept-all --plan-only` to see what it would do, and the same command without \
+     `--plan-only` does it. It keeps the damaged file, takes back every accepted claim whose patches no block holds, and begins a new log; accepted work that you still wanted is no \
+     longer pending either, and an artifact that carries it (the same one, or a later one from the same branch) brings it back"
+        .to_string()
+}
+
 /// **The sentence of a log that cannot be read**, said by every reader and writer that refuses over it, so the way out is said once.
 pub(crate) fn damaged(detail: &str) -> PrikkError {
     PrikkError::Integrity(format!(
-        "the log of work taken back (`.prikk/unaccepted.container`) {detail}, so what was taken back here is not known, and prikk will not read it as \"nothing was taken back\" (that would bring withdrawn work back into the pending list, into a seal and into the next archive). The way out: `prikk doctor --unaccept-all --plan-only` shows it and `prikk doctor --unaccept-all` does it: it keeps the damaged file, takes back all accepted work that is not sealed, and begins a new log, so nothing that was taken back returns; work you still want is accepted again from its artifact. Or restore this repository's whole `.prikk/` from a copy made before the damage"
+        "the log of work taken back (`.prikk/unaccepted.container`) {detail}, so what was taken back here is not known, and prikk will not read it as \"nothing was taken back\" (that would bring withdrawn work back into the pending list, into a seal and into the next archive). The way out: `prikk doctor --unaccept-all --plan-only` shows it and `prikk doctor --unaccept-all` does it: it keeps the damaged file, takes back all accepted work that is not sealed, and begins a new log, so nothing that was taken back returns by itself; work you still want is accepted again from an artifact that carries it. Or restore this repository's whole `.prikk/` from a copy made before the damage"
     ))
 }
 
@@ -182,7 +233,7 @@ pub(crate) fn refuse_a_taken_back_claim(
 ) -> Result<()> {
     if taken_back_claims(layout)?.contains(&claim_id) {
         return Err(PrikkError::Precondition(format!(
-            "claim {claim_id} was taken back in this repository (`prikk sync unaccept`), so its patches are held but no longer accepted, and nothing seals them. To seal them, accept their artifact again with `prikk sync accept <artifact>` (the work comes back only that way: keep the artifact if you may want it). Nothing was written"
+            "claim {claim_id} was taken back in this repository (`prikk sync unaccept`), so its patches are held but no longer accepted, and nothing seals them. To seal them, accept an artifact that carries them with `prikk sync accept <artifact>` (the same one, or a later one from the same branch: the work comes back only that way, so keep the artifact if you may want it). Nothing was written"
         )));
     }
     Ok(())
@@ -289,7 +340,7 @@ pub(crate) fn taken_back_claims_if_readable(
     taken_back_claims(layout).ok()
 }
 
-/// **Append one record**, durably: the only write of `sync unaccept` and of `sync accept`'s *accepted* record. The caller holds the active lock (the witness). The log is read for
+/// **Append one record**, durably: the only write of `sync unaccept` (all or nothing). The caller holds the active lock (the witness). The log is read for
 /// writing first, so a damaged, missing or torn log refuses before a byte is written.
 ///
 /// # Errors
@@ -307,6 +358,25 @@ pub(crate) fn append(
         &relative(layout)?,
         &frame,
     )
+}
+
+/// **Append one or more records** (`sync accept`: the claims it brings back may be more than one record holds). Each record is its own append: **a stop between two is safe**, because the
+/// claims not yet written are still taken back, and the same command run again writes them. `sync unaccept` uses [`append`]: one record, all or nothing.
+///
+/// # Errors
+/// As [`append`].
+pub(crate) fn append_all(
+    layout: &RepositoryLayout,
+    _active_lock: &ActiveLock,
+    kind: Kind,
+    claims: &BTreeSet<ObjectId>,
+) -> Result<()> {
+    read(layout, Reading::ForWrite)?;
+    let relative = relative(layout)?;
+    for frame in encode_records(kind, claims)? {
+        append_file_required(layout.repository_mutation_root(), &relative, &frame)?;
+    }
+    Ok(())
 }
 
 /// **Make the empty log** (`format upgrade --to 12`, before the marker moves). A log that is there and reads sound is kept (an upgrade that stopped after this step); one that does
@@ -391,7 +461,8 @@ pub(crate) fn whole_new_log(claims: &BTreeSet<ObjectId>) -> Result<Vec<u8>> {
     if claims.is_empty() {
         return Ok(Vec::new());
     }
-    encode_record(Kind::Unaccepted, claims)
+    // More claims than one record holds are several records of the one replacement.
+    Ok(encode_records(Kind::Unaccepted, claims)?.concat())
 }
 
 #[cfg(test)]

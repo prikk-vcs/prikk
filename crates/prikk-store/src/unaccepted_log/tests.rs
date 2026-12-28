@@ -100,3 +100,24 @@ fn a_body_that_is_not_canonical_is_refused() {
 fn an_empty_record_is_refused_before_it_is_written() {
     assert!(encode_record(Kind::Accepted, &BTreeSet::new()).is_err());
 }
+
+/// **The whole new log of `doctor --unaccept-all` is several records when it must be**, each ascending, every claim in one, and it reads back as every claim taken back. Fails if a
+/// claim is lost at a record's edge, or a record is out of order.
+#[test]
+fn the_whole_new_log_is_several_records_over_the_limit() {
+    let claims = set(&[9, 1, 5, 3, 7]);
+    let bytes = super::with_write_limit(2, || super::whole_new_log(&claims).unwrap());
+    let replay = decode_frames::<LogSpec>(&bytes).unwrap();
+    assert_eq!(replay.trailing_partial_bytes, 0);
+    assert!(replay.first_failure().is_none());
+    let sizes: Vec<usize> = replay
+        .items
+        .iter()
+        .map(|record| record.claims.len())
+        .collect();
+    assert_eq!(sizes, vec![2, 2, 1]);
+    assert_eq!(fold(&replay).taken_back, claims);
+    // one record at the real limit
+    let one = super::whole_new_log(&claims).unwrap();
+    assert_eq!(decode_frames::<LogSpec>(&one).unwrap().items.len(), 1);
+}

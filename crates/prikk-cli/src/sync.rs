@@ -274,7 +274,7 @@ fn run_accept(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliEr
             "accepted again: {} claim(s) that `prikk sync unaccept` took back are pending again{}",
             report.brought_back_claims.len(),
             if report.written_object_count == 0 {
-                " (nothing in this artifact was new: the work was held already, and the artifact is what brings it back)"
+                " (nothing in this artifact was new: the work was held already, and an artifact that carries it is what brings it back)"
             } else {
                 ""
             }
@@ -377,7 +377,7 @@ fn run_pending(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliE
     let taken_back = prikk_store::patch_ids_taken_back(&layout).map_err(CliError::from)?;
     if !taken_back.is_empty() {
         println!(
-            "taken back here: {} patch(es), held and no longer accepted (`prikk sync accept` of their artifact brings them back; `--format json` lists them)",
+            "taken back here: {} patch(es), held and no longer accepted (`prikk sync accept` of an artifact that carries them brings them back, the same one or a later one from the same branch; `--format json` lists them)",
             taken_back.len()
         );
     }

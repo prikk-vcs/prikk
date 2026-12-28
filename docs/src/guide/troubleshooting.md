@@ -126,6 +126,8 @@ Move it out of the way, then run the command again, or `prikk setup` to make a r
 writes the marker. Run here, `prikk init` itself begins its message with ``if another `prikk init` is creating this repository now, run
 `prikk init` again when it has finished; …``: it meets this state only where another `init` is still writing.
 
+<a id="format-marker-lost"></a>
+
 ### ``error: integrity error: the format marker is lost (.prikk/FORMAT is absent): `prikk format upgrade` verifies the repository and writes format 9, format 10 where the chain's anchor (…) is there, format 11 where the chain holds a record that moves a retired key's point earlier, or format 12 where it holds a retirement of an AUTHOR key; or restore a sound copy …``
 
 The repository holds more than `init` makes, so the format number it had cannot be read back, and `init` refuses to guess it. Run
@@ -141,14 +143,14 @@ anchor (`.prikk/anchor/trust.container`) is there, format 9 where it is not, and
 
 `.prikk/FORMAT` is there and damaged: a number without its newline (`10`), more than one newline, a carriage return, or text that is not a
 number. The message quotes what it holds, escaped (at most 64 bytes). A damaged marker is a lost one whose number is not known, and the
-way out is the same: **`prikk format upgrade`**, as [above](#error-integrity-error-the-format-marker-is-lost-prikkformat-is-absent-prikk-format-upgrade-verifies-the-repository-and-writes-format-9-format-10-where-the-chains-anchor--is-there-or-format-11-where-the-chain-holds-a-record-that-moves-a-retired-keys-point-earlier-or-restore-a-sound-copy-),
+way out is the same: **`prikk format upgrade`**, as [above](#format-marker-lost),
 or a sound copy. With `--format json` the refusal is `damaged-repository`.
 
 ### `error: integrity error: the repository format marker .prikk/FORMAT holds "<n>\n", and <files> hold what no format below 9 writes, so the marker is damaged: …`
 
 The marker says 6, 7 or 8, and the repository holds a trust chain, its witness or its anchor, which no format below 9 writes. The
 marker is the damaged part: it was edited, or restored from an older copy. Do not edit it again. **Run `prikk format upgrade`**, as
-[above](#error-integrity-error-the-format-marker-is-lost-prikkformat-is-absent-prikk-format-upgrade-verifies-the-repository-and-writes-format-9-format-10-where-the-chains-anchor--is-there-or-format-11-where-the-chain-holds-a-record-that-moves-a-retired-keys-point-earlier-or-restore-a-sound-copy-);
+[above](#format-marker-lost);
 if it refuses, restore a sound copy. With `--format json` the refusal is `damaged-repository`.
 
 ### `error: unsupported format version: <n>`
@@ -993,7 +995,7 @@ See [Sync](sync.md).
 *(Repository format 12, 0.72.0.)* The file that remembers what `prikk sync unaccept` took back cannot be read, so **`sync pending`, `sync seal --claim`, `sync accept`, `sync unaccept` and `archive export` refuse, and `verify` exits `1` and names it**: reading it as *nothing was taken back* would bring withdrawn work back into the pending list, into a seal and into the next archive. `show`, `commit`, `seal`, `log` and the bundle commands do not need it and go on (`show` says it is not known whether an accepted patch is still accepted). Which sentence you have says which way out:
 
 - **`… ends in an incomplete record (N byte(s): a sync unaccept or sync accept was stopped while it wrote) …`:** `prikk doctor --repair-tails`. It removes the incomplete bytes, saving them first, and loses nothing that was taken back (an incomplete record is a step that did not happen); then run the command again. `doctor --unaccept-all` refuses over this state and names the same command.
-- **Damaged inside, or the file is missing** (at format 12 a missing log is damage): `prikk doctor --unaccept-all --plan-only` lists the claims and patches and writes nothing; `prikk doctor --unaccept-all` sets the damaged file aside (it names where) and writes a new log that takes back **every** accepted claim whose patches no block holds. The cost: **accepted work that you still wanted is no longer pending either.** `prikk sync accept <artifact>` brings it back, so keep the artifacts. Over a log that is sound it refuses, naming `prikk sync unaccept`.
+- **Damaged inside, or the file is missing** (at format 12 a missing log is damage): `prikk doctor --unaccept-all --plan-only` lists the claims and patches and writes nothing; `prikk doctor --unaccept-all` sets the damaged file aside (it names where) and writes a new log that takes back **every** accepted claim whose patches no block holds. The cost: **accepted work that you still wanted is no longer pending either.** `prikk sync accept <artifact>` of an artifact that carries it brings it back (the same one, or a later one from the same branch), so keep the artifacts. Over a log that is sound it refuses, naming `prikk sync unaccept`.
 
 ## Locks and crashes
 

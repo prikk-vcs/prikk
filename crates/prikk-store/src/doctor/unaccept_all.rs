@@ -4,7 +4,7 @@
 //! prikk never reads that as "nothing was taken back": every reader and writer of it refuses, naming this command. **This command goes in the safe direction:** it keeps the damaged
 //! file (in the recovery log, under a run id, named in the output) and writes a new log, in one replacement, in which **every held claim that names a patch that is held and
 //! sealed by no block is taken back**. So nothing that was taken back returns, whatever was lost; and **accepted work you still wanted is no longer pending either**: you accept its
-//! artifact again with `prikk sync accept` to have it back. `--plan-only` lists the claims and patches and writes nothing.
+//! artifact that carries it with `prikk sync accept` to have it back. `--plan-only` lists the claims and patches and writes nothing.
 //!
 //! It refuses over a log that reads sound (`prikk sync unaccept` is how work is taken back), over a log that only ends in an incomplete record (`--repair-tails` removes that,
 //! saving it first), and in a repository of a format below 12 (there is no log).

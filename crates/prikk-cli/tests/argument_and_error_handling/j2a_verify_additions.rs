@@ -117,6 +117,7 @@ fn a_repair_is_never_a_usage_error() {
         WayOut::WalRecord,
         WayOut::Connectivity,
         WayOut::AppendedFileInterior,
+        WayOut::UnacceptedLog,
         WayOut::ActiveMetadata,
         WayOut::AcknowledgedCommit,
         WayOut::OwnershipMismatch,

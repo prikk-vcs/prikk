@@ -100,6 +100,22 @@ fn flip(repo: &Path, relative: &str, at: impl Fn(usize) -> usize) {
     std::fs::write(path, bytes).unwrap();
 }
 
+/// 0.72.0: a format-12 repository whose log of work taken back is gone (a missing log at 12 is damage, never *nothing was taken back*).
+fn lose_the_log_of_work_taken_back(repo: &Path) {
+    let upgraded = Command::new(env!("CARGO_BIN_EXE_prikk"))
+        .current_dir(repo)
+        .args(["format", "upgrade", "--to", "12"])
+        .output()
+        .unwrap();
+    assert!(
+        upgraded.status.success(),
+        "format upgrade --to 12: {}{}",
+        String::from_utf8_lossy(&upgraded.stdout),
+        String::from_utf8_lossy(&upgraded.stderr)
+    );
+    std::fs::remove_file(repo.join(".prikk").join("unaccepted.container")).unwrap();
+}
+
 enum Cure {
     /// This command clears the finding: `verify` exits 0 afterwards.
     Clears(&'static [&'static str]),
@@ -239,6 +255,14 @@ fn cases() -> Vec<Case> {
             kind: WayOut::AppendedFileInterior,
             doctor_code: "PRIKK-DOCTOR-APPENDED-FILE-INTERIOR-DAMAGE",
             cure: Cure::Refuses(&["doctor", "--repair-tails"]),
+        },
+        // 0.72.0: nothing of the sealed history is damaged, so the sentence is not the sound copy; `--unaccept-all` clears it and `verify` reads clean afterwards.
+        Case {
+            name: "the log of work taken back is missing (format 12)",
+            damage: lose_the_log_of_work_taken_back,
+            kind: WayOut::UnacceptedLog,
+            doctor_code: "PRIKK-DOCTOR-APPENDED-FILE-INTERIOR-DAMAGE",
+            cure: Cure::Clears(&["doctor", "--unaccept-all"]),
         },
     ]
 }

@@ -783,3 +783,48 @@ fn the_log_proves_format_12_and_a_stopped_upgrade_leaves_a_working_repository() 
         b"10\n"
     );
 }
+
+/// **A later artifact from the same branch brings taken-back work back** (RFC 175: it is not only the same artifact). Three claims are accepted and taken back; the sender then makes
+/// one more patch on top and a new artifact; accepting **that one** puts all three back in the pending list, beside the new patch, and says `accepted again: 3 claim(s)`. And the
+/// sentence a person reads when taking work back says so, and says how to keep it away. Fails if the later artifact leaves the work taken back (the old sentence), or if the sentences
+/// still say *only* the same artifact.
+#[test]
+fn a_later_artifact_from_the_same_branch_brings_the_work_back_and_the_sentences_say_so() {
+    let (owner, colleague, artifact) = world("later", true, &["a.txt", "b.txt", "c.txt"]);
+    accept(&owner, &artifact);
+    let ids = owner.pending();
+    assert_eq!(ids.len(), 3);
+    let mut args = vec!["sync", "unaccept"];
+    args.extend(ids.iter().map(String::as_str));
+    let said = owner.ok(&args);
+    assert!(
+        said.contains("an artifact that carries it")
+            && said.contains("a later one from the same branch")
+            && said.contains("do not accept from that branch")
+            && said.contains("look at `prikk sync pending` before you seal")
+            && said.contains("keep the artifact"),
+        "{said}"
+    );
+    assert!(owner.pending().is_empty());
+    let shown = owner.ok(&["show", &ids[0]]);
+    assert!(
+        shown.contains("a later one from the same branch"),
+        "show says it too: {shown}"
+    );
+    assert!(
+        owner
+            .ok(&["sync", "pending"])
+            .contains("an artifact that carries them brings them back"),
+        "the pending line says it"
+    );
+    colleague.work("later.txt");
+    colleague.seal();
+    let newer = artifact_of(&owner, &colleague, "later-newer");
+    let said = accept(&owner, &newer);
+    assert!(said.contains("accepted again: 3 claim(s)"), "{said}");
+    let now = owner.pending();
+    assert_eq!(now.len(), 4, "the three and the new patch: {now:?}");
+    for id in &ids {
+        assert!(now.contains(id), "{id} is pending again");
+    }
+}

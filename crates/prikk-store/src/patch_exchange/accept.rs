@@ -615,7 +615,7 @@ pub fn accept_exchange_artifact_streaming(
         .copied()
         .collect();
     if !brought_back_claims.is_empty() {
-        crate::unaccepted_log::append(
+        crate::unaccepted_log::append_all(
             layout,
             &active_lock,
             crate::unaccepted_log::Kind::Accepted,

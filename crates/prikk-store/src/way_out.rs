@@ -43,6 +43,9 @@ pub enum WayOut {
     Connectivity,
     /// An appended file has interior damage (a damaged record that is not a tail).
     AppendedFileInterior,
+    /// **The log of work taken back is damaged inside or missing** (0.72.0, format 12). Nothing of the sealed history is damaged, and the sound-copy sequence is not the way out:
+    /// `prikk doctor --unaccept-all --plan-only` is.
+    UnacceptedLog,
     /// The active WAL holds records but its ref metadata is missing or malformed.
     ActiveMetadata,
     /// An acknowledged commit is damaged or gone, or the queue has a tail nothing can explain.
@@ -162,6 +165,7 @@ impl WayOut {
                 "no command repairs interior damage in place (`prikk doctor --repair-tails` refuses it rather \
                  than guess which bytes are safe to remove): {SOUND_COPY}"
             ),
+            Self::UnacceptedLog => crate::unaccepted_log::way_out_sentence(),
             Self::ActiveMetadata | Self::OwnershipMismatch => {
                 "run `prikk doctor --restore-queue-target --ref <ref> --plan-only`, naming the branch the queued \
                  commits belong to, then the same command without `--plan-only`: it gives the queue its owner \
@@ -437,6 +441,7 @@ impl WayOut {
             Self::WalRecord => "wal-record",
             Self::Connectivity => "connectivity",
             Self::AppendedFileInterior => "appended-file-interior",
+            Self::UnacceptedLog => "unaccepted-log",
             Self::ActiveMetadata => "active-metadata",
             Self::AcknowledgedCommit => "acknowledged-commit",
             Self::OwnershipMismatch => "ownership-mismatch",
@@ -496,6 +501,8 @@ impl WayOut {
             }
             // `--restore-queue-target` needs `--ref <the branch the queued commits belong to>`: a person names it.
             Self::ActiveMetadata | Self::OwnershipMismatch => WayOutRepair::of(Manual),
+            // `--unaccept-all` takes back every accepted claim whose patches no block holds: a person reads the plan first and decides, so it is never an argv a machine runs.
+            Self::UnacceptedLog => WayOutRepair::of(Manual),
             // A name read from a record `verify` has just found damaged enters an `argv` only past `prikk`'s own rule for its kind of ref (a name that starts
             // with `-` would be read as a flag); otherwise the repair is `manual`.
             Self::ReceivedRef(name) => {
@@ -670,11 +677,22 @@ pub fn ways_out(report: &RepositoryVerification) -> Vec<(&'static str, WayOut)> 
     if report
         .appended_file_tails
         .iter()
-        .any(|status| status.interior_damage.is_some())
+        .any(|status| status.interior_damage.is_some() && status.label != "unaccepted log")
     {
         out.push((
             "an appended file has interior damage",
             WayOut::AppendedFileInterior,
+        ));
+    }
+    // 0.72.0: the log of work taken back has a way out of its own. When another appended file is damaged too, both ways out are listed.
+    if report
+        .appended_file_tails
+        .iter()
+        .any(|status| status.interior_damage.is_some() && status.label == "unaccepted log")
+    {
+        out.push((
+            "the log of work taken back is damaged or missing",
+            WayOut::UnacceptedLog,
         ));
     }
     if report

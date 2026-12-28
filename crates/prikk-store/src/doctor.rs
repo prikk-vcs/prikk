@@ -1729,6 +1729,9 @@ pub fn doctor_repository(layout: &RepositoryLayout) -> DoctorReport {
                         || status.label == "trust anchor"
                     {
                         crate::way_out::WayOut::TrustChain
+                    } else if status.label == "unaccepted log" {
+                        // 0.72.0: nothing of the sealed history is damaged; the log has a way out of its own.
+                        crate::way_out::WayOut::UnacceptedLog
                     } else {
                         crate::way_out::WayOut::AppendedFileInterior
                     };

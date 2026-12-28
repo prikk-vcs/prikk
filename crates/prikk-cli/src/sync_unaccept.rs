@@ -226,6 +226,6 @@ fn print_done(done: &UnacceptDone, format_json: bool) {
         "what was taken back stays on this disk (`prikk verify` calls it unreached, as after `prikk uncommit`), and an archive made before this still holds it"
     );
     println!(
-        "the same work comes back only by accepting its artifact again (`prikk sync accept <artifact>`): keep the artifact if you may want it"
+        "the same work comes back when you accept an artifact that carries it (`prikk sync accept <artifact>`): the same one, or a later one from the same branch; keep the artifact if you may want it, and to keep the work away, do not accept from that branch, and look at `prikk sync pending` before you seal"
     );
 }
