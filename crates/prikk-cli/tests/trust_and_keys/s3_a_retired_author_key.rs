@@ -453,7 +453,15 @@ fn the_thieves_work_reads_retired_before_and_after_it_is_sealed() {
 fn a_repeat_is_nothing_to_do_and_an_unknown_id_is_refused() {
     let user = the_user("s3-repeat", true);
     let key = user.author_key_id();
-    user.ok(&["trust", "author", "retire", "--key-id", &key]);
+    user.ok(&[
+        "trust",
+        "author",
+        "retire",
+        "--key-id",
+        &key,
+        "--reason",
+        "lost-the-laptop",
+    ]);
     let before = support::store_bytes(&user.dir);
     let said = user.ok(&["trust", "author", "retire", "--key-id", &key]);
     assert!(
@@ -474,6 +482,12 @@ fn a_repeat_is_nothing_to_do_and_an_unknown_id_is_refused() {
         "{said}"
     );
     assert_eq!(support::store_bytes(&user.dir), before);
+    // The reason is in the chain view (the record), text and JSON.
+    let chain = user.ok(&["trust", "maintainer", "list"]);
+    assert!(
+        chain.contains("retire-author") && chain.contains("(reason: lost-the-laptop)"),
+        "{chain}"
+    );
     let listed = user.ok(&["trust", "author", "list"]);
     assert!(
         listed.contains(&key) && listed.contains("(retired)"),

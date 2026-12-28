@@ -127,6 +127,9 @@ fn describe_transition(record: &TransitionView) -> String {
     match (record.action, &record.to, &record.reason) {
         ("rotate", Some(to), _) => format!("rotate {} to {to}", record.key_id),
         ("retire", _, Some(reason)) => format!("retire {} (reason: {reason})", record.key_id),
+        ("retire-author", _, Some(reason)) => {
+            format!("retire-author {} (reason: {reason})", record.key_id)
+        }
         ("move-earlier", _, _) => format!("retire {} (moves its point earlier)", record.key_id),
         (action, _, _) => format!("{action} {}", record.key_id),
     }
