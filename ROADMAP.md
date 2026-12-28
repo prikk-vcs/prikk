@@ -148,6 +148,8 @@ Row: *SCHEDULE for 0.70.0*.
 - **Series 2: BUILT 2026-12-28** (`cb6205c6`; Linux and macOS; accepted). `bundle import --adopt` and `archive import --adopt` read the square of the history. `rfcs/handoffs/175-one-person-several-machines/0.72.0-series-2-adopting-a-long-history-handoff-v1.md`
 - **Series 3:** an AUTHOR key can be retired (`trust author retire`). **Series 4:** accepted work that will not be sealed can be taken back (`sync unaccept`). **Design accepted 2026-12-28** (RFC 175 §3 and §3a): one format step for both, 12, made only by `format upgrade --to 12`. **BUILT 2026-12-28:** `rfcs/handoffs/175-one-person-several-machines/0.72.0-series-3-4-build-handoff-v1.md`. All four parts built (`ad9d867d` to `6087e1a1`), reviewed 2026-12-28, and their five fixes (`9b3f311b`) reviewed the same day.
 - **Release preparation LIVE** (owner, 2026-12-28; preparation only, no tag and no publishing): `rfcs/handoffs/119-release-policy-reset/release-0.72.0-prep-handoff-v1.md`. No dependency moves (`curve25519-dalek` 5.1.1 read: nothing for us).
+- **Candidate `c965ff07` reviewed 2026-12-29:** four small parts before the cut, `rfcs/handoffs/119-release-policy-reset/release-0.72.0-prep-fix-handoff-v1.md`.
+- **After the release:** `scripts/gates.py` runs each gate in 8 GB, and a cold build of the tests is killed there with four jobs (0.71.0 round 3, 0.72.0 preparation, three runs). Weigh fewer jobs against more memory, measured on this machine.
 - **Before the release, to planeter:** the table of what a reader of format 12 does differently; that a fresh stage at 12 is `init` at 10 and `format upgrade --to 12`; that `archive verify` exits 1 on a missing content.
 
 ### 0.73.0: `prikk remote`, pull and push by name (design ahead of time, 2026-12-28)
