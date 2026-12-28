@@ -194,7 +194,7 @@ A seed is **a file** (`author.seed` and `maintainer.seed` in your key directory;
   binding: matches
   ```
 
-  **It is not the recommended route.** The secret then lives in two places, and if either machine is lost, **treat the key as stolen**: a MAINTAINER key can then be retired (above), and **an AUTHOR key cannot**. A key per machine ([section 1](#1-a-key-per-machine)) costs one adoption and keeps each loss small.
+  **It is not the recommended route.** The secret then lives in two places, and if either machine is lost, **treat the key as stolen**: a MAINTAINER key can then be retired (above), and an AUTHOR key can be retired in each repository that should call its work `retired` (`prikk trust author retire`, 0.72.0, format 12; it is local to the repository that records it, and what it signed on a branch stays `sound`; see the lost-machine route above). A key per machine ([section 1](#1-a-key-per-machine)) costs one adoption and keeps each loss small.
 
 ## 6. When both machines worked at the same time
 
