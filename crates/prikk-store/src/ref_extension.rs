@@ -68,8 +68,12 @@ pub(crate) fn ensure_closed_stays_closed(
     if next.closed {
         return Ok(());
     }
-    let Some(previous_envelope) =
-        crate::FileObjectStore::new(layout.clone()).read_typed(expected, ObjectType::RefState)?
+    // 0.72.0 Series 2: through a snapshot, not a fresh `FileObjectStore`. A fresh store decodes the whole object index for this one lookup, and a publication of N states
+    // (an adopting import) asked it N times of an index that grows with N: 4 times the bytes for each doubling. A snapshot opened under the locks the publication already
+    // holds starts from the copy of the index the hold keeps (`object_store::index_snapshot`: one `stat`, and a decode of only what was appended since), and from the whole
+    // file whenever that copy cannot be shown current -- the same index, the same answer, and the same refusal for a damaged one. Nothing is written.
+    let Some(previous_envelope) = crate::object_store::ObjectReadSnapshot::open(layout)?
+        .read_typed(expected, ObjectType::RefState)?
     else {
         return Ok(());
     };

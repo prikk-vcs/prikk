@@ -147,6 +147,10 @@ pub(crate) fn read_file_if_exists(root: &MutationRoot, relative: &Path) -> Resul
     if let Some(bytes) = &read {
         read_tally::record(relative, bytes.len());
     }
+    #[cfg(feature = "test-support")]
+    if let Some(bytes) = &read {
+        crate::foundation::test_hooks::count_read_bytes_for_test(relative, bytes.len());
+    }
     Ok(read)
 }
 
@@ -166,6 +170,10 @@ pub(crate) fn read_file_range_if_exists(
     #[cfg(test)]
     if let Some(bytes) = &read {
         read_tally::record(relative, bytes.len());
+    }
+    #[cfg(feature = "test-support")]
+    if let Some(bytes) = &read {
+        crate::foundation::test_hooks::count_read_bytes_for_test(relative, bytes.len());
     }
     Ok(read)
 }

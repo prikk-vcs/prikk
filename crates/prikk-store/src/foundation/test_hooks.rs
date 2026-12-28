@@ -61,6 +61,23 @@ pub(crate) fn forge_for_test(kind: &str) -> bool {
         || (kind == "root" && std::env::var_os("PRIKK_TEST_SEAL_WRONG_ROOT").is_some())
 }
 
+/// **`PRIKK_TEST_COUNT_READ_BYTES=<file>`** (0.72.0 Series 2): each read of a repository file through `fsutil` (`read_file_if_exists`, `read_file_range_if_exists`) appends `<path relative to the root>\t<bytes>` to `<file>`, so a test of
+/// a command run as a binary can add up what was read, by file, at N and at 2N states (bytes, not time).
+#[cfg(feature = "test-support")]
+pub(crate) fn count_read_bytes_for_test(relative: &std::path::Path, bytes: usize) {
+    use std::io::Write as _;
+    let Some(file) = std::env::var_os("PRIKK_TEST_COUNT_READ_BYTES") else {
+        return;
+    };
+    if let Ok(mut file) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(file)
+    {
+        let _ = writeln!(file, "{}\t{bytes}", relative.display());
+    }
+}
+
 /// The counting hooks of a command run as a binary (`test-support` only): with `<var>=<file>` set, each pass appends one line to `<file>`.
 /// - **`PRIKK_TEST_COUNT_REF_LOG_READS`** (0.67.0 N2): each whole read and decode of the ref log container (`kept_ref_log::load_ref_log_whole`).
 /// - **`PRIKK_TEST_COUNT_OBJECT_SNAPSHOTS`** (0.67.0 N2): each object snapshot opened (`ObjectReadSnapshot::open`).

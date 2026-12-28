@@ -71,6 +71,8 @@ mod s1b_archive_import_writes_only_what_it_checked;
 mod s1b_bundle_adopt;
 #[path = "archive_and_bundle/s2_a_cut_import_takes_its_files_with_it.rs"]
 mod s2_a_cut_import_takes_its_files_with_it;
+#[path = "archive_and_bundle/s2_adopting_a_long_history_reads_in_proportion.rs"]
+mod s2_adopting_a_long_history_reads_in_proportion;
 #[path = "archive_and_bundle/s3b_received_signature_time.rs"]
 mod s3b_received_signature_time;
 #[path = "archive_and_bundle/s3f1_merge_advice.rs"]
