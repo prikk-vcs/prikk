@@ -64,9 +64,13 @@ pub fn run_key_status(args: Vec<String>) -> std::result::Result<(), CliError> {
         // 0.72.0: an AUTHOR key this repository retired. `None` where it was not asked (no repository, or the maintainer role).
         let retired = match (&layout, status.role) {
             (Some(layout), Role::Author) => Some(
-                prikk_store::author_key_retirement(layout, &status.key_id)
-                    .map_err(|err| CliError::Failure(err.to_string()))?
-                    .is_some(),
+                prikk_store::author_key_retirement(
+                    layout,
+                    &status.key_id,
+                    &status.public_key_hex().into_iter().collect::<Vec<_>>(),
+                )
+                .map_err(|err| CliError::Failure(err.to_string()))?
+                .is_some(),
             ),
             _ => None,
         };

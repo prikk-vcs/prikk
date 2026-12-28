@@ -9,6 +9,7 @@ use prikk_error::{PrikkError, Result};
 use prikk_object::{ObjectEnvelope, ObjectId, ObjectType, SignerRole};
 
 use crate::author::author_key_index::lookup_author_key_entries;
+use crate::author::author_key_index::patch_author_judged;
 use crate::author::author_retirement::{RetirementJudge, Standing};
 use crate::foundation::layout::{DEFAULT_ACTIVE_NAME, LockableContainer, RepositoryLayout};
 use crate::lock::{ActiveLock, acquire_container_locks};
@@ -33,8 +34,12 @@ fn author_key_id(envelope: &ObjectEnvelope) -> Option<&str> {
 pub struct AuthorRetirementPlan {
     /// The AUTHOR key id.
     pub key_id: String,
+    /// The public key recorded for the id (64 hex digits): **the key that is retired**.
+    pub public_key: String,
     /// The refs the point is taken from (every local ref: heads, closed ones and tags), in the order the point holds them.
     pub point_refs: Vec<String>,
+    /// Whether the id or its key is retired here already (the counts are then against that retirement's own point, and nothing would be written).
+    pub retired_already: bool,
     /// Patches under the key on a local branch now: they stay `sound`.
     pub stay_sound: usize,
     /// Patches under the key that are queued (committed, not sealed): they will read `retired`.
@@ -83,26 +88,42 @@ fn require_format_12(layout: &RepositoryLayout) -> Result<()> {
     }
 }
 
-/// The key must be one this repository recorded (a typed id that matches nothing would otherwise make a record that retires nothing).
-fn require_a_recorded_author_key(layout: &RepositoryLayout, key_id: &str) -> Result<()> {
-    if lookup_author_key_entries(layout, key_id)?.is_empty() {
+/// **The one public key recorded for `key_id`** (64 hex digits and the bytes): the key a retirement is of. An id nobody recorded is refused (a record that retires nothing), and so is an id
+/// bound to two keys (a legacy state `trust author list` shows: one record cannot say which).
+fn the_recorded_author_key(
+    layout: &RepositoryLayout,
+    key_id: &str,
+) -> Result<(String, [u8; prikk_crypto::ED25519_KEY_LEN])> {
+    let entries = lookup_author_key_entries(layout, key_id)?;
+    let Some(first) = entries.first() else {
         return Err(PrikkError::Precondition(format!(
             "no AUTHOR key {key_id} is recorded in this repository: `prikk trust author list` shows the ids that are. Nothing was written"
         )));
+    };
+    if entries
+        .iter()
+        .any(|entry| entry.public_key != first.public_key)
+    {
+        return Err(PrikkError::Precondition(format!(
+            "two different keys are recorded for the AUTHOR id {key_id} (`prikk trust author list` shows both), so no one record can say which is retired. Nothing was written"
+        )));
     }
-    Ok(())
+    Ok((prikk_hash::to_hex(&first.public_key), first.public_key))
 }
 
 /// Count the patches under `key_id` by where they stand against `point` (see [`AuthorRetirementPlan`]).
 fn count(
     layout: &RepositoryLayout,
     key_id: &str,
+    key_hex: &str,
     point: &TrustPoint,
 ) -> Result<AuthorRetirementPlan> {
     let store = ObjectReadSnapshot::open(layout)?;
     let on_a_branch = patches_named_under(&store, point)?;
     let mut plan = AuthorRetirementPlan {
         key_id: key_id.to_string(),
+        public_key: key_hex.to_string(),
+        retired_already: false,
         point_refs: point
             .refs
             .iter()
@@ -113,6 +134,27 @@ fn count(
         pending: 0,
         received: 0,
     };
+    // A patch is under the key when it names the id or the id it names is recorded with this key (read once for each id).
+    let mut keys_of: BTreeMap<String, Option<String>> = BTreeMap::new();
+    let mut under = |envelope: &ObjectEnvelope| -> Result<bool> {
+        let Some(named) = author_key_id(envelope) else {
+            return Ok(false);
+        };
+        if named == key_id {
+            return Ok(true);
+        }
+        if !keys_of.contains_key(named) {
+            let entries = lookup_author_key_entries(layout, named)?;
+            let single = entries.first().and_then(|first| {
+                entries
+                    .iter()
+                    .all(|entry| entry.public_key == first.public_key)
+                    .then(|| prikk_hash::to_hex(&first.public_key))
+            });
+            keys_of.insert(named.to_string(), single);
+        }
+        Ok(keys_of.get(named).and_then(Option::as_deref) == Some(key_hex))
+    };
     // Queued: the records of every active session's WAL.
     let mut queued: BTreeSet<ObjectId> = BTreeSet::new();
     for name in layout.active_session_names()? {
@@ -120,7 +162,7 @@ fn count(
             continue;
         };
         for record in &replay.records {
-            if author_key_id(&record.envelope) == Some(key_id) {
+            if under(&record.envelope)? {
                 queued.insert(record.envelope.object_id());
             }
         }
@@ -128,22 +170,20 @@ fn count(
     let pending: BTreeSet<ObjectId> = crate::patch_set_digest::patch_ids_pending(layout)?
         .into_iter()
         .collect();
-    // Received: what a received ref's blocks name.
+    // Received: what a received ref's blocks name (the received index, not the published refs).
     let mut received: BTreeSet<ObjectId> = BTreeSet::new();
-    for pointer in crate::refs::RefStore::new(layout.clone()).list_ref_pointers()? {
-        if pointer.ref_name.starts_with("remotes/") {
-            received.extend(crate::patch_set_digest::reachable_patch_ids_from_ref_state(
-                &store,
-                &pointer.ref_name,
-                pointer.ref_state_id,
-            )?);
-        }
+    for pointer in crate::received::list_received_pointers(layout)? {
+        received.extend(crate::patch_set_digest::reachable_patch_ids_from_ref_state(
+            &store,
+            &pointer.ref_name,
+            pointer.ref_state_id,
+        )?);
     }
     for patch_id in crate::patch_set_digest::all_held_patch_ids(layout)? {
         let Some(envelope) = store.read_typed(patch_id, ObjectType::Patch)? else {
             continue;
         };
-        if author_key_id(&envelope) != Some(key_id) {
+        if !under(&envelope)? {
             continue;
         }
         if on_a_branch.contains(&patch_id) {
@@ -172,17 +212,19 @@ pub fn plan_author_retirement(
     key_id: &str,
 ) -> Result<AuthorRetirementPlan> {
     require_format_12(layout)?;
-    require_a_recorded_author_key(layout, key_id)?;
+    let (key_hex, _) = the_recorded_author_key(layout, key_id)?;
     let derived = derive_trust_set(layout)?;
-    let point = match derived
+    let earlier = derived
         .retired_authors
         .iter()
-        .find(|gone| gone.key_id == key_id)
-    {
+        .find(|gone| gone.key_id == key_id || gone.public_key == key_hex);
+    let point = match earlier {
         Some(gone) => gone.point.clone(),
         None => crate::trust_retirement::current_point(layout)?,
     };
-    count(layout, key_id, &point)
+    let mut plan = count(layout, key_id, &key_hex, &point)?;
+    plan.retired_already = earlier.is_some();
+    Ok(plan)
 }
 
 /// `trust author retire --key-id K [--reason TEXT]`: **one unsigned `RetireAuthor` record**, the point every local ref's tip. Reads no seed.
@@ -202,26 +244,32 @@ pub fn retire_author_key(
         crate::trust_chain::check_reason(text)
             .map_err(|err| PrikkError::Precondition(format!("{err}. Nothing was written")))?;
     }
-    require_a_recorded_author_key(layout, key_id)?;
+    let (key_hex, public_key) = the_recorded_author_key(layout, key_id)?;
     let _active_lock = ActiveLock::acquire_for_write(layout, DEFAULT_ACTIVE_NAME)?;
     let _trust_policy_lock = acquire_container_locks(layout, &[LockableContainer::TrustPolicy])?;
     crate::refs::ensure_no_incomplete_publication(layout)?;
     let derived = derive_trust_set(layout)?;
+    // **Nothing to do** when the id or the key is retired already: the record is of the key, so another id of a retired key needs none.
     if let Some(gone) = derived
         .retired_authors
         .iter()
-        .find(|gone| gone.key_id == key_id)
+        .find(|gone| gone.key_id == key_id || gone.public_key == key_hex)
     {
         return Ok(AuthorRetirementDone {
             outcome: AuthorRetirementOutcome::NothingToDo,
-            plan: count(layout, key_id, &gone.point)?,
+            plan: {
+                let mut plan = count(layout, key_id, &key_hex, &gone.point)?;
+                plan.retired_already = true;
+                plan
+            },
             trust_tip: prikk_hash::to_hex(&derived.trust_tip),
         });
     }
     let point = crate::trust_retirement::current_point(layout)?;
-    let plan = count(layout, key_id, &point)?;
+    let plan = count(layout, key_id, &key_hex, &point)?;
     let action = TransitionAction::RetireAuthor {
         key_id: key_id.to_string(),
+        public_key,
         point,
         reason: reason.map(str::to_string),
     };
@@ -253,9 +301,12 @@ pub fn pending_patches_under_retired_authors(
         let Some(envelope) = store.read_typed(patch_id, ObjectType::Patch)? else {
             continue;
         };
-        if let Some(key_id) = author_key_id(&envelope) {
-            if judge.reads_retired(key_id, patch_id, Standing::NamedByNoBlock)? {
-                *per_key.entry(key_id.to_string()).or_insert(0) += 1;
+        // Pending is named by no held block, so no walk is needed (`Standing::NamedByNoBlock`).
+        if let Some(author) =
+            patch_author_judged(layout, &envelope, &judge, Standing::NamedByNoBlock)?
+        {
+            if author.outcome == crate::PatchAuthorOutcome::Retired {
+                *per_key.entry(author.key_id).or_insert(0) += 1;
             }
         }
     }

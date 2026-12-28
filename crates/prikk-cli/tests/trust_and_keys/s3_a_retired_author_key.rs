@@ -24,16 +24,27 @@ fn text_of(output: &Output) -> String {
 /// One person's repository, with the keys `setup` made in its own config home.
 struct Actor {
     dir: PathBuf,
+    /// A stolen seed signing under another id: `PRIKK_AUTHOR_SEED_FILE` and `PRIKK_AUTHOR_KEY_ID` for every command of this actor.
+    signs_as: Option<(PathBuf, String)>,
 }
 
 impl Actor {
     fn new(tag: &str) -> Self {
         let dir = support::unique_repo(tag);
-        Self { dir }
+        Self {
+            dir,
+            signs_as: None,
+        }
     }
 
     fn run(&self, args: &[&str]) -> Output {
-        support::prikk(&self.dir).args(args).output().unwrap()
+        let mut command = support::prikk(&self.dir);
+        if let Some((seed, id)) = &self.signs_as {
+            command
+                .env("PRIKK_AUTHOR_SEED_FILE", seed)
+                .env("PRIKK_AUTHOR_KEY_ID", id);
+        }
+        command.args(args).output().unwrap()
     }
 
     fn ok(&self, args: &[&str]) -> String {
@@ -145,11 +156,37 @@ fn the_user(tag: &str, twelve: bool) -> Actor {
 
 /// A thief: its own repository and maintainer key, **with the user's author key** (the stolen seed and its id file), who adds a patch of its own on top of the user's history.
 fn a_thief(user: &Actor, tag: &str, file: &str) -> Actor {
-    let thief = Actor::new(tag);
+    someone_building_on(user, tag, file, Some(None))
+}
+
+/// The same seed under **another id** (`author.key-id` rewritten): the id is a label, the key is what is stolen.
+fn a_thief_under_another_id(user: &Actor, tag: &str, file: &str, id: &str) -> Actor {
+    someone_building_on(user, tag, file, Some(Some(id)))
+}
+
+/// A colleague with a key of their own (the laptop), building on the user's history.
+fn a_colleague(user: &Actor, tag: &str, file: &str) -> Actor {
+    someone_building_on(user, tag, file, None)
+}
+
+/// `steal`: `None` keeps the colleague's own keys; `Some(None)` copies the user's seed and id file; `Some(Some(id))` copies the seed and writes `id` as its id.
+fn someone_building_on(user: &Actor, tag: &str, file: &str, steal: Option<Option<&str>>) -> Actor {
+    let mut thief = Actor::new(tag);
     support::init(&thief.dir);
     thief.ok(&["setup", "."]);
-    for name in ["author.seed", "author.key-id"] {
-        std::fs::copy(user.key_dir().join(name), thief.key_dir().join(name)).unwrap();
+    match steal {
+        None => {}
+        Some(None) => {
+            for name in ["author.seed", "author.key-id"] {
+                std::fs::copy(user.key_dir().join(name), thief.key_dir().join(name)).unwrap();
+            }
+        }
+        Some(Some(id)) => {
+            // The seed in a file of its own, and the id by the variable: the seed's public key is the user's, the id is another word.
+            let seed = thief.key_dir().join("stolen.seed");
+            std::fs::copy(user.key_dir().join("author.seed"), &seed).unwrap();
+            thief.signs_as = Some((seed, id.to_string()));
+        }
     }
     // The thief holds what the user holds, to build on it: a bundle of the user's branch.
     thief.trusts(user);
@@ -879,9 +916,10 @@ fn an_archive_does_not_carry_a_retirement_and_export_says_when_pending_work_trav
     let second = scratch("after.prepo");
     let said = user.ok(&["archive", "export", &second.display().to_string()]);
     assert!(
-        said.contains(&format!(
-            "retired key: 1 pending patch(es) under the retired author key {key} travel in this archive"
-        )) && said.contains("`prikk trust export <file>` here, `prikk trust import <file>` there, before `prikk archive import`"),
+        said.contains("accepted, not sealed: 1 patch(es) are carried")
+            && said.contains(&format!(
+                "retired key: 1 of those pending patch(es) are under the retired author key {key}."
+            )) && said.contains("`prikk trust export <file>` here, `prikk trust import <file>` there, before `prikk archive import`"),
         "{said}"
     );
     for archive in [&first, &second] {
@@ -915,4 +953,198 @@ fn an_archive_does_not_carry_a_retirement_and_export_says_when_pending_work_trav
     restored.ok(&["trust", "import", path(&file)]);
     restored.ok(&["archive", "import", path(&second), "--adopt"]);
     assert_eq!(pending_outcome_json(&restored), vec!["retired"]);
+}
+
+// ---- the review's five fixes (H1 to H5), each with what makes it fail ------------------------------
+
+/// **H1: the steps to a new key are for the machine whose key it is.** The desktop retires the **laptop's** key: nothing is said about moving the desktop's own sound key, and the desktop
+/// goes on committing; retiring the desktop's own key still prints the steps (the test above). Fails if the run (or `--plan-only`, or `key status`) names `author.seed` after retiring
+/// another machine's key.
+#[test]
+fn retiring_the_laptops_key_says_nothing_about_the_desktops_own_key() {
+    let desktop = the_user("s3-h1-desktop", true);
+    let laptop = a_colleague(&desktop, "s3-h1-laptop", "from-laptop.txt");
+    let laptop_key = laptop.author_key_id();
+    assert_ne!(laptop_key, desktop.author_key_id());
+    accept(&desktop, &artifact(&desktop, &laptop, "h1"));
+
+    let plan = desktop.ok(&[
+        "trust",
+        "author",
+        "retire",
+        "--key-id",
+        &laptop_key,
+        "--plan-only",
+    ]);
+    assert!(!plan.contains("author.seed"), "{plan}");
+    let done = desktop.ok(&["trust", "author", "retire", "--key-id", &laptop_key]);
+    assert!(
+        done.contains("now read retired: 1 patch(es)"),
+        "the retirement happened: {done}"
+    );
+    assert!(
+        !done.contains("author.seed") && !done.contains("key generate") && !done.contains("move "),
+        "nothing about keys on a machine whose own key is sound: {done}"
+    );
+    let status = desktop.ok(&["key", "status", "--role", "author"]);
+    assert!(
+        !status.contains("retired: yes") && !status.contains("key generate"),
+        "{status}"
+    );
+    desktop.work("desktop-goes-on.txt");
+}
+
+/// **H2: the key is retired, and not the word beside it.** The stolen seed under another id reads `retired` (before it, `sound`); the owner's own retired seed does not sign again under
+/// another id (`PRIKK_AUTHOR_KEY_ID`); retiring that other id is *nothing to do*; and `trust author list` and `key status` say retired for the key under any id. Fails if the judge or
+/// the refusal compares the id only.
+#[test]
+fn the_key_is_retired_whatever_id_it_is_called_by() {
+    let user = the_user("s3-h2", true);
+    let key = user.author_key_id();
+    let thief = a_thief_under_another_id(&user, "s3-h2-t", "stolen.txt", "somebody");
+    accept(&user, &artifact(&user, &thief, "h2"));
+    let ids = pending(&user);
+    assert_eq!(ids.len(), 1, "{ids:?}");
+    assert_eq!(
+        outcome_of(&user, &ids[0]),
+        vec!["sound"],
+        "before the retirement"
+    );
+
+    user.ok(&["trust", "author", "retire", "--key-id", &key]);
+    assert_eq!(
+        outcome_of(&user, &ids[0]),
+        vec!["retired"],
+        "the same key under the id `somebody` is retired too"
+    );
+    assert_eq!(pending_outcome_json(&user), vec!["retired"]);
+    // `sync accept` of a second thing under the other id says the same.
+    thief.work("stolen-2.txt");
+    thief.seal("heads/main");
+    let again = user.ok(&[
+        "sync",
+        "accept",
+        &artifact(&user, &thief, "h2b").display().to_string(),
+        "--format",
+        "json",
+    ]);
+    assert!(again.contains("\"outcome\": \"retired\""), "{again}");
+
+    // The owner's own seed under another id: the store compares the key, not the word.
+    std::fs::write(user.dir.join("next.txt"), "next\n").unwrap();
+    let before = support::store_bytes(&user.dir);
+    let refused = support::prikk(&user.dir)
+        .env("PRIKK_AUTHOR_KEY_ID", "some-other-id")
+        .args(["commit", "--from-worktree", "-m", "next"])
+        .output()
+        .unwrap();
+    assert_eq!(
+        refused.status.code(),
+        Some(1),
+        "commit under another id of a retired key: {}",
+        text_of(&refused)
+    );
+    assert_eq!(support::store_bytes(&user.dir), before, "nothing written");
+
+    // Another id of a key that is retired already: nothing to do, nothing written.
+    let said = user.ok(&["trust", "author", "retire", "--key-id", "somebody"]);
+    assert!(said.contains("nothing to do"), "{said}");
+    let planned = user.ok(&[
+        "trust",
+        "author",
+        "retire",
+        "--key-id",
+        "somebody",
+        "--plan-only",
+    ]);
+    assert!(planned.contains("nothing to plan"), "{planned}");
+    let listed = user.ok(&["trust", "author", "list"]);
+    assert!(
+        listed
+            .lines()
+            .filter(|line| line.contains("(retired)"))
+            .count()
+            >= 2,
+        "both ids of the key read retired: {listed}"
+    );
+    let chain = user.ok(&["trust", "maintainer", "list", "--format", "json"]);
+    assert!(chain.contains("retire-author"), "{chain}");
+}
+
+/// **H3: each of the four numbers of the plan is counted at a value that is not 0.** One colleague key under the desktop: 1 on a local branch (the colleague's merged work), 1 queued
+/// (the colleague's patch committed here... not possible), so the four are made by four keys: stays sound, queued, pending, received. Fails if `received` is read from the published refs.
+#[test]
+fn every_number_of_the_plan_is_counted_where_it_is_not_zero() {
+    // received: a colleague's bundle imported without `--adopt` lands under `remotes/`, on no local branch
+    let user = the_user("s3-h3", true);
+    let colleague = Actor::new("s3-h3-c");
+    support::init(&colleague.dir);
+    colleague.start(true);
+    colleague.work("theirs.txt");
+    colleague.seal("heads/main");
+    colleague.trusts(&user);
+    user.trusts(&colleague);
+    let bundle =
+        std::env::temp_dir().join(format!("prikk-s3-h3-{}.bundle", support::unique_suffix()));
+    colleague.ok(&[
+        "bundle",
+        "export",
+        "--ref",
+        "heads/main",
+        "--output",
+        &bundle.display().to_string(),
+    ]);
+    user.ok(&["bundle", "import", "--input", &bundle.display().to_string()]);
+    let key = colleague.author_key_id();
+    let plan = user.ok(&["trust", "author", "retire", "--key-id", &key, "--plan-only"]);
+    assert!(
+        plan.contains("0 queued, 0 pending, 1 received")
+            && plan.contains("will read retired: 1 patch(es)"),
+        "{plan}"
+    );
+    // and after `received remove` the work is held, on no branch: the sentence says what was looked at, and `show` agrees
+    user.ok(&["received", "remove", "remotes/heads/main"]);
+    let gone = user.ok(&["trust", "author", "retire", "--key-id", &key, "--plan-only"]);
+    assert!(
+        gone.contains("none is queued, pending or on a received branch")
+            && !gone.contains("every patch under this key is on a local branch"),
+        "{gone}"
+    );
+}
+
+/// **H4: `sync accept` asks what `show` asks.** Accept an artifact, seal it, retire the key, accept the artifact again: the patch is on a branch, so `show` says `sound` and `sync accept`
+/// says `sound` of the same patch. Fails if `sync accept` says `retired` of work that is on a branch.
+#[test]
+fn accepting_again_work_that_is_on_a_branch_says_sound() {
+    let user = the_user("s3-h4", true);
+    let key = user.author_key_id();
+    let thief = a_thief(&user, "s3-h4-t", "stolen.txt");
+    let art = artifact(&user, &thief, "h4");
+    accept(&user, &art);
+    let claim = user.ok(&["sync", "pending", "--format", "json"]);
+    let claim_id = claim
+        .split("\"claim_id\": \"")
+        .nth(1)
+        .and_then(|rest| rest.split('"').next())
+        .unwrap()
+        .to_string();
+    user.ok(&["sync", "seal", "heads/main", "--claim", &claim_id]);
+    let sealed = user.tip("heads/main");
+    user.ok(&["trust", "author", "retire", "--key-id", &key]);
+    let words = outcome_of(&user, &sealed);
+    assert!(
+        words.iter().all(|word| word == "sound"),
+        "on a branch at the retirement: {words:?}"
+    );
+    let again = user.ok(&[
+        "sync",
+        "accept",
+        &art.display().to_string(),
+        "--format",
+        "json",
+    ]);
+    assert!(
+        !again.contains("\"outcome\": \"retired\""),
+        "work on a branch is not `retired` when it is accepted again: {again}"
+    );
 }

@@ -86,7 +86,7 @@ fixture yet**: the test requires such a row *not* to be emitted by its corpus, s
 | `unverifiable` | `null` | nothing is recorded for the id (says nothing against the patch) |
 | `invalid` | the key | one key is recorded for the id, and the signature does not verify against it: compare this key |
 | `invalid` | `null` | two different keys are recorded for the id (a legacy state): compare each, with `prikk trust author list` |
-| `retired` | the key | **0.72.0, format 12 only:** the signature verifies against the key recorded for the id (what `sound` says), and this repository retired the AUTHOR key (`prikk trust author retire`) when the patch was on no local branch; shown beside the work, refusing nothing (`prikk verify` prints nothing for it) |
+| `retired` | the key | **0.72.0, format 12 only:** the signature verifies against the key recorded for the id (what `sound` says), and this repository retired the AUTHOR key (`prikk trust author retire`) **by its id or by the key it verifies against** (the same seed under another id is retired too) when the patch was on no local branch; shown beside the work, refusing nothing (`prikk verify` prints nothing for it) |
 | `unreadable` | `null` | the recorded keys cannot be read, so the signature was not checked: restore this repository's `.prikk/` from a backup taken before the damage, or, in a new repository that trusts the same maintainers (`prikk trust maintainer add`, or `prikk trust import`), run `prikk archive import <archive> --adopt` on an earlier archive (`prikk verify` fails over the same damage) |
 
 `sync accept` refuses a signature that does not verify and a damaged store, so its `author_signatures` hold only the `sound`, `unverifiable` and (0.72.0) `retired` rows: what it accepts is on no branch here, so a key this repository retired reads `retired` there too. With several AUTHOR signatures on one patch, the object is about the one that failed, and where none failed, the first without a recorded key, else the first.
@@ -593,7 +593,7 @@ its path **could not be inspected** (*… could not be inspected (\<why\>): …*
 | `roles[].path` | string | P | 0.41.0 |  |
 | `roles[].public_key` | string | N | 0.41.0 | `null` when the seed cannot be read |
 | `roles[].reason` | string | N | 0.41.0 | why the key is unusable (`missing`, `override-missing`, `undecodable`, `key-id-file-mismatch`, `readable-by-others (mode …)`), else `null`; open |
-| `roles[].retired` | boolean | N | 0.72.0 | **whether this repository retired this AUTHOR key** (`prikk trust author retire`, format 12); `null` for the maintainer role and where there is no repository to ask |
+| `roles[].retired` | boolean | N | 0.72.0 | **whether this repository retired this AUTHOR key**, by its id or by the key the seed derives (`prikk trust author retire`, format 12); `null` for the maintainer role and where there is no repository to ask |
 | `roles[].role` | string | P | 0.41.0 | open: author, maintainer |
 | `roles[].source` | string | P | 0.41.0 | open: key-directory, seed-file-override |
 | `roles[].temporary_files` | array | P | 0.61.0 | **the paths of the temporary files a `setup` or `key generate` that stopped left beside this key** (`<seed>.tmp.<pid>.<nanos>`, `<key-id file>.tmp.…`); empty when there is none. **No prikk command deletes key material**: they are the user's to look at and remove (0.61.0) |
@@ -1186,7 +1186,7 @@ What the text prints, and the ids the document carries. **Generated from the one
 | `keys[].key_id` | string | P | 0.70.0 | the AUTHOR key id; unique in the list |
 | `keys[].public_keys` | array | P | 0.70.0 | the public keys recorded for the id, sorted; never empty; two only in the legacy state above |
 | `keys[].public_keys[]` | string | P | 0.70.0 | 64 hex digits |
-| `keys[].retired` | boolean | P | 0.72.0 | whether this repository retired the key (`prikk trust author retire`, format 12); `false` in every other repository format |
+| `keys[].retired` | boolean | P | 0.72.0 | whether this repository retired the key, by an id of it or by the key itself (`prikk trust author retire`, format 12); `false` in every other repository format |
 | `schema_version` | string | P | 0.70.0 | closed: trust-author-list-v1 |
 
 ## `trust-check-v1`
@@ -1227,14 +1227,14 @@ What the text prints, and the ids the document carries. **Generated from the one
 |---|---|---|---|---|
 | `chain` | array | P | 0.61.0 | the chain's records, oldest first; **empty when there is none**, and always in a format-6, 7 or 8 repository (they record trust changes as snapshots and have no chain) |
 | `chain[]` | object | P | 0.61.0 |  |
-| `chain[].action` | string | P | 0.61.0 | closed: add, remove, retire, rotate, move-earlier, retire-author; the one-step verbs write all but `move-earlier` and `retire-author`'s statement forms, unsigned. `move-earlier` (0.69.0, format 11 and later) is the record that moves a retired key's point earlier; `retire-author` (0.72.0, format 12 only) retires an AUTHOR key (`chain[].key_id` is that AUTHOR key's id, `chain[].point` the refs it was retired at) |
+| `chain[].action` | string | P | 0.61.0 | closed: add, remove, retire, rotate, move-earlier, retire-author; the one-step verbs write all but `move-earlier` and `retire-author`'s statement forms, unsigned. `move-earlier` (0.69.0, format 11 and later) is the record that moves a retired key's point earlier; `retire-author` (0.72.0, format 12 only) retires an AUTHOR key (`chain[].key_id` is that AUTHOR key's id, `chain[].public_key` the key that is retired, `chain[].point` the refs it was retired at) |
 | `chain[].key_id` | string | P | 0.61.0 | the key the action is about (a `rotate`'s `from`) |
 | `chain[].point` | array | N | 0.61.0 | a `retire`'s, `rotate`'s or `move-earlier`'s snapshot of ref tips, each `{ref, tip_block, tip_ref_state}` (`tip_ref_state` is `null` for `--at <ref>=<block>`); `null` for an `add` and a `remove` |
 | `chain[].point[]` | object | P | 0.61.0 | [code] one ref's tip |
 | `chain[].point[].ref` | string | P | 0.61.0 | [code] the ref |
 | `chain[].point[].tip_block` | string | P | 0.61.0 | [code] its tip block, 64 hex digits |
 | `chain[].point[].tip_ref_state` | string | N | 0.61.0 | [code] its RefState, 64 hex digits; `null` for a point given as `--at <ref>=<block>` |
-| `chain[].public_key` | string | N | 0.61.0 | the public key an `add` or a `rotate` adopts (64 hex digits); `null` for a `remove` and a `retire` |
+| `chain[].public_key` | string | N | 0.61.0 | the public key an `add` or a `rotate` adopts, or a `retire-author` retires (64 hex digits); `null` for a `remove` and a `retire` |
 | `chain[].reason` | string | N | 0.61.0 | a `retire`'s reason, as the maintainer wrote it (1 to 1,024 bytes of UTF-8, no control character); `null` when none was given, and for every other action |
 | `chain[].seq` | integer | P | 0.61.0 | `1` for the first record, then `+1` |
 | `chain[].signed_by` | string | N | 0.61.0 | **the signer's key id, or `null` for an unsigned record, which is what every one-step verb writes** (`trust maintainer add` and `remove` never sign) |

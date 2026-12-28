@@ -1,8 +1,8 @@
 //! **What a retired AUTHOR key does** (RFC 175 §3; 0.72.0 Series 3), the reading side: the judge of a patch's outcome and the refusal of the commands that author. The retirement itself (`prikk trust
 //! author retire`, its plan and its record) is [`crate::trust_retirement`]'s, which takes the locks and writes; this module reads the chain only.
 //!
-//! The retirement is **one record of the trust chain** (`TransitionAction::RetireAuthor`: the id, the point, the reason), written unsigned, in a repository of **format 12** only. It reads no seed
-//! and it **refuses nothing but the key's own use**: from the record on, `commit` and `rollback-draft` refuse to sign with the key (before the first write), and a patch under the key that
+//! The retirement is **one record of the trust chain** (`TransitionAction::RetireAuthor`: the id, **the public key recorded for it**, the point, the reason), written unsigned, in a repository of **format 12** only. It reads no seed
+//! and it **refuses nothing but the key's own use**: from the record on, `commit` and `rollback-draft` refuse to sign with the key (before the first write), and a patch under the key (**the id or the key it verifies against**) that
 //! was **not on a local branch when the record was written** reads `retired` where it would read `sound` (`show`, `status`, `sync pending`). `invalid` and `unverifiable` stay as they are,
 //! `verify` prints nothing for it, and there is no un-retire.
 //!
@@ -61,39 +61,50 @@ impl<'a> RetirementJudge<'a> {
         !self.retired.is_empty()
     }
 
-    /// The record that retired `key_id`, if one did.
-    pub(crate) fn retirement_of(&self, key_id: &str) -> Option<&RetiredAuthor> {
-        self.retired.iter().find(|gone| gone.key_id == key_id)
+    /// The records that retire this author: **the id, or the public key** (a retirement is of the key, so the same seed under another id is retired too).
+    pub(crate) fn retirements_of<'b>(
+        &'b self,
+        key_id: &'b str,
+        public_key: Option<&'b str>,
+    ) -> impl Iterator<Item = &'b RetiredAuthor> + 'b {
+        self.retired.iter().filter(move |gone| {
+            gone.key_id == key_id || public_key.is_some_and(|key| gone.public_key == key)
+        })
     }
 
-    /// Whether the patch `patch_id` signed by `key_id` reads `retired`: the key is retired and the patch was not on a local branch at its point.
+    /// Whether the patch `patch_id` signed by `key_id` (verifying against `public_key`, when one is recorded) reads `retired`: **the key or the id is retired, and the patch was not on a
+    /// local branch at the point of that retirement.**
     ///
     /// # Errors
     /// An object read that fails.
     pub(crate) fn reads_retired(
         &self,
         key_id: &str,
+        public_key: Option<&str>,
         patch_id: ObjectId,
         standing: Standing,
     ) -> Result<bool> {
-        let Some(gone) = self.retirement_of(key_id) else {
-            return Ok(false);
-        };
-        if standing == Standing::NamedByNoBlock {
-            return Ok(true);
+        for gone in self.retirements_of(key_id, public_key) {
+            if standing == Standing::NamedByNoBlock {
+                return Ok(true);
+            }
+            let mut walked = self.on_a_branch.borrow_mut();
+            if let std::collections::btree_map::Entry::Vacant(slot) = walked.entry(gone.seq) {
+                let store = ObjectReadSnapshot::open(self.layout)?;
+                slot.insert(patches_named_under(&store, &gone.point)?);
+            }
+            if walked
+                .get(&gone.seq)
+                .is_some_and(|reached| !reached.contains(&patch_id))
+            {
+                return Ok(true);
+            }
         }
-        let mut walked = self.on_a_branch.borrow_mut();
-        if let std::collections::btree_map::Entry::Vacant(slot) = walked.entry(gone.seq) {
-            let store = ObjectReadSnapshot::open(self.layout)?;
-            slot.insert(patches_named_under(&store, &gone.point)?);
-        }
-        Ok(walked
-            .get(&gone.seq)
-            .is_some_and(|reached| !reached.contains(&patch_id)))
+        Ok(false)
     }
 }
 
-/// **Whether `key_id` is retired here, and why** (`key status --role author`, `trust author list`, the refusal of `commit` and `rollback-draft`): `None` for a key that is not retired and
+/// **Whether the key is retired here, and why: by its id or by any of its `public_keys` (64 hex digits)** (`key status --role author`, `trust author list`, the refusal of `commit` and `rollback-draft`): `None` for a key that is not retired and
 /// for a repository of a format below 12.
 ///
 /// # Errors
@@ -101,13 +112,43 @@ impl<'a> RetirementJudge<'a> {
 pub fn author_key_retirement(
     layout: &RepositoryLayout,
     key_id: &str,
+    public_keys: &[String],
 ) -> Result<Option<AuthorKeyRetirement>> {
     let judge = RetirementJudge::open(layout)?;
-    Ok(judge.retirement_of(key_id).map(|gone| AuthorKeyRetirement {
-        key_id: gone.key_id.clone(),
-        seq: gone.seq,
-        reason: gone.reason.clone(),
-    }))
+    Ok(judge.retirement_view(key_id, public_keys))
+}
+
+/// [`author_key_retirement`] for many keys with **the chain read once** (`trust author list`): one answer for each `(id, public keys)`, in order.
+///
+/// # Errors
+/// The trust chain's own errors.
+pub fn author_keys_retirements(
+    layout: &RepositoryLayout,
+    keys: &[(String, Vec<String>)],
+) -> Result<Vec<Option<AuthorKeyRetirement>>> {
+    let judge = RetirementJudge::open(layout)?;
+    Ok(keys
+        .iter()
+        .map(|(key_id, public_keys)| judge.retirement_view(key_id, public_keys))
+        .collect())
+}
+
+impl RetirementJudge<'_> {
+    /// The earliest retirement of the id or of any of the keys, as the public type.
+    fn retirement_view(&self, key_id: &str, public_keys: &[String]) -> Option<AuthorKeyRetirement> {
+        self.retirements_of(key_id, None)
+            .chain(
+                public_keys
+                    .iter()
+                    .flat_map(|key| self.retirements_of("", Some(key.as_str()))),
+            )
+            .min_by_key(|gone| gone.seq)
+            .map(|gone| AuthorKeyRetirement {
+                key_id: gone.key_id.clone(),
+                seq: gone.seq,
+                reason: gone.reason.clone(),
+            })
+    }
 }
 
 /// A retired AUTHOR key.
@@ -130,11 +171,16 @@ pub const AUTHOR_KEY_RETIRED_REFUSAL: &str = "author-key-retired";
 ///
 /// # Errors
 /// A [`PrikkError::Refusal`] with the id [`AUTHOR_KEY_RETIRED_REFUSAL`] naming the key; the trust chain's own errors.
-pub(crate) fn refuse_a_retired_author_key(layout: &RepositoryLayout, key_id: &str) -> Result<()> {
+pub(crate) fn refuse_a_retired_author_key(
+    layout: &RepositoryLayout,
+    key_id: &str,
+    public_key: &[u8; prikk_crypto::ED25519_KEY_LEN],
+) -> Result<()> {
     if !layout.format().admits_author_retirement() {
         return Ok(());
     }
-    if author_key_retirement(layout, key_id)?.is_some() {
+    let hex = prikk_hash::to_hex(public_key);
+    if author_key_retirement(layout, key_id, std::slice::from_ref(&hex))?.is_some() {
         return Err(PrikkError::Refusal {
             kind: prikk_error::RefusalKind::Named {
                 id: AUTHOR_KEY_RETIRED_REFUSAL,

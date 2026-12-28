@@ -463,12 +463,14 @@ pub fn accept_exchange_artifact_streaming(
         let Some((key_id, verifies, public_key)) = signature? else {
             continue;
         };
-        // An accepted patch is named by no held block: it was on no branch, whatever the point of a retirement is.
+        // **Ask what `show` asks** (review H4): an artifact accepted again after its work was sealed is on a branch, and a patch no held block names is on none. The point decides
+        // (one walk, once, and only where something is retired).
         let retired = verifies
             && retirements.reads_retired(
                 &key_id,
+                public_key.as_deref(),
                 patch_id,
-                crate::author::author_retirement::Standing::NamedByNoBlock,
+                crate::author::author_retirement::Standing::MayBeNamedByABlock,
             )?;
         let outcome = if verifies {
             AuthorSignatureVerification::Sound { key_id }

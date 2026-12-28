@@ -108,7 +108,7 @@ fn run_export(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliEr
         println!("received refs: {}", report.received_refs);
         println!("archive bytes: {}", report.total_bytes);
         print_left_out(&report.left_out);
-        print_pending_under_retired_keys(&layout)?;
+        print_pending_under_retired_keys(&report.left_out);
     }
     Ok(())
 }
@@ -153,18 +153,13 @@ fn print_left_out(left_out: &prikk_store::ArchiveLeftOut) {
 }
 
 /// 0.72.0 Series 3 (RFC 175 §3): **pending work under a retired AUTHOR key travels in the archive, and what receives it calls it `sound` unless it was given this repository's trust record first.** Said
-/// in text only when it is so (JSON is not changed); the two commands are the ones the guide's restore prints, in the order `trust import` needs (a fresh repository).
-fn print_pending_under_retired_keys(
-    layout: &prikk_store::RepositoryLayout,
-) -> std::result::Result<(), CliError> {
-    let per_key =
-        prikk_store::pending_patches_under_retired_authors(layout).map_err(CliError::from)?;
-    for (key_id, count) in per_key {
+/// in text only when it is so (JSON is not changed); counted inside the export's own locks, from the list the line above it counts. The two commands are the ones the guide's restore prints, in the order `trust import` needs (a fresh repository).
+fn print_pending_under_retired_keys(left_out: &prikk_store::ArchiveLeftOut) {
+    for (key_id, count) in &left_out.pending_under_retired_keys {
         println!(
-            "retired key: {count} pending patch(es) under the retired author key {key_id} travel in this archive. A repository made from it calls them sound unless it is given this repository's trust record first: `prikk trust export <file>` here, `prikk trust import <file>` there, before `prikk archive import`"
+            "retired key: {count} of those pending patch(es) are under the retired author key {key_id}. A repository made from this archive calls them sound unless it is given this repository's trust record first: `prikk trust export <file>` here, `prikk trust import <file>` there, before `prikk archive import`"
         );
     }
-    Ok(())
 }
 
 fn print_export_report_json(report: &prikk_store::ArchiveExportReport, output: &std::path::Path) {

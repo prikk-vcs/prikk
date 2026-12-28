@@ -61,6 +61,8 @@ pub(crate) struct RetiredKey {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct RetiredAuthor {
     pub(crate) key_id: String,
+    /// The public key that is retired (64 hex digits): work verified against it reads `retired` under any id.
+    pub(crate) public_key: String,
     /// The record that retired it.
     pub(crate) seq: u64,
     pub(crate) point: TrustPoint,
@@ -796,6 +798,7 @@ fn apply(
         }
         TransitionAction::RetireAuthor {
             key_id,
+            public_key,
             point,
             reason,
         } => {
@@ -822,6 +825,7 @@ fn apply(
             }
             derived.retired_authors.push(RetiredAuthor {
                 key_id: key_id.clone(),
+                public_key: prikk_hash::to_hex(public_key),
                 seq,
                 point: point.clone(),
                 reason: reason.clone(),

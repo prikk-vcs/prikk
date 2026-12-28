@@ -124,6 +124,7 @@ pub(crate) fn view_of(
                 ),
                 TransitionAction::RetireAuthor {
                     key_id,
+                    public_key,
                     point,
                     reason: why,
                 } => {
@@ -132,7 +133,7 @@ pub(crate) fn view_of(
                         record.action.id(),
                         key_id.clone(),
                         None,
-                        None,
+                        Some(prikk_hash::to_hex(public_key)),
                         Some(point_view(point)),
                     )
                 }

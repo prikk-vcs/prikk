@@ -903,11 +903,14 @@ pub(crate) fn patch_author_judged(
     {
         Ok(None) => Ok(None),
         Ok(Some(judgement)) => {
+            let recorded_key = single_recorded_key(&judgement.entries);
             let outcome = match judgement.verdict {
-                // 0.72.0: `retired` replaces `sound` and nothing else (`invalid` and `unverifiable` stay what they are).
+                // 0.72.0: `retired` replaces `sound` and nothing else (`invalid` and `unverifiable` stay what they are). **The key is what is retired**: the id it names or the key it
+                // verifies against.
                 AuthorVerdict::Sound
                     if judge.reads_retired(
                         &judgement.key_id,
+                        recorded_key.as_deref(),
                         envelope.object_id(),
                         standing,
                     )? =>
@@ -925,7 +928,7 @@ pub(crate) fn patch_author_judged(
             Ok(Some(PatchAuthor {
                 key_id: judgement.key_id,
                 outcome,
-                public_key: single_recorded_key(&judgement.entries),
+                public_key: recorded_key,
             }))
         }
         // The recorded keys cannot be read (a damaged entry): the signature was never checked, so it is not `invalid`; the patch still names its key id.

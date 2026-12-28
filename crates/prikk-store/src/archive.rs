@@ -227,6 +227,9 @@ pub struct ArchiveLeftOut {
     pub earlier_records: usize,
     /// Patches that were accepted (`sync accept`) and are not yet sealed, which **are** carried; `prikk sync pending` lists them.
     pub accepted_unsealed_patches: usize,
+    /// 0.72.0 (review H5): of those, the pending patches under a **retired AUTHOR key**, per key id (ids in order), counted **inside the export's own locks**, from the same list as
+    /// [`accepted_unsealed_patches`](Self::accepted_unsealed_patches), so the two numbers can be compared. Empty below format 12 and where nothing is retired.
+    pub pending_under_retired_keys: Vec<(String, usize)>,
     /// 0.71.0 fix 1.1: what the export could not tell and says, while it **did** filter (a received index that ends in a partial record, or that holds nothing when nothing says
     /// a `received remove` emptied it: a stopped import leaves exactly that, and so does damage). Empty when there is nothing to say.
     pub cautions: Vec<String>,
@@ -309,6 +312,8 @@ fn export_archive_body(
     // 0.71.0: what nothing reaches is left out, **when the walk finished**; planned before the first byte (the section headers carry their lengths).
     let plan = reached::plan(layout);
     let accepted_unsealed_patches = reached::accepted_unsealed_patches(layout)?;
+    let pending_under_retired_keys =
+        crate::trust_retirement::pending_patches_under_retired_authors(layout)?;
 
     out.write_all(ARCHIVE_MAGIC)?;
     let mut offset: u64 = 8;
@@ -325,6 +330,7 @@ fn export_archive_body(
         by_kind: Vec::new(),
         earlier_records: 0,
         accepted_unsealed_patches,
+        pending_under_retired_keys,
         cautions: match &plan {
             reached::Plan::Filtered { cautions, .. } => cautions.clone(),
             reached::Plan::Everything { .. } => Vec::new(),

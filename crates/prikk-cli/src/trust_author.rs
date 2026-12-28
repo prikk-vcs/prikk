@@ -9,7 +9,7 @@
 
 use prikk_store::{
     AuthorKeyRetirement, AuthorRetirementOutcome, AuthorRetirementPlan, RecordedAuthorKeys,
-    author_key_retirement, recorded_author_keys,
+    recorded_author_keys,
 };
 
 use crate::arg_scan::{SetOnce, flag_value, mark_seen, unknown_argument};
@@ -39,12 +39,17 @@ pub(crate) fn run_list(args: &mut std::vec::IntoIter<String>) -> Result<(), CliE
     }
     let layout = crate::open_repository(crate::args::current_dir()?)?;
     let keys = recorded_author_keys(&layout).map_err(CliError::from)?;
-    let mut retired = std::collections::BTreeMap::new();
-    for entry in &keys {
-        if let Some(gone) = author_key_retirement(&layout, &entry.key_id).map_err(CliError::from)? {
-            retired.insert(entry.key_id.clone(), gone);
-        }
-    }
+    // The chain is read once for the whole list.
+    let asked: Vec<(String, Vec<String>)> = keys
+        .iter()
+        .map(|entry| (entry.key_id.clone(), entry.public_keys.clone()))
+        .collect();
+    let answers = prikk_store::author_keys_retirements(&layout, &asked).map_err(CliError::from)?;
+    let retired: std::collections::BTreeMap<String, AuthorKeyRetirement> = keys
+        .iter()
+        .zip(answers)
+        .filter_map(|(entry, gone)| gone.map(|gone| (entry.key_id.clone(), gone)))
+        .collect();
     if format_json {
         print_json(&keys, &retired);
     } else {
@@ -129,13 +134,11 @@ pub(crate) fn run_retire(args: &mut std::vec::IntoIter<String>) -> Result<(), Cl
         .ok_or_else(|| CliError::Usage("trust author retire requires --key-id".to_string()))?;
     let layout = crate::open_repository(crate::args::current_dir()?)?;
     if plan_only {
-        match author_key_retirement(&layout, &key_id).map_err(CliError::from)? {
-            Some(gone) => println!("nothing to plan: {}", already_retired(&gone)),
-            None => {
-                let plan = prikk_store::plan_author_retirement(&layout, &key_id)
-                    .map_err(CliError::from)?;
-                print_plan(&plan, true);
-            }
+        let plan = prikk_store::plan_author_retirement(&layout, &key_id).map_err(CliError::from)?;
+        if plan.retired_already {
+            println!("nothing to plan: {}", already_retired(&plan));
+        } else {
+            print_plan(&plan, true);
         }
         return Ok(());
     }
@@ -147,9 +150,7 @@ pub(crate) fn run_retire(args: &mut std::vec::IntoIter<String>) -> Result<(), Cl
         })?;
     match done.outcome {
         AuthorRetirementOutcome::NothingToDo => {
-            println!(
-                "nothing to do: author key {key_id} is retired here already; there is no second retirement and no un-retire"
-            );
+            println!("nothing to do: {}", already_retired(&done.plan));
         }
         _ => {
             print_plan(&done.plan, false);
@@ -159,11 +160,20 @@ pub(crate) fn run_retire(args: &mut std::vec::IntoIter<String>) -> Result<(), Cl
     Ok(())
 }
 
-fn already_retired(gone: &AuthorKeyRetirement) -> String {
+fn already_retired(plan: &AuthorRetirementPlan) -> String {
     format!(
-        "author key {} is retired here already (transition {}); there is no second retirement and no un-retire",
-        gone.key_id, gone.seq
+        "author key {} (key {}) is retired here already; there is no second retirement and no un-retire",
+        plan.key_id, plan.public_key
     )
+}
+
+/// **Whether the key this machine signs with is the one the plan retires** (by id, or by the key itself): the steps to a new key are for this machine only when it is. The laptop's key
+/// retired from the desktop leaves the desktop's own sound key alone (review H1).
+fn this_machine_signs_with(plan: &AuthorRetirementPlan) -> bool {
+    crate::key_material::status(crate::key_material::Role::Author).is_ok_and(|status| {
+        status.key_id == plan.key_id
+            || status.public_key_hex().as_deref() == Some(plan.public_key.as_str())
+    })
 }
 
 fn patches(count: usize) -> String {
@@ -194,7 +204,10 @@ fn print_plan(plan: &AuthorRetirementPlan, planning: bool) {
         patches(plan.stay_sound)
     );
     if will_read == 0 {
-        println!("  will read retired: none (every patch under this key is on a local branch)");
+        println!(
+            "  will read retired: none is queued, pending or on a received branch ({} on a local branch)",
+            plan.stay_sound
+        );
     } else {
         println!(
             "  {} {} under this key that are not: {} queued, {} pending, {} received",
@@ -233,7 +246,7 @@ fn print_plan(plan: &AuthorRetirementPlan, planning: bool) {
     println!(
         "  work of this key that is already on one of your branches stays sound, whoever wrote it"
     );
-    if !planning {
+    if !planning && this_machine_signs_with(plan) {
         if let Some(steps) = steps_to_a_new_key() {
             println!("  {steps}");
         }

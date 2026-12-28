@@ -175,7 +175,7 @@ pub use author::author_key_index::{
     patch_author, recorded_author_keys,
 };
 pub use author::author_retirement::{
-    AUTHOR_KEY_RETIRED_REFUSAL, AuthorKeyRetirement, author_key_retirement,
+    AUTHOR_KEY_RETIRED_REFUSAL, AuthorKeyRetirement, author_key_retirement, author_keys_retirements,
 };
 pub use author::author_signing::{AuthorSigner, Ed25519AuthorSigner, author_signature};
 #[cfg(feature = "test-support")]

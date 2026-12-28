@@ -21,7 +21,7 @@
 //! | *if signed:* `signature` | 64 bytes |
 //!
 //! **Actions:** `1` `Add { key_id, public_key }` (`u16`-prefixed id, 32 bytes); `2` `Remove { key_id }`; `3` `Retire { key_id, point, reason }`; `4`
-//! `Rotate { from, to, public_key, point }`; `5` `MovePointEarlier { key_id, point }` (format 11); `6` `RetireAuthor { key_id, point, reason }` (format 12; an AUTHOR key, never signed). **A retire's `reason`** follows its point: a `u8` `0` (none) or `1`, and, if `1`, a `u16`-prefixed UTF-8 string of
+//! `Rotate { from, to, public_key, point }`; `5` `MovePointEarlier { key_id, point }` (format 11); `6` `RetireAuthor { key_id, public_key, point, reason }` (format 12; an AUTHOR key, never signed). **A retire's `reason`** follows its point: a `u8` `0` (none) or `1`, and, if `1`, a `u16`-prefixed UTF-8 string of
 //! 1 to [`MAX_REASON_BYTES`] bytes with no control character (a writer refuses one, a decoder calls it damage); it is inside the action's bytes, so a
 //! signature covers it. **A point** (RFC 172 §3C's snapshot of ref tips) is a `u32` count, then per ref a `u16`-prefixed ref name, the 32-byte
 //! tip block, a `u8` `0` or `1`, and, if `1`, the 32-byte tip ref-state (`--at <ref>=<block>` names a block and no ref-state).
@@ -169,6 +169,9 @@ pub enum TransitionAction {
     RetireAuthor {
         /// The AUTHOR key id retired.
         key_id: String,
+        /// **The key that is retired**, not only the id (review of the build, 2026-12-28): the public key recorded for the id when the record was written. Work reads `retired` when the
+        /// key it verifies against, or the id it names, is retired, so the same seed under another id does not read `sound`.
+        public_key: [u8; ED25519_KEY_LEN],
         /// The snapshot of ref tips whose work stays `sound` (every local ref's tip when the record was written).
         point: TrustPoint,
         /// Why, as the maintainer wrote it: 1 to 1,024 bytes of UTF-8 with no control character, or `None`.
@@ -342,11 +345,13 @@ pub(crate) fn push_action(out: &mut Vec<u8>, action: &TransitionAction) -> Resul
         }
         TransitionAction::RetireAuthor {
             key_id,
+            public_key,
             point,
             reason,
         } => {
             out.push(TAG_RETIRE_AUTHOR);
             push_string_u16(out, key_id)?;
+            out.extend_from_slice(public_key);
             push_point(out, point)?;
             push_reason(out, reason.as_deref())?;
         }
@@ -444,10 +449,12 @@ pub(crate) fn read_action(cursor: &mut ByteCursor<'_>) -> Result<TransitionActio
         }),
         TAG_RETIRE_AUTHOR => {
             let key_id = cursor.read_string_u16()?;
+            let public_key = cursor.read_array::<ED25519_KEY_LEN>()?;
             let point = read_point(cursor)?;
             let reason = read_reason(cursor)?;
             Ok(TransitionAction::RetireAuthor {
                 key_id,
+                public_key,
                 point,
                 reason,
             })
