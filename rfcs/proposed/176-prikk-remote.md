@@ -147,6 +147,14 @@ The receiver imports a part only after its last byte has arrived and been checke
 - **Exit 0:** your request holds now (moved, landed beside where that is the rule, or already there). **Exit 1:** it does not, and the output says why. **Exit 2:** the command was not understood.
 - Prikk asks nothing. Only `ssh` may, on the terminal.
 
+**Amended 2026-12-28: a forge is a user of this design too.** The owner's coming project will be similar to planeter, though its needs are not settled. planeter runs `prikk` as a command, its server holds
+no key, and it brings its own connection, which is not `ssh`. So, as aims for the design round:
+
+- **The conversation does not depend on `ssh`.** `prikk remote serve --stdio` speaks over plain input and output, so a server program can start it behind a connection of its own.
+- **It takes few turns, and their number has a bound.** A forge's connection may be one request and one answer at a time.
+- **Prikk judges the history; the forge judges the person:** who may read, who may push, and to which branch.
+- **Prikk itself still opens no connection but `ssh`,** and holds no password.
+
 ## 10. What an older prikk does
 
 | Case | Answer |
@@ -190,7 +198,8 @@ Each step is reviewed by itself, and **2 is usable without 3 and 4**.
 | **The portable trust statement (RFC 175 K3)** | **leave it out.** It saves nothing over `trust maintainer retire` on each machine, and it adds a second kind of statement to understand. `pull` then lists no statements either |
 | Does any command of today make a state that leaves out the branch's block on purpose? | none is known; the design round proves it before the rule refuses it, over histories made by older prikk too |
 | Tags | they should travel with `pull` and `push <ref>`. Today only branches are adopted, and a received tag has its own command. The design round shows the shortest true way |
-| A forge that is not reached by `ssh` | rule T helps it as well, through a file. planeter is asked whether it wants that; without a wish, no flag |
+| A forge that is not reached by `ssh`: how does the user's side take part? | either the client's half of the conversation over plain input and output as well, or the same steps through files. **Not chosen.** The repository must never be able to name a program to run. planeter is asked, and one way is built, not two |
+| Read, but not push | today whoever connects may do both. A server needs to be able to refuse a push before it is read: probably one option of `serve`, set on the server only |
 | The size of a part | from measurement |
 | The disk: about three waits for each state of a first pull (2,400 commits: 33 s on an encrypted disk, 1.2 s in memory) | measure in step 2. If a part can be made durable in one act without changing what a stop leaves, it belongs here; else 0.74.0 |
 | Creating the repository on the server | by hand, with `ssh` and `prikk init`, and the guide says how. No command that creates things on another machine |
