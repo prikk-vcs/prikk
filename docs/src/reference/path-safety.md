@@ -12,7 +12,7 @@ For physical repository layout and `.prikk/` authority boundaries, see
 ## Core Caveats
 
 - Prikk is early implementation software and is not a production Git replacement.
-- **Repository format 8 admits non-ASCII repository paths**, and so do 9, 10 and 11. A new repository is format 10 (`init --repository-format 8` makes a format-8 one; [which release made which](release-compatibility.md#repository-format-transitions)); a format-6 or
+- **Repository format 8 admits non-ASCII repository paths**, and so do 9 to 12. A new repository is format 10 (`init --repository-format 8` makes a format-8 one; [which release made which](release-compatibility.md#repository-format-transitions)); a format-6 or
   format-7 repository refuses to author one, naming `prikk format upgrade`. What a path may contain is decided by one
   explicit table in prikk's source, frozen at format 8 (see "The decode table" below), not by a Unicode property.
 - **`commit` records a name only if it is in Unicode normalization form C (NFC)**, and never rewrites a name for you. A

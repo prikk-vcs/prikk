@@ -144,7 +144,7 @@ wrote ../backup.bundle
 
 `objects: 9` now (two RefStates, two blocks, two patches, two blobs, and the snapshot the first block carries as a checkpoint) — `--force` was necessary
 because `../backup.bundle` already existed from the first export. (`repository format: 8` is what a bundle
-declares for a repository of format 8, 9, 10 or 11: the trust chain that formats 9 to 11 add does not travel in a bundle.)
+declares for a repository of format 8, 9, 10, 11 or 12: the trust chain that formats 9 to 12 add does not travel in a bundle.)
 
 ## A bundle is one ref
 
@@ -172,7 +172,7 @@ why. **A tag this repository already holds at the same block is *already here* (
 `--adopt`, with *RefState … is not a branch's* and nothing kept; 0.51.0 to 0.65.0 adopted it, and said *a local branch*.)
 
 **An archive of a repository that lost a content its history needs** (a blob container cut short, say) is still an archive, and may be somebody's only backup. `archive verify` finds it
-internally consistent, as before, names (0.72.0) the blob that is not in it, what needs it, and the way out (`missing content: blob <id> is needed by patch <id> …`; in JSON,
+internally consistent, as before, names (0.72.0) the blob that is not in it, what needs it, and the way out (`missing content: blob <id> is needed by patch <id> …`, ten lines at most and then one that counts the rest; in JSON,
 `missing_content[]`), and **exits `1`** (and `"ok": false`) with a last line saying to keep any older backup: a script that keeps the newest archive that verifies must not delete the last sound one on its account. `archive import` of it **succeeds**, says the same on stderr, and `prikk verify` of the receiving repository then fails (`snapshot of Block … names Blob … for
 <path>, which is missing`) until a sound copy of the history is imported over it (`prikk archive import <a sound archive>`), after which `prikk verify` must exit `0`. `archive import --adopt`
 refuses such a history before the first write, as 0.71.0 does. The old content a file delete names is not a hole and is not listed.

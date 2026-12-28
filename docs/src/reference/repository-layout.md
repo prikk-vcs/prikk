@@ -146,8 +146,8 @@ validates their presence at open; a repository an older prikk made may still hav
 `objects/` tree if present — see [Object Store](#object-store) below.
 
 New repositories contain `10` in `FORMAT`; a repository an older prikk made contains `6`, `7`, `8` or `9`, still opens, and moves
-to 10 in place with `prikk format upgrade`; `prikk format upgrade --to 11` (0.69.0) moves any of 6 to 10 to **format 11**, which a prikk older than 0.69.0 refuses
-and which `init` never makes (see
+to 10 in place with `prikk format upgrade`; `prikk format upgrade --to 11` (0.69.0) moves any of 6 to 10 to **format 11**, which a prikk older than 0.69.0 refuses, and `--to 12` (0.72.0) moves any of 8 to 11 to **format 12**, which a prikk older than 0.72.0 refuses;
+neither is ever made by `init` (see
 [Release Compatibility](release-compatibility.md#repository-format-transitions)). **Formats 1 through 5
 are rejected at open**, with an error naming the format found (*this repository uses format 5, which prikk no longer supports*) and saying there is no
 supported migration path; a number this build does not know (`0`, `12`, …) is rejected too (*unsupported format version: 12; … upgrade prikk before restoring or changing anything*).
@@ -326,7 +326,7 @@ configurable). Seal checks the configured MAINTAINER signer against this reposit
 before publication, and verify checks publication envelopes against the same local trust boundary.
 
 This trust store is authority for current publication-trust checks. It is not remote trust, global
-identity, hosted forge policy, or a multi-maintainer threshold system; in a format-9, 10 or 11 repository keys are
+identity, hosted forge policy, or a multi-maintainer threshold system; in a format-9 to 12 repository keys are
 retired and rotated through the trust chain (`trust maintainer retire`/`rotate`, [commands](commands.md)). Key revocation is
 supported (`prikk trust maintainer remove`): a removed key's material is retained internally (so a
 different key presented later under the same id is still refused), but it does not count toward the
@@ -428,7 +428,7 @@ persist across key removal, so it stays a single append-only file, never compact
 | `containers/<type>/a.container` | Content-addressed object authority | One checksum-framed record per object in format 6; in formats 7 to 10 an id may hold several, and the last is authoritative. Authority when the frame checksum verifies, the envelope validates, and its computed id/type match the requested object. `objects/` is a retired remnant `init` does not create; authority for nothing. |
 | `refs/containers/log-a.container` (`log-b.container` reserved) | Publication evidence | Shared, append-only signed RefUpdate records for every ref, interleaved; authoritative only with valid chain, object, signature, and trust checks. |
 | `trust/policy-{a,b}.container` and `trust/keys.container` | Repository-local trust authority | Current local MAINTAINER trust input for seal and verify publication-trust checks. `policy-{a,b}` is compacted by `prikk compact --trust-policy` (the live slot is named by its own generation log); `keys.container` has no slot pair and is never compacted — TOFU history must persist across key removal. |
-| `trust/transitions.container`, `trust/witness.container` | The trust chain and its witness | One record per change to the adopted set (format 9, 10 and 11), and one record per chain record beside it. See [the threat model](trust-threat-model.md). |
+| `trust/transitions.container`, `trust/witness.container` | The trust chain and its witness | One record per change to the adopted set (format 9 to 12), and one record per chain record beside it. See [the threat model](trust-threat-model.md). |
 | `anchor/trust.container` | The chain's anchor (format 10) | A second witness, outside `trust/`, so that losing that directory is refused: at format 10 an absent anchor is `PRIKK-TRUST-CHAIN-BROKEN`. It never travels in a bundle or an archive. |
 | `unaccepted.container` | The log of work taken back (format 12, 0.72.0) | One record for each `prikk sync unaccept` (the claims taken back; **at most 65,536 claims**, all or nothing: a command over that refuses before it writes) and one or more for each `prikk sync accept` that brings claims back (a stop between two records is safe: the same command run again writes the rest); the last record about a claim decides. **An empty file is a log in which nothing was taken back; a missing one, at format 12, is damage and is never read as that.** It holds a fact nothing else records, so a restore of `.prikk/` must carry it. Its way out when it is damaged inside is `prikk doctor --unaccept-all`; when it ends in an incomplete record, `prikk doctor --repair-tails`. It never travels in a bundle or an archive. |
 | `active/default/queue.wal` | Local active-session state | Pending signed Patch envelopes before seal; load-bearing for the active session, not sealed history. |

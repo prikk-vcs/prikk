@@ -243,9 +243,9 @@ still missing. This is tolerated only because an interrupted `init` has nothing 
 history exists yet.
 
 Every other command opens an existing repository through `RepositoryLayout::open`, which reads `FORMAT`
-and refuses outright if it names anything but a supported format: 10, which new repositories get, 11, which `prikk format upgrade --to 11` makes (0.69.0), or 6 to 9, which
+and refuses outright if it names anything but a supported format: 10, which new repositories get, 11 and 12, which `prikk format upgrade --to 11` and `--to 12` make (0.69.0, 0.72.0), or 6 to 9, which
 older releases made ([which](release-compatibility.md#repository-format-transitions); RFC 114 rules formats 1-5 out of scope). The one
-format-migration verb is `prikk format upgrade`, which moves format 6, 7, 8 or 9 to 10 in place after verification (and, with `--to 11`, 6 to 10 to 11);
+format-migration verb is `prikk format upgrade`, which moves format 6, 7, 8 or 9 to 10 in place after verification (and, with `--to 11`, 6 to 10 to 11, or with `--to 12`, 8 to 11 to 12);
 any other marker is refused by every command, including `init` itself against an already-initialized
 directory (its own, terser refusal).
 

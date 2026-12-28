@@ -24,9 +24,9 @@ What prikk does, what it does not do, and the limits worth knowing before you re
 - **Maintainer keys:** a maintainer key is adopted (`trust maintainer add`), removed, retired from a recorded point, or rotated. A trust
   change can be signed for one repository with no repository open (`trust statement`), and appended without a seed (`trust apply`).
   `trust export` and `trust import` carry a whole trust record to a fresh repository. See [Trust and Threat Model](trust-threat-model.md).
-- **The trust chain:** a repository of format 9 or later (9, 10 or 11) records each trust change as a hash-linked transition, and shows the chain and
+- **The trust chain:** a repository of format 9 or later (9 to 12) records each trust change as a hash-linked transition, and shows the chain and
   its trust tip in `trust maintainer list`. `verify` finds a chain that is broken or carries a signature that does not verify, and names
-  a way out. A repository of format 10 or 11 also keeps the chain's anchor, a second witness outside `trust/`, so a chain and witness lost or
+  a way out. A repository of format 10 to 12 also keeps the chain's anchor, a second witness outside `trust/`, so a chain and witness lost or
   restored together are refused.
 - **What `verify` checks of signatures:**
   - author signatures across the repository, as trust-on-first-use continuity: the same author signed as last time, not who that author
