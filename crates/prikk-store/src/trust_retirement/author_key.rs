@@ -292,6 +292,18 @@ pub fn retire_author_key(
 pub fn pending_patches_under_retired_authors(
     layout: &RepositoryLayout,
 ) -> Result<Vec<(String, usize)>> {
+    pending_patches_under_retired_authors_among(layout, None)
+}
+
+/// The same count **restricted to the patches named** (`Some`): `sync accept` asks it of the patches the artifact carried, so that the line it prints counts what arrived and is pending
+/// here, not every retired key's work the repository holds. A patch named that is not pending (a branch holds it, or it was taken back) counts for nothing. `None` is every pending patch.
+///
+/// # Errors
+/// The trust chain's own errors; an object read that fails.
+pub fn pending_patches_under_retired_authors_among(
+    layout: &RepositoryLayout,
+    only: Option<&BTreeSet<ObjectId>>,
+) -> Result<Vec<(String, usize)>> {
     let judge = RetirementJudge::open(layout)?;
     if !judge.any_retired() {
         return Ok(Vec::new());
@@ -299,6 +311,9 @@ pub fn pending_patches_under_retired_authors(
     let store = ObjectReadSnapshot::open(layout)?;
     let mut per_key: BTreeMap<String, usize> = BTreeMap::new();
     for patch_id in crate::patch_set_digest::patch_ids_pending(layout)? {
+        if only.is_some_and(|only| !only.contains(&patch_id)) {
+            continue;
+        }
         let Some(envelope) = store.read_typed(patch_id, ObjectType::Patch)? else {
             continue;
         };

@@ -343,6 +343,32 @@ fn run_accept(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliEr
             "what it brought is in this repository's store from now on, sealed or not, and no command removes it: `prikk sync pending` lists what is accepted and not yet sealed, and `prikk archive export` leaves out of a copy what nothing reaches"
         );
     }
+    // 0.72.0 (format 12): **what this artifact carried and is pending here, under a key this repository retired, is said where a person decides** (the JSON and `show <patch>` have it per patch).
+    let carried_retired: std::collections::BTreeSet<prikk_object::ObjectId> = report
+        .author_signature_outcomes
+        .iter()
+        .filter(|(_, accepted)| accepted.retired)
+        .map(|(patch_id, _)| *patch_id)
+        .collect();
+    if !carried_retired.is_empty() {
+        print_retired_author_lines(&layout, Some(&carried_retired))?;
+    }
+    Ok(())
+}
+
+/// 0.72.0 (format 12): one line, not indented, for each retired AUTHOR key that has pending work (`only`: the patches an artifact carried, else every pending patch), and **nothing when there is none**.
+/// The counts come from the function `archive export` uses.
+fn print_retired_author_lines(
+    layout: &prikk_store::RepositoryLayout,
+    only: Option<&std::collections::BTreeSet<prikk_object::ObjectId>>,
+) -> std::result::Result<(), CliError> {
+    let per_key = prikk_store::pending_patches_under_retired_authors_among(layout, only)
+        .map_err(CliError::from)?;
+    for (key_id, count) in per_key {
+        println!(
+            "retired author key: {count} of these patch(es) are under {key_id}: `prikk sync pending --format json` names them, and `prikk sync unaccept <patch-id>...` takes them back"
+        );
+    }
     Ok(())
 }
 
@@ -381,6 +407,8 @@ fn run_pending(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliE
             taken_back.len()
         );
     }
+    // 0.72.0 (format 12): and one more for each retired AUTHOR key that has work in this list -- a person who seals decides, so they are told here too.
+    print_retired_author_lines(&layout, None)?;
     Ok(())
 }
 

@@ -1198,3 +1198,146 @@ fn the_windows_route_to_a_new_author_key_is_walked_by_hand_on_every_platform() {
     );
     assert_ne!(made.id, key);
 }
+
+// ---- the text says it (0.72.0, the round before the cut, part 1) ---------------------------------------------------------------------------------------------------------------------
+
+/// The lines of `text` that say a retired key has work here.
+fn retired_lines(text: &str) -> Vec<&str> {
+    text.lines()
+        .filter(|line| line.starts_with("retired author key: "))
+        .collect()
+}
+
+fn claim_ids_pending(user: &Actor) -> Vec<String> {
+    user.ok(&["sync", "pending", "--format", "json"])
+        .split("\"claim_id\": \"")
+        .skip(1)
+        .filter_map(|rest| rest.split('"').next())
+        .map(str::to_string)
+        .collect()
+}
+
+/// **A retired key is said where a person decides: in the text of `sync accept` and `sync pending`.** One more line, not indented, for each retired key with work there, **and nothing when there is
+/// none**; in `sync accept` the count is of what the artifact carried and is pending here, in `sync pending` of what is listed. The header and the id lines stay as they were. `status` says nothing
+/// of it. Each control can fail: *before the retirement* (a line printed always fails it), *work under another key* (a line counting every pending patch fails it), *the artifact's own count*
+/// (a count of every pending patch of the key fails it: the second accept carries one and two are pending), *`status`*.
+#[test]
+fn a_retired_key_is_said_in_the_text_of_sync_accept_and_sync_pending() {
+    let user = the_user("s3-say", true);
+    let key = user.author_key_id();
+    let thief = a_thief(&user, "s3-say-t", "t1.txt");
+    let first = artifact(&user, &thief, "say-1");
+
+    // Before the retirement: nothing is said.
+    let accepted = user.ok(&["sync", "accept", &first.display().to_string()]);
+    assert!(
+        retired_lines(&accepted).is_empty(),
+        "before the retirement: {accepted}"
+    );
+    assert!(retired_lines(&user.ok(&["sync", "pending"])).is_empty());
+
+    user.ok(&["trust", "author", "retire", "--key-id", &key]);
+    let pending_text = user.ok(&["sync", "pending"]);
+    let lines: Vec<&str> = pending_text.lines().collect();
+    assert_eq!(lines.len(), 3, "header, one id, one line: {pending_text}");
+    assert_eq!(lines[0], "pending (accepted, unsealed) patches: 1");
+    assert!(
+        lines[1].starts_with("  ") && lines[1].trim().len() == 64,
+        "the id line is as it was: {pending_text}"
+    );
+    assert_eq!(
+        lines[2],
+        format!(
+            "retired author key: 1 of these patch(es) are under {key}: `prikk sync pending --format json` names them, and `prikk sync unaccept <patch-id>...` takes them back"
+        ),
+        "not indented, after the ids"
+    );
+
+    // The second delivery carries both patches and says two; then the first delivery again carries one while two are pending: `sync accept` counts what the artifact carried.
+    thief.work("t2.txt");
+    thief.seal("heads/main");
+    let second = artifact(&user, &thief, "say-2");
+    let accepted = user.ok(&["sync", "accept", &second.display().to_string()]);
+    let said = retired_lines(&accepted);
+    assert_eq!(said.len(), 1, "{accepted}");
+    assert!(
+        said[0].starts_with(&format!(
+            "retired author key: 2 of these patch(es) are under {key}:"
+        )),
+        "{accepted}"
+    );
+    assert!(
+        accepted
+            .lines()
+            .last()
+            .unwrap()
+            .starts_with("retired author key: "),
+        "it ends the output: {accepted}"
+    );
+    let again = user.ok(&["sync", "accept", &first.display().to_string()]);
+    assert!(
+        retired_lines(&again)[0].starts_with(&format!(
+            "retired author key: 1 of these patch(es) are under {key}:"
+        )),
+        "the artifact's own count (one carried, two pending), not every pending patch of the key: {again}"
+    );
+    let listed = user.ok(&["sync", "pending"]);
+    assert!(
+        retired_lines(&listed)[0].contains("2 of these patch(es)"),
+        "{listed}"
+    );
+
+    // Work under another key: said of nobody, counted for nobody.
+    let colleague = a_colleague(&user, "s3-say-c", "c1.txt");
+    let third = artifact(&user, &colleague, "say-3");
+    let accepted = user.ok(&["sync", "accept", &third.display().to_string()]);
+    assert!(
+        retired_lines(&accepted).is_empty(),
+        "an artifact of a key that is not retired says nothing: {accepted}"
+    );
+    let listed = user.ok(&["sync", "pending"]);
+    let said = retired_lines(&listed);
+    assert_eq!(said.len(), 1, "{listed}");
+    assert!(
+        said[0].contains("2 of these patch(es)") && said[0].contains(&key),
+        "the colleague's patch is not counted: {listed}"
+    );
+
+    // `status` stays as it is: the JSON and `show <patch>` are where a program reads it.
+    assert!(
+        !user.ok(&["status"]).contains("retired author key"),
+        "status says nothing of it"
+    );
+}
+
+/// **What counts for nothing prints nothing**: work of the key on a branch, an artifact accepted again after its work was sealed, and a repository of a format below 12. Fails if a line is
+/// printed for a patch a branch holds, or in a format-10 repository.
+#[test]
+fn a_retired_key_with_nothing_pending_says_nothing_and_format_10_prints_nothing_new() {
+    let user = the_user("s3-say-none", true);
+    let key = user.author_key_id();
+    let thief = a_thief(&user, "s3-say-none-t", "t1.txt");
+    let art = artifact(&user, &thief, "say-none");
+    accept(&user, &art);
+    let claim = claim_ids_pending(&user);
+    assert_eq!(claim.len(), 1);
+    user.ok(&["sync", "seal", "heads/main", "--claim", &claim[0]]);
+    user.ok(&["trust", "author", "retire", "--key-id", &key]);
+    let listed = user.ok(&["sync", "pending"]);
+    assert_eq!(listed.trim_end(), "pending (accepted, unsealed) patches: 0");
+    let again = user.ok(&["sync", "accept", &art.display().to_string()]);
+    assert!(
+        retired_lines(&again).is_empty(),
+        "accepted again after its work was sealed: {again}"
+    );
+
+    let ten = the_user("s3-say-ten", false);
+    let thief = a_thief(&ten, "s3-say-ten-t", "t1.txt");
+    let art = artifact(&ten, &thief, "say-ten");
+    let accepted = ten.ok(&["sync", "accept", &art.display().to_string()]);
+    assert!(
+        retired_lines(&accepted).is_empty()
+            && retired_lines(&ten.ok(&["sync", "pending"])).is_empty(),
+        "a repository of format 10 prints nothing new"
+    );
+}

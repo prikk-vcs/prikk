@@ -502,9 +502,10 @@ pub use trust_retirement::{
     AppliedStatement, AuthorRetirementDone, AuthorRetirementOutcome, AuthorRetirementPlan,
     Departure, DeparturePlan, ImportedKey, ImportedTrust, OthersAfterThePoint, Planned,
     RecordedTransition, RemovalDone, TransitionOutcome, apply_statement, export_trust_record,
-    import_trust_record, pending_patches_under_retired_authors, plan_author_retirement,
-    plan_departure, remove_trusted_maintainer_planned, retire_author_key,
-    retire_trusted_maintainer, rotate_trusted_maintainer,
+    import_trust_record, pending_patches_under_retired_authors,
+    pending_patches_under_retired_authors_among, plan_author_retirement, plan_departure,
+    remove_trusted_maintainer_planned, retire_author_key, retire_trusted_maintainer,
+    rotate_trusted_maintainer,
 };
 pub use uncommit::{
     OperationFate, RecordOutcome, UncommitOperation, UncommitPlan, plan_uncommit, uncommit,
