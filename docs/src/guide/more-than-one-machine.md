@@ -159,11 +159,20 @@ ed25519-de7f56b3ab3aecea is adopted from this record on
 
 **What you lose with a lost machine** is what was only there: work not yet sealed and sent, and the seeds. Backups of the repository ([Backup and Restore](backup-restore.md)) are how you keep the first; the next section is the second.
 
-**Its AUTHOR key: there is no command for it yet.** `trust author` has `list` and nothing else, and the lost machine's author key **cannot be retired**. What it means:
+**Its AUTHOR key: retire it, in every repository that should stop calling its work `sound` (0.72.0, format 12).** Whoever holds the lost seed can still sign as that author, and a repository that has recorded the key reads those patches as `sound`: the key comparison of [section 3](#3-check-an-author-out-of-band) cannot tell the thief from you, because it is the same key. `prikk trust author retire` is the answer, and **it is local: each repository that should stop trusting the key runs it.**
 
-- **What the key signed stays recorded and keeps verifying.** The patches stay `sound`, `verify` still exits `0`, and `trust author list` still lists the key.
-- **Whoever holds the lost seed can still sign as that author**, and a repository that has recorded the key will read those patches as `sound`. The key comparison of [section 3](#3-check-an-author-out-of-band) cannot tell the thief from you, because it is the same key: a patch under that author id that you did not expect has to be recognised by what it contains.
-- This is planned, and is not done. Until it is, treat a lost author seed as a stolen key you cannot take back.
+```text
+prikk format upgrade --to 12                         # once per repository; every prikk older than 0.72.0 is refused from then on
+prikk trust author retire --key-id <ID> --plan-only  # what would change, and writes nothing
+prikk trust author retire --key-id <ID> --reason "laptop lost"
+```
+
+- **`<ID>` is in `prikk trust author list`.** A key this repository has not recorded is refused; a repository below format 12 is refused, naming the upgrade.
+- **What changes:** patches under the key that are **not on one of your branches** (queued, pending after a `sync accept`, received) read `retired` in `show`, `status --format json`, `sync accept` and `sync pending --format json`, where they read `sound`. `verify` prints nothing for it and nothing is refused: whoever seals the work decides. **Work already on one of your branches stays `sound`, whoever wrote it** (the point is *from now*); so seal what is yours and pending first, or accept that it reads `retired`.
+- **`commit` and `rollback-draft` will not sign with the key** on this machine either (`author-key-retired`; nothing is written). If this machine is the one whose seed you still hold, the sentence prints the two files by path, and `prikk key generate --role author --out <that folder>/author.seed` makes the new key.
+- **There is no un-retire**, and no second retirement (it says *nothing to do*, exit 0). A key retired by mistake is replaced by a new one; what it signed stays as it is.
+- **Work that was accepted and is still pending under the key can be taken back:** `prikk sync pending` lists it, and `prikk sync unaccept <patch-id>...` takes back exactly the patches named (see [Sync](sync.md#taking-accepted-work-back)). It stays on this disk.
+- **Your other machines, and anybody you sent work to, still call the key's work `sound`** until they retire it too. An archive made from a repository that holds pending work under a retired key carries it, and a repository made from that archive calls it `sound` unless it is given this repository's trust record first (`prikk trust export <file>` here, `prikk trust import <file>` there, before `prikk archive import`); `archive export` says so.
 
 **A damaged repository is not a lost machine.** A repository that is damaged, not lost, is restored from a copy of its `.prikk/`, or, in a new repository that trusts the same maintainers, by `prikk archive import <archive> --adopt`, **never by a plain `archive import`**, which puts the history beside the branch. [Troubleshooting](troubleshooting.md) and [Backup and Restore](backup-restore.md) walk each.
 

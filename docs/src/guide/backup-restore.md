@@ -239,6 +239,14 @@ The archive does not carry the history of the trust chain; `prikk trust export` 
 
 **A restored repository answers nothing for an id of removed history.** After a restore from an archive `prikk show <id>` says `no object <id> in the repository`, as it should: the id is not part of the history the archive carries.
 
+## Work taken back, and a retired key (repository format 12)
+
+*(0.72.0.)* Two things a format-12 repository decides that a restore must not undo:
+
+- **Work taken back with `prikk sync unaccept` is not in an archive made afterwards** (`archive export` leaves the claims, and the patches and blobs only they reach, out, and says `left out: N claim(s) of work taken back`). An archive made **before** still holds it. Imported into a **new** repository, that older archive brings the work back as pending, because the new repository's log knows nothing of it; imported into the repository that took it back, a claim taken back stays so (`archive import` never brings a claim back; only `prikk sync accept` of its artifact does). So **if work was taken back because it must not return, do not restore from an archive made before**, and keep the artifact if you may want it.
+- **A copy of `.prikk/` must carry `.prikk/unaccepted.container`.** At format 12 a missing log is damage and is never read as *nothing was taken back*: `prikk sync pending`, `sync accept`, `sync unaccept`, `sync seal --claim` and `archive export` refuse over it and `verify` exits `1`; `prikk doctor --unaccept-all --plan-only` says what the way out would do (it takes back every accepted claim whose patches no block holds), and [Troubleshooting](troubleshooting.md#sync-and-bundles) walks it.
+- **A retired AUTHOR key is a fact of the repository that retired it, not of the archive.** `archive export` carries pending work under a retired key and says so (`retired key: N of those pending patch(es) are under the retired author key …`); a repository made from that archive calls the work `sound` unless it is given the trust record first: `prikk trust export <file>` in the old repository, `prikk trust import <file>` in the new one, before `prikk archive import`. The record of a retirement needs format 12, so the walk is `prikk init`, `prikk format upgrade --to 12`, `prikk trust import <file>`, `prikk archive import <archive> --adopt` (run: the patch then reads `retired`, and `sound` where the record was not imported); `trust import` into a format-10 repository refuses and names the upgrade, and a prikk older than 0.72.0 cannot read the record at all (*not a trust-record file: a chain record is not exactly one sound frame*; nothing is written).
+
 ## Check a backup later, without restoring it
 
 `bundle verify` reads a bundle file and reports whether it is structurally sound and internally

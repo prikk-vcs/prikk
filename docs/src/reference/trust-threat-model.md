@@ -52,8 +52,8 @@ and policy are outside that crate.
 AUTHOR signatures identify the key used by the authoring path for Patch envelopes. Production commit
 and rollback-draft authoring use real Ed25519 AUTHOR signatures. **Prikk maintains a repository-local
 AUTHOR key-material store and `verify` checks every reachable Patch's AUTHOR
-signature against it.** Prikk implements **no** AUTHOR revocation, rotation, expiration, or
-identity policy.
+signature against it.** Prikk implements **no** AUTHOR rotation, expiration, or
+identity policy; **since 0.72.0 (repository format 12) a repository can retire an AUTHOR key for itself** (below).
 
 **What AUTHOR key material proves, stated precisely (DC-53 Stage 2).** A repository records each
 `key_id`'s public key the first time it observes a Patch signed under that name — trust-on-first-use,
@@ -301,6 +301,16 @@ function that every reader goes through** (by command, from the callers of that 
 | inklkunn 4: permanent removal, re-created and re-signed | a new repository is a new root | **Linking the old to the new: repositories have no identity.** |
 | planeter 1: `remove` fails `verify` | `retire` at the default point keeps every existing object verifying; `remove --plan-only` says first what removal would stop | `remove` keeps its meaning. |
 | planeter 2: every key lost: is the repository frozen? | **never frozen:** an unsigned record is always possible (`add` a new key, then `retire` the lost one) | Whoever can write `.prikk` can do it: that is the trust boundary, not a defect. |
+
+## Retiring an AUTHOR Key, and Work Taken Back (format 12)
+
+**What is retired, and what that says.** `prikk trust author retire --key-id ID` (0.72.0) appends **one record to the trust chain** (`RetireAuthor`, chain tag 6: the id, its role, the point, the reason; unsigned, as the one-step verbs write theirs) and refuses unless the repository is format 12 and has a recorded AUTHOR key under the id. **It is not a second kind of authority:** an AUTHOR key still confers none, and what a retirement changes is only what the repository says about a patch. A patch whose AUTHOR signature verifies, and whose key this repository retired **by its id or by the key it verifies against** (the same seed under another id is retired too), reads `retired` where it read `sound`, **when no local branch holds it** (queued, pending after a `sync accept`, received); `invalid` and `unverifiable` stay; work on a local branch stays `sound`, whoever wrote it, because the point is *from now*. `retired` is shown beside the work and refuses nothing (`verify` prints nothing for it, and whoever seals decides). **`commit` and `rollback-draft` refuse to sign with the key**, under the lock and before the first write, **in the store and not only in the command**. There is no un-retire. **`sync pending`, `sync accept` and `status` need no walk of history; only `show` of a patch that a held block names does** (measured at 10,000 states in the report of the release, under 0.3 s).
+
+**What it does not do.** **It is local to the repository that recorded it.** Nothing is adopted from an artifact: a retirement never travels in a bundle, an archive or a sync artifact, so another repository, another machine of yours, and anybody you sent work to call the key's work `sound` until they retire it too. A repository made from an archive calls pending work under a retired key `sound` unless it was given the trust record first (`trust export`, `trust import`), and `archive export` says so. **It does not stop the holder of the seed from signing** elsewhere. It stops this repository from vouching for the name and this machine from using it.
+
+**What a prikk older than 0.72.0 does.** It refuses a format-12 repository at open, and it cannot read a trust record that holds a retirement (`trust import`: *not a trust-record file: a chain record is not exactly one sound frame*; nothing written; run with 0.65.0 to 0.71.0).
+
+**Work taken back (`prikk sync unaccept`) is a local fact in a file nothing signs.** `.prikk/unaccepted.container` is one framed, append-only log (one record for each command: the claims taken back, or the claims brought back by `sync accept`; the last record about a claim decides). **Damage is detected and never read as *nothing was taken back*:** a record that does not decode, a missing file at format 12, and an incomplete record at the end each refuse the commands that must know (`sync pending`, `sync seal --claim`, `sync accept`, `sync unaccept`, `archive export`), and `verify` exits `1`. **What it does not detect:** the log is not signed and not chained, so a person who can write `.prikk` can truncate it at a record boundary (to nothing, say) and the work taken back is pending again. Nothing is sealed by that: `sync seal` still needs the MAINTAINER seed, and what it seals is what the maintainer chose. The same person can edit any other local file the same way; the log adds no protection against that, and does not claim any.
 
 ## Statements: a Trust Change Signed Beforehand
 

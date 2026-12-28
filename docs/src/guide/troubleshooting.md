@@ -988,6 +988,13 @@ Sealing would drop the history the claim was made on, so nothing was written. Th
 
 See [Sync](sync.md).
 
+### ``error: integrity error: the log of work taken back (`.prikk/unaccepted.container`) …``
+
+*(Repository format 12, 0.72.0.)* The file that remembers what `prikk sync unaccept` took back cannot be read, so **`sync pending`, `sync seal --claim`, `sync accept`, `sync unaccept` and `archive export` refuse, and `verify` exits `1` and names it**: reading it as *nothing was taken back* would bring withdrawn work back into the pending list, into a seal and into the next archive. `show`, `commit`, `seal`, `log` and the bundle commands do not need it and go on (`show` says it is not known whether an accepted patch is still accepted). Which sentence you have says which way out:
+
+- **`… ends in an incomplete record (N byte(s): a sync unaccept or sync accept was stopped while it wrote) …`:** `prikk doctor --repair-tails`. It removes the incomplete bytes, saving them first, and loses nothing that was taken back (an incomplete record is a step that did not happen); then run the command again. `doctor --unaccept-all` refuses over this state and names the same command.
+- **Damaged inside, or the file is missing** (at format 12 a missing log is damage): `prikk doctor --unaccept-all --plan-only` lists the claims and patches and writes nothing; `prikk doctor --unaccept-all` sets the damaged file aside (it names where) and writes a new log that takes back **every** accepted claim whose patches no block holds. The cost: **accepted work that you still wanted is no longer pending either.** `prikk sync accept <artifact>` brings it back, so keep the artifacts. Over a log that is sound it refuses, naming `prikk sync unaccept`.
+
 ## Locks and crashes
 
 What a lock is, what each platform records about its holder, and what a power loss leaves are in [Concurrency and
