@@ -16,6 +16,20 @@ use crate::support::{init, ok, prikk, unique_repo};
 const GONE_A: u32 = 999_999;
 const GONE_B: u32 = 999_998;
 
+/// How prikk spells a path it names: **by what the path names, not by how the test wrote it.** On macOS the temp folder is `/var/folders/…`, a link to `/private/var/folders/…`, and prikk
+/// prints the second. The folder is resolved while it exists; the file keeps its name. (Windows: the path as written; a verbatim `\\?\` spelling is not what prikk prints.)
+fn spelled(path: &Path) -> String {
+    #[cfg(unix)]
+    {
+        if let (Some(parent), Some(name)) = (path.parent(), path.file_name()) {
+            if let Ok(parent) = parent.canonicalize() {
+                return parent.join(name).display().to_string();
+            }
+        }
+    }
+    path.display().to_string()
+}
+
 fn plant(repo: &Path, relative: &str, kind: &str, pid: u32) -> PathBuf {
     let path = repo.join(relative);
     std::fs::write(&path, prikk_store::lock_body_naming_pid_for_test(kind, pid)).unwrap();
@@ -129,6 +143,9 @@ fn two_stopped_holders_and_a_running_one_only_the_named_holders_locks_go() {
     )
     .unwrap();
 
+    // The spelling is taken while the locks exist (their folder is what is resolved).
+    let spelled_before: std::collections::HashMap<PathBuf, String> =
+        a.iter().map(|lock| (lock.clone(), spelled(lock))).collect();
     let output = prikk(&repo)
         .args(["unlock", "--pid", &GONE_A.to_string(), "--yes"])
         .stdin(Stdio::null())
@@ -139,7 +156,7 @@ fn two_stopped_holders_and_a_running_one_only_the_named_holders_locks_go() {
     for lock in &a {
         assert!(!lock.exists(), "{lock:?} is cleared: {said}");
         assert!(
-            said.contains(&format!("cleared: {}", lock.display())),
+            said.contains(&format!("cleared: {}", spelled_before[lock])),
             "{said}"
         );
     }

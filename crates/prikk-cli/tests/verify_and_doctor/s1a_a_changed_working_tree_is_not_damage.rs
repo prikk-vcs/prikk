@@ -226,6 +226,16 @@ mod unix_only {
         let _ = std::fs::remove_dir_all(&repo);
     }
 
+    /// Whether `text` names `path`: as written, or as what it names (macOS: `/var/…` is a link to `/private/var/…`, and a command may print either).
+    fn names_it(text: &str, path: &Path) -> bool {
+        let resolved = path.parent().and_then(|parent| {
+            let name = path.file_name()?;
+            Some(parent.canonicalize().ok()?.join(name))
+        });
+        text.contains(&path.display().to_string())
+            || resolved.is_some_and(|resolved| text.contains(&resolved.display().to_string()))
+    }
+
     /// `commit` and `worktree-status` over a file or a folder they may not read **say which**: the whole path, not *Permission denied* alone.
     #[test]
     fn commit_and_worktree_status_name_what_they_may_not_read() {
@@ -242,8 +252,7 @@ mod unix_only {
         if std::fs::read(&hidden_file).is_err() {
             for (command, text) in both(&repo) {
                 assert!(
-                    text.contains(&hidden_file.display().to_string())
-                        && text.contains("Permission denied"),
+                    names_it(&text, &hidden_file) && text.contains("Permission denied"),
                     "{command} names the file: {text}"
                 );
             }
@@ -253,8 +262,7 @@ mod unix_only {
         if std::fs::read_dir(&hidden_folder).is_err() {
             for (command, text) in both(&repo) {
                 assert!(
-                    text.contains(&hidden_folder.display().to_string())
-                        && text.contains("Permission denied"),
+                    names_it(&text, &hidden_folder) && text.contains("Permission denied"),
                     "{command} names the folder: {text}"
                 );
             }
