@@ -70,6 +70,8 @@ Scripts and outputs: `.git-exclude/logs/0.70.0-series-3-rfc/`.
 - **It needs repository format 12,** made only by `prikk format upgrade --to 12`; `init` keeps making 10. Shown by runs: 0.63.0 to 0.71.0 go on saying `sound`.
 - **The retirement is a record of the trust chain,** with the local tips as its point. So `trust export` and `trust import` carry it, and an archive does not. The guide's restore and `archive export` say so. An archive that
   carried it could stop the receiver from committing with their own key, because a retired key is refused.
+- **It is the key that is retired, not only the id** (review of the build, 2026-12-28). The record carries the public key, and work reads `retired` when the key it verifies against, or the id it names, is retired.
+  With the id alone, the same stolen seed under another id read `sound` (run).
 - It asks no question, as `trust maintainer retire` asks none. `--plan-only` is where the advice stands that is only true before.
 
 ## 3a. Accepted work can be taken back (added 2026-12-28; scope of 0.72.0, approved by the owner the same day)
@@ -80,6 +82,8 @@ Scripts and outputs: `.git-exclude/logs/0.70.0-series-3-rfc/`.
 - **The content stays on this disk,** and in every archive made before. The command says so.
 - **Accepting the same work again brings it back.** Nothing else does: `archive import` does not.
 - Sealed work is refused, and the sentence names the way for it.
+- **Its log is never read as empty when it is damaged or missing.** The way out goes in the safe direction: `prikk doctor --unaccept-all` takes back all accepted work that is not sealed and begins a new log. So nothing that was
+  taken back returns, and what is still wanted is accepted again.
 - It needs format 12 too: an older prikk goes on listing the work and putting it into archives (run). **One step for both.**
 
 ## 4. K2b: a new key continues an old one
