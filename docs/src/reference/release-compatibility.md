@@ -196,6 +196,14 @@ read by 0.70.0 the same way, and the reverse holds. An archive from 0.71.0 is sm
 until every binary is 0.71.0 or later. A first adoption (`bundle import --adopt`, `archive import --adopt`, `merge`) of history that fails `verify` is refused from 0.71.0;
 0.70.0 adopted it.
 
+**0.71.0 and 0.72.0 (one format step, 12, on demand; no new artifact version).** *What 0.71.0 does with what 0.72.0 writes:* a repository of format 12 is refused at open by every
+prikk older than 0.72.0, in every command (`unsupported format version: 12`; run on the published 0.71.0). What a format-12 repository **sends** is read as before: an archive (plain
+and with `--adopt`), a plain bundle and a bundle made with `--with-ref-log` (imported with `--adopt`), from a repository where work was taken back and an AUTHOR key retired, are imported by 0.71.0 with exit `0`
+and `verify` reads `0` (run: three kinds, each into a repository that had adopted the sender's key first), and so is a sync artifact (`sync accept` exit `0`, `verify` `0`). *What 0.72.0
+does with what 0.71.0 writes:* the same, the reverse way: an archive (plain and `--adopt`), a bundle (plain, and with `--with-ref-log` and `--adopt`) and a sync artifact built by 0.71.0 are imported or accepted by a repository of 10 and by
+one of 12 with exit `0` and `verify` `0` (run). *Where the two judge one thing differently:* nothing a delivery carries. They differ on a repository of format 12 itself, which only a
+prikk of 0.72.0 or later opens.
+
 ### What older releases left
 
 Some things an older release made outlive it, and the current binary meets them:

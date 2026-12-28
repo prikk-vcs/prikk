@@ -103,8 +103,8 @@ prikk verify
 prikk doctor
 ```
 
-**The seeds `setup` prints are real signing keys and are yours alone.** It says so itself: at least
-one of them lands in your terminal scrollback, so treat it as a secret. See
+**The seeds `setup` writes are real signing keys and are yours alone.** It prints where they are, not the seeds;
+`prikk key generate` without `--out` does print one, and says it is now in your terminal scrollback, so treat it as a secret. See
 [Security and Signing Setup](./docs/src/guide/security-setup.md) for the current setup boundary.
 
 The [Tutorial](./docs/src/guide/tutorial.md) walks the same path one command at a time, without
