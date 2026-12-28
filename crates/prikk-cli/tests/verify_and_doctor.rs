@@ -53,6 +53,8 @@ mod rfc164_rule_d_refuse_before_first_write;
 mod rfc165_addendum1_wedge_and_entry_points;
 #[path = "verify_and_doctor/s1a_a_changed_working_tree_is_not_damage.rs"]
 mod s1a_a_changed_working_tree_is_not_damage;
+#[path = "verify_and_doctor/s1b_unlock_clears_the_locks_of_one_stopped_holder.rs"]
+mod s1b_unlock_clears_the_locks_of_one_stopped_holder;
 #[path = "verify_and_doctor/s1p4_stale_temps.rs"]
 mod s1p4_stale_temps;
 #[path = "verify_and_doctor/s2p5_trust_chain_crash_rows.rs"]

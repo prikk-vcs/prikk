@@ -39,7 +39,8 @@ pub use import::{
     interrupted_import_short_id,
 };
 pub use verify::{
-    ArchiveUnreferencedRemnant, ArchiveVerifyReport, CarriedMaintainerKeySummary, verify_archive,
+    ArchiveMissingContent, ArchiveUnreferencedRemnant, ArchiveVerifyReport,
+    CarriedMaintainerKeySummary, verify_archive,
 };
 
 use prikk_error::{PrikkError, Result};

@@ -508,6 +508,9 @@ pub struct ArchiveImportReport {
     /// 0.58.0 R2: one note per adopted branch whose history did not replay cleanly (the import still succeeded; the Blocks before the
     /// failing one are recorded as verified, it and the rest are not). Empty when nothing was adopted or all replayed cleanly.
     pub adopted_history_notes: Vec<crate::AdoptedHistoryNote>,
+    /// 0.72.0 Series 1b: the `Blob`s the imported history needs and the archive did not carry ([`super::ArchiveVerifyReport::missing_content`]). The import still succeeded: an archive of a
+    /// repository that lost a content may be somebody's only backup. The repository now misses them, and `prikk verify` fails until a sound copy of the history is imported over it.
+    pub missing_content: Vec<super::ArchiveMissingContent>,
 }
 
 /// `doctor`'s own `PRIKK-DOCTOR-INTERRUPTED-IMPORT` issue reads this: `Some(id)` when a journal is
@@ -1510,6 +1513,7 @@ fn import_archive_stages<R: Read + Seek>(
             std::mem::take(&mut confirmed_before_admission),
         );
     }
+    let missing_content = verify_report.missing_content.clone();
     let adopted_history_notes: Vec<crate::AdoptedHistoryNote> = landing_outcomes
         .iter()
         .filter(|outcome| outcome.adopted)
@@ -1569,6 +1573,7 @@ fn import_archive_stages<R: Read + Seek>(
         removed_stale_temporaries,
         materialization_anchor_fallback,
         adopted_history_notes,
+        missing_content,
     })
 }
 

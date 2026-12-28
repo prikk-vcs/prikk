@@ -827,6 +827,14 @@ What the text prints, and the ids the document carries. **Generated from the one
 | `merged_objects.recognition-claim` | integer | P | 0.51.0 | existing objects of this type that gained a signature |
 | `merged_objects.ref-state` | integer | P | 0.51.0 | existing objects of this type that gained a signature |
 | `merged_objects.tag` | integer | P | 0.51.0 | existing objects of this type that gained a signature |
+| `missing_content` | array | P | 0.72.0 | the blobs the history needs and the archive does not carry: not damage, never part of `ok`; `[]` when none |
+| `missing_content[]` | object | P | 0.72.0 | [code] {object_id, object_type, needed_by, needed_by_kind, block_id, needed_by_count} |
+| `missing_content[].block_id` | string | N | 0.72.0 | [code] for a snapshot manifest, the block it belongs to; `null` for a patch |
+| `missing_content[].needed_by` | string | P | 0.72.0 | [code] the first (by id) object that needs it |
+| `missing_content[].needed_by_count` | integer | P | 0.72.0 | [code] how many reachable objects name it |
+| `missing_content[].needed_by_kind` | string | P | 0.72.0 | [code] `patch` or `snapshot manifest` |
+| `missing_content[].object_id` | string | P | 0.72.0 | [code] the missing blob |
+| `missing_content[].object_type` | string | P | 0.72.0 | [code] always `blob` |
 | `note` | string | N | 0.51.0 | prose, not promised; `null` when there is none |
 | `ok` | boolean | P | 0.51.0 |  |
 | `recorded_author_key_count` | integer | P | 0.51.0 |  |
@@ -843,7 +851,7 @@ What the text prints, and the ids the document carries. **Generated from the one
 
 ## `prepo-verify-report-v1`
 
-**Command:** `prikk archive verify <file> --format json`. **Exit codes:** 0 consistent; 1 not consistent (the report). **Since:** 0.51.0. The `prepo-` prefix is a shipped spelling.
+**Command:** `prikk archive verify <file> --format json`. **Exit codes:** 0 consistent (a `missing_content` entry does not change it); 1 not consistent (the report). **Since:** 0.51.0. The `prepo-` prefix is a shipped spelling.
 
 | path | type | presence | since | notes |
 |---|---|---|---|---|
@@ -858,6 +866,14 @@ What the text prints, and the ids the document carries. **Generated from the one
 | `maintainer_keys[].key_id` | string | P | 0.51.0 |  |
 | `maintainer_keys[].public_key` | string | P | 0.51.0 |  |
 | `maintainer_keys[].status` | string | P | 0.51.0 | open, four shipped strings (the comma is part of them): `adopted`, `carried, not adopted`, `carried, conflicts with an adopted key`, `carried, not checked against a repository` (no repository here, or one that could not be read). **Judged against the repository `archive verify` is run from**, never against the archive's own record ([archive format](archive-format.md)) |
+| `missing_content` | array | P | 0.72.0 | the blobs the history needs and the archive does not carry: not damage, never part of `ok`; `[]` when none |
+| `missing_content[]` | object | P | 0.72.0 | [code] {object_id, object_type, needed_by, needed_by_kind, block_id, needed_by_count} |
+| `missing_content[].block_id` | string | N | 0.72.0 | [code] for a snapshot manifest, the block it belongs to; `null` for a patch |
+| `missing_content[].needed_by` | string | P | 0.72.0 | [code] the first (by id) object that needs it |
+| `missing_content[].needed_by_count` | integer | P | 0.72.0 | [code] how many reachable objects name it |
+| `missing_content[].needed_by_kind` | string | P | 0.72.0 | [code] `patch` or `snapshot manifest` |
+| `missing_content[].object_id` | string | P | 0.72.0 | [code] the missing blob |
+| `missing_content[].object_type` | string | P | 0.72.0 | [code] always `blob` |
 | `note` | string | N | 0.51.0 | prose, not promised; `null` when there is none |
 | `ok` | boolean | P | 0.51.0 |  |
 | `repository_format` | integer | P | 0.51.0 | the format number the archive declares (the sending repository's; 8 for a format 9, 10 or 11) |

@@ -19,7 +19,10 @@ use std::path::PathBuf;
 use crate::arg_scan::{SetOnce, flag_value, mark_seen, unknown_argument};
 use crate::commands::CliError;
 use crate::stdout::{print, println};
-use prikk_store::{HeldLock, PidLiveness, clear_lock, find_held_lock, list_held_locks};
+use prikk_store::{
+    HeldLock, PidLiveness, clear_lock, clear_locks_of_holder, find_held_lock, list_held_locks,
+    locks_of_holder,
+};
 
 pub(crate) fn run_unlock(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliError> {
     let mut args = args.into_iter();
@@ -27,6 +30,7 @@ pub(crate) fn run_unlock(root: PathBuf, args: Vec<String>) -> std::result::Resul
     let mut yes = false;
     let mut force = false;
     let mut format_json = false;
+    let mut pid: Option<u32> = None;
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--format" => {
@@ -42,6 +46,15 @@ pub(crate) fn run_unlock(root: PathBuf, args: Vec<String>) -> std::result::Resul
                 let value = flag_value(&mut args, "--lock")?;
                 target.set_once("--lock", value)?;
             }
+            "--pid" => {
+                let value = flag_value(&mut args, "--pid")?;
+                let parsed = value.parse::<u32>().map_err(|_| {
+                    CliError::Usage(format!(
+                        "unlock --pid takes the recorded pid the listing shows (a number), not {value:?}"
+                    ))
+                })?;
+                pid.set_once("--pid", parsed)?;
+            }
             "--yes" => mark_seen(&mut yes, "--yes")?,
             "--force" => mark_seen(&mut force, "--force")?,
             other => return Err(unknown_argument("unlock", other)),
@@ -54,10 +67,20 @@ pub(crate) fn run_unlock(root: PathBuf, args: Vec<String>) -> std::result::Resul
             "unlock --format json is the listing; --lock, --yes and --force clear a lock and stay text".to_string(),
         ));
     }
+    // 0.72.0 Series 1b: `--pid` clears the locks of one stopped holder. It is not a wider `--force`: it takes neither `--lock` nor `--force`, and clears nothing that does not read *does not appear to be running*.
+    if pid.is_some() && (target.is_some() || force || format_json) {
+        return Err(CliError::Usage(
+            "unlock --pid clears every lock one stopped process left; it takes --yes, and not --lock, --force or --format (--force clears one lock, by --lock, at its own risk)".to_string(),
+        ));
+    }
     // Opened allowing a lost format marker: a `format upgrade` killed over one leaves its lock, and its refusal names this command (0.59.0 step K4).
     let layout =
         prikk_store::RepositoryLayout::open_allowing_lost_marker(root).map_err(CliError::from)?;
     let locks = list_held_locks(&layout).map_err(CliError::from)?;
+
+    if let Some(pid) = pid {
+        return clear_one_holder(&layout, &locks, pid, yes);
+    }
 
     let Some(target) = target else {
         if format_json {
@@ -120,6 +143,144 @@ pub(crate) fn run_unlock(root: PathBuf, args: Vec<String>) -> std::result::Resul
     Ok(())
 }
 
+/// For each recorded pid that holds more than one lock, all of them *does not appear to be running* and with one recorded start time: the sentence that names the command.
+fn holder_commands(locks: &[HeldLock]) -> Vec<String> {
+    let mut pids: Vec<u32> = locks.iter().filter_map(|lock| lock.recorded_pid).collect();
+    pids.sort_unstable();
+    pids.dedup();
+    pids.into_iter()
+        .filter_map(|pid| {
+            let held = locks_of_holder(locks, pid);
+            let clearable = held.len() > 1
+                && held
+                    .iter()
+                    .all(|lock| lock.liveness == PidLiveness::DoesNotAppearRunning)
+                && held.windows(2).all(|pair| {
+                    pair.first().map(|lock| &lock.recorded_start)
+                        == pair.get(1).map(|lock| &lock.recorded_start)
+                });
+            clearable.then(|| {
+                format!(
+                    "{} of these were left by one process (recorded pid {pid}): `prikk unlock --pid {pid}` lists them and clears them all after asking once",
+                    held.len()
+                )
+            })
+        })
+        .collect()
+}
+
+/// `prikk unlock --pid <pid> [--yes]` (0.72.0 Series 1b): every lock whose recorded pid is `pid`, cleared after one question.
+///
+/// **It is not a wider `--force`.** Every one of them must read *does not appear to be running* and record one start time; if any does not (it *appears running*, or its liveness is *unknown*, or the pid
+/// is shared by holders with different start times, a pid used again), **nothing is cleared** and the refusal names that lock. `--yes` and a typed `yes` answer the one question for a group that passed; nothing
+/// answers it for a group that did not. Each lock is judged again when it is removed ([`clear_locks_of_holder`]); one that has changed hands is kept, and the command exits `1`.
+fn clear_one_holder(
+    layout: &prikk_store::RepositoryLayout,
+    locks: &[HeldLock],
+    pid: u32,
+    yes: bool,
+) -> std::result::Result<(), CliError> {
+    let held = locks_of_holder(locks, pid);
+    if held.is_empty() {
+        return Err(format!(
+            "no held lock records pid {pid} -- run `prikk unlock` with no arguments to list what is currently held"
+        )
+        .into());
+    }
+    print_locks_of(&held);
+    if let Some(lock) = held
+        .iter()
+        .find(|lock| lock.liveness != PidLiveness::DoesNotAppearRunning)
+    {
+        return Err(refuse_group_not_shown_gone(pid, lock).into());
+    }
+    let mut starts: Vec<&Option<String>> = held.iter().map(|lock| &lock.recorded_start).collect();
+    starts.dedup();
+    if starts.len() > 1 {
+        return Err(format!(
+            "precondition not met: the locks that record pid {pid} record more than one start time, so they are not one holder's (a pid used again) -- nothing was cleared. \
+             Clear each by `prikk unlock --lock <path>` after confirming its holder is gone. What these words mean: {LIVENESS_WORDS_URL}"
+        )
+        .into());
+    }
+    if !yes && !confirm_group_interactively(pid, held.len()) {
+        return Err("locks not cleared: confirmation was not given"
+            .to_string()
+            .into());
+    }
+    let report = clear_locks_of_holder(layout, &held).map_err(CliError::from)?;
+    for path in &report.cleared {
+        println!("cleared: {}", path.display());
+    }
+    for (path, why) in &report.kept {
+        println!("kept: {} -- {why}", path.display());
+    }
+    if report.kept.is_empty() {
+        Ok(())
+    } else {
+        Err(format!(
+            "{} of {} lock(s) were not cleared: they no longer hold what was listed (see `kept:` above); run `prikk unlock` to list what is held now",
+            report.kept.len(),
+            held.len()
+        )
+        .into())
+    }
+}
+
+fn print_locks_of(locks: &[&HeldLock]) {
+    for lock in locks {
+        println!("{}", lock.path.display());
+        println!("  kind: {}", lock.kind);
+        match lock.recorded_pid {
+            Some(pid) => println!("  recorded pid: {pid}"),
+            None => println!("  recorded pid: (not read: the lock body is incomplete)"),
+        }
+        if let Some(start) = &lock.recorded_start {
+            println!("  recorded start: {start}");
+        }
+        println!("  liveness: {}", lock.liveness_words());
+    }
+}
+
+/// The refusal of the group: names the first lock that is not shown to be gone, says nothing was cleared, and does not offer `--force` for the group.
+fn refuse_group_not_shown_gone(pid: u32, lock: &HeldLock) -> String {
+    let what = if lock.liveness == PidLiveness::AppearsRunning {
+        let started = lock
+            .recorded_start
+            .as_deref()
+            .map_or_else(String::new, |start| format!(", start time {start}"));
+        format!(
+            "the process that took {} appears running (pid {pid}{started})",
+            lock.path.display()
+        )
+    } else {
+        format!(
+            "whether the process that took {} is still running cannot be established ({})",
+            lock.path.display(),
+            lock.liveness_reason.sentence()
+        )
+    };
+    format!(
+        "precondition not met: {what} -- refusing to clear any lock of pid {pid}; nothing was cleared. `unlock --pid` clears only holders that do not appear to be running; \
+         `--lock <path> --force` clears one lock anyway, {}. What these words mean: {LIVENESS_WORDS_URL}",
+        FORCE_RISK.trim_start_matches("--force clears it anyway, ")
+    )
+}
+
+fn confirm_group_interactively(pid: u32, count: usize) -> bool {
+    print!(
+        "These {count} locks were left by the process with recorded pid {pid}, which does not appear to be running (not proof it is safe to clear). Type 'yes' to confirm clearing all {count}: "
+    );
+    if std::io::stdout().flush().is_err() {
+        return false;
+    }
+    let mut input = String::new();
+    if std::io::stdin().read_line(&mut input).is_err() {
+        return false;
+    }
+    input.trim() == "yes"
+}
+
 fn print_locks(locks: &[HeldLock]) {
     if locks.is_empty() {
         println!("no locks currently held");
@@ -136,6 +297,11 @@ fn print_locks(locks: &[HeldLock]) {
             println!("  recorded start: {start}");
         }
         println!("  liveness: {}", lock.liveness_words());
+    }
+    // 0.72.0 Series 1b: one stopped process that left more than one lock (a killed `bundle import --adopt` leaves five or six): the command that clears them all is printed, not left to be built from
+    // six long paths. Only for a holder that reads *does not appear to be running* and records one start time: the command would refuse any other.
+    for command in holder_commands(locks) {
+        println!("{command}");
     }
     println!();
     println!(

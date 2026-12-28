@@ -286,6 +286,7 @@ test checks it.
 | `sync accept` / `sync seal` / `sync adopt-tag` | **Mutation** |
 | `unlock` (no arguments) | Read-only; lists held locks |
 | `unlock --lock <path>` | **Mutation** (clears one lock) |
+| `unlock --pid <pid>` | **Mutation** (clears every lock one stopped process left) |
 | `ref complete` | **Mutation**, except with `--plan-only` (writes nothing) |
 | `format upgrade` | **Mutation** (rewrites the repository format in place) |
 | `compact` | **Mutation**, except with `--plan-only` (writes nothing) |

@@ -239,5 +239,67 @@ pub fn clear_lock(layout: &RepositoryLayout, path: &Path) -> Result<()> {
     remove_file_required(layout.repository_mutation_root(), &relative)
 }
 
+/// The locks of the one process whose **recorded pid** is `pid` (0.72.0 Series 1b): a killed `bundle import --adopt` leaves five or six, each with its own long path.
+#[must_use]
+pub fn locks_of_holder(locks: &[HeldLock], pid: u32) -> Vec<&HeldLock> {
+    locks
+        .iter()
+        .filter(|lock| lock.recorded_pid == Some(pid))
+        .collect()
+}
+
+/// What [`clear_locks_of_holder`] did with each lock it was given.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct HolderClearReport {
+    /// The locks it removed, in the order given.
+    pub cleared: Vec<PathBuf>,
+    /// The locks it left, each with the reason: the file was already gone, or it no longer holds what was listed (another holder's body, or a holder that no longer reads *does not
+    /// appear to be running*).
+    pub kept: Vec<(PathBuf, String)>,
+}
+
+/// Clear the locks of one stopped holder (0.72.0 Series 1b). **Each lock is judged again at the moment it is removed**: its file is read again, and it is removed only if it still
+/// records the pid **and** the start time that were listed and the holder still reads *does not appear to be running* (the judge's own word, never *proven*). A lock taken again by a
+/// new process since the listing records another holder, and stays. The caller has already refused the whole group when any lock of it reads otherwise; this function is the second look, per lock.
+///
+/// One window remains and is the one `clear_lock` has always had: a new process that creates the lock file between this function's read and its removal. A lock file is created
+/// exclusively, so that needs the old file to be gone first.
+pub fn clear_locks_of_holder(
+    layout: &RepositoryLayout,
+    locks: &[&HeldLock],
+) -> Result<HolderClearReport> {
+    let mut report = HolderClearReport {
+        cleared: Vec::new(),
+        kept: Vec::new(),
+    };
+    for listed in locks {
+        let Some(now) = read_lock_if_present(layout, &listed.path)? else {
+            report.kept.push((
+                listed.path.clone(),
+                "the lock file is already gone".to_string(),
+            ));
+            continue;
+        };
+        if now.recorded_pid != listed.recorded_pid || now.recorded_start != listed.recorded_start {
+            report.kept.push((
+                listed.path.clone(),
+                "it now records another holder (a lock taken again since the listing)".to_string(),
+            ));
+            continue;
+        }
+        if now.liveness != PidLiveness::DoesNotAppearRunning {
+            report.kept.push((
+                listed.path.clone(),
+                format!("its holder now reads {}", now.liveness_words()),
+            ));
+            continue;
+        }
+        clear_lock(layout, &listed.path)?;
+        report.cleared.push(listed.path.clone());
+    }
+    Ok(report)
+}
+
 #[cfg(test)]
 mod tests;

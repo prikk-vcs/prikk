@@ -432,6 +432,8 @@ anything: the cleanup path is `prikk unlock` alone.
 followed by a note that the liveness is advisory. `prikk unlock --lock <path>` clears one lock, after printing its details, and asks for a
 typed `yes` unless `--yes` is passed for scripting.
 
+**`prikk unlock --pid <pid>` clears every lock one stopped process left** (0.72.0): a killed `bundle import --adopt` leaves five or six, one recorded pid, each with its own long path. The listing prints the exact command when one holder left more than one (*5 of these were left by one process (recorded pid 90024): `prikk unlock --pid 90024` …*). It lists the locks it will clear, asks once (a typed `yes`, or `--yes`), and each lock is read again as it is removed: it is cleared only if it still records the same pid **and** start time and its holder still reads *does not appear to be running*; a lock taken again by a new process since stays, and the command exits `1` and says which. **It is not a wider `--force`.** If any lock of that pid *appears running* or is *unknown*, or the locks record more than one start time (a pid used again), **nothing is cleared** and the refusal names the lock; `--pid` takes neither `--force` nor `--lock`. *Does not appear to be running* is not proof it is safe to clear: confirm it yourself, as for one lock. `prikk unlock --format json` (`unlock-listing-v1`) is unchanged.
+
 **A holder that appears running, and a holder whose liveness is unknown, are refused** (exit 1, a precondition: for *appears running* it
 names the pid and the start time, for *unknown* the reason the check gave), whatever `--yes` or a typed `yes` says; only `--force` clears
 them, without asking, at the risk of corrupting what that process is writing:

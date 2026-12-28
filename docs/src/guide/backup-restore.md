@@ -171,6 +171,12 @@ branch's history does; a tag that does not pass lands under `remotes/tags/`, and
 why. **A tag this repository already holds at the same block is *already here* (0.70.0), and so is a branch that is at the archive's tip or ahead of it** (its history already holds every state the archive's does): the report says so and writes nothing for it, where 0.69.0 kept the archive's copy as `remotes/<name>` and named a `prikk merge` that refuses (*no patches to adopt*); `bundle import --adopt` has said the same since 0.57.0 for a branch. A branch that is behind the archive, or has diverged, still lands under `remotes/` as before; a local tag at *another* block is not moved, and the archive's tag lands under `remotes/tags/` as before. A tag never makes the import refuse. (0.66.0 to 0.68.0 refused an archive that held a tag under
 `--adopt`, with *RefState … is not a branch's* and nothing kept; 0.51.0 to 0.65.0 adopted it, and said *a local branch*.)
 
+**An archive of a repository that lost a content its history needs** (a blob container cut short, say) is still an archive, and may be somebody's only backup. `archive verify` says
+`internally consistent` of it, as before, and (0.72.0) names the blob that is not in it, what needs it, and the way out (`missing content: blob <id> is needed by patch <id> …`; in JSON,
+`missing_content[]`). `archive import` of it **succeeds**, says the same on stderr, and `prikk verify` of the receiving repository then fails (*snapshot of Block … names Blob … for
+<path>, which is missing*) until a sound copy of the history is imported over it (`prikk archive import <a sound archive>`), after which `prikk verify` must exit `0`. `archive import --adopt`
+refuses such a history before the first write, as 0.71.0 does. The old content a file delete names is not a hole and is not listed.
+
 **An archive an older release wrote** may hold a shape this one refuses: see
 [what older releases left](../reference/release-compatibility.md#what-older-releases-left), and run `archive verify`
 on it before relying on it.

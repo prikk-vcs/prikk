@@ -5,7 +5,8 @@ use std::path::PathBuf;
 use prikk_error::Result;
 
 use super::{
-    LivenessReason, PidLiveness, clear_lock, find_held_lock, list_held_locks, read_lock_if_present,
+    LivenessReason, PidLiveness, clear_lock, clear_locks_of_holder, find_held_lock,
+    list_held_locks, locks_of_holder, read_lock_if_present,
 };
 use crate::RepositoryLayout;
 use crate::foundation::fsutil::{EntryKind, list_directory};
@@ -539,6 +540,99 @@ fn a_lock_body_cut_anywhere_on_disk_lists_unknown_incomplete_with_no_pid() -> Re
             "cut at {cut}"
         );
     }
+    let _ = std::fs::remove_dir_all(root);
+    Ok(())
+}
+
+/// 0.72.0 Series 1b, the control: **each lock is judged again at the moment it is removed.** Three locks of one stopped holder are listed; before they are removed, one is taken again by a new
+/// process (its file now records a running process), one has gone, and one is untouched. Only the untouched one is cleared; the other two stay, each with its reason, and the lock a new
+/// process holds is still there.
+#[test]
+fn a_lock_taken_again_or_gone_since_the_listing_is_kept_and_the_untouched_one_is_cleared()
+-> Result<()> {
+    let root = unique_temp_dir("unlock-holder-rechecked");
+    let layout = RepositoryLayout::init(root.clone())?;
+    let facts = crate::lock_holder::own_facts();
+    let objects = layout.lockable_container_lock_path(LockableContainer::ObjectStore);
+    let log = layout.lockable_container_lock_path(LockableContainer::RefLog);
+    let active = layout.default_active_lock_path();
+    for (path, kind) in [
+        (&objects, "container:object-store"),
+        (&log, "container:ref-log"),
+        (&active, "active"),
+    ] {
+        std::fs::write(path, crate::lock_holder::render_body(kind, 999_999, facts))?;
+    }
+    let locks = list_held_locks(&layout)?;
+    let held = locks_of_holder(&locks, 999_999);
+    assert_eq!(held.len(), 3);
+    assert!(
+        held.iter()
+            .all(|lock| lock.liveness == PidLiveness::DoesNotAppearRunning)
+    );
+    assert!(locks_of_holder(&locks, 1).is_empty());
+
+    // Between the listing and the removal: a new process takes `log` again (a running process, its own pid and start), and `active` is removed by someone else.
+    let (mut child, body) =
+        crate::lock_holder::body_naming_another_running_process("container:ref-log");
+    std::fs::write(&log, &body)?;
+    std::fs::remove_file(&active)?;
+
+    let report = clear_locks_of_holder(&layout, &held)?;
+    assert_eq!(report.cleared, vec![objects.clone()]);
+    assert_eq!(report.kept.len(), 2);
+    assert!(
+        report
+            .kept
+            .iter()
+            .any(|(path, why)| path == &log && why.contains("another holder")),
+        "{report:?}"
+    );
+    assert!(
+        report
+            .kept
+            .iter()
+            .any(|(path, why)| path == &active && why.contains("already gone")),
+        "{report:?}"
+    );
+    assert!(!objects.exists());
+    assert_eq!(
+        std::fs::read_to_string(&log)?,
+        body,
+        "the new process's lock is untouched"
+    );
+
+    let _ = child.kill();
+    let _ = child.wait();
+    let _ = std::fs::remove_dir_all(root);
+    Ok(())
+}
+
+/// The same pid with **another start time** is another holder (a pid used again): the lock is kept.
+#[test]
+fn a_lock_whose_recorded_start_time_changed_is_another_holder_and_is_kept() -> Result<()> {
+    let root = unique_temp_dir("unlock-holder-start");
+    let layout = RepositoryLayout::init(root.clone())?;
+    let facts = crate::lock_holder::own_facts();
+    let objects = layout.lockable_container_lock_path(LockableContainer::ObjectStore);
+    std::fs::write(
+        &objects,
+        crate::lock_holder::render_body("container:object-store", 999_999, facts),
+    )?;
+    let locks = list_held_locks(&layout)?;
+    let held = locks_of_holder(&locks, 999_999);
+    let mut again = facts.clone();
+    again.start = Some("1".to_string());
+    std::fs::write(
+        &objects,
+        crate::lock_holder::render_body("container:object-store", 999_999, &again),
+    )?;
+    let report = clear_locks_of_holder(&layout, &held)?;
+    assert!(
+        report.cleared.is_empty() && report.kept.len() == 1,
+        "{report:?}"
+    );
+    assert!(objects.is_file());
     let _ = std::fs::remove_dir_all(root);
     Ok(())
 }

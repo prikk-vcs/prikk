@@ -160,10 +160,10 @@ pub use anchor_fallback::take_anchor_fallbacks;
 pub use anchor_trust::{anchor_uses_for_test_support, reset_anchor_uses_for_test_support};
 pub use archive::{
     ArchiveExportReport, ArchiveImportOptions, ArchiveImportReport, ArchiveLeftOut,
-    ArchiveSectionKind, ArchiveUnreferencedRemnant, ArchiveVerifyReport, CancelImportReport,
-    CancelImportStep, CancelWorktreeReport, CarriedMaintainerKeySummary, InterruptedImport,
-    LandingOrigin, LandingOutcome, PlanTimeRefState, PlannedRefLanding, cancel_import,
-    export_archive, import_archive, interrupted_import, interrupted_import_short_id,
+    ArchiveMissingContent, ArchiveSectionKind, ArchiveUnreferencedRemnant, ArchiveVerifyReport,
+    CancelImportReport, CancelImportStep, CancelWorktreeReport, CarriedMaintainerKeySummary,
+    InterruptedImport, LandingOrigin, LandingOutcome, PlanTimeRefState, PlannedRefLanding,
+    cancel_import, export_archive, import_archive, interrupted_import, interrupted_import_short_id,
     verify_archive,
 };
 #[cfg(feature = "test-support")]
@@ -497,7 +497,8 @@ pub use uncommit::{
     OperationFate, RecordOutcome, UncommitOperation, UncommitPlan, plan_uncommit, uncommit,
 };
 pub use unlock::{
-    HeldLock, LOCK_KINDS, LivenessReason, PidLiveness, clear_lock, find_held_lock, list_held_locks,
+    HeldLock, HolderClearReport, LOCK_KINDS, LivenessReason, PidLiveness, clear_lock,
+    clear_locks_of_holder, find_held_lock, list_held_locks, locks_of_holder,
 };
 pub use verify::{
     ActiveWalMetadataStatus, ActiveWalOrderingIssue, AppendedFileTailStatus,

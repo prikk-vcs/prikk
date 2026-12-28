@@ -368,6 +368,54 @@ fn classify_maintainer_key_statuses(
         .collect()
 }
 
+/// 0.72.0 Series 1b: the lines that name a content the history needs and the archive does not carry, at most [`MISSING_CONTENT_LINES`] of them. Each says **which object, what needs
+/// it**; the way out is the one sentence after them ([`missing_content_way_out`]).
+const MISSING_CONTENT_LINES: usize = 10;
+
+fn missing_content_lines(items: &[prikk_store::ArchiveMissingContent]) -> Vec<String> {
+    let mut lines: Vec<String> = items
+        .iter()
+        .take(MISSING_CONTENT_LINES)
+        .map(|item| {
+            let needer = match item.block_id {
+                Some(block) => format!(
+                    "{} {} (the snapshot of block {block})",
+                    item.needed_by_kind, item.needed_by
+                ),
+                None => format!("{} {}", item.needed_by_kind, item.needed_by),
+            };
+            let others = item.needed_by_count.saturating_sub(1);
+            let and_others = if others == 0 {
+                String::new()
+            } else {
+                format!(" and {others} more")
+            };
+            format!(
+                "missing content: blob {} is needed by {needer}{and_others}, and is not in this archive",
+                item.object_id
+            )
+        })
+        .collect();
+    if items.len() > MISSING_CONTENT_LINES {
+        lines.push(format!(
+            "missing content: and {} more blob(s) the history needs",
+            items.len() - MISSING_CONTENT_LINES
+        ));
+    }
+    lines
+}
+
+/// What to do about them, in one sentence that was walked on a built binary. It is not damage of the archive: it may be somebody's only backup.
+fn missing_content_way_out(imported: bool) -> &'static str {
+    if imported {
+        "the repository this archive was made from had lost this content; the import succeeded, and `prikk verify` here fails until a sound copy of the history is imported over it \
+         (`prikk archive import <a sound archive>`), then `prikk verify` must exit 0"
+    } else {
+        "the repository this archive was made from had lost this content, so the archive does not carry it; this is not damage of the archive and `prikk archive import` still succeeds, \
+         after which `prikk verify` fails until a sound copy of the history is imported over it (`prikk archive import <a sound archive>`), then `prikk verify` must exit 0"
+    }
+}
+
 fn print_verify_report(report: &prikk_store::ArchiveVerifyReport, key_statuses: &[&'static str]) {
     println!("repository format: {}", report.repository_format);
     println!("tool version: {}", display_bounded(&report.tool_version));
@@ -419,6 +467,12 @@ fn print_verify_report(report: &prikk_store::ArchiveVerifyReport, key_statuses: 
             )
         );
     }
+    for line in missing_content_lines(&report.missing_content) {
+        println!("{line}");
+    }
+    if !report.missing_content.is_empty() {
+        println!("note: {}", missing_content_way_out(false));
+    }
     if let Some(note) = signature_not_checked_note(
         report.signatures_checked,
         not_checked_count,
@@ -452,6 +506,26 @@ fn signature_not_checked_note(
          material; {not_checked} are named above, one line each, and were not checked here. \
          After import, `prikk verify` in the repository names each signature's outcome"
     ))
+}
+
+fn missing_content_json(items: &[prikk_store::ArchiveMissingContent]) -> String {
+    items
+        .iter()
+        .map(|item| {
+            format!(
+                "{{ \"object_id\": {}, \"object_type\": \"blob\", \"needed_by\": {}, \"needed_by_kind\": {}, \"block_id\": {}, \"needed_by_count\": {} }}",
+                escape_json_string(&item.object_id.to_string()),
+                escape_json_string(&item.needed_by.to_string()),
+                escape_json_string(item.needed_by_kind),
+                match item.block_id {
+                    Some(id) => escape_json_string(&id.to_string()),
+                    None => "null".to_string(),
+                },
+                item.needed_by_count
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 fn print_verify_report_json(
@@ -548,6 +622,11 @@ fn print_verify_report_json(
     json.push_str(&format!(
         "  \"unreached_outside_version_rule\": [{}],\n",
         unreached_outside_version_rule.join(", ")
+    ));
+    // Additive key (0.72.0 Series 1b): the contents the history needs and the archive does not carry. Not damage.
+    json.push_str(&format!(
+        "  \"missing_content\": [{}],\n",
+        missing_content_json(&report.missing_content)
     ));
     let maintainer_keys: Vec<String> = report
         .maintainer_keys
@@ -656,6 +735,13 @@ fn run_import(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliEr
     }
     // 0.58.0 R2: stderr, after the report, in both formats: JSON on stdout is unchanged.
     crate::warn_adopted_history(report.adopted_history_notes.iter());
+    // 0.72.0 Series 1b: stderr as well, in both formats: the import succeeded, and says what the repository now misses.
+    for line in missing_content_lines(&report.missing_content) {
+        eprintln!("{line}");
+    }
+    if !report.missing_content.is_empty() {
+        eprintln!("note: {}", missing_content_way_out(true));
+    }
     Ok(())
 }
 
@@ -955,6 +1041,11 @@ fn print_import_report_json(report: &prikk_store::ArchiveImportReport, key_adopt
     json.push_str(&format!(
         "  \"already_imported\": {},\n",
         report.already_imported
+    ));
+    // Additive key (0.72.0 Series 1b): the contents the imported history needs and the archive did not carry.
+    json.push_str(&format!(
+        "  \"missing_content\": [{}],\n",
+        missing_content_json(&report.missing_content)
     ));
     // 0.56.0 step W3c-5 (R3): additive, never read by a prior consumer -- an adopted landing onto
     // the current branch also materializes it into the worktree.

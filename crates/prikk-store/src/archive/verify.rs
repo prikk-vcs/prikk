@@ -53,7 +53,7 @@ use crate::trust::{
     verify_trusted_publication_envelope_with_outcomes,
 };
 use crate::trust_index::{decode_trust_key_records, decode_trust_policy_records};
-use crate::verify::reachability::expand_frontier;
+use crate::verify::reachability::expand_frontier_classified;
 use crate::verify::verify_received_ref_state;
 
 use super::{
@@ -113,6 +113,25 @@ pub struct ArchiveUnreferencedRemnant {
     pub missing_role: String,
     /// The id this `Block` names, that this archive does not carry.
     pub missing_object_id: ObjectId,
+}
+
+/// A content the history needs and this archive does not carry (0.72.0 Series 1b): a `Blob` that a reachable `Patch` names as the content it creates or replaces, or that a
+/// reachable checkpoint's snapshot manifest names. **Not damage of the archive** -- the store never checked these references on a sealed patch, and the archive may be somebody's only
+/// backup -- so it is never part of [`ArchiveVerifyReport::is_internally_consistent`], and an import of it still succeeds. The old content a file delete records is *not* listed: it is
+/// named, not needed (0.71.0).
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct ArchiveMissingContent {
+    /// The `Blob` the history needs and the archive does not carry.
+    pub object_id: ObjectId,
+    /// The first (by id) object that needs it: a `Patch`, or the snapshot `Blob` of a checkpoint.
+    pub needed_by: ObjectId,
+    /// `"patch"` or `"snapshot manifest"`.
+    pub needed_by_kind: &'static str,
+    /// For a snapshot manifest: the reachable `Block` whose snapshot it is.
+    pub block_id: Option<ObjectId>,
+    /// How many carried objects (reachable ones) name it.
+    pub needed_by_count: usize,
 }
 
 /// Summary of an archive verify (§9.4). Never claims trust: see [`Self::note`] and
@@ -183,6 +202,9 @@ pub struct ArchiveVerifyReport {
     /// (`verify_archive` returns the path-rule error), exactly as `bundle import` refuses it. The decision is
     /// `block_state::outside_version_rule_is_excused`, the function `verify` asks.
     pub unreached_outside_version_rule: Vec<ObjectId>,
+    /// 0.72.0 Series 1b: every `Blob` the history this archive carries needs and the archive does not (sorted by id). The repository it was made from had lost it. Not damage and not
+    /// part of [`Self::is_internally_consistent`]: see [`ArchiveMissingContent`].
+    pub missing_content: Vec<ArchiveMissingContent>,
     /// Every maintainer key this archive carries, listed for inspection -- never adopted by this
     /// call.
     pub maintainer_keys: Vec<CarriedMaintainerKeySummary>,
@@ -372,6 +394,8 @@ pub(super) fn verify_archive_checked<R: Read + Seek>(
     // archive's own total patch volume, not the largest single object (§9.2).
     let mut id_to_envelope: HashMap<ObjectId, ObjectEnvelope> = HashMap::new();
     let mut block_candidates: Vec<(ObjectId, &'static str, ObjectId)> = Vec::new();
+    // 0.72.0 Series 1b: `(owner, owner's type, missing id)` -- only references a carried Patch or snapshot Blob makes to an id the archive does not carry (none, in a sound archive).
+    let mut missing_references: Vec<(ObjectId, ObjectType, ObjectId)> = Vec::new();
     // 0.57.0 U4b: every carried `Patch` this version's path rule cannot read, with the refusal it would raise.
     let mut outside_rule_patches: Vec<(ObjectId, PrikkError)> = Vec::new();
     for entry in &manifest.entries {
@@ -387,7 +411,17 @@ pub(super) fn verify_archive_checked<R: Read + Seek>(
                     outside_rule_patches.push((envelope.object_id(), error));
                 }
             }
-            id_to_expansion.insert(envelope.object_id(), expand_frontier(envelope));
+            let (expansion, named_only) = expand_frontier_classified(envelope);
+            // 0.72.0 Series 1b: what a Patch or a snapshot manifest *needs* and this archive does not carry. A Block's own references are classified by the closure below, a
+            // RefState's and a Tag's by the ref checks; the old content a file delete only names is not needed (0.71.0).
+            if matches!(envelope.object_type, ObjectType::Patch | ObjectType::Blob) {
+                for id in &expansion {
+                    if !ids.contains(id) && !named_only.contains(id) {
+                        missing_references.push((envelope.object_id(), envelope.object_type, *id));
+                    }
+                }
+            }
+            id_to_expansion.insert(envelope.object_id(), expansion);
             classify_references(envelope, &ids, &mut block_candidates)?;
             if reader_holds_type(envelope.object_type) {
                 id_to_envelope.insert(envelope.object_id(), envelope.clone());
@@ -421,6 +455,7 @@ pub(super) fn verify_archive_checked<R: Read + Seek>(
             return Err(error);
         }
     }
+    let missing_content = missing_content_of(&missing_references, &reachable, &id_to_envelope);
     let mut unreferenced_remnants = Vec::new();
     for (owner_object_id, missing_role, missing_object_id) in block_candidates {
         if reachable.contains(&owner_object_id) {
@@ -565,6 +600,7 @@ pub(super) fn verify_archive_checked<R: Read + Seek>(
         interrupted_appends,
         unreferenced_remnants,
         unreached_outside_version_rule,
+        missing_content,
         maintainer_keys,
         note: None,
     };
@@ -787,6 +823,61 @@ fn classify_references(
         }
     }
     Ok(())
+}
+
+/// 0.72.0 Series 1b: what a **reachable** Patch or snapshot manifest needs and the archive does not carry, one entry for each missing `Blob`, sorted by id; the first needer
+/// is the smallest id. A reference made by an object nothing reaches is not listed (a remnant is harmless, RFC 164 Rule E). `id_to_envelope` holds the Blocks, from which a
+/// snapshot manifest is traced back to the Block it belongs to.
+fn missing_content_of(
+    missing_references: &[(ObjectId, ObjectType, ObjectId)],
+    reachable: &HashSet<ObjectId>,
+    id_to_envelope: &HashMap<ObjectId, ObjectEnvelope>,
+) -> Vec<ArchiveMissingContent> {
+    let mut by_missing: BTreeMap<ObjectId, Vec<(ObjectId, ObjectType)>> = BTreeMap::new();
+    for (owner, owner_type, missing) in missing_references {
+        if reachable.contains(owner) {
+            by_missing
+                .entry(*missing)
+                .or_default()
+                .push((*owner, *owner_type));
+        }
+    }
+    let mut block_of_snapshot: HashMap<ObjectId, ObjectId> = HashMap::new();
+    if !by_missing.is_empty() {
+        for (id, envelope) in id_to_envelope {
+            if envelope.object_type != ObjectType::Block || !reachable.contains(id) {
+                continue;
+            }
+            if let Ok(block) = BlockPayload::decode_canonical(&envelope.canonical_payload) {
+                if let Some(snapshot) = block.snapshot_blob_ref {
+                    block_of_snapshot.insert(snapshot, *id);
+                }
+            }
+        }
+    }
+    by_missing
+        .into_iter()
+        .filter_map(|(object_id, mut needers)| {
+            needers.sort();
+            let (needed_by, owner_type) = *needers.first()?;
+            let is_patch = owner_type == ObjectType::Patch;
+            Some(ArchiveMissingContent {
+                object_id,
+                needed_by,
+                needed_by_kind: if is_patch {
+                    "patch"
+                } else {
+                    "snapshot manifest"
+                },
+                block_id: if is_patch {
+                    None
+                } else {
+                    block_of_snapshot.get(&needed_by).copied()
+                },
+                needed_by_count: needers.len(),
+            })
+        })
+        .collect()
 }
 
 /// The archive's own reachability walk (0.52.0 step 0, Part C1): in-memory only, over

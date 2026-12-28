@@ -1007,7 +1007,7 @@ A prikk process that was writing died, or its holder cannot be judged, and its l
 lock with the recorded pid, start time and liveness, and `prikk doctor` reports each as `info [PRIKK-DOCTOR-HELD-LOCK]`. A killed command
 can leave more than one lock (the session's and the object store's, for a commit): `prikk unlock` lists them all. For each one, once you
 have confirmed its process is gone:
-- **`does not appear to be running`:** `prikk unlock --lock <path> --yes` clears it. That is still not proof, so confirm it yourself.
+- **`does not appear to be running`:** `prikk unlock --lock <path> --yes` clears it. That is still not proof, so confirm it yourself. When one process left several (the listing says *N of these were left by one process (recorded pid P)*), `prikk unlock --pid P` clears all of them after asking once; it refuses, and clears nothing, if any of them does not read *does not appear to be running*.
 - **`unknown`** (another PID namespace or machine, an older prikk, or a body that is empty or cut short, which a writer killed while
   creating its lock leaves): `--yes` refuses, naming `--force`. `prikk unlock --lock <path> --force` clears it, and can corrupt what a
   live process is writing.
