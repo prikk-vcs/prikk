@@ -283,12 +283,21 @@ pub fn show(layout: &RepositoryLayout, id: ObjectId) -> Result<Vec<ShowPatch>> {
     let mut patches = show_patches(layout, id)?;
     // 0.60.0 J-3d: the author key each patch names. A queued patch's was classified where its envelope was read (the active WAL).
     let object_store = ObjectReadSnapshot::open(layout)?;
+    let judge = crate::author::author_retirement::RetirementJudge::open(layout)?;
     for patch in &mut patches {
         if patch.queued {
             continue;
         }
         if let Some(envelope) = object_store.read_typed(patch.patch_id, ObjectType::Patch)? {
-            patch.author = crate::patch_author(layout, &envelope)?;
+            // 0.72.0: only a patch some held block names asks where a retired key's point was; a pending, unclaimed or queued one was on no branch (no walk).
+            let standing = if patch.state == PatchState::Sealed {
+                crate::author::author_retirement::Standing::MayBeNamedByABlock
+            } else {
+                crate::author::author_retirement::Standing::NamedByNoBlock
+            };
+            patch.author = crate::author::author_key_index::patch_author_judged(
+                layout, &envelope, &judge, standing,
+            )?;
         }
     }
     Ok(patches)
@@ -582,7 +591,14 @@ fn show_queued_patch(
             resolved_through_claim_id: None,
         },
     )?;
-    patch.author = crate::patch_author(layout, &record.envelope)?;
+    // A queued patch is in the WAL and in no block: no walk (0.72.0).
+    let judge = crate::author::author_retirement::RetirementJudge::open(layout)?;
+    patch.author = crate::author::author_key_index::patch_author_judged(
+        layout,
+        &record.envelope,
+        &judge,
+        crate::author::author_retirement::Standing::NamedByNoBlock,
+    )?;
     Ok(vec![patch])
 }
 

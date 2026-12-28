@@ -536,6 +536,9 @@ fn author_inner<S: NodeIdEntropySource, A: AuthorSigner>(
     crate::refs::ensure_ref_not_closed(layout, &canonical_ref).map_err(AuthorError::Store)?;
     // 0.66.0 (Q3): and nothing is queued over a damaged trust chain, which `seal` would refuse.
     crate::trust_chain::derive::ensure_trust_chain_sound(layout).map_err(AuthorError::Store)?;
+    // 0.72.0: and nothing is signed with an AUTHOR key this repository retired -- under the lock, before the first write, whoever calls.
+    crate::author::author_retirement::refuse_a_retired_author_key(layout, signer.key_id())
+        .map_err(AuthorError::Store)?;
     // RFC 136 §10.3b.3: the derivation gate, before any write.
     crate::worktree_marker::ensure_worktree_replay_verified(layout).map_err(AuthorError::Store)?;
 

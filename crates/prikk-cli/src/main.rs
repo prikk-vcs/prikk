@@ -341,18 +341,29 @@ fn run_commit(args: Vec<String>) -> std::result::Result<(), CliError> {
     );
     // Before the refusal is refined: that read judges whether a publication is in flight.
     drop(lock);
-    let report = committed.map_err(|err| {
+    let report = committed.map_err(|err| -> CliError {
         // 019 §5.2: `commit`'s own precondition lives in `commit_boundary::active`, a
         // lower-layer module that cannot call `ref_completion` (RFC 149's layer rule). Only
         // the CLI, outside that boundary, can ask whether the generic refusal is actually a
         // genuine N3 lead and name `ref complete` for it. Part B review carry 1: matched by
         // the error's own variant, never by its words.
         if matches!(err, prikk_error::PrikkError::IncompletePublication(_)) {
-            prikk_store::incomplete_publication_refusal_naming_any_lead(&layout, None)
-                .map(|refined| refined.to_string())
-                .unwrap_or_else(|_| err.to_string())
+            CliError::from(
+                prikk_store::incomplete_publication_refusal_naming_any_lead(&layout, None)
+                    .map(|refined| refined.to_string())
+                    .unwrap_or_else(|_| err.to_string()),
+            )
+        } else if trust_author::is_the_retired_key_refusal(&err) {
+            // 0.72.0: the store refuses a retired AUTHOR key under the lock; the sentence is made whole here, with the key's files by path.
+            CliError::Refused(crate::refusal::Refusal::new(
+                crate::refusal::AUTHOR_KEY_RETIRED,
+                trust_author::retired_key_sentence(
+                    prikk_store::AuthorSigner::key_id(&signer),
+                    "commit",
+                ),
+            ))
         } else {
-            err.to_string()
+            CliError::from(err.to_string())
         }
     })?;
     println!("recorded worktree patch in active WAL");
@@ -544,13 +555,16 @@ fn run_format(args: Vec<String>) -> std::result::Result<(), CliError> {
     while let Some(arg) = args.next() {
         if arg == "--to" {
             let value = flag_value(&mut args, "format upgrade --to")?;
-            if value != "11" {
-                return Err(CliError::Usage(format!(
-                    "format upgrade --to takes 11 (the format that can record a retired key's point moved earlier), not {value:?}; `prikk format upgrade` without it moves a repository to 10"
-                )));
-            }
+            target = match value.as_str() {
+                "11" => prikk_store::FormatTarget::Eleven,
+                "12" => prikk_store::FormatTarget::Twelve,
+                _ => {
+                    return Err(CliError::Usage(format!(
+                        "format upgrade --to takes 11 (the format that can record a retired key's point moved earlier) or 12 (the format that can retire an AUTHOR key), not {value:?}; `prikk format upgrade` without it moves a repository to 10"
+                    )));
+                }
+            };
             mark_seen(&mut to_seen, "--to")?;
-            target = prikk_store::FormatTarget::Eleven;
             continue;
         }
         if arg.starts_with('-') {
@@ -592,6 +606,9 @@ fn run_format(args: Vec<String>) -> std::result::Result<(), CliError> {
         prikk_store::FormatUpgradeOutcome::Upgraded { from, to: 11 } => {
             print_upgraded_to_eleven(from, findings_of_what_keys_signed_remain.get());
         }
+        prikk_store::FormatUpgradeOutcome::Upgraded { from, to: 12 } => {
+            print_upgraded_to_twelve(from, findings_of_what_keys_signed_remain.get());
+        }
         prikk_store::FormatUpgradeOutcome::Upgraded { from, to } => {
             println!("repository format: upgraded from {from} to {to}");
             println!(
@@ -609,8 +626,11 @@ fn run_format(args: Vec<String>) -> std::result::Result<(), CliError> {
             to,
         } => {
             print_marker_restored(restored_to, anchor);
-            print_upgraded_to_eleven(restored_to, findings_of_what_keys_signed_remain.get());
-            debug_assert_eq!(to, 11);
+            if to == 12 {
+                print_upgraded_to_twelve(restored_to, findings_of_what_keys_signed_remain.get());
+            } else {
+                print_upgraded_to_eleven(restored_to, findings_of_what_keys_signed_remain.get());
+            }
         }
         prikk_store::FormatUpgradeOutcome::AlreadyCurrent { format } => {
             println!("repository format: already {format}; nothing changed");
@@ -650,6 +670,15 @@ fn print_marker_restored(to: u32, anchor: Option<prikk_store::AnchorLevelled>) {
                  prikk older than 0.69.0 refuses a format-11 repository at open (`unsupported format version: 11`), and there is no downgrade"
             );
         }
+        (12, _) => {
+            println!(
+                "repository format: the format marker was lost or damaged, so the format it should name is not known. The chain holds a record that retires an AUTHOR key, which only format 12 holds, so the repository is now format 12"
+            );
+            println!(
+                "note: it wrote the marker and, through the verification it ran, the replay-verified cache (.prikk/cache/replay-verified-blocks.v1), and nothing else; \
+                 prikk older than 0.72.0 refuses a format-12 repository at open (`unsupported format version: 12`), and there is no downgrade"
+            );
+        }
         (to, _) => {
             println!(
                 "repository format: the format marker was lost or damaged, so the format it should name is not known. No chain anchor (.prikk/anchor/trust.container) is here, so the repository is now format {to}"
@@ -678,6 +707,26 @@ fn print_upgraded_to_eleven(from: u32, findings_of_what_keys_signed_remain: bool
     println!(
         "note: it wrote {anchor}the marker and, through the verification it ran, the replay-verified cache (.prikk/cache/replay-verified-blocks.v1), and nothing else. \
                  prikk older than 0.69.0 cannot open this repository any more: it says `unsupported format version: 11` and nothing else, and there is no downgrade; what a format-11 chain adds is the record that moves a retired key's point earlier (`prikk trust maintainer retire --key-id <id> --at <ref>=<block>`)",
+        anchor = if from < 10 {
+            "the chain's anchor (.prikk/anchor/trust.container), the chain's witness when the repository had none, "
+        } else {
+            ""
+        }
+    );
+}
+
+/// What `format upgrade --to 12` prints for a move to 12 (0.72.0): **it says what it does to every other program that opens this repository**, and that there is no way back.
+fn print_upgraded_to_twelve(from: u32, findings_of_what_keys_signed_remain: bool) {
+    println!("repository format: upgraded from {from} to 12");
+    if findings_of_what_keys_signed_remain {
+        println!(
+            "note: `prikk verify` still reports findings of what keys signed; the move did not wait on them"
+        );
+    }
+    println!(
+        "note: it wrote {anchor}the marker and, through the verification it ran, the replay-verified cache (.prikk/cache/replay-verified-blocks.v1), and nothing else. \
+         **Every program that opens this repository with a prikk older than 0.72.0 is refused from now on**: it says `unsupported format version: 12` and nothing else, and there is no downgrade; \
+         what a format-12 repository adds is `prikk trust author retire --key-id <id>` (an AUTHOR key that was lost or stolen)",
         anchor = if from < 10 {
             "the chain's anchor (.prikk/anchor/trust.container), the chain's witness when the repository had none, "
         } else {
@@ -907,6 +956,8 @@ fn run_trust(args: Vec<String>) -> std::result::Result<(), CliError> {
         (Some("apply"), Some(file)) => crate::trust_statement::run_apply(file, &mut args),
         // 0.70.0 K1: the author keys this repository has recorded; read only. `trust author` with anything else is a usage error naming `list`.
         (Some("author"), Some("list")) => crate::trust_author::run_list(&mut args),
+        // 0.72.0 Series 3: one unsigned record of the trust chain (format 12); reads no seed.
+        (Some("author"), Some("retire")) => crate::trust_author::run_retire(&mut args),
         (Some("author"), _) => Err(crate::trust_author::usage()),
         (Some("maintainer"), Some("retire")) => crate::trust_retire::run_retire(&mut args),
         (Some("maintainer"), Some("rotate")) => crate::trust_retire::run_rotate(&mut args),
@@ -1537,7 +1588,20 @@ fn run_rollback_draft(args: Vec<String>) -> std::result::Result<(), CliError> {
     let appended =
         append_rollback_draft_under_lock(&layout, &lock, &ref_name, &args.message, &signer);
     drop(lock);
-    let report = appended.map_err(CliError::from)?;
+    let report = appended.map_err(|err| {
+        if trust_author::is_the_retired_key_refusal(&err) {
+            // 0.72.0: as `commit`, the store's refusal made whole with the key's files by path.
+            CliError::Refused(crate::refusal::Refusal::new(
+                crate::refusal::AUTHOR_KEY_RETIRED,
+                trust_author::retired_key_sentence(
+                    prikk_store::AuthorSigner::key_id(&signer),
+                    "rollback-draft",
+                ),
+            ))
+        } else {
+            CliError::from(err)
+        }
+    })?;
     print_rollback_draft_report(&layout, &report);
     Ok(())
 }

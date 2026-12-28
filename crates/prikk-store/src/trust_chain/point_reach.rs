@@ -185,3 +185,36 @@ impl PointReach {
         }
     }
 }
+
+/// **Every patch a block under the point's tips names** (0.72.0, retiring an AUTHOR key): the patches that were on a local branch when the point was taken. One walk over the blocks,
+/// through every parent, with one `visited` set shared by every tip; an unreadable or missing block ends that branch of the walk (nothing is reached through it: the safe direction, which
+/// here is *not on a branch*, so the patch reads `retired`).
+///
+/// # Errors
+/// An object read that fails (the store's own error).
+pub(crate) fn patches_named_under(
+    store: &(impl ObjectReader + ?Sized),
+    point: &TrustPoint,
+) -> Result<BTreeSet<ObjectId>> {
+    let mut blocks = BTreeSet::new();
+    let mut patches = BTreeSet::new();
+    let mut frontier: Vec<ObjectId> = point.refs.iter().map(|entry| entry.tip_block).collect();
+    while let Some(id) = frontier.pop() {
+        if !blocks.insert(id) {
+            continue;
+        }
+        let Some(envelope) = store.read_object(id)? else {
+            continue;
+        };
+        if envelope.object_type != ObjectType::Block {
+            continue;
+        }
+        let Ok(payload) = BlockPayload::decode_canonical(&envelope.canonical_payload) else {
+            continue;
+        };
+        patches.extend(payload.patch_ids.iter().copied());
+        frontier.extend(payload.parent_block_ids.iter().copied());
+        frontier.extend(payload.mainline_parent_id);
+    }
+    Ok(patches)
+}

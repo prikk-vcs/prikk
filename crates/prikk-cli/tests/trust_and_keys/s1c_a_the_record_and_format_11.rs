@@ -201,10 +201,10 @@ fn upgrade_to_11_from_each_format_and_a_plain_upgrade_stops_at_10() {
         assert_eq!(marker(&repo), b"11\n");
         let _ = std::fs::remove_dir_all(&repo);
     }
-    // `--to` takes 11 and nothing else.
-    let repo = support::unique_repo("s1c-to-12");
+    // `--to` takes 11 and 12 (0.72.0) and nothing else.
+    let repo = support::unique_repo("s1c-to-13");
     support::init(&repo);
-    let refused = run(&repo, &["format", "upgrade", "--to", "12"]);
+    let refused = run(&repo, &["format", "upgrade", "--to", "13"]);
     assert_eq!(refused.status.code(), Some(2), "{}", text(&refused));
     assert_eq!(marker(&repo), b"10\n");
     let _ = std::fs::remove_dir_all(&repo);
@@ -322,7 +322,7 @@ fn plant_an_unknown_kind(repo: &Path) {
     let seq = derived.get("chain").as_array().len() as u64 + 1;
     let mut body = seq.to_be_bytes().to_vec();
     body.extend_from_slice(&previous);
-    body.push(6); // the action kind
+    body.push(7); // the action kind: the first one no prikk reads (6 is `RetireAuthor`, 0.72.0)
     body.extend(string16("some-key"));
     body.push(0); // unsigned
     let mut head = b"PTRUTRN1".to_vec();
@@ -386,7 +386,7 @@ fn an_unknown_record_kind_is_a_newer_prikk_not_damage() {
 #[test]
 fn a_format_marker_above_the_newest_known_is_a_newer_prikk() {
     let (repo, _) = retired_at_the_tip("s1c-newer-format");
-    std::fs::write(repo.join(".prikk").join("FORMAT"), b"12\n").unwrap();
+    std::fs::write(repo.join(".prikk").join("FORMAT"), b"13\n").unwrap();
     let before = support::store_bytes(&repo);
     for args in [
         vec!["status"],
@@ -398,7 +398,7 @@ fn a_format_marker_above_the_newest_known_is_a_newer_prikk() {
         let said = text(&out);
         assert_eq!(out.status.code(), Some(1), "{args:?}: {said}");
         for part in [
-            "unsupported format version: 12",
+            "unsupported format version: 13",
             "newer prikk",
             "upgrade prikk before restoring or changing anything",
         ] {

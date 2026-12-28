@@ -268,6 +268,21 @@ pub fn import_trust_record(layout: &RepositoryLayout, bytes: &[u8]) -> Result<Im
             ),
         ));
     }
+    // 0.72.0: a record that retires an AUTHOR key is format 12's alone, refused the same way before any write.
+    if !layout.format().admits_author_retirement()
+        && file
+            .chain
+            .iter()
+            .any(|record| matches!(record.action, TransitionAction::RetireAuthor { .. }))
+    {
+        return Err(refuse(
+            "chain-needs-upgrade",
+            format!(
+                "the file's trust record retires an AUTHOR key, which needs repository format 12 and this repository is format {}: `prikk format upgrade --to 12` moves it there (a prikk older than 0.72.0 then cannot open it, and says `unsupported format version: 12`), then import again. Nothing was written",
+                layout.format().number()
+            ),
+        ));
+    }
     // The imported record must derive, before anything is written.
     let mut stored = Vec::with_capacity(file.chain.len());
     for record in &file.chain {

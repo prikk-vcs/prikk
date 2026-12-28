@@ -440,7 +440,7 @@ pub fn accepted_but_unsealed_patch_ids(layout: &RepositoryLayout) -> Result<Vec<
 /// so [`patch_ids_pending`] can reuse the identical by-type enumeration without a second copy of
 /// the same container-walk shape -- behavior of `accepted_but_unsealed_patch_ids` itself is
 /// unchanged by this split (the same bytes are read, decoded and inserted, in the same order).
-fn all_held_patch_ids(layout: &RepositoryLayout) -> Result<BTreeSet<ObjectId>> {
+pub(crate) fn all_held_patch_ids(layout: &RepositoryLayout) -> Result<BTreeSet<ObjectId>> {
     debug_assert!(
         persisted_object_types().contains(&ObjectType::Patch),
         "Patch must remain a persisted, containerized object type"
@@ -468,7 +468,7 @@ fn all_held_patch_ids(layout: &RepositoryLayout) -> Result<BTreeSet<ObjectId>> {
 /// today -- 0.56.0 step 3g removed [`patch_ids_pending`]'s own former received-pointer loop, since
 /// [`patch_ids_named_by_any_held_block`]'s subtraction already covers what it covered, see that
 /// function's own doc).
-fn reachable_patch_ids_from_ref_state(
+pub(crate) fn reachable_patch_ids_from_ref_state(
     object_store: &ObjectReadSnapshot,
     pointer_name: &str,
     ref_state_id: ObjectId,

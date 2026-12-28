@@ -57,6 +57,16 @@ pub(crate) struct RetiredKey {
     pub(crate) tighter: Vec<(u64, TrustPoint)>,
 }
 
+/// An AUTHOR key a `RetireAuthor` record retired (0.72.0): its id, the record's place, and the point whose work stays `sound`. **Not a maintainer key: the adopted set is untouched.**
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct RetiredAuthor {
+    pub(crate) key_id: String,
+    /// The record that retired it.
+    pub(crate) seq: u64,
+    pub(crate) point: TrustPoint,
+    pub(crate) reason: Option<String>,
+}
+
 /// Where a container's torn tail begins, when it has one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(crate) struct TailStatus {
@@ -170,6 +180,8 @@ pub(crate) struct DerivedTrust {
     /// The keys retired or rotated away, in the order the chain did it. **Not adopted** (nothing they sign after their point counts), and not forgotten: what
     /// they signed up to the point still counts (`verify`'s per-object judgement).
     pub(crate) retired: Vec<RetiredKey>,
+    /// The AUTHOR keys the chain retired (0.72.0), in the order it did it. Empty in a repository of a format below 12.
+    pub(crate) retired_authors: Vec<RetiredAuthor>,
     /// The chain's records, in order, each with the hash of its body.
     pub(crate) chain: Vec<StoredTransition>,
     /// The hash of the last record, or the root epoch's hash.
@@ -191,6 +203,8 @@ pub(crate) struct DerivedTrust {
     /// Whether this repository's format admits a record that moves a retired key's point earlier (format 11; a trust-record file always does, and `trust import` judges the
     /// repository's format itself). A writer's words name `format upgrade --to 11` where it does not.
     pub(crate) admits_move_earlier: bool,
+    /// Whether this repository's format admits a record that retires an AUTHOR key (format 12; a trust-record file always does). A writer's words name `format upgrade --to 12` where it does not.
+    pub(crate) admits_author_retirement: bool,
 }
 
 /// **What the derivation reads**, held in memory: the policy snapshot, the key container's entries, and the chain. **There is one input type and one
@@ -227,8 +241,10 @@ pub(crate) struct TrustInput {
     pub(crate) key_container_damaged: bool,
     /// The chain container's first record that does not read, as the defect it is. It is reported by [`derive_input`] **after** the epoch is read, as it always was.
     unreadable: Option<ChainDefect>,
-    /// Whether a record that moves a retired key's point earlier may be in the chain: format 11, or a file.
+    /// Whether a record that moves a retired key's point earlier may be in the chain: format 11 and 12, or a file.
     pub(crate) admits_move_earlier: bool,
+    /// Whether a record that retires an AUTHOR key may be in the chain: format 12, or a file.
+    pub(crate) admits_author_retirement: bool,
 }
 
 /// What the derivation reads of the anchor.
@@ -473,6 +489,7 @@ impl TrustInput {
             anchor: files.anchor,
             unreadable: files.unreadable,
             admits_move_earlier: layout.format().admits_move_earlier(),
+            admits_author_retirement: layout.format().admits_author_retirement(),
         })
     }
 
@@ -500,6 +517,7 @@ impl TrustInput {
             anchor: None,
             unreadable: None,
             admits_move_earlier: true,
+            admits_author_retirement: true,
         }
     }
 }
@@ -528,6 +546,7 @@ pub(crate) fn derive_input(
         key_container_damaged,
         unreadable,
         admits_move_earlier,
+        admits_author_retirement,
     } = input;
     let anchor_tail = anchor
         .as_ref()
@@ -564,6 +583,7 @@ pub(crate) fn derive_input(
         epoch_hash,
         trust_tip: epoch_hash,
         retired: Vec::new(),
+        retired_authors: Vec::new(),
         chain: Vec::new(),
         policy_tail,
         chain_tail,
@@ -572,6 +592,7 @@ pub(crate) fn derive_input(
         bindings: BTreeMap::new(),
         key_container_damaged,
         admits_move_earlier,
+        admits_author_retirement,
     };
     for (id, key) in entries {
         derived.bindings.entry(id).or_insert(key);
@@ -687,6 +708,14 @@ fn fold_chain(
                 ));
             }
         }
+        if record.signing.is_some()
+            && matches!(record.action, TransitionAction::RetireAuthor { .. })
+        {
+            return Err(ChainDefect::invalid(
+                record.seq,
+                "it retires an AUTHOR key and carries a signature: a signature covers a change to the adopted MAINTAINER keys, and an author retirement is never one",
+            ));
+        }
         apply(derived, record.seq, &record.action)?;
         previous = stored.hash;
     }
@@ -764,6 +793,39 @@ fn apply(
                 ));
             };
             gone.tighter.push((seq, point.clone()));
+        }
+        TransitionAction::RetireAuthor {
+            key_id,
+            point,
+            reason,
+        } => {
+            if !derived.admits_author_retirement {
+                return Err(ChainDefect::broken(
+                    Some(seq),
+                    format!(
+                        "it retires the AUTHOR key {key_id}, which only a format-12 repository's chain may hold (if the chain is sound and the marker is the damaged part, because it reads 9, 10 or 11: move `.prikk/FORMAT` aside, do not delete it, and run `prikk format upgrade --to 12`, which verifies the repository and restores 12; where it refuses, the chain is what is damaged: put the file back)"
+                    ),
+                ));
+            }
+            if let Some(earlier) = derived
+                .retired_authors
+                .iter()
+                .find(|gone| &gone.key_id == key_id)
+            {
+                return Err(ChainDefect::broken(
+                    Some(seq),
+                    format!(
+                        "it retires the AUTHOR key {key_id} again, but transition {} retired it already: there is no second retirement and no un-retire",
+                        earlier.seq
+                    ),
+                ));
+            }
+            derived.retired_authors.push(RetiredAuthor {
+                key_id: key_id.clone(),
+                seq,
+                point: point.clone(),
+                reason: reason.clone(),
+            });
         }
         TransitionAction::Rotate {
             from,

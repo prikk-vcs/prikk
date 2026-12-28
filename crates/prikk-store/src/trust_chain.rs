@@ -21,7 +21,7 @@
 //! | *if signed:* `signature` | 64 bytes |
 //!
 //! **Actions:** `1` `Add { key_id, public_key }` (`u16`-prefixed id, 32 bytes); `2` `Remove { key_id }`; `3` `Retire { key_id, point, reason }`; `4`
-//! `Rotate { from, to, public_key, point }`. **A retire's `reason`** follows its point: a `u8` `0` (none) or `1`, and, if `1`, a `u16`-prefixed UTF-8 string of
+//! `Rotate { from, to, public_key, point }`; `5` `MovePointEarlier { key_id, point }` (format 11); `6` `RetireAuthor { key_id, point, reason }` (format 12; an AUTHOR key, never signed). **A retire's `reason`** follows its point: a `u8` `0` (none) or `1`, and, if `1`, a `u16`-prefixed UTF-8 string of
 //! 1 to [`MAX_REASON_BYTES`] bytes with no control character (a writer refuses one, a decoder calls it damage); it is inside the action's bytes, so a
 //! signature covers it. **A point** (RFC 172 §3C's snapshot of ref tips) is a `u32` count, then per ref a `u16`-prefixed ref name, the 32-byte
 //! tip block, a `u8` `0` or `1`, and, if `1`, the 32-byte tip ref-state (`--at <ref>=<block>` names a block and no ref-state).
@@ -94,6 +94,7 @@ const TAG_REMOVE: u8 = 2;
 const TAG_RETIRE: u8 = 3;
 const TAG_ROTATE: u8 = 4;
 const TAG_MOVE_EARLIER: u8 = 5;
+const TAG_RETIRE_AUTHOR: u8 = 6;
 
 /// The words an unknown action's decode error begins with: a reader that finds them says the record may be a **newer prikk's**, and never calls it damage (0.69.0 Series 1c).
 pub(crate) const UNKNOWN_ACTION: &str = "unknown trust transition action ";
@@ -163,6 +164,16 @@ pub enum TransitionAction {
         /// The snapshot of ref tips the key's objects must be reached by as well.
         point: TrustPoint,
     },
+    /// **Retire an AUTHOR key** (0.72.0, repository format 12): from `point` on, work under `key_id` that no local ref held then reads `retired`, not `sound`. It changes **no adopted
+    /// MAINTAINER key**, never carries a signature (a statement signs maintainer changes only), and the id's role is the action's: an author id and a maintainer id may be one string.
+    RetireAuthor {
+        /// The AUTHOR key id retired.
+        key_id: String,
+        /// The snapshot of ref tips whose work stays `sound` (every local ref's tip when the record was written).
+        point: TrustPoint,
+        /// Why, as the maintainer wrote it: 1 to 1,024 bytes of UTF-8 with no control character, or `None`.
+        reason: Option<String>,
+    },
 }
 
 impl TransitionAction {
@@ -175,6 +186,7 @@ impl TransitionAction {
             Self::Retire { .. } => "retire",
             Self::Rotate { .. } => "rotate",
             Self::MovePointEarlier { .. } => "move-earlier",
+            Self::RetireAuthor { .. } => "retire-author",
         }
     }
 }
@@ -264,6 +276,32 @@ pub fn check_reason(reason: &str) -> Result<()> {
     Ok(())
 }
 
+fn push_reason(out: &mut Vec<u8>, reason: Option<&str>) -> Result<()> {
+    match reason {
+        None => out.push(0),
+        Some(text) => {
+            check_reason(text)?;
+            out.push(1);
+            push_string_u16(out, text)?;
+        }
+    }
+    Ok(())
+}
+
+fn read_reason(cursor: &mut ByteCursor<'_>) -> Result<Option<String>> {
+    match cursor.read_array::<1>()?[0] {
+        0 => Ok(None),
+        1 => {
+            let text = cursor.read_string_u16()?;
+            check_reason(&text)?;
+            Ok(Some(text))
+        }
+        other => Err(PrikkError::MalformedData(format!(
+            "a retirement's reason flag is {other}, not 0 or 1"
+        ))),
+    }
+}
+
 pub(crate) fn push_action(out: &mut Vec<u8>, action: &TransitionAction) -> Result<()> {
     match action {
         TransitionAction::Add { key_id, public_key } => {
@@ -283,14 +321,7 @@ pub(crate) fn push_action(out: &mut Vec<u8>, action: &TransitionAction) -> Resul
             out.push(TAG_RETIRE);
             push_string_u16(out, key_id)?;
             push_point(out, point)?;
-            match reason {
-                None => out.push(0),
-                Some(text) => {
-                    check_reason(text)?;
-                    out.push(1);
-                    push_string_u16(out, text)?;
-                }
-            }
+            push_reason(out, reason.as_deref())?;
         }
         TransitionAction::Rotate {
             from,
@@ -308,6 +339,16 @@ pub(crate) fn push_action(out: &mut Vec<u8>, action: &TransitionAction) -> Resul
             out.push(TAG_MOVE_EARLIER);
             push_string_u16(out, key_id)?;
             push_point(out, point)?;
+        }
+        TransitionAction::RetireAuthor {
+            key_id,
+            point,
+            reason,
+        } => {
+            out.push(TAG_RETIRE_AUTHOR);
+            push_string_u16(out, key_id)?;
+            push_point(out, point)?;
+            push_reason(out, reason.as_deref())?;
         }
     }
     Ok(())
@@ -384,19 +425,7 @@ pub(crate) fn read_action(cursor: &mut ByteCursor<'_>) -> Result<TransitionActio
         TAG_RETIRE => {
             let key_id = cursor.read_string_u16()?;
             let point = read_point(cursor)?;
-            let reason = match cursor.read_array::<1>()?[0] {
-                0 => None,
-                1 => {
-                    let text = cursor.read_string_u16()?;
-                    check_reason(&text)?;
-                    Some(text)
-                }
-                other => {
-                    return Err(PrikkError::MalformedData(format!(
-                        "a retirement's reason flag is {other}, not 0 or 1"
-                    )));
-                }
-            };
+            let reason = read_reason(cursor)?;
             Ok(TransitionAction::Retire {
                 key_id,
                 point,
@@ -413,6 +442,16 @@ pub(crate) fn read_action(cursor: &mut ByteCursor<'_>) -> Result<TransitionActio
             key_id: cursor.read_string_u16()?,
             point: read_point(cursor)?,
         }),
+        TAG_RETIRE_AUTHOR => {
+            let key_id = cursor.read_string_u16()?;
+            let point = read_point(cursor)?;
+            let reason = read_reason(cursor)?;
+            Ok(TransitionAction::RetireAuthor {
+                key_id,
+                point,
+                reason,
+            })
+        }
         other => Err(PrikkError::MalformedData(format!(
             "{UNKNOWN_ACTION}{other}"
         ))),
@@ -551,4 +590,18 @@ pub(crate) fn chain_holds_move_earlier(
                 TransitionAction::MovePointEarlier { .. }
             )
         }))
+}
+
+/// Whether the chain file holds a record that retires an AUTHOR key (0.72.0), **read whatever format the layout stands for**: format 12's alone, so it decides a lost marker's
+/// restore as a move-earlier record decides 11's.
+///
+/// # Errors
+/// The chain file's own read errors.
+pub(crate) fn chain_holds_author_retirement(
+    layout: &crate::foundation::layout::RepositoryLayout,
+) -> Result<bool> {
+    Ok(container::replay_transitions_file(layout)?
+        .items
+        .iter()
+        .any(|stored| matches!(stored.record.action, TransitionAction::RetireAuthor { .. })))
 }

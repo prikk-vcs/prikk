@@ -11,6 +11,7 @@ use crate::trust_chain::derive::{DerivedTrust, derive_trust_set};
 use crate::trust_chain::{TransitionAction, TrustPoint};
 
 mod apply;
+mod author_key;
 mod plan;
 mod point;
 mod removal;
@@ -18,9 +19,14 @@ mod transfer;
 pub(crate) use self::transfer::{Journal, journal_ways_on, read_journal};
 
 pub use self::apply::{AppliedStatement, apply_statement};
+pub use self::author_key::{
+    AuthorRetirementDone, AuthorRetirementOutcome, AuthorRetirementPlan,
+    pending_patches_under_retired_authors, plan_author_retirement, retire_author_key,
+};
 pub(crate) use self::plan::plan_departure_of;
 pub use self::plan::{Departure, DeparturePlan, OthersAfterThePoint, Planned, plan_departure};
-use self::point::{current_point, point_at};
+pub(crate) use self::point::current_point;
+use self::point::point_at;
 pub use self::removal::{RemovalDone, remove_trusted_maintainer_planned};
 pub use self::transfer::{ImportedKey, ImportedTrust, export_trust_record, import_trust_record};
 use crate::foundation::layout::{DEFAULT_ACTIVE_NAME, LockableContainer, RepositoryLayout};

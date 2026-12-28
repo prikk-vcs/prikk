@@ -760,6 +760,8 @@ fn the_containers_and_the_parts_derive_the_same_set() {
         set.anchor_tail = super::TailStatus::default();
         // And a file admits a record that moves a point earlier whatever it is read into; a format-10 repository does not.
         set.admits_move_earlier = false;
+        // And so does a retirement of an AUTHOR key (0.72.0).
+        set.admits_author_retirement = false;
         set
     };
     assert_eq!(

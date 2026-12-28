@@ -86,9 +86,10 @@ fixture yet**: the test requires such a row *not* to be emitted by its corpus, s
 | `unverifiable` | `null` | nothing is recorded for the id (says nothing against the patch) |
 | `invalid` | the key | one key is recorded for the id, and the signature does not verify against it: compare this key |
 | `invalid` | `null` | two different keys are recorded for the id (a legacy state): compare each, with `prikk trust author list` |
+| `retired` | the key | **0.72.0, format 12 only:** the signature verifies against the key recorded for the id (what `sound` says), and this repository retired the AUTHOR key (`prikk trust author retire`) when the patch was on no local branch; shown beside the work, refusing nothing (`prikk verify` prints nothing for it) |
 | `unreadable` | `null` | the recorded keys cannot be read, so the signature was not checked: restore this repository's `.prikk/` from a backup taken before the damage, or, in a new repository that trusts the same maintainers (`prikk trust maintainer add`, or `prikk trust import`), run `prikk archive import <archive> --adopt` on an earlier archive (`prikk verify` fails over the same damage) |
 
-`sync accept` refuses a signature that does not verify and a damaged store, so it prints only the first two rows. With several AUTHOR signatures on one patch, the object is about the one that failed, and where none failed, the first without a recorded key, else the first.
+`sync accept` refuses a signature that does not verify and a damaged store, and prints no author outcome of its own (its patches are not yet on a branch of this repository: `prikk sync pending` gives each the `retired` it calls for), so its `author_signatures` hold only the first two rows. With several AUTHOR signatures on one patch, the object is about the one that failed, and where none failed, the first without a recorded key, else the first.
 
 ## Exit codes
 
@@ -150,7 +151,8 @@ treats it as an ordinary refusal.
 | `archive-not-consistent` | 0.71.0: `archive import`: the archive is not what `archive verify` accepts (a signature that does not resolve, a damaged record); stage 0 finds it before any object is written. 0.70.0 printed `refused` |
 | `merge-base-ambiguous` | 0.68.0: `merge-plan` (`merge` and `merge-evidence` refuse in the same words and have no JSON form) without `--baseline-block`: the two sides share more than one newest block (two merges of the same lines, each way). **0.69.0 narrows the meaning, not the id:** several newest common blocks **and the merge is proven from none of them** (each is tried in block id order; a criss-cross that is proven from one is merged and named). The message says that with the count tried, names **no block**, and names the way on today (`prikk diff --from <left> --to <right>`, `prikk extract --ref <right> <new directory>`); with one newest block a failing proof keeps its own id. Before 0.69.0 it was refused whenever there were several, naming each. **Nothing is written.** Two sides that share no block are a precondition (`refused`), as a given baseline that is no ancestor of a side always was |
 | `maintainer-key-id-not-the-keys`, `maintainer-public-key-unusable` | `trust maintainer add` (0.61.0): a key id of the shape `ed25519-` and 16 hex digits that is not the key's own (the message names the id to type), and a public key that can verify nothing (not a point, or small order) |
-| `chain-needs-upgrade`, `statement-signer-not-adopted`, `statement-signature-invalid`, `statement-trust-tip-mismatch`, `block-not-in-history`, `statement-action-invalid` | `trust apply` (0.61.0): the repository is not format 9 or later (or, for a `move-earlier` statement, not format 11, since 0.69.0); the statement's signer is not adopted at this repository's trust tip (unknown, removed or retired); its signature does not verify; it was made for another trust tip; no local branch or tag holds the block it names (a block only `remotes/` holds does not count); or its action is not valid now (the verbs' own ids, such as `maintainer-key-id-not-the-keys`, are used where they apply). **Nothing is written before any of them**; a file that is not a statement is `input-undecodable` |
+| `author-key-retired` | 0.72.0: `commit` and `rollback-draft` (no JSON form; the id is the refusal's own): the AUTHOR key they would sign with was retired in this repository (`prikk trust author retire`, format 12); nothing was written, and the sentence prints the key's two files by path and the command that makes a new key |
+| `chain-needs-upgrade`, `statement-signer-not-adopted`, `statement-signature-invalid`, `statement-trust-tip-mismatch`, `block-not-in-history`, `statement-action-invalid` | `trust apply` (0.61.0): the repository is not format 9 or later (or, for a `move-earlier` statement, not format 11, since 0.69.0; **and `trust import` of a record that retires an AUTHOR key, 0.72.0: the repository is not format 12, and the sentence names `prikk format upgrade --to 12`**); the statement's signer is not adopted at this repository's trust tip (unknown, removed or retired); its signature does not verify; it was made for another trust tip; no local branch or tag holds the block it names (a block only `remotes/` holds does not count); or its action is not valid now (the verbs' own ids, such as `maintainer-key-id-not-the-keys`, are used where they apply). **Nothing is written before any of them**; a file that is not a statement is `input-undecodable` |
 | `trust-record-exists`, `imported-chain-does-not-derive`, `no-trust-record` | `trust import` and `trust export` (0.61.0): the repository already has a trust record (a prefix of the file's included, unless an import of this very file started it: its journal says), or holds one that is not the file's; the file's chain does not derive (nothing was written); the source has no trust record to export. `trust import` also uses `chain-needs-upgrade` (a chain into a format-6, 7 or 8 stage, and, since 0.69.0, a chain that holds a `move-earlier` record into a repository below format 11) and `input-undecodable` (a file that is not a trust record) |
 | `last-maintainer-key` | `trust apply` (0.61.0) of a statement that would remove or retire the last adopted key: a repository must not be left adopting nobody. (`trust maintainer remove` and `retire` have no JSON form: they print the same sentence as text, which was `integrity error: cannot remove the last trusted maintainer key …` for `remove` before 0.61.0 and is `precondition not met: …` now, with the same words, since it is no damage) |
 | `refused` | the fallback for a refusal no raise site classified; see below |
@@ -309,7 +311,7 @@ One section per schema, in alphabetical order. A heading is the schema name; the
 | `import_refusals[].object_type` | string | N | 0.57.0 | [code] `null` when the refusal is about no object |
 | `local_ref` | string | P | 0.37.0 |  |
 | `manifest` | object | N | 0.37.0 | `null` when the bundle has no manifest |
-| `manifest.repository_format` | integer | P | 0.37.0 | the format number the bundle declares: the repository's own for 6, 7 and 8, and **8 for a repository of format 9, 10 or 11** (the trust chain and its anchor never travel) |
+| `manifest.repository_format` | integer | P | 0.37.0 | the format number the bundle declares: the repository's own for 6, 7 and 8, and **8 for a repository of format 9, 10, 11 or 12** (the trust chain and its anchor never travel) |
 | `manifest.scope` | string | P | 0.70.0 | open: single-ref, single-ref-with-ref-log; the second means the bundle carries the sender's signed ref-log records (`bundle export --with-ref-log`), which prikk 0.69.0 and older refuse with `bundle manifest declares unknown scope tag 1` |
 | `manifest.tool_version` | string | P | 0.37.0 |  |
 | `ref_log_record_count` | integer | P | 0.70.0 | the sender's signed ref-log records the bundle carries, `0` unless its scope is `single-ref-with-ref-log`; not counted in `object_count` |
@@ -333,7 +335,7 @@ One section per schema, in alphabetical order. A heading is the schema name; the
 |---|---|---|---|---|
 | `author_key_count` | integer | P | 0.60.0 | AUTHOR key entries in the bundle's author-key section: **recorded, never verified** (continuity only, not a trust decision) |
 | `manifest` | object | N | 0.60.0 | `bundle-preview-v1`'s `manifest`: `null` for a bundle that predates the manifest section (the text says `manifest: not present`) |
-| `manifest.repository_format` | integer | P | 0.60.0 | the format number the bundle declares, as in `bundle-preview-v1` (8 for a repository of format 9, 10 or 11) |
+| `manifest.repository_format` | integer | P | 0.60.0 | the format number the bundle declares, as in `bundle-preview-v1` (8 for a repository of format 9, 10, 11 or 12) |
 | `manifest.scope` | string | P | 0.70.0 | open: single-ref, single-ref-with-ref-log; the second means the bundle carries the sender's signed ref-log records (`bundle export --with-ref-log`), which prikk 0.69.0 and older refuse with `bundle manifest declares unknown scope tag 1` |
 | `manifest.tool_version` | string | P | 0.60.0 | the prikk that wrote it |
 | `note` | string | P | 0.60.0 | **prose, not promised in its wording:** that this checks structure and internal consistency only, that no signature is cryptographically verified, and that a verified bundle is not yet a trusted one |
@@ -565,7 +567,7 @@ its path **could not be inspected** (*… could not be inspected (\<why\>): …*
 | path | type | presence | since | notes |
 |---|---|---|---|---|
 | `current` | integer | P | 0.62.0 | the format this prikk makes (10), so a script can decide without knowing which prikk it runs |
-| `format` | integer | P | 0.62.0 | the repository's format: 6, 7, 8, 9, 10 or 11 (11 only after `prikk format upgrade --to 11`, 0.69.0) |
+| `format` | integer | P | 0.62.0 | the repository's format: 6, 7, 8, 9, 10, 11 or 12 (11 only after `prikk format upgrade --to 11`, 0.69.0; 12 only after `prikk format upgrade --to 12`, 0.72.0) |
 | `schema_version` | string | P | 0.62.0 | closed: format-show-v1 |
 
 ## `init-v1`
@@ -591,6 +593,7 @@ its path **could not be inspected** (*… could not be inspected (\<why\>): …*
 | `roles[].path` | string | P | 0.41.0 |  |
 | `roles[].public_key` | string | N | 0.41.0 | `null` when the seed cannot be read |
 | `roles[].reason` | string | N | 0.41.0 | why the key is unusable (`missing`, `override-missing`, `undecodable`, `key-id-file-mismatch`, `readable-by-others (mode …)`), else `null`; open |
+| `roles[].retired` | boolean | N | 0.72.0 | **whether this repository retired this AUTHOR key** (`prikk trust author retire`, format 12); `null` for the maintainer role and where there is no repository to ask |
 | `roles[].role` | string | P | 0.41.0 | open: author, maintainer |
 | `roles[].source` | string | P | 0.41.0 | open: key-directory, seed-file-override |
 | `roles[].temporary_files` | array | P | 0.61.0 | **the paths of the temporary files a `setup` or `key generate` that stopped left beside this key** (`<seed>.tmp.<pid>.<nanos>`, `<key-id file>.tmp.…`); empty when there is none. **No prikk command deletes key material**: they are the user's to look at and remove (0.61.0) |
@@ -784,7 +787,7 @@ What the text prints, and the ids the document carries. **Generated from the one
 | `refs.local_branches` | integer | P | 0.51.0 |  |
 | `refs.received` | integer | P | 0.51.0 |  |
 | `refs.tags` | integer | P | 0.51.0 |  |
-| `repository_format` | integer | P | 0.51.0 | the format number the archive declares: the repository's own for 6, 7 and 8, and **8 for a repository of format 9, 10 or 11** ([archive format](archive-format.md)) |
+| `repository_format` | integer | P | 0.51.0 | the format number the archive declares: the repository's own for 6, 7 and 8, and **8 for a repository of format 9, 10, 11 or 12** ([archive format](archive-format.md)) |
 | `schema_version` | string | P | 0.51.0 | closed: prepo-export-report-v1 |
 | `tool_version` | string | P | 0.51.0 |  |
 | `total_bytes` | integer | P | 0.51.0 |  |
@@ -876,7 +879,7 @@ What the text prints, and the ids the document carries. **Generated from the one
 | `missing_content[].object_type` | string | P | 0.72.0 | [code] always `blob` |
 | `note` | string | N | 0.51.0 | prose, not promised; `null` when there is none |
 | `ok` | boolean | P | 0.51.0 | the exit code's answer: `false` when the archive is not internally consistent, and (0.72.0) when `missing_content` is not empty |
-| `repository_format` | integer | P | 0.51.0 | the format number the archive declares (the sending repository's; 8 for a format 9, 10 or 11) |
+| `repository_format` | integer | P | 0.51.0 | the format number the archive declares (the sending repository's; 8 for a format 9, 10, 11 or 12) |
 | `schema_version` | string | P | 0.51.0 | closed: prepo-verify-report-v1 |
 | `signatures` | object | P | 0.51.0 |  |
 | `signatures.checked` | integer | P | 0.51.0 | a count of signatures, since 0.68.0; the ref log's are counted too, since 0.67.0 ([archive format](archive-format.md)) |
@@ -930,7 +933,7 @@ What the text prints, and the ids the document carries. **Generated from the one
 | `patches[]` | object | P | 0.36.0 |  |
 | `patches[].author` | object | N | 0.60.0 | **the AUTHOR key id the patch's signature names, and what this repository can say about it** (RFC 172 §2): `null` when the patch carries no AUTHOR signature. **`sound` means the signature verifies against the key material recorded for that id, and for a patch that arrived in a delivery that material came with it, so it is not a verified identity** (an author key is continuity, never a trust decision); `unverifiable` is the ordinary state of a patch whose key this repository holds no material for, and says nothing against it; `invalid` is an alarm; `unreadable` is not one about the patch: the recorded keys cannot be read, so the signature was not checked (`prikk verify` names the damage). With several AUTHOR signatures the object is about the one that failed |
 | `patches[].author.key_id` | string | P | 0.60.0 | the AUTHOR key id the signature names |
-| `patches[].author.outcome` | string | P | 0.60.0 | open: sound, unverifiable, invalid, unreadable |
+| `patches[].author.outcome` | string | P | 0.60.0 | open: sound, unverifiable, invalid, unreadable, retired |
 | `patches[].author.public_key` | string | N | 0.70.0 | the key recorded for the id, 64 hex digits; `null` where [the table above](#the-author-key-a-patch-names) says so |
 | `patches[].operations` | array | P | 0.36.0 |  |
 | `patches[].operations[]` | object | P | 0.36.0 |  |
@@ -1012,7 +1015,7 @@ What the text prints, and the ids the document carries. **Generated from the one
 | `queue.patches[]` | object | P | 0.35.0 |  |
 | `queue.patches[].author` | object | N | 0.60.0 | **the AUTHOR key id the patch's signature names, and what this repository can say about it** (RFC 172 §2): `null` when the patch carries no AUTHOR signature. **`sound` means the signature verifies against the key material recorded for that id, and for a patch that arrived in a delivery that material came with it, so it is not a verified identity** (an author key is continuity, never a trust decision); `unverifiable` is the ordinary state of a patch whose key this repository holds no material for, and says nothing against it; `invalid` is an alarm; `unreadable` is not one about the patch: the recorded keys cannot be read, so the signature was not checked (`prikk verify` names the damage). With several AUTHOR signatures the object is about the one that failed |
 | `queue.patches[].author.key_id` | string | P | 0.60.0 | the AUTHOR key id the signature names |
-| `queue.patches[].author.outcome` | string | P | 0.60.0 | open: sound, unverifiable, invalid, unreadable |
+| `queue.patches[].author.outcome` | string | P | 0.60.0 | open: sound, unverifiable, invalid, unreadable, retired |
 | `queue.patches[].author.public_key` | string | N | 0.70.0 | the key recorded for the id, 64 hex digits; `null` where [the table above](#the-author-key-a-patch-names) says so |
 | `queue.patches[].message` | string | N | 0.35.0 | `null` when the patch carries no message |
 | `queue.patches[].operations` | array | P | 0.35.0 |  |
@@ -1090,7 +1093,7 @@ What the text prints, and the ids the document carries. **Generated from the one
 | `patches[]` | object | P | 0.56.0 |  |
 | `patches[].author` | object | N | 0.60.0 | **the AUTHOR key id the patch's signature names, and what this repository can say about it** (RFC 172 §2): `null` when the patch carries no AUTHOR signature. **`sound` means the signature verifies against the key material recorded for that id, and for a patch that arrived in a delivery that material came with it, so it is not a verified identity** (an author key is continuity, never a trust decision); `unverifiable` is the ordinary state of a patch whose key this repository holds no material for, and says nothing against it; `invalid` is an alarm; `unreadable` is not one about the patch: the recorded keys cannot be read, so the signature was not checked (`prikk verify` names the damage). With several AUTHOR signatures the object is about the one that failed |
 | `patches[].author.key_id` | string | P | 0.60.0 | the AUTHOR key id the signature names |
-| `patches[].author.outcome` | string | P | 0.60.0 | open: sound, unverifiable, invalid, unreadable |
+| `patches[].author.outcome` | string | P | 0.60.0 | open: sound, unverifiable, invalid, unreadable, retired |
 | `patches[].author.public_key` | string | N | 0.70.0 | the key recorded for the id, 64 hex digits; `null` where [the table above](#the-author-key-a-patch-names) says so |
 | `patches[].claims` | array | P | 0.56.0 |  |
 | `patches[].claims[]` | object | P | 0.56.0 |  |
@@ -1183,6 +1186,7 @@ What the text prints, and the ids the document carries. **Generated from the one
 | `keys[].key_id` | string | P | 0.70.0 | the AUTHOR key id; unique in the list |
 | `keys[].public_keys` | array | P | 0.70.0 | the public keys recorded for the id, sorted; never empty; two only in the legacy state above |
 | `keys[].public_keys[]` | string | P | 0.70.0 | 64 hex digits |
+| `keys[].retired` | boolean | P | 0.72.0 | whether this repository retired the key (`prikk trust author retire`, format 12); `false` in every other repository format |
 | `schema_version` | string | P | 0.70.0 | closed: trust-author-list-v1 |
 
 ## `trust-check-v1`
@@ -1223,7 +1227,7 @@ What the text prints, and the ids the document carries. **Generated from the one
 |---|---|---|---|---|
 | `chain` | array | P | 0.61.0 | the chain's records, oldest first; **empty when there is none**, and always in a format-6, 7 or 8 repository (they record trust changes as snapshots and have no chain) |
 | `chain[]` | object | P | 0.61.0 |  |
-| `chain[].action` | string | P | 0.61.0 | closed: add, remove, retire, rotate, move-earlier; the one-step verbs write all five, unsigned. `move-earlier` (0.69.0, format 11 only) is the record that moves a retired key's point earlier |
+| `chain[].action` | string | P | 0.61.0 | closed: add, remove, retire, rotate, move-earlier, retire-author; the one-step verbs write all but `move-earlier` and `retire-author`'s statement forms, unsigned. `move-earlier` (0.69.0, format 11 and later) is the record that moves a retired key's point earlier; `retire-author` (0.72.0, format 12 only) retires an AUTHOR key (`chain[].key_id` is that AUTHOR key's id, `chain[].point` the refs it was retired at) |
 | `chain[].key_id` | string | P | 0.61.0 | the key the action is about (a `rotate`'s `from`) |
 | `chain[].point` | array | N | 0.61.0 | a `retire`'s, `rotate`'s or `move-earlier`'s snapshot of ref tips, each `{ref, tip_block, tip_ref_state}` (`tip_ref_state` is `null` for `--at <ref>=<block>`); `null` for an `add` and a `remove` |
 | `chain[].point[]` | object | P | 0.61.0 | [code] one ref's tip |

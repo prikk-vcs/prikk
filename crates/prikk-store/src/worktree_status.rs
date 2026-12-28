@@ -872,6 +872,8 @@ pub fn enumerate_queue(layout: &RepositoryLayout) -> Result<QueueEnumeration> {
         ActiveRefMetadata::Missing | ActiveRefMetadata::Invalid(_) => None,
     };
 
+    // 0.72.0: the retirement is read once for the whole queue; a queued patch is in no block, so none of them needs the point's walk.
+    let judge = crate::author::author_retirement::RetirementJudge::open(layout)?;
     let mut entries = Vec::with_capacity(active_replay.records.len());
     for record in &active_replay.records {
         let operations = decode_patch_operations(
@@ -879,7 +881,12 @@ pub fn enumerate_queue(layout: &RepositoryLayout) -> Result<QueueEnumeration> {
             record.envelope.schema_version,
         )?;
         entries.push(QueuedPatchEntry {
-            author: crate::patch_author(layout, &record.envelope)?,
+            author: crate::author::author_key_index::patch_author_judged(
+                layout,
+                &record.envelope,
+                &judge,
+                crate::author::author_retirement::Standing::NamedByNoBlock,
+            )?,
             patch_id: record.envelope.object_id(),
             message: decode_patch_message(
                 &record.envelope.canonical_payload,

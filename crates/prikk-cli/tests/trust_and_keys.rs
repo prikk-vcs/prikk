@@ -53,6 +53,8 @@ mod s1g_a_retired_key_is_not_adopted_again;
 mod s1p2_misleading_bindings;
 #[path = "trust_and_keys/s2p4_the_chain_read_surface.rs"]
 mod s2p4_the_chain_read_surface;
+#[path = "trust_and_keys/s3_a_retired_author_key.rs"]
+mod s3_a_retired_author_key;
 #[path = "trust_and_keys/s3_w1_trust_export_reads_once.rs"]
 mod s3_w1_trust_export_reads_once;
 #[path = "trust_and_keys/s3b_c_export_between_a_writers_appends.rs"]

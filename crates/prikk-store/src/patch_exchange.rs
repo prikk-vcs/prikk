@@ -264,7 +264,8 @@ pub fn pending_patches_with_claims(layout: &RepositoryLayout) -> Result<Vec<Pend
         .collect())
 }
 
-/// The author key each of `patch_ids` names, and what this repository can say about it ([`crate::patch_author`]); a patch this repository does not hold, or with no
+/// The author key each of `patch_ids` names, and what this repository can say about it ([`crate::patch_author`]); **`patch_ids` are patches no held block names (the pending ones)**, which is
+/// what lets a patch under a retired key read `retired` without asking where its point was (0.72.0); a patch this repository does not hold, or with no
 /// AUTHOR signature, has no entry (0.60.0 J-3d: `sync pending`, text and JSON).
 ///
 /// # Errors
@@ -274,6 +275,7 @@ pub fn patch_authors(
     patch_ids: &[ObjectId],
 ) -> Result<std::collections::BTreeMap<ObjectId, crate::PatchAuthor>> {
     let reader = crate::object_store::ObjectReadSnapshot::open(layout)?;
+    let judge = crate::author::author_retirement::RetirementJudge::open(layout)?;
     let mut authors = std::collections::BTreeMap::new();
     for patch_id in patch_ids {
         let Some(envelope) = crate::object_store::ObjectReader::read_typed(
@@ -284,7 +286,13 @@ pub fn patch_authors(
         else {
             continue;
         };
-        if let Some(author) = crate::patch_author(layout, &envelope)? {
+        // `patch_ids` are the pending patches (no held block names them): no walk to read `retired` (0.72.0).
+        if let Some(author) = crate::author::author_key_index::patch_author_judged(
+            layout,
+            &envelope,
+            &judge,
+            crate::author::author_retirement::Standing::NamedByNoBlock,
+        )? {
             authors.insert(*patch_id, author);
         }
     }

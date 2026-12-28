@@ -77,7 +77,8 @@ fn the_key_and_target(action: &TransitionAction) -> (String, Option<String>) {
         TransitionAction::Add { key_id, .. }
         | TransitionAction::Remove { key_id }
         | TransitionAction::Retire { key_id, .. }
-        | TransitionAction::MovePointEarlier { key_id, .. } => (key_id.clone(), None),
+        | TransitionAction::MovePointEarlier { key_id, .. }
+        | TransitionAction::RetireAuthor { key_id, .. } => (key_id.clone(), None),
         TransitionAction::Rotate { from, to, .. } => (from.clone(), Some(to.clone())),
     }
 }
@@ -167,6 +168,13 @@ fn check_action(
             check_point(layout, point)?;
         }
         TransitionAction::Add { .. } | TransitionAction::Remove { .. } => {}
+        // 0.72.0: a statement is a MAINTAINER's signed change to the adopted keys; retiring an AUTHOR key is one unsigned record of this repository's own.
+        TransitionAction::RetireAuthor { .. } => {
+            return Err(refuse(
+                "statement-action-invalid",
+                "a statement does not retire an AUTHOR key: `prikk trust author retire` records it in this repository, unsigned",
+            ));
+        }
     }
     Ok(())
 }

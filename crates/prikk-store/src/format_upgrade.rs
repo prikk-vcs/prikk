@@ -24,7 +24,7 @@ use prikk_error::{PrikkError, Result};
 use crate::foundation::fsutil::{overwrite_in_place_required, write_file_atomically};
 use crate::foundation::layout::{
     CURRENT_FORMAT_VERSION, DEFAULT_ACTIVE_NAME, FORMAT_9_VERSION, FORMAT_11_VERSION,
-    LockableContainer, RepositoryFormat, RepositoryLayout, SOUND_COPY,
+    FORMAT_12_VERSION, LockableContainer, RepositoryFormat, RepositoryLayout, SOUND_COPY,
 };
 use crate::lock::{ActiveLock, acquire_container_locks};
 use crate::trust_chain::anchor::{anchor_file_exists, level_a_far_behind_anchor};
@@ -51,6 +51,8 @@ pub enum FormatTarget {
     Current,
     /// Format 11 (`--to 11`).
     Eleven,
+    /// Format 12 (`--to 12`, 0.72.0): the format that can retire an AUTHOR key (and that a prikk older than 0.72.0 refuses at open).
+    Twelve,
 }
 
 impl FormatTarget {
@@ -58,6 +60,7 @@ impl FormatTarget {
         match self {
             Self::Current => RepositoryFormat::V10,
             Self::Eleven => RepositoryFormat::V11,
+            Self::Twelve => RepositoryFormat::V12,
         }
     }
 
@@ -65,6 +68,7 @@ impl FormatTarget {
         match self {
             Self::Current => CURRENT_FORMAT_VERSION,
             Self::Eleven => FORMAT_11_VERSION,
+            Self::Twelve => FORMAT_12_VERSION,
         }
     }
 }
@@ -162,7 +166,7 @@ pub fn upgrade_repository_format_to(
         let FormatUpgradeOutcome::MarkerRestored { to, anchor } = restored else {
             return Ok(restored);
         };
-        if target != FormatTarget::Eleven || to >= RepositoryFormat::V11.number() {
+        if target == FormatTarget::Current || to >= target.format().number() {
             return Ok(restored);
         }
         let reopened = RepositoryLayout::open(layout.root().to_path_buf())?;
@@ -199,7 +203,13 @@ fn move_a_marked_repository(
     verdict_for_eleven: impl FnOnce(&RepositoryVerification) -> std::result::Result<(), String>,
 ) -> Result<FormatUpgradeOutcome> {
     let from = match current.format() {
-        RepositoryFormat::V11 => {
+        // A format never goes down: 12 is 11 and more, so `--to 11` and a plain upgrade of a format-12 repository are *already current*; `--to 12` of 11 moves.
+        RepositoryFormat::V12 => {
+            return Ok(FormatUpgradeOutcome::AlreadyCurrent {
+                format: RepositoryFormat::V12.number(),
+            });
+        }
+        RepositoryFormat::V11 if target != FormatTarget::Twelve => {
             return Ok(FormatUpgradeOutcome::AlreadyCurrent {
                 format: RepositoryFormat::V11.number(),
             });
@@ -213,14 +223,15 @@ fn move_a_marked_repository(
         | RepositoryFormat::V7
         | RepositoryFormat::V8
         | RepositoryFormat::V9
-        | RepositoryFormat::V10) => older.number(),
+        | RepositoryFormat::V10
+        | RepositoryFormat::V11) => older.number(),
     };
 
     // **Before anything is written** (0.63.0 Series 2b, review F1): an anchor file already there is held to the chain, because the seeding below replaces it whole.
     hold_an_existing_anchor_to_the_chain(current)?;
 
     let report = verify_repository(current)?;
-    let judged = if target == FormatTarget::Eleven {
+    let judged = if target != FormatTarget::Current {
         verdict_for_eleven(&report)
     } else {
         verdict(&report)
@@ -313,8 +324,13 @@ fn restore_lost_marker(
     // **A chain that holds a record only format 11 reads (a retired key's point moved earlier) is format 11, whatever the lost marker held** (0.69.0 Series 5, D3): the chain proves it. A
     // lost marker opens as format 9, where that record reads as damage, so the repository is **judged as format 11** from here on, and by the verdict for the move to 11: the state a
     // move leaves often holds findings of what keys signed after the new point, and a restore that waited on them could never run (no other command clears a lost marker).
-    let holds_eleven = anchored && crate::trust_chain::chain_holds_move_earlier(current)?;
-    let judged_as = if holds_eleven {
+    let holds_twelve = anchored && crate::trust_chain::chain_holds_author_retirement(current)?;
+    let holds_eleven =
+        holds_twelve || (anchored && crate::trust_chain::chain_holds_move_earlier(current)?);
+    let judged_as = if holds_twelve {
+        // A chain that holds a record that retires an AUTHOR key is format 12's alone (0.72.0), as a move-earlier record is 11's: the chain proves the format.
+        current.standing_for(RepositoryFormat::V12)
+    } else if holds_eleven {
         current.standing_for(RepositoryFormat::V11)
     } else {
         current.clone()
@@ -355,7 +371,9 @@ fn restore_lost_marker(
 
     // A chain that holds a record only format 11 reads (a retired key's point moved earlier) is format 11, **whatever the lost marker held**: written as 10 it would read that record
     // as damage, and it must be held to the anchor, which a repository with such a record always has.
-    let (marker, format) = if holds_eleven {
+    let (marker, format) = if holds_twelve {
+        (FORMAT_12_VERSION, RepositoryFormat::V12)
+    } else if holds_eleven {
         (FORMAT_11_VERSION, RepositoryFormat::V11)
     } else if anchored {
         (CURRENT_FORMAT_VERSION, RepositoryFormat::V10)

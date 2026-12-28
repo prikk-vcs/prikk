@@ -176,7 +176,7 @@ impl RepositoryLayout {
         } else {
             PrikkError::Integrity(format!(
                 "the format marker is lost (.prikk/FORMAT is {words}): \
-                 `prikk format upgrade` verifies the repository and writes format 9, format 10 where the chain's anchor (`.prikk/anchor/trust.container`) is there, or format 11 where the chain holds a record that moves a retired key's point earlier; or {SOUND_COPY}"
+                 `prikk format upgrade` verifies the repository and writes format 9, format 10 where the chain's anchor (`.prikk/anchor/trust.container`) is there, format 11 where the chain holds a record that moves a retired key's point earlier, or format 12 where it holds a retirement of an AUTHOR key; or {SOUND_COPY}"
             ))
         })
     }

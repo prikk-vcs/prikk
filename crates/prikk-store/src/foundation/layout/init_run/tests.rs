@@ -279,7 +279,7 @@ fn a_two_digit_marker_is_not_read_as_its_first_digit() {
         Some(11),
         "`open` reads format 11 too"
     );
-    assert_eq!(marker_number(b"12\n"), None);
+    assert_eq!(marker_number(b"13\n"), None);
     assert_eq!(marker_number(b"19\n"), None);
     assert_eq!(marker_among(&list, 1), None, "format 1 is not `10\\n`");
     assert_eq!(marker_among(&list, 10), Some(&b"10\n"[..]));

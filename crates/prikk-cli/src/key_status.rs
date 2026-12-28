@@ -61,7 +61,16 @@ pub fn run_key_status(args: Vec<String>) -> std::result::Result<(), CliError> {
             .map(|layout| binding_for(layout, &status))
             .transpose()?
             .flatten();
-        statuses.push((status, binding));
+        // 0.72.0: an AUTHOR key this repository retired. `None` where it was not asked (no repository, or the maintainer role).
+        let retired = match (&layout, status.role) {
+            (Some(layout), Role::Author) => Some(
+                prikk_store::author_key_retirement(layout, &status.key_id)
+                    .map_err(|err| CliError::Failure(err.to_string()))?
+                    .is_some(),
+            ),
+            _ => None,
+        };
+        statuses.push((status, binding, retired));
     }
 
     if parsed.format_json {
@@ -113,8 +122,8 @@ fn binding_for(
     }
 }
 
-fn print_prose(statuses: &[(KeyStatus, Option<Binding>)]) {
-    for (index, (status, binding)) in statuses.iter().enumerate() {
+fn print_prose(statuses: &[(KeyStatus, Option<Binding>, Option<bool>)]) {
+    for (index, (status, binding, retired)) in statuses.iter().enumerate() {
         if index > 0 {
             println!();
         }
@@ -153,6 +162,15 @@ fn print_prose(statuses: &[(KeyStatus, Option<Binding>)]) {
             Some(binding) => println!("binding: {}", binding.as_str()),
             None => println!("binding: <not computed>"),
         }
+        // 0.72.0: said, with the way on, so a person who finds `commit` refusing is told here too.
+        if *retired == Some(true) {
+            println!(
+                "retired: yes, in this repository: `commit` and `rollback-draft` will not sign with this key here, and what it signed that was not on a local branch then reads `retired`"
+            );
+            if let Some(steps) = crate::trust_author::steps_to_a_new_key() {
+                println!("  {steps}");
+            }
+        }
         // 0.61.0 Series 1 part 4: a temporary a stopped `setup` or `key generate` left beside this key. No prikk command deletes key material.
         for temporary in crate::key_material::key_temporaries(&status.path) {
             println!(
@@ -171,14 +189,14 @@ fn print_prose(statuses: &[(KeyStatus, Option<Binding>)]) {
     }
 }
 
-fn print_json(statuses: &[(KeyStatus, Option<Binding>)]) {
+fn print_json(statuses: &[(KeyStatus, Option<Binding>, Option<bool>)]) {
     use crate::output::verification::escape_json_string;
 
     let mut json = String::new();
     json.push_str("{\n");
     json.push_str("  \"schema_version\": \"key-status-v1\",\n");
     json.push_str("  \"roles\": [");
-    for (index, (status, binding)) in statuses.iter().enumerate() {
+    for (index, (status, binding, retired)) in statuses.iter().enumerate() {
         if index > 0 {
             json.push(',');
         }
@@ -225,6 +243,10 @@ fn print_json(statuses: &[(KeyStatus, Option<Binding>)]) {
             )),
             None => json.push_str("      \"binding\": null,\n"),
         }
+        json.push_str(&format!(
+            "      \"retired\": {},\n",
+            retired.map_or_else(|| "null".to_string(), |retired| retired.to_string())
+        ));
         // 0.61.0 Series 1 part 4: always written; the paths of the temporaries beside this key (empty when none).
         json.push_str("      \"temporary_files\": [");
         for (n, temporary) in crate::key_material::key_temporaries(&status.path)

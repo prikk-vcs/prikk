@@ -17,14 +17,12 @@ const GONE_A: u32 = 999_999;
 const GONE_B: u32 = 999_998;
 
 /// How prikk spells a path it names: **by what the path names, not by how the test wrote it.** On macOS the temp folder is `/var/folders/…`, a link to `/private/var/folders/…`, and prikk
-/// prints the second. The folder is resolved while it exists; the file keeps its name. (Windows: the path as written; a verbatim `\\?\` spelling is not what prikk prints.)
+/// prints the second. The folder is resolved while it exists; the file keeps its name. (Only the unix test below needs it: Windows has no `sleep` to hold a lock.)
+#[cfg(unix)]
 fn spelled(path: &Path) -> String {
-    #[cfg(unix)]
-    {
-        if let (Some(parent), Some(name)) = (path.parent(), path.file_name()) {
-            if let Ok(parent) = parent.canonicalize() {
-                return parent.join(name).display().to_string();
-            }
+    if let (Some(parent), Some(name)) = (path.parent(), path.file_name()) {
+        if let Ok(parent) = parent.canonicalize() {
+            return parent.join(name).display().to_string();
         }
     }
     path.display().to_string()

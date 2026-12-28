@@ -122,6 +122,20 @@ pub(crate) fn view_of(
                     None,
                     Some(point_view(point)),
                 ),
+                TransitionAction::RetireAuthor {
+                    key_id,
+                    point,
+                    reason: why,
+                } => {
+                    reason.clone_from(why);
+                    (
+                        record.action.id(),
+                        key_id.clone(),
+                        None,
+                        None,
+                        Some(point_view(point)),
+                    )
+                }
                 TransitionAction::Rotate {
                     from,
                     to,

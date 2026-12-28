@@ -157,7 +157,7 @@ fn the_lost_marker_sentence_names_11_and_the_upgrade_it_names_writes_it() {
         assert_eq!(refused.status.code(), Some(1), "{command:?}: {said}");
         assert!(
             said.contains(
-                "writes format 9, format 10 where the chain's anchor (`.prikk/anchor/trust.container`) is there, or format 11 where the chain holds a record that moves a retired key's point earlier"
+                "writes format 9, format 10 where the chain's anchor (`.prikk/anchor/trust.container`) is there, format 11 where the chain holds a record that moves a retired key's point earlier, or format 12 where it holds a retirement of an AUTHOR key"
             ),
             "{command:?}: {said}"
         );

@@ -1,6 +1,6 @@
 //! 0.71.0 Series 2: **what a record of the trust chain names is reached** (a root of `verify`'s walk, and so of what `archive export` carries).
 //!
-//! A `Retire`, a `Rotate` and a `MovePointEarlier` name a point (a block and, when taken from the live ref, a ref-state for each ref), and a signed record's
+//! A `Retire`, a `Rotate`, a `MovePointEarlier` and a `RetireAuthor` name a point (a block and, when taken from the live ref, a ref-state for each ref), and a signed record's
 //! statement names the block a local ref must hold. Each is what a later reader counts a retired key's objects against, so none of them may be set aside as
 //! "nothing reaches it", whatever happened to the ref that once held it.
 
@@ -27,7 +27,8 @@ pub(crate) fn named_objects(layout: &RepositoryLayout) -> Result<Vec<ObjectId>> 
         let point = match &stored.record.action {
             TransitionAction::Retire { point, .. }
             | TransitionAction::Rotate { point, .. }
-            | TransitionAction::MovePointEarlier { point, .. } => Some(point),
+            | TransitionAction::MovePointEarlier { point, .. }
+            | TransitionAction::RetireAuthor { point, .. } => Some(point),
             _ => None,
         };
         if let Some(point) = point {

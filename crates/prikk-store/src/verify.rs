@@ -3096,6 +3096,7 @@ pub(crate) fn verify_block_payload(
             | RepositoryFormat::V9
             | RepositoryFormat::V10
             | RepositoryFormat::V11
+            | RepositoryFormat::V12
     ) && !is_remnant
     {
         verify_merge_baseline(object_store, block_id, &payload, ancestry)?
@@ -3110,6 +3111,7 @@ pub(crate) fn verify_block_payload(
             | RepositoryFormat::V9
             | RepositoryFormat::V10
             | RepositoryFormat::V11
+            | RepositoryFormat::V12
     ) && !is_remnant
     {
         pending_v3_blocks.push((block_id, payload));

@@ -258,6 +258,18 @@ fn trust_maintainer_move_earlier() {
     );
 }
 
+/// 0.72.0 Series 3: the retirement of an AUTHOR key is the same append, of a `RetireAuthor` record, in a format-12 repository; every ordinal.
+#[test]
+fn trust_author_retire() {
+    sweep("trust_author_retire", shapes::trust_author_retire);
+}
+
+/// 0.72.0 Series 3: the step to format 12 rewrites the marker alone; every ordinal.
+#[test]
+fn format_upgrade_to_12() {
+    sweep("format_upgrade_to_12", shapes::format_upgrade_to_12);
+}
+
 #[test]
 fn trust_maintainer_rotate() {
     sweep("trust_maintainer_rotate", shapes::trust_maintainer_rotate);

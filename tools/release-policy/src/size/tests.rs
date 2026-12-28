@@ -333,8 +333,9 @@ fn an_inline_test_module_is_not_production() {
         // 0.70.0 Series 4c (4.4): the walk returns the nested repositories it skipped, and the *no node-addressed changes* sentence names them, 2,134 -> 2,142.
         // 0.70.0 fix 14: the `test-support` hook that leaves an author key's material unrecorded (`unrecorded-author`, one call and an `if`), 2,142 -> 2,149.
         // 0.71.0 release preparation F1: two more `test-support` hooks (`blob-not-stored`, `delete-wrong-preimage`: a call and an `if`, and a short block), 2,149 -> 2,166.
+        // 0.72.0 Series 3: no authoring signs with an AUTHOR key this repository retired, the check beside the others before the first write, 2,166 -> 2,169.
         physical,
-        2166,
+        2169,
         "the fixture moved; re-read it before trusting this"
     );
 
@@ -481,7 +482,8 @@ fn a_cfg_test_subtree_is_never_walked() {
     // 0.71.0 Series 4 added `bundle/adopt_meet.rs` and `bundle/adopt_reasons.rs`: 257 -> 259.
     // 0.71.0 Series 3a added `foundation/index/container_scan.rs` (the scan of every container for the index's rebuild, split from `index.rs` for its size): 259 -> 260.
     // 0.71.0 Series 3 fix round §2 added `not_replayed.rs` (the note of a block that does not replay and that nothing local reaches, and the excuse): 260 -> 261.
-    assert_eq!(store.production_files, 261);
+    // 0.72.0 Series 3 added `author/author_retirement.rs` (what a retired AUTHOR key does to a patch's outcome), `trust_retirement/author_key.rs` (the verbs) and `foundation/layout/repository_format.rs` (moved out of `layout.rs`, which the format step took over the line limit): 261 -> 264.
+    assert_eq!(store.production_files, 264);
 }
 
 /// Control 4: the report serialises, and its verdict is the one the exit code is taken from.

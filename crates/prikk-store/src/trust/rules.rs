@@ -871,6 +871,13 @@ pub(crate) fn check_action(
                 });
             }
         }
+        // 0.72.0: an AUTHOR key is no adopted key; what the record needs (a recorded author key under the id, not retired already) is read from the author key material, which only the
+        // writer ([`crate::author_retirement`]) holds, and it asks before any write.
+        TransitionAction::RetireAuthor { reason, .. } => {
+            if let Some(text) = reason {
+                check_reason(text).map_err(|err| ActionRefusal::Reason(err.to_string()))?;
+            }
+        }
         TransitionAction::Rotate {
             from,
             to,

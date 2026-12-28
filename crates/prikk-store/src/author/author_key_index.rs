@@ -882,11 +882,38 @@ pub fn patch_author(
     layout: &RepositoryLayout,
     envelope: &ObjectEnvelope,
 ) -> Result<Option<PatchAuthor>> {
+    let judge = super::author_retirement::RetirementJudge::open(layout)?;
+    patch_author_judged(
+        layout,
+        envelope,
+        &judge,
+        super::author_retirement::Standing::MayBeNamedByABlock,
+    )
+}
+
+/// [`patch_author`] with the retirement already read (`judge`) and what the caller knows of where the patch stands (`standing`): **a patch no held block names needs no walk** to read
+/// `retired` (0.72.0).
+pub(crate) fn patch_author_judged(
+    layout: &RepositoryLayout,
+    envelope: &ObjectEnvelope,
+    judge: &super::author_retirement::RetirementJudge<'_>,
+    standing: super::author_retirement::Standing,
+) -> Result<Option<PatchAuthor>> {
     match judge_author_signatures_with(envelope, |key_id| lookup_author_key_entries(layout, key_id))
     {
         Ok(None) => Ok(None),
         Ok(Some(judgement)) => {
             let outcome = match judgement.verdict {
+                // 0.72.0: `retired` replaces `sound` and nothing else (`invalid` and `unverifiable` stay what they are).
+                AuthorVerdict::Sound
+                    if judge.reads_retired(
+                        &judgement.key_id,
+                        envelope.object_id(),
+                        standing,
+                    )? =>
+                {
+                    PatchAuthorOutcome::Retired
+                }
                 AuthorVerdict::Sound => PatchAuthorOutcome::Sound,
                 AuthorVerdict::Unverifiable => PatchAuthorOutcome::Unverifiable,
                 // A signature that does not verify, or a key id bound to two keys: the patch still names its author's key id.
@@ -920,6 +947,7 @@ pub fn patch_author(
 /// | `outcome` | `public_key` | meaning |
 /// |---|---|---|
 /// | `sound` | the key | verified against the key recorded for the id |
+/// | `retired` | the key | verified, and the id was retired here (a patch that was not on a local branch then) |
 /// | `unverifiable` | `None` | nothing recorded for the id |
 /// | `invalid` | the key | one key recorded, and the signature does not verify against it |
 /// | `invalid` | `None` | two different keys recorded for the id |
@@ -929,7 +957,7 @@ pub fn patch_author(
 pub struct PatchAuthor {
     /// The AUTHOR key id the patch's signature names: **the id it names, not a verified author** unless `outcome` is `sound`.
     pub key_id: String,
-    /// `sound`, `unverifiable`, `invalid` or `unreadable` ([`patch_author`]).
+    /// `sound`, `retired`, `unverifiable`, `invalid` or `unreadable` ([`patch_author`]).
     pub outcome: PatchAuthorOutcome,
     /// The public key recorded for `key_id`, as 64 hex digits; `None` where the table above says so.
     pub public_key: Option<String>,
@@ -948,6 +976,9 @@ pub enum PatchAuthorOutcome {
     Invalid,
     /// The recorded keys cannot be read; the signature was not checked.
     Unreadable,
+    /// **The signature verifies, and the key was retired here (0.72.0, repository format 12) and the patch was not on a local branch then**: shown, and refusing nothing. The maintainer who
+    /// seals it decides, as for every patch.
+    Retired,
 }
 
 impl PatchAuthorOutcome {
@@ -959,6 +990,7 @@ impl PatchAuthorOutcome {
             Self::Unverifiable => "unverifiable",
             Self::Invalid => "invalid",
             Self::Unreadable => "unreadable",
+            Self::Retired => "retired",
         }
     }
 }

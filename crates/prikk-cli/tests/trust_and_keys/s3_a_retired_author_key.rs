@@ -1,0 +1,893 @@
+//! 0.72.0 Series 3 (RFC 175 §3): **an AUTHOR key can be retired** (`prikk trust author retire --key-id ID`), through the compiled binary.
+//!
+//! The controls (each can fail: the comment on each says what its failing looks like):
+//! * format 12 is made only by `format upgrade --to 12`; before it every part of the command refuses and writes nothing;
+//! * the thief's patch is `sound` before, `retired` after, whether it was accepted before the retirement or after, and whether a colleague sealed it later;
+//! * the user's own work stays `sound`: on a branch, on a closed branch, under a tag; and a patch that was on no branch reads `retired` after it is sealed;
+//! * a retired key signs nothing: `commit` and `rollback-draft` refuse, the repository is byte for byte as it was, and the steps the sentence prints end in a new commit.
+
+#![allow(clippy::expect_used, clippy::indexing_slicing, clippy::unwrap_used)]
+
+use std::path::{Path, PathBuf};
+use std::process::Output;
+
+use crate::support;
+
+fn text_of(output: &Output) -> String {
+    format!(
+        "{}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    )
+}
+
+/// One person's repository, with the keys `setup` made in its own config home.
+struct Actor {
+    dir: PathBuf,
+}
+
+impl Actor {
+    fn new(tag: &str) -> Self {
+        let dir = support::unique_repo(tag);
+        Self { dir }
+    }
+
+    fn run(&self, args: &[&str]) -> Output {
+        support::prikk(&self.dir).args(args).output().unwrap()
+    }
+
+    fn ok(&self, args: &[&str]) -> String {
+        let output = self.run(args);
+        support::ok(&output, &args.join(" "));
+        text_of(&output)
+    }
+
+    fn refused(&self, args: &[&str]) -> String {
+        let output = self.run(args);
+        assert_eq!(
+            output.status.code(),
+            Some(1),
+            "{args:?} should be refused: {}",
+            text_of(&output)
+        );
+        text_of(&output)
+    }
+
+    /// `setup` (keys, adoption of its own maintainer key), then format 12 where `twelve`.
+    fn start(&self, twelve: bool) {
+        self.ok(&["setup", "."]);
+        if twelve {
+            self.ok(&["format", "upgrade", "--to", "12"]);
+        }
+    }
+
+    fn work(&self, file: &str) {
+        std::fs::write(self.dir.join(file), format!("{file}\n")).unwrap();
+        self.ok(&["commit", "--from-worktree", "-m", file]);
+    }
+
+    fn work_on(&self, branch: &str, file: &str) {
+        self.ok(&["branch", "switch", branch]);
+        std::fs::write(self.dir.join(file), format!("{file}\n")).unwrap();
+        self.ok(&["commit", "--from-worktree", "--ref", branch, "-m", file]);
+    }
+
+    fn seal(&self, branch: &str) {
+        self.ok(&["seal", "--allow-no-audit", "--ref", branch]);
+    }
+
+    fn author_key_id(&self) -> String {
+        field(&self.ok(&["key", "status", "--role", "author"]), "key id: ")
+    }
+
+    fn maintainer_key_id(&self) -> String {
+        field(
+            &self.ok(&["key", "status", "--role", "maintainer"]),
+            "key id: ",
+        )
+    }
+
+    fn maintainer_public_key(&self) -> String {
+        field(
+            &self.ok(&["key", "status", "--role", "maintainer"]),
+            "public key: ",
+        )
+    }
+
+    fn trusts(&self, other: &Actor) {
+        self.ok(&[
+            "trust",
+            "maintainer",
+            "add",
+            "--key-id",
+            &other.maintainer_key_id(),
+            "--public-key",
+            &other.maintainer_public_key(),
+        ]);
+    }
+
+    fn key_dir(&self) -> PathBuf {
+        support::isolated_key_dir(&self.dir)
+    }
+
+    fn format_marker(&self) -> Vec<u8> {
+        std::fs::read(self.dir.join(".prikk/FORMAT")).unwrap()
+    }
+
+    /// The block ids of `heads/main`, newest first.
+    fn tip(&self, reference: &str) -> String {
+        let log = self.ok(&["log", "--ref", reference]);
+        log.split_whitespace()
+            .find(|word| word.len() == 64 && word.chars().all(|c| c.is_ascii_hexdigit()))
+            .unwrap()
+            .to_string()
+    }
+}
+
+/// The value after `prefix` on the line that starts with it (the first word).
+fn field(text: &str, prefix: &str) -> String {
+    text.lines()
+        .find_map(|line| line.strip_prefix(prefix))
+        .and_then(|rest| rest.split_whitespace().next())
+        .unwrap_or_else(|| panic!("no `{prefix}` line in {text}"))
+        .to_string()
+}
+
+/// A person with `work` sealed on `heads/main`; the user's keys are the ones `setup` made.
+fn the_user(tag: &str, twelve: bool) -> Actor {
+    let user = Actor::new(tag);
+    support::init(&user.dir);
+    user.start(twelve);
+    user.work("mine.txt");
+    user.seal("heads/main");
+    user
+}
+
+/// A thief: its own repository and maintainer key, **with the user's author key** (the stolen seed and its id file), who adds a patch of its own on top of the user's history.
+fn a_thief(user: &Actor, tag: &str, file: &str) -> Actor {
+    let thief = Actor::new(tag);
+    support::init(&thief.dir);
+    thief.ok(&["setup", "."]);
+    for name in ["author.seed", "author.key-id"] {
+        std::fs::copy(user.key_dir().join(name), thief.key_dir().join(name)).unwrap();
+    }
+    // The thief holds what the user holds, to build on it: a bundle of the user's branch.
+    thief.trusts(user);
+    user.trusts(&thief);
+    let bundle = std::env::temp_dir().join(format!(
+        "prikk-s3-{tag}-{}.bundle",
+        support::unique_suffix()
+    ));
+    user.ok(&[
+        "bundle",
+        "export",
+        "--ref",
+        "heads/main",
+        "--output",
+        &bundle.display().to_string(),
+    ]);
+    thief.ok(&[
+        "bundle",
+        "import",
+        "--input",
+        &bundle.display().to_string(),
+        "--adopt",
+    ]);
+    thief.work(file);
+    thief.seal("heads/main");
+    thief
+}
+
+/// What the thief sends: an artifact of its newest block, for what `user` holds.
+fn artifact(user: &Actor, thief: &Actor, name: &str) -> PathBuf {
+    let have =
+        std::env::temp_dir().join(format!("prikk-s3-have-{name}-{}", support::unique_suffix()));
+    let out =
+        std::env::temp_dir().join(format!("prikk-s3-art-{name}-{}", support::unique_suffix()));
+    user.ok(&[
+        "sync",
+        "have",
+        "heads/main",
+        "--output",
+        &have.display().to_string(),
+    ]);
+    thief.ok(&[
+        "sync",
+        "build",
+        "heads/main",
+        "--have",
+        &have.display().to_string(),
+        "--output",
+        &out.display().to_string(),
+    ]);
+    out
+}
+
+fn accept(user: &Actor, artifact: &Path) {
+    user.ok(&["sync", "accept", &artifact.display().to_string()]);
+}
+
+fn pending(user: &Actor) -> Vec<String> {
+    user.ok(&["sync", "pending"])
+        .lines()
+        .filter_map(|line| line.strip_prefix("  "))
+        .map(str::to_string)
+        .collect()
+}
+
+/// The outcome word `show <id>` prints for the patch's author: `sound`, `retired`, …
+fn outcome_of(user: &Actor, patch_or_block: &str) -> Vec<String> {
+    user.ok(&["show", patch_or_block])
+        .lines()
+        .filter_map(|line| {
+            let line = line.trim();
+            let rest = line.strip_prefix("author ")?;
+            let open = rest.find('(')?;
+            let close = rest.find(')')?;
+            Some(rest[open + 1..close].to_string())
+        })
+        .collect()
+}
+
+fn pending_outcome_json(user: &Actor) -> Vec<String> {
+    let json = user.ok(&["sync", "pending", "--format", "json"]);
+    json.split("\"author\": {\"outcome\": \"")
+        .skip(1)
+        .filter_map(|rest| rest.split('"').next())
+        .map(str::to_string)
+        .collect()
+}
+
+// ---- format 12 ------------------------------------------------------------------------------
+
+/// **`init` makes 10 and only `format upgrade --to 12` makes 12; the command refuses before then, naming the step and what it does to an older prikk, and writes nothing.** Fails if
+/// `init` made 12, if the command wrote a record at format 10, or if the sentence named no step.
+#[test]
+fn the_command_needs_format_12_and_says_what_the_step_does() {
+    let user = the_user("s3-needs-12", false);
+    assert_eq!(user.format_marker(), b"10\n");
+    let key = user.author_key_id();
+    let before = support::store_bytes(&user.dir);
+    for args in [
+        vec!["trust", "author", "retire", "--key-id", &key],
+        vec!["trust", "author", "retire", "--key-id", &key, "--plan-only"],
+    ] {
+        let said = user.refused(&args);
+        assert!(
+            said.contains("needs repository format 12")
+                && said.contains("prikk format upgrade --to 12"),
+            "{said}"
+        );
+        assert!(
+            said.contains(
+                "Every program that opens this repository with a prikk older than 0.72.0 is refused"
+            ) && said.contains("no way back"),
+            "{said}"
+        );
+        assert_eq!(
+            support::store_bytes(&user.dir),
+            before,
+            "{args:?} wrote nothing"
+        );
+    }
+}
+
+/// `format upgrade --to 12` moves 10 to 12, says that **every** program with an older prikk is refused and that there is no way back, and is idempotent; 11 moves to 12, and a plain
+/// `format upgrade` or `--to 11` of a 12 leaves it. Fails on a marker other than `12\n`, a missing sentence, or a repeat that writes.
+#[test]
+fn format_upgrade_to_12_says_what_it_does_to_older_programs_and_repeats_as_nothing() {
+    let user = the_user("s3-upgrade", false);
+    let said = user.ok(&["format", "upgrade", "--to", "12"]);
+    assert_eq!(user.format_marker(), b"12\n");
+    assert!(said.contains("upgraded from 10 to 12"), "{said}");
+    assert!(
+        said.contains("Every program that opens this repository with a prikk older than 0.72.0 is refused from now on")
+            && said.contains("unsupported format version: 12")
+            && said.contains("there is no downgrade"),
+        "{said}"
+    );
+    support::ok(&support::verify(&user.dir), "verify at 12");
+    let before = support::store_bytes(&user.dir);
+    for args in [
+        vec!["format", "upgrade", "--to", "12"],
+        vec!["format", "upgrade"],
+        vec!["format", "upgrade", "--to", "11"],
+    ] {
+        let said = user.ok(&args);
+        assert!(
+            said.contains("already 12; nothing changed"),
+            "{args:?}: {said}"
+        );
+    }
+    assert_eq!(
+        support::store_bytes(&user.dir),
+        before,
+        "a repeat writes nothing"
+    );
+
+    let eleven = the_user("s3-upgrade-11", false);
+    eleven.ok(&["format", "upgrade", "--to", "11"]);
+    assert_eq!(eleven.format_marker(), b"11\n");
+    assert!(
+        eleven
+            .ok(&["format", "upgrade", "--to", "12"])
+            .contains("upgraded from 11 to 12")
+    );
+    assert_eq!(eleven.format_marker(), b"12\n");
+
+    let output = user.run(&["format", "upgrade", "--to", "13"]);
+    assert_eq!(output.status.code(), Some(2), "{}", text_of(&output));
+    let said = text_of(&output);
+    assert!(
+        said.contains("takes 11") && said.contains("or 12"),
+        "{said}"
+    );
+}
+
+/// **A fresh `init` is 10**; every other state is a command's work (`init --repository-format 12` is refused).
+#[test]
+fn init_does_not_make_12() {
+    let dir = support::unique_repo("s3-init");
+    support::init(&dir);
+    assert_eq!(std::fs::read(dir.join(".prikk/FORMAT")).unwrap(), b"10\n");
+    let other = support::unique_repo("s3-init-12");
+    let output = support::prikk(&other)
+        .args(["init", "--repository-format", "12"])
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(2), "{}", text_of(&output));
+}
+
+// ---- the thief ---------------------------------------------------------------------------------
+
+/// **The thief's work is `sound` before the retirement and `retired` after it, in `show` and in `sync pending`, whether it was accepted before or after it, and a patch a colleague
+/// sealed later still reads `retired`.** `plan-only` writes nothing. Fails if `retired` is not shown, if work accepted after the retirement is `sound`, or if sealing it made it
+/// `sound` again.
+#[test]
+fn the_thieves_work_reads_retired_before_and_after_it_is_sealed() {
+    let user = the_user("s3-thief", true);
+    let key = user.author_key_id();
+    let thief = a_thief(&user, "s3-thief-t", "stolen-1.txt");
+    let first = artifact(&user, &thief, "one");
+    accept(&user, &first);
+    let ids = pending(&user);
+    assert_eq!(ids.len(), 1, "{ids:?}");
+    assert_eq!(
+        outcome_of(&user, &ids[0]),
+        vec!["sound"],
+        "before the retirement"
+    );
+    assert_eq!(pending_outcome_json(&user), vec!["sound"]);
+
+    let before = support::store_bytes(&user.dir);
+    let plan = user.ok(&["trust", "author", "retire", "--key-id", &key, "--plan-only"]);
+    assert_eq!(
+        support::store_bytes(&user.dir),
+        before,
+        "--plan-only writes nothing"
+    );
+    assert!(
+        plan.contains("will read retired: 1 patch(es)")
+            && plan.contains("0 queued, 1 pending, 0 received"),
+        "{plan}"
+    );
+    assert!(
+        plan.contains("stays sound: 1 patch(es) already on a local branch (heads/main)"),
+        "{plan}"
+    );
+
+    let done = user.ok(&[
+        "trust",
+        "author",
+        "retire",
+        "--key-id",
+        &key,
+        "--reason",
+        "stolen laptop",
+    ]);
+    assert!(
+        done.contains("now read retired: 1 patch(es)") && !done.contains("to keep"),
+        "{done}"
+    );
+    assert_eq!(
+        outcome_of(&user, &ids[0]),
+        vec!["retired"],
+        "after the retirement"
+    );
+    assert_eq!(pending_outcome_json(&user), vec!["retired"]);
+
+    // The thief sends a second thing after the retirement: it is retired on arrival.
+    thief.work("stolen-2.txt");
+    thief.seal("heads/main");
+    let second = artifact(&user, &thief, "two");
+    accept(&user, &second);
+    let both = pending(&user);
+    assert_eq!(both.len(), 2, "{both:?}");
+    for id in &both {
+        assert_eq!(outcome_of(&user, id), vec!["retired"], "{id}");
+    }
+    assert_eq!(pending_outcome_json(&user), vec!["retired", "retired"]);
+
+    // A colleague seals the pending work: it is on a branch now, and still reads `retired`, because it was on none when the key was retired.
+    let claims = user.ok(&["sync", "pending", "--format", "json"]);
+    let claim_ids: Vec<String> = claims
+        .split("\"claim_id\": \"")
+        .skip(1)
+        .filter_map(|rest| rest.split('"').next())
+        .map(str::to_string)
+        .collect();
+    assert_eq!(claim_ids.len(), 2, "{claims}");
+    // The order the history needs is the one the refusal names, whichever the list printed first: two passes seal both.
+    for _ in 0..2 {
+        for claim in &claim_ids {
+            let _ = user.run(&["sync", "seal", "heads/main", "--claim", claim]);
+        }
+    }
+    assert!(pending(&user).is_empty(), "both claims are sealed");
+    for id in &both {
+        assert_eq!(
+            outcome_of(&user, id),
+            vec!["retired"],
+            "{id}: on a branch now, and still `retired`, because it was on none when the key was retired"
+        );
+    }
+    support::ok(
+        &support::verify(&user.dir),
+        "verify prints nothing for `retired` and exits 0",
+    );
+}
+
+/// **Nothing is retired twice and nothing is un-retired**: a repeat is *nothing to do*, exit 0, writing nothing; an id nobody recorded is refused before any write.
+#[test]
+fn a_repeat_is_nothing_to_do_and_an_unknown_id_is_refused() {
+    let user = the_user("s3-repeat", true);
+    let key = user.author_key_id();
+    user.ok(&["trust", "author", "retire", "--key-id", &key]);
+    let before = support::store_bytes(&user.dir);
+    let said = user.ok(&["trust", "author", "retire", "--key-id", &key]);
+    assert!(
+        said.contains("nothing to do") && said.contains("no un-retire"),
+        "{said}"
+    );
+    assert_eq!(support::store_bytes(&user.dir), before);
+    let said = user.refused(&[
+        "trust",
+        "author",
+        "retire",
+        "--key-id",
+        "nobody-recorded-this",
+    ]);
+    assert!(
+        said.contains("no AUTHOR key nobody-recorded-this is recorded")
+            && said.contains("trust author list"),
+        "{said}"
+    );
+    assert_eq!(support::store_bytes(&user.dir), before);
+    let listed = user.ok(&["trust", "author", "list"]);
+    assert!(
+        listed.contains(&key) && listed.contains("(retired)"),
+        "{listed}"
+    );
+    let json = user.ok(&["trust", "author", "list", "--format", "json"]);
+    assert!(json.contains("\"retired\": true"), "{json}");
+    let status = user.ok(&["key", "status", "--role", "author"]);
+    assert!(status.contains("retired: yes"), "{status}");
+}
+
+// ---- the user's own work ---------------------------------------------------------------------
+
+/// **Work already on a branch stays `sound`: on the current branch, on another, on a closed one, and under a tag; and a patch that was on no branch reads `retired` after it is
+/// sealed.** Fails if any of the first four reads `retired` (the point must take every local ref, closed ones and tags included), or if the last reads `sound`.
+#[test]
+fn work_on_any_local_branch_stays_sound_and_work_on_none_does_not() {
+    let user = the_user("s3-own", true);
+    // another branch, a closed branch and a tag, each with work of its own, all sealed before the retirement
+    user.ok(&["branch", "create", "heads/work", "--from", "heads/main"]);
+    user.work_on("heads/work", "on-work.txt");
+    user.seal("heads/work");
+    user.ok(&["branch", "create", "heads/old", "--from", "heads/main"]);
+    user.work_on("heads/old", "on-old.txt");
+    user.seal("heads/old");
+    let old_tip = user.tip("heads/old");
+    user.ok(&["branch", "close", "heads/old"]);
+    let main_tip = user.tip("heads/main");
+    user.ok(&["tag", "create", "tags/v1", "--target", &main_tip]);
+    let work_tip = user.tip("heads/work");
+
+    // main moves on, so that `work` can be merged into it later
+    user.work_on("heads/main", "on-main.txt");
+    user.seal("heads/main");
+    let main_tip = user.tip("heads/main");
+    user.ok(&["tag", "create", "tags/v2", "--target", &main_tip]);
+
+    // queued (not sealed) work of the user's own, which the plan counts
+    user.ok(&["branch", "create", "heads/later", "--from", "heads/main"]);
+    user.work_on("heads/later", "queued.txt");
+
+    let key = user.author_key_id();
+    let done = user.ok(&["trust", "author", "retire", "--key-id", &key]);
+    assert!(done.contains("1 queued, 0 pending, 0 received"), "{done}");
+    assert!(
+        done.contains("heads/old") && done.contains("tags/v1"),
+        "the point names every local ref, a closed one and a tag included: {done}"
+    );
+
+    for (what, block) in [
+        ("main", &main_tip),
+        ("work", &work_tip),
+        ("closed branch", &old_tip),
+    ] {
+        let words = outcome_of(&user, block);
+        assert!(!words.is_empty(), "{what}: `show` names authors");
+        assert!(
+            words.iter().all(|word| word == "sound"),
+            "{what}: {words:?}"
+        );
+    }
+
+    // work on a branch is `sound` when a merge later names it in a new block, too
+    user.ok(&[
+        "merge",
+        "--allow-no-audit",
+        "--into",
+        "heads/main",
+        "--from",
+        "heads/work",
+    ]);
+    let merged_tip = user.tip("heads/main");
+    let words = outcome_of(&user, &merged_tip);
+    assert!(
+        words.iter().all(|word| word == "sound"),
+        "a branch merged after the retirement: {words:?}"
+    );
+
+    // the queued patch reads `retired`; sealing it afterwards does not make it `sound`
+    let status = user.ok(&["status", "--format", "json"]);
+    assert!(status.contains("\"outcome\": \"retired\""), "{status}");
+    user.seal("heads/later");
+    let later_tip = user.tip("heads/later");
+    let words = outcome_of(&user, &later_tip);
+    assert!(
+        words.iter().any(|word| word == "retired"),
+        "work that was on no branch when the key was retired reads `retired` once it is sealed: {words:?}"
+    );
+}
+
+/// The two paths and the command a refusal of a retired key prints: `to use a new key: move <seed> and <key id file> out of that folder, then run \`prikk key generate --role author --out <seed>\``.
+struct PrintedSteps {
+    seed: String,
+    key_id_file: String,
+    command: Vec<String>,
+}
+
+impl PrintedSteps {
+    fn read(said: &str) -> Self {
+        let unquote = |text: &str| text.trim().trim_matches('"').to_string();
+        let moved = said
+            .split("move ")
+            .nth(1)
+            .and_then(|rest| rest.split(" out of that folder").next())
+            .unwrap_or_else(|| panic!("no `move … out of that folder` in {said}"));
+        let (seed, key_id_file) = moved
+            .split_once(" and ")
+            .unwrap_or_else(|| panic!("two paths in {moved}"));
+        let typed = said
+            .split("then run `prikk ")
+            .nth(1)
+            .and_then(|rest| rest.split('`').next())
+            .unwrap_or_else(|| panic!("no command in {said}"));
+        let (head, out) = typed
+            .split_once(" --out ")
+            .unwrap_or_else(|| panic!("no --out in {typed}"));
+        let mut command: Vec<String> = head.split_whitespace().map(str::to_string).collect();
+        command.push("--out".to_string());
+        command.push(unquote(out));
+        Self {
+            seed: unquote(seed),
+            key_id_file: unquote(key_id_file),
+            command,
+        }
+    }
+}
+
+// ---- a retired key signs nothing ------------------------------------------------------------------
+
+/// **`commit` and `rollback-draft` refuse a retired key before the first write, the repository is byte for byte as it was, and the steps the sentence prints end in a commit.** Fails
+/// if either command wrote anything, if the sentence names no path, or if the printed steps (moved by hand, then `key generate --role author --out`) do not end in a new commit.
+#[test]
+fn a_retired_key_signs_nothing_and_the_printed_steps_end_in_a_commit() {
+    let user = the_user("s3-signs-nothing", true);
+    let key = user.author_key_id();
+    user.ok(&["trust", "author", "retire", "--key-id", &key]);
+
+    std::fs::write(user.dir.join("next.txt"), "next\n").unwrap();
+    let before = support::store_bytes(&user.dir);
+    let said = user.refused(&["commit", "--from-worktree", "-m", "next"]);
+    assert_eq!(
+        support::store_bytes(&user.dir),
+        before,
+        "commit wrote nothing"
+    );
+    assert!(
+        said.contains("was retired in this repository")
+            && said.contains("commit will not sign with it"),
+        "{said}"
+    );
+    let draft = user.refused(&["rollback-draft", "--append-inverse", "-m", "undo"]);
+    assert_eq!(
+        support::store_bytes(&user.dir),
+        before,
+        "rollback-draft wrote nothing"
+    );
+    assert!(
+        draft.contains("rollback-draft will not sign with it"),
+        "{draft}"
+    );
+
+    // The steps, **as printed**: two paths to move (read out of the sentence), one command to run (read out of its backticks). On Windows the same code prints the paths, and this runs them.
+    let printed = PrintedSteps::read(&said);
+    support::assert_same_path(&printed.seed, &user.key_dir().join("author.seed"));
+    support::assert_same_path(&printed.key_id_file, &user.key_dir().join("author.key-id"));
+    assert_eq!(
+        printed.command,
+        [
+            "key",
+            "generate",
+            "--role",
+            "author",
+            "--out",
+            &printed.seed
+        ],
+        "the command is typed with the seed's path: {said}"
+    );
+    // The second step alone refuses, because the files exist; so the first step comes first.
+    let alone = user.run(
+        &printed
+            .command
+            .iter()
+            .map(String::as_str)
+            .collect::<Vec<_>>(),
+    );
+    assert_ne!(
+        alone.status.code(),
+        Some(0),
+        "the new key cannot be made over the old files"
+    );
+    let aside = user.key_dir().join("retired-keys");
+    std::fs::create_dir_all(&aside).unwrap();
+    std::fs::rename(&printed.seed, aside.join("author.seed")).unwrap();
+    std::fs::rename(&printed.key_id_file, aside.join("author.key-id")).unwrap();
+    user.ok(&printed
+        .command
+        .iter()
+        .map(String::as_str)
+        .collect::<Vec<_>>());
+    user.ok(&["commit", "--from-worktree", "-m", "next"]);
+    support::ok(
+        &support::verify(&user.dir),
+        "verify after the new key's commit",
+    );
+    assert_ne!(
+        user.author_key_id(),
+        key,
+        "the new commit is signed by a new key"
+    );
+}
+
+// ---- the format step and what it meets ----------------------------------------------------------
+
+fn scratch(name: &str) -> PathBuf {
+    std::env::temp_dir().join(format!("prikk-s3-{name}-{}", support::unique_suffix()))
+}
+
+/// **A chain record that retires an AUTHOR key is read by a repository of format 12 only.** `trust export` of a format-12 repository holding one is refused by `trust import` into a fresh
+/// format-10 repository (nothing written, the sentence names `format upgrade --to 12`) and taken by a fresh format-12 one, which then calls the key retired. Fails if the format-10
+/// repository took the record (an older reader would call it damage), or if the format-12 one did not.
+#[test]
+fn a_trust_record_with_a_retirement_needs_a_receiver_at_format_12() {
+    let user = the_user("s3-export", true);
+    let key = user.author_key_id();
+    user.ok(&["trust", "author", "retire", "--key-id", &key]);
+    let file = scratch("trust.export");
+    user.ok(&["trust", "export", &file.display().to_string()]);
+
+    let ten = Actor::new("s3-import-10");
+    support::init(&ten.dir);
+    let before = support::store_bytes(&ten.dir);
+    let said = ten.refused(&["trust", "import", &file.display().to_string()]);
+    assert!(
+        said.contains("prikk format upgrade --to 12"),
+        "the refusal names the step: {said}"
+    );
+    assert_eq!(
+        support::store_bytes(&ten.dir),
+        before,
+        "nothing was written"
+    );
+
+    let twelve = Actor::new("s3-import-12");
+    support::init(&twelve.dir);
+    twelve.ok(&["format", "upgrade", "--to", "12"]);
+    twelve.ok(&["trust", "import", &file.display().to_string()]);
+    support::ok(&support::verify(&twelve.dir), "verify after the import");
+    // The recorded author key travels with the record only where it was recorded; the retirement itself is in the chain.
+    let chain = twelve.ok(&["trust", "maintainer", "list"]);
+    assert!(chain.contains("retire-author"), "{chain}");
+}
+
+/// **A lost marker over a chain that holds an author retirement is restored as 12, not 10 or 11** (a 10 would make the chain's record read as damage). Fails if the marker is anything but
+/// `12\n` afterwards or `verify` does not exit 0.
+#[test]
+fn a_lost_marker_over_a_retirement_is_restored_as_12() {
+    let user = the_user("s3-lost-marker", true);
+    let key = user.author_key_id();
+    user.ok(&["trust", "author", "retire", "--key-id", &key]);
+    std::fs::remove_file(user.dir.join(".prikk/FORMAT")).unwrap();
+    let said = user.ok(&["format", "upgrade"]);
+    assert_eq!(user.format_marker(), b"12\n", "{said}");
+    support::ok(&support::verify(&user.dir), "verify after the restore");
+    assert!(user.ok(&["trust", "author", "list"]).contains("(retired)"));
+}
+
+/// A marker that holds 12 is read by this binary as a format it knows, and 13 as a newer prikk's: the marker tells an older prikk it is too old by its own refusal (0.65.0 to 0.71.0 read 12 as
+/// *unsupported format version: 12*, measured in the report), and this one says the same of 13.
+#[test]
+fn a_marker_above_12_is_a_newer_prikks() {
+    let user = the_user("s3-marker-13", true);
+    std::fs::write(user.dir.join(".prikk/FORMAT"), b"13\n").unwrap();
+    let said = user.refused(&["status"]);
+    assert!(said.contains("unsupported format version: 13"), "{said}");
+}
+
+/// **A repository at 12 meets every other: an archive and a bundle, plain and `--adopt`, sent from 10 or from 12 and received at 10 or at 12, all exit 0, `verify` exits 0 after, and the
+/// receiver keeps its own format.** Fails if any cell of the sixteen differs.
+#[test]
+fn a_repository_at_12_meets_one_at_10_by_archive_and_bundle() {
+    let mut senders = Vec::new();
+    for (tag, twelve) in [("s3-m-s10", false), ("s3-m-s12", true)] {
+        let sender = the_user(tag, twelve);
+        let archive = scratch(&format!("{tag}.prepo"));
+        sender.ok(&["archive", "export", &archive.display().to_string()]);
+        let bundle = scratch(&format!("{tag}.bundle"));
+        sender.ok(&[
+            "bundle",
+            "export",
+            "--ref",
+            "heads/main",
+            "--output",
+            &bundle.display().to_string(),
+        ]);
+        senders.push((sender, archive, bundle, twelve));
+    }
+    for (sender, archive, bundle, sender_twelve) in &senders {
+        for receiver_twelve in [false, true] {
+            for (how, args) in [
+                ("archive plain", vec!["archive", "import", path(archive)]),
+                (
+                    "archive adopt",
+                    vec!["archive", "import", path(archive), "--adopt"],
+                ),
+                (
+                    "bundle plain",
+                    vec!["bundle", "import", "--input", path(bundle)],
+                ),
+                (
+                    "bundle adopt",
+                    vec!["bundle", "import", "--input", path(bundle), "--adopt"],
+                ),
+            ] {
+                let receiver = Actor::new("s3-m-r");
+                support::init(&receiver.dir);
+                receiver.ok(&["setup", "."]);
+                if receiver_twelve {
+                    receiver.ok(&["format", "upgrade", "--to", "12"]);
+                }
+                receiver.trusts(sender);
+                let cell = format!(
+                    "from {} to {}, {how}",
+                    if *sender_twelve { 12 } else { 10 },
+                    if receiver_twelve { 12 } else { 10 }
+                );
+                let said = receiver.ok(&args);
+                support::ok(&support::verify(&receiver.dir), &cell);
+                assert_eq!(
+                    receiver.format_marker(),
+                    if receiver_twelve {
+                        b"12\n".to_vec()
+                    } else {
+                        b"10\n".to_vec()
+                    },
+                    "{cell}: {said}"
+                );
+            }
+        }
+    }
+}
+
+fn path(path: &Path) -> &str {
+    path.to_str().unwrap()
+}
+
+/// **A fresh `init` (10), `format upgrade --to 12`, then `archive import --adopt` works with no signing key anywhere** (the planeter stage: a delivery is made into a new repository at the live
+/// format). Fails if the import needs a key, or the repository is not at 12 with `verify` exit 0 afterwards.
+#[test]
+fn a_fresh_init_upgraded_to_12_takes_an_adopted_archive_without_a_signing_key() {
+    let sender = the_user("s3-fresh-sender", false);
+    let archive = scratch("fresh.prepo");
+    sender.ok(&["archive", "export", &archive.display().to_string()]);
+    let stage = Actor::new("s3-fresh-stage");
+    support::init(&stage.dir);
+    stage.ok(&["format", "upgrade", "--to", "12"]);
+    stage.trusts(&sender);
+    assert!(
+        !support::isolated_key_dir(&stage.dir).exists(),
+        "the stage holds no key of its own"
+    );
+    stage.ok(&["archive", "import", path(&archive), "--adopt"]);
+    support::ok(&support::verify(&stage.dir), "verify the stage");
+    assert_eq!(stage.format_marker(), b"12\n");
+    assert!(
+        !support::isolated_key_dir(&stage.dir).exists(),
+        "the import made no key"
+    );
+}
+
+/// **An archive gives no retirement away, and says when pending work under a retired key travels in it.** The retirement's reason (a string only the chain holds) is in no byte of the archive;
+/// a repository made from the archive does not call the key retired; and `archive export` says, in the pending count's own words, that the work travels and which two commands carry the record.
+/// Fails if the reason is found in the archive, if the receiver calls the key retired, or if the sentence is missing (or present when nothing pending is under a retired key).
+#[test]
+fn an_archive_does_not_carry_a_retirement_and_export_says_when_pending_work_travels() {
+    let user = the_user("s3-archive", true);
+    let key = user.author_key_id();
+    let thief = a_thief(&user, "s3-archive-t", "stolen-a.txt");
+    accept(&user, &artifact(&user, &thief, "arch"));
+
+    // Before the retirement nothing is retired: the line is absent.
+    let first = scratch("before.prepo");
+    let said = user.ok(&["archive", "export", &first.display().to_string()]);
+    assert!(!said.contains("retired key"), "{said}");
+
+    let reason = "reason-only-the-chain-holds-7c1e";
+    user.ok(&[
+        "trust", "author", "retire", "--key-id", &key, "--reason", reason,
+    ]);
+    let second = scratch("after.prepo");
+    let said = user.ok(&["archive", "export", &second.display().to_string()]);
+    assert!(
+        said.contains(&format!(
+            "retired key: 1 pending patch(es) under the retired author key {key} travel in this archive"
+        )) && said.contains("`prikk trust export <file>` here, `prikk trust import <file>` there, before `prikk archive import`"),
+        "{said}"
+    );
+    for archive in [&first, &second] {
+        let bytes = std::fs::read(archive).unwrap();
+        assert!(
+            !bytes
+                .windows(reason.len())
+                .any(|window| window == reason.as_bytes()),
+            "the retirement's reason is in no byte of {}",
+            archive.display()
+        );
+    }
+    // A repository made from the archive (no trust record given) calls the work sound: the sentence is true, and the retirement is not carried.
+    let copy = Actor::new("s3-archive-copy");
+    support::init(&copy.dir);
+    copy.ok(&["format", "upgrade", "--to", "12"]);
+    copy.trusts(&user);
+    copy.trusts(&thief);
+    copy.ok(&["archive", "import", path(&second), "--adopt"]);
+    assert!(
+        !copy.ok(&["trust", "author", "list"]).contains("(retired)"),
+        "the archive carried no retirement"
+    );
+    assert_eq!(pending_outcome_json(&copy), vec!["sound"]);
+    // ... and with the record given first (the order the sentence prints) it is `retired`.
+    let file = scratch("arch.trust");
+    user.ok(&["trust", "export", &file.display().to_string()]);
+    let restored = Actor::new("s3-archive-restored");
+    support::init(&restored.dir);
+    restored.ok(&["format", "upgrade", "--to", "12"]);
+    restored.ok(&["trust", "import", path(&file)]);
+    restored.ok(&["archive", "import", path(&second), "--adopt"]);
+    assert_eq!(pending_outcome_json(&restored), vec!["retired"]);
+}

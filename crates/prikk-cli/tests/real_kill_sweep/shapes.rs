@@ -921,6 +921,140 @@ pub fn trust_maintainer_retire(ctx: &Ctx) -> Shape {
     )
 }
 
+/// **A second writer meets the state a kill left (0.72.0 Series 3).** On a copy of `state` (the swept state is not touched), `writer` is run once the locks are cleared: it either succeeds, or
+/// refuses naming a command, which is run, and then the writer succeeds. A writer that refuses naming nothing, or that refuses after the named step, is a state no command clears: a message is an X.
+fn a_second_writer_meets(ctx: &Ctx, state: &Path, writer: &[&str]) -> Result<String, String> {
+    let copy = ctx.root.join("second-writer");
+    let _ = std::fs::remove_dir_all(&copy);
+    copy_tree(state, &copy);
+    let first = ctx.out(&copy, writer);
+    let result = if first.status.success() {
+        Ok(String::new())
+    } else {
+        let said = text(&first);
+        match super::harness::backticked_command(&said, &[]) {
+            None => Err(format!(
+                "a second writer (`{}`) refused and named nothing to run: {said}",
+                writer.join(" ")
+            )),
+            Some(command) => {
+                let words: Vec<&str> = command.split_whitespace().skip(1).collect();
+                let step = ctx.out(&copy, &words);
+                let again = ctx.out(&copy, writer);
+                if step.status.success() && again.status.success() {
+                    Ok(String::new())
+                } else {
+                    Err(format!(
+                        "a second writer (`{}`) refused ({said}); after `{command}` ({}) it still refused: {}",
+                        writer.join(" "),
+                        step.status,
+                        text(&again)
+                    ))
+                }
+            }
+        }
+    };
+    let _ = std::fs::remove_dir_all(&copy);
+    result
+}
+
+/// `trust author retire` (0.72.0 Series 3): one unsigned append of a `RetireAuthor` record to the chain, in a format-12 repository. Killed before it, nothing changed and the command is
+/// repeated; killed inside it, the tail is torn and a writer refuses naming `doctor --repair-tails` (which the sweep follows); killed after it, the repeat finds the key retired and
+/// writes nothing (*nothing to do*, exit 0). **Whatever the ordinal, the repository verifies afterwards and the key is retired, once.**
+pub fn trust_author_retire(ctx: &Ctx) -> Shape {
+    let base = ctx.repo("base-trust-author-retire");
+    ctx.gens(&base, 1, true, 1);
+    ctx.ok(&base, &["format", "upgrade", "--to", "12"]);
+    let status = text(&ctx.out(&base, &["key", "status", "--role", "author"]));
+    let key_id = status
+        .lines()
+        .find_map(|line| line.strip_prefix("key id: "))
+        .and_then(|rest| rest.split_whitespace().next())
+        .expect("the setup's author key")
+        .to_string();
+    // A `setup` adoption is not a chain record, so the base holds no chain until the retirement is the first record.
+    let records = |ctx: &Ctx, d: &Path| {
+        text(&ctx.out(d, &["trust", "maintainer", "list"]))
+            .lines()
+            .find_map(|line| line.strip_prefix("trust chain, "))
+            .and_then(|rest| rest.split_whitespace().next())
+            .and_then(|number| number.parse::<usize>().ok())
+            .unwrap_or(0)
+    };
+    let before = records(ctx, &base);
+    let retired_once = move |ctx: &Ctx, d: &Path| {
+        let marker_is_12 =
+            std::fs::read(d.join(".prikk/FORMAT")).is_ok_and(|bytes| bytes == b"12\n");
+        let listed = text(&ctx.out(d, &["trust", "author", "list"]));
+        marker_is_12
+            && ctx.exit(d, &["verify"]) == 0
+            && listed.contains("(retired)")
+            && records(ctx, d) == before + 1
+    };
+    let mut swept = shape(
+        "trust author retire",
+        base,
+        args(&[
+            "trust", "author", "retire", "--key-id", &key_id, "--reason", "swept",
+        ]),
+        move |ctx, d| retired_once(ctx, d),
+    );
+    // A second writer (a trust change) against every state a kill leaves.
+    swept.before_the_rerun = Some(Box::new(|ctx, d| {
+        a_second_writer_meets(
+            ctx,
+            d,
+            &[
+                "trust",
+                "maintainer",
+                "add",
+                "--key-id",
+                "second-writer",
+                "--public-key",
+                SWEPT_KEY,
+            ],
+        )
+    }));
+    swept
+}
+
+/// `format upgrade --to 12` over a format-10 repository: the marker is written through a temporary and a rename, so a kill leaves 10 or 12 (never a part of it), and the command run
+/// again leaves 12, verified.
+pub fn format_upgrade_to_12(ctx: &Ctx) -> Shape {
+    let base = ctx.repo("base-format-upgrade-12");
+    ctx.gens(&base, 1, true, 1);
+    assert_eq!(std::fs::read(base.join(".prikk/FORMAT")).unwrap(), b"10\n");
+    let mut swept = shape(
+        "format upgrade --to 12",
+        base,
+        args(&["format", "upgrade", "--to", "12"]),
+        |ctx, d| {
+            ctx.exit(d, &["verify"]) == 0
+                && std::fs::read(d.join(".prikk/FORMAT")).unwrap() == b"12\n"
+        },
+    );
+    // A second writer (a commit) against every state a kill leaves.
+    swept.before_the_rerun = Some(Box::new(|ctx, d| {
+        std::fs::write(d.join("second.txt"), "second\n").unwrap();
+        let met = a_second_writer_meets(ctx, d, &["commit", "--from-worktree", "-m", "second"]);
+        let _ = std::fs::remove_file(d.join("second.txt"));
+        met
+    }));
+    swept.never_after_a_kill = Some(Box::new(|ctx, work| {
+        let marker = std::fs::read(work.join(".prikk/FORMAT")).unwrap();
+        if marker != b"10\n" && marker != b"12\n" {
+            return Err(format!("the marker is neither 10 nor 12: {marker:?}"));
+        }
+        match ctx.exit(work, &["format", "show"]) {
+            0 => Ok(()),
+            code => Err(format!(
+                "the repository does not open under {marker:?}: {code}"
+            )),
+        }
+    }));
+    swept
+}
+
 /// The number of transitions the chain holds, from `trust maintainer list`'s *trust chain, N transition(s)* line.
 fn chain_length(ctx: &Ctx, dir: &Path) -> usize {
     text(&ctx.out(dir, &["trust", "maintainer", "list"]))

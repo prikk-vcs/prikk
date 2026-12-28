@@ -483,6 +483,7 @@ pub(crate) const COMMANDS: &[Command] = &[
             "  prikk trust maintainer list [--format json]  List every currently adopted key (in a repository of format 9 or later also the trust chain, the trust tip, and the line a statement is made from)",
             "  prikk trust maintainer check --key-id ID [--format json]  Whether that id is adopted",
             "  prikk trust author list [--format json]  List every author key id this repository has recorded, with its public key: recorded on first sight, bound to the id for this repository, conferring no authority; compare a key with `prikk key public --role author` on the author's machine; reads only",
+            "  prikk trust author retire --key-id ID [--reason TEXT] [--plan-only]  Retire one AUTHOR key here (a repository of format 12: `prikk format upgrade --to 12`): from now on `commit` and `rollback-draft` will not sign with it, and work under it that was not on a local branch reads `retired`, not `sound`; shown, refusing nothing, `verify` prints nothing for it, no un-retire; --plan-only counts what it would do and writes nothing; reads no seed; other machines and what was sent elsewhere are not reached",
         ],
     },
     Command {
@@ -609,7 +610,7 @@ pub(crate) const COMMANDS: &[Command] = &[
         summary: "Show or upgrade the repository format",
         run: crate::run_format,
         help_lines: &[
-            "  prikk format upgrade [path] [--to 11]     Verify, then move a format-6, 7, 8 or 9 repository to format 10 in place (writes the chain's anchor, the witness if there is none, the marker and the replay-verified cache its verify writes, nothing else; explicit; no downgrade); --to 11 moves a repository of 6 to 10 to format 11, which a retired key's point needs to move earlier: a prikk older than 0.69.0 then says `unsupported format version: 11`; --to 11 does not wait for findings of what keys signed (the move answers them), and still refuses a damaged chain, a lost marker or damage in objects or refs",
+            "  prikk format upgrade [path] [--to 11|12]  Verify, then move a format-6, 7, 8 or 9 repository to format 10 in place (writes the chain's anchor, the witness if there is none, the marker and the replay-verified cache its verify writes, nothing else; explicit; no downgrade); --to 11 moves a repository of 6 to 10 to format 11, which a retired key's point needs to move earlier: a prikk older than 0.69.0 then says `unsupported format version: 11`; --to 11 does not wait for findings of what keys signed (the move answers them), and still refuses a damaged chain, a lost marker or damage in objects or refs; --to 12 (0.72.0) does the same for format 12, which can retire an AUTHOR key: every program that opens it with a prikk older than 0.72.0 is then refused (`unsupported format version: 12`), and there is no downgrade",
             "  prikk format show [path] [--format json]  Print the repository's format, read-only (no verify, no lock, no write); refuses a lost or damaged marker and a number this prikk does not read as every command does",
         ],
     },

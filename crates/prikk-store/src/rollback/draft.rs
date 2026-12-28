@@ -169,6 +169,8 @@ fn append_draft(
     let wal = Wal::for_layout(layout, DEFAULT_ACTIVE_NAME);
     let mut acquired = None;
     let active_lock = ActiveLock::held_or_acquire(layout, held, &mut acquired)?;
+    // 0.72.0: nothing is signed with an AUTHOR key this repository retired -- under the lock, before the first write (the WAL append below).
+    crate::author::author_retirement::refuse_a_retired_author_key(layout, signer.key_id())?;
     // 0.63.0 Series 3f K3: a draft queued on the ref of an unfinished stopped run, then sealed, would move it.
     crate::worktree_marker::refuse_while_a_stopped_run_names(layout, &canonical_ref)?;
     crate::refs::ensure_no_incomplete_publication(layout).map_err(|error| {

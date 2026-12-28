@@ -126,7 +126,7 @@ Move it out of the way, then run the command again, or `prikk setup` to make a r
 writes the marker. Run here, `prikk init` itself begins its message with ``if another `prikk init` is creating this repository now, run
 `prikk init` again when it has finished; …``: it meets this state only where another `init` is still writing.
 
-### ``error: integrity error: the format marker is lost (.prikk/FORMAT is absent): `prikk format upgrade` verifies the repository and writes format 9, format 10 where the chain's anchor (…) is there, or format 11 where the chain holds a record that moves a retired key's point earlier; or restore a sound copy …``
+### ``error: integrity error: the format marker is lost (.prikk/FORMAT is absent): `prikk format upgrade` verifies the repository and writes format 9, format 10 where the chain's anchor (…) is there, format 11 where the chain holds a record that moves a retired key's point earlier, or format 12 where it holds a retirement of an AUTHOR key; or restore a sound copy …``
 
 The repository holds more than `init` makes, so the format number it had cannot be read back, and `init` refuses to guess it. Run
 **`prikk format upgrade`**. It runs `prikk verify`'s check and, only if that passes, writes the marker: format 10 where the trust chain's
@@ -137,7 +137,7 @@ anchor (`.prikk/anchor/trust.container`) is there, format 9 where it is not, and
 - **If it refuses**, nothing is written, and `prikk verify` cannot say why (it needs the marker too): restore a sound copy, as the message
   says ([integrity and recovery](../reference/integrity-recovery.md)). If a killed `format upgrade` left its lock, `prikk unlock` lists it.
 
-### `error: integrity error: the repository format marker .prikk/FORMAT holds "<bytes>", which is not a well-formed format marker (one of 6, 7, 8, 9, 10 or 11 followed by a newline): …`
+### `error: integrity error: the repository format marker .prikk/FORMAT holds "<bytes>", which is not a well-formed format marker (one of 6, 7, 8, 9, 10, 11 or 12 followed by a newline): …`
 
 `.prikk/FORMAT` is there and damaged: a number without its newline (`10`), more than one newline, a carriage return, or text that is not a
 number. The message quotes what it holds, escaped (at most 64 bytes). A damaged marker is a lost one whose number is not known, and the

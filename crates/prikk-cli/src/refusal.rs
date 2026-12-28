@@ -32,6 +32,8 @@ pub(crate) const INTERRUPTED_PUBLICATION: &str = "interrupted-publication";
 pub(crate) const DAMAGED_REPOSITORY: &str = "damaged-repository";
 /// The repository's `FORMAT` marker holds a number this prikk does not read (0.71.0 Series 1b; today the fallback `refused` said it). Not damage, and it does not say *newer*.
 pub(crate) const UNSUPPORTED_REPOSITORY_FORMAT: &str = "unsupported-repository-format";
+/// `commit` and `rollback-draft` (0.72.0, format 12): the AUTHOR key they would sign with was retired in this repository (`prikk trust author retire`); nothing was written.
+pub(crate) const AUTHOR_KEY_RETIRED: &str = "author-key-retired";
 pub(crate) const IO_FAILURE: &str = "io-failure";
 pub(crate) const DESTINATION_EXISTS: &str = "destination-exists";
 pub(crate) const INPUT_NOT_FOUND: &str = "input-not-found";

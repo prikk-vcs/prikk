@@ -174,6 +174,9 @@ pub use author::author_key_index::{
     AuthorKeyBinding, PatchAuthor, PatchAuthorOutcome, RecordedAuthorKeys, author_key_binding,
     patch_author, recorded_author_keys,
 };
+pub use author::author_retirement::{
+    AUTHOR_KEY_RETIRED_REFUSAL, AuthorKeyRetirement, author_key_retirement,
+};
 pub use author::author_signing::{AuthorSigner, Ed25519AuthorSigner, author_signature};
 #[cfg(feature = "test-support")]
 pub use block_state::anchored_parent::{Rfc159IdentityReport, rfc159_identity_probe};
@@ -488,9 +491,11 @@ pub use trust_chain::statement::StatementFile;
 pub use trust_chain::view::{PointRefView, TransitionView, TrustChainView, trust_chain_view};
 pub use trust_chain::{PointRef, Signing, Statement, TransitionAction, TrustPoint};
 pub use trust_retirement::{
-    AppliedStatement, Departure, DeparturePlan, ImportedKey, ImportedTrust, OthersAfterThePoint,
-    Planned, RecordedTransition, RemovalDone, TransitionOutcome, apply_statement,
-    export_trust_record, import_trust_record, plan_departure, remove_trusted_maintainer_planned,
+    AppliedStatement, AuthorRetirementDone, AuthorRetirementOutcome, AuthorRetirementPlan,
+    Departure, DeparturePlan, ImportedKey, ImportedTrust, OthersAfterThePoint, Planned,
+    RecordedTransition, RemovalDone, TransitionOutcome, apply_statement, export_trust_record,
+    import_trust_record, pending_patches_under_retired_authors, plan_author_retirement,
+    plan_departure, remove_trusted_maintainer_planned, retire_author_key,
     retire_trusted_maintainer, rotate_trusted_maintainer,
 };
 pub use uncommit::{
