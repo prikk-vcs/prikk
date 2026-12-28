@@ -2363,7 +2363,7 @@ fn run_doctor(args: Vec<String>) -> std::result::Result<(), CliError> {
         }
         .map_err(CliError::from)?;
         println!("doctor repository: {}", layout.prikk_dir().display());
-        crate::output::print_unaccept_all_report(&report);
+        crate::output::print_unaccept_all_report(&report)?;
         return Ok(());
     }
     // 0.61.0 Series 1 part 4: `--remove-stale-temps [--plan-only] [--force]`: its own verb, run alone (args.rs refuses every combination).

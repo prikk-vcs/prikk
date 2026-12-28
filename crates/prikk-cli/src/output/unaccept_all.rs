@@ -3,13 +3,24 @@
 use prikk_store::{UnacceptAllReport, UnreadableLog};
 
 /// What was wrong with the log, what the new one takes back, what that costs, and where the damaged file went.
-pub(crate) fn print_unaccept_all_report(report: &UnacceptAllReport) {
+///
+/// **A kind of damage this prikk does not know** (the library can name more kinds than this prikk prints: `UnreadableLog` is `#[non_exhaustive]`) **is a refusal to say, exit 1, never "done"**:
+/// nothing after it is printed as if the report were read.
+pub(crate) fn print_unaccept_all_report(
+    report: &UnacceptAllReport,
+) -> std::result::Result<(), crate::commands::CliError> {
     match &report.was {
         UnreadableLog::Missing => println!(
             "the log of work taken back (.prikk/unaccepted.container) is missing, and a repository of format 12 always has it"
         ),
         UnreadableLog::Damaged(detail) => {
             println!("the log of work taken back (.prikk/unaccepted.container) {detail}")
+        }
+        _ => {
+            return Err(crate::commands::CliError::Failure(
+                "doctor --unaccept-all: the library named a kind of damage this prikk does not know (a prikk-store newer than this prikk), so this output cannot say what was wrong with the log or what was done: run `prikk verify` and `prikk sync pending`, and use the prikk that matches the library"
+                    .to_string(),
+            ));
         }
     }
     println!(
@@ -33,7 +44,7 @@ pub(crate) fn print_unaccept_all_report(report: &UnacceptAllReport) {
     );
     if report.plan_only {
         println!("plan only -- nothing written");
-        return;
+        return Ok(());
     }
     match &report.kept {
         Some(kept) => println!(
@@ -42,4 +53,5 @@ pub(crate) fn print_unaccept_all_report(report: &UnacceptAllReport) {
         None => println!("there was no file to keep; a new log was written"),
     }
     println!("a new log was written; `prikk verify` reads it");
+    Ok(())
 }

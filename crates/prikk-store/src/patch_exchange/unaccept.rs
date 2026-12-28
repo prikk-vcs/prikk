@@ -30,6 +30,7 @@ use crate::unaccepted_log::{Kind, Reading};
 
 /// Why a patch the command was not given is needed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[non_exhaustive]
 pub enum WhyNeeded {
     /// It is in a claim that holds a patch you named.
     SameClaim,
@@ -87,6 +88,7 @@ pub struct UnacceptDone {
 
 /// Why the command refused. **Nothing was written** in any of them.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum UnacceptRefusal {
     /// Ids that are sealed.
     Sealed(Vec<SealedPatch>),
@@ -103,6 +105,7 @@ pub enum UnacceptRefusal {
 
 /// The outcome: done, or a refusal that carries what a person (or a program) needs to act.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum UnacceptOutcome {
     /// Taken back (or nothing to do).
     Done(UnacceptDone),

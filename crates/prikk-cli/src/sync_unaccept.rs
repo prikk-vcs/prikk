@@ -72,6 +72,10 @@ fn why_sentence(why: WhyNeeded) -> &'static str {
             "it is in another claim that holds a patch of the claims you named"
         }
         WhyNeeded::BuildsOn => "it is in a pending claim that builds on work you named",
+        // `WhyNeeded` is `#[non_exhaustive]`: a reason this prikk does not know is said as such, inside a refusal (exit 1), and the command printed beside it is still the one that works.
+        _ => {
+            "it is needed too, for a reason this prikk does not know (a prikk-store newer than this prikk)"
+        }
     }
 }
 
@@ -84,11 +88,16 @@ pub(crate) fn run_unaccept(root: PathBuf, args: Vec<String>) -> std::result::Res
             print_done(&done, parsed.format_json);
             Ok(())
         }
-        UnacceptOutcome::Refused(refusal) => Err(CliError::Refused(refused(&refusal))),
+        UnacceptOutcome::Refused(refusal) => Err(refused(&refusal)),
+        // `UnacceptOutcome` is `#[non_exhaustive]`: an outcome this prikk does not know is a refusal to say, exit 1, never "taken back".
+        _ => Err(CliError::Failure(
+            "sync unaccept: the library returned an outcome this prikk does not know (a prikk-store newer than this prikk), so nothing is said to be taken back: `prikk sync pending` lists what is accepted and not yet sealed, and the prikk that matches the library knows what happened"
+                .to_string(),
+        )),
     }
 }
 
-fn refused(refusal: &UnacceptRefusal) -> Refusal {
+fn refused(refusal: &UnacceptRefusal) -> CliError {
     match refusal {
         UnacceptRefusal::Sealed(sealed) => {
             let mut lines = Vec::new();
@@ -128,7 +137,7 @@ fn refused(refusal: &UnacceptRefusal) -> Refusal {
                         .join(", ")
                 ),
             )]);
-            Refusal::new(SEALED, message).with_details(Some(details))
+            CliError::Refused(Refusal::new(SEALED, message).with_details(Some(details)))
         }
         UnacceptRefusal::NotAccepted(ids) => {
             let list: Vec<String> = ids.iter().map(|id| format!("  {id}")).collect();
@@ -137,7 +146,7 @@ fn refused(refusal: &UnacceptRefusal) -> Refusal {
                 list.join("\n")
             );
             let details = object(&[("patch_ids", id_array(ids))]);
-            Refusal::new(NOT_ACCEPTED, message).with_details(Some(details))
+            CliError::Refused(Refusal::new(NOT_ACCEPTED, message).with_details(Some(details)))
         }
         UnacceptRefusal::Incomplete { named, missing } => {
             let mut all: Vec<ObjectId> = named.clone();
@@ -179,8 +188,13 @@ fn refused(refusal: &UnacceptRefusal) -> Refusal {
                 ("missing", format!("[{}]", missing_json.join(", "))),
                 ("command", string(&command)),
             ]);
-            Refusal::new(INCOMPLETE, message).with_details(Some(details))
+            CliError::Refused(Refusal::new(INCOMPLETE, message).with_details(Some(details)))
         }
+        // `UnacceptRefusal` is `#[non_exhaustive]`: a refusal this prikk does not know is still a refusal, exit 1, and says that nothing was written (every refusal of the library writes nothing).
+        _ => CliError::Failure(
+            "refusing: the library refused this with a reason this prikk does not know (a prikk-store newer than this prikk). Nothing was taken back (a refusal writes nothing): `prikk sync pending` lists what is accepted and not yet sealed"
+                .to_string(),
+        ),
     }
 }
 

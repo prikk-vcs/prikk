@@ -23,6 +23,7 @@ use crate::patch_set_digest::{all_held_patch_ids, patch_ids_named_by_any_held_bl
 
 /// What was wrong with the log.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum UnreadableLog {
     /// The file is not there, and a repository of format 12 always has it.
     Missing,
