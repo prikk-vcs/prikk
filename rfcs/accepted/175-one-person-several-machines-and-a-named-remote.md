@@ -80,7 +80,7 @@ Scripts and outputs: `.git-exclude/logs/0.70.0-series-3-rfc/`.
 
 - **It takes back exactly the patches you name, or nothing.** If others must go with them (the same claim, another claim that holds the patch, work that builds on it), it refuses, names them, and prints the whole command.
 - **The content stays on this disk,** and in every archive made before. The command says so.
-- **Accepting the same work again brings it back.** Nothing else does: `archive import` does not.
+- **Accepting the same work again brings it back,** from the same artifact or from a later one that carries it (the next one of the same branch does). Nothing else does: `archive import` does not.
 - Sealed work is refused, and the sentence names the way for it.
 - **Its log is never read as empty when it is damaged or missing.** The way out goes in the safe direction: `prikk doctor --unaccept-all` takes back all accepted work that is not sealed and begins a new log. So nothing that was
   taken back returns, and what is still wanted is accepted again.
