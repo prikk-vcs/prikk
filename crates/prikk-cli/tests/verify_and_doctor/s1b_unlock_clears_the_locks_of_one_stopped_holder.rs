@@ -109,6 +109,8 @@ fn the_listing_names_the_command_when_one_holder_left_more_than_one_lock() {
     let _ = std::fs::remove_dir_all(&repo);
 }
 
+/// Needs a running process to hold a lock: `sleep`, which Windows has not (the stopped-holder rows run there).
+#[cfg(unix)]
 #[test]
 fn two_stopped_holders_and_a_running_one_only_the_named_holders_locks_go() {
     let (repo, a, b) = two_stopped_holders("s1b-unlock-named");
@@ -152,6 +154,8 @@ fn two_stopped_holders_and_a_running_one_only_the_named_holders_locks_go() {
     let _ = std::fs::remove_dir_all(&repo);
 }
 
+/// Needs a running process to hold a lock: `sleep`, which Windows has not (the stopped-holder rows run there).
+#[cfg(unix)]
 #[test]
 fn a_holder_that_appears_running_is_refused_and_nothing_is_cleared() {
     let (repo, a, b) = two_stopped_holders("s1b-unlock-live-group");
