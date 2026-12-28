@@ -152,6 +152,7 @@ treats it as an ordinary refusal.
 | `merge-base-ambiguous` | 0.68.0: `merge-plan` (`merge` and `merge-evidence` refuse in the same words and have no JSON form) without `--baseline-block`: the two sides share more than one newest block (two merges of the same lines, each way). **0.69.0 narrows the meaning, not the id:** several newest common blocks **and the merge is proven from none of them** (each is tried in block id order; a criss-cross that is proven from one is merged and named). The message says that with the count tried, names **no block**, and names the way on today (`prikk diff --from <left> --to <right>`, `prikk extract --ref <right> <new directory>`); with one newest block a failing proof keeps its own id. Before 0.69.0 it was refused whenever there were several, naming each. **Nothing is written.** Two sides that share no block are a precondition (`refused`), as a given baseline that is no ancestor of a side always was |
 | `maintainer-key-id-not-the-keys`, `maintainer-public-key-unusable` | `trust maintainer add` (0.61.0): a key id of the shape `ed25519-` and 16 hex digits that is not the key's own (the message names the id to type), and a public key that can verify nothing (not a point, or small order) |
 | `author-key-retired` | 0.72.0: `commit` and `rollback-draft` (no JSON form; the id is the refusal's own): the AUTHOR key they would sign with was retired in this repository (`prikk trust author retire`, format 12); nothing was written, and the sentence prints the key's two files by path and the command that makes a new key |
+| `unaccept-incomplete`, `unaccept-sealed`, `unaccept-not-accepted` | 0.72.0: `sync unaccept` (format 12): **exactly the patches named, or nothing**, and nothing was written. `unaccept-incomplete`: the ids are not all the patches that go with them (the rest of a claim that holds one, of another claim that holds a patch of those, or of a pending claim that builds on them); the message prints the whole command that works, and `details` carries it. `unaccept-sealed`: a patch given is named by a sealed block (the message names the branches, and `prikk rollback-draft`). `unaccept-not-accepted`: an id given is no accepted, unsealed patch here (the message names `prikk sync pending`) |
 | `chain-needs-upgrade`, `statement-signer-not-adopted`, `statement-signature-invalid`, `statement-trust-tip-mismatch`, `block-not-in-history`, `statement-action-invalid` | `trust apply` (0.61.0): the repository is not format 9 or later (or, for a `move-earlier` statement, not format 11, since 0.69.0; **and `trust import` of a record that retires an AUTHOR key, 0.72.0: the repository is not format 12, and the sentence names `prikk format upgrade --to 12`**); the statement's signer is not adopted at this repository's trust tip (unknown, removed or retired); its signature does not verify; it was made for another trust tip; no local branch or tag holds the block it names (a block only `remotes/` holds does not count); or its action is not valid now (the verbs' own ids, such as `maintainer-key-id-not-the-keys`, are used where they apply). **Nothing is written before any of them**; a file that is not a statement is `input-undecodable` |
 | `trust-record-exists`, `imported-chain-does-not-derive`, `no-trust-record` | `trust import` and `trust export` (0.61.0): the repository already has a trust record (a prefix of the file's included, unless an import of this very file started it: its journal says), or holds one that is not the file's; the file's chain does not derive (nothing was written); the source has no trust record to export. `trust import` also uses `chain-needs-upgrade` (a chain into a format-6, 7 or 8 stage, and, since 0.69.0, a chain that holds a `move-earlier` record into a repository below format 11) and `input-undecodable` (a file that is not a trust record) |
 | `last-maintainer-key` | `trust apply` (0.61.0) of a statement that would remove or retire the last adopted key: a repository must not be left adopting nobody. (`trust maintainer remove` and `retire` have no JSON form: they print the same sentence as text, which was `integrity error: cannot remove the last trusted maintainer key …` for `remove` before 0.61.0 and is `precondition not met: …` now, with the same words, since it is no damage) |
@@ -168,6 +169,9 @@ a value the command held when it refused.
 | `claim-parent-not-sealed` | `{"claim_id", "claim_parent_block_id"}`: the claim, and the parent block it declares that this repository does not hold | always |
 | `claim-signature-invalid`, `claim-does-not-fold` | `{"claim_id"}`: the link that failed, not always the claim named | always |
 | `claim-chain-shared-block` | `{"target_block_id", "candidates": [{"claim_id", "signature": {"outcome", "key_id"}}]}` | always |
+| `unaccept-incomplete` | 0.72.0: `{"named": ["<patch id>"], "missing": [{"patch_id", "why", "claim_id"}], "command": "prikk sync unaccept <ids>"}`: what was given and counted (pending, or taken back already), each patch that is needed besides with its `why` (`same-claim`, `another-claim` or `builds-on`) and the claim that makes it needed, and **the whole command**, which works as printed | always |
+| `unaccept-sealed` | 0.72.0: `{"patches": [{"patch_id", "branches": ["heads/main"]}]}`: each sealed patch given, and the local branches whose history holds it (empty where none does now) | always |
+| `unaccept-not-accepted` | 0.72.0: `{"patch_ids": ["<id>"]}`: the ids given that are no accepted, unsealed patch here | always |
 | `claim-chain-cycle` | `{"claim_ids": [...]}`: the loop in walk order, **the claim that closes it named twice** | always |
 | `lock-conflict` | `{"holder_pid"}`: the pid the holder recorded in its lock. **For a person to read, never to decide on:** it can name another process in another pid namespace, or one that is gone | the object is always there; `holder_pid` only when the lock judge read a pid, **never with `PRIKK_LOCK_WAIT_SECONDS=0`**, which refuses without reading the lock |
 | `interrupted-publication` | `{"ref_name"}` | the object is always there; `ref_name` only when the state names a ref (a damaged pointer index or a legacy timestamp gives `{}`) |
@@ -760,6 +764,7 @@ What the text prints, and the ids the document carries. **Generated from the one
 |---|---|---|---|---|
 | `left_out` | object | P | 0.71.0 | **what the export left out of the copy** (an added field: a `-v1` document changes only additively). The copy holds what the repository **reaches**: what `verify` lists as `unreached_objects` is left out, and `prikk verify` lists the same objects |
 | `left_out.accepted_unsealed_patches` | integer | P | 0.71.0 | patches that were accepted (`prikk sync accept`) and are not yet sealed, which **are** carried; `prikk sync pending` lists them |
+| `left_out.taken_back_claims` | integer | P | 0.72.0 | recognition claims left out because `prikk sync unaccept` took them back (format 12): they are not carried, and the patches and blobs only they reach are in `total`. `0` below format 12 and where nothing was taken back |
 | `left_out.by_kind` | object | P | 0.71.0 | `total`, by the object type of what was left out; every type is present, 0 included |
 | `left_out.by_kind.attestation` | integer | P | 0.71.0 | objects of this type left out |
 | `left_out.by_kind.blob` | integer | P | 0.71.0 | objects of this type left out |
@@ -979,6 +984,7 @@ What the text prints, and the ids the document carries. **Generated from the one
 | `patches[].operations[].paths[].unresolved_node_id` | string | A | 0.36.0 | [code] A: present exactly when `path` is absent |
 | `patches[].patch_id` | string | P | 0.36.0 |  |
 | `patches[].queued` | boolean | P | 0.42.0 |  |
+| `patches[].acceptance_note` | string | N | 0.72.0 | open: taken-back, not-known. `taken-back`: every claim that named the patch was taken back (`prikk sync unaccept`, format 12), so the patch is held and no longer accepted here (its `state` reads `unclaimed`); `not-known`: the log of work taken back cannot be read, so it is not known whether the patch is still accepted (`show` goes on); `null` otherwise, and always below format 12 |
 | `patches[].resolved_through_claim_id` | string | N | 0.56.0 | `null` unless a pending patch's path resolved through a claim |
 | `patches[].state` | string | P | 0.56.0 | open: queued, pending, sealed, unclaimed |
 | `recognized_by` | array | P | 0.60.0 | **who first sealed the block** (RFC 172 E), as `log`'s `blocks[].recognized_by[]`: one item per held claim that recognizes the block; **`[]` when none does and for a patch id**; always written |
@@ -1041,6 +1047,8 @@ What the text prints, and the ids the document carries. **Generated from the one
 
 | path | type | presence | since | notes |
 |---|---|---|---|---|
+| `accepted_again_claims` | array | P | 0.72.0 | **the claims `prikk sync unaccept` had taken back that this accept brought back** (format 12): an *accepted* record was written after the objects, **also when no object was new** (`written_object_count` is then `0`); ids in claim-id order, `[]` otherwise |
+| `accepted_again_claims[]` | string | P | 0.72.0 | a claim id |
 | `author_signatures` | array | P | 0.60.0 | one item per carried patch that has an AUTHOR signature (a patch with none is absent): `sound` when key material recorded for the key id verifies it, `unverifiable` when none was ever recorded. **Not a trust decision** |
 | `author_signatures[]` | object | P | 0.60.0 |  |
 | `author_signatures[].patch_id` | string | P | 0.60.0 |  |
@@ -1107,6 +1115,28 @@ What the text prints, and the ids the document carries. **Generated from the one
 | `patches[].claims[].target_block_id` | string | P | 0.56.0 |  |
 | `patches[].patch_id` | string | P | 0.56.0 |  |
 | `schema_version` | string | P | 0.56.0 | closed: sync-pending-v1 |
+| `taken_back_patches` | array | P | 0.72.0 | the patches `prikk sync unaccept` took back (format 12): held, named by no claim that still counts and by no block, in patch-id order; `[]` where none, and always below format 12. They are **not** in `patches` |
+| `taken_back_patches[]` | string | P | 0.72.0 |  |
+
+## `sync-unaccept-v1`
+
+**Command:** `prikk sync unaccept <patch-id>... --format json`. **Exit codes:** 0 (also when every id given was taken back already: `taken_back` is `0`); a refusal is `refusal-v1` (`unaccept-incomplete`, `unaccept-sealed`, `unaccept-not-accepted`, and the ids every command shares). **Since:** 0.72.0 (repository format 12). What was taken back: **exactly the patches named, or nothing.** The patches, the blobs and the claims stay on this disk, `prikk verify` calls them unreached, and an archive made before still holds them; the work comes back only by `prikk sync accept` of its artifact again.
+
+```json
+{"schema_version": "sync-unaccept-v1", "taken_back": 2, "already_taken_back": 0, "patch_ids": ["<id>", "<id>"], "claim_ids": ["<id>", "<id>"], "already_taken_back_patch_ids": []}
+```
+
+| path | type | presence | since | notes |
+|---|---|---|---|---|
+| `already_taken_back` | integer | P | 0.72.0 | the ids given that were taken back before; they counted as named |
+| `already_taken_back_patch_ids` | array | P | 0.72.0 | those ids, in patch-id order |
+| `already_taken_back_patch_ids[]` | string | P | 0.72.0 | |
+| `claim_ids` | array | P | 0.72.0 | the claims taken back by this command, in claim-id order |
+| `claim_ids[]` | string | P | 0.72.0 | |
+| `patch_ids` | array | P | 0.72.0 | the patches taken back by this command, in patch-id order |
+| `patch_ids[]` | string | P | 0.72.0 | |
+| `schema_version` | string | P | 0.72.0 | closed: sync-unaccept-v1 |
+| `taken_back` | integer | P | 0.72.0 | the number of patches taken back by this command; `0` when every id given was taken back already |
 
 ## `tag-list-v1`
 

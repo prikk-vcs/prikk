@@ -167,9 +167,10 @@ fn count(
             }
         }
     }
-    let pending: BTreeSet<ObjectId> = crate::patch_set_digest::patch_ids_pending(layout)?
-        .into_iter()
-        .collect();
+    let pending: BTreeSet<ObjectId> =
+        crate::patch_set_digest::patch_ids_pending_whatever_the_log(layout)?
+            .into_iter()
+            .collect();
     // Received: what a received ref's blocks name (the received index, not the published refs).
     let mut received: BTreeSet<ObjectId> = BTreeSet::new();
     for pointer in crate::received::list_received_pointers(layout)? {

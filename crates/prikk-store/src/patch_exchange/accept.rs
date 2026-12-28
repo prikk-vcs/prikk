@@ -127,6 +127,9 @@ pub struct AcceptReport {
     /// One outcome per carried tag's own MAINTAINER signature (RFC 117 stage 3 §3) -- reported,
     /// never gating, the same treatment `claim_signature_outcomes` gets.
     pub tag_signature_outcomes: Vec<(ObjectId, TagSignatureVerification)>,
+    /// 0.72.0, format 12: the carried claims that `prikk sync unaccept` had taken back and that this accept **brought back** (an *accepted* record written after the objects, also when
+    /// no object was new), in claim-id order. Empty otherwise.
+    pub brought_back_claims: Vec<ObjectId>,
 }
 
 /// One carried patch's AUTHOR outcome, and **the public key recorded for the id it names** (0.70.0 K1): `Some` for `Sound`, which verified against it; `None` for
@@ -226,6 +229,10 @@ pub fn accept_exchange_artifact_streaming(
     // read-only, then again under the lock).
     let active_lock = ActiveLock::acquire_for_write(layout, DEFAULT_ACTIVE_NAME)?;
     let object_store_lock = acquire_container_locks(layout, &[LockableContainer::ObjectStore])?;
+    // 0.72.0 (format 12): **the log of work taken back is read for writing before the first write**: a damaged, missing or torn log refuses here (naming the way out), because an
+    // *accepted* record cannot be appended behind it, and a log never reads as "nothing was taken back". The claims it holds taken back are the ones this accept may bring back.
+    let taken_back_before =
+        crate::unaccepted_log::read(layout, crate::unaccepted_log::Reading::ForWrite)?.taken_back;
     let read_snapshot = ObjectReadSnapshot::open(layout)?;
     let mut object_store = ObjectWriteSession::open(layout)?;
 
@@ -258,6 +265,7 @@ pub fn accept_exchange_artifact_streaming(
     let mut publication: Vec<PreparedObject> = Vec::new();
     let mut index_by_id: BTreeMap<ObjectId, (bool, usize)> = BTreeMap::new();
     let mut patch_ids: Vec<ObjectId> = Vec::new();
+    let mut carried_claim_ids: BTreeSet<ObjectId> = BTreeSet::new();
     let mut blob_ids: BTreeSet<ObjectId> = BTreeSet::new();
     // What pass 1 decided about each carried patch, kept (instead of the patch) until the phase that reports it, so the refusals surface in
     // the order the whole-artifact version raised them: digest, keys, closure, signatures, claims, tags, then admission.
@@ -310,6 +318,7 @@ pub fn accept_exchange_artifact_streaming(
                     blob_ids.insert(object_id);
                 }
                 Section::Claims => {
+                    carried_claim_ids.insert(object_id);
                     if let Some(policy) = &policy {
                         claim_checks.push(check_claim(
                             &envelope,
@@ -599,6 +608,20 @@ pub fn accept_exchange_artifact_streaming(
     let written_object_count = writer.written_object_count;
     let merged_object_count = writer.merged_object_count;
     let dropped_signatures = writer.dropped_signatures;
+    // 0.72.0: **a claim that was taken back and that this artifact carries again is accepted again**: one *accepted* record, **after its objects** and also when no object is new
+    // (the artifact is what brings the work back, and it may have stored nothing). A stop between the objects and this record leaves the claim taken back, and the run again writes it.
+    let brought_back_claims: BTreeSet<ObjectId> = carried_claim_ids
+        .intersection(&taken_back_before)
+        .copied()
+        .collect();
+    if !brought_back_claims.is_empty() {
+        crate::unaccepted_log::append(
+            layout,
+            &active_lock,
+            crate::unaccepted_log::Kind::Accepted,
+            &brought_back_claims,
+        )?;
+    }
     drop(object_store_lock);
     drop(active_lock);
 
@@ -614,6 +637,7 @@ pub fn accept_exchange_artifact_streaming(
         author_signature_outcomes,
         claim_signature_outcomes,
         tag_signature_outcomes,
+        brought_back_claims: brought_back_claims.into_iter().collect(),
     })
 }
 

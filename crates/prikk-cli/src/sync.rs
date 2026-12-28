@@ -81,15 +81,16 @@ pub fn run_sync(root: PathBuf, args: Vec<String>) -> std::result::Result<(), Cli
         Some("accept") => run_accept(root, iter.collect()),
         Some("pending") => run_pending(root, iter.collect()),
         Some("seal") => run_seal(root, iter.collect()),
+        Some("unaccept") => crate::sync_unaccept::run_unaccept(root, iter.collect()),
         Some("tags") => run_tags(root, iter.collect()),
         Some("adopt-tag") => run_adopt_tag(root, iter.collect()),
         Some(other) => Err(CliError::Usage(format!(
             "unknown sync subcommand: {other} (expected summary, compare, have, build, accept, \
-             pending, seal, tags, or adopt-tag)"
+             pending, seal, unaccept, tags, or adopt-tag)"
         ))),
         None => Err(CliError::Usage(
             "sync requires a subcommand: summary, compare, have, build, accept, pending, seal, \
-             tags, or adopt-tag"
+             unaccept, tags, or adopt-tag"
                 .to_string(),
         )),
     }
@@ -267,6 +268,18 @@ fn run_accept(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliEr
     println!("claims: {}", report.claim_count);
     println!("tags: {}", report.tag_count);
     println!("new objects: {}", report.written_object_count);
+    // 0.72.0 (format 12): work that `prikk sync unaccept` took back and this artifact carries again is accepted again -- said also when no object is new.
+    if !report.brought_back_claims.is_empty() {
+        println!(
+            "accepted again: {} claim(s) that `prikk sync unaccept` took back are pending again{}",
+            report.brought_back_claims.len(),
+            if report.written_object_count == 0 {
+                " (nothing in this artifact was new: the work was held already, and the artifact is what brings it back)"
+            } else {
+                ""
+            }
+        );
+    }
     // RFC 156: shown only when it happened, so an ordinary import reads exactly as before.
     if report.merged_object_count > 0 {
         println!("objects gaining signatures: {}", report.merged_object_count);
@@ -348,7 +361,8 @@ fn run_pending(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliE
     let layout = crate::open_repository(root)?;
     if format_json {
         let entries = pending_patches_with_claims(&layout).map_err(CliError::from)?;
-        crate::output::print_sync_pending_json(&entries);
+        let taken_back = prikk_store::patch_ids_taken_back(&layout).map_err(CliError::from)?;
+        crate::output::print_sync_pending_json(&entries, &taken_back);
         return Ok(());
     }
     let mut patch_ids = patch_ids_pending(&layout).map_err(CliError::from)?;
@@ -358,6 +372,14 @@ fn run_pending(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliE
     // and in `show <patch>`; **never on these lines** (planeter diffs this list around a `sync accept`).
     for patch_id in &patch_ids {
         println!("  {patch_id}");
+    }
+    // 0.72.0 (format 12): **one more line, not indented, and only when something was taken back** (`prikk sync unaccept`); the header and the id lines above never change.
+    let taken_back = prikk_store::patch_ids_taken_back(&layout).map_err(CliError::from)?;
+    if !taken_back.is_empty() {
+        println!(
+            "taken back here: {} patch(es), held and no longer accepted (`prikk sync accept` of their artifact brings them back; `--format json` lists them)",
+            taken_back.len()
+        );
     }
     Ok(())
 }

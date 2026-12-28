@@ -133,6 +133,8 @@ pub(crate) struct DoctorArgs {
     pub(crate) rebuild_caches: bool,
     /// 0.59.0 step G2d: remove the files left in `refs/tmp` (saving each first). Mutually exclusive with every other repair and recovery flag.
     pub(crate) remove_ref_candidates: bool,
+    /// 0.72.0 Series 3 (format 12): the way out of a log of work taken back that is missing or damaged inside: keep it, write a new one that takes back every accepted claim no block holds. Run alone, with `--plan-only` only.
+    pub(crate) unaccept_all: bool,
     /// 0.61.0 Series 1 part 4: remove the temporary files whose writer is judged gone (`--force`: and those whose writer cannot be judged). Run alone, with `--plan-only` and `--force` only.
     pub(crate) remove_stale_temps: bool,
     /// `--force`, accepted only with `--remove-stale-temps`.
@@ -535,6 +537,7 @@ pub(crate) fn parse_doctor_args(args: Vec<String>) -> std::result::Result<Doctor
     let mut rebuild_caches = false;
     let mut remove_ref_candidates = false;
     let mut remove_stale_temps = false;
+    let mut unaccept_all = false;
     let mut force = false;
     let mut discard_damaged_commits = false;
     let mut restore_queue_target = false;
@@ -572,6 +575,7 @@ pub(crate) fn parse_doctor_args(args: Vec<String>) -> std::result::Result<Doctor
             "--remove-stale-temps" => {
                 mark_seen(&mut remove_stale_temps, "--remove-stale-temps")?;
             }
+            "--unaccept-all" => mark_seen(&mut unaccept_all, "--unaccept-all")?,
             "--force" => mark_seen(&mut force, "--force")?,
             "--discard-damaged-commits" => {
                 mark_seen(&mut discard_damaged_commits, "--discard-damaged-commits")?;
@@ -646,6 +650,33 @@ pub(crate) fn parse_doctor_args(args: Vec<String>) -> std::result::Result<Doctor
     {
         return Err(CliError::Usage(
             "doctor --format json is for plain `doctor`; the output of a repair or recovery mode stays text"
+                .to_string(),
+        ));
+    }
+    // 0.72.0 Series 3: `--unaccept-all` is run alone (only `--plan-only` goes with it), and writes text.
+    if unaccept_all
+        && (repair_wal_tail
+            || repair_main_ref
+            || repair_index
+            || repair_pointer_index_tail
+            || repair_tails
+            || rebuild_pointer_index
+            || rebuild_caches
+            || remove_ref_candidates
+            || remove_stale_temps
+            || force
+            || discard_damaged_commits
+            || restore_queue_target
+            || not_current_branch
+            || restore_queue_target_ref.is_some()
+            || recovery_list
+            || recovery_clear
+            || recovery_restore.is_some()
+            || cancel_import.is_some()
+            || format_json)
+    {
+        return Err(CliError::Usage(
+            "--unaccept-all cannot be combined with another repair or recovery flag, or with --format json -- run it alone (only --plan-only goes with it)"
                 .to_string(),
         ));
     }
@@ -841,6 +872,7 @@ pub(crate) fn parse_doctor_args(args: Vec<String>) -> std::result::Result<Doctor
         && !rebuild_caches
         && !remove_ref_candidates
         && !remove_stale_temps
+        && !unaccept_all
         && !discard_damaged_commits
         && !restore_queue_target
         && !repair_tails
@@ -850,7 +882,7 @@ pub(crate) fn parse_doctor_args(args: Vec<String>) -> std::result::Result<Doctor
     {
         return Err(CliError::Usage(
             "--plan-only is only accepted alongside --rebuild-pointer-index, \
-             --rebuild-caches, --remove-ref-candidates, --remove-stale-temps, --discard-damaged-commits, --restore-queue-target, \
+             --rebuild-caches, --remove-ref-candidates, --remove-stale-temps, --unaccept-all, --discard-damaged-commits, --restore-queue-target, \
              --repair-tails, --recovery-restore, --recovery-clear or --cancel-import"
                 .to_string(),
         ));
@@ -875,6 +907,7 @@ pub(crate) fn parse_doctor_args(args: Vec<String>) -> std::result::Result<Doctor
         rebuild_caches,
         remove_ref_candidates,
         remove_stale_temps,
+        unaccept_all,
         force,
         discard_damaged_commits,
         restore_queue_target_ref,

@@ -260,6 +260,29 @@ pub struct ShowPatch {
     /// The AUTHOR key id this patch names, and what this repository can say about it (0.60.0 J-3d, RFC 172 §2 item 5): `None` when the patch carries no AUTHOR
     /// signature. **The id the signature names, not a verified author** unless the outcome is `sound`.
     pub author: Option<crate::PatchAuthor>,
+    /// 0.72.0 (format 12): what the log of work taken back says about this patch, when it says something (`None` otherwise, which is always the case below format 12).
+    pub acceptance_note: Option<AcceptanceNote>,
+}
+
+/// What `prikk sync unaccept`'s log says about a patch `show` was asked for (0.72.0, format 12).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum AcceptanceNote {
+    /// Every claim that named the patch was taken back: the patch is held and no longer accepted here.
+    TakenBack,
+    /// The log cannot be read (missing or damaged inside), so it is not known whether the patch is still accepted here. `show` goes on.
+    NotKnown,
+}
+
+impl AcceptanceNote {
+    /// The word `--format json` writes.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::TakenBack => "taken-back",
+            Self::NotKnown => "not-known",
+        }
+    }
 }
 
 /// `prikk show <block-id|patch-id>` (RFC 142): read the target, decode its patch(es), resolve
@@ -374,8 +397,28 @@ fn show_patches(layout: &RepositoryLayout, id: ObjectId) -> Result<Vec<ShowPatch
                 // `resolve_pending_patch_lifecycle` itself uses first) -- never a whole-repository
                 // claim scan just to classify one id.
                 let claims = claims_naming_patch(layout, id)?;
-                if claims.is_empty() {
-                    Ok(vec![show_patch(
+                // 0.72.0 (format 12): a claim `prikk sync unaccept` took back no longer makes the patch accepted. **`show` goes on over a log it cannot read** and says so.
+                let held_a_claim = !claims.is_empty();
+                let (claims, log_unreadable) =
+                    match crate::unaccepted_log::taken_back_claims(layout) {
+                        Ok(taken_back) => (
+                            claims
+                                .into_iter()
+                                .filter(|claim| !taken_back.contains(&claim.claim_id))
+                                .collect::<Vec<_>>(),
+                            false,
+                        ),
+                        Err(_) => (claims, true),
+                    };
+                let note = if log_unreadable {
+                    Some(AcceptanceNote::NotKnown)
+                } else if held_a_claim && claims.is_empty() {
+                    Some(AcceptanceNote::TakenBack)
+                } else {
+                    None
+                };
+                let mut shown = if claims.is_empty() {
+                    vec![show_patch(
                         &object_store,
                         id,
                         None,
@@ -385,7 +428,7 @@ fn show_patches(layout: &RepositoryLayout, id: ObjectId) -> Result<Vec<ShowPatch
                         ),
                         PatchState::Unclaimed,
                         None,
-                    )?])
+                    )?]
                 } else {
                     // 0.60.0 S2: the claim chain's anchor and its folds read through kept container descriptors, dropped when this block ends.
                     let kept = object_store.with_kept_containers();
@@ -396,15 +439,19 @@ fn show_patches(layout: &RepositoryLayout, id: ObjectId) -> Result<Vec<ShowPatch
                             }
                             PendingPathResolution::Unresolved(reason) => (None, Some(reason), None),
                         };
-                    Ok(vec![show_patch(
+                    vec![show_patch(
                         &object_store,
                         id,
                         lifecycle.as_ref(),
                         reason.as_deref(),
                         PatchState::Pending,
                         resolved_through_claim_id,
-                    )?])
+                    )?]
+                };
+                for patch in &mut shown {
+                    patch.acceptance_note = note;
                 }
+                Ok(shown)
             }
         }
         // 0.67.0 Series 3 E: the type's name takes its article ("a ref-state", "an attestation"), as `uncommit`'s sentence does.
@@ -665,6 +712,7 @@ fn patch_from_envelope(
         state: context.state,
         resolved_through_claim_id: context.resolved_through_claim_id,
         author: None,
+        acceptance_note: None,
     })
 }
 

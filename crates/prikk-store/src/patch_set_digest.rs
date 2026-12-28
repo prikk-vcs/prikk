@@ -543,7 +543,12 @@ pub fn patch_ids_named_by_any_held_block(layout: &RepositoryLayout) -> Result<BT
 /// classification instead checks one patch id at a time, through `recognition_claim::
 /// claims_naming_patch`, which it already calls for the identical reason (the right-sized tool for
 /// "does a claim name this one patch," not a second whole-container scan reused awkwardly).
-fn patch_ids_named_by_any_held_claim(layout: &RepositoryLayout) -> Result<BTreeSet<ObjectId>> {
+///
+/// **0.72.0: a claim in `taken_back` (the log of work taken back, last record *unaccepted*) names nothing here**: its patches are held and are no longer accepted.
+fn patch_ids_named_by_any_held_claim(
+    layout: &RepositoryLayout,
+    taken_back: &BTreeSet<ObjectId>,
+) -> Result<BTreeSet<ObjectId>> {
     debug_assert!(
         persisted_object_types().contains(&ObjectType::RecognitionClaim),
         "RecognitionClaim must remain a persisted, containerized object type"
@@ -558,6 +563,9 @@ fn patch_ids_named_by_any_held_claim(layout: &RepositoryLayout) -> Result<BTreeS
     if let Some(bytes) = read_file_if_exists(layout.repository_mutation_root(), &relative)? {
         let replay = decode_container_records(ObjectType::RecognitionClaim, &bytes)?;
         for record in replay.records {
+            if taken_back.contains(&record.envelope.object_id()) {
+                continue;
+            }
             let payload =
                 RecognitionClaimPayload::decode_canonical(&record.envelope.canonical_payload)?;
             named.extend(payload.patch_ids.iter().copied());
@@ -588,8 +596,38 @@ fn patch_ids_named_by_any_held_claim(layout: &RepositoryLayout) -> Result<BTreeS
 /// same order the prior function returned -- the planeter commitment `sync pending`'s own text
 /// form keeps (`prikk-cli`'s `run_pending` also sorts explicitly before printing, so this ordering
 /// is not the only thing holding that commitment, but it does not fight it either).
+///
+/// **0.72.0, format 12: `held ∩ claimed \ sealed`, where *claimed* leaves out the claims `prikk sync unaccept` took back** (`unaccepted_log`). A log that is damaged or missing
+/// is an error here and never "nothing was taken back"; `patch_ids_pending_whatever_the_log` is for the readers that go on without it.
 pub fn patch_ids_pending(layout: &RepositoryLayout) -> Result<Vec<ObjectId>> {
-    patch_ids_pending_with_held_block_subtraction(layout, true)
+    patch_ids_pending_with_held_block_subtraction(layout, true, true)
+}
+
+/// **The patches `prikk sync unaccept` took back** (0.72.0, format 12): held, named by a claim taken back and by no claim that still counts, and by no held block; ascending. A
+/// log that cannot be read is an error. `sync pending` says how many there are, and `show` and `verify` agree with it.
+pub fn patch_ids_taken_back(layout: &RepositoryLayout) -> Result<Vec<ObjectId>> {
+    let taken_back = crate::unaccepted_log::taken_back_claims(layout)?;
+    if taken_back.is_empty() {
+        return Ok(Vec::new());
+    }
+    let all_patch_ids = all_held_patch_ids(layout)?;
+    let sealed = patch_ids_named_by_any_held_block(layout)?;
+    let claimed_by_all = patch_ids_named_by_any_held_claim(layout, &BTreeSet::new())?;
+    let claimed_by_active = patch_ids_named_by_any_held_claim(layout, &taken_back)?;
+    Ok(all_patch_ids
+        .into_iter()
+        .filter(|id| {
+            claimed_by_all.contains(id) && !claimed_by_active.contains(id) && !sealed.contains(id)
+        })
+        .collect())
+}
+
+/// [`patch_ids_pending`] for a reader that **goes on without the log of work taken back when it cannot be read** (`verify`'s walk, which reports the log itself; the count of
+/// `trust author retire`): a log that does not read leaves every claim counting, so nothing a repository holds is called unreached because of it.
+pub(crate) fn patch_ids_pending_whatever_the_log(
+    layout: &RepositoryLayout,
+) -> Result<Vec<ObjectId>> {
+    patch_ids_pending_with_held_block_subtraction(layout, true, false)
 }
 
 /// 0.56.0 step 3g test-support seam for a red control: [`patch_ids_pending`] with the exact
@@ -604,7 +642,7 @@ pub fn patch_ids_pending(layout: &RepositoryLayout) -> Result<Vec<ObjectId>> {
 pub fn patch_ids_pending_disabling_held_block_subtraction_for_test(
     layout: &RepositoryLayout,
 ) -> Result<Vec<ObjectId>> {
-    patch_ids_pending_with_held_block_subtraction(layout, false)
+    patch_ids_pending_with_held_block_subtraction(layout, false, true)
 }
 
 /// Shared by [`patch_ids_pending`] and its test-support twin above: `held ∩ claimed \ sealed`,
@@ -613,7 +651,14 @@ pub fn patch_ids_pending_disabling_held_block_subtraction_for_test(
 fn patch_ids_pending_with_held_block_subtraction(
     layout: &RepositoryLayout,
     apply_held_block_subtraction: bool,
+    log_must_read: bool,
 ) -> Result<Vec<ObjectId>> {
+    // The log is read first, so that one that cannot be read refuses also in a repository that holds no patch yet.
+    let taken_back = if log_must_read {
+        crate::unaccepted_log::taken_back_claims(layout)?
+    } else {
+        crate::unaccepted_log::taken_back_claims_if_readable(layout).unwrap_or_default()
+    };
     let all_patch_ids = all_held_patch_ids(layout)?;
     if all_patch_ids.is_empty() {
         return Ok(Vec::new());
@@ -624,7 +669,7 @@ fn patch_ids_pending_with_held_block_subtraction(
     } else {
         BTreeSet::new()
     };
-    let claimed = patch_ids_named_by_any_held_claim(layout)?;
+    let claimed = patch_ids_named_by_any_held_claim(layout, &taken_back)?;
     Ok(all_patch_ids
         .into_iter()
         .filter(|patch_id| claimed.contains(patch_id) && !sealed.contains(patch_id))

@@ -175,7 +175,13 @@ fn run_repair_tails(layout: &RepositoryLayout, plan_only: bool) -> Result<Repair
     }
     for status in &appended {
         if let Some(message) = &status.interior_damage {
-            damaged.push(format!("{}: {message}", status.label));
+            // 0.72.0: the log of work taken back has a way out of its own, which a repair of tails never takes (any rewrite changes which work is taken back).
+            let way_out = if status.label == "unaccepted log" {
+                " -- `prikk doctor --unaccept-all --plan-only` is its way out"
+            } else {
+                ""
+            };
+            damaged.push(format!("{}: {message}{way_out}", status.label));
         }
     }
     // RFC 165 R5 (§9.2): a tail *by position* in the ref log is not necessarily lead-free --
@@ -331,6 +337,8 @@ fn appended_file_relative_path(layout: &RepositoryLayout, label: &'static str) -
         "trust witness" => layout.trust_witness_container_path(),
         // 0.63.0 Series 2 A3: the chain's anchor, truncated like the witness (format 10; the same two locks are held above).
         "trust anchor" => layout.trust_anchor_container_path(),
+        // 0.72.0 Series 3: the log of work taken back (format 12). **Under the active lock**, which every writer of it holds (`sync unaccept`, `sync accept`).
+        "unaccepted log" => layout.unaccepted_log_path(),
         "received index" => {
             let slot = resolve_live_slot(
                 layout,

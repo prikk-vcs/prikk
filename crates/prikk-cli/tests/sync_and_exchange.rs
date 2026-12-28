@@ -29,6 +29,8 @@ mod rfc146_unpublished_current_branch_listing;
 mod rfc147_unpublished_current_branch;
 #[path = "sync_and_exchange/s2a_sync_seal_corpus.rs"]
 mod s2a_sync_seal_corpus;
+#[path = "sync_and_exchange/s3_sync_unaccept.rs"]
+mod s3_sync_unaccept;
 #[path = "sync_and_exchange/step0a_sync_seal_onto_an_unheld_branch.rs"]
 mod step0a_sync_seal_onto_an_unheld_branch;
 #[path = "support/mod.rs"]

@@ -923,7 +923,11 @@ pub fn trust_maintainer_retire(ctx: &Ctx) -> Shape {
 
 /// **A second writer meets the state a kill left (0.72.0 Series 3).** On a copy of `state` (the swept state is not touched), `writer` is run once the locks are cleared: it either succeeds, or
 /// refuses naming a command, which is run, and then the writer succeeds. A writer that refuses naming nothing, or that refuses after the named step, is a state no command clears: a message is an X.
-fn a_second_writer_meets(ctx: &Ctx, state: &Path, writer: &[&str]) -> Result<String, String> {
+pub(super) fn a_second_writer_meets(
+    ctx: &Ctx,
+    state: &Path,
+    writer: &[&str],
+) -> Result<String, String> {
     let copy = ctx.root.join("second-writer");
     let _ = std::fs::remove_dir_all(&copy);
     copy_tree(state, &copy);

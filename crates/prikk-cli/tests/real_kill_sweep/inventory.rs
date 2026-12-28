@@ -123,8 +123,14 @@ pub const VERBS: &[(&str, Status)] = &[
     (
         "sync",
         Partly(
-            &["sync_seal_batch", "sync_seal_checkpoint"],
-            "`sync accept`, `sync adopt-tag` and the rest are not measured; `sync seal` rows have their own real-kill tests",
+            &[
+                "sync_seal_batch",
+                "sync_seal_checkpoint",
+                "sync_accept",
+                "sync_unaccept",
+                "sync_accept_again",
+            ],
+            "`sync adopt-tag` and the rest are not measured; `sync accept` (also of an artifact that brings taken-back work back, 0.72.0), `sync unaccept` and `sync seal` rows have their own real-kill tests",
         ),
     ),
     (
@@ -185,6 +191,7 @@ pub const VERBS: &[(&str, Status)] = &[
             "recovery_restore_of_discard",
             "recovery_restore_of_rebuild_shortened_slot",
             "recovery_restore_of_restore_queue_target",
+            "doctor_unaccept_all",
         ]),
     ),
     (

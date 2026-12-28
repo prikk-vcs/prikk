@@ -29,6 +29,7 @@ use crate::trust::load_maintainer_trust_policy_or_empty;
 
 mod accept;
 mod artifact;
+mod unaccept;
 
 pub use accept::{
     AcceptOptions, AcceptReport, AcceptedAuthorSignature, ClaimSignatureVerification,
@@ -37,6 +38,10 @@ pub use accept::{
 pub use artifact::{
     DEFAULT_EXCHANGE_ARTIFACT_MAX_OBJECT_BYTES, DEFAULT_EXCHANGE_ARTIFACT_MAX_OBJECT_COUNT,
     DEFAULT_EXCHANGE_ARTIFACT_MAX_TOTAL_BYTES, ExchangeExportReport, export_exchange_artifact,
+};
+pub use unaccept::{
+    MissingPatch, SealedPatch, UnacceptDone, UnacceptOutcome, UnacceptRefusal, WhyNeeded,
+    unaccept_patches,
 };
 // 0.56.0 step 1b (boundary-check, `exchange-subsystem`): `accepted_but_unsealed_patch_ids` and
 // its sibling (renamed `patch_ids_pending` by 0.56.0 step 3g; `patch_ids_pending_excluding_
@@ -198,6 +203,8 @@ pub fn pending_patches_with_claims(layout: &RepositoryLayout) -> Result<Vec<Pend
 
     let pending_ids = patch_ids_pending(layout)?;
     let pending_set: BTreeSet<ObjectId> = pending_ids.iter().copied().collect();
+    // 0.72.0: a claim taken back (`prikk sync unaccept`) is no claim of a pending patch, even where another claim names the same patch.
+    let taken_back = crate::unaccepted_log::taken_back_claims(layout)?;
 
     #[cfg(test)]
     let _whole_read_scope =
@@ -211,7 +218,7 @@ pub fn pending_patches_with_claims(layout: &RepositoryLayout) -> Result<Vec<Pend
         let replay = decode_container_records(ObjectType::RecognitionClaim, &bytes)?;
         for record in replay.records {
             let claim_id = record.envelope.object_id();
-            if !seen.insert(claim_id) {
+            if !seen.insert(claim_id) || taken_back.contains(&claim_id) {
                 continue;
             }
             let payload =

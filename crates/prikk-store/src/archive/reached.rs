@@ -35,6 +35,8 @@ pub(super) struct SectionPlan {
     pub(super) unreached: usize,
     /// Earlier frames of a Block or a RefState that a later frame of the same id replaces, left out.
     pub(super) superseded: usize,
+    /// 0.72.0, claims container only: claims `prikk sync unaccept` took back, left out (their patches and blobs are left out as unreached, as `verify` counts them).
+    pub(super) taken_back: usize,
     /// Bytes of the container that are no record (the leftover of a stopped write, which `verify` accepts): never carried.
     pub(super) leftover_bytes: u64,
     /// RefState container only: the ids of the ref-states left out as unreached, and each held ref-state's previous one. What the received-index caution judges its unreached ref-states by.
@@ -55,7 +57,7 @@ pub(super) enum Plan {
 }
 
 /// Plan the export. **Never an `Err`**: whatever cannot be read leaves everything in.
-pub(super) fn plan(layout: &RepositoryLayout) -> Plan {
+pub(super) fn plan(layout: &RepositoryLayout, taken_back: &BTreeSet<ObjectId>) -> Plan {
     #[cfg(test)]
     if EXPORT_EVERYTHING.with(std::cell::Cell::get) {
         return Plan::Everything {
@@ -86,7 +88,14 @@ pub(super) fn plan(layout: &RepositoryLayout) -> Plan {
             .filter(|(kind, _, _)| *kind == object_type)
             .map(|(_, offset, id)| (*offset, *id))
             .collect();
-        match plan_container(layout, object_type, &reach.reached, &named_here, &naming) {
+        match plan_container(
+            layout,
+            object_type,
+            &reach.reached,
+            &named_here,
+            &naming,
+            taken_back,
+        ) {
             Ok(section) => sections.push((object_type, section)),
             Err(reason) => {
                 return Plan::Everything {
@@ -206,6 +215,7 @@ fn plan_container(
     reached: &BTreeSet<ObjectId>,
     named: &[(u64, ObjectId)],
     naming: &crate::foundation::index::IndexNaming,
+    taken_back: &BTreeSet<ObjectId>,
 ) -> std::result::Result<SectionPlan, String> {
     let path = layout.container_slot_path(object_type, ContainerSlot::A);
     let mut file = match File::open(&path) {
@@ -306,6 +316,10 @@ fn plan_container(
     for (position, ((offset, frame_len), id)) in frames.iter().zip(&ids).enumerate() {
         let travels = if superseded.contains(&position) {
             section.superseded += 1;
+            false
+        } else if object_type == ObjectType::RecognitionClaim && taken_back.contains(id) {
+            // 0.72.0: a claim taken back does not travel; it is not an unreached object (`verify` does not count claims), so it has its own count.
+            section.taken_back += 1;
             false
         } else if always || reached.contains(id) {
             true

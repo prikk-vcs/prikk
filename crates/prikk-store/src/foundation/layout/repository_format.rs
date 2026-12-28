@@ -110,4 +110,11 @@ impl RepositoryFormat {
     pub const fn admits_author_retirement(self) -> bool {
         matches!(self, Self::V12)
     }
+
+    /// Whether the repository has **the log of work taken back** (`prikk sync unaccept`, `.prikk/unaccepted.container`): format 12 only. `format upgrade --to 12` makes it empty
+    /// **before** it moves the marker, so at 12 a missing log is damage.
+    #[must_use]
+    pub const fn has_unaccepted_log(self) -> bool {
+        matches!(self, Self::V12)
+    }
 }

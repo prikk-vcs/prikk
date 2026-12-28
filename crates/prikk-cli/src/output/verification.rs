@@ -890,7 +890,8 @@ pub(crate) fn print_verify_report(
         // format-10 repository, which the chain's and the witness's rows never do).
         if (status.label == "trust chain"
             || status.label == "trust witness"
-            || status.label == "trust anchor")
+            || status.label == "trust anchor"
+            || status.label == "unaccepted log")
             && status.trailing_partial_bytes == 0
             && status.interior_damage.is_none()
         {

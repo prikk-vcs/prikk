@@ -178,7 +178,8 @@ fn removing_a_declaration_names_its_file() {
         // 0.71.0 Series 3 fix round §2: `NotReplayedNote` (and its reached-by word) moved to `not_replayed.rs`, and the walk-finished flag replaces the taken-away set, 3,304 -> 3,295.
         // 0.71.0 release preparation F1: `verify_queued_patch_connectivity` judges what a patch needs and what a delete only names, and asks the Blob container once for the ones the index does not list, 3,295 -> 3,325.
         // 0.72.0 Series 3: format 12 is one more arm in each of the two format matches of `verify_block_payload`, 3,325 -> 3,327.
-        detail.contains("3327"),
+        // 0.72.0 Series 3: the log of work taken back is the twelfth row of the appended files (`check_appended_file_tails`), 3,327 -> 3,337.
+        detail.contains("3337"),
         "the line count is in the message: {detail}"
     );
     assert!(
@@ -485,7 +486,8 @@ fn a_cfg_test_subtree_is_never_walked() {
     // 0.71.0 Series 3a added `foundation/index/container_scan.rs` (the scan of every container for the index's rebuild, split from `index.rs` for its size): 259 -> 260.
     // 0.71.0 Series 3 fix round §2 added `not_replayed.rs` (the note of a block that does not replay and that nothing local reaches, and the excuse): 260 -> 261.
     // 0.72.0 Series 3 added `author/author_retirement.rs` (what a retired AUTHOR key does to a patch's outcome), `trust_retirement/author_key.rs` (the verbs) and `foundation/layout/repository_format.rs` (moved out of `layout.rs`, which the format step took over the line limit): 261 -> 264.
-    assert_eq!(store.production_files, 264);
+    // 0.72.0 Series 3 added `unaccepted_log.rs`, `patch_exchange/unaccept.rs` and `doctor/unaccept_all.rs`: 264 -> 267.
+    assert_eq!(store.production_files, 267);
 }
 
 /// Control 4: the report serialises, and its verdict is the one the exit code is taken from.

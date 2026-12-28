@@ -247,6 +247,12 @@ fn move_a_marked_repository(
     // marker, a format-9 repository that holds an anchor file (which 0.62.0 ignores: measured), and the run again completes it.
     seed_the_anchor(current)?;
 
+    // **0.72.0: the log of work taken back is made empty before the marker moves to 12**, so that at 12 a missing log is damage and never an empty one. A kill between the log and the
+    // marker leaves a sound repository of the old format with an empty file beside it, which every command (and an older prikk) reads past; the run again finishes the move.
+    if target == FormatTarget::Twelve {
+        crate::unaccepted_log::create_empty_if_absent(current)?;
+    }
+
     #[cfg(test)]
     if let Some(change) = BEFORE_MARKER_WRITE.with(|slot| slot.borrow_mut().take()) {
         change();
@@ -324,7 +330,11 @@ fn restore_lost_marker(
     // **A chain that holds a record only format 11 reads (a retired key's point moved earlier) is format 11, whatever the lost marker held** (0.69.0 Series 5, D3): the chain proves it. A
     // lost marker opens as format 9, where that record reads as damage, so the repository is **judged as format 11** from here on, and by the verdict for the move to 11: the state a
     // move leaves often holds findings of what keys signed after the new point, and a restore that waited on them could never run (no other command clears a lost marker).
-    let holds_twelve = anchored && crate::trust_chain::chain_holds_author_retirement(current)?;
+    // 0.72.0: **the log of work taken back is made only for format 12** (`format upgrade --to 12` makes it before the marker moves), so its file proves 12 as a retirement record does:
+    // a restore that wrote 10 over it would read a log that was never meant to be ignored, and bring back work that was taken back.
+    let holds_twelve = anchored
+        && (crate::unaccepted_log::file_exists(current)?
+            || crate::trust_chain::chain_holds_author_retirement(current)?);
     let holds_eleven =
         holds_twelve || (anchored && crate::trust_chain::chain_holds_move_earlier(current)?);
     let judged_as = if holds_twelve {

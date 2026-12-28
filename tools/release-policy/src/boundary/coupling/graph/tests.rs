@@ -221,7 +221,8 @@ fn walk_finds_the_confirmed_production_module_count() {
     // 0.71.0 Series 3a added `foundation::index::container_scan` (the scan of every container for the index's rebuild, split from `index.rs` for its size): 258 -> 259.
     // 0.71.0 Series 3 fix round §2 added `not_replayed` (the note of a block that does not replay and that nothing local reaches, and the excuse: `block_state.rs` is near the line limit): 259 -> 260.
     // 0.72.0 Series 3 added `author::author_retirement`, `trust_retirement::author_key` and `foundation::layout::repository_format`: 260 -> 263.
-    assert_eq!(modules.len(), 263, "modules: {modules:?}");
+    // 0.72.0 Series 3 added `unaccepted_log`, `patch_exchange::unaccept` and `doctor::unaccept_all` (the log of work taken back, the verb, and its way out): 263 -> 266.
+    assert_eq!(modules.len(), 266, "modules: {modules:?}");
     assert!(
         !modules
             .iter()

@@ -218,7 +218,6 @@ fn seal_from_accepted_claim_impl(
             PrikkError::Integrity(format!("recognition claim {claim_id} does not exist"))
         })?;
     let claim = RecognitionClaimPayload::decode_canonical(&claim_envelope.canonical_payload)?;
-
     // §3 item 2: every named patch must be present. No partial application -- the same rule
     // Stage 3's §8.4 closure check enforces.
     for &patch_id in &claim.patch_ids {
@@ -292,6 +291,7 @@ fn seal_from_accepted_claim_impl(
         Some(_) => None,
         None => Some(ActiveLock::acquire_for_write(layout, DEFAULT_ACTIVE_NAME)?),
     };
+    crate::unaccepted_log::refuse_a_taken_back_claim(layout, claim_id)?; // 0.72.0: under the lock, a claim `sync unaccept` took back is not sealed
     crate::refs::ensure_no_incomplete_publication(layout).map_err(|error| {
         // 019 §5.2: name `ref complete` only when the refusal is a genuine N3 lead.
         if matches!(&error, PrikkError::IncompletePublication(_)) {

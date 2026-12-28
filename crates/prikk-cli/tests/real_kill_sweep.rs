@@ -36,6 +36,8 @@ mod s2;
 mod shapes;
 #[path = "real_kill_sweep/switched.rs"]
 mod switched;
+#[path = "real_kill_sweep/unaccept.rs"]
+mod unaccept;
 #[path = "real_kill_sweep/unborn.rs"]
 mod unborn;
 
@@ -259,6 +261,22 @@ fn trust_maintainer_move_earlier() {
 }
 
 /// 0.72.0 Series 3: the retirement of an AUTHOR key is the same append, of a `RetireAuthor` record, in a format-12 repository; every ordinal.
+/// 0.72.0 Series 3: the verbs that write the log of work taken back.
+#[test]
+fn sync_unaccept() {
+    sweep("sync_unaccept", unaccept::sync_unaccept);
+}
+
+#[test]
+fn sync_accept_again() {
+    sweep("sync_accept_again", unaccept::sync_accept_again);
+}
+
+#[test]
+fn doctor_unaccept_all() {
+    sweep("doctor_unaccept_all", unaccept::doctor_unaccept_all);
+}
+
 #[test]
 fn trust_author_retire() {
     sweep("trust_author_retire", shapes::trust_author_retire);
@@ -764,7 +782,8 @@ fn the_driver_counts_what_the_kit_counted_and_the_chmod_the_kit_missed() {
             harness::dry_count(&ctx, &shapes::repair_tails(&ctx)),
             // 0.61.0 Series 2 part 5: 116 -> 117: `--repair-tails` prints one line per file it covers, and the trust chain is the eleventh. P6: 117 -> 118, the chain's witness is the twelfth.
             // 0.63.0 Series 2 A3: 118 -> 120; Series 2b: 119: the anchor is the thirteenth file (`trust anchor: nothing to repair`), and `verify`'s text carries no line for it while it is whole.
-            119,
+            // 0.72.0 Series 3: 119 -> 120: the log of work taken back is the fourteenth file (`unaccepted log: nothing to repair`, a line on every repository).
+            120,
         ),
     ];
     for (name, got, _) in &counts {
@@ -773,6 +792,7 @@ fn the_driver_counts_what_the_kit_counted_and_the_chmod_the_kit_missed() {
     for (name, got, want) in &counts {
         assert_eq!(got, want, "{name}");
     }
-    assert_eq!(counts.iter().map(|c| c.1).sum::<u64>(), 647);
+    // 0.72.0 Series 3: 647 -> 648 (`--repair-tails` prints one line more).
+    assert_eq!(counts.iter().map(|c| c.1).sum::<u64>(), 648);
     let _ = std::fs::remove_dir_all(&ctx.root);
 }

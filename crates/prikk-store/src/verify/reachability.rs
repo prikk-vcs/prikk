@@ -232,7 +232,9 @@ fn compute_reachable_object_ids_with_pending_roots(
     // reaches every blob its own operations name -- "with the blobs they name," the handoff's own
     // wording, falls out of this one addition with no separate blob root needed.
     if include_pending_roots {
-        for patch_id in crate::patch_set_digest::patch_ids_pending(layout)? {
+        // 0.72.0: a claim taken back (`prikk sync unaccept`) roots nothing, so its patches read as unreached, as after `uncommit`. A log that cannot be read leaves every claim
+        // counting here (nothing is called unreached because of it); `verify` reports the log itself (`check_appended_file_tails`).
+        for patch_id in crate::patch_set_digest::patch_ids_pending_whatever_the_log(layout)? {
             frontier.push(patch_id);
         }
     }

@@ -29,6 +29,7 @@ mod remove_ref_candidates;
 mod remove_stale_temps;
 mod repair_tails;
 mod restore_queue_target;
+mod unaccept_all;
 pub use advice::Advice;
 pub use discard_damaged_commits::{
     DiscardDamagedCommitsPlan, discard_damaged_commits, plan_discard_damaged_commits,
@@ -47,6 +48,7 @@ pub use repair_tails::{
 pub use restore_queue_target::{
     CommitSummary, RestoreQueueTargetPlan, plan_restore_queue_target, restore_queue_target,
 };
+pub use unaccept_all::{UnacceptAllReport, UnreadableLog, plan_unaccept_all, unaccept_all};
 
 /// Severity assigned to a doctor diagnostic issue.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

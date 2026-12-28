@@ -126,6 +126,7 @@ mod trust_chain;
 mod trust_index;
 mod trust_retirement;
 // 0.57.0 step 3, S5b: `prikk uncommit`, the inverse of `commit` for work that has not been sealed.
+mod unaccepted_log;
 mod uncommit;
 mod unlock;
 pub(crate) mod verify;
@@ -258,6 +259,7 @@ pub use doctor::{
     remove_stale_temps, repair_object_index, repair_pointer_index_tail, repair_repository,
     repair_tails, restore_queue_target,
 };
+pub use doctor::{UnacceptAllReport, UnreadableLog, plan_unaccept_all, unaccept_all};
 pub use extract::{
     ExtractChainLink, ExtractPlan, ExtractPlanContent, ExtractPlanEntry, prepare_extract_plan,
     prepare_extract_plan_for_claim, read_extract_blob_content, rename_new_directory_no_replace,
@@ -329,6 +331,11 @@ pub use patch_exchange::{
     accept_exchange_artifact_streaming, export_exchange_artifact, patch_authors,
     pending_patches_with_claims,
 };
+// 0.72.0 Series 3 (format 12): `prikk sync unaccept`.
+pub use patch_exchange::{
+    MissingPatch, SealedPatch, UnacceptDone, UnacceptOutcome, UnacceptRefusal, WhyNeeded,
+    unaccept_patches,
+};
 pub use patch_inverse::{
     PatchInverseOperationKind, PatchInverseOperationSummary, PatchInversePlan,
     prepare_patch_inverse_plan,
@@ -353,7 +360,8 @@ pub use patch_set_digest::{
     PatchSetDigest, PatchSetResolution, accepted_but_unsealed_patch_ids, compute_patch_set_digest,
     compute_patch_set_digest_and_count_from_block, compute_patch_set_digest_for_ref,
     compute_patch_set_digest_from_block, patch_ids_named_by_any_held_block, patch_ids_pending,
-    patch_ids_reachable_from_block, patch_set_digest_preimage, resolve_patch_set_digest,
+    patch_ids_reachable_from_block, patch_ids_taken_back, patch_set_digest_preimage,
+    resolve_patch_set_digest,
 };
 pub use path::{RepoPath, validate_no_path_collisions, validate_repo_path};
 pub use point::{
@@ -449,8 +457,8 @@ pub use seal_from_accepted::{
     seal_from_accepted_claim_in_batch,
 };
 pub use show::{
-    PatchState, ShowBlobContent, ShowDeletePreimage, ShowOperation, ShowOperationContent,
-    ShowPatch, ShowPathResolution, show,
+    AcceptanceNote, PatchState, ShowBlobContent, ShowDeletePreimage, ShowOperation,
+    ShowOperationContent, ShowPatch, ShowPathResolution, show,
 };
 pub use signature_admission::{
     DroppedSignature, DroppedSignatureReason, MAX_COUNTED_SIGNATURES_PER_OBJECT,

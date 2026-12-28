@@ -1,0 +1,45 @@
+//! 0.72.0 Series 3: the text of `prikk doctor --unaccept-all [--plan-only]`.
+
+use prikk_store::{UnacceptAllReport, UnreadableLog};
+
+/// What was wrong with the log, what the new one takes back, what that costs, and where the damaged file went.
+pub(crate) fn print_unaccept_all_report(report: &UnacceptAllReport) {
+    match &report.was {
+        UnreadableLog::Missing => println!(
+            "the log of work taken back (.prikk/unaccepted.container) is missing, and a repository of format 12 always has it"
+        ),
+        UnreadableLog::Damaged(detail) => {
+            println!("the log of work taken back (.prikk/unaccepted.container) {detail}")
+        }
+    }
+    println!(
+        "{} {} claim(s) naming {} patch(es) that are held and sealed by no block:",
+        if report.plan_only {
+            "would take back"
+        } else {
+            "took back"
+        },
+        report.claim_ids.len(),
+        report.patch_ids.len()
+    );
+    for claim_id in &report.claim_ids {
+        println!("  claim {claim_id}");
+    }
+    for patch_id in &report.patch_ids {
+        println!("  patch {patch_id}");
+    }
+    println!(
+        "this takes back more than was lost: accepted work that you still wanted is no longer pending either. Accept its artifact again (`prikk sync accept <artifact>`) to have it back; nothing that was taken back returns"
+    );
+    if report.plan_only {
+        println!("plan only -- nothing written");
+        return;
+    }
+    match &report.kept {
+        Some(kept) => println!(
+            "the damaged file is kept: {kept}; `prikk doctor --recovery-list` lists it and `--recovery-restore` puts it back"
+        ),
+        None => println!("there was no file to keep; a new log was written"),
+    }
+    println!("a new log was written; `prikk verify` reads it");
+}

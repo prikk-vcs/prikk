@@ -227,6 +227,9 @@ pub struct ArchiveLeftOut {
     pub earlier_records: usize,
     /// Patches that were accepted (`sync accept`) and are not yet sealed, which **are** carried; `prikk sync pending` lists them.
     pub accepted_unsealed_patches: usize,
+    /// 0.72.0, format 12: claims `prikk sync unaccept` took back, left out of the archive with their patches and blobs (which count under `by_kind` as unreached, as `verify` counts them).
+    /// Zero where the walk could not be finished and nothing was left out.
+    pub taken_back_claims: usize,
     /// 0.72.0 (review H5): of those, the pending patches under a **retired AUTHOR key**, per key id (ids in order), counted **inside the export's own locks**, from the same list as
     /// [`accepted_unsealed_patches`](Self::accepted_unsealed_patches), so the two numbers can be compared. Empty below format 12 and where nothing is retired.
     pub pending_under_retired_keys: Vec<(String, usize)>,
@@ -310,7 +313,10 @@ fn export_archive_body(
     // 0.61.0: a repository with a trust chain carries the set it derives, not its root epoch (`carried_trust`); with none, its containers' bytes as before.
     let derived_trust = carried_trust::derived_sections(layout)?;
     // 0.71.0: what nothing reaches is left out, **when the walk finished**; planned before the first byte (the section headers carry their lengths).
-    let plan = reached::plan(layout);
+    // 0.72.0: **the log of work taken back is read before the first byte**, and an export over a log that cannot be read refuses (it would carry back what was withdrawn).
+    // `sync unaccept` holds the object-store lock the export holds, so the log cannot change under the run.
+    let taken_back = crate::unaccepted_log::taken_back_claims(layout)?;
+    let plan = reached::plan(layout, &taken_back);
     let accepted_unsealed_patches = reached::accepted_unsealed_patches(layout)?;
     let pending_under_retired_keys =
         crate::trust_retirement::pending_patches_under_retired_authors(layout)?;
@@ -330,6 +336,7 @@ fn export_archive_body(
         by_kind: Vec::new(),
         earlier_records: 0,
         accepted_unsealed_patches,
+        taken_back_claims: 0,
         pending_under_retired_keys,
         cautions: match &plan {
             reached::Plan::Filtered { cautions, .. } => cautions.clone(),
@@ -344,7 +351,10 @@ fn export_archive_body(
                 .find(|(planned, _)| *planned == object_type)
                 .map(|(_, section)| section)
                 .filter(|section| {
-                    section.unreached > 0 || section.superseded > 0 || section.leftover_bytes > 0
+                    section.unreached > 0
+                        || section.superseded > 0
+                        || section.leftover_bytes > 0
+                        || section.taken_back > 0
                 }),
             reached::Plan::Everything { .. } => None,
         };
@@ -355,6 +365,7 @@ fn export_archive_body(
         let entry = if let Some(section) = section_plan {
             left_out.total += section.unreached;
             left_out.earlier_records += section.superseded;
+            left_out.taken_back_claims += section.taken_back;
             object_counts.push((object_type, section.kept));
             reached::write_section_runs(
                 out,

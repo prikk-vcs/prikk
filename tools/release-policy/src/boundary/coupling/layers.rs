@@ -101,7 +101,7 @@ pub(super) const UPPER_LAYER: [&str; 37] = [
 /// A new top-level module appears on neither list and fails the gate until someone decides which
 /// side it belongs on. That decision is the growth-direction control: without it, a new module lands
 /// on whichever side a default puts it and the rule silently stops describing the store.
-pub(super) const LOWER_LAYER: [&str; 49] = [
+pub(super) const LOWER_LAYER: [&str; 50] = [
     // The core: the five modules of the declared cycles.
     "commit_boundary",
     "lifecycle_cache",
@@ -150,6 +150,9 @@ pub(super) const LOWER_LAYER: [&str; 49] = [
     // chain. Depends on `trust_index` (the root epoch), `foundation` and `lock_holder`-free leaves; `trust` (lower) reaches it, and it reaches nothing above.
     "trust_chain",
     "trust_index",
+    // 0.72.0 Series 3: the log of work taken back (`prikk sync unaccept`): one framed, append-only file read by `patch_set_digest`, `show`, `verify`, `archive` and `patch_exchange` (all upper) and
+    // written by `patch_exchange`, `format_upgrade` and `doctor` (upper). Depends on `trust_chain::framed` (the frame codec), `lock` and `foundation`; it reaches nothing above.
+    "unaccepted_log",
     "wal",
     "worktree_marker",
     // 0.56.0 step W2: the recorded worktree baseline (R1/R2), read and written by `commit`

@@ -678,6 +678,49 @@ fn build_corpus() -> Corpus {
         Corpus::cmd(&other, &["sync", "pending", "--format", "json"]),
         &[0],
     );
+    // 0.72.0 (format 12): the work taken back (`sync unaccept`), listed beside what is pending, taken back again (already taken back), and accepted again.
+    let twelve = setup_repo(&w, "twelve");
+    must(
+        &p(&twelve)
+            .args(["format", "upgrade", "--to", "12"])
+            .output()
+            .unwrap(),
+        "format upgrade --to 12",
+    );
+    must(
+        &p(&twelve)
+            .args(["sync", "accept", &xfile])
+            .output()
+            .unwrap(),
+        "sync accept at format 12",
+    );
+    let pending_output = p(&twelve).args(["sync", "pending"]).output().unwrap();
+    must(&pending_output, "sync pending at format 12");
+    let ids: Vec<String> = stdout_of(&pending_output)
+        .lines()
+        .filter_map(|line| line.strip_prefix("  "))
+        .map(str::to_string)
+        .collect();
+    assert!(!ids.is_empty(), "the corpus delivery holds pending patches");
+    let mut unaccept: Vec<&str> = vec!["sync", "unaccept"];
+    unaccept.extend(ids.iter().map(String::as_str));
+    unaccept.extend(["--format", "json"]);
+    c.keep("sync-unaccept", Corpus::cmd(&twelve, &unaccept), &[0]);
+    c.keep(
+        "sync-unaccept-replay",
+        Corpus::cmd(&twelve, &unaccept),
+        &[0],
+    );
+    c.keep(
+        "sync-pending-taken-back",
+        Corpus::cmd(&twelve, &["sync", "pending", "--format", "json"]),
+        &[0],
+    );
+    c.keep(
+        "sync-accept-again",
+        Corpus::cmd(&twelve, &["sync", "accept", &xfile, "--format", "json"]),
+        &[0],
+    );
     c.keep(
         "trust-add",
         Corpus::cmd(

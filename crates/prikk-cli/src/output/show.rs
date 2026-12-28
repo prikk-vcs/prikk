@@ -174,6 +174,16 @@ pub(crate) fn print_show(patches: &[ShowPatch], recognized_by: &[RecognizingClai
         if let Some(claim_id) = patch.resolved_through_claim_id {
             println!("resolved through claim: {claim_id}");
         }
+        // 0.72.0 (format 12): one line when the log of work taken back says something about the patch.
+        match patch.acceptance_note {
+            Some(prikk_store::AcceptanceNote::TakenBack) => println!(
+                "no longer accepted here: `prikk sync unaccept` took back every claim that named this patch; it is still held on this disk, and `prikk sync accept` of its artifact brings it back"
+            ),
+            Some(prikk_store::AcceptanceNote::NotKnown) => println!(
+                "not known whether it is still accepted here: the log of work taken back (.prikk/unaccepted.container) cannot be read; `prikk verify` names the damage and `prikk doctor --unaccept-all --plan-only` the way out"
+            ),
+            _ => {}
+        }
         for (index, operation) in patch.operations.iter().enumerate() {
             print_operation(index, operation);
         }
@@ -322,6 +332,13 @@ pub(crate) fn print_show_json(patches: &[ShowPatch], recognized_by: &[Recognizin
         // 0.56.0 step 1b: additive within `show-report-v1`.
         json.push_str(", \"state\": ");
         json.push_str(&escape_json_string(state_label(patch.state)));
+        // 0.72.0 (format 12), additive within `show-report-v1`: `"taken-back"` (every claim that named the patch was taken back), `"not-known"` (the log of work taken back
+        // cannot be read), else `null`.
+        json.push_str(", \"acceptance_note\": ");
+        match patch.acceptance_note {
+            Some(note) => json.push_str(&escape_json_string(note.word())),
+            None => json.push_str("null"),
+        }
         // 0.56.0 step 1b2, R4: additive within `show-report-v1`. `null` unless a pending patch's
         // own path actually resolved through a claim -- see `push_path`'s own `Some`/`None` idiom
         // for `"reason"`, reused here the same way.

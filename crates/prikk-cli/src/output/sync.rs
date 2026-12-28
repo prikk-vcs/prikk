@@ -11,7 +11,10 @@ use super::verification::escape_json_string;
 /// Print `prikk sync pending --format json`: `sync-pending-v1`. `entries` is already ordered by
 /// patch id (`pending_patches_with_claims`'s own order, unchanged from `accepted_but_unsealed_patch_ids`);
 /// each entry's own `claims` is already ordered by claim id -- neither is re-sorted here.
-pub(crate) fn print_sync_pending_json(entries: &[PendingPatchEntry]) {
+pub(crate) fn print_sync_pending_json(
+    entries: &[PendingPatchEntry],
+    taken_back: &[prikk_object::ObjectId],
+) {
     let mut json = String::new();
     json.push_str("{\n");
     json.push_str("  \"schema_version\": \"sync-pending-v1\",\n");
@@ -53,6 +56,16 @@ pub(crate) fn print_sync_pending_json(entries: &[PendingPatchEntry]) {
     if !entries.is_empty() {
         json.push_str("\n  ");
     }
+    json.push_str("],\n");
+    // 0.72.0 (format 12), additive within `sync-pending-v1`: the patches `sync unaccept` took back (held, no longer accepted), ascending; `[]` when none.
+    json.push_str("  \"taken_back_patches\": [");
+    json.push_str(
+        &taken_back
+            .iter()
+            .map(|id| escape_json_string(&id.to_string()))
+            .collect::<Vec<_>>()
+            .join(", "),
+    );
     json.push_str("]\n");
     json.push('}');
     println!("{json}");
@@ -162,6 +175,17 @@ pub(crate) fn print_sync_accept_json(
         "  \"recorded_author_key_count\": {},\n",
         report.recorded_author_key_count
     ));
+    // 0.72.0 (format 12), additive within `sync-accept-v1`: the claims taken back by `sync unaccept` that this accept brought back (always written; `[]` otherwise).
+    json.push_str("  \"accepted_again_claims\": [");
+    json.push_str(
+        &report
+            .brought_back_claims
+            .iter()
+            .map(|id| escape_json_string(&id.to_string()))
+            .collect::<Vec<_>>()
+            .join(", "),
+    );
+    json.push_str("],\n");
     json.push_str("  \"dropped_signatures\": [");
     for (index, dropped) in report.dropped_signatures.iter().enumerate() {
         if index > 0 {

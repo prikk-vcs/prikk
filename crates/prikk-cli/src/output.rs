@@ -28,6 +28,7 @@ pub(crate) mod status;
 mod sync;
 mod tag;
 mod trust;
+mod unaccept_all;
 mod unlock_json;
 pub(crate) mod verification;
 mod verify_additions;
@@ -59,6 +60,7 @@ pub(crate) use trust::{
     print_trust_add_json, print_trust_check, print_trust_check_json, print_trust_list,
     print_trust_list_json, statement_block,
 };
+pub(crate) use unaccept_all::print_unaccept_all_report;
 pub(crate) use unlock_json::print_unlock_listing_json;
 pub(crate) use verification::{
     print_repair_tails_report, print_verify_report, print_verify_report_json,

@@ -1992,6 +1992,16 @@ pub(crate) fn check_appended_file_tails(
         interior_damage,
     });
 
+    // 0.72.0 Series 3: the log of work taken back, the twelfth row (always present, empty outside format 12; a log that is missing at 12 is damage).
+    let (trailing_partial_bytes, tail_offset, interior_damage) =
+        crate::unaccepted_log::tail_status(layout);
+    rows.push(AppendedFileTailStatus {
+        label: "unaccepted log",
+        trailing_partial_bytes,
+        tail_offset,
+        interior_damage,
+    });
+
     Ok(rows)
 }
 

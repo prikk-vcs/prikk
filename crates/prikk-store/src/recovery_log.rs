@@ -535,6 +535,9 @@ pub(crate) fn repairable_sources(layout: &RepositoryLayout) -> Result<Vec<String
     // 0.63.0 Series 2b (review F2): and its anchor, which `doctor --repair-tails` truncates the tail of like the witness (RFC 168's contract: every repair is undone by
     // `--recovery-restore`). Read by its own frames: no meaning files.
     paths.push(layout.trust_anchor_container_path());
+    // 0.72.0 Series 3: the log of work taken back (format 12): `doctor --repair-tails` cuts its tail and `doctor --unaccept-all` replaces it whole, and both are undone by
+    // `--recovery-restore` like every repair. Read by its own frames: no meaning files.
+    paths.push(layout.unaccepted_log_path());
     paths.push(layout.author_key_container_path());
     // RFC 155 Part I-A: `archive import`'s cancel is the first writer ever to truncate an object
     // container (Rule B's own "object containers... report only" has held everywhere else) --

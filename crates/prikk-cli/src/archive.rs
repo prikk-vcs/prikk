@@ -144,6 +144,12 @@ fn print_left_out(left_out: &prikk_store::ArchiveLeftOut) {
     for caution in &left_out.cautions {
         println!("note: {caution}");
     }
+    if left_out.taken_back_claims > 0 {
+        println!(
+            "left out: {} claim(s) of work taken back (`prikk sync unaccept`), with the patches and blobs only they reach (counted above); a repository made from this archive does not have them, and a copy of .prikk/ keeps them",
+            left_out.taken_back_claims
+        );
+    }
     if left_out.accepted_unsealed_patches > 0 {
         println!(
             "accepted, not sealed: {} patch(es) are carried; `prikk sync pending` lists them",
@@ -210,7 +216,7 @@ fn print_export_report_json(report: &prikk_store::ArchiveExportReport, output: &
         })
         .collect();
     json.push_str(&format!(
-        "  \"left_out\": {{\n    \"filtered\": {},\n    \"not_filtered_because\": {},\n    \"total\": {},\n    \"by_kind\": {{\n{}\n    }},\n    \"earlier_records\": {},\n    \"accepted_unsealed_patches\": {},\n    \"cautions\": [{}]\n  }},\n",
+        "  \"left_out\": {{\n    \"filtered\": {},\n    \"not_filtered_because\": {},\n    \"total\": {},\n    \"by_kind\": {{\n{}\n    }},\n    \"earlier_records\": {},\n    \"accepted_unsealed_patches\": {},\n    \"taken_back_claims\": {},\n    \"cautions\": [{}]\n  }},\n",
         left_out.filtered,
         left_out
             .not_filtered_because
@@ -220,6 +226,7 @@ fn print_export_report_json(report: &prikk_store::ArchiveExportReport, output: &
         kinds.join(",\n"),
         left_out.earlier_records,
         left_out.accepted_unsealed_patches,
+        left_out.taken_back_claims,
         left_out
             .cautions
             .iter()

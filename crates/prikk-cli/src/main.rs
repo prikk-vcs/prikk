@@ -52,6 +52,7 @@ mod setup;
 mod stderr;
 mod stdout;
 mod sync;
+mod sync_unaccept;
 mod tag;
 mod tree;
 mod trust_author;
@@ -2351,6 +2352,18 @@ fn run_doctor(args: Vec<String>) -> std::result::Result<(), CliError> {
         if doctor_args.plan_only {
             println!("plan only -- nothing written");
         }
+        return Ok(());
+    }
+    // 0.72.0 Series 3: `--unaccept-all [--plan-only]`: its own verb, run alone (args.rs refuses every combination).
+    if doctor_args.unaccept_all {
+        let report = if doctor_args.plan_only {
+            prikk_store::plan_unaccept_all(&layout)
+        } else {
+            prikk_store::unaccept_all(&layout)
+        }
+        .map_err(CliError::from)?;
+        println!("doctor repository: {}", layout.prikk_dir().display());
+        crate::output::print_unaccept_all_report(&report);
         return Ok(());
     }
     // 0.61.0 Series 1 part 4: `--remove-stale-temps [--plan-only] [--force]`: its own verb, run alone (args.rs refuses every combination).

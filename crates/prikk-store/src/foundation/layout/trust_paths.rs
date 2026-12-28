@@ -14,6 +14,13 @@ pub(super) const TRUST_RECORD_FILES: [&str; 3] = [
 ];
 
 impl RepositoryLayout {
+    /// **The log of work taken back** (0.72.0, format 12; `prikk sync unaccept`): one append-only file of framed records, *unaccepted* and *accepted*, in one order, the last record about a
+    /// claim deciding. Directly under `.prikk`, as the format marker is. Made empty by `format upgrade --to 12` before the marker moves; read only in a repository of format 12.
+    #[must_use]
+    pub fn unaccepted_log_path(&self) -> PathBuf {
+        self.prikk_dir().join("unaccepted.container")
+    }
+
     /// `trust import`'s own journal (0.61.0 release prep P6): written atomically before the import's first write and removed after its last, naming the hash of the
     /// trust-record file it imports. **Only `trust import` reads or writes it**; it is how a rerun tells an interrupted import of the same file from a repository that
     /// merely holds a record that is a prefix of the file's.
