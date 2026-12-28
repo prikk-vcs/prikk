@@ -334,9 +334,9 @@ fn an_inline_test_module_is_not_production() {
         // 0.70.0 Series 4c (4.4): the walk returns the nested repositories it skipped, and the *no node-addressed changes* sentence names them, 2,134 -> 2,142.
         // 0.70.0 fix 14: the `test-support` hook that leaves an author key's material unrecorded (`unrecorded-author`, one call and an `if`), 2,142 -> 2,149.
         // 0.71.0 release preparation F1: two more `test-support` hooks (`blob-not-stored`, `delete-wrong-preimage`: a call and an `if`, and a short block), 2,149 -> 2,166.
-        // 0.72.0 Series 3: no authoring signs with an AUTHOR key this repository retired, the check beside the others before the first write, 2,166 -> 2,169.
+        // 0.72.0 Series 3: no authoring signs with an AUTHOR key this repository retired, the check beside the others before the first write, 2,166 -> 2,169. The review's H2 (the refusal compares the key as well as the id: the call takes the signer's public key), 2,169 -> 2,173.
         physical,
-        2169,
+        2173,
         "the fixture moved; re-read it before trusting this"
     );
 
@@ -351,8 +351,8 @@ fn an_inline_test_module_is_not_production() {
     // 0.63.0 Series 3d H1: 1986 -> 2035. 3e J1: 2035 -> 2043. 0.64.0 C1: 2043 -> 2047. 0.64.0 Series 2d C1: 2047 -> 2052. 0.65.0 Series 3 part 2 (A1): 2052 -> 2055.
     // 0.66.0 Series 4b (Q3): 2055 -> 2057. 0.67.0 Series 3 A5: 2057 -> 2085. 0.70.0 Series 4c (4.4): 2085 -> 2093.
     // 0.70.0 fix 14: the `unrecorded-author` hook, 2093 -> 2100. 0.71.0 release preparation F1: the two hooks, 2100 -> 2117.
-    // 0.72.0 Series 3: no authoring signs with a retired AUTHOR key, 2117 -> 2120.
-    assert_eq!(counted.production_lines, 2120);
+    // 0.72.0 Series 3: no authoring signs with a retired AUTHOR key, 2117 -> 2120; the review's H2 (the key as well as the id), 2120 -> 2124.
+    assert_eq!(counted.production_lines, 2124);
     assert_eq!(
         physical - counted.production_lines,
         49,
