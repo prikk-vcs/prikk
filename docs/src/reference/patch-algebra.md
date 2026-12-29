@@ -10,13 +10,14 @@ For command syntax and examples, see the [merge evidence](../guide/merge-evidenc
 ## Core Caveats
 
 - Prikk is early implementation software and is not a production Git replacement.
-- Patch algebra and merge evidence are currently read-only analysis surfaces.
+- `prikk merge-evidence` and `prikk merge-plan` are read-only analysis: they write nothing. `prikk merge` runs the same proof and then
+  writes.
 - `prikk merge-evidence` and `prikk merge-plan` require explicit left and right target inputs, and a baseline: the one given, or the newest
   block both targets reach. They do not infer branch merge intent.
 - Current confluence results apply only to the supported operation subset and the selected explicit
   candidate sequences.
-- `Confluent` and `ConfluentSubset` alone do not create a merge commit — `prikk merge` (DC-74) is the
-  separate, explicit command that executes a confluent merge; see the [merge guide](../guide/merge.md).
+- `Confluent` and `ConfluentSubset` alone write nothing: `prikk merge` is the separate, explicit command that executes a confluent merge
+  and records a merge block; see the [merge guide](../guide/merge.md).
 - prikk has no active-WAL merge drafts, worktree conflict materialization, conflict-resolution UI, persisted
   proof or plan objects, same-node text operational transforms, path-scoped analysis, or public stable Rust
   APIs ([what is not built](#what-is-not-built)).
@@ -73,7 +74,7 @@ The current check requires:
 - final lifecycle states to be equal.
 
 This is not automatic branch merge semantics. It does not choose a merge base (the commands find one when `--baseline-block` is left out), publish a result,
-materialize a worktree, create a merge commit, or create multi-parent Blocks.
+materialize a worktree, or record a merge block (`prikk merge` records one, after the same proof).
 
 ## Evidence Outcomes
 
@@ -105,7 +106,7 @@ Current public reason-code names include:
 | `proven_confluent` | The selected pair or sequence passed the current confluence proof. |
 | `pair_conflict` | A cross-side pair produced a conflict witness. |
 | `ordered_dependency` | A cross-side pair requires a specific order. |
-| `unsupported_operation` | The operation or relation is outside the current supported subset: a symlink create or delete, the one operation kind the proof does not replay, or (rarely) a pair classified independent whose replay does not agree. |
+| `unsupported_operation` | The operation or relation is outside the current supported subset: a symlink create or delete, the one operation kind the proof does not replay; or a pair classified independent whose replay does not agree, such as a swap of two files made in one commit, beside any change on the other side ([Merge](../guide/merge.md)). |
 | `same_node_text_transform_deferred` | Same-node text operational transforms are intentionally deferred. |
 | `sequence_internal_dependency_deferred` | A sequence-internal dependency blocks flat confluence analysis: an operation does not replay alone against the baseline, and an earlier operation on its side either orders before it or acts on the same file. |
 | `pair_replay_failed` | An operation on one side does not replay against the baseline, and no earlier operation on its side acts on the same file or orders before it. Histories made with `prikk mv` and `commit` reach it: a rename onto a path that an earlier delete or rename on its own side freed, and a swap or chain of renames split across commits. A patch not authored against its side's history (crafted or damaged input) or a proof-engine fault reaches it too. |
@@ -130,17 +131,16 @@ Current public proof phases include:
 
 ## Conflict Witness Kinds
 
-`reason_code: pair_conflict` names the outcome bucket, not the reason: all thirteen conflict-witness
-kinds `patch_algebra` distinguishes internally reported as the same generic `pair_conflict` code,
-which told a reader nothing about *why* a specific pair conflicted (conflict-witness-presentation
-handoff v1). `MergeEvidenceDisplayItem` now additionally carries the specific kind, path, and node
-identity a cross-side (`Conflict`/`OrderedDependency`) item's witness recorded:
+`reason_code: pair_conflict` names the outcome bucket, not the reason: it does not say *why* a specific pair conflicts. A cross-side
+(`Conflict` or `OrderedDependency`) item also records the specific kind, path and node identity its witness found. **The text of
+`merge-evidence` and `merge-plan` does not print them. `merge-plan --format json` does**, in `items[].witness_kind`,
+`items[].witness_path` and `items[].witness_node_id` ([JSON output](json.md#merge-plan-v1)):
 
 | Field | Meaning |
 |---|---|
-| `witness_kind` | The specific reason this pair conflicts or orders, as a stable kebab-case label. `None` for items with no underlying witness. |
-| `witness_path` | The repository-relative path the witness recorded as the reason for conflict, when it recorded one. Distinct from each side's own `operation.path`/`peer_operation.path`: derived from whichever operand's own path field or live baseline path resolves (conflict-witness-path-derivation handoff v1), so it is present even for node-identity conflicts where neither side's own operation carries a path at all — as long as the shared node has a live entry in the baseline. `None` when the two operands resolve to two different paths (a single field cannot pick one) or when the node has no live baseline entry to derive from. |
-| `witness_node_id` | The shared node identity, typed (not a rendered string — no stable human-facing node-identity rendering exists in this codebase to freeze into this field). The only correlating signal for the conflicts that stay genuinely path-less: a node-identity mismatch against a node with no live entry in the baseline at all. |
+| `witness_kind` | The specific reason this pair conflicts or orders, as a stable kebab-case label. `null` for an item with no witness. |
+| `witness_path` | The repository-relative path the witness recorded as the reason for conflict, when it recorded one. Distinct from each side's own `operation.path`/`peer_operation.path`: derived from whichever operand's own path field or live baseline path resolves, so it is present even for node-identity conflicts where neither side's own operation carries a path at all — as long as the shared node has a live entry in the baseline. `null` when the two operands resolve to two different paths (a single field cannot pick one) or when the node has no live baseline entry to derive from. |
+| `witness_node_id` | The shared node identity, as 64 hex digits; `null` when the witness recorded none. The only correlating signal for the conflicts that stay genuinely path-less: a node-identity mismatch against a node with no live entry in the baseline at all. |
 
 Current `witness_kind` labels:
 
@@ -160,9 +160,9 @@ Current `witness_kind` labels:
 | `malformed-operation` | The operation itself failed to decode into usable facts. |
 | `unknown-relation` | The pair's relation does not match any more specific classification. |
 
-These labels are **an external interface**, the same footing `reason_code` and proof-phase strings
-are already on (Privacy and Output Limits, below): renaming, removing, or reusing one is a breaking
-change to any tool reading merge evidence.
+These labels are **an external interface** in `merge-plan --format json`, on the same footing as `reason_code` and the proof-phase
+strings: renaming or removing one, or reusing it for another meaning, breaks a tool that reads the JSON. The set is open, so a new label
+may be added, and a reader carries one it does not know as a string ([JSON output](json.md#what-a-consumer-may-rely-on)).
 
 ## Conflict Resolution Is Refused By Design
 
@@ -197,7 +197,7 @@ status:
 
 | Evidence outcome | Plan status | Action |
 |---|---|---|
-| `Confluent` | `ConfluentSubset` | Review the evidence, then run `prikk merge` (DC-74) to execute. |
+| `Confluent` | `ConfluentSubset` | The program prints one of two actions. Usually: `review the evidence, then run 'prikk merge' to execute`. Where the right side holds no patch the left lacks since the baseline: `nothing to merge: the right side holds no patch the left lacks since the baseline, so a merge of it into the left has nothing to adopt`; `prikk merge` then refuses. |
 | `Conflict` | `BlockedConflict` | Inspect evidence; conflict resolution is not implemented. |
 | `OrderedDependency` | `BlockedOrderedDependency` | Inspect ordering evidence; execution ordering policy is not implemented. |
 | `Unsupported` | `BlockedUnsupported` | Inspect unsupported operation evidence. |
@@ -207,12 +207,13 @@ status:
 | `InvalidCandidate` | `BlockedInvalidCandidate` | Select valid sealed candidates before planning. |
 
 `ConfluentSubset` is intentionally narrow. It means the selected candidates are proven confluent only
-for the currently supported subset. It is not a whole-merge guarantee and does not mean Prikk can
-create a merge commit.
+for the currently supported subset. It is not a whole-merge guarantee, and a plan writes nothing: `prikk
+merge` is what records the merge block.
 
 ## Privacy and Output Limits
 
-Evidence and plan output are intended for human diagnostics, not as durable machine-readable schema.
+The text of `merge-evidence` and `merge-plan` is for people to read: its lines are not a schema. The machine-readable form is
+`merge-plan --format json` (`merge-plan-v1`, [JSON output](json.md#merge-plan-v1)); `merge-evidence` has no JSON form.
 The current display model avoids raw replacement text, raw text spans, blob bytes, absolute host
 paths, `.prikk` private paths, signer secrets, key material, arbitrary object debug dumps, and raw
 operation payloads. Displayed paths are repository-relative when available and safe.

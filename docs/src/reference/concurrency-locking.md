@@ -11,8 +11,8 @@ threat model](./trust-threat-model.md) and the [security and signing setup](../g
 - Prikk is early implementation software and is not a production Git replacement.
 - Locks are local lock files. They are not distributed locks, remote coordination, hosted-forge locks, or filesystem leases.
 - There is no global repository lock.
-- Lock conflicts and stale-baseline ref publication conflicts both surface as `LockConflict`, but they have different causes and operator
-  responses.
+- Lock conflicts and stale-baseline ref publication conflicts both print as `lock conflict:` (the second names `ref CAS mismatch`),
+  but they have different causes and operator responses.
 - A lock left behind after a crash is cleared by an operator, through `prikk unlock`: not automatically, and not by a doctor repair.
   `prikk unlock --lock` refuses a holder that appears to be running, or whose liveness is unknown, unless `--force`. There is no lock
   expiry or automatic lock stealing. A writer that finds a lock held by a process that **appears to be running** waits for it, for at
@@ -43,7 +43,7 @@ There is no temporary-candidate mechanism: ref publication writes into a shared,
 append-only record has no candidate value to stage before becoming durable.
 
 The lock primitive is the same for every lock above. The store creates the lock file with exclusive file creation. If the file already
-exists, acquisition waits or fails with `LockConflict` ([below](#waiting-for-a-holder-that-is-running)). When acquisition succeeds, the
+exists, acquisition waits or fails with `lock conflict` ([below](#waiting-for-a-holder-that-is-running)). When acquisition succeeds, the
 file body records who took it, between a version line and an end line:
 
 ```text
@@ -73,7 +73,7 @@ whether the repository is safe to mutate.
 lock matters only while its holder runs; after a power loss no holder is alive, so what the disk kept of a lock cannot let two writers in.
 Nothing reads a lock left behind as evidence that an operation was interrupted: every recovery decision is made from the data (torn tails,
 pointer leads, the import journal, the markers) and is the same with the lock present or absent. A lock is read for four things only: to
-refuse (`LockConflict`), by `prikk unlock`, by `prikk doctor`'s held-lock finding, and by the in-flight judge, which treats only a holder
+refuse (`lock conflict`), by `prikk unlock`, by `prikk doctor`'s held-lock finding, and by the in-flight judge, which treats only a holder
 that *appears to be running* as in flight (a missing lock, a dead holder and a holder that cannot be judged are all "interrupted").
 
 So the lock file's directory entry and its removal are not made durable, and a power loss can leave exactly these, each of which a killed
@@ -83,7 +83,7 @@ process already leaves and each of which ends in a command you can type:
 |---|---|---|
 | no lock file (its name did not reach the disk) | no locks currently held | none needed |
 | a lock with its whole body (a lock the holder never removed, or whose removal did not reach the disk) | does not appear to be running: the machine has restarted since the lock was taken | `prikk unlock --lock <path> --yes` |
-| a lock with an empty or short body (the body did not reach the disk) | unknown: the lock body is incomplete | `prikk unlock --lock <path> --force`, after confirming no prikk process is running |
+| a lock with an empty or short body (the body did not reach the disk) | `kind: unknown`, and `unknown: the lock body is incomplete` | `prikk unlock --lock <path> --force`, after confirming no prikk process is running |
 
 The body is synced, so that a lock whose name did reach the disk keeps its whole body in the common case and `--yes` is the way out. The
 directory entry's reaching the disk with the file's sync is the behaviour of the journalling file systems prikk is run on (ext4, XFS,
@@ -104,11 +104,15 @@ These lock files are local synchronization state. They are not history, trust ev
 
 ## Active Session Locking
 
-The default active session stores pending Patch envelopes before seal:
+The default active session stores pending Patch envelopes before seal. `queue.wal` holds them, `ref-name` names the ref that owns them,
+`witness` is the commit witness (one record, for the newest commit the queue acknowledged), and `declarations` holds the moves declared
+with `prikk mv`. `active.lock` is there while the lock is held:
 
 ```text
 active/default/queue.wal
 active/default/ref-name
+active/default/witness
+active/default/declarations
 active/default/active.lock
 ```
 
@@ -126,8 +130,14 @@ The active lock protects writes to this active-session state:
   what they will write, the current branch where `--ref` is not given included, until the run ends;
 - `mv` holds it from before it looks at its two paths until the move is declared;
 - `branch close` takes it before its checks, then the ref's lock;
-- `branch switch`, `uncommit`, and the commands that write the worktree after publishing take it too;
-- a trust change (`trust maintainer add`, `remove`, `retire`, `rotate`) takes it, then the trust-policy lock.
+- `branch switch`, `uncommit`, `merge`, `sync seal` and the other commands that write the worktree after publishing take it too;
+- `sync accept`, `sync unaccept`, `format upgrade`, `bundle import` and `archive import` take it from before their first write to the end
+  of the run;
+- these `doctor` repairs take it: `--repair-wal-tail`, `--repair-tails`, `--discard-damaged-commits`, `--restore-queue-target`,
+  `--remove-ref-candidates`, `--remove-stale-temps`, `--unaccept-all`, and `--rebuild-caches` without `--plan-only`;
+- `verify` takes it only to clear the provisional-worktree marker, after a run that replay-verified the worktree;
+- a trust change (`trust maintainer add`, `remove`, `retire`, `rotate`, `trust author retire`, `trust apply`, `trust import`) takes it,
+  then the trust-policy lock.
 
 **Every command that writes the worktree takes this one lock.** A second one waits for it and then judges the worktree and the refs as the
 first left them, or is refused. **What a command decides from the current branch, it reads under this lock:** `commit`, `seal`,
@@ -200,9 +210,9 @@ The pointer-index append is the publication commit point. If interruption leaves
 publication is finished by `seal`'s retry or by `prikk ref complete <ref>`. Both take the active lock and the same ref-specific lock, check
 the completing key against the local maintainer trust policy, revalidate the retained WAL, RefState, Block, sequence, and old and new ids,
 then append the exact deterministic RefUpdate. `ref complete` does not need the original signer. A structurally incomplete final log frame
-may be truncated only by those paths after the complete prefix verifies. A publishing command (`seal`, `branch create`, `branch close`,
-`tag create`) also refuses before it appends when the ref log has an incomplete tail, unless the tail is its own ref's interrupted
-publication (`ensure_may_publish`, `refs.rs`); `commit` does not check the ref log, so a torn tail does not block a commit, but it blocks
+may be truncated only by those paths after the complete prefix verifies. A publishing command (`seal`, `merge`, `branch create`,
+`branch close`, `branch reopen`, `tag create`, `sync adopt-tag`) also refuses before it appends when the ref log has an incomplete tail,
+unless the tail is its own ref's interrupted publication; `commit` does not check the ref log, so a torn tail does not block a commit, but it blocks
 every publish except the pending retry of the ref that leads, until it is repaired.
 
 Doctor diagnoses interrupted publication but does not sign, append, promote, or reconstruct a missing pointer. `--repair-main-ref` is a
@@ -218,18 +228,24 @@ switched, not the container's content the way CAS protects a ref's baseline. For
 Compaction](./repository-layout.md#compaction).
 
 The ref log has one slot and is never compacted; its lock is held by ref publication. The object-store lock is described in its own
-section below; it is a leaf taken and released around an object append.
+section below; it ranks last, and is taken around one object append or held across a command's many writes.
 
 Ref publication acquires the ref-pointer-index and ref-log container locks together, in that order, in addition to (not instead of) the
-per-ref lock above. A trust change acquires the trust-policy container lock in addition to `active.lock`. `bundle import` acquires the
-received-ref-index container lock for its pointer write.
+per-ref lock above. A trust change acquires the trust-policy container lock in addition to `active.lock`.
+
+These commands hold container locks for the whole run, and not for one write. `bundle import` holds `active.lock`, the received-ref-index
+lock and the object-store lock from before its first write to its last, and with `--adopt` the ref-pointer-index and ref-log locks too.
+`archive import` holds the object-store, ref-pointer-index, ref-log and received-ref-index locks, and then takes `active.lock`.
+`archive export` holds all five container locks.
 
 ## The Object Store Lock
 
-Every object append (a Patch from `commit`, a Block from `seal` or `merge`, a Tag from `tag create`, a RefState from any ref publication,
-the objects `bundle import` and `sync accept` bring in) goes through one function, `append_object_under_lock` (`object_store.rs`), which
-holds the `ObjectStore` container lock across the whole append. That span is the point: the container's length is read, the record is
-appended, and the index entry recording that offset is appended, all inside one exclusive region.
+Every object append holds the `ObjectStore` container lock across the whole append. That span is the point: the container's length is
+read, the record is appended, and the index entry recording that offset is appended, all inside one exclusive region. The hold has one
+of two lengths. A command that appends one object at a time takes the lock for each append and releases it after (a Block from `seal`
+or `merge`, a Tag from `tag create`, a RefState from a ref publication). A command that writes many objects in one call (`commit`, for
+the file contents it stores, `bundle import`, `archive import`, `sync accept`) takes it once, before its first write, and holds it to
+its last.
 
 **Why the whole span and not just the write.** The container is opened `O_APPEND`, so the kernel already makes two concurrent appends land
 intact and in some order: the *bytes* are never the problem. What would race is the offset, derived from the container length *before* the
@@ -238,11 +254,15 @@ would then point at the other's record: the container well-formed, the index wro
 an envelope with computed id <other>` (`prikk doctor --repair-index` rebuilds it; see [integrity and recovery
 diagnostics](./integrity-recovery.md#--repair-index)).
 
-**The lock is a leaf.** Nothing is acquired while it is held, which makes it safe to take inside a call that `publish_ref` already makes
-while holding a `RefLock` and the ref container locks. The nesting is one-directional and no inversion is expressible, so the fixed order
-gains one line rather than a new pairwise rule:
+**The lock ranks last, and one append is a leaf.** A single append acquires nothing while it holds the lock, which makes it safe to take
+inside a ref publication, which already holds the ref's lock and the ref container locks. The nesting is one-directional and no inversion
+is expressible, so the fixed order gains one line rather than a new pairwise rule:
 
-> The object-store lock is never held while acquiring any other lock.
+> A single append holds the object-store lock while acquiring no other lock.
+
+The commands that hold the lock across many writes are not leaves. A ref publication inside `bundle import --adopt` or `archive import`
+takes the ref's lock while the object-store lock is held, and `archive import` takes `active.lock` after its container locks, the one
+place the order is inverted ([why that cannot make two commands wait for each other](#waiting-for-a-holder-that-is-running)).
 
 **It is refused, not shared, like every other lock here.** Two commands that both append objects at the same moment do not both proceed:
 the second waits for the first if the first appears to be running ([below](#waiting-for-a-holder-that-is-running)), and otherwise gets
@@ -406,7 +426,7 @@ while it waits leaves the locks it already held.
   A lock whose holder is gone, or was never judged (the wait is off), says ``run `prikk unlock` to list held locks, or `prikk unlock
   --lock <path>` to clear one once the process that held it is confirmed gone``, with the lock's own path. The same holds for every lock
   kind; exit codes, finding ids and stdout are the same whether or not a command waited.
-- **Who never waits.** `verify`, `status`, `doctor` (including its repair verbs), `unlock` and `compact` refuse at once: a command that
+- **Who never waits.** `verify`, `status`, `worktree-status`, `doctor` (including its repair verbs), `unlock` and `compact` refuse at once: a command that
   reports or repairs says what it finds.
 - **Why two waiters cannot wait for each other.** The locks have one fixed order: the active lock, then the ref lock, then the container
   locks in `LockableContainer`'s order (pointer index, ref log, received index, trust policy), the object store last. **A command waits
@@ -434,7 +454,7 @@ anything: the cleanup path is `prikk unlock` alone.
 followed by a note that the liveness is advisory. `prikk unlock --lock <path>` clears one lock, after printing its details, and asks for a
 typed `yes` unless `--yes` is passed for scripting.
 
-**`prikk unlock --pid <pid>` clears every lock one stopped process left** (0.72.0): a killed `bundle import --adopt` leaves five or six, one recorded pid, each with its own long path. The listing prints the exact command when one holder left more than one (*5 of these were left by one process (recorded pid 90024): `prikk unlock --pid 90024` …*). It lists the locks it will clear, asks once (a typed `yes`, or `--yes`), and each lock is read again as it is removed: it is cleared only if it still records the same pid **and** start time and its holder still reads *does not appear to be running*; a lock taken again by a new process since stays, and the command exits `1` and says which. **It is not a wider `--force`.** If any lock of that pid *appears running* or is *unknown*, or the locks record more than one start time (a pid used again), **nothing is cleared** and the refusal names the lock; `--pid` takes neither `--force` nor `--lock`. *Does not appear to be running* is not proof it is safe to clear: confirm it yourself, as for one lock. `prikk unlock --format json` (`unlock-listing-v1`) is unchanged.
+**`prikk unlock --pid <pid>` clears every lock one stopped process left** (0.72.0): a killed `bundle import --adopt` leaves five or six, one recorded pid, each with its own long path. The listing prints the exact command when one holder left more than one (*5 of these were left by one process (recorded pid 90024): `prikk unlock --pid 90024` …*). It lists the locks it will clear, asks once (a typed `yes`, or `--yes`), and each lock is read again as it is removed: it is cleared only if it still records the same pid **and** start time and its holder still reads *does not appear to be running*; a lock taken again by a new process since stays, and the command exits `1` and says which. **It is not a wider `--force`.** If any lock of that pid *appears running* or is *unknown*, or the locks record more than one start time (a pid used again), **nothing is cleared** and the refusal names the lock; `--pid` takes `--yes` and nothing else: `--lock`, `--force` and `--format` are refused, with exit 2 (*unlock --pid clears every lock one stopped process left; it takes --yes, and not --lock, --force or --format …*). *Does not appear to be running* is not proof it is safe to clear: confirm it yourself, as for one lock. `prikk unlock --format json` (`unlock-listing-v1`) is unchanged.
 
 **A holder that appears running, and a holder whose liveness is unknown, are refused** (exit 1, a precondition: for *appears running* it
 names the pid and the start time, for *unknown* the reason the check gave), whatever `--yes` or a typed `yes` says; only `--force` clears
@@ -469,8 +489,8 @@ come from this machine.
   clear: confirm that no prikk process is writing the repository first. This is the only answer `--yes` clears.
 - **unknown**: the check cannot be made, and the listing says why: the lock was written by an older prikk that records no start time; its
   body is incomplete (still being written, or damaged: its pid is never read; **a body that is empty or cut short is what a writer leaves
-  when it is killed while creating its lock**, and the listing says `unknown: the lock body is incomplete: still being written, or
-  damaged`: `--yes` refuses it, and `--force` clears it once you have confirmed that no prikk process is using the repository); it was
+  when it is killed while creating its lock**, and the listing prints `kind: unknown`, `recorded pid: (not read: the lock body is incomplete)` and `liveness: unknown: the lock body is
+  incomplete: still being written, or damaged; not proof it is safe to clear`: `--yes` refuses it, and `--force` clears it once you have confirmed that no prikk process is using the repository); it was
   taken in another PID or time namespace, on another operating system, or **on another machine** (a repository on a shared drive holds
   other machines' locks, and a lock whose machine identity differs from this one's is never read as running or as not running from here);
   a field of the record is missing or cannot be read (including a machine identity that cannot be compared); or the operating system would
@@ -513,8 +533,9 @@ The model is conservative:
 - one writer or one `prikk compact` run can hold each compacting container's lock;
 - the object-store lock serializes two commands that both write objects: the second waits for the first for a few seconds when the first
   appears to be running, and is refused with `lock conflict` when it does not or the wait runs out; it is never queued behind a holder
-  that is not running. A command that writes many objects in one call (`commit`, `bundle import`, `sync accept`) holds it once across that
-  whole write, not once per object, so a concurrent writer meets the refusal for that whole span;
+  that is not running. A command that appends one object holds it for that append. A command that writes many objects in one call
+  (`commit`, `bundle import`, `archive import`, `sync accept`) holds it once across that whole write, not once per object, so a
+  concurrent writer meets the refusal for that whole span;
 - the default active WAL serializes the command flows that author and then seal active state;
 - read-only verification, doctor analysis, history inspection, checkout planning, merge evidence, merge planning, `bundle verify` and
   `bundle preview` create none of these lock files, though they read mutable repository state.
@@ -535,14 +556,14 @@ tested is in [durability and crash recovery](./durability-recovery.md#which-test
 | Claim | Source anchors |
 |---|---|
 | Active and ref locks use exclusive anchored file creation, required-sync the lock file (not its directory), retain a stale lock on acquisition-sync failure, and attempt best-effort removal on drop, with no sync. | [`lock.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/lock.rs), [DC-37](https://github.com/prikk-vcs/prikk/blob/main/rfcs/accepted/DC-37-REQUIRED-FILESYSTEM-DURABILITY.md) |
-| Existing lock files fail closed as `LockConflict`, and current locks have no stale-lock stealing. | [`lock.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/lock.rs), [durability and crash recovery](./durability-recovery.md) |
+| Existing lock files fail closed as `lock conflict`, and locks have no stale-lock stealing. | [`lock.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/lock.rs), [durability and crash recovery](./durability-recovery.md) |
 | Active-session append holds `active.lock` before appending to the active WAL. | [`active.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/commit_boundary/active.rs), [`wal.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/wal.rs) |
 | Worktree patch authoring holds `active.lock` across the active-WAL guard and final WAL append; a commit for another ref than the queue's owner is refused. | [`node_authoring.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/commit_boundary/worktree_patch/node_authoring.rs), [DC-15](https://github.com/prikk-vcs/prikk/blob/main/rfcs/done/DC-15-ACTIVE-SESSION-INTEGRITY-HARDENING.md) |
 | Rollback-draft append acquires `active.lock` before appending rollback-draft state. | [`rollback/draft.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/rollback/draft.rs), [DC-10](https://github.com/prikk-vcs/prikk/blob/main/rfcs/done/DC-10-ROLLBACK-DRAFT-SIGNING.md) |
 | Seal acquires `active.lock`, validates active ref metadata, publishes through the ref store, then drains active state after successful publication. | [`seal.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-cli/src/seal.rs), [`refs.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/refs.rs), [durability and crash recovery](./durability-recovery.md) |
 | Non-empty active WALs require valid active ref metadata; missing or malformed metadata is an integrity issue. | [`active.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/commit_boundary/active.rs), [`verify.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/verify.rs), [integrity and recovery diagnostics](./integrity-recovery.md) |
 | Ref publication uses a per-ref lock, expected-current checks, signed RefState persistence, a durable pointer-index append as the commit point, then exactly one signed RefUpdate append to the shared log container. | [`refs/publication.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/refs/publication.rs), [`refs/pointer_index.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/refs/pointer_index.rs), [`refs/container.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/refs/container.rs), [DC-38](https://github.com/prikk-vcs/prikk/blob/main/rfcs/accepted/DC-38-REF-PUBLICATION-CRASH-RECOVERY.md) |
-| Ref CAS mismatch returns `LockConflict` and is distinct from an existing lock-file conflict. | [`refs.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/refs.rs), [`lock.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/lock.rs) |
+| A ref CAS mismatch prints as `lock conflict` and is distinct from an existing lock-file conflict. | [`refs.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/refs.rs), [`lock.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/lock.rs) |
 | Unborn ref publication is allowed only when the pointer is absent and the ref log is empty with no trailing partial bytes. | [`refs.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/refs.rs), [`seal.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-cli/src/seal.rs), [DC-13](https://github.com/prikk-vcs/prikk/blob/main/rfcs/done/DC-13-NONDEFAULT-REF-GENESIS.md) |
 | Doctor's `--repair-main-ref` input is recognized but always refused and performs no repair; exact interrupted publication completion is done by `seal`'s retry or by `prikk ref complete` under the active and ref locks. | [`seal.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-cli/src/seal.rs), [`doctor.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/doctor.rs), [DC-38](https://github.com/prikk-vcs/prikk/blob/main/rfcs/accepted/DC-38-REF-PUBLICATION-CRASH-RECOVERY.md) |
 | Doctor repairs are opt-in and do not clear unsafe active sessions or define stale-lock cleanup. | [`doctor.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/doctor.rs), [integrity and recovery diagnostics](./integrity-recovery.md), [DC-29](https://github.com/prikk-vcs/prikk/blob/main/rfcs/done/DC-29-VERIFY-DOCTOR-INTEGRITY-RECOVERY-REFERENCE.md) |

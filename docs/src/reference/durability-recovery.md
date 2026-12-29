@@ -53,12 +53,14 @@ every candidate it checks and every ordinary record check in the same read. With
 claiming a body that reaches the end of the file, would cost time proportional to the square of its size. Once the budget runs out the
 scan stops and the file is damage, not a tail: ambiguity always resolves to damage. The same bound (`SCAN_BUDGET_MULTIPLE`, `foundation/frame_resync.rs`)
 applies to every other file with the identical scan: the object containers, the ref log, the pointer index, the received index, the trust keys, the
-trust policy, the author keys, the generation logs, the trust chain and the recovery log.
+trust policy, the author keys, the generation logs, the trust chain, its witness, its anchor, the log of work taken back (format 12) and
+the recovery log.
 
 **An acknowledged commit is never removed as a tail.** A record whose own bytes are all present but whose checksum fails (bit rot, a
 partial write the storage layer reordered) is, by the position rule, indistinguishable from a crash-torn prefix once nothing sound follows
-it. So each commit also writes a small local witness: the count, Patch id and frame hash of the last record it acknowledges, checked
-against the WAL independently of the WAL's own content. A never-acknowledged crash tail is still removed as a tail; an *acknowledged*
+it. So each commit also writes a small local witness: the ref name, the sequence number, patch id and frame hash of the last record it
+acknowledges, a running hash over every acknowledged frame (it shows that a record before the last one was substituted), and the ref's
+tip at that time, checked against the WAL independently of the WAL's own content. A never-acknowledged crash tail is still removed as a tail; an *acknowledged*
 record that is now damaged or missing refuses instead (`verify` exits 1; `commit`, `seal` and `rollback-draft` refuse, naming it), and
 `prikk doctor --discard-damaged-commits [--plan-only]` is its way out. The removed bytes are saved to the recovery log first, as
 `--repair-wal-tail` saves them, and the witness is then rewritten to cover the sound prefix that remains.
@@ -66,7 +68,7 @@ record that is now damaged or missing refuses instead (`verify` exits 1; `commit
 **A repair keeps every byte it removes.** Before `--repair-wal-tail` truncates, it appends exactly the bytes it will remove to the recovery
 log (`.prikk/recovery/log`, durably, under the same lock), and only then truncates; its output names the entry. `prikk doctor
 --recovery-list` shows the entries by run, and `prikk doctor --recovery-restore <run id>` undoes the run, under the conditions in
-[Recovery log](./repository-layout.md) (the file is unchanged since the repair, its prefix is unchanged, and the files that give the bytes
+[Initialized Layout](./repository-layout.md#initialized-layout) (the file is unchanged since the repair, its prefix is unchanged, and the files that give the bytes
 their meaning are unchanged). The entry holds the raw WAL bytes, so a record removed by mistake can also be read from it: the removed region
 starts at the recorded offset of the old WAL, with the same framing. If saving fails, nothing is truncated. The file is never authority:
 `verify` reads it only to report its own state, which never changes `verify`'s exit status. Once the log is not needed, `prikk doctor
@@ -84,15 +86,15 @@ starts at the recorded offset of the old WAL, with the same framing. If saving f
   (`incomplete_tail_matches` and `truncate_incomplete_tail`, `refs/container.rs`). Two repairs reach it: `ref complete` for a tail that
   belongs to one ref's own pending publication, and `--repair-tails` for a tail no ref's pointer leads (the module documentation of
   `doctor/repair_tails.rs`).
-- **The rest** (the received, author-key and trust-key indexes, the trust-policy container, the generation logs, and the trust chain, its
-  witness and its anchor) use the position rule: the tail is everything after the last sound record, when no sound record follows. A
+- **The rest** (the received, author-key and trust-key indexes, the trust-policy container, the generation logs, the trust chain, its
+  witness and its anchor, and the log of work taken back in format 12) use the position rule: the tail is everything after the last sound record, when no sound record follows. A
   *complete* record whose checksum or envelope fails is damage even when it is last ([below](#a-write-never-buries-a-crash-state-rfc-163)),
   and is refused, not truncated.
 
 **Every repair that removes or rewrites repository state saves it first** (temporary files and caches hold nothing that is not
 elsewhere, so `--remove-stale-temps` and `--rebuild-caches` save nothing): the WAL repair, `--repair-pointer-index-tail`, `--repair-tails` for
-every file it truncates, `--rebuild-pointer-index`, `--discard-damaged-commits`, `--restore-queue-target`, `--remove-ref-candidates` and
-`--cancel-import`; `--repair-index` saves the ids it cannot re-derive, when there are any. **The one exception is a ref-log tail that
+every file it truncates, `--rebuild-pointer-index`, `--discard-damaged-commits`, `--restore-queue-target`, `--remove-ref-candidates`,
+`--cancel-import` and `--unaccept-all` (it keeps the damaged log of work taken back); `--repair-index` saves the ids it cannot re-derive, when there are any. **The one exception is a ref-log tail that
 belongs to one ref's own pending completion**, truncated directly with no recovery entry as part of `prikk ref complete <ref>`'s own write
 (`seal`'s retry is one instance of the same mechanism). A tail no pointer leads goes through `--repair-tails` instead, which saves it.
 
@@ -102,7 +104,7 @@ first write ([what older releases left](release-compatibility.md#what-older-rele
 call returning success first, so on a running system a repair never drops bytes silently on any platform.
 
 **What is written in place, and what is replaced whole** (RFC 168 §3.3, §3.4). State that cannot be rebuilt and that a writer changes is
-rewritten in place and flushed, never renamed: the `FORMAT` marker (one write at offset 0: `10\n` over `9\n`, which the file grows into), the commit witness (overwritten from its first
+rewritten in place and flushed, never renamed: the `FORMAT` marker (one write at offset 0: `10\n` over `9\n`, which the file grows into, and `11\n` or `12\n` over a marker of two digits, which it does not), the commit witness (overwritten from its first
 byte, then its length set, never truncated first), the rename declarations, and a recovery restore (`overwrite_in_place_required`); the
 current-branch pointer, `ref-name` and the worktree record (truncated, then written, `rewrite_in_place_or_create_required`). A torn write of
 any of them is refused or rebuilt, never read as cleared. A file written whole for the first time, or one prikk can rebuild, is replaced
@@ -182,6 +184,11 @@ cleanup is not confused with sealed-history corruption.
     entry has no candidate value to stage first.
 11. Append and required-sync exactly one signed RefUpdate record to the shared log container.
 12. Confirm pointer/log agreement, then drain the active WAL and remove active ref metadata.
+
+These steps leave out what `seal` also does. **Before its first write it refuses** while another ref's publication is incomplete, over
+acknowledged damage the commit witness names, over any damaged WAL record (not only a trailing partial one), on a closed branch, and
+when the history it would build on is history this repository no longer trusts. **After step 12** it writes the worktree's record
+(`worktree.baseline`) to name the new Block, when the record matched the queue that was sealed.
 
 The implementation is designed so interruption recovery lands on a checkable previous ref state or a checkable new published state. That
 statement is bounded by the evidence in [which test holds which crash point](#which-test-holds-which-crash-point) below, and by what
@@ -284,14 +291,14 @@ publication): its saved hash, checked at restore time, is what catches that.
 appending to that file**, naming the file, the byte offset where the sound content ends, how many bytes follow, and the way out. Without
 this, an append behind a torn tail would turn an accepted crash state into permanent damage. For the trust-key and trust-policy containers
 together, the received index, and every generation log, this is also a whole-operation guarantee: the command writes nothing at all when
-it refuses. For the pointer index and the author-key container it is narrower: only the guarded file itself is left untouched (each bullet
+it refuses (for the received index, only `bundle import` makes the check; see its bullet below). For the pointer index and the author-key container it is narrower: only the guarded file itself is left untouched (each bullet
 below says what else the command may already have written, and why that is harmless).
 
 **Readers and repairs use the same position rule** (RFC 164 Rule A). A tail is a record whose header or body is incomplete, or bytes that
 are not a record header at all (no magic, or an unknown version), when nothing sound follows: a torn prefix, zeros, or garbage all count,
 and readers tolerate it. `verify` and `doctor` report a tail (a warning, naming the file, the offset, the byte count and the repair) and
-interior damage (a sound record following bad bytes) separately. `prikk doctor --repair-tails` truncates every tail across the thirteen
-files it covers ([listed here](integrity-recovery.md#doctor-repair-boundary)) in one run, saving what it removes first, and refuses before
+interior damage (a sound record following bad bytes) separately. `prikk doctor --repair-tails` truncates every tail across every file
+`prikk doctor --repair-tails --plan-only` lists ([listed here](integrity-recovery.md#doctor-repair-boundary)) in one run, saving what it removes first, and refuses before
 touching anything if any covered file has interior damage.
 
 **A complete record is never a tail, even when it is last** (RFC 164 §9). A crash can only interrupt a write, so everything a crash leaves
@@ -313,8 +320,9 @@ constants (never the stored, possibly corrupted bytes at that offset) over two c
 that runs to the end of the file (catching a corrupted length field). A match either way means the record is complete, whatever its header
 says; only corruption of the checksum or the body itself still resolves as a tail when nothing sound follows. One shared helper
 (`frame_resync::complete_by_checksum`) is called by the decoders of the trust keys, the trust policy, the author keys, the received index,
-the three generation logs and the pointer index, and by their write-side tail scans, before any of those header fields is trusted. A
-store-level test per decoder flips every single byte offset of one complete record and asserts none of them decodes to a tail. **What this
+the three generation logs, the pointer index and the ref log, and by their write-side tail scans, before any of those header fields is
+trusted. The trust chain's frames (the chain, its witness, its anchor and the log of work taken back) call it too. A
+store-level test per decoder of the first list flips every single byte offset of one complete record and asserts none of them decodes to a tail. **What this
 does not catch:** corruption spanning more than one field of the last record at once (a zeroed sector, say) can still read as a tail; the
 rule resolves one field's corruption against an otherwise intact record. The WAL keeps its own rule here too.
 
@@ -342,7 +350,14 @@ reads; only the refusal is conditioned on an append.
 - **The received index.** `bundle import` (never `sync accept`, which does not touch the received namespace) refuses **before its first
   write**, before even the bundle's own objects are written, in the pre-write phase where a refused import writes nothing at all. It also
   refuses on a damaged entry, not only a torn tail, so it never appends behind damage `verify` has already reported. The way out for a
-  tail: `prikk doctor --repair-tails`, then the import again; interior damage gives no truncation advice.
+  tail: `prikk doctor --repair-tails`, then the import again; interior damage gives no truncation advice. `received remove` also refuses over
+  a tail in the received index or its generation log, before it writes (`--plan-only` is unaffected). **`archive import` appends
+  received pointers and makes no such check:** over a tail it appends behind it, and `verify` then reports a damaged entry that
+  `--repair-tails` refuses to cut.
+- **The trust chain, its witness and its anchor.** A trust change completes the witness and the anchor behind the chain before it appends
+  to the chain, and refuses, writing nothing, over a tail in any of the three, naming `prikk doctor --repair-tails`.
+- **The log of work taken back (format 12).** `sync unaccept` and `sync accept` refuse behind a tail in it, naming
+  `prikk doctor --repair-tails`, rather than append.
 - **The author-key container.** A commit by an author key id not yet recorded refuses at the top of `author_worktree_patch`, before it
   writes anything, and again immediately before the WAL append; a commit by an already-recorded author key id reaches only the second
   check. The way out: `prikk doctor --repair-tails`, then the commit again.
@@ -372,9 +387,10 @@ its own positive truncation rule (above); an interrupted publication of one ref 
 guard and verification have accepted the preceding WAL prefix. `doctor --repair-index` rebuilds the object index from the containers under
 the object-store lock; the index is a pure cache, touched by no other repair. `doctor --repair-pointer-index-tail` truncates an incomplete
 trailing pointer-index record under the pointer-index lock, mirroring `--repair-wal-tail`. **`doctor --repair-tails`** truncates every
-tail across the thirteen files it covers in one run: the active lock first (covering the WAL, the trust keys and the author keys, none of
-which has a container lock of its own), then the pointer-index, received-index and trust-policy container locks together (each also
-covering its generation log), reusing `--repair-wal-tail`'s and `--repair-pointer-index-tail`'s own repair functions for the WAL and the
+tail across every file `prikk doctor --repair-tails --plan-only` lists, in one run: the active lock first (covering the WAL, the trust
+keys, the author keys and the log of work taken back, none of which has a container lock of its own), then the pointer-index, ref-log,
+received-index and trust-policy container locks together (the pointer-index, received-index and trust-policy locks each also cover that
+container's generation log, and the trust-policy lock, with the active lock, covers the trust chain, its witness and its anchor), reusing `--repair-wal-tail`'s and `--repair-pointer-index-tail`'s own repair functions for the WAL and the
 pointer index. It reads every covered file once, before touching any: if any has interior damage, it refuses, naming every such file, and
 truncates nothing anywhere. Otherwise each file with a tail is truncated under its own lock, saving the removed bytes to the recovery log
 first; a file with no tail is reported clean. It cannot be combined with another repair flag (``--repair-tails cannot be combined with
@@ -382,15 +398,22 @@ another repair flag -- it already covers the WAL and pointer-index tails; run it
 
 **No repair removes a sound record.** The tail repairs truncate only what a true torn tail covers (and, by the two rules above, a complete
 record is never a tail), `--repair-index` and `--rebuild-caches` rebuild only caches, and `--discard-damaged-commits`,
-`--restore-queue-target`, `--rebuild-pointer-index`, `--remove-ref-candidates` and `--cancel-import` act only on what their own plans name;
-on anything else each refuses and changes nothing. Doctor diagnoses ref-publication states but does not sign, promote, or reconstruct ref
+`--restore-queue-target`, `--rebuild-pointer-index`, `--remove-ref-candidates`, `--cancel-import` and `--unaccept-all` act only on what
+their own plans name; on anything else each refuses and changes nothing. Doctor diagnoses ref-publication states but does not sign, promote, or reconstruct ref
 authority. Its only append is to the recovery log, made before a repair removes or rewrites bytes.
 
 The [integrity and recovery diagnostics](./integrity-recovery.md#doctor-repair-boundary) reference owns the full list of switches and the
 diagnostic catalog.
 
-Repairs are not gated on the whole-repository verification result, and a repository-wide error does not by itself stop one. Each repair
-checks its own preconditions and writes nothing when they fail: `--repair-tails` refuses on interior damage in any covered file,
+**`doctor --unaccept-all`** is the way out of a log of work taken back (format 12) that is missing or damaged inside. It keeps the
+damaged file in the recovery log and replaces the log whole with one in which every held claim that names a patch no block holds is taken
+back, so nothing that was taken back returns by itself; accepted work you still wanted is no longer pending either, and an artifact that
+carries it brings it back. It refuses over a log that reads sound (`prikk sync unaccept` takes work back) and over an incomplete tail
+(`--repair-tails`), and `--plan-only` lists the claims and patches and writes nothing.
+
+**`--repair-wal-tail` is the one repair gated on the whole-repository verification result.** It refuses, writing nothing, while a
+repository-wide error exists (a divergence of the commit index is not one) or a ref publication is incomplete, and it skips an active
+session that has an error of its own. Every other repair checks its own preconditions and writes nothing when they fail: `--repair-tails` refuses on interior damage in any covered file,
 `--rebuild-pointer-index` refuses on ref-log damage or a tail or any completable lead, and `--discard-damaged-commits` and
 `--restore-queue-target` refuse on their own plan conditions; those three act on the very errors `verify` reports for their own rows.
 Repairs do not trust keys, repair signatures, repair checksum mismatches, rebuild missing objects, recover missing key material, or clear
@@ -528,6 +551,38 @@ reading of the test.
 | `checkout --patch-materialize-delete` (a file added, a file deleted) killed at every mutating syscall; the same two checks | `checkout_patch_materialize_delete` (`crates/prikk-cli/tests/real_kill_sweep.rs`) | real-kill | Linux (x86_64) | every ordinal, at syscall entry; x86_64 only (the driver reads `orig_rax`) |
 | `checkout --snapshot-materialize` (a file added, a file's mode changed) killed at every mutating syscall; the same two checks | `checkout_snapshot_materialize` (`crates/prikk-cli/tests/real_kill_sweep.rs`) | real-kill | Linux (x86_64) | every ordinal, at syscall entry; x86_64 only (the driver reads `orig_rax`) |
 | `merge` into the published current branch killed at every mutating syscall; the same two checks | `merge_onto_the_current_branch` (`crates/prikk-cli/tests/real_kill_sweep.rs`) | real-kill | Linux (x86_64) | every ordinal, at syscall entry; x86_64 only (the driver reads `orig_rax`) |
+| `bundle import` killed at every mutating syscall; the same import again ends with `verify` and `doctor` clean and the bundle's history received | `bundle_import` (`crates/prikk-cli/tests/real_kill_sweep.rs`) | real-kill | Linux (x86_64) | every ordinal, at syscall entry; x86_64 only (the driver reads `orig_rax`) |
+| `archive import` killed at every mutating syscall; the same import again ends with `verify` and `doctor` clean and the archive's history received | `archive_import` (`crates/prikk-cli/tests/real_kill_sweep.rs`) | real-kill | Linux (x86_64) | every ordinal, at syscall entry; x86_64 only (the driver reads `orig_rax`) |
+| `sync accept` killed at every mutating syscall; the same command again ends with `verify` and `doctor` clean and the claims file written | `sync_accept` (`crates/prikk-cli/tests/real_kill_sweep.rs`) | real-kill | Linux (x86_64) | every ordinal, at syscall entry; x86_64 only (the driver reads `orig_rax`) |
+| `branch reopen` of a closed branch killed at every mutating syscall; the same command again, or `ref complete`, ends with the branch open and `verify` 0 | `branch_reopen` (`crates/prikk-cli/tests/real_kill_sweep.rs`) | real-kill | Linux (x86_64) | every ordinal, at syscall entry; x86_64 only (the driver reads `orig_rax`) |
+| `init --repository-format 8` killed at every mutating syscall; a kill leaves the marker absent or whole, and `init` again with the same flag leaves a format-8 repository that verifies | `init_at_format_8` (`crates/prikk-cli/tests/real_kill_sweep.rs`) | real-kill | Linux (x86_64) | every ordinal, at syscall entry; x86_64 only (the driver reads `orig_rax`) |
+| `init --repository-format 9` killed at every mutating syscall; a kill leaves the marker absent or whole, and `init` again with the same flag leaves a format-9 repository that verifies | `init_at_format_9` (`crates/prikk-cli/tests/real_kill_sweep.rs`) | real-kill | Linux (x86_64) | every ordinal, at syscall entry; x86_64 only (the driver reads `orig_rax`) |
+| `init --repository-format 10` killed at every mutating syscall; a kill leaves the marker absent or whole, and `init` again with the same flag leaves a format-10 repository that verifies | `init_at_format_10` (`crates/prikk-cli/tests/real_kill_sweep.rs`) | real-kill | Linux (x86_64) | every ordinal, at syscall entry; x86_64 only (the driver reads `orig_rax`) |
+| `format upgrade --to 12` of a format-10 repository killed at every mutating syscall (the marker is overwritten in place): a kill leaves the marker at 10 or 12, and the command again leaves 12 and `verify` 0 | `format_upgrade_to_12` (`crates/prikk-cli/tests/real_kill_sweep.rs`) | real-kill | Linux (x86_64) | every ordinal, at syscall entry; x86_64 only (the driver reads `orig_rax`) |
+| `trust maintainer add` killed at every mutating syscall (one append to the trust chain); a tail a kill leaves is named by the writer's refusal and cut by `--repair-tails`, and the repository verifies and holds the key | `trust_maintainer_add` (`crates/prikk-cli/tests/real_kill_sweep.rs`) | real-kill | Linux (x86_64) | every ordinal, at syscall entry; x86_64 only (the driver reads `orig_rax`) |
+| `trust maintainer remove` killed at every mutating syscall (one append to the trust chain); the repository verifies and no longer adopts the key | `trust_maintainer_remove` (`crates/prikk-cli/tests/real_kill_sweep.rs`) | real-kill | Linux (x86_64) | every ordinal, at syscall entry; x86_64 only (the driver reads `orig_rax`) |
+| `trust maintainer retire` killed at every mutating syscall (one append to the trust chain); the repository verifies and the key is retired | `trust_maintainer_retire` (`crates/prikk-cli/tests/real_kill_sweep.rs`) | real-kill | Linux (x86_64) | every ordinal, at syscall entry; x86_64 only (the driver reads `orig_rax`) |
+| `trust maintainer retire --at` of a key already retired, killed at every mutating syscall (the move of its point earlier: one append to the trust chain) | `trust_maintainer_move_earlier` (`crates/prikk-cli/tests/real_kill_sweep.rs`) | real-kill | Linux (x86_64) | every ordinal, at syscall entry; x86_64 only (the driver reads `orig_rax`) |
+| `trust maintainer rotate` killed at every mutating syscall (one append to the trust chain); the repository verifies, the new key is adopted and the old one is not | `trust_maintainer_rotate` (`crates/prikk-cli/tests/real_kill_sweep.rs`) | real-kill | Linux (x86_64) | every ordinal, at syscall entry; x86_64 only (the driver reads `orig_rax`) |
+| `trust author retire` killed at every mutating syscall (one append to the trust chain, format 12); the repository verifies and the key is retired once | `trust_author_retire` (`crates/prikk-cli/tests/real_kill_sweep.rs`) | real-kill | Linux (x86_64) | every ordinal, at syscall entry; x86_64 only (the driver reads `orig_rax`) |
+| `trust apply` killed at every mutating syscall (one append of a statement's signed record); the repository verifies and holds the key | `trust_apply` (`crates/prikk-cli/tests/real_kill_sweep.rs`) | real-kill | Linux (x86_64) | every ordinal, at syscall entry; x86_64 only (the driver reads `orig_rax`) |
+| `trust import` killed at every mutating syscall (several writes: a kill leaves a prefix of the source's trust record); the same command completes it, the repository verifies and its trust tip is the source's | `trust_import` (`crates/prikk-cli/tests/real_kill_sweep.rs`) | real-kill | Linux (x86_64) | every ordinal, at syscall entry; x86_64 only (the driver reads `orig_rax`) |
+| `sync unaccept` killed at every mutating syscall (one record of the log of work taken back); the work ends taken back once and the repository verifies | `sync_unaccept` (`crates/prikk-cli/tests/real_kill_sweep.rs`) | real-kill | Linux (x86_64) | every ordinal, at syscall entry; x86_64 only (the driver reads `orig_rax`) |
+| `sync accept` of an artifact that brings taken-back work back, killed at every mutating syscall; every claim ends pending and the repository verifies | `sync_accept_again` (`crates/prikk-cli/tests/real_kill_sweep.rs`) | real-kill | Linux (x86_64) | every ordinal, at syscall entry; x86_64 only (the driver reads `orig_rax`) |
+| `doctor --unaccept-all` over a log of work taken back that is damaged inside, killed at every mutating syscall (the damaged file is saved, then the log is replaced whole); the repository verifies and nothing accepted is pending | `doctor_unaccept_all` (`crates/prikk-cli/tests/real_kill_sweep.rs`) | real-kill | Linux (x86_64) | every ordinal, at syscall entry; x86_64 only (the driver reads `orig_rax`) |
+| `bundle import --adopt` into a repository whose current branch has no history, killed at every mutating syscall; where a kill leaves the switch marker set, the command `commit` names is run first and works, the adoption again leaves the tree a clean run leaves, and `commit` works | `bundle_adopt_onto_the_unborn_current_branch` (`crates/prikk-cli/tests/real_kill_sweep.rs`) | real-kill | Linux (x86_64) | every ordinal, at syscall entry; x86_64 only (the driver reads `orig_rax`) |
+| `bundle import --adopt` of a bundle with the sender's ref-log records onto the current branch, on a receiver with no maintainer key, killed at every mutating syscall; the same import again ends complete (`verify` 0, the branch at the delivered tip, the files written) | `bundle_advance_of_the_current_branch_on_a_keyless_receiver` (`crates/prikk-cli/tests/real_kill_sweep.rs`) | real-kill | Linux (x86_64) | every ordinal, at syscall entry; x86_64 only (the driver reads `orig_rax`) |
+| `bundle import --adopt`, the same, onto a branch that is not the current one (the publication alone) | `bundle_advance_of_another_branch_on_a_keyless_receiver` (`crates/prikk-cli/tests/real_kill_sweep.rs`) | real-kill | Linux (x86_64) | every ordinal, at syscall entry; x86_64 only (the driver reads `orig_rax`) |
+| `bundle import --adopt` killed at every mutating syscall, then only the same import again: every file of the tip is in the worktree, `verify` 0, no marker is left and a commit works (receiver with no maintainer key, first adoption of the branch) | `bundle_import_again_writes_the_files_keyless_first_adoption` (`crates/prikk-cli/tests/real_kill_sweep.rs`) | real-kill | Linux (x86_64) | every ordinal, at syscall entry; x86_64 only (the driver reads `orig_rax`) |
+| The same, for a receiver with no maintainer key, advancing a branch it holds | `bundle_import_again_writes_the_files_keyless_advance` (`crates/prikk-cli/tests/real_kill_sweep.rs`) | real-kill | Linux (x86_64) | every ordinal, at syscall entry; x86_64 only (the driver reads `orig_rax`) |
+| The same, for a receiver with its own key, first adoption of the branch | `bundle_import_again_writes_the_files_own_key_first_adoption` (`crates/prikk-cli/tests/real_kill_sweep.rs`) | real-kill | Linux (x86_64) | every ordinal, at syscall entry; x86_64 only (the driver reads `orig_rax`) |
+| The same, for a receiver with its own key, advancing a branch it holds | `bundle_import_again_writes_the_files_own_key_advance` (`crates/prikk-cli/tests/real_kill_sweep.rs`) | real-kill | Linux (x86_64) | every ordinal, at syscall entry; x86_64 only (the driver reads `orig_rax`) |
+| The same, for a delivery that edits a file, deletes one and creates one, on a receiver with no maintainer key | `bundle_import_again_finishes_a_delivery_that_edits_deletes_and_creates_keyless` (`crates/prikk-cli/tests/real_kill_sweep.rs`) | real-kill | Linux (x86_64) | every ordinal, at syscall entry; x86_64 only (the driver reads `orig_rax`) |
+| The same, for a delivery that edits a file, deletes one and creates one, on a receiver with its own key | `bundle_import_again_finishes_a_delivery_that_edits_deletes_and_creates_own_key` (`crates/prikk-cli/tests/real_kill_sweep.rs`) | real-kill | Linux (x86_64) | every ordinal, at syscall entry; x86_64 only (the driver reads `orig_rax`) |
+| `bundle import --adopt` killed at every mutating syscall; a file the user changed afterwards is kept by the same import again, and after a complete import a changed file is left alone | `bundle_import_again_keeps_a_changed_file_and_leaves_a_clean_import_alone` (`crates/prikk-cli/tests/real_kill_sweep.rs`) | real-kill | Linux (x86_64) | every ordinal, at syscall entry; x86_64 only (the driver reads `orig_rax`) |
+| `bundle import --adopt` killed at every mutating syscall; each way the printed sentence names works for the kind of file it is named for (a file the new state holds, changed or moved aside, and one it does not hold), and ends with the delivery's files and `verify` 0 | `bundle_import_again_the_ways_its_sentence_names_work_for_each_kind_of_file` (`crates/prikk-cli/tests/real_kill_sweep.rs`) | real-kill | Linux (x86_64) | every ordinal, at syscall entry; x86_64 only (the driver reads `orig_rax`) |
+| `bundle import --adopt` killed where the pointer was published and its record was not; the same import says it finished the interrupted publication, with the sender's records, and writes the files | `bundle_import_again_says_it_finished_an_interrupted_publication` (`crates/prikk-cli/tests/real_kill_sweep.rs`) | real-kill | Linux (x86_64) | every ordinal, at syscall entry; x86_64 only (the driver reads `orig_rax`) |
+| `archive import --adopt` into a repository with no maintainer key, killed at every mutating syscall; where the pointer is left ahead of the log, `verify` names `archive import --adopt` and the same import again ends as a clean adoption does | `archive_adopt_into_a_new_repository_cut_inside_its_publication_is_finished_by_the_same_import` (`crates/prikk-cli/tests/real_kill_sweep.rs`) | real-kill | Linux (x86_64) | every ordinal, at syscall entry; x86_64 only (the driver reads `orig_rax`) |
 <!-- assurance-table:end -->
 
 **What each kind proves, and what it does not.**
@@ -563,18 +618,16 @@ Windows the evidence for a crash point is a failpoint or a hand-built state. `[o
 branches on the operating system *while it runs* (`cfg!`): it is built and run everywhere, but may assert less on some, which the
 column cannot show. The gate sees the test's own body only, not the helpers it calls.
 
-**Crash points no test holds**, so that the table is not read as wider than it is. Each is recorded, unscheduled, in the ROADMAP's
-"Crash points the assurance table finds no test for"; none is a defect found by running anything:
+**Crash points no test holds**, so that the table is not read as wider than it is; none is a defect found by running anything:
 
 - **Verbs not killed for real.** The real-kill sweep (`Linux (x86_64)` rows) covers the verbs its inventory marks as swept
   (`real_kill_sweep/inventory.rs`, checked against `prikk --help`); every other verb is named there with the reason it is not, and the
   sweep kills a process: it does not lose power, and it does not tear a write inside one syscall.
 - **Windows.** No real-kill test runs on Windows (the sweep is `Linux (x86_64)`, the other real-kill rows `cfg(unix)`), and a power loss
   that loses the recovery log's first-created name on Windows, in a repository an older release made, is not injectable.
-- **The rest:** a failure *saving* the recovery log during `--repair-wal-tail`; a kill or failpoint on the received-pointer append and on
-  `bundle import --adopt`'s publish; the archive import journal read by `verify`, and a torn or damaged journal; a crash during the atomic
-  replace of the replay-verified blocks record, the commit index or the lifecycle cache on its own; `sync accept` killed for real; `compact`
-  killed for real, and `compact --plan-only` over a tail; a temporary file an atomic replace left (`doctor --remove-stale-temps`).
+- **The rest:** a failure *saving* the recovery log during `--repair-wal-tail`; the archive import journal read by `verify`, and a torn
+  or damaged journal; a crash during the atomic replace of the replay-verified blocks record, the commit index or the lifecycle cache on
+  its own; `compact --plan-only` over a tail; a temporary file an atomic replace left (`doctor --remove-stale-temps`).
 
 ## What This Page Does Not Claim
 

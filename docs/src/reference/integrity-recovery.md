@@ -10,7 +10,10 @@ do about a message you saw is in [Troubleshooting](../guide/troubleshooting.md).
 - Prikk is early implementation software and is not a production Git replacement.
 - `prikk verify` is read-only.
 - `verify` checks structural integrity and this repository's own publication trust; it is not a global trust proof.
-- Author signatures are checked as trust-on-first-use continuity, not against a trust policy.
+- Author signatures are checked as trust-on-first-use continuity, not against a trust policy. An author key can be retired in one
+  repository of format 12. No other repository learns of it, and an archive does not carry it. prikk has no revocation that reaches other
+  repositories, no rotation and no expiry for author keys ([retiring an author
+  key](trust-threat-model.md#retiring-an-author-key-and-work-taken-back-format-12)). `verify` prints nothing for a retired author key.
 - A maintainer key can be removed (everything it signed stops verifying until it is added back with its original public key, which a key retired under another id is not), retired
   from a recorded point, or rotated. There is no hardware signing, remote trust, or threshold beyond one maintainer signature.
 - `prikk doctor` repairs are opt-in and narrow. Its recommendations are guidance for a person, not an automated recovery policy.
@@ -53,7 +56,8 @@ invalid or a blocking interrupted publication exists.
 
 `verify` does not prove that a repository is globally trustworthy. It judges each signature against this repository's adopted keys and
 the retirement points it has recorded; it does not enforce an author trust policy, remote identity, remote trust, hosted forge policy, or
-a threshold beyond one maintainer signature.
+a threshold beyond one maintainer signature. `verify` neither enforces nor reports the retirement of an author key ([retiring an author
+key](trust-threat-model.md#retiring-an-author-key-and-work-taken-back-format-12)).
 
 `verify` also does not prove production readiness, stable repository-format migration, complete cross-platform filesystem behavior,
 semantic conflict resolution, backup coverage, or recovery from every crash shape.
@@ -64,10 +68,12 @@ switch rebuilds the index.
 
 ## Verify Output and Exit Behavior
 
-The text report prints stage outcomes; object, block-state, ref-file and ref item counts; checked objects, Blocks, rollback Blocks,
-sealed rollback Patches, refs, ref-log records, WAL records, persisted WAL Patches and rollback draft WAL records; ref-publication issues;
-publication-trust records and issues; sealed Blocks; one `warning:` line per temporary file an atomic replace left; connectivity issues;
-interrupted appends; unreferenced remnants; trailing partial WAL, object-index and pointer-index bytes; one line per appended file and per
+The text report prints, among other lines, one `stage <name>:` line per stage; object, block-state, ref-file and ref item counts;
+`unverifiable author signatures` (a count that never fails `verify`); checked objects, Blocks, rollback Blocks, sealed rollback Patches,
+refs, ref-log records, WAL records, persisted WAL Patches and rollback draft WAL records; ref-publication issues;
+`signature envelope warnings`; publication-trust records and issues; sealed Blocks; one `warning:` line per temporary file an atomic replace left; connectivity issues;
+interrupted appends; unreferenced remnants; `unreached objects` and, where Patches, Blobs or Tags are reached by nothing, an
+`unreached content:` line; trailing partial WAL, object-index and pointer-index bytes; one line per appended file and per
 object container tail; the active WAL metadata state; the commit witness verdict; and commit-index, lifecycle-cache and merge-baseline
 divergence counts. For each kind of finding it fails on, it prints one `way out [<finding>]: …` line, the same sentence `doctor`
 recommends. Object findings are ordered by numeric object type and raw ObjectId bytes, then active WAL sequence, then ref-name bytes and
@@ -134,7 +140,7 @@ Doctor severities are `info`, `warning` and `error`.
 | Code | Severity | Meaning |
 |---|---|---|
 | `PRIKK-DOCTOR-VERIFY-OK` | `info` | The structural verification scan completed; later issue lines still decide health. |
-| `PRIKK-DOCTOR-WAL-TRAILING-PARTIAL` | `warning` | The default session's WAL has trailing bytes that are a prefix of one incomplete final record (a torn tail); `--repair-wal-tail` truncates exactly these. |
+| `PRIKK-DOCTOR-WAL-TRAILING-PARTIAL` | `warning` | The default session's WAL has trailing bytes that look like an incomplete final record: everything after the last sound record, when no sound record follows it, whatever its shape ([the tail rule](./durability-recovery.md#wal-replay-and-tail-handling)). `--repair-wal-tail` truncates exactly these. |
 | `PRIKK-DOCTOR-ACTIVE-SESSION-WAL-TRAILING-PARTIAL` | `warning` | The same for a non-default active session (a directory under `active/` that no prikk command makes); `--repair-wal-tail` truncates that session's bytes. |
 | `PRIKK-DOCTOR-VERIFY-WAL-RECORD-INCOMPLETE` | `error` | A WAL record failed verification, including a partial frame with a sound record behind it (damage, not a tail); the message says how many sound records follow. No repair switch touches it. |
 | `PRIKK-DOCTOR-OBJECT-CONNECTIVITY` | `error` | An object a sealed Block's state, a queued Patch, or a ref tip references cannot be read. Scoped to the active session whose queued Patch references it, when that is the source; no repair switch touches it. |
@@ -146,8 +152,8 @@ Doctor severities are `info`, `warning` and `error`.
 | `PRIKK-DOCTOR-OBJECT-INDEX-TRAILING-PARTIAL` | `warning` | The object index has trailing bytes that look like an incomplete final record. The object index is a pure cache, so this is never a failure; `--repair-index` rebuilds it. |
 | `PRIKK-DOCTOR-OBJECT-INDEX-INTERIOR-DAMAGE` | `warning` | The object index has an interior record that failed to decode. Not a failure, for the same reason; `--repair-index` rebuilds it. |
 | `PRIKK-DOCTOR-POINTER-INDEX-TRAILING-PARTIAL` | `warning` | The pointer index has trailing bytes that look like an incomplete final record. `--repair-pointer-index-tail` (or `--repair-tails`) truncates exactly these. A damaged pointer-index entry is `PRIKK-DOCTOR-POINTER-INDEX-INTERIOR-DAMAGE` instead. |
-| `PRIKK-DOCTOR-APPENDED-FILE-TRAILING-PARTIAL` | `warning` | One of the eleven appended files `--repair-tails` covers (listed under [Doctor Repair Boundary](#doctor-repair-boundary)) has an incomplete final record. `--repair-tails` truncates exactly these bytes. |
-| `PRIKK-DOCTOR-APPENDED-FILE-INTERIOR-DAMAGE` | `error` | One of those files has a record that fails to decode. `--repair-tails` refuses it rather than guessing which bytes are safe to remove. For the trust chain the way out is the sound-copy sequence: a repair would change what is trusted. |
+| `PRIKK-DOCTOR-APPENDED-FILE-TRAILING-PARTIAL` | `warning` | One of the appended files `--repair-tails` covers (every file but the WAL and the pointer index in the list under [Doctor Repair Boundary](#doctor-repair-boundary)) has an incomplete final record. `--repair-tails` truncates exactly these bytes. |
+| `PRIKK-DOCTOR-APPENDED-FILE-INTERIOR-DAMAGE` | `error` | One of those files has a record that fails to decode. `--repair-tails` refuses it rather than guessing which bytes are safe to remove. For the trust chain, its witness and its anchor the way out is the sound-copy sequence: a repair would change what is trusted. For the log of work taken back it is `prikk doctor --unaccept-all --plan-only`, then `prikk doctor --unaccept-all`: nothing of the sealed history is damaged, and the refusal of `--repair-tails` names it. |
 | `PRIKK-DOCTOR-RETIRED-SLOT-TAIL` | `warning` | A compacting container's retired slot has an incomplete tail, left by a compaction that was cut short. The live slot and the generation log are sound, and no reader uses this slot; the next compaction of that container overwrites it. |
 | `PRIKK-DOCTOR-GENERATION-LOG-DEDUCED` | `warning` | A compacting container's generation log names no live slot, and the slot was deduced from the entries. Nothing refuses. For the ref pointer index the recommendation is the rebuild (`compact --pointer-index` refuses in this state); for the received index and the trust policy it is that container's `compact`, which saves the slot it overwrites and the generation log as one recovery run first. |
 | `PRIKK-DOCTOR-GENERATION-LOG-AMBIGUOUS` | `error` | A compacting container's generation log is lost, and its two slots fit two different, equally honest histories: not damage. Printed first, before the `*-INTERIOR-DAMAGE` rows below, the current-branch warning, and any `VERIFY-STAGE-INCOMPLETE` error the same ambiguity causes. The recommendation names the rebuild for the ref pointer index, and `compact --keep-slot` (a person's choice) for the others. |
@@ -214,7 +220,8 @@ publication-trust verification; [Trust and Threat Model](trust-threat-model.md) 
 (`PRIKK-VERIFY-REF-DIVERGENCE`) are errors; candidate debris (`PRIKK-VERIFY-REF-CANDIDATE-DEBRIS`) is a warning whose recommendation names
 `prikk doctor --remove-ref-candidates`. The source also holds `PRIKK-VERIFY-SIGNATURE-MALFORMED`, `-DUPLICATE` and `-NONCANONICAL-ORDER` (a signature
 envelope with a malformed algorithm, a repeated signature or signatures out of order; `warning`), but no verification reaches them: every format
-this build opens refuses such an envelope at read, before they could be raised, so no repository prints them.
+this build opens refuses such an envelope at read, before they could be raised, so no repository prints them (the counter `signature
+envelope warnings` stays at `0`).
 
 `MissingForEmptyWal` and `ValidForNonEmptyWal` are healthy metadata states and produce no doctor issue by themselves.
 
@@ -224,18 +231,20 @@ Doctor repairs are opt-in: a plain `prikk doctor` only diagnoses. The switches, 
 
 - `--repair-wal-tail`: truncates an incomplete final record from the default session's WAL and from each non-default active session's
   WAL.
-- `--repair-tails [--plan-only]`: truncates the incomplete final bytes of thirteen files in one run: the WAL, the pointer index, and the
-  eleven appended files (trust keys, trust policy, author keys, the received index, the three generation logs, the ref log, the trust
-  chain, its witness and the trust anchor). It refuses interior damage in any of them, the same way with or without `--plan-only`.
+- `--repair-tails [--plan-only]`: truncates the incomplete final bytes of every file that `prikk doctor --repair-tails --plan-only` lists,
+  in one run: the WAL, the pointer index, the trust keys, the trust policy, the author keys, the received index, the three generation logs,
+  the ref log, the trust chain, its witness, its anchor and the log of work taken back. It refuses interior damage in any of them, the
+  same way with or without `--plan-only`.
 - `--repair-index`: rebuilds the object index from the containers.
 - `--repair-pointer-index-tail`: truncates an incomplete final pointer-index record.
 - `--rebuild-pointer-index [--plan-only]`: re-derives the ref-pointer index from the ref log. Before switching away from the live slot, a
   real run saves the live slot, the rebuilt slot's earlier bytes, and the generation log's bytes before and after, to the recovery log as
   one run; `--recovery-restore <id>` undoes the whole switch byte for byte. A restore refuses, and writes nothing, if an ordinary write has
   landed in the rebuilt slot since (a new branch, a publication). The rebuild accepts a log that leads the pointer (the pointer at an
-  earlier record of that ref's log, or absent), and refuses everything else it would have to drop: a pointer more than one transition
-  ahead, a completable lead, and a fork (a pointer that names a RefState the ref log does not hold, at a sequence the log already has). It
-  restores a pointer entry only when the entry's RefState is one of that ref's log records. A refusal names the sound copy.
+  earlier record of that ref's log, or absent). It refuses a pointer more than one transition ahead whose states all verify and chain back
+  to the log, a completable lead, and a fork (a pointer that names a RefState the ref log does not hold, at a sequence the log already
+  has). Any other lead is dropped and named. It restores a pointer entry only when the entry's RefState is one of that ref's log records.
+  A refusal names the sound copy.
 - `--rebuild-caches [--plan-only]`: rebuilds every derived cache that has a divergence check (the commit index from the worktree, the
   lifecycle-state cache by a full replay) and removes a damaged trusted-history cache.
 - `--remove-stale-temps [--plan-only] [--force]`: removes the temporary files an atomic replace left, whose writer is judged gone;
@@ -247,14 +256,23 @@ Doctor repairs are opt-in: a plain `prikk doctor` only diagnoses. The switches, 
   `--plan-only` lists the files and writes nothing. A directory or other non-file in `refs/tmp` refuses before anything is touched: no prikk
   command removes it, because prikk never wrote it (`verify` fails the `refs` stage for it and says so). An empty directory is removed with
   no entry saved.
+- `--unaccept-all [--plan-only]`: the way out of a log of work taken back (format 12) that is missing or damaged inside. It keeps the
+  damaged file in the recovery log and replaces the log whole with one in which every held claim that names a patch no block holds is
+  taken back, so nothing that was taken back returns by itself; accepted work you still wanted is no longer pending either, and an
+  artifact that carries it brings it back. `--plan-only` lists the claims and patches and writes nothing. It refuses over a log that reads
+  sound (`prikk sync unaccept` takes work back) and over an incomplete tail (`--repair-tails`). It is run alone, and `--recovery-restore`
+  puts the kept file back.
 - `--discard-damaged-commits [--plan-only]`: removes an acknowledged queued commit that the commit witness names and the WAL no longer holds
   soundly.
 - `--restore-queue-target --ref <ref> [--not-current-branch] [--plan-only]`: gives an active queue back its owner when its ref metadata is
   missing or does not match.
 - `--cancel-import <id> [--plan-only]`: cancels an interrupted `archive import`, saving the bytes it appended. It also removes the files the import wrote into the worktree that are unchanged since, keeps and names the ones you changed and the ones that were there before the import, puts the worktree's record back, clears the switch marker the import set, and removes the lifecycle-state cache. An import journal from 0.68.0 or before cannot say which files were there before, and the cancel says so. **A journal that does not read** (not empty; too short, a checksum that does not match, or not a journal; not one of a newer version, which is refused naming that prikk) is cancelled by its own id, the first 16 hex characters of the SHA-256 of its bytes: the cancel saves the journal's bytes to the recovery log, empties the journal, and **touches nothing else** (it cannot say what the import wrote, so it removes no object, unpublishes no ref and removes no file); `prikk verify` and `prikk doctor` then name what is left, and the same import runs again. `--plan-only` says the same and writes nothing. `--recovery-restore` of the saved entry is refused: the journal is not on the repair list, so an unreadable journal is never brought back.
 - `--recovery-list`, `--recovery-restore <id> [--plan-only]` and `--recovery-clear [--plan-only]`: work with the recovery log.
-  - A restore writes only files on its repair list: every file `--repair-tails` can cut, and the worktree record (`worktree.baseline`) and
-    the rename declarations, because [`prikk uncommit`](commands.md) rewrites them along with the queue.
+  - A restore writes only files on its repair list: the WAL, the commit witness and `ref-name`; both slots of the ref pointer index, the ref
+    log, the trust policy and the received index, and the generation logs of the pointer index, the trust policy and the received index;
+    the trust keys, the author-key container, the trust chain, its witness, its anchor and the log of work taken back; the first slot of
+    each object container and the object index; and the rename declarations and the worktree record (`worktree.baseline`), because
+    [`prikk uncommit`](commands.md) rewrites them along with the queue.
   - A restore recognises the states its own interrupted writes leave, by their bytes, and finishes them: an append that stopped part-way
     (the file is longer than the repair left it and its extra bytes are a prefix of the removed ones) is completed, and a recreated file
     that is empty or holds a prefix of the removed bytes is written whole. It only extends a file whose bytes already equal the target's at

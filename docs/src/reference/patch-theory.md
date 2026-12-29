@@ -1,8 +1,7 @@
 # Patch Theory and Where Prikk Stands
 
 *A background page: it describes no command and changes none. State of the literature as read in December 2026; prikk
-as of the 0.69.0 release, checked on the 0.70.0 development build (the merge, patch and `verify` code it describes is
-the 0.69.0 tag's, apart from the wording of one refusal and of two `verify` findings). What it says of other projects
+as of the 0.72.0 release, whose published build every command here was run on. What it says of other projects
 and of the literature is our reading of the sources cited in section 9; no author or maintainer of those works has
 reviewed it. If something here is wrong or unfair to a work it describes, please [open an
 issue](https://github.com/prikk-vcs/prikk/issues).*
@@ -28,8 +27,8 @@ in section 9. Where a statement rests only on an abstract, a secondary source or
 publication every cited source was opened again and each statement about another work was compared with it; the
 statements that said more, or less, than their source were corrected. No proof was checked: "proved" means that the
 cited authors state and prove it, and where this survey draws its own conclusion from a source it says so. The prikk
-half was read from the source at commit `e30999ab` (whose merge and patch-algebra code is identical to the 0.69.0 tag)
-and run on a release build of it; "measured" means a command was run, "read" means it comes from the source only. Every command of section 5 was run again on the 0.70.0 development build: each result below is the one that run gave. Section 8 lists the
+half was read from the source of the 0.72.0 release
+and run on its published build; "measured" means a command was run, "read" means it comes from the source only. Every command of section 5 was run on the 0.72.0 release: each result below is the one that run gave. Section 8 lists the
 limits of the survey.
 
 ## 2. Summary
@@ -343,14 +342,15 @@ checking with a tool, and holds that the TP2 problem has been solved within OT.
 **Operations (read).** A patch is an ordered list of operations, identified by the hash of its canonical bytes and
 signed by its author. There are seven kinds of operation: create file, delete node, edit text, rename path, change
 permission, create symlink, replace binary. A node is a text file, a binary file or a symlink; there are no directory
-nodes, and a path is an attribute of a node. A node has a random 256-bit identity for life, and every operation names
-its node by it. Every operation that changes something that already exists carries what it replaces (a delete carries
+nodes, and a path is an attribute of a node. A node has a random 256-bit identity for life, and every operation names its node by it. Some
+operations also carry paths (a creation or a delete the path of its node, a rename its old and new path): they record where, and are not
+the address. Every operation that changes something that already exists carries what it replaces (a delete carries
 the old content id and mode, or a symlink's old target; a text edit the old text of its span; a rename the old path; a
 permission change the old mode; a binary replacement the old content id), so it is checked against the state it meets
 and can be undone. A creation has nothing to replace. prikk derives the inverse against the state the operation
 produced (a text edit's inverse is located in the text after the edit), and builds it today for file creation, file
 deletion, text edits, permission changes and binary replacement. For a rename the inverse is determined by the old
-path the operation carries, and is not built. *Measured, on the 0.70.0 development build:*
+path the operation carries, and is not built. *Measured, on the 0.72.0 release:*
 [`inverse-plan`](commands.md) gives a plan for each of the five kinds (exit 0; the plan lists the inverse operations:
 `delete-file` for a creation, `create-file` for a deletion, `edit-text`, `change-perm`, `replace-binary`) and, for a
 history that holds a rename made with `prikk mv`, exits 1 with *the inverse of a RenamePath is not built*. A symlink
@@ -376,7 +376,7 @@ stated in [Merge](../guide/merge.md#what-gets-recorded).)
 
 **Measured outcomes.** Each case ran on its own copy of one repository (a base of one 200-line text file, two small
 text files and a binary file whose bytes are not UTF-8), with `prikk merge-evidence` for the outcome and reason and
-`prikk merge` for the merge, on the 0.70.0 development build. A build of the 0.69.0 merge code (section 1) gave the same outcomes, reason codes and exit statuses.
+`prikk merge` for the merge, on the 0.72.0 release.
 
 | The two sides change | Outcome | Merge |
 |---|---|---|
@@ -406,8 +406,9 @@ identical change made independently on both sides is a conflict, not a no-op; th
 the patch itself, which is then counted once.
 
 **Assurance.** Unit and property tests of the algebra; the developers' independent oracle on random merges, which
-also counts the merges that are sound and still refused (69 of 507, recorded in the roadmap as a candidate); and an
-external model-based test on the published 0.69.0 (155 random merges against an independent model, no disagreement).
+also counts the merges that are sound and still refused (69 of 507, on a 0.69.0 build, recorded in the roadmap as a candidate); and an
+external model-based test on the published 0.69.0 (155 random merges against an independent model, no disagreement). Both figures are
+from 0.69.0; the table above is from 0.72.0.
 There is no mechanised proof and no written statement of laws.
 
 ## 6. Where prikk stands
@@ -432,7 +433,7 @@ in spirit. But what its code does, operations with preimages, independence by di
 checked condition, is most exactly described by the Hoare-triple reading of 3.5 and the trace argument of 3.7.
 
 **Addressed by identity, applied by content.** prikk's operations do not depend on context in how they *address*: a
-node identity, never a path or a line number. They do depend on it in whether they *apply*: a text edit is located by
+node identity, never a path or a line number. (An operation also carries paths, as a record of where, not as the address.) They do depend on it in whether they *apply*: a text edit is located by
 the content of its neighbourhood, which another patch may change. Pijul avoids this by giving each piece of text a
 lasting identity and never removing it from the graph [8]. So the set of merges that exist in principle is smaller in
 prikk's text model than in Pijul's, independently of what the implementation currently defers.

@@ -58,8 +58,10 @@ For physical repository layout and `.prikk/` authority boundaries, see
   [platform support](./platform-support.md) for the exact gap and which of the `DurabilityContract`
   methods are held, weaker, or documented no-ops there. Read-only commands are CI-gated on macOS
   and Windows too — see [platform support](./platform-support.md).
-- There is no stable path-format commitment, path-policy configuration, Git path compatibility or
-  repository-format stability commitment ([not promised](#not-promised)).
+- There is no path-policy configuration and no Git path compatibility ([not promised](#not-promised)). What a stored path may not contain is
+  the decode table, which grows only with a format bump; the collision checks that protect the disk may refuse
+  more under a later Unicode version. What a release reads of the objects earlier releases wrote is the [Format Stability
+  Contract](release-compatibility.md#format-stability-contract), not this page.
 
 ## Repository Path Shape
 
@@ -199,7 +201,9 @@ content; it validates where the content may be represented or materialized.
 
 ## Materialization Safety
 
-Snapshot materialization is opt-in through `prikk checkout --snapshot-materialize`. It writes files only
+Every command that writes files into the worktree uses the same materializer and the checks below: the `checkout` modes, `branch switch`,
+`merge`, `sync seal`, and `bundle import --adopt` and `archive import --adopt`, which print `materialized into the worktree` when they
+move the current branch. Snapshot materialization is opt-in through `prikk checkout --snapshot-materialize`. It writes files only
 from a validated snapshot manifest. Patch materialization is opt-in through
 `prikk checkout --patch-materialize` and writes the supported patch replay result through the same
 shared materializer.
@@ -305,9 +309,9 @@ the same id is still refused even after removal.
 
 ## Not Promised
 
-Not built, and not scheduled: Unicode-aware collision comparison of ref names and key ids, symlink authoring, symlink materialization, Git path
-compatibility, path-policy configuration, a repository-format stability commitment, general checkout pruning, and race-free worktree
-mutation hardening.
+Not built: Unicode-aware collision comparison of ref names and key ids, symlink authoring, symlink materialization, Git path
+compatibility, path-policy configuration, general checkout pruning, and race-free worktree mutation hardening. What holds across
+releases for stored objects is in the [Format Stability Contract](release-compatibility.md#format-stability-contract).
 
 The checks are deliberately strict, so that any later path policy starts from a conservative baseline.
 
@@ -315,8 +319,8 @@ The checks are deliberately strict, so that any later path policy starts from a 
 
 | Claim | Source anchors |
 |---|---|
-| `RepoPath` accepts a repository-relative, slash-separated UTF-8 path with none of the decode table's characters. | [`path.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-replay/src/path.rs), [`path/tests.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-replay/src/path/tests.rs), [DC-32](https://github.com/prikk-vcs/prikk/blob/main/rfcs/done/DC-32-PATH-WORKTREE-SAFETY-REFERENCE.md) |
-| The `.prikk` validator rule applies to the first component case-insensitively. | [`path.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-replay/src/path.rs), [repository layout](./repository-layout.md) |
+| `RepoPath` accepts a repository-relative, slash-separated UTF-8 path with none of the decode table's characters. | [`path.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-object/src/path.rs) (the rules), [`path/tests.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-object/src/path/tests.rs), [`path.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-replay/src/path.rs) (the `RepoPath` type), [DC-32](https://github.com/prikk-vcs/prikk/blob/main/rfcs/done/DC-32-PATH-WORKTREE-SAFETY-REFERENCE.md) |
+| The `.prikk` validator rule applies to the first component case-insensitively. | [`path.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-object/src/path.rs), [repository layout](./repository-layout.md) |
 | Duplicate paths and case-insensitive collisions are rejected. | [`path.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-replay/src/path.rs), [`snapshot.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/snapshot.rs) |
 | Snapshot manifests decode UTF-8 path bytes, parse `RepoPath`, enforce sorted paths, and length-frame content bytes. | [`snapshot.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/snapshot.rs), [snapshot checkout guide](../guide/checkout/snapshot-checkout.md) |
 | Snapshot materialization writes only validated snapshot entries and uses the shared safe materializer. | [`worktree.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/worktree.rs), [snapshot materialization guide](../guide/checkout/snapshot-materialization.md) |
