@@ -99,7 +99,7 @@ INTERNAL_NAMES = [
     (r"\.rs\b", "a source file"),
     (r"\barchitect\b", "a role"),
     (r"\b20\d\d-\d\d-\d\d\b", "a date"),
-    (r"\b(?:stikk|planeter|inklkunn|brygge)\b", "a consumer project"),
+    (r"\b(?:stikk|planeter|inklkunn|brygge|regn)\b", "a consumer project"),
     (r"\b[Ss]tep \d", "a step"),
     (r"\b[Rr]ound [A-C]\b", "a round"),
 ]
