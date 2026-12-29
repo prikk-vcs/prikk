@@ -1,9 +1,11 @@
 # Install
 
-See the root [README](https://github.com/prikk-vcs/prikk#install) for what to run: the shell
-installer below, `cargo binstall prikk`, a direct download from the [release
-page](https://github.com/prikk-vcs/prikk/releases), or `cargo install prikk --locked` from crates.io. This
-page covers what comes after — the steps a new user usually gets stuck on.
+Prikk installs in any of these ways: [the shell installer](#the-shell-installer) (Linux and macOS),
+[the Windows installer](#the-windows-installer), [the Arch Linux packages](#arch-linux-aur), `cargo binstall prikk`, a
+direct download from the [release page](https://github.com/prikk-vcs/prikk/releases), or
+`cargo install prikk --locked` from crates.io ([build from source](#build-from-source)). The rest of this page
+covers the steps a new user usually gets stuck on: checking what you downloaded, putting the binary on
+`PATH`, and confirming that it runs.
 
 ## The shell installer
 
@@ -15,7 +17,7 @@ curl -fsSL https://github.com/prikk-vcs/prikk/releases/latest/download/install.s
 that platform's release archive and its `.sha256` file from the same release page URLs the manual
 path uses; verifies the checksum with `sha256sum -c` (or `shasum -a 256 -c` on macOS, which has no
 `sha256sum` by default) and **installs nothing if verification fails**; extracts the `prikk` binary
-to `~/.local/bin` (`chmod +x`) and the two licence files beside it (see [Licences](#licences)); and, if that directory is not already on `PATH`, appends one clearly
+to `~/.local/bin` (`chmod +x`) and the two licence files into a `share/licenses/prikk` directory (where: see [Licences](#licences)); and, if that directory is not already on `PATH`, appends one clearly
 marked block to your shell's startup file (`~/.bashrc` for bash, `~/.zshrc` for zsh) so a later uninstall can find and remove exactly that
 block, and nothing else. **It never creates a startup file:** when the file is missing, or your shell is another one, the installer
 prints the `export PATH=...` line for you to add, and writes nothing.
@@ -55,7 +57,7 @@ not duplicate the marked `PATH` block if one already exists.
 curl -fsSL https://github.com/prikk-vcs/prikk/releases/latest/download/uninstall.sh | sh
 ```
 
-Removes the binary from its install directory and the marked `PATH` block (with the one blank line the installer wrote above it) from
+Removes the binary from its install directory, the two licence files (see [Licences](#licences)), and the marked `PATH` block (with the one blank line the installer wrote above it) from
 whichever shell startup file has it, and nothing else — an unrelated file in the same directory, or unrelated lines
 in the same startup file, are left untouched. The startup file is rewritten in place, so its mode and any symlink to it (a dotfiles
 manager's layout) are kept; one corner: a file that did not end in a newline ends in one afterwards. Because an in-place rewrite can be cut short, the uninstaller keeps a copy beside the file (`<file>.prikk-uninstall-backup`) until the rewrite has finished and removes it then; if the uninstall stops in between, the copy stays, the message names it and the `cp -p` command that puts it back, and a later uninstall refuses to run over it until you remove it. If you installed with a custom directory, name the same
@@ -132,8 +134,8 @@ does not add a duplicate `PATH` entry if one is already there.
 irm https://github.com/prikk-vcs/prikk/releases/latest/download/uninstall.ps1 | iex
 ```
 
-Removes `prikk.exe`, the marker file, and the install directory itself if it is then empty, and the
-`PATH` entry — but only if the marker says this installer's own run added it. If you installed with
+Removes `prikk.exe`, `LICENSE` and `THIRD-PARTY-NOTICES`, the marker file, the install directory itself if it is then empty,
+and the `PATH` entry — the last only if the marker says this installer's own run added it. If you installed with
 a custom `PRIKK_INSTALL_DIR`, set the same value before running the uninstaller too. `uninstall.ps1`
 takes no arguments (the environment variable is its only override, as for `install.ps1`) and refuses
 any it is given.
@@ -298,7 +300,7 @@ OpenBSD-specific, so the same applies there — but **repository mutation is ref
 platform other than Linux, macOS, and Windows**:
 
 ```
-repository mutation requires Linux, macOS, or Windows root-scoped filesystem capabilities
+error: i/o error: repository mutation requires Linux, macOS, or Windows root-scoped filesystem capabilities
 ```
 
 So `init`, `commit`, and `seal` will not work. Reading an existing repository does — `verify`, `log`,
@@ -340,7 +342,7 @@ If the shell reports "command not found" instead, the binary is not on `PATH` ye
 ## Next: Tutorial
 
 Installing the binary configures no signing keys. Continue with the [Tutorial](tutorial.md) — it
-walks through your first commit and seal, key setup included.
+walks through your first commit and seal, key setup included. [First Run](first-run.md) is the page about the keys alone, and can be read first.
 [Security and Signing Setup](security-setup.md) covers real key handling once you are past that.
 
 ## Uninstalling

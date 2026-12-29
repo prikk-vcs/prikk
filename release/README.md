@@ -31,11 +31,35 @@ RFC 119 track B removed the Python implementation this tool once migrated from, 
 above is the sole authoritative policy check; `release/oracle/python-observations-v1.json` remains
 as a frozen historical baseline it is still cross-checked against, not a live Python re-run.
 
+## The tool's commands, and the files here
+
+`check` is one command of the tool, the workspace crate `prikk-release-policy` (`tools/release-policy`). The others:
+
+| Command | What it does |
+|---|---|
+| `oracle-check` | Verifies the frozen oracle in `oracle/`: the manifest, the packs, the lengths and digests of the files they name, and the coverage inventory; `--self-test` adds the tool's own controls |
+| `boundary-check` | The workspace rules: members, dependencies, the `unsafe` boundary, RFC file naming and lifecycle, the changelog history, the published packages and what each ships |
+| `reference-check` | Every place that names the policy command or a publication command, against the two inventories below; the minimum-Rust-version sentences; the table of crash tests in the durability page |
+| `size-check` | A production file over the size limit has to be a recorded decision |
+| `notices-check`, `notices-generate` | Compare, or rewrite, `THIRD-PARTY-NOTICES` from the resolved dependency graph |
+| `produce-release-evidence` | Builds a release-evidence document from observations read from a file |
+| `release-notes`, `generate-installer`, `generate-aur` | Used by the release workflow: assemble a release's notes, and write the installer scripts and the two AUR packages' `PKGBUILD` files |
+| `ci-status-check` | Used by the release workflow: requires the latest CI run of a commit on `main` to have completed successfully |
+
+What is in this directory besides this file:
+
+- `schemas/` and `fixtures/`: the release-evidence schema and its cases, described under Distribution Evidence below. `fixtures/` also holds the signer cases and `release-state-cases.json`, which `check` does not run (see Signer Transactions and Release State below).
+- `oracle/`: the frozen oracle that `check` and `oracle-check` read: `oracle-manifest-v1.json` and its schema, `packs/` (the cases that run), `parked-cases-v1.json` and `parked-packs/` (the cases that do not), `python-observations-v1.json` (the frozen baseline), `reason-map-v1.json` and `coverage-inventory-v1.json`.
+- `release-policy-command-inventory-v1.json`: the places that name the policy command, which `reference-check` holds to what the files say.
+- `publication-command-inventory-v1.json`: the only `cargo package` and `cargo publish` argument lists a procedure may use, one pair for each of the eight published packages.
+
 ## Signer Authority
 
 There is no authority file. In v0 one maintainer key signs every release tag, and the tag is verified before it is pushed; the procedure is in [How prikk releases](../docs/src/reference/release-compatibility.md#how-prikk-releases). A list of release keys is made when a second maintainer has a release key, and the transaction rules below are the frozen model of how a change to such a list is checked.
 
 ## Signer Transactions
+
+**Parked.** `check` does not run the rules of this section, of *Proof-of-possession challenge v1* or of *Protected-branch equivalent*. The suites that hold them (`signer-authority`, `signer-authority-live`, `signer-challenge`, `signer-governance`) are listed in `oracle/parked-cases-v1.json` with the condition that brings them back. What follows is the frozen model, and the fixtures it names are not run.
 
 Transaction effect is derived from normalized old/new fingerprint sets before checking the declared
 type:
@@ -50,7 +74,7 @@ type:
 
 Authority proof and later release-tag verification are separate evidence fields because they may refer
 to different signers. A transaction introducing multiple fingerprints records a separate proof result
-for every introduced primary fingerprint. The executed positive and forbidden transaction rows are in
+for every introduced primary fingerprint. The positive and forbidden transaction rows are in
 [`fixtures/signer-governance-cases.json`](fixtures/signer-governance-cases.json).
 
 A development-stage authority row references one canonical governance evidence document containing the
@@ -95,7 +119,7 @@ evidence blocks release.
 
 RFC 119 track B removed the release-state audit outright (NEVER, not parked): it was the
 three-authority release-lane state machine, superseded 2026-08-24 by a proposal-authorize-execute
-procedure that matches how releases are actually cut. No release-state check runs today.
+procedure that matches how releases are actually cut. No release-state check runs today, and nothing reads `fixtures/release-state-cases.json`, which stays in the tree.
 
 ## Distribution Evidence
 

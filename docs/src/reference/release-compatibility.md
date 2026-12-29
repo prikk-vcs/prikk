@@ -122,7 +122,7 @@ instead of reading the root epoch and trusting a key that was removed, or refusi
 
 **Format 11 is format 10 plus one trust record kind** (0.69.0): tag 5, which **moves a retired key's point earlier** (`prikk trust maintainer retire --key-id K --at …` of a key that is retired already). **It is made on demand and never by itself:** `prikk format upgrade --to 11` moves a repository of 6, 7, 8, 9 or 10 to 11 (a plain `format upgrade` stops at 10; `init` and `setup` make 10 and keep an 11 they find), and `retire` of a retired key at format 9 or 10 is refused before any write, naming it (what each refusal means and what to run: [Troubleshooting](../guide/troubleshooting.md#moving-a-retired-keys-point-earlier-needs-repository-format-11-and-the-other-refusals-of-a-retired-keys-point-0690)). **A prikk older than 0.69.0 refuses a format-11 repository at open with `unsupported format version: 11`** (measured on the published 0.68.0 and 0.67.0: `verify`, `doctor`, `log`, `trust maintainer list`, `seal`, `format upgrade` and `branch create` all say it, and write nothing); 0.69.0 itself reads 6 to 11. A tag-5 record at format 9 or 10 is damage, so **a lost marker over a chain that holds one is restored as 11** (0.69.0), by `format upgrade` and by `--to 11`: the chain proves the format, the repository is judged as 11, and, as for `--to 11`, findings of what keys signed do not wait it; a record kind this prikk does not know is *written by a newer prikk*, not damage. Artifacts a format-11 repository exports declare 8, as 9 and 10 do. For library users, `RepositoryFormat::V11` is a new variant of an enum that is not `#[non_exhaustive]`.
 
-**Format 12 is format 11 plus the record that retires an AUTHOR key and the log of work taken back** (0.72.0). **It is made on demand and never by itself:** `prikk format upgrade --to 12` moves a repository of 8, 9, 10 or 11 to 12 (a plain `format upgrade` stops at 10; `init` and `setup` make 10 and keep a 12 they find). It makes the empty log (`.prikk/unaccepted.container`) **before** it moves the marker, so a stop between the two leaves a working repository of the format it had, with an empty log in it that every command and every older prikk reads as before (run, with published 0.71.0). **Every prikk older than 0.72.0 refuses a format-12 repository at open** (`unsupported format version: 12`; run with 0.70.0 and 0.71.0) and **cannot read a trust record that holds a retirement** (`prikk trust import` of one: *not a trust-record file: a chain record is not exactly one sound frame*, nothing written; run with 0.65.0, 0.68.0, 0.69.0, 0.70.0 and 0.71.0); there is no way back. A lost marker is restored as 12 where the log or a retirement is there. **A format-12 repository's artifacts declare format 8, as a format-9, 10 and 11 repository's do**, and a format-12 repository imports what a format-10 one exported and the other way round (run: `archive import` and `bundle import`, plain and `--adopt`, in both directions).
+**Format 12 is format 11 plus the record that retires an AUTHOR key and the log of work taken back** (0.72.0). **It is made on demand and never by itself:** `prikk format upgrade --to 12` moves a repository of format 6 to 11 to format 12 (a plain `format upgrade` stops at 10; `init` and `setup` make 10 and keep a 12 they find). It makes the empty log (`.prikk/unaccepted.container`) **before** it moves the marker, so a stop between the two leaves a working repository of the format it had, with an empty log in it that every command and every older prikk reads as before (run, with published 0.71.0). **Every prikk older than 0.72.0 refuses a format-12 repository at open** (`unsupported format version: 12`; run with 0.70.0 and 0.71.0) and **cannot read a trust record that holds a retirement** (`prikk trust import` of one: *not a trust-record file: a chain record is not exactly one sound frame*, nothing written; run with 0.65.0, 0.68.0, 0.69.0, 0.70.0 and 0.71.0); there is no way back. A lost marker is restored as 12 where the log or a retirement is there. **A format-12 repository's artifacts declare format 8, as a format-9, 10 and 11 repository's do**, and a format-12 repository imports what a format-10 one exported and the other way round (run: `archive import` and `bundle import`, plain and `--adopt`, in both directions).
 
 **What a reader of format 12 does differently** (each cell run on the binary, in a repository of 10 or of 12 where nothing was taken back and no key retired, and in one of 12 where it was):
 
@@ -152,10 +152,10 @@ and there is no read-only fallback for any superseded format.
 
 **Format 6 stays openable, and upgrades in place.** A format-6 repository opens and works as before,
 holding one record per id: a second signer's copy of a stored object is refused, naming the upgrade.
-`prikk format upgrade` moves it to the current format, 10, in place, in one step from 6, 7, 8 or 9: it takes the writer lock, refuses — changing
+`prikk format upgrade` moves it to the default format, 10, in place, in one step from 6, 7, 8 or 9: it takes the writer lock, refuses — changing
 nothing — unless `prikk verify` would pass, derives the trust set (a broken chain or witness is refused: no anchor is ever made from one), writes the chain's anchor (and the witness, where there is none), and then overwrites the `FORMAT` marker, in place and flushed (RFC 168 §3.3; no rename; from 9 it is one three-byte write at offset 0).
 Nothing else stored is rewritten, because every format-6 repository is already a valid format-7 one, and every format-7 repository
-a valid format-8 one, and every format-8 repository a valid format-9 one with no chain yet. (The same verb restores a **lost marker** on a populated repository, a damaged one, and (0.64.0) one of 6, 7 or 8 over a trust chain, witness or anchor that holds anything, which every command refuses until then — the format it should name is not known: as format 11 where the chain holds a record that moves a retired key's point earlier (0.69.0: only format 11 holds it, so the chain proves the format), as format 10 where the chain's anchor is there (0.63.0), and as format 9 where it is not, a format-10 marker without an anchor being a refusal, after which the same verb moves it to 10: `init` never labels a repository it did not
+a valid format-8 one, and every format-8 repository a valid format-9 one with no chain yet. (The same verb restores a **lost marker** on a populated repository, a damaged one, and (0.64.0) one of 6, 7 or 8 over a trust chain, witness or anchor that holds anything, which every command refuses until then — the format it should name is not known: as format 12 where the log of work taken back (`.prikk/unaccepted.container`) or a chain record that retires an AUTHOR key is there (only format 12 holds either, so it proves the format), as format 11 where the chain holds a record that moves a retired key's point earlier (0.69.0: only format 11 holds it, so the chain proves the format), as format 10 where the chain's anchor is there (0.63.0), and as format 9 where it is not, a format-10 marker without an anchor being a refusal, after which the same verb moves it to 10: `init` never labels a repository it did not
 make. See `commands.md`.) The upgrade is explicit, never automatic, idempotent, and one-way: **prikk 0.62.0 and earlier refuse a
 format-10 repository at open**, with `unsupported format version: 10` (measured on the published 0.62.0; 0.60.0 and earlier refuse format 9, 0.56.0 and earlier refuse format 8, and 0.44.0 and earlier format 7), so upgrade only once every prikk that opens the
 repository is newer. **For non-ASCII paths, prikk suggests the upgrade in three places only:** the refusal to author a non-ASCII path in a
@@ -166,9 +166,9 @@ older binaries off for nothing, so nothing prompts it.
 
 The format has moved repeatedly and deliberately: 1→2 (state Merkle roots), 2→3 (object containers),
 3→4 (ref containers), 4→5 (trust containers, received-ref index, active ref metadata), 5→6 (compaction
-slots and generation logs), 6→7 (several records per object id), 7→8 (non-ASCII repository paths), 8→9 (the trust chain), 9→10 (the chain's anchor). Prikk is early implementation software
+slots and generation logs), 6→7 (several records per object id), 7→8 (non-ASCII repository paths), 8→9 (the trust chain), 9→10 (the chain's anchor), 10→11 (the record that moves a retired key's point earlier), 11→12 (the record that retires an AUTHOR key, and the log of work taken back). Prikk is early implementation software
 and has not committed to format stability. Bumps up to 6 each made every older repository unopenable,
-with no in-place migration; 6→7, 7→8, 8→9 and 9→10 are crossed in place.
+with no in-place migration; 6→7, 7→8, 8→9, 9→10, 10→11 and 11→12 are crossed in place.
 
 To carry work across one of the earlier transitions, use `prikk bundle export` on a version that still
 opens the old repository and `prikk bundle import` into a new one. **Never edit `FORMAT` by hand** —
@@ -178,7 +178,7 @@ editing the marker does not change the on-disk shape it describes, and skips the
 ### Two releases reading one repository
 
 Releases that open the same format can still judge it differently. **After a close over records a removed or retired key signed**, where only
-closed branches reach those records ([Closed branches](trust-threat-model.md)): `prikk verify` from 0.66.0 on exits `0`, counts them
+closed branches reach those records ([Closed branches](trust-threat-model.md#what-verify-checks)): `prikk verify` from 0.66.0 on exits `0`, counts them
 (`records set aside on closed branches: 3`) and lists each as `set-aside [PRIKK-TRUST-CLOSED-BRANCH-SET-ASIDE]`, and `doctor` exits `0`; 0.65.0's
 `verify` exits `1` on the same repository (`publication trust issues: 3`, `error: repository has publication-trust issues`), and so does its
 `doctor`. Neither is wrong about its own rule. A fleet that runs both on one repository sees both answers until every binary is 0.66.0 or
@@ -282,8 +282,8 @@ informational before): `bundle verify`, `bundle preview` and `bundle import` ref
 preview`, `bundle import` and `archive import` refuse an artifact that declares format 8 when the receiving repository is format 6 or 7,
 naming `prikk format upgrade` and writing nothing. An artifact declares its sending repository's format, so every artifact from a
 format-8 repository declares 8 and is refused by 0.55.0 and 0.56.0 (an archive at once, before any write; a bundle, whose declaration
-those versions ignore, only if it carries a non-ASCII path). **A format-9 repository declares 8 too** (0.61.0), **and so does a format-10 one** (0.63.0: the anchor never travels either): format 9 adds only the chain, and format 10 only the anchor, neither of which travels, so
-nothing an artifact carries needs 9, and a receiver that knows format 8 imports it. No export writes a 9, and a receiver refuses a declared 9 as a number it does not
+those versions ignore, only if it carries a non-ASCII path). **A repository of format 9, 10, 11 or 12 declares 8 too**: what each adds to format 8 (the chain, its anchor, one trust record kind, the log of work taken back) never travels, so
+nothing an artifact carries needs more than 8, and a receiver that knows format 8 imports it. No export writes a number above 8, and a receiver refuses one as a number it does not
 know.
 
 **`PBNDL001` and `PBNDL002` bundles are still accepted on import** (`PBNDL001` acceptance corrected
@@ -312,8 +312,8 @@ cargo +1.85.0 build --workspace --locked
 
 **MSRV rise policy.** The floor above cannot go lower — it is the edition-2024 minimum — but it can
 rise. It rises only when a dependency or language requirement forces it, never for convenience, and a
-rise is a minor-version event: the release's `CHANGELOG.md` carries a `### Changed — breaking once:`
-entry naming the specific dependency or language feature that forced it, and a line under `### Upgrading`. A rise whose cause is not recorded
+rise is a minor-version event: the release's `CHANGELOG.md` names, under `### Upgrading`, the specific
+dependency or language feature that forced it. A rise whose cause is not recorded
 is indistinguishable from a rise for convenience, which this policy forbids.
 
 Current-stable quality gates are separate from minimum-version compatibility. In particular, strict
@@ -328,7 +328,7 @@ and architect before tagging. The exception cannot waive identity versioning.
 One version covers the whole workspace: the workspace `version` and the seven internal crate pins
 carry it together. **In v0 a release with any runtime change is a minor bump** (0.41.0 → 0.42.0); **a
 release that changes no runtime source** (installer, metadata, docs) **is a patch** (0.27.1, 0.31.1).
-Breaking changes happen before 1.0; each is stated in the CHANGELOG as *breaking once*, with the
+Breaking changes happen before 1.0; each is stated in the CHANGELOG under `### Upgrading`, with the
 migration in one line, and is why the crates say *"API may change without notice before 1.0"*.
 
 A release is its **signed, annotated tag**. Tags are unprefixed versions such as `0.42.0`, not
@@ -396,9 +396,9 @@ CI. The procedure ([RFC 152 §3](https://github.com/prikk-vcs/prikk/blob/main/rf
    changed hears about it directly, starting from the section's `### Output changes`.
 
 Each release section leads with what a reader must know, each block only when it has something in it:
-`### Security` (with the advisory id where one is published), `### Upgrading` (what to do after
-upgrading), and `### Output changes` (what a program reading the CLI will see differently). Then come the
-`Added`, `Changed` and `Fixed` entries ([RFC 161](https://github.com/prikk-vcs/prikk/blob/main/rfcs/accepted/161-release-notes-a-reader-and-a-consumer-can-use.md)).
+`### Security` (with the advisory id where one is published) and `### Upgrading` (what to do after
+upgrading). Then come the `Added`, `Changed`, `Deprecated`, `Removed` and `Fixed` entries, and last
+`### Output changes`, what a program reading the CLI will see differently ([RFC 161](https://github.com/prikk-vcs/prikk/blob/main/rfcs/accepted/161-release-notes-a-reader-and-a-consumer-can-use.md)).
 
 **What blocks a cut, without exception:** any red gate; any commit on `main` the architect has not
 reviewed; CI not green on the release tree; a `--help` text that is false on the shipped binary.

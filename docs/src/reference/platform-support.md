@@ -59,7 +59,7 @@ its *current* path. Every walk re-derives that current path from the retained ha
 via identity (`GetFileInformationByHandle`'s `(volume serial number, file index)` pair) that the
 object found there is still the one that was bound, and only then walks forward from it. Both Win32
 calls go through `prikk-ffi` — `crates/prikk-ffi`, the one workspace crate permitted `unsafe` per
-DC-90. Three residual properties, stated precisely rather than left to be inferred:
+DC-90. These residual properties are stated precisely rather than left to be inferred:
 
 - **Anchor replacement *between* operations: prevented while a repository is open, in two different
   ways.** For `.prikk` (`repository_mutation`), the retained handle follows a rename that does
@@ -85,7 +85,7 @@ DC-90. Three residual properties, stated precisely rather than left to be inferr
 - **Intermediate path components are unchanged** — this is exactly the G1 mid-walk window above, and
   DC-96 does not touch it.
 
-**A fourth property, user-facing rather than adversarial: while a prikk command holds a repository
+**One more property, user-facing rather than adversarial: while a prikk command holds a repository
 open on Windows, that repository's directory — and any directory containing it — cannot be renamed or
 moved by any process, prikk included.** NTFS refuses to rename a directory that contains an open
 handle anywhere within it, unconditionally, and prikk retains one on `.prikk` for the duration of a
@@ -110,7 +110,7 @@ stronger per-filesystem guarantee would be its own design question.
 
 ### The `DurabilityContract` methods on Windows
 
-The trait has sixteen methods (`crates/prikk-store/src/foundation/fsutil/contract.rs`); each has a row below. Five of them (the four rows before `durable_directory_entry`) were added after the first eleven.
+Every method of the `DurabilityContract` trait has a row below.
 
 | Method | Windows guarantee |
 |---|---|
@@ -126,6 +126,8 @@ The trait has sixteen methods (`crates/prikk-store/src/foundation/fsutil/contrac
 | `remove_empty_directory_if_present` | **As `remove_if_present`:** `remove_dir`, so a directory that holds anything is an error and a symbolic link is not removed as a directory (`windows.rs`). |
 | `durable_append_pair_reporting_offset` | **Held**, as `durable_append`. Windows has no vectored append: the default concatenates head and body and appends them as one write (`contract.rs`). |
 | `append_without_sync` | **Held, and stronger than asked.** Windows has no override, so the default `durable_append` runs and syncs a file that a cache append would leave unsynced elsewhere. |
+| `append_pair_reporting_offset_without_sync` | **Held once its wait is made.** The same open and validation as `durable_append`, the offset read from that handle, head and body concatenated and appended as one write, and nothing synced: the caller owes `sync_appended_file` before anything names the record. |
+| `sync_appended_file` | **Held.** It opens the existing regular file again and syncs it: when it returns, every byte appended to that file before the call is durable. |
 | `create_exclusive_without_directory_sync` / `remove_if_present_without_sync` | **As `create_exclusive` / `remove_if_present`.** For a lock file; Windows never synced a directory for either, so the default is already what they ask (`contract.rs`). |
 | `durable_directory_entry` | **Vacuous — a documented no-op.** `FlushFileBuffers`'s own documentation covers file, communications-device, named-pipe, and volume handles and says nothing about a directory handle — there is no contract to implement against. The argument that a crash between this call and the entry becoming durable leaves the worktree marker dirty holds only for a crash before the marker clear. A power loss after a completed operation is residual (a) below, not covered by the marker. |
 
@@ -143,7 +145,7 @@ weakened. `promote` (no named guarantee of its own, orphaned by RFC 102 Stage 4'
 rewire) and `publish_immutable` (G5, race-safe no-clobber publication) both had zero production
 callers left; the ruling that had kept `publish_immutable` ([RFC 102's design](https://github.com/prikk-vcs/prikk/blob/main/rfcs/handoffs/102-container-based-durability/design-v1.md), §12.3) named its own
 discharge condition — Stages 4-5 shipping and showing no loose-file use remained — which DC-98's
-RFC confirmed. `DurabilityContract` has sixteen methods today, all covered by the table above.
+RFC confirmed. Every method of `DurabilityContract` is covered by the table above.
 
 **The `init`-time exemption.** `create_exclusive` and `ensure_directory` create names, and Windows
 cannot make a new directory entry durable. Both are reached at `init`. This is tolerated
@@ -217,7 +219,7 @@ no cache. Measured on Linux with `.prikk/cache` emptied before each run: those t
 show`, `trust maintainer list`, `sync pending`, `unlock` and `config get` wrote nothing under `.prikk/`. The mutation set in
 `crates/prikk-store/src/foundation/fsutil` is (`ensure_root`,
 `write_file_atomically`, `write_worktree_file_atomically`, `append_file_required`, `append_cache_file`,
-`append_file_reporting_offset_required`, `append_file_pair_reporting_offset_required`, `overwrite_in_place_required`,
+`append_file_reporting_offset_required`, `append_file_pair_reporting_offset_required`, `append_file_pair_reporting_offset_unsynced`, `sync_appended_file_required`, `overwrite_in_place_required`,
 `rewrite_in_place_or_create_required`, `truncate_existing_file_required`, `truncate_file_empty_required`,
 `set_regular_file_mode_required`, `create_new_file_required`, `create_lock_file_required`,
 `remove_file_required`/`remove_file_if_present_required`/`remove_worktree_file_required`/`remove_lock_file_best_effort`,
@@ -239,11 +241,12 @@ test checks it.
 | `status` | Read-only |
 | `diff` | Read-only (writes nothing) |
 | `cat` | Read-only; writes only the file named by `--output` |
+| `extract` | Read-only for the repository; writes only the new directory it is given, and nothing with `--plan-only` |
 | `tree` | Read-only |
 | `show` | Read-only |
 | `doctor` (no repair flags) | Read-only, except the replay-verified cache, written best effort (above) |
 | `doctor --recovery-list` | Read-only |
-| `doctor --repair-wal-tail`, `--repair-index`, `--repair-pointer-index-tail`, `--repair-tails`, `--rebuild-pointer-index`, `--rebuild-caches`, `--remove-stale-temps`, `--remove-ref-candidates`, `--discard-damaged-commits`, `--restore-queue-target`, `--recovery-restore`, `--recovery-clear`, `--cancel-import` | **Mutation**, except with `--plan-only` (every one but `--repair-wal-tail`, `--repair-index` and `--repair-pointer-index-tail` takes it), which writes nothing |
+| `doctor --repair-wal-tail`, `--repair-index`, `--repair-pointer-index-tail`, `--repair-tails`, `--rebuild-pointer-index`, `--rebuild-caches`, `--remove-stale-temps`, `--remove-ref-candidates`, `--unaccept-all`, `--discard-damaged-commits`, `--restore-queue-target`, `--recovery-restore`, `--recovery-clear`, `--cancel-import` | **Mutation**, except with `--plan-only` (every one but `--repair-wal-tail`, `--repair-index` and `--repair-pointer-index-tail` takes it), which writes nothing |
 | `doctor --repair-main-ref` | Recognized and always refused; writes nothing |
 | `checkout --plan-only` | Read-only |
 | `checkout --snapshot-plan` | Read-only |
@@ -278,12 +281,14 @@ test checks it.
 | `format show` | Read-only |
 | `trust maintainer add` / `remove` / `retire` / `rotate` | **Mutation**, except `remove` and `retire` with `--plan-only` (writes nothing) |
 | `trust maintainer list` / `check` | Read-only |
+| `trust author list` | Read-only |
+| `trust author retire` | **Mutation**, except with `--plan-only` (writes nothing) |
 | `trust statement` | Opens no repository; writes only the file named by `--out` |
 | `trust export` | Read-only for the repository; writes only the file it is given |
 | `trust import` / `trust apply` | **Mutation** |
 | `sync summary` / `sync have` / `sync build` | Read-only for the repository; writes only the file named by `--output` |
 | `sync compare` / `sync pending` / `sync tags` | Read-only |
-| `sync accept` / `sync seal` / `sync adopt-tag` | **Mutation** |
+| `sync accept` / `sync seal` / `sync adopt-tag` / `sync unaccept` | **Mutation** |
 | `unlock` (no arguments) | Read-only; lists held locks |
 | `unlock --lock <path>` | **Mutation** (clears one lock) |
 | `unlock --pid <pid>` | **Mutation** (clears every lock one stopped process left) |
@@ -300,8 +305,8 @@ whichever of the mutation functions above it does or does not reach, including t
 through `Wal::append_patch`; that trace did not count the best-effort cache writes above. The rows classified 2026-10-07 (the `doctor` repair rows, `key`, `setup`, `diff`,
 `cat`, `tree`, `show`, `merge`, `mv`, `config`, `bundle`, `branch switch`, `trust maintainer`, `sync`,
 `unlock`, `ref complete`, `format upgrade`, `compact`) are classified from each command's help text in
-`crates/prikk-cli/src/commands.rs` and its module doc, and were not traced through call graphs. The rows added for 0.69.0 (`archive`, `received remove`, `uncommit`, `format show`, `branch reopen`, `trust` beyond `maintainer add`/`remove`, and the
-more `doctor` flags) are classified the same way; each read-only row was also run on Linux with `.prikk/cache` emptied, and wrote nothing under `.prikk/`.
+`crates/prikk-cli/src/commands.rs` and its module doc, and were not traced through call graphs. The rows for `archive`, `received remove`, `uncommit`, `format show`, `branch reopen`, `extract`, `sync unaccept`, `trust` beyond `maintainer add`/`remove`, and the
+more `doctor` flags are classified the same way; each read-only row was also run on Linux with `.prikk/cache` emptied, and wrote nothing under `.prikk/`.
 A name suggesting "plan" or "preview" is a hint, not proof.
 
 ## Non-Linux CI conformance
@@ -351,14 +356,14 @@ count is smaller than `stable`'s. The gates that remain, by name:
   (`between_plan_and_write_for_test`, genuinely gated to match `patch_checkout`'s own Linux-only tests, DC-71),
   and it runs on all three platforms.
 - **Linux only, as written: individual tests gated `cfg(target_os = "linux")` inside suites that run elsewhere.**
-  `crates/prikk-cli/tests/verify_and_doctor/rfc158_incoming_bound.rs` gates six `control1_*` tests (lines 96-227: bundle import,
-  preview and verify; sync compare, build and accept; each on a sparse 1 GiB file). In
-  `crates/prikk-cli/tests/rfc147_declaration_resolution.rs` the items at lines 514, 721, 746 and 762 are gated:
-  `a_rename_reports_a_mode_change` at 514, and the socket and FIFO fixture helpers at 721 and 746 (line 762 was
-  not checked by name). Neither file records the reason for the gate at the gate itself.
+  In `crates/prikk-cli/tests/verify_and_doctor/rfc158_incoming_bound.rs` the `control1_*` tests (bundle import,
+  preview and verify; sync compare, build and accept; each on a sparse 1 GiB file), the `control3_*` tests (a FIFO) and the helpers they use are gated. In
+  `crates/prikk-cli/tests/rfc147_declaration_resolution.rs` these are gated: `a_rename_reports_a_mode_change`,
+  `worktree_status_returns_with_a_fifo_at_the_destination`, the FIFO and socket fixture helpers, and the FIFO and socket rows of the table of entry kinds.
+  Neither file records the reason for the gate at the gate itself.
 - **Linux only, and `#[ignore]`d: measurement units, run by hand.** `crates/prikk-cli/tests/append_length_io.rs`
-  (file-level `#![cfg(target_os = "linux")]`, line 22; its two `#[ignore]` units, M1 and M2, are measurements) and the G2
-  table in `crates/prikk-cli/tests/hostile_lengths.rs` (`hostile_lengths_g2_table`, lines 371-383, `#[ignore]`).
+  (file-level `#![cfg(target_os = "linux")]`; its two `#[ignore]` units, M1 and M2, are measurements) and the G2
+  table in `crates/prikk-cli/tests/hostile_lengths.rs` (`hostile_lengths_g2_table`, `#[ignore]`).
   They run only with `--ignored`, so they are not part of the platform gates above.
 
 Neither developer nor architect can run either platform locally as part of this project's own environment, so the

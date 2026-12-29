@@ -1,6 +1,6 @@
 [package]
 name        = "prikk-ffi"
-description = "Windows filesystem-identity FFI bindings for Prikk. Internal to the prikk CLI; its API may change without notice before 1.0."
+description = "Windows and macOS system-call bindings for Prikk: file identity and process liveness on Windows, process start time and machine identity on both. Internal to the prikk CLI; its API may change without notice before 1.0."
 readme      = "README.md"
 documentation = "https://docs.rs/prikk-ffi"
 version.workspace       = true
