@@ -493,7 +493,7 @@ Every code `doctor` prints: its own (`PRIKK-DOCTOR-*`) and the ones it passes th
 - `PRIKK-VERIFY-SIGNATURE-NONCANONICAL-ORDER`
 <!-- /doctor-codes -->
 
-**One listed code is printed by no state.** `PRIKK-VERIFY-REF-LEGACY-LOG-LEADS` is on the list because the sources name it, and the check that would print it belonged to a format prikk does not read: no repository prikk reads can show it.
+**Five listed codes are printed by no state.** `PRIKK-VERIFY-REF-LEGACY-LOG-LEADS` and `PRIKK-VERIFY-REF-POINTER-MISSING` are on the list because the sources name them, and the checks that would print them belonged to a format prikk does not read: where a ref pointer is missing or a log leads, `verify` reports `PRIKK-VERIFY-REF-DIVERGENCE`. The three `PRIKK-VERIFY-SIGNATURE-*` codes are named because a check for each exists, and every read of a repository refuses such a signature envelope first, so none reaches `verify` ([Integrity and Recovery](integrity-recovery.md#doctor-issue-catalog)). No repository prikk reads can show any of the five.
 
 **These codes are not `doctor`'s own findings but reach it from `verify`:**
 

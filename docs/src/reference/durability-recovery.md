@@ -62,6 +62,7 @@ A torn write of any of them is refused or rebuilt, never read as cleared.
 **Whole, through a temporary file and a rename:** a file written whole for the first time, or one that prikk can rebuild.
 
 - The caches: the commit index, the replay-verified blocks, the lifecycle cache, the trusted-history cache and the object index.
+- The log of work taken back, when `doctor --unaccept-all` writes it: it saves the damaged file in the recovery log first, then replaces the log whole.
 - `init`'s `FORMAT` and current-branch pointer, `branch switch`'s current-branch pointer when the current branch is unborn, and a lost `FORMAT` marker that `format upgrade` restores.
 - The trust anchor's first write, and the trust-import journal.
 

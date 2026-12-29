@@ -12,8 +12,7 @@ cargo run --locked -p prikk-release-policy -- check
 
 The Rust workspace tool derives the outcome of every
 release-evidence fixture, and fails when a computed outcome differs from its `expected` value. (RFC
-119 track A parked the signer/challenge suites and track B removed the release-state suite outright
--- see `docs/src/reference/release-compatibility.md`'s Core Caveats.) Its focused Draft 2020-12
+119 track A parked the signer/challenge suites and track B removed the release-state suite outright.) Its focused Draft 2020-12
 evaluator implements every schema
 keyword used by the tracked release-evidence schema, fails closed on an unknown keyword, and uses strict
 JSON value equality. It asserts canonical UTC `date-time` values rather than treating `format` as

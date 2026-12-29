@@ -325,7 +325,7 @@ impl DurabilityContract for WindowsDurability {
         // this same path (RFC 162 rule 3's "a repair keeps every byte it removes"; each caller's own
         // repair only proceeds after this call returns `Ok`, so nothing is ever truncated or dropped
         // without an attempted save first) -- but on Windows this call's own durability is weaker than
-        // that promise: `durability-recovery.md` states the caveat. If a future caller puts
+        // that promise: `platform-support.md` states the caveat. If a future caller puts
         // durability-bearing state behind this method that a crash losing it would make unsafe (not
         // merely a weaker forensic record), this comment -- not the reader's expectations -- is what
         // has to change.
