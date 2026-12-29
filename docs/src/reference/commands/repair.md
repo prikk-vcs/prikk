@@ -54,7 +54,7 @@ sealed-block 1b33ae1bdbfabffb04fbcadba37d65d63360396d85699c3615e9f08f2bd173dc: e
 
 Exit `0`: the verdict is ok. Exit `1`: it is not. A ref publication still in flight, received history of unadopted keys, a path collision in sealed history and every warning leave the exit at `0`.
 
-`--format json` prints `verify-report-v1`. Its fields, and the closed sets of their values, are in [JSON output](../json.md#verify-report-v1). Where a text line has a field, this table says which:
+`--format json` prints `verify-report-v1`. Its fields, and the closed sets of their values, are in [JSON](../json.md#verify-report-v1). Where a text line has a field, this table says which:
 
 | text | JSON field |
 |---|---|
@@ -252,7 +252,7 @@ unaccepted log: nothing to repair
 plan only -- nothing written
 ```
 
-`--format json` prints `doctor-report-v1`: the whole `verify-report-v1` under `verify`, `issues[]` with a typed `repair`, and `summary`. The fields, the closed sets and the repairs a machine may run are in [JSON output](../json.md#doctor-report-v1). The output of a repair or recovery mode stays text.
+`--format json` prints `doctor-report-v1`: the whole `verify-report-v1` under `verify`, `issues[]` with a typed `repair`, and `summary`. The fields, the closed sets and the repairs a machine may run are in [JSON](../json.md#doctor-report-v1). The output of a repair or recovery mode stays text.
 
 ## `unlock`
 
@@ -313,7 +313,7 @@ liveness is advisory only: …
 
 A lock that is cleared prints `cleared: <path>`. With nothing held, the line is `no locks currently held`.
 
-`--format json` prints `unlock-listing-v1`, the listing only. The fields, the closed sets and the rule for `path` are in [JSON output](../json.md#unlock-listing-v1).
+`--format json` prints `unlock-listing-v1`, the listing only. The fields, the closed sets and the rule for `path` are in [JSON](../json.md#unlock-listing-v1).
 
 ## `compact`
 

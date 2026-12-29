@@ -281,7 +281,7 @@ A file written inside the file system's current timestamp tick gets no entry in 
 | not in NFC (format 8 or later), or any non-ASCII name in format 6 or 7 | `untracked` | `refused`, the reason in `refusal` |
 | holds a character of the decode table | `unsupported-path` | `refused` |
 
-An importer (`bundle import`, `bundle preview`, `archive import`, `sync accept`) refuses an artifact that carries a non-ASCII path when the receiving repository is format 6 or 7, whatever format the artifact declares, naming the path and `prikk format upgrade` and writing nothing. [`bundle`](share.md#bundle) lists its refusal id for the first three. See [Path and Worktree Safety](../path-safety.md).
+An importer (`bundle import`, `bundle preview`, `archive import`, `sync accept`) refuses an artifact that carries a non-ASCII path when the receiving repository is format 6 or 7, whatever format the artifact declares, naming the path and `prikk format upgrade` and writing nothing. [`bundle`](share.md#bundle) lists its refusal id for the first three. See [Paths](../path-safety.md).
 
 ### Options of `commit`
 
@@ -300,7 +300,7 @@ Each refusal exits `1`, except a usage error, which exits `2`. Nothing is queued
 |---|---|
 | `commit requires -m <message>`, `commit message must not be empty`, `commit --ref must not be empty`, `unknown commit argument: <arg>`, a flag given twice (exit `2`) | Give the message and a known option. `commit` has no `--format json`. |
 | `author signing is required: no seed at <path>` | The sentence names the way: `prikk setup`, `prikk key generate`, or `PRIKK_AUTHOR_SEED_FILE`. |
-| `author key <id> was retired in this repository` | See [Retiring an author key](../trust-threat-model.md#retiring-an-author-key-and-work-taken-back-format-12). |
+| `author key <id> was retired in this repository` | See [Retiring an author key](../trust-threat-model.md#retiring-an-author-key-and-work-taken-back). |
 | `precondition not met: worktree has no node-addressed changes to commit` | [Troubleshooting](../../guide/troubleshooting.md#error-precondition-not-met-worktree-has-no-node-addressed-changes-to-commit). |
 | `precondition not met: <name>: this name is not in Unicode normalization form C (NFC)` | The sentence gives the NFC spelling, both written with `\u{..}` because the two look identical. Rename the file to it, then commit again. |
 | an NFC and an NFD spelling of one name side by side | The refusal names both. Rename one. |

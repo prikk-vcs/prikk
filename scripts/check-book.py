@@ -116,29 +116,14 @@ DESIGN_LINE = re.compile(r"^Design: \[?RFC ?\d+\]?")
 # A page excused from rules (a string of the rule numbers 2, 6, 9), and why. Every page not yet through its round is here; a page
 # leaves this list when its round is done, and a page that is not in it is held to all three rules.
 EXEMPT_PAGES = {
-    "contributing/crash-tests.md": ("9", "round C3 has not been through this page"),
-    "contributing/development.md": ("9", "round C3 has not been through this page"),
-    "reference/architecture.md": ("26", "round C3 has not been through this page"),
-    "reference/archive-format.md": ("29", "round C3 has not been through this page"),
-    "reference/concurrency-locking.md": ("269", "round C3 has not been through this page"),
-    "reference/current-state.md": ("2", "round C3 has not been through this page"),
-    "reference/data-model-lifecycle.md": ("29", "round C3 has not been through this page"),
-    "reference/data-model.md": ("2", "round C3 has not been through this page"),
-    "reference/durability-recovery.md": ("269", "round C3 has not been through this page"),
-    "reference/git-mapping.md": ("2", "round C3 has not been through this page"),
-    "reference/integrity-recovery.md": ("29", "round C3 has not been through this page"),
-    "reference/json.md": ("29", "round C3 has not been through this page"),
-    "reference/non-goals.md": ("26", "round C3 has not been through this page"),
-    "reference/patch-algebra.md": ("26", "round C3 has not been through this page"),
-    "reference/patch-theory.md": ("29", "round C3 has not been through this page"),
-    "reference/path-safety.md": ("29", "round C3 has not been through this page"),
-    "reference/platform-support.md": ("269", "round C3 has not been through this page"),
-    "reference/release-compatibility.md": ("269", "round C3 has not been through this page"),
-    "reference/repository-layout.md": ("29", "round C3 has not been through this page"),
-    "reference/trust-threat-model.md": ("29", "round C3 has not been through this page"),
+    "contributing/crash-tests.md": ("9", "a page for contributors, read by a gate for its table: two paragraphs stay over 150 words"),
 }
 # One line excused from one rule: (page, a piece of the text, rule number) -> reason. Nothing else passes.
-EXEMPT_TEXT = {}
+EXEMPT_TEXT = {
+    ("reference/current-state.md", "[stikk]", "2"): "Related projects: each project is named as its own README names it",
+    ("reference/current-state.md", "[planeter]", "2"): "Related projects: each project is named as its own README names it",
+    ("reference/current-state.md", "[brygge]", "2"): "Related projects: each project is named as its own README names it",
+}
 
 
 def _cells(line: str):

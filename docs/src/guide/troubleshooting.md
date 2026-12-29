@@ -127,13 +127,13 @@ The same message naming a **working file or folder** (`commit`, `diff`, `worktre
 
 ### `error: i/o error: repository mutation requires Linux, macOS, or Windows root-scoped filesystem capabilities`
 
-You ran a command that writes (`init`, `commit`, `seal`, …) on a platform other than Linux, macOS or Windows. Commands that only read (`verify`, `log`, `status`, `doctor`) work wherever prikk builds; writing does not ([Platform Support](../reference/platform-support.md)).
+You ran a command that writes (`init`, `commit`, `seal`, …) on a platform other than Linux, macOS or Windows. Commands that only read (`verify`, `log`, `status`, `doctor`) work wherever prikk builds; writing does not ([Platforms](../reference/platform-support.md)).
 
 ## The worktree
 
 `prikk worktree-status` lists what `commit` would record and what it would refuse, without committing ([Worktree Status](../reference/commands/record.md#worktree-status)).
 Two states print no message of their own: files that came back or were lost after a power loss on Windows
-([platform support, residual (a)](../reference/platform-support.md#the-durabilitycontract-methods-on-windows)), and a repository on FAT or exFAT, where no
+([platform support, residual (a)](../reference/platform-support.md#the-windows-residuals)), and a repository on FAT or exFAT, where no
 executable bit is kept ([platform support](../reference/platform-support.md#what-is-not-covered-here)).
 
 ### `error: precondition not met: worktree has no node-addressed changes to commit`
@@ -401,7 +401,7 @@ names the commands that read them. `checkout`, `inverse-plan`, `rollback-preview
 `tag create --target` do not accept one. For a received branch the message ends with the way to work on it, chosen by whether the local
 branch of the same name exists:
 - it exists: ``taken into heads/<name> by `prikk merge --allow-no-audit --into heads/<name> --from remotes/heads/<name>` (it finds the baseline itself: the newest block that both … reach)``,
-  the whole command, which runs as printed ([Merge](merge.md) says how the baseline is found);
+  the whole command, which runs as printed ([Merging](merge.md) says how the baseline is found);
 - it does not: ``heads/<name> does not exist here, so `prikk bundle import --input <the bundle that carried it> --adopt` (or …) makes it
   a local branch``. That import needs the sealing key and your own maintainer key adopted here; when one is missing it refuses, or lands
   under `remotes/` again, and says which `prikk trust maintainer add` to run
@@ -629,7 +629,7 @@ The log of work taken back is in [Sync and bundles](#sync-and-bundles). A tail i
 `0`; `verify` then exits `1`, and `commit` and `seal` refuse with `the ref log has a damaged record` ([the
 entry](#error-integrity-error-the-ref-log-has-a-damaged-record-at-byte-offset-n-detail-this-is-not-an-incomplete-publication-and-no-seal-retry-resolves-it----)
 has the way out). Run `prikk verify` before an adopting import ([A Write Never Buries a Crash
-State](../reference/durability-recovery.md#a-write-never-buries-a-crash-state-rfc-163)).
+State](../reference/durability-recovery.md#a-write-never-buries-a-crash-state)).
 
 ### ``error: integrity error: ref pointer index has a damaged entry; run `prikk doctor --rebuild-pointer-index --plan-only`, then `prikk doctor --rebuild-pointer-index` ``
 
@@ -876,7 +876,7 @@ already, and a retired key is never adopted again. This prikk refuses such a del
 
 - **Only a `remotes/…` ref reaches it:** `prikk received remove <ref>` ends the finding (`verify` exits `0`). The object stays stored, so **the repository still cannot take that history**: the honest archive or bundle imported here is accepted, its sound signature is dropped, and `verify` exits `1` again.
 - **To hold the real history:** a new repository with this repository's trust record and a sound archive or bundle, as under [*nobody signed this record*](#way-out-a-stored-record-carries-no-maintainer-signature-nobody-signed-this-record--verify-doctor-prikk-trust-publication-untrusted). `verify` exits `0` and the branch is local.
-- **A local branch or tag reaches it:** restore `.prikk/` from a copy taken before the delivery that brought it ([Backup and restore](backup-restore.md)).
+- **A local branch or tag reaches it:** restore `.prikk/` from a copy taken before the delivery that brought it ([Backup and Restore](backup-restore.md)).
 
 ### `error: precondition not met: <type> <id> would carry at least 5 counted signatures, above the limit of 4 per object …`
 
@@ -954,7 +954,7 @@ You were sent an object you already hold, with signatures yours does not carry: 
 The claim was made on a block that the tip of `<ref>` does not reach: `<ref>` has no history yet, is behind, or is on another line. Sealing would drop that history, so nothing was written. The message names one next step ([What `sync` refuses](../reference/commands/share.md#what-sync-refuses)):
 
 - **A local branch holds that history:** `prikk branch create <ref> --from <branch>`, then the same `sync seal`.
-- **`<ref>` exists, and no branch holds that history** (two machines took each other's work with `sync seal`): a bundle and a merge in each direction. The message names the commands, with the bundle files beside the repository: a bundle left in the worktree is committed with the next commit. The walk: [Working on More Than One Machine](more-than-one-machine.md#6-when-both-machines-worked-at-the-same-time).
+- **`<ref>` exists, and no branch holds that history** (two machines took each other's work with `sync seal`): a bundle and a merge in each direction. The message names the commands, with the bundle files beside the repository: a bundle left in the worktree is committed with the next commit. The walk: [More Than One Machine](more-than-one-machine.md#6-when-both-machines-worked-at-the-same-time).
 - **The claims for that history are accepted here** (`prikk sync pending`): one `prikk sync seal <ref> --claim <id>` for each, in the order named, then the refused command.
 - **Neither, and `<ref>` does not exist:** carry the branch it belongs to first (`sync have`, `sync build`, `sync accept`, `sync seal`), then create `<ref>` from it.
 
@@ -971,7 +971,7 @@ The file that remembers what `prikk sync unaccept` took back is not whole. Prikk
 
 ## Locks and crashes
 
-What a lock is, what each platform records about its holder, and what a power loss leaves are in [Concurrency and Locking](../reference/concurrency-locking.md). How an interrupted publication is finished is in [Ref Pointer and Ref Log Recovery](../reference/durability-recovery.md#ref-pointer-and-ref-log-recovery).
+What a lock is, what each platform records about its holder, and what a power loss leaves are in [Locking](../reference/concurrency-locking.md). How an interrupted publication is finished is in [Ref Pointer and Ref Log Recovery](../reference/durability-recovery.md#ref-pointer-and-ref-log-recovery).
 
 ### After a command that writes a branch was stopped
 

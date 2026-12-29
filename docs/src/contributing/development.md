@@ -19,7 +19,9 @@ scripts/gates.py
 It prints one `<name> <exit>` line per gate as it finishes (and again as a summary), and exits 0
 only when every one of the 15 does. `scripts/gates.py --list` prints every gate's name and its
 command line, one gate to a line, and exits 0 without running any of them; any other argument is refused at exit 2, naming the argument,
-rather than silently running the full suite. Each gate runs under an R1 (`systemd-run --user`)
+rather than silently running the full suite.
+
+Each gate runs under an R1 (`systemd-run --user`)
 scope when that is on `PATH`; otherwise the script says plainly that it ran without one, rather
 than silently skipping it. It is a `.py` file, not a `.sh` one, on purpose: this project's own
 governed-procedure

@@ -1,6 +1,6 @@
 # Merging
 
-`prikk merge` executes a merge. It decides on the same read-only evidence that [`merge-evidence`](../reference/commands/merge.md#merge-evidence) and [`merge-plan`](../reference/commands/merge.md#merge-plan) report; run `merge-plan` first to see what it will say. [Patch Algebra and Merge Evidence](../reference/patch-algebra.md) explains confluence.
+`prikk merge` executes a merge. It decides on the same read-only evidence that [`merge-evidence`](../reference/commands/merge.md#merge-evidence) and [`merge-plan`](../reference/commands/merge.md#merge-plan) report; run `merge-plan` first to see what it will say. [Patch Algebra](../reference/patch-algebra.md) explains confluence.
 
 ```sh
 prikk merge --allow-no-audit \

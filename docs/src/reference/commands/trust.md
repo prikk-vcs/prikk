@@ -42,12 +42,12 @@ prikk trust author retire --key-id ID [--reason TEXT] [--plan-only]
 
 #### What `add`, `remove`, `retire` and `rotate` write
 
-- **In a repository of format 9 to 12,** `add` and `remove` append one unsigned record to `.prikk/trust/transitions.container` and never read a seed. At format 10 and later the chain's anchor is written after it. The chain, the root epoch and the trust tip: [Trust and Threats](../trust-threat-model.md#the-trust-chain-formats-9-to-12).
+- **In a repository of format 9 to 12,** `add` and `remove` append one unsigned record to `.prikk/trust/transitions.container` and never read a seed. At format 10 and later the chain's anchor is written after it. The chain, the root epoch and the trust tip: [Trust and Threats](../trust-threat-model.md#the-trust-chain).
 - **A repeat after a kill** finds the change made and writes nothing.
 - **In a repository of format 6, 7 or 8,** `add` and `remove` append a policy snapshot, and no chain exists. `prikk setup` writes the root epoch while there is no chain.
 - **`retire` and `rotate`** write one unsigned record, never read a seed, and refuse in a repository of format 6, 7 or 8, naming `prikk format upgrade`. A repeat after a kill finds the record at the trust tip and writes nothing.
 - **A torn tail of the chain** is reported by `verify` as a warning, `trailing partial trust chain bytes: N` (for the witness, `trailing partial trust witness bytes: N`). `prikk doctor --repair-tails` truncates it: the chain and its witness are among the files `prikk doctor --repair-tails --plan-only` lists.
-- **A chain that is not whole** is blocking. A whole chain prints nothing, and an unsigned transition is never a warning: [Trust and Threats](../trust-threat-model.md#the-trust-chain-formats-9-to-12), and the codes in [Integrity](../integrity-recovery.md#doctor-issue-catalog).
+- **A chain that is not whole** is blocking. A whole chain prints nothing, and an unsigned transition is never a warning: [Trust and Threats](../trust-threat-model.md#the-trust-chain), and the codes in [Integrity](../integrity-recovery.md#doctor-issue-catalog).
 
 #### `trust maintainer retire` and `rotate`
 
@@ -58,7 +58,7 @@ prikk trust author retire --key-id ID [--reason TEXT] [--plan-only]
 - **`rotate --from K1 --to K2 --public-key HEX`** is one record: K1 is retired, K2 is adopted, and K2 is checked as `add` checks a key.
 - **`--plan-only`** (on `retire` and `remove`) prints, by object kind, what would stop verifying and every ref that holds it, and writes nothing. At the default point it says that nothing would stop.
 - **Each reads the trust set once,** so the answer is the same whether the key left before the command started or while it ran.
-- **What counts, the rollback rule and received history:** [Trust and Threats](../trust-threat-model.md#retiring-and-rotating-a-key-formats-9-to-12).
+- **What counts, the rollback rule and received history:** [Trust and Threats](../trust-threat-model.md#retiring-and-rotating-a-key).
 
 #### Moving a retired key's point earlier
 
@@ -115,7 +115,7 @@ prikk trust author retire --key-id ID [--reason TEXT] [--plan-only]
 
 #### `trust author retire`
 
-`trust author retire --key-id ID [--reason TEXT] [--plan-only]` retires one author key **in this repository** and writes one record of the trust chain: the id, its role, the point as `trust maintainer retire` takes it, and the reason. It needs format 12 (`prikk format upgrade --to 12`). It is for a machine that is lost or stolen: whoever holds the seed can still sign as that author, and `sound` could not tell them from you. What a retirement says and does not do: [Trust and Threats](../trust-threat-model.md#retiring-an-author-key-and-work-taken-back-format-12).
+`trust author retire --key-id ID [--reason TEXT] [--plan-only]` retires one author key **in this repository** and writes one record of the trust chain: the id, its role, the point as `trust maintainer retire` takes it, and the reason. It needs format 12 (`prikk format upgrade --to 12`). It is for a machine that is lost or stolen: whoever holds the seed can still sign as that author, and `sound` could not tell them from you. What a retirement says and does not do: [Trust and Threats](../trust-threat-model.md#retiring-an-author-key-and-work-taken-back).
 
 - **A patch under the key that is not on a local branch** (queued, pending from a `sync accept`, or received) reads `retired` where it read `sound`: in `show`, and per patch in `status --format json`, `sync accept --format json` and `sync pending --format json`. `invalid` and `unverifiable` stay. Work already on one of your branches stays `sound`, whoever wrote it.
 - **The text of `sync accept` and `sync pending`** gains one more line, not indented, for each retired key that has work there. It reads ``retired author key: 2 of these patch(es) are under ed25519-…: `prikk sync pending --format json` names them, and `prikk sync unaccept <patch-id>...` takes them back``. In `sync accept`, *these* is what the artifact carried and is pending here. Nothing is printed when there is none. `status` text is unchanged.

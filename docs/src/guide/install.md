@@ -124,7 +124,7 @@ $expected -eq $actual
 
 This should print `True`. This exact command has not been run on a Windows machine. It makes the comparison `install.ps1` makes, on a lowercase hex digest in `sha256sum`'s format.
 
-A passing checksum means the download was not damaged in transit. It does not show that the file is genuine, because whoever can replace an asset can replace its checksum too. In v0 one maintainer key signs every release tag ([how prikk releases](../reference/release-compatibility.md#how-prikk-releases)); to check a release against that key, see [Verify the tag](#verify-the-tag). The wider caveats are in [Release, Versioning, and Compatibility](../reference/release-compatibility.md#core-caveats).
+A passing checksum means the download was not damaged in transit. It does not show that the file is genuine, because whoever can replace an asset can replace its checksum too. In v0 one maintainer key signs every release tag ([how prikk releases](../reference/release-compatibility.md#how-prikk-releases)); to check a release against that key, see [Verify the tag](#verify-the-tag). The wider caveats are in [Release and Compatibility](../reference/release-compatibility.md#core-caveats).
 
 ## Verify the tag
 
@@ -176,7 +176,7 @@ error: i/o error: repository mutation requires Linux, macOS, or Windows root-sco
 
 `init`, `commit` and `seal` do not work there. Reading an existing repository does: `verify`, `log`, `status`, `doctor` and the other read-only commands.
 
-**This is a review boundary, not a technical one.** FreeBSD has the filesystem primitives prikk's POSIX path uses. What it lacks is a durability implementation anyone has reviewed, or CI that exercises one, and prikk refuses rather than write history through a path nobody has audited. Writing on those platforms is not built. [Platform Support](../reference/platform-support.md) says what each supported platform guarantees, including two narrower guarantees on Windows.
+**This is a review boundary, not a technical one.** FreeBSD has the filesystem primitives prikk's POSIX path uses. What it lacks is a durability implementation anyone has reviewed, or CI that exercises one, and prikk refuses rather than write history through a path nobody has audited. Writing on those platforms is not built. [Platforms](../reference/platform-support.md) says what each supported platform guarantees, including two narrower guarantees on Windows.
 
 ## Put the binary on `PATH`
 
@@ -200,7 +200,7 @@ Check that `<version>` matches the release you downloaded. If the shell says "co
 
 ## Next: Tutorial
 
-Installing configures no signing keys. [First Run](first-run.md) makes them with one command, `prikk setup`. The [Tutorial](tutorial.md) goes from an empty directory to a sealed, verified commit one command at a time, key setup included. [Security and Signing Setup](security-setup.md) covers real key handling.
+Installing configures no signing keys. [First Run](first-run.md) makes them with one command, `prikk setup`. The [Tutorial](tutorial.md) goes from an empty directory to a sealed, verified commit one command at a time, key setup included. [Security and Signing](security-setup.md) covers real key handling.
 
 ## Uninstalling
 

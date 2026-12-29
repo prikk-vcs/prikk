@@ -85,7 +85,7 @@ Two independent roles, two independent seeds:
 - **The author key** signs the patch a `commit` queues. It needs no trust registration at all.
 - **The maintainer key** signs the block, ref state and ref update a `seal` publishes. It must be adopted with [`trust maintainer add`](../reference/commands/trust.md#trust-maintainer-add) first.
 
-**Trust is per repository.** The maintainer key is adopted into one repository's trust policy, so **the same maintainer key must be adopted again in every repository you seal in.** An author key has no such step anywhere, which is why it travels for free: [Security and Signing Setup](security-setup.md) has the trust model.
+**Trust is per repository.** The maintainer key is adopted into one repository's trust policy, so **the same maintainer key must be adopted again in every repository you seal in.** An author key has no such step anywhere, which is why it travels for free: [Security and Signing](security-setup.md) has the trust model.
 
 `setup` makes one key of each role, but a seed works as either. `key generate --out <path>` prints the maintainer's next steps, because that role needs a visible trust step, and says the same seed works as an author key with no trust step. Where `<path>` is `author.seed` in the key directory, it prints that there is no trust step.
 

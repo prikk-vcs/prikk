@@ -36,7 +36,7 @@ Every commit and every seal is a **signed** object. There is no unsigned mode. T
 - **Author** signs the patch a `commit` produces. It says who authored a change.
 - **Maintainer** signs the block and `RefState` a `seal` produces, and must be a key the repository has been told to trust first (`trust maintainer add`). It says who published it.
 
-The two signatures answer different questions later: who wrote this content, and who decided it should become history. So they stay separate even in a repository of one person. What each signature is checked against: [Trust and Threat Model](../reference/trust-threat-model.md). How key material is supplied (a seed file per role, not a keychain): [Security and Signing Setup](security-setup.md).
+The two signatures answer different questions later: who wrote this content, and who decided it should become history. So they stay separate even in a repository of one person. What each signature is checked against: [Trust and Threats](../reference/trust-threat-model.md). How key material is supplied (a seed file per role, not a keychain): [Security and Signing](security-setup.md).
 
 ## Why is it `heads/topic` and not `topic`?
 
@@ -70,7 +70,7 @@ current branch heads/main has no published history yet; the first `prikk seal` p
 
 ## Is my data safe in a prikk repository?
 
-prikk is early implementation software and is not a production Git replacement. Work through the tutorial, this FAQ and the troubleshooting page with content you can afford to lose. [Platform Support](../reference/platform-support.md) and [Non-Goals](../reference/non-goals.md) say what is and is not guaranteed.
+prikk is early implementation software and is not a production Git replacement. Work through the tutorial, this FAQ and the troubleshooting page with content you can afford to lose. [Platforms](../reference/platform-support.md) and [Non-Goals](../reference/non-goals.md) say what is and is not guaranteed.
 
 ## Something else?
 

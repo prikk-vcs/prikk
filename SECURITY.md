@@ -21,7 +21,7 @@ crash, a wrong result, a missing feature) is not a security report — use a pub
 - That an author key can be retired in one repository of format 12 only: no other repository learns of
   it, and prikk has no revocation that reaches other repositories, no rotation and no expiry for author
   keys ([Trust and Threat Model § Retiring an AUTHOR
-  Key](./docs/src/reference/trust-threat-model.md#retiring-an-author-key-and-work-taken-back-format-12)).
+  Key](./docs/src/reference/trust-threat-model.md#retiring-an-author-key-and-work-taken-back)).
 - The platform durability gaps on Windows — see [Platform
   Support](./docs/src/reference/platform-support.md).
 

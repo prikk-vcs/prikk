@@ -237,7 +237,7 @@ note: no local ref was created or advanced, and no MAINTAINER key was trusted; â
 
 When the branch would move to a block that holds its own, the preview says `would land: heads/main (a local branch, moved to block B (it holds yours: A), published with your own key as one new state)`.
 
-The JSON of `bundle import` is `bundle-import-report-v1`, of `bundle preview` `bundle-preview-v1` and of `bundle verify` `bundle-verify-v1`; every field is in [JSON output](../json.md#bundle-import-report-v1). These matters are about the command and not a field's meaning:
+The JSON of `bundle import` is `bundle-import-report-v1`, of `bundle preview` `bundle-preview-v1` and of `bundle verify` `bundle-verify-v1`; every field is in [JSON](../json.md#bundle-import-report-v1). These matters are about the command and not a field's meaning:
 
 - `bundle import` reports the class against the received pointer. `bundle preview` reports `class` against the local branch (`local_ref`), beside `connectivity`, which says it in fewer words (`already-at-tip` and `rollback` both read `already-included` there), and reports the class against the received pointer as `import_class` and `import_ref_state_chain`. These are distinct from `class` and `ref_state_chain`, which answer only the `--ref` comparison.
 - `ref_log_record_count` and `manifest.scope` say what a bundle carries. `object_count` counts objects and not the records. `ref_state_count` says how many states the bundle carries.
@@ -402,7 +402,7 @@ With `--adopt`, an adopted landing reads `heads/main: adopted as a local branch`
 
 `archive verify` prints `structurally sound`, `reference closure sound`, the signatures checked and each carried maintainer key with its status, and ends with `note: internally consistent -- not trusted; â€¦`. It exits `1` where the archive is not consistent.
 
-The JSON of the three is `prepo-export-report-v1`, `prepo-verify-report-v1` and `prepo-import-report-v1`; every field is in [JSON output](../json.md#prepo-import-report-v1). Each entry of `landings` in the import report carries `"class"` and `"ref_state_chain"`, with the names and values of `bundle import --format json`. A refusal prints the same `refusal-v1` document as `bundle import`, with `"command": "archive-import"` (and `archive-export`, `archive-verify` for the others). `archive import` prints the same ids for the same refusals as the table under *Output of `bundle`*, and `archive-not-consistent` for an archive that is not what `archive verify` accepts.
+The JSON of the three is `prepo-export-report-v1`, `prepo-verify-report-v1` and `prepo-import-report-v1`; every field is in [JSON](../json.md#prepo-import-report-v1). Each entry of `landings` in the import report carries `"class"` and `"ref_state_chain"`, with the names and values of `bundle import --format json`. A refusal prints the same `refusal-v1` document as `bundle import`, with `"command": "archive-import"` (and `archive-export`, `archive-verify` for the others). `archive import` prints the same ids for the same refusals as the table under *Output of `bundle`*, and `archive-not-consistent` for an archive that is not what `archive verify` accepts.
 
 ## `sync`
 
@@ -687,4 +687,4 @@ The bound is never taken from the input it bounds: nothing inside a bundle or an
 - `bundle verify` decodes one object at a time and keeps nothing past its turn. Its memory also follows about the largest object, a little less than `bundle import`, because it never writes (one 16 MiB object: about 2.3 times the object).
 - `bundle preview` reads an object by seeking, and never keeps a decoded blob past the call that read it. For one object its peak is close to `bundle import`'s. A bundle that creates many files at once is different: the comparison holds each file's content once while it decides what changed, so the peak follows how much the bundle changes and not its size on disk (a mixed 158 MiB bundle peaked around 162 MiB, where `bundle import` and `bundle verify` peaked under 15 MiB).
 
-A pipe or FIFO given to `bundle import`, `bundle preview`, `bundle verify` or `sync accept` cannot be read twice, so it is read into memory whole first. More memory figures are in [Current State](../current-state.md#known-limitations).
+A pipe or FIFO given to `bundle import`, `bundle preview`, `bundle verify` or `sync accept` cannot be read twice, so it is read into memory whole first. More memory figures are in [Current State](../current-state.md#what-scale-to-expect).

@@ -14,7 +14,7 @@ prikk merge-plan \
 
 ### What `merge-plan` does
 
-It takes two explicit sides, left and right, and a baseline. It reads the evidence for them (the report of [`merge-evidence`](#output-of-merge-evidence)) and maps its outcome to a plan status: `ConfluentSubset`, or one of the `Blocked…` statuses. The mapping, with the action each status prints, is at [Merge Plan Mapping](../patch-algebra.md#merge-plan-mapping). Outcomes, reason codes and proof phases are explained in [Patch Algebra and Merge Evidence](../patch-algebra.md).
+It takes two explicit sides, left and right, and a baseline. It reads the evidence for them (the report of [`merge-evidence`](#output-of-merge-evidence)) and maps its outcome to a plan status: `ConfluentSubset`, or one of the `Blocked…` statuses. The mapping, with the action each status prints, is at [Merge Plan Mapping](../patch-algebra.md#merge-plan-mapping). Outcomes, reason codes and proof phases are explained in [Patch Algebra](../patch-algebra.md).
 
 `ConfluentSubset` means the selected patches are proven confluent only for the subset of operations the proof supports. It is not a guarantee for the whole merge, and it does not mean the merge can be made: that is for `prikk merge` to decide.
 
@@ -108,7 +108,7 @@ prikk merge-evidence \
 
 ### What `merge-evidence` does
 
-It derives the single-parent candidate sequences of patches from a sealed baseline to the two targets, runs the evidence analysis and prints the report. The concepts behind operation ordering, commutation, confluence, outcomes, reason codes and proof phases are in [Patch Algebra and Merge Evidence](../patch-algebra.md).
+It derives the single-parent candidate sequences of patches from a sealed baseline to the two targets, runs the evidence analysis and prints the report. The concepts behind operation ordering, commutation, confluence, outcomes, reason codes and proof phases are in [Patch Algebra](../patch-algebra.md).
 
 The command is read-only. It makes no merge commit and writes no refs or WAL records. It writes no conflict into the worktree and stores no proof or witness.
 

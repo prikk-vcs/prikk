@@ -2,7 +2,7 @@
 
 This guide is for the case where **one person or process writes changes** and **another person decides what enters their repository**: an author on one machine, a maintainer on another. The author's repository is the author's own. The maintainer's repository is the maintainer's own. What moves between them is a file, and **the maintainer seals what they accept under their own key.**
 
-Every command below was run with test keys in two separate home directories. The output shown is from a run of 0.72.0, with the machine's scratch path taken off. Ids differ on every run; an id cut to its first eight characters ends in `…` (the commands print it whole), and a `…` alone stands for lines left out. For what a seal is and what each key does, see [Security and Signing Setup](security-setup.md); for the commands used here, see [Sync](sync.md).
+Every command below was run with test keys in two separate home directories. The output shown is from a run of 0.72.0, with the machine's scratch path taken off. Ids differ on every run; an id cut to its first eight characters ends in `…` (the commands print it whole), and a `…` alone stands for lines left out. For what a seal is and what each key does, see [Security and Signing](security-setup.md); for the commands used here, see [Sync](sync.md).
 
 ## The shape, in one paragraph
 
@@ -249,4 +249,4 @@ Same-account separation is the weakest the guidance allows: a process of the acc
 
 ## Changing a repository's trust
 
-How a repository's adopted keys change (adding, removing, retiring from a recorded point, rotating, and a change signed beforehand on another machine) is in [Trust and Threats](../reference/trust-threat-model.md#the-trust-chain-formats-9-to-12). Nothing on this page depends on it.
+How a repository's adopted keys change (adding, removing, retiring from a recorded point, rotating, and a change signed beforehand on another machine) is in [Trust and Threats](../reference/trust-threat-model.md#the-trust-chain). Nothing on this page depends on it.

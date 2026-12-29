@@ -482,7 +482,7 @@ Each line is the file's mode (octal), its encoding, its exact size in bytes, and
   | an ordinary file | `100644` | `33188` |
   | an executable | `100755` | `33261` |
 
-  **On Windows, expect `100644` for files committed there.** Windows has no executable bit, so prikk cannot observe one: a file first committed on Windows is recorded `100644`, and committing on Windows never changes a mode that history already records. That is a platform limit, not lost data. History committed on Linux or macOS still carries `100755` for its executables, and `tree` shows every recorded mode on every platform. See [Platform Support](../platform-support.md).
+  **On Windows, expect `100644` for files committed there.** Windows has no executable bit, so prikk cannot observe one: a file first committed on Windows is recorded `100644`, and committing on Windows never changes a mode that history already records. That is a platform limit, not lost data. History committed on Linux or macOS still carries `100755` for its executables, and `tree` shows every recorded mode on every platform. See [Platforms](../platform-support.md).
 - **Size** is exact: a text file's content is reconstructed by replay, and its length is counted, not estimated.
 
 #### `--format json`: `tree-listing-v1`
@@ -591,7 +591,7 @@ The write is atomic. The files go into a temporary sibling, `<dir>.prikk-extract
 
 `extract` anchors only where a writer would: the admitted-snapshot rule that `checkout` uses when it writes the worktree, never the weaker rule that lets `cat` and `tree` read any snapshot that decodes. A `remotes/...` ref under a key this repository has not adopted therefore replays fully from its own genesis. Past 63 blocks with no admitted snapshot in reach, `extract` refuses and names the distance ([refuses](#what-extract-refuses)). `--allow-full-replay` reads the point anyway.
 
-A file whose content has not changed since the anchor streams straight from its stored blob id, also when it was renamed after the anchor (at its new path). Peak memory follows the largest single file, not the point's total size, whether the point is named by `--ref`, by a block id or by `--claim`: [What scale to expect](../current-state.md#what-scale-to-expect) and [Known limitations](../current-state.md#known-limitations) give the figures. The plan for a `--claim` costs about 1.1 to 1.3 times the plan for a ref or block id (measured); the cost both share is streaming the largest file once.
+A file whose content has not changed since the anchor streams straight from its stored blob id, also when it was renamed after the anchor (at its new path). Peak memory follows the largest single file, not the point's total size, whether the point is named by `--ref`, by a block id or by `--claim`: [What scale to expect](../current-state.md#what-scale-to-expect) gives the figures. The plan for a `--claim` costs about 1.1 to 1.3 times the plan for a ref or block id (measured); the cost both share is streaming the largest file once.
 
 `--plan-only` reports the point's file count, total bytes, largest file and `provisional`, and writes nothing: no target, no temporary sibling. `<dir>` is still required and is not checked. The refusals about the point and the bounds apply to it as to a real run. It reads every file once, as a real run does ([Known limitations](../current-state.md#known-limitations)).
 
@@ -981,7 +981,7 @@ note: this path writes only snapshot-backed files and never applies patches
 
 The `provisional:` line reads `provisional: no -- this snapshot's block is replay-verified in this repository` where no marker is written.
 
-`--patch-plan --format json --content-path` writes one `patch-plan-content-v1` document. Its fields are at [JSON output](../json.md#patch-plan-content-v1). No other mode has a JSON form. Under `--patch-plan --format json` a refusal exits `1` and writes one `refusal-v1` document with `command` `checkout`: `point-not-found` for a ref or block that names nothing, `refused` for a branch that has queued commits and nothing sealed. `ref` in the content document holds the value as given, which may be a block id.
+`--patch-plan --format json --content-path` writes one `patch-plan-content-v1` document. Its fields are at [JSON](../json.md#patch-plan-content-v1). No other mode has a JSON form. Under `--patch-plan --format json` a refusal exits `1` and writes one `refusal-v1` document with `command` `checkout`: `point-not-found` for a ref or block that names nothing, `refused` for a branch that has queued commits and nothing sealed. `ref` in the content document holds the value as given, which may be a block id.
 
 #### Content at a point
 

@@ -131,7 +131,7 @@ prikk --version
 | `1` | Operational failure: verification findings, an integrity failure, a refusal, a dirty worktree. |
 | `2` | Usage error: an unknown argument, a missing required flag, a duplicate flag. |
 
-Graded verification results are in `prikk verify --format json`, not in the exit code. What the JSON forms promise about exit codes is in [JSON output](json.md#exit-codes). The first words of the line on stderr say what kind of failure it was: see [Error classes](#error-classes).
+Graded verification results are in `prikk verify --format json`, not in the exit code. What the JSON forms promise about exit codes is in [JSON](json.md#exit-codes). The first words of the line on stderr say what kind of failure it was: see [Error classes](#error-classes).
 
 ## Waiting for a lock
 
@@ -211,7 +211,7 @@ Under `--format json`, `bundle import` and `archive import` print a `refusal-v1`
 
 ### JSON
 
-The contract for every JSON document, field by field, is [JSON output](json.md).
+The contract for every JSON document, field by field, is [JSON](json.md).
 
 Under `--format json`, a refusal (exit `1`; never a usage error, exit `2`, which prints nothing on stdout) of a command with a JSON form writes exactly one `refusal-v1` document to stdout, with the command's name in `command` (`trust-maintainer-add`, `archive-verify`, `bundle-preview`, …). The text on stderr, which `message` repeats, and the exit code are what they are without `--format json`. The shape is the same for every command: `schema_version`, `command`, `refusal`, `reason`, `message` and `details`.
 

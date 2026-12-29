@@ -31,7 +31,7 @@ Where the trust files live: [Repository Layout](../reference/repository-layout.m
   they run it too, and there is no undo.
 - Format 12 is made by `prikk format upgrade --to 12`. A prikk that does not know format 12 then refuses the repository, and there is no way back. The walk through a lost
   machine is [More Than One Machine](more-than-one-machine.md#4-when-a-machine-is-lost). What a retirement says and does not:
-  [Retiring an AUTHOR Key](../reference/trust-threat-model.md#retiring-an-author-key-and-work-taken-back-format-12).
+  [Retiring an AUTHOR Key](../reference/trust-threat-model.md#retiring-an-author-key-and-work-taken-back).
 - A maintainer key can be removed, retired from a recorded point, or rotated ([`trust`](../reference/commands/trust.md#trust-maintainer-retire-and-rotate)).
   **`remove` is judged against all history:** everything the key signed stops verifying (`prikk verify` fails, naming it) until the key is added back with its original
   public key, and `seal`, `merge`, `branch create`, `tag create` and an adopting import refuse to build on it. `retire` and `rotate` (formats 9 to 12) keep what the key

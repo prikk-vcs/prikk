@@ -108,7 +108,7 @@ author ed25519-0b684d31d761967d (sound), key 0b684d31d761967d3cd7ad5d38b78e9b2f8
 …
 ```
 
-The two lines are the same 64 digits: this is the desktop. **`sound`** says the signature verifies against the key recorded for that id; it does not say whose machine that is, which is what the comparison is for. A patch whose author reads `invalid`, `unverifiable` or `unreadable` reads differently (see [JSON Output](../reference/json.md#the-author-key-a-patch-names)). If a damaged repository refuses the listing, the entry in [Troubleshooting](troubleshooting.md) for *`<container> has a damaged entry; no repair exists`* names the ways out.
+The two lines are the same 64 digits: this is the desktop. **`sound`** says the signature verifies against the key recorded for that id; it does not say whose machine that is, which is what the comparison is for. A patch whose author reads `invalid`, `unverifiable` or `unreadable` reads differently (see [JSON](../reference/json.md#the-author-key-a-patch-names)). If a damaged repository refuses the listing, the entry in [Troubleshooting](troubleshooting.md) for *`<container> has a damaged entry; no repair exists`* names the ways out.
 
 ## 4. When a machine is lost
 

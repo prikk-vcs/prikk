@@ -50,7 +50,7 @@ text edits: 0
   create-file readme.txt
 ```
 
-**`key generate --out` made a new key, yours alone:** a seed drawn from your system's random source, written with its key id beside it in your key directory, where every later `prikk` run finds it. [First Run](first-run.md#where-your-keys-live) says where keys live, and [Security and Signing Setup](security-setup.md) how to keep them.
+**`key generate --out` made a new key, yours alone:** a seed drawn from your system's random source, written with its key id beside it in your key directory, where every later `prikk` run finds it. [First Run](first-run.md#where-your-keys-live) says where keys live, and [Security and Signing](security-setup.md) how to keep them.
 
 The commit is recorded, and nothing is published: the patch sits in the active write-ahead log until you seal. You can commit again before sealing. Prikk queues the patches and seals them together. A commit goes to the current branch, `heads/main` after `init`. This tutorial seals right away.
 
@@ -66,7 +66,7 @@ prikk seal --allow-no-audit
 error: maintainer signing is required: no seed at /home/you/.config/prikk/maintainer.seed. Create one with `prikk key generate --out /home/you/.config/prikk/maintainer.seed`, run `prikk setup` in a new project directory, or set PRIKK_MAINTAINER_SEED_FILE to an existing seed file; this machine holds an author key and no maintainer key: to make one for this repository, run `prikk key generate --role maintainer --out <path>`, then the `prikk trust maintainer add` line it prints, then set PRIKK_MAINTAINER_SEED_FILE to <path>
 ```
 
-**A different role, a different key.** `commit` signs as the *author* of a change, and `seal` signs as the *maintainer* who publishes it. Prikk keeps the two apart even when one person holds both roles, because the trust boundary they express differs ([Trust and Threat Model](../reference/trust-threat-model.md) says why). Make the maintainer key and try again. This writes it to the default path, `maintainer.seed` in the key directory, where `seal` looks for it, so you need not set `PRIKK_MAINTAINER_SEED_FILE`:
+**A different role, a different key.** `commit` signs as the *author* of a change, and `seal` signs as the *maintainer* who publishes it. Prikk keeps the two apart even when one person holds both roles, because the trust boundary they express differs ([Trust and Threats](../reference/trust-threat-model.md) says why). Make the maintainer key and try again. This writes it to the default path, `maintainer.seed` in the key directory, where `seal` looks for it, so you need not set `PRIKK_MAINTAINER_SEED_FILE`:
 
 ```sh
 prikk key generate --out ~/.config/prikk/maintainer.seed
@@ -171,5 +171,5 @@ issue summary: errors=0, warnings=0, info=1
 
 - Hit a refusal this tutorial did not cover? See [Troubleshooting](troubleshooting.md).
 - Wondering *why* prikk works this way rather than *how* to make it work? See the [FAQ](faq.md).
-- Ready for the rest of the key-handling story? See [Security and Signing Setup](security-setup.md).
-- Want the list of every command? See the [Command Surface](../reference/commands.md). The pages of this guide are about tasks, not one page per command.
+- Ready for the rest of the key-handling story? See [Security and Signing](security-setup.md).
+- Want the list of every command? See the [Commands](../reference/commands.md). The pages of this guide are about tasks, not one page per command.
