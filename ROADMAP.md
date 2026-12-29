@@ -10,17 +10,11 @@ tagged or published without the owner's word.
 
 **The rule of this file:** a finished item leaves it in the commit that finishes the item. Its row moves to the history.
 
-## Now: the documentation, before 0.73.0
-
-**Owner, 2026-12-29:** audit the documentation before 0.73.0 starts; restructuring is allowed. The audit and its decisions:
-`.git-exclude/reviewed/docs-audit-review-v1.md`. Rounds A, B, C1 and C2 are done; C3 is left. The work: `rfcs/handoffs/118-derive-never-transcribe/docs-0.72.0-refinement-handoff-v1.md`, LIVE.
-**0.73.0 waits for it.** No command changes, so the finished pages describe 0.72.0 and can be published for it.
-
-## Next: 0.73.0, corrections, and the ground for `prikk remote`
+## Now: 0.73.0, corrections, and the ground for `prikk remote`
 
 **Owner, 2026-12-29** (*"Yes. Approved."*): what was step 1 of `prikk remote` is a release of its own, so the corrections in it reach users first. `prikk remote` moves to 0.74.0 and time at scale to 0.75.0. The order only: every tag and publish has its own word.
 
-**The work:** `rfcs/handoffs/175-one-person-several-machines/0.73.0-step-1-the-ground-handoff-v1.md`, fifteen parts, waiting for the documentation (parts 8 and 9, and a stricter part 1, approved 2026-12-29 after the replies about 0.72.0; parts 10 to 15 approved 2026-12-29). It also corrects a refusal of `sync adopt-tag` that advises a repair which finds nothing (since 0.71.0).
+**The work:** `rfcs/handoffs/175-one-person-several-machines/0.73.0-step-1-the-ground-handoff-v1.md`, fifteen parts, LIVE since the documentation work ended on 2026-12-30 (parts 8 and 9, and a stricter part 1, approved 2026-12-29 after the replies about 0.72.0; parts 10 to 15 approved 2026-12-29). It also corrects a refusal of `sync adopt-tag` that advises a repair which finds nothing (since 0.71.0).
 
 ## 0.74.0: `prikk remote`, pull and push by name (scope approved 2026-12-29)
 
@@ -152,6 +146,7 @@ Two lists. A row says what is open, where it was found and what is known. Being 
 - from docs round C2, reported by the dev team: after a stopped `sync seal`, `status` names a checkout or a branch switch as the cause. `bundle export` prints `repository format: 8` for a repository of format 10 (seen by the architect too): it is the format the bundle declares, and the label does not say so;
 - a patch that names its author's key inside what is signed: a change of the patch format, so an RFC of its own. Candidate, no release;
 - from docs round C1, reported by the dev team, not run by the architect: `sync seal`'s refusal over an absent parent can name `doctor --repair-index` where nothing is missing; `compact --trust-policy` over a removed generation log says `i/o error`; a refusal over a stale path can name `branch switch` to a closed branch. Usage texts: `prikk trust` lists five of twelve subcommands, `cat --force` without `--output` does nothing and says nothing, the help of `trust maintainer remove` omits `[--plan-only]`;
+- from docs round C3, run by the architect on 0.72.0. **Two help texts are false, corrected in 0.73.0, part 9:** `prikk help diff` says *writes nothing*, and `diff` can write a cache file; `sync adopt-tag` takes `tags/<name>`, and its help prints `<name>`. **`archive import` over an incomplete end of the received index says *no repair exists*,** and is cut back; `doctor --repair-tails` then repairs it: part 7 of 0.73.0 refuses first, and names that command. **Candidate:** after `trust maintainer remove`, the removed id spelled in another case is accepted for another key, and the first id cannot be added back while that one is adopted;
 - `doctor --rebuild-caches` exits 0 over a directory that stands where a cache file belongs (dev team, not run by the architect);
 - wordings: the rollback refusal says *merge it first* where no local branch exists; the have-list refusal says *configured limit* for a fixed one;
 - false comments: `lock.rs` (five commands, six refuse at once), `repair_tails.rs` (*eleven files*, *ten files*, three locks: 14 and four), `real_kill_sweep/shapes.rs` (the marker is overwritten, not renamed);

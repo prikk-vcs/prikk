@@ -1,6 +1,6 @@
 # The documentation, refined and rearranged, before 0.73.0
 
-Architect, 2026-12-29. **LIVE.** Owner, 2026-12-29: audit the documentation before 0.73.0; restructuring in part or whole is allowed.
+Architect, 2026-12-29. **DONE** (rounds A, B and C accepted, the last on 2026-12-30). Owner, 2026-12-29: audit the documentation before 0.73.0; restructuring in part or whole is allowed.
 
 **Read first:** your audit (`.git-exclude/review-request/docs-audit-report-v1.md` and its area files) and my decisions (`.git-exclude/reviewed/docs-audit-review-v1.md`). Your audit is accepted as the work list.
 
