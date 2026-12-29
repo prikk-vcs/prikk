@@ -1,8 +1,7 @@
 # Trust and Threat Model
 
-This page is the authoritative current-state reference for Prikk's trust and threat model. It
-describes the current implementation and is grounded in the code, released RFCs, and implementation
-status records listed in the anchor table at the foot of the page.
+This page is the reference for Prikk's trust and threat model. It describes prikk 0.72.0 and is
+grounded in the code and the records listed in the anchor table at the foot of the page.
 
 ## Core Caveats
 
@@ -14,7 +13,7 @@ status records listed in the anchor table at the foot of the page.
   add` a key of its own, with no signature from an adopted maintainer, and seal under it.
 - `verify` is not a global trust proof.
 - A MAINTAINER key can be removed, retired from a recorded point, or rotated. There is no hardware signing, remote trust, distinct
-  peer or sync trust framework, a stable migration policy for the repository format or the trust policy, or AUTHOR-identity revocation. (Moving to a second machine, and losing one, are in [Working on More Than One Machine](../guide/more-than-one-machine.md).) Sync and tag adoption make no new trust decision of their own — every
+  peer or sync trust framework, or a stable migration policy for the repository format or the trust policy. An author key can be retired in one repository of format 12. No other repository learns of it, and an archive does not carry it. prikk has no revocation that reaches other repositories, no rotation and no expiry for author keys ([Retiring an AUTHOR Key](#retiring-an-author-key-and-work-taken-back-format-12)). (Moving to a second machine, and losing one, are in [Working on More Than One Machine](../guide/more-than-one-machine.md).) Sync and tag adoption make no new trust decision of their own — every
   trust check either resolves against locally-held history or the receiver's own already-adopted keys;
   see [Trust Roots and Roles](#trust-roots-and-roles) below for the tag-adoption specifics.
   For AUTHOR keys specifically (DC-53 Stage 2): one `key_id` is permanently bound to the first public
@@ -34,8 +33,8 @@ platform-support, or production-readiness claims require architect review or acc
 The local persistence and crash-recovery boundary is covered by the
 [durability and crash recovery](./durability-recovery.md) reference. The current `verify` / `doctor`
 diagnostic catalog is covered by the
-[integrity and recovery diagnostics](./integrity-recovery.md) reference. Current operator setup for
-environment key input and repository-local maintainer trust is covered by the
+[integrity and recovery diagnostics](./integrity-recovery.md) reference. How to set up the seed files and
+the repository-local maintainer trust is covered by the
 [security and signing setup](../guide/security-setup.md) guide. Physical trust-store paths and other
 `.prikk/` authority boundaries are covered by the
 [repository layout and authority](./repository-layout.md) reference. Repository path validation and
@@ -53,7 +52,7 @@ AUTHOR signatures identify the key used by the authoring path for Patch envelope
 and rollback-draft authoring use real Ed25519 AUTHOR signatures. **Prikk maintains a repository-local
 AUTHOR key-material store and `verify` checks every reachable Patch's AUTHOR
 signature against it.** Prikk implements **no** AUTHOR rotation, expiration, or
-identity policy; **since 0.72.0 (repository format 12) a repository can retire an AUTHOR key for itself** (below).
+identity policy; **a repository of format 12 can retire an AUTHOR key for itself** ([below](#retiring-an-author-key-and-work-taken-back-format-12)).
 
 **What AUTHOR key material proves, stated precisely (DC-53 Stage 2).** A repository records each
 `key_id`'s public key the first time it observes a Patch signed under that name — trust-on-first-use,
@@ -197,7 +196,7 @@ when the chain began in the policy and key containers (the **root epoch**) and e
 function that every reader goes through** (by command, from the callers of that function, and measured by making it fail: `trust maintainer list`, `check`, `add`, `remove`, `retire`, `rotate`, `export` and `import`; `verify` and `doctor`; `log` and `show`; `seal`, `merge`, `branch create`, `branch close` and `tag create`; `bundle import` and `bundle preview`; `archive export`, `archive import` and `archive verify` (which answers, and says the carried keys were not checked); `sync build`, `sync accept`, `sync seal` and `sync tags`; and `key status`). Once a chain exists the policy snapshot is never rewritten, so a transition is one durable append and no second state can fall behind it.
 
 - **A record** is `{ seq, previous_record_hash, action, signed_by, signature, statement }`. **The actions** are `Add { key_id, public_key }`, `Remove { key_id }`, `Retire { key_id,
-  point, reason }` and `Rotate { from, to, public_key, point }`, and, in format 11 (0.69.0), `MovePointEarlier { key_id, point }` (tag 5); the one-step verbs write all five (`add`, `remove`, `retire`, `rotate`, and `retire --at` of a key that is retired already). `signed_by`, `signature` and `statement` (`{ trust_tip, in_history }`) are absent in an
+  point, reason }` and `Rotate { from, to, public_key, point }`, and, in format 11, `MovePointEarlier { key_id, point }` (tag 5), and, in format 12, `RetireAuthor { key_id, public_key, point, reason }` (tag 6); the one-step verbs write all six (`add`, `remove`, `retire`, `rotate`, `retire --at` of a key that is retired already, and `trust author retire`). `signed_by`, `signature` and `statement` (`{ trust_tip, in_history }`) are absent in an
   unsigned record, **which is every record the one-step verbs write: they never sign and never read a seed.** A signed record is a portable
   authorization, so only an explicit command writes one: `trust apply` of a statement ([below](#statements-a-trust-change-signed-beforehand)). A signed record planted in the container is checked.
 - **The trust tip** is the SHA-256 of the last record, or of the root epoch while there is no chain, so every repository has one (`trust maintainer list` prints it, and `trust-list-v1`
@@ -210,7 +209,7 @@ function that every reader goes through** (by command, from the callers of that 
   that point, or a statement for another trust tip). **A damaged chain fails closed: every reader and writer of the adopted set refuses, naming the sound-copy sequence**, and so do `commit` and `rollback-draft --append-inverse`, which queue work for a `seal` (start from a copy of `.prikk/`
   taken before the damage, run `verify` on it, re-apply the trust changes since). **Nothing repairs a chain automatically: that would change what is trusted.** A torn tail (an append killed
   inside) is different: writers refuse naming `prikk doctor --repair-tails`, which truncates exactly it, saving the bytes first.
-- **A record kind or a format this prikk does not know is not damage, and it does not name the sound-copy sequence** (0.69.0). A chain record of a kind this prikk does not know (it knows 1 to 5), or a marker above the format it knows, is reported as ***this repository was written by a newer prikk (record kind N / format version N); upgrade prikk before restoring or changing anything*** (`PRIKK-TRUST-CHAIN-NEWER` in `verify` and `doctor`, way out `trust-chain-newer`, `manual`; exit `1`): restoring a copy would throw away sound work. **Format 11 (`prikk format upgrade --to 11`) admits one more record, tag 5, which moves a retired key's point earlier; in format 9 or 10 a tag-5 record is damage, as any record the format does not admit.** A retired key's point is the intersection of its recorded points, so a record can only take blocks out of what counts, never put one back.
+- **A record kind or a format this prikk does not know is not damage, and it does not name the sound-copy sequence** (0.69.0). A chain record of a kind this prikk does not know (it knows 1 to 6), or a marker above the format it knows, is reported as ***this repository was written by a newer prikk (record kind N / format version N); upgrade prikk before restoring or changing anything*** (`PRIKK-TRUST-CHAIN-NEWER` in `verify` and `doctor`, way out `trust-chain-newer`, `manual`; exit `1`): restoring a copy would throw away sound work. **Format 11 (`prikk format upgrade --to 11`) admits one more record, tag 5, which moves a retired key's point earlier; in format 9 or 10 a tag-5 record is damage, as any record the format does not admit.** A retired key's point is the intersection of its recorded points, so a record can only take blocks out of what counts, never put one back.
 - **The chain's witness: a chain file that is lost or cut while its witness survives is not silent.** Without a witness, deleting `trust/transitions.container`, or cutting it at a record boundary,
   would make the derivation fall back to the root epoch with `verify` and `doctor` silent, and a key the chain had retired, which the root epoch still holds, adopted again. **After each chain append, one record goes
   into a second append-only file, `.prikk/trust/witness.container`: the chain's new length and trust tip** (the same frames as the chain's, magic `PTRUWIT1`, 40 bytes of body; record `i` is for length `i`). **The derivation
@@ -258,9 +257,9 @@ function that every reader goes through** (by command, from the callers of that 
   found; and a later check against **what the checker already holds** (a trust tip a reader kept, a key it already trusts) can mean something.
 - **Nothing is adopted from an artifact.** The chain never travels: `bundle export`, `archive export` and `sync` carry no transition, and `archive import`, `bundle import`, `bundle import --adopt`,
   `sync accept` and `sync seal` never adopt a key, a transition or a retirement from one. An archive from a repository with a chain carries, in its trust sections, the adopted set the chain derives, as
-  the inert record it has always carried. Importing leaves the importer's adopted set and trust tip as they were (a test holds it). **A format-9, format-10 or format-11 repository's artifacts declare format 8.**
-- **A repository that was never upgraded keeps today's behaviour:** `trust maintainer add` and `remove` write the snapshots they always wrote, and no chain exists. `prikk format upgrade` writes the
-  marker (and the replay-verified cache its `verify` writes, nothing stored); the chain begins with the first trust change after it.
+  the inert record it has always carried. Importing leaves the importer's adopted set and trust tip as they were (a test holds it). **A format-9, format-10, format-11 or format-12 repository's artifacts declare format 8.**
+- **A repository of format 6, 7 or 8 has no chain:** `trust maintainer add` and `remove` write the policy snapshots. `prikk format upgrade` writes the chain's anchor, the witness if there is none, the
+  marker and the replay-verified cache its `verify` writes, and nothing else; the chain begins with the first trust change after it. A repository made by `init` is of format 10, and its trust changes go to the chain.
 
 ## Retiring and Rotating a Key (formats 9 to 12)
 
@@ -304,7 +303,9 @@ function that every reader goes through** (by command, from the callers of that 
 
 ## Retiring an AUTHOR Key, and Work Taken Back (format 12)
 
-**What is retired, and what that says.** `prikk trust author retire --key-id ID` (0.72.0) appends **one record to the trust chain** (`RetireAuthor`, chain tag 6: the id, its role, the point, the reason; unsigned, as the one-step verbs write theirs) and refuses unless the repository is format 12 and has a recorded AUTHOR key under the id. **It is not a second kind of authority:** an AUTHOR key still confers none, and what a retirement changes is only what the repository says about a patch. A patch whose AUTHOR signature verifies, and whose key this repository retired **by its id or by the key it verifies against** (the same seed under another id is retired too), reads `retired` where it read `sound`, **when no local branch holds it** (queued, pending after a `sync accept`, received); `invalid` and `unverifiable` stay; work on a local branch stays `sound`, whoever wrote it, because the point is *from now*. `retired` is shown beside the work and refuses nothing (`verify` prints nothing for it, and whoever seals decides, so the text of `sync accept` and `sync pending` says it in one line for each retired key that has work there, and the JSON and `show <patch>` say it per patch). **`commit` and `rollback-draft` refuse to sign with the key**, under the lock and before the first write, **in the store and not only in the command**. There is no un-retire. **`sync pending`, `sync accept` and `status` need no walk of history; only `show` of a patch that a held block names does** (measured at 10,000 states in the report of the release, under 0.3 s).
+**An author key can be retired in one repository of format 12. No other repository learns of it, and an archive does not carry it. prikk has no revocation that reaches other repositories, no rotation and no expiry for author keys.** Only `trust export` and `trust import`, which you run by hand, carry a retirement, to a fresh repository of format 12.
+
+**What is retired, and what that says.** `prikk trust author retire --key-id ID` appends **one record to the trust chain** (`RetireAuthor`, chain tag 6: the id, the public key recorded for it, the point, the reason; unsigned, as the one-step verbs write theirs) and refuses unless the repository is format 12 and has a recorded AUTHOR key under the id. **It is not a second kind of authority:** an AUTHOR key still confers none, and what a retirement changes is only what the repository says about a patch. A patch whose AUTHOR signature verifies, and whose key this repository retired **by its id or by the key it verifies against** (the same seed under another id is retired too), reads `retired` where it read `sound`, **when no local branch holds it** (queued, pending after a `sync accept`, received); `invalid` and `unverifiable` stay; work on a local branch stays `sound`, whoever wrote it, because the point is *from now*. `retired` is shown beside the work and refuses nothing (`verify` prints nothing for it, and whoever seals decides, so the text of `sync accept` and `sync pending` says it in one line for each retired key that has work there, and the JSON and `show <patch>` say it per patch). **`commit` and `rollback-draft` refuse to sign with the key**, under the lock and before the first write, **in the store and not only in the command**. There is no un-retire. **`sync pending`, `sync accept` and `status` need no walk of history; only `show` of a patch that a held block names does** (measured at 10,000 states in the report of the release, under 0.3 s).
 
 **What it does not do.** **It is local to the repository that recorded it.** Nothing is adopted from an artifact: a retirement never travels in a bundle, an archive or a sync artifact, so another repository, another machine of yours, and anybody you sent work to call the key's work `sound` until they retire it too. A repository made from an archive calls pending work under a retired key `sound` unless it was given the trust record first (`trust export`, `trust import`), and `archive export` says so. **It does not stop the holder of the seed from signing** elsewhere. It stops this repository from vouching for the name and this machine from using it.
 
@@ -467,8 +468,8 @@ when a `key_id`'s recorded material contradicts itself** — but that is continu
 **Every signature of a role is checked, not only the first:** an object may carry several signers
 (format 7 and later), and a second AUTHOR signature that does not verify fails `verify` just as a first would; so
 does a MAINTAINER signature by an adopted key on a publication object. It does not enforce AUTHOR
-revocation, rotation or expiration, a threshold beyond `required = 1`, remote policy, hosted identity, or
-complete crash-proof durability.
+rotation or expiry, a threshold beyond `required = 1`, remote policy, hosted identity, or
+complete crash-proof durability, and it prints nothing for a retired AUTHOR key ([Retiring an AUTHOR Key](#retiring-an-author-key-and-work-taken-back-format-12)).
 
 **Several signers on one object.** Signatures are not part of an object's id, so two signers of the same
 content produce the same id — in format 7 and later their copies merge into one stored object carrying both
@@ -544,11 +545,11 @@ holders shown two different branches, seen only when they compare) belong to the
 state that no adopted key signed count. A repository with no key of its own follows a branch without ever holding a signing seed; the commands that sign are named, with who runs them, in
 [Security and Signing Setup](../guide/security-setup.md#a-repository-that-has-no-maintainer-key).
 
-**What prikk does not have:** global identity trust, remote trust, hardware signing, AUTHOR key lifecycle
-management (rotating an AUTHOR key under its *own* `key_id` is refused, indistinguishably from impersonation,
-per Core Caveats above; a new `key_id` is not restricted), stable repository-format migration, multi-maintainer
+**What prikk does not have:** global identity trust, remote trust, hardware signing, AUTHOR key rotation
+or expiry (signing under an AUTHOR key's *own* `key_id` with another key is refused, indistinguishably from impersonation,
+per Core Caveats above; a new `key_id` is not restricted; retiring a key in one repository is described [above](#retiring-an-author-key-and-work-taken-back-format-12)), stable repository-format migration, multi-maintainer
 thresholds (the trust store's `required` policy supports a threshold; only `required = 1` is used), hosted forge
-semantics, production audit policy, and plugin execution. None of these is scheduled; [Non-Goals](non-goals.md)
+semantics, production audit policy, and plugin execution. [Non-Goals](non-goals.md)
 lists what is refused for good, such as the repository identity settled above.
 
 ## Claim-to-Source Anchors
@@ -558,7 +559,7 @@ lists what is refused for good, such as the repository identity settled above.
 | Ed25519 is the only current signing and verification algorithm. | [`prikk-crypto`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-crypto/src/lib.rs), [`signature.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-object/src/signature.rs) |
 | Signature preimages bind algorithm, object type, object id, signer role, and key id. | [`signature.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-object/src/signature.rs), [`author_signing.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/author/author_signing.rs), [`maintainer_signing.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/maintainer_signing.rs) |
 | AUTHOR signing is real Ed25519 on Patch envelopes, not a placeholder. | [`author_signing.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/author/author_signing.rs), [`node_authoring.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/commit_boundary/worktree_patch/node_authoring.rs), [DC-10](https://github.com/prikk-vcs/prikk/blob/main/rfcs/done/DC-10-ROLLBACK-DRAFT-SIGNING.md) |
-| AUTHOR *private* key material is read from a seed file, the one an environment variable names or else the one in the key directory (which `prikk setup` writes); it is never copied into the repository. **The public half is persisted** in the repository-local author-key container, recorded at authoring time (DC-53), because an Ed25519 signature cannot be verified without it. | [`main.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-cli/src/main.rs), [`author_signing.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/author/author_signing.rs) |
+| AUTHOR *private* key material is read from a seed file, the one an environment variable names or else the one in the key directory (which `prikk setup` writes); it is never copied into the repository. **The public half is persisted** in the repository-local author-key container, recorded at authoring time (DC-53), because an Ed25519 signature cannot be verified without it. | [`key_material.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-cli/src/key_material.rs), [`author_signing.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/author/author_signing.rs) |
 | MAINTAINER publication signing is real Ed25519 and role-bound. | [`maintainer_signing.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/maintainer_signing.rs), [`seal.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-cli/src/seal.rs), [DC-11](https://github.com/prikk-vcs/prikk/blob/main/rfcs/done/DC-11-MAINTAINER-TRUST-STORE.md) |
 | A received tag's MAINTAINER signature outcome is checked and reported but never gates; nothing advances until `sync adopt-tag` runs. | [`tag_travel.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/tag_travel.rs), RFC 117 T4 |
 | `sync adopt-tag` creates a new, locally-signed `Tag` object distinct from the sender's, gated on the receiver's own locally-trusted signer, not on the sender's signature outcome. | [`tag_travel.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/tag_travel.rs), [`trust.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/trust.rs), RFC 117 T4 |
@@ -574,5 +575,4 @@ lists what is refused for good, such as the repository identity settled above.
 
 ## Provenance
 
-This reference consolidates released records through DC-23 and DC-24. DC-26 moved this current-state reference from `rfcs/fdds/` into the published book without changing
-code, schema, trust, or CLI behavior.
+This page describes prikk 0.72.0.

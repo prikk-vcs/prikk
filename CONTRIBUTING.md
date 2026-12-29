@@ -21,9 +21,9 @@ own design judgment.
 
 The sequence, for anything beyond a small, obviously-correct fix:
 
-1. Requirements and an RFC (`rfcs/proposed/`).
-2. External design, then internal design, then program design — reviewed before code is written.
-3. Implementation and testing, one self-contained increment per review round.
+1. A written proposal, an RFC under `rfcs/proposed/`: what is true today, the design, the controls.
+2. Design review, until the RFC is accepted and before code is written.
+3. Implementation and testing against the gates, one self-contained increment per review round.
 
 This is unusual for an open-source project of this size, and it is deliberate: the product's whole
 premise is verifiable history, and a change that skipped review would undermine the same guarantee

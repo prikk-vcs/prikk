@@ -2,26 +2,23 @@
 
 The implementation follows the design-first sequence:
 
-1. Requirements and RFCs.
-2. External design.
-3. Foundational Design Documents.
-4. Program design.
-5. Implementation.
-6. Testing and evidence.
+1. A written proposal, an RFC under `rfcs/proposed/`: what is true today, the design, the controls.
+2. Design review, until the RFC is accepted and before code is written.
+3. Implementation and testing against the gates, one self-contained increment per review round.
 
 Release preparation follows the separate
 [release, versioning, and compatibility](../reference/release-compatibility.md) policy. A listed gate is
 not passing evidence unless it was observed for the exact commit or release under review.
 
-Run the standard checks before submitting a source drop, all 15 of them, with one script:
+Run the standard checks before you submit a change, all 15 of them, with one script:
 
 ```sh
 scripts/gates.py
 ```
 
 It prints one `<name> <exit>` line per gate as it finishes (and again as a summary), and exits 0
-only when every one of the 15 does. `scripts/gates.py --list` prints every gate's own name and
-exits 0 without running any of them; any other argument is refused at exit 2, naming the argument,
+only when every one of the 15 does. `scripts/gates.py --list` prints every gate's name and its
+command line, one gate to a line, and exits 0 without running any of them; any other argument is refused at exit 2, naming the argument,
 rather than silently running the full suite. Each gate runs under an R1 (`systemd-run --user`)
 scope when that is on `PATH`; otherwise the script says plainly that it ran without one, rather
 than silently skipping it. It is a `.py` file, not a `.sh` one, on purpose: this project's own
@@ -88,7 +85,7 @@ mdbook build docs
 silently produce diagrams as code blocks. The Mermaid assets are vendored under `docs/`, so the built
 book renders offline and fetches nothing.
 
-**Two checks run on the built book**, in CI on every pull request and every push to `main` that touches `docs/` (`.github/workflows/docs-pr.yml`), and you can run them the same way:
+**Two checks run on the built book**, in CI on every pull request and every push to `main` that touches `docs/`, `scripts/check-book.py` or `crates/prikk-cli/` (`.github/workflows/docs-pr.yml`), and you can run them the same way:
 
 ```sh
 python3 scripts/check-book.py --build docs

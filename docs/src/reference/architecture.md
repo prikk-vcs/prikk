@@ -46,7 +46,7 @@ graph TD
 | `prikk-error` | The error taxonomy every layer returns | Anything else — it has no dependencies |
 | `prikk-hash` | SHA-256, over the audited `sha2` crate since DC-55 (the first-party implementation is kept test-only, as a reference) | Object identity rules |
 | `prikk-crypto` | Ed25519 signing and verification | Who is trusted, or when to sign |
-| `prikk-ffi` | The one crate that writes `unsafe`: a file's identity, change time and current path, process liveness and start time, and the machine's identity, on Windows and macOS (nothing on Linux) | Any decision; it has no `prikk` dependency |
+| `prikk-ffi` | The one crate that writes `unsafe`. On Windows: a file's identity, change time and current path, process liveness, a rename that does not replace, a process's start time and the machine's identity. On macOS: a process's start time and the machine's identity. Nothing on Linux | Any decision; it has no `prikk` dependency |
 | `prikk-object` | Canonical encoding, `ObjectId` derivation, payload shapes and their validation | Storage, I/O, policy |
 | `prikk-replay` | Node lifecycle state — what exists, what is tombstoned | Where state is stored |
 | `prikk-store` | The repository: object store, WAL, refs, verify, patch algebra, merge, filesystem durability | Command-line parsing and presentation |
@@ -119,7 +119,7 @@ mutation layer, which is what the seam was drawn for.
 
 Windows is not a straight equivalent, and the differences are named rather than implied: it has no
 `openat`, so anchored resolution is a validated path walk with the anchor's identity confirmed against a
-retained handle, and four residual properties are stated in
+retained handle, and its residual properties are stated in
 [platform support](./platform-support.md). The mutation suite runs on all three platforms in CI, and a
 repository authored on Linux, mutated on Windows, and verified on Linux is required to produce
 byte-identical object ids.
@@ -137,8 +137,7 @@ Every crate in the workspace but one carries `#![forbid(unsafe_code)]`, applied 
 `Cargo.toml`'s `[workspace.lints.rust]` table (`unsafe_code = "forbid"`) and each member's own
 `[lints]` / `workspace = true`. The owner's ruling (DC-90) permits at most one workspace crate to be
 named as an exception — never inferred from what a crate happens to do — and one is named:
-`prikk-ffi` (`UNSAFE_EXEMPT_CRATES`), which holds every call the operating system needs that safe Rust cannot make (Windows
-file identity and process liveness, macOS process start time and machine identity). It re-declares the rest of the workspace lint table
+`prikk-ffi` (`UNSAFE_EXEMPT_CRATES`), which holds every call the operating system needs that safe Rust cannot make (on Windows a file's identity, change time and current path, process liveness, a rename that does not replace, a process's start time and the machine's identity; on macOS a process's start time and the machine's identity). It re-declares the rest of the workspace lint table
 itself, with `undocumented_unsafe_blocks` at `forbid`. Code prikk depends on runs `unsafe` too (`rustix`'s own
 internal FFI on Linux and macOS), which `forbid(unsafe_code)` does not govern: it governs code prikk writes.
 
@@ -146,7 +145,7 @@ internal FFI on Linux and macOS), which `forbid(unsafe_code)` does not govern: i
 (`tools/release-policy/src/boundary/unsafe_boundary.rs`) fails the build if a second crate is ever
 named exempt, if any non-exempt crate drops workspace lint inheritance, or — the rule that makes an
 eventual exemption self-guarding — if the one exempt crate opts out of inheritance without locally
-re-declaring `clippy::undocumented_unsafe_blocks = "deny"` in its own manifest. That lint is enabled
+re-declaring `clippy::undocumented_unsafe_blocks = "forbid"` in its own manifest. That lint is enabled
 once, at the workspace root, specifically because the crate permitted to write `unsafe` is also the
 one crate that could otherwise switch its own SAFETY-comment requirement off by deleting a line.
 
@@ -172,8 +171,10 @@ Two limits are worth stating plainly, because they define what verification mean
 - `verify` enforces repository-wide **author** verification (DC-53): every reachable Patch's AUTHOR
   signature is cryptographically checked against recorded key material. This remains
   trust-on-first-use continuity, not first-contact authenticity — there is no independent
-  repository-wide AUTHOR *trust policy* (allowlist or revocation) the way MAINTAINER keys have one; see
-  [trust and threat model](./trust-threat-model.md).
+  repository-wide AUTHOR *trust policy* (an allowlist) the way MAINTAINER keys have one. An author key
+  can be retired in one repository of format 12. No other repository learns of it, and an archive does not carry it. prikk has no revocation that
+  reaches other repositories, no rotation and no expiry for author keys; see
+  [Retiring an AUTHOR Key](./trust-threat-model.md#retiring-an-author-key-and-work-taken-back-format-12).
 
 ## Known architectural costs
 

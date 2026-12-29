@@ -24,6 +24,14 @@ What prikk does, what it does not do, and the limits worth knowing before you re
 - **Maintainer keys:** a maintainer key is adopted (`trust maintainer add`), removed, retired from a recorded point, or rotated. A trust
   change can be signed for one repository with no repository open (`trust statement`), and appended without a seed (`trust apply`).
   `trust export` and `trust import` carry a whole trust record to a fresh repository. See [Trust and Threat Model](trust-threat-model.md).
+- **Author keys:** each author key a repository sees is recorded on first sight, and `trust author list` shows every one with its public key.
+  An author key can be retired in one repository of format 12 (`trust author retire`). No other repository learns of it, and an archive does
+  not carry it. prikk has no revocation that reaches other repositories, no rotation and no expiry for author keys
+  ([Retiring an AUTHOR Key](trust-threat-model.md#retiring-an-author-key-and-work-taken-back-format-12)).
+- **Work taken back:** in a repository of format 12, `sync unaccept` takes accepted work back that is not yet sealed
+  ([Sync](../guide/sync.md)).
+- **Repository formats:** the default format is 10, the one `init` makes. The newest format is 12, the newest this prikk reads:
+  `prikk format upgrade --to 12` makes it, and it is the format of `trust author retire` and `sync unaccept`.
 - **The trust chain:** a repository of format 9 or later (9 to 12) records each trust change as a hash-linked transition, and shows the chain and
   its trust tip in `trust maintainer list`. `verify` finds a chain that is broken or carries a signature that does not verify, and names
   a way out. A repository of format 10 to 12 also keeps the chain's anchor, a second witness outside `trust/`, so a chain and witness lost or
@@ -38,16 +46,15 @@ What prikk does, what it does not do, and the limits worth knowing before you re
 
 - **Replace Git in production.** There is no Git object compatibility and no transparent Git interoperability, and the repository format
   may still change (see [Release Compatibility](release-compatibility.md)).
-- **Move bytes over a network.** There is no network transport, no stored remote address, no discovery and no remote tracking: prikk stays off the network, and an artifact moves over a channel you choose. That is
-  deferred, not refused ([RFC 116](https://github.com/prikk-vcs/prikk/blob/main/rfcs/accepted/116-sync-negotiation-and-transport.md); [Non-Goals](non-goals.md#what-is-not-on-this-page)). Confidentiality is a property of the channel you choose, not of prikk. A forge such as planeter does the
-  hosting.
+- **Move bytes over a network.** prikk has no network code: there is no network transport, no stored remote address and no discovery. An artifact moves over a channel you choose.
+  Confidentiality is a property of the channel you choose, not of prikk. A forge such as planeter does the hosting.
 - **Resolve a conflict.** A conflict is detected and refused, never resolved.
   There is no semantic merge.
 - **Run plugins or audits, or produce attestations.** `seal` and `merge` require `--allow-no-audit`.
-- **Manage keys beyond the maintainer operations above.** There is no hardware signing, keychain, passphrase, threshold, expiration,
-  author-key rotation or revocation, or remote trust distribution. There is no rule for who may adopt a key.
+- **Manage keys beyond the maintainer operations and the author-key retirement above.** There is no hardware signing, keychain, passphrase,
+  threshold, expiration or remote trust distribution. There is no rule for who may adopt a key.
 - **Ignore files by pattern.** `.prikkignore` takes literal path prefixes ([Ignoring Worktree Paths](../guide/ignore.md)). A file sealed into
-  history by mistake cannot be removed from it.
+  history by mistake stays in history.
 - **Remove stored objects.** Patches, blobs, blocks and ref states that nothing reaches stay in the containers. `verify` counts them as
   unreached content and exits `0`.
 - **Enforce a separation between an automated process's authority and the maintainer's.** The separation is an operating-system boundary
@@ -85,8 +92,8 @@ Recovery](integrity-recovery.md). This list is what no command repairs, and what
 **Damage and repair:**
 - **A tail and damage are told apart by the checksum.** A tail is an incomplete record, or bytes that are not a record header, with
   nothing sound after it. A complete record whose checksum fails is damage, even when it is the last one, whatever its header says.
-  - `verify` and `doctor` warn on a tail and fail on damage. `prikk doctor --repair-tails` truncates the tails of all thirteen files it
-    covers ([listed here](integrity-recovery.md#doctor-repair-boundary)) in one run, saving what it removes first, and refuses, changing nothing, if any of them has damage.
+  - `verify` and `doctor` warn on a tail and fail on damage. `prikk doctor --repair-tails` truncates the tails of every file
+    [listed here](integrity-recovery.md#doctor-repair-boundary) in one run, saving what it removes first, and refuses, changing nothing, if any of them has damage.
   - **Damage inside a file has no repair command.** The way out is a sound copy ([Backup and Restore](../guide/backup-restore.md#restore)).
   - **Corruption across several fields of a last record** (a zeroed sector, say, touching the checksum and other fields together) can
     still read as a tail. The checksum rule resolves only one field's corruption against an otherwise intact record.
@@ -111,7 +118,7 @@ Recovery](integrity-recovery.md). This list is what no command repairs, and what
   earlier ref state on its chain and every attestation its ref states require. `verify` reports a received tip whose previous state is
   missing, and an attestation (or its target block) that a ref state requires and the repository does not hold. No command writes a
   required attestation.
-- **Windows residuals:** three new-name and rename cases that Windows has no primitive for are listed, each with its way out, in
+- **Windows residuals:** the new-name and rename cases that Windows has no primitive for are listed, each with its way out, in
   [Platform Support](platform-support.md#the-durabilitycontract-methods-on-windows).
 
 **What a command reads:**
@@ -122,7 +129,7 @@ Recovery](integrity-recovery.md). This list is what no command repairs, and what
 - **The checkpoint record is a cache.** A restore, a fresh clone, or deleting `.prikk/cache/` removes
   `.prikk/cache/replay-verified-blocks.v1`, and a cold commit replays the whole history until the next `prikk verify` or `seal` writes it
   again. `verify` writes it whether or not it exits `0`.
-- **A commit reads the queue three times,** so its cost grows with the number of queued commits, on purpose: a damaged queued commit is
+- **A commit reads the queue twice,** so its cost grows with the number of queued commits, on purpose: a damaged queued commit is
   noticed before more work is stacked on it.
 - **`sync seal` reads every stored recognition claim** (the whole claim container) to build a batch.
 - **`extract --plan-only` costs the same as a real extraction:** it reads every file's content once, to measure it.
@@ -137,7 +144,10 @@ Recovery](integrity-recovery.md). This list is what no command repairs, and what
 - **`extract`** peaks at about twice the largest single file it reads, not the point's total size: an unchanged file streams from its
   blob, and only a text file edited since the anchor is held. A damaged blob anywhere at the point refuses the whole extraction.
 - **A file over 256 MiB** (the default per-object bound) cannot be archived or bundled: `archive export` refuses for any such object in
-  the repository, and `bundle export` for any the exported ref reaches. A copy of `.prikk/` is the backup for such a repository.
+  the store, even when nothing reaches it (after `uncommit`, say), and `bundle export` for any the exported ref reaches. A store without
+  an object nothing reaches comes from `bundle export --ref <branch>` and `bundle import --adopt` in a new repository
+  ([Backup and Restore](../guide/backup-restore.md#what-an-archive-leaves-out-and-how-to-get-a-store-without-a-taken-back-commit)). Where a branch reaches
+  the object, a copy of `.prikk/` is the backup.
 
 ## What scale to expect
 
@@ -172,8 +182,9 @@ repository.
   `commit` that replays the whole history (no cache) took 69 ms at depth 33 and 494 ms at depth 256.
 - **A `commit` that can use the cache costs about the same at any depth measured:** 39–44 ms at depth 256 between seals. The cache's
   independent full replay still runs every 64 uses.
-- **Commit memory is flat up to a few thousand tracked files, then grows linearly,** at roughly 1.7 KiB per file: about 11.6 MiB at 100
-  files and 113 MiB at 64,000.
+- **Commit memory is flat up to about a thousand tracked files, then grows linearly,** at roughly 2 KiB per file: about 12 MiB at 1,000
+  files and 140 MiB at 64,000. (Measured on 0.72.0, a release build on Linux: one file of 64,000 files of about 900 bytes changed and
+  committed, three runs, 139 to 143 MiB.)
 - **What a first commit reads follows the size of the files it adds:** 4,000 files of 20 KB read about 81 MB, and doubling the file count
   doubles it. Adding one small file to a repository with a 256 MiB blob container peaked at 22 MiB, the same as with an 8 MiB one.
 

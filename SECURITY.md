@@ -16,9 +16,12 @@ crash, a wrong result, a missing feature) is not a security report — use a pub
 
 ## Already known — please don't report these as findings
 
-- The trust-on-first-use authorship boundary, and the absence of key rotation or revocation for
-  AUTHOR keys — see [Trust and Threat Model § Core
-  Caveats](./docs/src/reference/trust-threat-model.md#core-caveats).
+- The trust-on-first-use authorship boundary ([Trust and Threat Model § Core
+  Caveats](./docs/src/reference/trust-threat-model.md#core-caveats)).
+- That an author key can be retired in one repository of format 12 only: no other repository learns of
+  it, and prikk has no revocation that reaches other repositories, no rotation and no expiry for author
+  keys ([Trust and Threat Model § Retiring an AUTHOR
+  Key](./docs/src/reference/trust-threat-model.md#retiring-an-author-key-and-work-taken-back-format-12)).
 - The platform durability gaps on Windows — see [Platform
   Support](./docs/src/reference/platform-support.md).
 
@@ -57,8 +60,8 @@ matters is the fingerprint match.
 
 There is
 **no second signer**, **no support window** (only the latest release gets fixes) and **no stability
-promise** for the object format, the CLI's JSON schemas or the library API before 1.0. The
-One maintainer key signs every release tag.
+promise** for the object format, the CLI's JSON schemas or the library API before 1.0. The one
+maintainer key signs every release tag.
 See [Release, Versioning, and Compatibility § How prikk
 releases](./docs/src/reference/release-compatibility.md#how-prikk-releases). Whatever you obtain,
 verify its content with `prikk verify`.

@@ -22,7 +22,7 @@ paths, see [repository layout and authority](../reference/repository-layout.md).
 - AUTHOR signatures are real Ed25519 signatures, and there is **no AUTHOR trust policy**: no list of
   adopted author keys, and nothing to adopt one into. A patch signed by an author key this repository
   has never seen commits, seals, and passes `verify` — verified by doing it, not inferred.
-- **An AUTHOR key can be retired in one repository** (0.72.0, repository format 12: `prikk format upgrade --to 12`, which makes every prikk older than 0.72.0 refuse the repository from then on, with no way back). `prikk trust author retire --key-id ID [--reason TEXT] [--plan-only]` is for a lost or stolen machine: work under the key that is not on one of your branches then reads `retired` beside `sound`, and `commit` and `rollback-draft` refuse to sign with it here. It is **local** (the repositories of your other machines, and of the people you sent work to, keep calling the key's work `sound` until they run it), it is *from now* (work on your branches stays `sound`), and it has no undo; [Working on More Than One Machine](more-than-one-machine.md#4-when-a-machine-is-lost) walks it. The key is still not an authority: it is a name for who wrote a patch, and a retirement is how a repository stops vouching for the name.
+- **An author key can be retired in one repository of format 12. No other repository learns of it, and an archive does not carry it. prikk has no revocation that reaches other repositories, no rotation and no expiry for author keys** ([Retiring an AUTHOR Key](../reference/trust-threat-model.md#retiring-an-author-key-and-work-taken-back-format-12)). Format 12 is made by `prikk format upgrade --to 12`, which makes every prikk older than 0.72.0 refuse the repository, with no way back. `prikk trust author retire --key-id ID [--reason TEXT] [--plan-only]` is for a lost or stolen machine: work under the key that is not on one of your branches then reads `retired` beside `sound`, and `commit` and `rollback-draft` refuse to sign with it here. The repositories of your other machines, and of the people you sent work to, keep calling the key's work `sound` until they run it. It is *from now* (work on your branches stays `sound`), and it has no undo. [Working on More Than One Machine](more-than-one-machine.md#4-when-a-machine-is-lost) walks it. The key is still not an authority: it is a name for who wrote a patch, and a retirement is how a repository stops vouching for the name.
 - What *is* enforced for AUTHOR keys is **one key id, one public key**. Committing under a key id the
   repository has already recorded, with different key material, is refused (`prikk trust author list` shows every key this repository has recorded, and
   [Working on More Than One Machine](more-than-one-machine.md#3-check-an-author-out-of-band) is how to compare one with the author's own):
@@ -49,7 +49,7 @@ paths, see [repository layout and authority](../reference/repository-layout.md).
   which restores it (a key that was retired under another id is not added back; `add`, `rotate --to` and `trust apply` of such a key are refused while another id holds it adopted, exit `1`). The commands that build on history (`seal`, `merge`, `branch create`, `tag create`, an adopting import) refuse
   to build on what the removed key signed. **A MAINTAINER key can also be retired from a recorded point, or rotated to a new key** (a repository of format 9 to 12: `prikk trust maintainer retire` and `rotate`,
   each one record; `retire` and `remove` take `--plan-only`, to print what would stop verifying first): what the key signed up to the point keeps verifying and what it signs after does not
-  (see [the trust threat model](../reference/trust-threat-model.md)). There is no AUTHOR key rotation, hardware
+  (see [the trust threat model](../reference/trust-threat-model.md)). There is no hardware
   signing, remote trust, sync trust, hosted identity, multi-maintainer threshold policy, or a stable migration policy for the repository format or the trust policy (there is no stability
   guarantee before 1.0). **Moving to another machine, and losing one, are in [Working on More Than One Machine](more-than-one-machine.md):** a key per machine, adopting the second machine's
   MAINTAINER key, retiring or rotating a lost one, and what an AUTHOR key that is lost can and cannot do.
@@ -116,8 +116,11 @@ does not belong to its seed, with the file and both ids named), the key id and w
 what this repository has already recorded (`binding`): `unrecorded`, `matches`, `mismatch`, or — for
 MAINTAINER — `not-adopted`.
 
+Three more fields: the public key (`public_key`, absent when the seed cannot be read); whether this repository retired the AUTHOR key (`retired`: a line `retired: yes, in this repository` in the text, a boolean in JSON, `null` for a maintainer key and where there is no repository); and the temporary files a `setup` or `key generate` that stopped left beside the key (`temporary_files`; the text prints a `temporary file:` line for each). No prikk command deletes key material, so those files are yours to look at and remove.
+
 It answers the same question `commit` and `seal` answer when they refuse, from the same computation, so
-a `usable: true` here is a prediction of what the signing path will do rather than a second opinion.
+a `usable: true` here is a prediction of what the signing path will do rather than a second opinion,
+with one exception: for an AUTHOR key this repository retired, `usable` stays `true` and `retired` says that `commit` and `rollback-draft` will refuse.
 **Not-ready is an answer, not a failure**: every state above exits `0`. A non-zero exit is reserved for
 a repository that cannot be read at all.
 
@@ -132,8 +135,8 @@ public material only.
 
 A repository made by `prikk init` (not `prikk setup`) has no maintainer key of its own, and that is a supported state, not a fault: it is how a forge, a mirror or a build
 machine follows a branch. Since 0.70.0 it can do that with `prikk bundle import --adopt` of a bundle the sender made with `--with-ref-log`, which publishes the sender's own signed
-records and **signs nothing here** ([Following One Branch From a Shared Place](shared-branch.md)). What it cannot do is what signs: for example `seal`, `merge`,
-`ref complete`, `branch create`, `branch close`, `branch reopen`, `tag create`, an adopting import of a bundle **without** records, and `commit` (which needs an AUTHOR key, not a maintainer key). When one of those is the way on, the sentence you are given says who runs it
+records and **signs nothing here** ([Following One Branch From a Shared Place](shared-branch.md)). What it cannot do is what a maintainer key signs: for example `seal`, `merge`,
+`ref complete`, `branch create`, `branch close`, `branch reopen`, `tag create` and an adopting import of a bundle **without** records. `commit` needs an AUTHOR key, not a maintainer key, and works here. When one of those is the way on, the sentence you are given says who runs it
 (someone who holds a maintainer key) or, where nothing here can, says so. To be told which side of this you are on, `prikk key status --role maintainer` reports whether a key is usable here, and `prikk trust maintainer list` which keys are adopted.
 
 ## Maintainer Trust Store Setup
@@ -241,8 +244,8 @@ contract.
 
 There is no credential helper, by design: `key generate --out` writes a seed once, where you name it (on Windows you save what `key generate` prints),
 and Prikk manages nothing after that. Everything else Prikk does not do with keys — a keychain,
-passphrases, AUTHOR key rotation or revocation, expiration, hardware signing, thresholds, remote trust —
-is listed once, in [Current State](../reference/current-state.md).
+passphrases, hardware signing, thresholds, remote trust —
+is listed once, in [Current State](../reference/current-state.md). What an author key can and cannot have done to it is in [Retiring an AUTHOR Key](../reference/trust-threat-model.md#retiring-an-author-key-and-work-taken-back-format-12).
 
 ## Claim-to-Source Anchors
 
@@ -250,7 +253,7 @@ is listed once, in [Current State](../reference/current-state.md).
 |---|---|
 | AUTHOR and MAINTAINER production signing use real Ed25519 signatures. | [`author_signing.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/author/author_signing.rs), [`maintainer_signing.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/maintainer_signing.rs), [DC-10](https://github.com/prikk-vcs/prikk/blob/main/rfcs/done/DC-10-ROLLBACK-DRAFT-SIGNING.md), [DC-11](https://github.com/prikk-vcs/prikk/blob/main/rfcs/done/DC-11-MAINTAINER-TRUST-STORE.md) |
 | Signature preimages bind algorithm, object type, object id, signer role, and key id. | [`signature.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-object/src/signature.rs), [`author_signing.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/author/author_signing.rs), [`maintainer_signing.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/maintainer_signing.rs) |
-| The CLI reads AUTHOR and MAINTAINER key material from a seed file, the one an environment variable names or else the one in the key directory (which `prikk setup` writes), and expects 64-hex secret seeds. | [`main.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-cli/src/main.rs), [`author_signing.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/author/author_signing.rs), [`maintainer_signing.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/maintainer_signing.rs) |
+| The CLI reads AUTHOR and MAINTAINER key material from a seed file, the one an environment variable names or else the one in the key directory (which `prikk setup` writes), and expects 64-hex secret seeds. | [`key_material.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-cli/src/key_material.rs), [`author_signing.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/author/author_signing.rs), [`maintainer_signing.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/maintainer_signing.rs) |
 | Prikk exposes `trust maintainer add`, key generation (`key generate`), and public-key derivation (`key public`) (RFC 135). | [`key.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-cli/src/key.rs), [`commands.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-cli/src/commands.rs), [DC-30](https://github.com/prikk-vcs/prikk/blob/main/rfcs/done/DC-30-KEY-MANAGEMENT-SIGNING-SETUP-GUIDE.md) |
 | The maintainer trust store is repository-local: a set of adopted MAINTAINER keys with `required = 1`. | [`trust.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/trust.rs), [DC-11](https://github.com/prikk-vcs/prikk/blob/main/rfcs/done/DC-11-MAINTAINER-TRUST-STORE.md), [trust and threat model](../reference/trust-threat-model.md) |
 | Seal verifies the configured MAINTAINER signer against local trust before publication. | [`seal.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-cli/src/seal.rs), [`trust.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/trust.rs) |
@@ -259,5 +262,4 @@ is listed once, in [Current State](../reference/current-state.md).
 
 ## Provenance
 
-This guide implements DC-30. It is documentation-only and does not change signing, trust, CLI, object
-schema, repository format, verification, seal, or repository behavior.
+This guide describes prikk 0.72.0.
