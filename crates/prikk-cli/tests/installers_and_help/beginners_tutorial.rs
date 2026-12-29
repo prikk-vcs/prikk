@@ -11,6 +11,11 @@
 //! environment variables, while the page told a reader to generate keys and then adopt a fixed public key
 //! under `dev-maintainer`: followed as written, the page's `seal` refused, and this test still passed.
 //!
+//! **The commands are read from the page.** Every command this test runs must stand in a code block of
+//! `docs/src/guide/tutorial.md` (`page_commands`, `shown`); a command the page does not show fails the test
+//! and names it. Until then the test ran its own copy of the sequence and a change to a block of the page
+//! could not fail it.
+//!
 //! Unix only: on Windows `key generate --out` refuses (first-run.md says so), and the page sends a
 //! Windows reader to `prikk setup`.
 
@@ -46,6 +51,70 @@ fn stderr(out: &Output) -> String {
     String::from_utf8_lossy(&out.stderr).to_string()
 }
 
+/// The commands `docs/src/guide/tutorial.md` shows: the lines of its fenced code blocks that begin
+/// `prikk `, with a key id and a public key written as placeholders. **Read from the page**, so a
+/// command this test runs that the page does not show fails here, and a change to a block of the page
+/// is seen.
+fn page_commands() -> Vec<String> {
+    let page = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../docs/src/guide/tutorial.md"
+    ))
+    .expect("the tutorial page is readable");
+    let mut fence = false;
+    let mut out = Vec::new();
+    for line in page.lines() {
+        if line.trim_start().starts_with("```") {
+            fence = !fence;
+        } else if fence && line.trim().starts_with("prikk ") {
+            out.push(shape(line.trim()));
+        }
+    }
+    out
+}
+
+/// A command with each key id and public key (a word that starts `ed25519-`, or 64 hex digits) as a
+/// placeholder, so that the page's sample and a run of this test compare equal.
+fn shape(line: &str) -> String {
+    line.split_whitespace()
+        .map(|w| {
+            if w.starts_with("ed25519-") {
+                "<id>"
+            } else if w.len() == 64 && w.chars().all(|c| c.is_ascii_hexdigit()) {
+                "<hex>"
+            } else {
+                w
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// `prikk <args>` in `repo`, **after checking that the page shows this command**: the line as the page
+/// writes it (a message with a space in quotes, the home directory as `~`).
+fn shown(page: &[String], repo: &Path, home: &Path, args: &[&str]) -> Command {
+    let home_dir = format!("{}/", home.display());
+    let line = std::iter::once("prikk".to_string())
+        .chain(args.iter().enumerate().map(|(i, a)| {
+            let a = a.replacen(&home_dir, "~/", 1);
+            if a.contains(' ') || (i > 0 && args[i - 1] == "-m") {
+                format!("\"{a}\"")
+            } else {
+                a
+            }
+        }))
+        .collect::<Vec<_>>()
+        .join(" ");
+    let line = shape(&line);
+    assert!(
+        page.contains(&line),
+        "this test runs `{line}` and docs/src/guide/tutorial.md does not show it; the page shows: {page:#?}"
+    );
+    let mut cmd = prikk(repo, home);
+    cmd.args(args);
+    cmd
+}
+
 #[test]
 fn tutorial_sequence_runs_exactly_as_the_page_shows_it() {
     let base = support::unique_repo("beginners-tutorial");
@@ -56,9 +125,10 @@ fn tutorial_sequence_runs_exactly_as_the_page_shows_it() {
     let key_dir = home.join(".config/prikk");
     let author_seed = key_dir.join("author.seed");
     let maintainer_seed = key_dir.join("maintainer.seed");
+    let page = page_commands();
 
     // `prikk init`
-    let out = prikk(&repo, &home).arg("init").output().unwrap();
+    let out = shown(&page, &repo, &home, &["init"]).output().unwrap();
     support::ok(&out, "init");
     assert!(
         stdout(&out).contains("initialized Prikk repository at "),
@@ -68,8 +138,7 @@ fn tutorial_sequence_runs_exactly_as_the_page_shows_it() {
 
     // `echo "hello prikk" > readme.txt`, then the first refusal: no author key.
     std::fs::write(repo.join("readme.txt"), b"hello prikk\n").unwrap();
-    let out = prikk(&repo, &home)
-        .args(["commit", "-m", "genesis"])
+    let out = shown(&page, &repo, &home, &["commit", "-m", "genesis"])
         .output()
         .unwrap();
     fail(&out, "commit with no author key");
@@ -87,13 +156,16 @@ fn tutorial_sequence_runs_exactly_as_the_page_shows_it() {
     );
 
     // `prikk key generate --out ~/.config/prikk/author.seed`, then the same commit succeeds.
-    let out = prikk(&repo, &home)
-        .args(["key", "generate", "--out", author_seed.to_str().unwrap()])
-        .output()
-        .unwrap();
+    let out = shown(
+        &page,
+        &repo,
+        &home,
+        &["key", "generate", "--out", author_seed.to_str().unwrap()],
+    )
+    .output()
+    .unwrap();
     support::ok(&out, "key generate --out author.seed");
-    let out = prikk(&repo, &home)
-        .args(["commit", "-m", "genesis"])
+    let out = shown(&page, &repo, &home, &["commit", "-m", "genesis"])
         .output()
         .unwrap();
     support::ok(&out, "commit with the generated author key");
@@ -111,8 +183,7 @@ fn tutorial_sequence_runs_exactly_as_the_page_shows_it() {
     }
 
     // The second refusal: no maintainer key.
-    let out = prikk(&repo, &home)
-        .args(["seal", "--allow-no-audit"])
+    let out = shown(&page, &repo, &home, &["seal", "--allow-no-audit"])
         .output()
         .unwrap();
     fail(&out, "seal with no maintainer key");
@@ -129,15 +200,19 @@ fn tutorial_sequence_runs_exactly_as_the_page_shows_it() {
 
     // `prikk key generate --out ~/.config/prikk/maintainer.seed`: its `next steps:` line is the
     // command the page tells the reader to run.
-    let out = prikk(&repo, &home)
-        .args([
+    let out = shown(
+        &page,
+        &repo,
+        &home,
+        &[
             "key",
             "generate",
             "--out",
             maintainer_seed.to_str().unwrap(),
-        ])
-        .output()
-        .unwrap();
+        ],
+    )
+    .output()
+    .unwrap();
     support::ok(&out, "key generate --out maintainer.seed");
     let generated = stdout(&out);
     assert!(generated.contains("next steps:"), "{generated}");
@@ -166,8 +241,7 @@ fn tutorial_sequence_runs_exactly_as_the_page_shows_it() {
     );
 
     // The third refusal: the key is not adopted here.
-    let out = prikk(&repo, &home)
-        .args(["seal", "--allow-no-audit"])
+    let out = shown(&page, &repo, &home, &["seal", "--allow-no-audit"])
         .output()
         .unwrap();
     fail(&out, "seal with a key not adopted");
@@ -180,11 +254,9 @@ fn tutorial_sequence_runs_exactly_as_the_page_shows_it() {
     );
 
     // The adopt line, as printed.
-    let out = prikk(&repo, &home)
-        .args(["trust", "maintainer", "add"])
-        .args(&adopt)
-        .output()
-        .unwrap();
+    let mut add = vec!["trust", "maintainer", "add"];
+    add.extend(adopt.iter().map(String::as_str));
+    let out = shown(&page, &repo, &home, &add).output().unwrap();
     support::ok(&out, "trust maintainer add, as key generate printed it");
     assert_eq!(
         stdout(&out),
@@ -192,8 +264,7 @@ fn tutorial_sequence_runs_exactly_as_the_page_shows_it() {
     );
 
     // `prikk seal --allow-no-audit` now succeeds.
-    let out = prikk(&repo, &home)
-        .args(["seal", "--allow-no-audit"])
+    let out = shown(&page, &repo, &home, &["seal", "--allow-no-audit"])
         .output()
         .unwrap();
     support::ok(&out, "seal");
@@ -211,7 +282,7 @@ fn tutorial_sequence_runs_exactly_as_the_page_shows_it() {
     }
 
     // `prikk log`
-    let out = prikk(&repo, &home).arg("log").output().unwrap();
+    let out = shown(&page, &repo, &home, &["log"]).output().unwrap();
     support::ok(&out, "log");
     for line in [
         "history repository: ",
@@ -230,7 +301,7 @@ fn tutorial_sequence_runs_exactly_as_the_page_shows_it() {
     }
 
     // `prikk verify`: exit 0, and the lines the page quotes.
-    let out = prikk(&repo, &home).arg("verify").output().unwrap();
+    let out = shown(&page, &repo, &home, &["verify"]).output().unwrap();
     support::ok(&out, "verify");
     assert!(
         stdout(&out).starts_with("verified repository: "),
@@ -244,7 +315,7 @@ fn tutorial_sequence_runs_exactly_as_the_page_shows_it() {
     );
 
     // `prikk doctor`
-    let out = prikk(&repo, &home).arg("doctor").output().unwrap();
+    let out = shown(&page, &repo, &home, &["doctor"]).output().unwrap();
     support::ok(&out, "doctor");
     assert!(
         stdout(&out).starts_with("doctor repository: "),

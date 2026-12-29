@@ -22,7 +22,7 @@ such as `<id>` outside a code span is an HTML tag to mdBook, and the reader sees
 as above. (CI runs this one form, `python3 scripts/check-book.py --build docs`: `release-policy`'s workflow scan accepts that exact command line and no other.)
 
 `--build` also reads the **sources** (`<docs dir>/src`) and fails on what rules 2, 6 and 9 of the documentation refinement forbid (see
-`check_sources`): an internal name in `guide/`, `reference/` or `index.md`; *scheduled*, *unscheduled*, *planned* or *ROADMAP* on any page;
+`check_sources`): an internal name in `guide/`, `reference/`, `index.md` or `README.md` (the project's front page, read though it is outside the book); *scheduled*, *unscheduled*, *planned* or *ROADMAP* on any page;
 a paragraph, a list item or a table cell of more than 150 words. A page or a line is excused only by an entry of `EXEMPT_PAGES` or
 `EXEMPT_TEXT` below, each with its reason; there is no other way to pass.
 
@@ -224,21 +224,27 @@ def _excused(page: str, rule: str, text: str):
 def check_sources(src: Path):
     """Rules 2, 6 and 9 over the markdown sources. Returns the findings as printable lines."""
     findings = []
-    for path in sorted(src.rglob("*.md")):
-        page = path.relative_to(src).as_posix()
+    pages = [(path.relative_to(src).as_posix(), path) for path in sorted(src.rglob("*.md"))]
+    readme = src.parent.parent / "README.md"  # the project's front page: outside the book, read like a page of it
+    if readme.is_file():
+        pages.append(("README.md", readme))
+    for page, path in pages:
         if page == "SUMMARY.md":
             continue
         text = path.read_text(encoding="utf-8")
-        in_user_pages = page == "index.md" or page.startswith(("guide/", "reference/"))
+        in_user_pages = page in ("index.md", "README.md") or page.startswith(("guide/", "reference/"))
         for number, line in _prose_lines(text):
+            # the target of a link or an image is an address, not words a reader reads
+            prose = re.sub(r'\]\([^)]*\)|(?:href|src)="[^"]*"', "]()", line)
             if in_user_pages and not _excused(page, "2", line) and not DESIGN_LINE.match(line):
                 for pattern, what in INTERNAL_NAMES:
-                    m = re.search(pattern, line)
+                    m = re.search(pattern, prose)
                     if m:
                         findings.append(f"{page}:{number}: rule 2, {what}: {m.group(0)!r}")
             if not _excused(page, "6", line):
+                # the target of a link may name the open-work file; the words a reader sees may not
                 for pattern, what in PLANS:
-                    m = re.search(pattern, line)
+                    m = re.search(pattern, prose)
                     if m:
                         findings.append(f"{page}:{number}: rule 6, {what}: {m.group(0)!r}")
         for number, kind, unit in _units(text):
