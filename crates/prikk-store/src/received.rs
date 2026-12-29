@@ -31,8 +31,8 @@ use prikk_object::ObjectId;
 
 use crate::foundation::layout::{RepositoryLayout, ref_name_key_bytes};
 use crate::received::received_index::{
-    ReceivedIndexEntry, append_received_index_entry, append_received_index_entry_after_the_tail_check,
-    list_resolved_received_entries,
+    ReceivedIndexEntry, append_received_index_entry,
+    append_received_index_entry_after_the_tail_check, list_resolved_received_entries,
     lookup_received_index_entry,
 };
 

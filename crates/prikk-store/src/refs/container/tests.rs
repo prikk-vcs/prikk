@@ -3,8 +3,8 @@
 use prikk_error::Result;
 
 use super::{
-    RefContainerRecordStatus, append_ref_container_record, decode_ref_container_records,
-    cut_incomplete_end_saving, encode_ref_container_record, replay_ref_subsequence,
+    RefContainerRecordStatus, append_ref_container_record, cut_incomplete_end_saving,
+    decode_ref_container_records, encode_ref_container_record, replay_ref_subsequence,
 };
 use crate::foundation::layout::{ContainerSlot, RepositoryLayout, ref_name_key_bytes};
 use crate::test_gates::test_support::{

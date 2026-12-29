@@ -988,8 +988,7 @@ pub(in crate::refs) fn cut_incomplete_end_saving(layout: &RepositoryLayout) -> R
         .map_err(|_| PrikkError::Integrity("ref container length exceeds u64".to_string()))?;
     let _run = crate::recovery_log::begin_run();
     let source = relative.to_string_lossy().replace('\\', "/");
-    let entry =
-        crate::recovery_log::entry_for(layout, &source, &bytes, retained_len, "ref log")?;
+    let entry = crate::recovery_log::entry_for(layout, &source, &bytes, retained_len, "ref log")?;
     crate::recovery_log::append(layout.repository_mutation_root(), &entry)?;
     crate::foundation::fsutil::truncate_existing_file_required(
         layout.repository_mutation_root(),

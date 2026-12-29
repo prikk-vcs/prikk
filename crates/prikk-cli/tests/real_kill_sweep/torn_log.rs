@@ -69,8 +69,15 @@ pub fn sweep(ctx: &Ctx, shape: &Shape) -> usize {
     let full = ctx.root.join(format!("torn-full-{}", shape.name));
     let _ = std::fs::remove_dir_all(&full);
     copy_tree(&shape.base, &full);
-    let finished = real_command(ctx, shape, &full).output().expect("run the command to its end");
-    assert!(finished.status.success(), "{}: the command does not finish on its base: {}", shape.name, text(&finished));
+    let finished = real_command(ctx, shape, &full)
+        .output()
+        .expect("run the command to its end");
+    assert!(
+        finished.status.success(),
+        "{}: the command does not finish on its base: {}",
+        shape.name,
+        text(&finished)
+    );
     let full_log = std::fs::read(full.join(LOG)).expect("the finished log");
     let base_log_len = size(&shape.base, LOG);
     let base_pointer_len = size(&shape.base, POINTER_INDEX);
@@ -80,17 +87,31 @@ pub fn sweep(ctx: &Ctx, shape: &Shape) -> usize {
         shape.name
     );
     let record = &full_log[usize::try_from(base_log_len).unwrap()..];
-    let first_len = HEADER + usize::try_from(u64::from_be_bytes(record[42..50].try_into().unwrap())).unwrap();
-    assert!(first_len > 12 && first_len <= record.len(), "{}: the first record's length {first_len} is not in the log's new bytes", shape.name);
+    let first_len =
+        HEADER + usize::try_from(u64::from_be_bytes(record[42..50].try_into().unwrap())).unwrap();
+    assert!(
+        first_len > 12 && first_len <= record.len(),
+        "{}: the first record's length {first_len} is not in the log's new bytes",
+        shape.name
+    );
     let work = ctx.root.join(format!("torn-work-{}", shape.name));
     let sink = ctx.root.join(format!("torn-out-{}.txt", shape.name));
     let mut leftovers = 0;
     for n in 1..=total {
         let _ = std::fs::remove_dir_all(&work);
         copy_tree(&shape.base, &work);
-        let run = ptrace_sweep::trace(&real_command(ctx, shape, &work), &sink, Some(n), When::Entry)
-            .unwrap_or_else(|error| panic!("{} at ordinal {n}: {error}", shape.name));
-        assert!(run.killed_at.is_some(), "{}: ordinal {n} was not reached", shape.name);
+        let run = ptrace_sweep::trace(
+            &real_command(ctx, shape, &work),
+            &sink,
+            Some(n),
+            When::Entry,
+        )
+        .unwrap_or_else(|error| panic!("{} at ordinal {n}: {error}", shape.name));
+        assert!(
+            run.killed_at.is_some(),
+            "{}: ordinal {n} was not reached",
+            shape.name
+        );
         // The state between the two writes: the pointer index grew, the log did not.
         if !(size(&work, POINTER_INDEX) > base_pointer_len && size(&work, LOG) == base_log_len) {
             continue;
@@ -110,7 +131,10 @@ pub fn sweep(ctx: &Ctx, shape: &Shape) -> usize {
                     .unwrap();
             }
             if let Err(message) = judge(ctx, shape, &leftover) {
-                panic!("{} killed at ordinal {n}, the ref-log write torn to {tear} byte(s): {message}", shape.name);
+                panic!(
+                    "{} killed at ordinal {n}, the ref-log write torn to {tear} byte(s): {message}",
+                    shape.name
+                );
             }
         }
     }
@@ -130,7 +154,13 @@ fn judge(ctx: &Ctx, shape: &Shape, leftover: &Path) -> Result<(), String> {
     for command in named(&said).into_iter().filter(|_| !journal_present) {
         // `prikk doctor` and `prikk verify` are questions: their exit code is their answer, and where the repository has an issue it is 1.
         // `prikk bundle import --adopt` and `prikk archive import --adopt` are named as the import to run again, with its own arguments: they are not complete commands.
-        if matches!(command.as_str(), "prikk doctor" | "prikk verify" | "prikk bundle import --adopt" | "prikk archive import --adopt") {
+        if matches!(
+            command.as_str(),
+            "prikk doctor"
+                | "prikk verify"
+                | "prikk bundle import --adopt"
+                | "prikk archive import --adopt"
+        ) {
             continue;
         }
         let copy = leftover.with_extension("named");
@@ -139,7 +169,14 @@ fn judge(ctx: &Ctx, shape: &Shape, leftover: &Path) -> Result<(), String> {
         let run = ctx.out(&copy, &words(&command));
         let _ = std::fs::remove_dir_all(&copy);
         if !run.status.success() {
-            return Err(format!("verify names `{command}`, which refuses: {}", text(&run).lines().filter(|l| l.contains("rror") || l.contains("refus")).collect::<Vec<_>>().join(" | ")));
+            return Err(format!(
+                "verify names `{command}`, which refuses: {}",
+                text(&run)
+                    .lines()
+                    .filter(|l| l.contains("rror") || l.contains("refus"))
+                    .collect::<Vec<_>>()
+                    .join(" | ")
+            ));
         }
     }
     // 2. The command again, and the command a refusal names.
@@ -155,21 +192,33 @@ fn judge(ctx: &Ctx, shape: &Shape, leftover: &Path) -> Result<(), String> {
             if mended {
                 break;
             }
-            return Err(format!("the command refuses and names none: {}", refusal.lines().next().unwrap_or("")));
+            return Err(format!(
+                "the command refuses and names none: {}",
+                refusal.lines().next().unwrap_or("")
+            ));
         };
         let run = ctx.out(leftover, &words(&command));
         if !run.status.success() {
-            return Err(format!("the refusal names `{command}`, which refuses: {}", text(&run).lines().next().unwrap_or("")));
+            return Err(format!(
+                "the refusal names `{command}`, which refuses: {}",
+                text(&run).lines().next().unwrap_or("")
+            ));
         }
         mended = true;
         rerun = real_command(ctx, shape, leftover).output().expect("rerun");
     }
     if !rerun.status.success() && !mended {
-        return Err(format!("no way out in five rounds: {}", text(&rerun).lines().next().unwrap_or("")));
+        return Err(format!(
+            "no way out in five rounds: {}",
+            text(&rerun).lines().next().unwrap_or("")
+        ));
     }
     // 3. Sound.
     if ctx.exit(leftover, &["verify"]) != 0 {
-        return Err(format!("verify after the way out: {}", text(&ctx.out(leftover, &["verify"]))));
+        return Err(format!(
+            "verify after the way out: {}",
+            text(&ctx.out(leftover, &["verify"]))
+        ));
     }
     if !(shape.check)(ctx, leftover) {
         return Err("the shape's own check does not hold".to_string());
@@ -181,16 +230,35 @@ fn judge(ctx: &Ctx, shape: &Shape, leftover: &Path) -> Result<(), String> {
 pub fn bundle_adopt(ctx: &Ctx) -> Shape {
     let source = ctx.repo("torn-src-bundle");
     ctx.gens(&source, 1, false, 1);
-    ctx.ok(&source, &["branch", "create", "heads/k1", "--from", "heads/main"]);
+    ctx.ok(
+        &source,
+        &["branch", "create", "heads/k1", "--from", "heads/main"],
+    );
     let bundle = ctx.root.join("torn-k1.bundle");
     let _ = std::fs::remove_file(&bundle);
-    ctx.ok(&source, &["bundle", "export", "--ref", "heads/k1", "--output", bundle.to_str().unwrap()]);
+    ctx.ok(
+        &source,
+        &[
+            "bundle",
+            "export",
+            "--ref",
+            "heads/k1",
+            "--output",
+            bundle.to_str().unwrap(),
+        ],
+    );
     let base = ctx.repo("torn-base-bundle");
     ctx.gens(&base, 1, false, 5);
     shape(
         "torn-bundle-adopt",
         base,
-        args(&["bundle", "import", "--input", bundle.to_str().unwrap(), "--adopt"]),
+        args(&[
+            "bundle",
+            "import",
+            "--input",
+            bundle.to_str().unwrap(),
+            "--adopt",
+        ]),
         |ctx, dir| ctx.clean(dir) && text(&ctx.out(dir, &["branch", "list"])).contains("heads/k1"),
     )
 }
@@ -199,7 +267,10 @@ pub fn bundle_adopt(ctx: &Ctx) -> Shape {
 pub fn archive_adopt(ctx: &Ctx) -> Shape {
     let source = ctx.repo("torn-src-archive");
     ctx.gens(&source, 1, false, 1);
-    ctx.ok(&source, &["branch", "create", "heads/k1", "--from", "heads/main"]);
+    ctx.ok(
+        &source,
+        &["branch", "create", "heads/k1", "--from", "heads/main"],
+    );
     let archive = ctx.root.join("torn-k1.prepo");
     let _ = std::fs::remove_file(&archive);
     ctx.ok(&source, &["archive", "export", archive.to_str().unwrap()]);

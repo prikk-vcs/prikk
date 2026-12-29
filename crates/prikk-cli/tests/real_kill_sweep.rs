@@ -807,7 +807,11 @@ fn torn(tag: &str, build: impl FnOnce(&Ctx) -> Shape) {
     let shape = build(&ctx);
     let leftovers = torn_log::sweep(&ctx, &shape);
     eprintln!("TORN {:<30} leftovers {leftovers}", shape.name);
-    assert!(leftovers >= 3, "{}: the sweep met no state that a pointer leads the log in ({leftovers} leftover(s))", shape.name);
+    assert!(
+        leftovers >= 3,
+        "{}: the sweep met no state that a pointer leads the log in ({leftovers} leftover(s))",
+        shape.name
+    );
     let _ = std::fs::remove_dir_all(&ctx.root);
 }
 

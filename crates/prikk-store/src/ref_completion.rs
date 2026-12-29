@@ -335,7 +335,10 @@ pub fn incomplete_publication_refusal_naming_any_lead(
 /// # Errors
 ///
 /// Whatever `ensure_may_publish` refuses with.
-pub fn ensure_ref_may_move_naming_its_way_out(layout: &RepositoryLayout, ref_name: &str) -> Result<()> {
+pub fn ensure_ref_may_move_naming_its_way_out(
+    layout: &RepositoryLayout,
+    ref_name: &str,
+) -> Result<()> {
     crate::refs::ensure_may_publish(layout, ref_name)
         .map_err(|error| refine_incomplete_publication(layout, error, Some(ref_name)))
 }
