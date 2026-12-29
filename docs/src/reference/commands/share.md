@@ -487,6 +487,8 @@ Who learns of the work taken back:
 
 `archive import` never brings a claim back: a claim the log does not know is pending, and a claim taken back stays so.
 
+`sync have`, `bundle export` and `bundle import` do not read the log of work taken back: a damaged log changes none of them.
+
 #### `sync adopt-tag`
 
 `sync adopt-tag tags/<name>` takes the received tag's full name, with `tags/`. It finds the block of this repository that holds the tag's patch set, and makes a local tag there, signed by this repository's maintainer key. `sync accept` alone does not make it: the patch set must be held by a block of a local branch or tag, which `sync seal` makes. Until then `sync tags` says `resolution: NotHeld`, and after it `resolution: Resolved <block>`.
