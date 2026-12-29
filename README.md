@@ -61,8 +61,15 @@ curl -fsSL https://github.com/prikk-vcs/prikk/releases/latest/download/install.s
 ```
 
 Downloads the prebuilt archive for your platform, verifies its checksum, and installs to
-`~/.local/bin`. Also available as `cargo binstall prikk`, `cargo install prikk --locked`, or a direct download
-from the [release page](https://github.com/prikk-vcs/prikk/releases).
+`~/.local/bin`. On Windows, in PowerShell:
+
+```powershell
+irm https://github.com/prikk-vcs/prikk/releases/latest/download/install.ps1 | iex
+```
+
+It verifies the checksum too, and installs to `%LOCALAPPDATA%\Programs\prikk`. Also available as
+`cargo binstall prikk`, `cargo install prikk --locked`, or a direct download from the [release
+page](https://github.com/prikk-vcs/prikk/releases).
 
 **Repository mutation runs on Linux, macOS, and Windows; read-only commands build and run on every
 platform Rust targets.** Every release tag is signed by the project's one maintainer key, and the
@@ -163,13 +170,12 @@ CLI can be built from crates.io — **their APIs may change without notice befor
 | [`prikk-crypto`](https://crates.io/crates/prikk-crypto) | Ed25519 signing and verification | [![crates.io](https://img.shields.io/crates/v/prikk-crypto.svg?label=%20)](https://crates.io/crates/prikk-crypto) | [![docs.rs](https://img.shields.io/docsrs/prikk-crypto?version=latest&label=%20)](https://docs.rs/prikk-crypto) | [![Dependency Status](https://deps.rs/crate/prikk-crypto/latest/status.svg)](https://deps.rs/crate/prikk-crypto) |
 | [`prikk-hash`](https://crates.io/crates/prikk-hash) | SHA-256 primitives | [![crates.io](https://img.shields.io/crates/v/prikk-hash.svg?label=%20)](https://crates.io/crates/prikk-hash) | [![docs.rs](https://img.shields.io/docsrs/prikk-hash?version=latest&label=%20)](https://docs.rs/prikk-hash) | [![Dependency Status](https://deps.rs/crate/prikk-hash/latest/status.svg)](https://deps.rs/crate/prikk-hash) |
 | [`prikk-error`](https://crates.io/crates/prikk-error) | shared error taxonomy | [![crates.io](https://img.shields.io/crates/v/prikk-error.svg?label=%20)](https://crates.io/crates/prikk-error) | [![docs.rs](https://img.shields.io/docsrs/prikk-error?version=latest&label=%20)](https://docs.rs/prikk-error) | [![Dependency Status](https://deps.rs/crate/prikk-error/latest/status.svg)](https://deps.rs/crate/prikk-error) |
-| [`prikk-ffi`](https://crates.io/crates/prikk-ffi) | Windows filesystem-identity FFI bindings | [![crates.io](https://img.shields.io/crates/v/prikk-ffi.svg?label=%20)](https://crates.io/crates/prikk-ffi) | [![docs.rs](https://img.shields.io/docsrs/prikk-ffi?version=latest&label=%20)](https://docs.rs/prikk-ffi) | [![Dependency Status](https://deps.rs/crate/prikk-ffi/latest/status.svg)](https://deps.rs/crate/prikk-ffi) |
+| [`prikk-ffi`](https://crates.io/crates/prikk-ffi) | file identity, process liveness and machine identity, on Windows and macOS | [![crates.io](https://img.shields.io/crates/v/prikk-ffi.svg?label=%20)](https://crates.io/crates/prikk-ffi) | [![docs.rs](https://img.shields.io/docsrs/prikk-ffi?version=latest&label=%20)](https://docs.rs/prikk-ffi) | [![Dependency Status](https://deps.rs/crate/prikk-ffi/latest/status.svg)](https://deps.rs/crate/prikk-ffi) |
 
 ## Development Gates
 
-Every change this project accepts passes the full gate set. The three
-commands worth running constantly, the whole set, and how work is reviewed here are in
-[`CONTRIBUTING.md`](./CONTRIBUTING.md).
+Every change this project accepts passes the full gate set. `scripts/gates.py` runs it, and
+[`CONTRIBUTING.md`](./CONTRIBUTING.md) says what it holds and how work is reviewed here.
 
 ## More Detail
 

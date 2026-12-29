@@ -1,8 +1,8 @@
 # First Run: Keys and Setup
 
-Read this before [Install](install.md)'s next step, [Tutorial](tutorial.md) — this page is about
-getting your *own* signing keys, not the shared example seed the tutorial deliberately reuses so its
-own walkthrough is reproducible.
+This page is about getting your *own* signing keys: where they live, and the one command, `prikk setup`,
+that makes them. The [Tutorial](tutorial.md) makes the same kind of keys one command at a time, so you
+can read either first.
 
 Every `prikk commit` and every `prikk seal` needs a real Ed25519 key of your own. This page is how you
 get one, where it lives, and what each command that makes or reads it does.
@@ -35,7 +35,7 @@ reboot. Commit and seal directly:
 
 ```sh
 echo "hello prikk" > ./my-repo/readme.txt
-(cd ./my-repo && prikk commit --from-worktree -m "genesis")
+(cd ./my-repo && prikk commit -m "genesis")
 (cd ./my-repo && prikk seal --allow-no-audit)
 ```
 
@@ -46,7 +46,7 @@ and writes that id beside the seed. Your keys' ids are therefore yours alone: tw
 name, not a proof. What makes it an identity is that a repository binds one id to one public key.
 `prikk key status` shows the id in effect and where it came from.
 
-Neither command names a branch. Every command that takes `--ref` defaults to the branch named in
+Neither `commit` nor `seal` names a branch. Every command that takes `--ref` defaults to the branch named in
 `.prikk/current-branch`, which `init` and `setup` set to `heads/main`; `--ref` given explicitly
 always wins.
 
@@ -258,17 +258,20 @@ adopted the maintainer key you already have, which is the one step a new reposit
 Both projects sign with the same identity, which is usually what you want when it is the same person.
 
 Pointed at a directory that *already holds a repository* (history, a queue, or an adopted key),
-`setup` refuses before doing anything at all, and the sentence is the command that adopts the key you
-already have, spelled out from your key directory (a key id and a public key are not secret):
+`setup` refuses before doing anything at all. Run on the directory just set up, whose record already
+holds your key, it says there is nothing to adopt:
 
 ```
-error: precondition not met: ./second-project already holds a repository; to use your existing
-maintainer key here run `prikk trust maintainer add --key-id ed25519-… --public-key …`, or pick a
-different directory for a new project
+error: precondition not met: ./second-project already holds a repository, and your maintainer key is already adopted here as ed25519-cd1bc694acba34fe, so there is nothing to adopt; or pick a different directory for a new project
 ```
 
-Which command the sentence names depends on what that repository says of your key, read once: where the key is **not in the repository's record**, the `add` above; where it is **already adopted
-as this id**, there is nothing to adopt and the sentence says so; where it is **adopted under another id** (a public key is adopted under one key id only), it names that id
+Which sentence it prints depends on what that repository says of your key, read once: where the key is **not in the repository's record** (`./old-project`, made by `prikk init`, with a commit queued), the sentence is the command that adopts the key you already have, spelled out from your key directory (a key id and a public key are not secret):
+
+```
+error: precondition not met: ./old-project already holds a repository; to use your existing maintainer key here run `prikk trust maintainer add --key-id ed25519-… --public-key …`, or pick a different directory for a new project
+```
+
+Where the key is **already adopted as this id**, there is nothing to adopt, as above; where it is **adopted under another id** (a public key is adopted under one key id only), it names that id
 (`PRIKK_MAINTAINER_KEY_ID=<that id>`); where it was **retired** (a retired key is not adopted again), it names a new key; where it was **removed** under another id, that id; and where
 **the id is bound to another key**, a different id. Each is a command that works when typed in that state.
 

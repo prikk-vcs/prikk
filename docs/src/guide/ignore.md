@@ -21,10 +21,12 @@ attempt to.
 
 ## Where it binds
 
-`.prikkignore` is consulted in exactly three places: [`prikk commit`](patches/worktree-patch.md)'s
-worktree walk, [`prikk worktree-status`](worktree-status.md)'s untracked-path scan, and the worktree
-side of [`prikk diff`](diff.md), which reads the worktree the way `commit` does. A rule that matches
-keeps a path out of discovery in all three.
+`.prikkignore` is consulted where prikk reads the worktree to decide what to author or show:
+[`prikk commit`](patches/worktree-patch.md)'s worktree walk, [`prikk worktree-status`](worktree-status.md)'s
+untracked-path scan, the worktree side of [`prikk diff`](diff.md), which reads the worktree the way
+`commit` does, and the destination of a declared move. A destination that a rule matches resolves as
+`deletion-ignored` (see [Worktree Status](worktree-status.md)). A rule that matches keeps a path out of
+discovery.
 
 **Nowhere else.** Applying a patch, replaying history, verifying a repository, and materializing a
 checkout all ignore `.prikkignore` entirely. This is deliberate: if those steps consulted it, two
@@ -61,15 +63,16 @@ point on — they say nothing about, and change nothing in, the patches you alre
 
 - **No globbing, negation, or per-directory files.** One flat list of literal path prefixes at the
   repository root is the whole mechanism.
-- **A file swept into history by mistake still cannot be removed later.** `.prikkignore` prevents
-  future capture; it does nothing about what a worktree already committed before the rule existed.
+- **A file swept into history by mistake stays in history.** A later `commit` can delete the file,
+  but the history keeps it. `.prikkignore` prevents future capture; it does nothing about
+  what a worktree already committed before the rule existed.
 
 ## Claim-to-Source Anchors
 
 | Claim | Source anchors |
 |---|---|
 | `.prikkignore` rules are literal repository-relative path prefixes, matched by whole path component, with no globbing or negation. | [`ignore.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/ignore.rs) |
-| The rule set binds only at `commit`'s worktree walk, `worktree-status`'s untracked scan, and the worktree side of `diff` — nowhere else. | [`ignore.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/ignore.rs), [`worktree_files.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/commit_boundary/worktree_patch/node_authoring/worktree_files.rs), [`worktree_status.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/worktree_status.rs) |
+| The rule set binds only at `commit`'s worktree walk, `worktree-status`'s untracked scan, the worktree side of `diff`, and the destination of a declared move — nowhere else. | [`ignore.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/ignore.rs), [`worktree_files.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/commit_boundary/worktree_patch/node_authoring/worktree_files.rs), [`worktree_status.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/worktree_status.rs), [`declaration_resolution.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/declaration_resolution.rs) |
 | An already-tracked path, or one lying under an already-tracked path, is never hidden by a rule. | [`ignore.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/ignore.rs) |
 | A malformed `.prikkignore` is refused; an absent one means no rules and no behavior change for an existing repository. | [`ignore.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/ignore.rs) |
 | `.prikkignore` is an ordinary tracked, signed worktree file and travels through bundle export/import and sync like any other. | [`ignore.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/ignore.rs) |

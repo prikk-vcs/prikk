@@ -1,6 +1,6 @@
 # Tutorial
 
-This is the first thing to read after [Install](install.md) — one continuous path from an empty
+This tutorial comes after [Install](install.md). It is one continuous path from an empty
 directory to a sealed, verified repository: create it, make a commit, seal it, then look at what you
 built. It confronts key setup directly, because `commit` and `seal` both need one and a tutorial that
 hides that fails at your second command.
@@ -73,6 +73,9 @@ seals them together. This tutorial seals right away.
 ```sh
 prikk seal --allow-no-audit
 ```
+
+`--allow-no-audit` is required on every `seal`; without it `seal` exits with `error: seal scaffold
+requires --allow-no-audit`. prikk has no audit plugins, so the flag says that you seal without one.
 
 ```
 error: maintainer signing is required: no seed at /home/you/.config/prikk/maintainer.seed. Create one with `prikk key generate --out /home/you/.config/prikk/maintainer.seed`, run `prikk setup` in a new project directory, or set PRIKK_MAINTAINER_SEED_FILE to an existing seed file; this machine holds an author key and no maintainer key: to make one for this repository, run `prikk key generate --role maintainer --out <path>`, then the `prikk trust maintainer add` line it prints, then set PRIKK_MAINTAINER_SEED_FILE to <path>
@@ -201,11 +204,12 @@ one finding is the `info` line saying the scan completed; that is not a problem,
 - Wondering *why* Prikk works this way rather than *how* to make it work? See the
   [FAQ](faq.md).
 - Ready for the rest of the key-handling story? See [Security and Signing Setup](security-setup.md).
-- Want the full command reference? The rest of this guide is organized one page per command.
+- Want the list of every command? See the [Command Surface](../reference/commands.md). The pages of
+  this guide are about tasks, not one page per command.
 
 ---
 
 **This tutorial's own command sequence is exercised by an automated test**
 (`crates/prikk-cli/tests/installers_and_help/beginners_tutorial.rs`), which runs every command above, in order, against
-the compiled binary, and asserts on the same output lines quoted here — including both refusals. A
+the compiled binary, and asserts on the same output lines quoted here — including all three refusals. A
 change to the CLI that alters any of them fails that test, not just this page.

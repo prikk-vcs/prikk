@@ -5,9 +5,13 @@ ones that decide whether a first repository becomes a second one.
 
 ## What do I run first?
 
-`prikk init`, then work through the [Tutorial](tutorial.md) — it is the shortest path from an empty
-directory to a sealed, verified repository, and it is exercised by an automated test, so it will not
-silently go stale.
+`prikk setup ./my-repo`: it makes the repository, your two keys and the trust step in one command
+(see [First Run](first-run.md)). Inside it, `prikk commit -m "<message>"` and `prikk seal --allow-no-audit`
+follow.
+
+The [Tutorial](tutorial.md) does the same one command at a time. It starts with `prikk init`, so that
+you meet each refusal a missing key causes and what it means. It is the path from an empty directory to
+a sealed, verified repository, and an automated test runs it, so it will not silently go stale.
 
 ## What is sealing, and do I have to do it?
 
@@ -27,6 +31,10 @@ Two environment variables bound the queue, both fail-closed on a malformed value
 
 - `PRIKK_ACTIVE_PATCH_WARN` — warn at this many queued patches (default 800)
 - `PRIKK_ACTIVE_PATCH_LIMIT` — refuse further commits at this many (default 1000)
+
+The warn value must not exceed the limit: a pair that breaks this refuses `commit`, and `status` while
+patches are queued (`error: PRIKK_ACTIVE_PATCH_WARN (800) must not exceed PRIKK_ACTIVE_PATCH_LIMIT
+(700)`). To set a limit below 800, lower the warn value as well.
 
 The limit is checked before any write, so a refused commit leaves no partial state. Committing and
 sealing one-for-one works too; nothing forces accumulation.
