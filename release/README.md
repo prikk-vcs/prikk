@@ -51,7 +51,7 @@ What is in this directory besides this file:
 - `schemas/` and `fixtures/`: the release-evidence schema and its cases, described under Distribution Evidence below. `fixtures/` also holds the signer cases and `release-state-cases.json`, which `check` does not run (see Signer Transactions and Release State below).
 - `oracle/`: the frozen oracle that `check` and `oracle-check` read: `oracle-manifest-v1.json` and its schema, `packs/` (the cases that run), `parked-cases-v1.json` and `parked-packs/` (the cases that do not), `python-observations-v1.json` (the frozen baseline), `reason-map-v1.json` and `coverage-inventory-v1.json`.
 - `release-policy-command-inventory-v1.json`: the places that name the policy command, which `reference-check` holds to what the files say.
-- `publication-command-inventory-v1.json`: the only `cargo package` and `cargo publish` argument lists a procedure may use, one pair for each of the eight published packages.
+- `publication-command-inventory-v1.json`: the only argument lists a procedure may use to package a crate and to publish it, one pair for each of the eight published packages.
 
 ## Signer Authority
 
