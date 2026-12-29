@@ -32,7 +32,8 @@ fn page() -> String {
         .and_then(Path::parent)
         .expect("repository root")
         .join("docs/src/reference/commands/repair.md");
-    std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("read {}: {error}", path.display()))
+    std::fs::read_to_string(&path)
+        .unwrap_or_else(|error| panic!("read {}: {error}", path.display()))
 }
 
 /// The lines between two marker comments.
@@ -79,7 +80,10 @@ fn the_files_repair_tails_covers_are_the_files_on_the_page() {
         .filter(|line| !line.starts_with("doctor repository:") && !line.starts_with("plan only"))
         .filter_map(|line| line.split_once(": ").map(|(label, _)| label.to_owned()))
         .collect();
-    assert!(program.len() >= 14, "the plan listed only {program:?}\n{text}");
+    assert!(
+        program.len() >= 14,
+        "the plan listed only {program:?}\n{text}"
+    );
     let documented: BTreeSet<String> = between(&page(), "doctor-tail-files")
         .into_iter()
         .filter(|line| line.trim_start().starts_with("- "))
@@ -103,20 +107,28 @@ fn the_repairs_doctor_can_make_are_the_repairs_on_the_page() {
     assert!(help.status.success(), "{help:?}");
     let help = String::from_utf8_lossy(&help.stdout).into_owned();
     let mut program = BTreeSet::new();
-    for line in help.lines().filter(|line| line.starts_with("  prikk doctor")) {
+    for line in help
+        .lines()
+        .filter(|line| line.starts_with("  prikk doctor"))
+    {
         let synopsis = line.trim_start().split("  ").next().unwrap_or("");
         let separated = synopsis.replace(['[', ']', '|', '(', ')'], " ");
         for token in separated.split_whitespace() {
             let name = token.split('=').next().unwrap_or(token);
             if name.starts_with("--")
-                && name.chars().all(|c| c == '-' || c.is_ascii_lowercase() || c.is_ascii_digit())
+                && name
+                    .chars()
+                    .all(|c| c == '-' || c.is_ascii_lowercase() || c.is_ascii_digit())
                 && !MODIFIERS.contains(&name)
             {
                 program.insert(name.to_owned());
             }
         }
     }
-    assert!(program.len() >= 10, "parsed only {program:?} from `doctor --help`");
+    assert!(
+        program.len() >= 10,
+        "parsed only {program:?} from `doctor --help`"
+    );
     let documented: BTreeSet<String> = between(&page(), "doctor-repairs")
         .into_iter()
         .filter(|line| line.starts_with("| `"))

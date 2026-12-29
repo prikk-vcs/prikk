@@ -63,7 +63,10 @@ fn a_file_with_no_row_fails_naming_it() {
 fn a_finished_rfc_under_proposed_fails_in_both_ways() {
     let moved = INDEX
         .replace("| 100 | [B](./done/100-b.md) | Done |\n", "")
-        .replace("| 177 | [A]", "| 100 | [B](./done/100-b.md) | Done |\n| 177 | [A]");
+        .replace(
+            "| 177 | [A]",
+            "| 100 | [B](./done/100-b.md) | Done |\n| 177 | [A]",
+        );
     let temporary = tree(&moved, &FILES);
     assert_eq!(
         details(temporary.path()),
@@ -89,9 +92,7 @@ fn a_row_for_a_file_that_does_not_exist_fails() {
     let temporary = tree(INDEX, &FILES[..3]);
     assert_eq!(
         details(temporary.path()),
-        [
-            "rfcs/README.md: a row links to rfcs/archive/101-d.md, which does not exist"
-        ]
+        ["rfcs/README.md: a row links to rfcs/archive/101-d.md, which does not exist"]
     );
 }
 

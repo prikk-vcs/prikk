@@ -142,8 +142,11 @@ fn the_help_inventory_and_the_documented_inventory_are_the_same_list() {
 /// synopsis, and of an `=value`), under the head of the line it stands on. A head listed on several lines (`prikk unlock`, then
 /// `prikk unlock --pid <pid> [--yes]`) has the union. This is the second half of the inventory: a flag a command takes and the page
 /// does not list was missing for a release (`unlock --pid`) and nothing noticed.
-fn flags_by_head(lines: impl Iterator<Item = String>) -> std::collections::BTreeMap<String, BTreeSet<String>> {
-    let mut map: std::collections::BTreeMap<String, BTreeSet<String>> = std::collections::BTreeMap::new();
+fn flags_by_head(
+    lines: impl Iterator<Item = String>,
+) -> std::collections::BTreeMap<String, BTreeSet<String>> {
+    let mut map: std::collections::BTreeMap<String, BTreeSet<String>> =
+        std::collections::BTreeMap::new();
     for line in lines {
         let Some(path) = invocation_path(&line) else {
             continue;
@@ -156,8 +159,14 @@ fn flags_by_head(lines: impl Iterator<Item = String>) -> std::collections::BTree
             let name = token.split('=').next().unwrap_or(token);
             let is_flag = name.len() > 1
                 && name.starts_with('-')
-                && name.trim_start_matches('-').chars().next().is_some_and(|c| c.is_ascii_lowercase())
-                && name.chars().all(|c| c == '-' || c.is_ascii_lowercase() || c.is_ascii_digit());
+                && name
+                    .trim_start_matches('-')
+                    .chars()
+                    .next()
+                    .is_some_and(|c| c.is_ascii_lowercase())
+                && name
+                    .chars()
+                    .all(|c| c == '-' || c.is_ascii_lowercase() || c.is_ascii_digit());
             if is_flag {
                 entry.insert(name.to_string());
             }
@@ -227,9 +236,14 @@ fn the_flags_of_every_invocation_in_the_help_and_in_the_documented_inventory_are
 fn the_flag_check_fails_when_the_lists_disagree() {
     let help = help_flags(&binary_help());
     let markdown = commands_md();
-    assert_eq!(help, documented_flags(&markdown), "precondition: they agree today");
+    assert_eq!(
+        help,
+        documented_flags(&markdown),
+        "precondition: they agree today"
+    );
     assert!(
-        help.get("unlock").is_some_and(|flags| flags.contains("--pid")),
+        help.get("unlock")
+            .is_some_and(|flags| flags.contains("--pid")),
         "the flag that went missing for a release is in the help: {help:?}"
     );
     // Direction 1: the page loses `--pid` on the unlock line.

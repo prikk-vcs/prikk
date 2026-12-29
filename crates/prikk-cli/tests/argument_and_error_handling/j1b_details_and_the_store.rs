@@ -536,7 +536,8 @@ fn ids_with_details_in_json_md() -> std::collections::BTreeSet<String> {
         .and_then(Path::parent)
         .expect("repository root")
         .join("docs/src/reference/json.md");
-    let page = std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("read {}: {error}", path.display()));
+    let page = std::fs::read_to_string(&path)
+        .unwrap_or_else(|error| panic!("read {}: {error}", path.display()));
     let mut ids = std::collections::BTreeSet::new();
     let mut inside = false;
     for line in page.lines() {
@@ -544,7 +545,11 @@ fn ids_with_details_in_json_md() -> std::collections::BTreeSet<String> {
             inside = line.contains("per id");
             continue;
         }
-        if !inside || !line.starts_with("| ") || line.starts_with("| id ") || line.starts_with("|---") {
+        if !inside
+            || !line.starts_with("| ")
+            || line.starts_with("| id ")
+            || line.starts_with("|---")
+        {
             continue;
         }
         let Some(first) = line.split('|').nth(1) else {
@@ -570,13 +575,17 @@ fn ids_with_details_in_json_md() -> std::collections::BTreeSet<String> {
 #[test]
 fn the_details_table_of_json_md_and_the_program_agree_on_every_refusal_the_cases_reach() {
     let documented = ids_with_details_in_json_md();
-    assert!(documented.len() >= 10, "parsed only {documented:?} from the table of json.md");
+    assert!(
+        documented.len() >= 10,
+        "parsed only {documented:?} from the table of json.md"
+    );
     let f = fixture();
     let mut reached_with = std::collections::BTreeSet::new();
     for (name, dir, args, _command, id) in &refusal_cases(&f) {
         let refs: Vec<&str> = args.iter().map(String::as_str).collect();
         let (stdout, stderr, _code) = text(&run(dir, &refs));
-        let docs = documents(&stdout).unwrap_or_else(|| panic!("{name}: not documents: {stdout:?}\n{stderr}"));
+        let docs = documents(&stdout)
+            .unwrap_or_else(|| panic!("{name}: not documents: {stdout:?}\n{stderr}"));
         let Some(document) = docs.first() else {
             continue;
         };
@@ -586,20 +595,38 @@ fn the_details_table_of_json_md_and_the_program_agree_on_every_refusal_the_cases
             documented.contains(*id),
             "{name} ({id}): the program prints {} in `details`, and the table of json.md {} the id",
             if carries { "an object" } else { "null" },
-            if documented.contains(*id) { "lists" } else { "does not list" }
+            if documented.contains(*id) {
+                "lists"
+            } else {
+                "does not list"
+            }
         );
         if carries {
             reached_with.insert((*id).to_owned());
         }
     }
-    assert!(!reached_with.is_empty(), "no case reached an id with details");
+    assert!(
+        !reached_with.is_empty(),
+        "no case reached an id with details"
+    );
     // Every documented id is a string the program has (a renamed id cannot stay in the table).
     let mut sources = String::new();
-    for directory in ["crates/prikk-cli/src", "crates/prikk-store/src", "crates/prikk-error/src"] {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().and_then(Path::parent).expect("repository root").join(directory);
+    for directory in [
+        "crates/prikk-cli/src",
+        "crates/prikk-store/src",
+        "crates/prikk-error/src",
+    ] {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .and_then(Path::parent)
+            .expect("repository root")
+            .join(directory);
         let mut stack = vec![root];
         while let Some(next) = stack.pop() {
-            for entry in std::fs::read_dir(&next).expect("read a source directory").flatten() {
+            for entry in std::fs::read_dir(&next)
+                .expect("read a source directory")
+                .flatten()
+            {
                 let path = entry.path();
                 if path.is_dir() {
                     stack.push(path);
@@ -610,6 +637,9 @@ fn the_details_table_of_json_md_and_the_program_agree_on_every_refusal_the_cases
         }
     }
     for id in &documented {
-        assert!(sources.contains(&format!("\"{id}\"")), "{id} is in the table of json.md and is not a string of the program");
+        assert!(
+            sources.contains(&format!("\"{id}\"")),
+            "{id} is in the table of json.md and is not a string of the program"
+        );
     }
 }

@@ -72,7 +72,10 @@ pub(super) fn check(root: &Path, errors: &mut Vec<BoundaryError>) {
         push(
             errors,
             CATEGORY,
-            format!("{INDEX}: no table row found under {:?} -- the gate parsed nothing", FOLDERS.map(|(_, heading)| heading)),
+            format!(
+                "{INDEX}: no table row found under {:?} -- the gate parsed nothing",
+                FOLDERS.map(|(_, heading)| heading)
+            ),
         );
         return;
     }
@@ -88,7 +91,11 @@ pub(super) fn check(root: &Path, errors: &mut Vec<BoundaryError>) {
     for (folder, _) in FOLDERS {
         let location = format!("rfcs/{folder}");
         let Ok(read_dir) = std::fs::read_dir(root.join(&location)) else {
-            push(errors, CATEGORY, format!("{location}: directory unreadable"));
+            push(
+                errors,
+                CATEGORY,
+                format!("{location}: directory unreadable"),
+            );
             continue;
         };
         let mut files: Vec<String> = read_dir
@@ -122,12 +129,14 @@ pub(super) fn check(root: &Path, errors: &mut Vec<BoundaryError>) {
             }
         }
     }
-    for ((folder, file), _) in &by_file {
+    for (folder, file) in by_file.keys() {
         if !FOLDERS.iter().any(|(name, _)| name == folder) {
             push(
                 errors,
                 CATEGORY,
-                format!("{INDEX}: a row links to ./{folder}/{file}, which is not one of the four RFC folders"),
+                format!(
+                    "{INDEX}: a row links to ./{folder}/{file}, which is not one of the four RFC folders"
+                ),
             );
         } else if !root.join("rfcs").join(folder).join(file).is_file() {
             push(

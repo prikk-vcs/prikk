@@ -7,6 +7,8 @@
 mod complete_damaged_record_is_not_interrupted_append;
 #[path = "verify_and_doctor/damaged_container_header.rs"]
 mod damaged_container_header;
+#[path = "verify_and_doctor/doctor_lists_have_one_home.rs"]
+mod doctor_lists_have_one_home;
 #[path = "verify_and_doctor/interrupted_append.rs"]
 mod interrupted_append;
 #[path = "verify_and_doctor/k1fix_a_damaged_small_container_names_a_way_out_that_works.rs"]
@@ -41,8 +43,6 @@ mod rfc163_generation_log;
 mod rfc163_n6_trailing_partial_suppressed;
 #[path = "verify_and_doctor/rfc163_write_never_buries_a_crash_state.rs"]
 mod rfc163_write_never_buries_a_crash_state;
-#[path = "verify_and_doctor/doctor_lists_have_one_home.rs"]
-mod doctor_lists_have_one_home;
 #[path = "verify_and_doctor/rfc164_a6_item4_repair_tails_plan_only.rs"]
 mod rfc164_a6_item4_repair_tails_plan_only;
 #[path = "verify_and_doctor/rfc164_addendum1_matrix.rs"]
