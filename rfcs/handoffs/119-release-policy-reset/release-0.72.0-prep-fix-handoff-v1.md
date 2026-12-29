@@ -1,6 +1,6 @@
 # Release 0.72.0 preparation: the last round before the cut
 
-Architect, 2026-12-29. **LIVE.** On the candidate `c965ff07`. The review is `.git-exclude/reviewed/release-0.72.0-prep-review-v1.md`; it says why. Five small parts, one commit each where a tracked file changes, on top of what is pushed. No commit is amended.
+Architect, 2026-12-29. **Done** (`f18cf8ed`; what is left is in `release-0.72.0-prep-fix-handoff-v2.md`). On the candidate `c965ff07`. The review is `.git-exclude/reviewed/release-0.72.0-prep-review-v1.md`; it says why. Five small parts, one commit each where a tracked file changes, on top of what is pushed. No commit is amended.
 
 1. **A retired key is said where a person decides.** After `trust author retire`, work under the key reads `retired` in JSON and in `show <patch>`. The text of `sync accept`, `sync pending` and `status` says nothing (`.git-exclude/logs/0.72.0-cand1-arch/retired-in-text.sh`), and the CHANGELOG, the guide and RFC 175 say that it does. So a person can seal a thief's work and never be told.
    - **`sync accept` and `sync pending`, in text, end with one more line for each retired key that has work there,** not indented, and only when there is some: *retired author key: 2 of these patch(es) are under ed25519-…: `prikk sync pending --format json` names them, and `prikk sync unaccept <patch-id>...` takes them back*. In `sync accept`, *these* is what the artifact carried and is pending here. The counts come from the function that `archive export` uses. The header and the one id per line stay as they are.
