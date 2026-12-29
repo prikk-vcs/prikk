@@ -116,7 +116,7 @@ Existing-node kind is authoritative:
 - modified binary file → `ReplaceBinary`
 - permission-only change → `ChangePerm`
 
-The operation that removes a file is **`DeleteNode`**: it is the word `checkout --patch-plan` prints, and `delete-node` is the spelling in `--format json`. The lines `prikk commit` and `inverse-plan` print for it say `delete-file`, and earlier pages called it `DeleteFile`: they are the same operation.
+The operation that removes a file is **`DeleteNode`**: it is the word `checkout --patch-plan` prints, and `delete-node` is the spelling in `--format json`. The lines `prikk commit` and `inverse-plan` print for it say `delete-file`: they are the same operation.
 
 Path handling is strict: non-UTF-8 worktree paths fail closed, and traversal/reserved-name/collision
 rules apply as elsewhere. For the exact repository path and worktree scanner boundary, see
@@ -127,8 +127,8 @@ at the repository root is skipped by this scan entirely — never authored, neve
 ## What `commit` does not do
 
 - symlink authoring (fails closed on all symlinks)
-- text↔binary kind transitions: a text file whose new bytes are not valid UTF-8 fails closed; a binary file stays a binary node and
-  authors `ReplaceBinary`, even when its new bytes read as text
+- text↔binary kind transitions: a text node whose new bytes are not valid UTF-8 fails closed (the commit is refused); a binary
+  node stays a binary node and authors `ReplaceBinary`, even when its new bytes read as text
 - rename detection: a move not declared with [`prikk mv`](declared-move.md) is a `DeleteNode` + `CreateFile`
   (with a `hint:` line when the content is identical)
 - per-ref active WALs: the queue belongs to one ref at a time

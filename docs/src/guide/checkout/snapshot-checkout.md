@@ -6,7 +6,7 @@
 prikk checkout --snapshot-plan [path] [--ref <ref|block-id>]
 ```
 
-validates the current ref, target block, snapshot Blob object, and snapshot manifest paths. It does
+validates the current ref, target block, snapshot blob, and snapshot manifest paths. It does
 not write the worktree. A target that is not a checkpoint (a ref's first block, and every 64th block after
 it) carries no snapshot, and the plan refuses, naming `checkout --patch-plan`, which replays without one.
 

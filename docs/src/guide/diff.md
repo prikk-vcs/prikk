@@ -52,7 +52,7 @@ That has consequences worth knowing:
 
 ## Statuses
 
-Each differing path has **one** status, in canonical path order. A path that is the same on both sides is not
+Each differing path has **one** status, in canonical path order (a `renamed` entry stands at its new path). A path that is the same on both sides is not
 listed.
 
 | Status | Meaning |
@@ -70,6 +70,12 @@ diff repository: /path/to/repo/.prikk
 from: heads/main (block 7c1e…)
 to: worktree
 entries: 3
+renamed docs/old.md -> docs/new.md
+added notes.txt
+--- /dev/null
++++ b/notes.txt
+@@ -0,0 +1 @@
++a new file
 modified src/main.rs
 --- a/src/main.rs
 +++ b/src/main.rs
@@ -78,12 +84,6 @@ modified src/main.rs
 -    let old = 1;
 +    let new = 2;
  …three lines of context…
-renamed docs/old.md -> docs/new.md
-added notes.txt
---- /dev/null
-+++ b/notes.txt
-@@ -0,0 +1 @@
-+a new file
 ```
 
 ### Hunks, and `patch`

@@ -25,10 +25,14 @@ alongside the active queue, and is authored into the *next* `prikk commit` — n
 The second row is what makes the command useful for the ordinary flow of running a shell `mv` and
 only afterward remembering to tell prikk about it:
 
-```sh
-mv old-name.txt new-name.txt   # already moved by hand
-prikk mv old-name.txt new-name.txt   # records the declaration; touches no bytes
+```text
+$ mv old-name.txt new-name.txt         # already moved by hand
+$ prikk mv old-name.txt new-name.txt   # records the declaration; touches no bytes
+declared old-name.txt -> new-name.txt (already moved on disk; no bytes touched)
+note: this declaration is authored into the next `prikk commit`; see `prikk worktree-status` to review it first
 ```
+
+Where the command moves the file itself, its first line is `moved <old> -> <new>`.
 
 ## Beside another command
 
@@ -101,7 +105,9 @@ that did not become the rename it asserted, one line each, alongside the operati
 ```text
 $ prikk mv a.txt build/a.txt        # build/ is excluded by .prikkignore
 moved a.txt -> build/a.txt
+note: this declaration is authored into the next `prikk commit`; see `prikk worktree-status` to review it first
 $ prikk commit -m moved
+…
   delete-file a.txt
   declaration a.txt -> build/a.txt: destination is ignored; recorded as a deletion, not a rename
 ```
@@ -130,6 +136,7 @@ hint for that:
 ```text
 $ mv old-name.txt new-name.txt      # a shell mv, not prikk mv -- never declared
 $ prikk commit -m moved
+…
   delete-file old-name.txt
   create-file new-name.txt
 hint: looks like old-name.txt moved to new-name.txt; `prikk mv` would have preserved its identity

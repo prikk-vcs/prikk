@@ -17,7 +17,7 @@ The command walks the same single-parent sealed block chain used by supported pa
 validating and replaying the chain, Prikk derives an unsigned inverse Patch payload in reverse
 application order.
 
-It inverts every operation of the chain, newest first:
+It inverts a chain made of these five operation kinds, newest first:
 
 - `CreateFile` → inverse `DeleteNode`
 - `DeleteNode` → inverse `CreateFile`

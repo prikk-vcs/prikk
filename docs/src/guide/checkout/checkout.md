@@ -6,11 +6,11 @@
 prikk checkout --plan-only [path] [--ref heads/main]
 ```
 
-The command resolves the current RefState to its Block and reports whether checkout would need
+The command resolves the current `RefState` to its block and reports whether checkout would need
 snapshot materialization or patch application.
 
 `--ref` takes any published ref, not only a branch: a tag ref resolves through its tag object to the
-Block that object names, so `--ref tags/v1` plans against the tagged Block rather than the branch
+block that object names, so `--ref tags/v1` plans against the tagged block rather than the branch
 tip. That applies to `--patch-plan` and its `--content-path` reporting too.
 
 The read-only modes — `--plan-only`, `--snapshot-plan`, `--patch-plan` (with or without

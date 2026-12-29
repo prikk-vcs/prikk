@@ -9,9 +9,10 @@ top. It answers "what would the next commit author?", not merely "what differs f
 prikk worktree-status [path] [--ref REF] [--format json]
 ```
 
-It reports missing, modified, untracked, and unsupported paths, and exits 1 when the worktree differs from the
+It reports missing, modified, untracked, and unsupported paths, the refused paths and declarations and the skipped
+nested repositories below, and whether the worktree is behind its branch. It exits 1 when the worktree differs from the
 baseline (`error: worktree has changes against the baseline`). It does not write the worktree.
-Patch generation is handled separately by `prikk commit --from-worktree`. To see the **content** of what
+A patch is authored by `prikk commit`, not by this command. To see the **content** of what
 `commit` would author, use [`prikk diff`](diff.md): a file this command calls *untracked* is an `added`
 entry there.
 
@@ -43,6 +44,27 @@ skipped paths: 1
 
 The two lines are printed only when there is one. In `--format json` the same is `skipped`, always written (`[]` with none), one `{"path", "kind": "nested-repository", "detail"}` per entry, sorted by path.
 **A `.prikkignore` rule that covers the directory (`sub/.prikk`, or `sub/`) silences the line**, in the text, in `skipped` and in `commit`'s sentence; the directory is still never read. A rule for another path does not. A file **beside** the nested directory (`sub/a.txt`) is an ordinary file and is listed as before; `commit`'s *no node-addressed changes* names the same paths.
+
+## The worktree is behind its branch
+
+`ref:` is the ref the report is about (`--ref`, or the current branch), and `current branch:` is the branch the worktree
+is on. When a command has moved that ref since the files were written, a file the ref gained is not a deletion of yours.
+The text says so once, and does not list each such file as `missing`:
+
+```
+worktree: behind heads/main (it changed since this worktree was last written from it); run `prikk branch switch <the current branch>` (`prikk status` names the current branch) to catch up
+```
+
+Where it can, the line says what the ref did since: it `added <n> file(s) that are not here yet, which is not a deletion of yours`
+or `deleted <m> file(s) that are still here`, naming them. Where only the queue differs, it says `its queue holds <n> commit(s)
+this worktree was not written with` and names `prikk seal --allow-no-audit --ref <ref>`, then `prikk branch switch <ref>`.
+The branch switch then brings the files up to date.
+
+In `--format json`, `behind_ref` is the ref the worktree is behind, `null` otherwise, and `changes` is not reduced:
+the `missing` entries stay in it. `current_branch` is the branch the worktree is on, `null` where the pointer names no branch
+that exists. `queued_elsewhere` is the other ref that holds queued commits, `null` otherwise. In text it is a note:
+`the active WAL has queued (unsealed) patches for <ref>, not <ref>`. That work is not shown in the report, and an untracked
+file may be exactly that work, so do not delete a file on this report alone (see [`prikk status`](status.md)).
 
 ## What the next commit would refuse
 

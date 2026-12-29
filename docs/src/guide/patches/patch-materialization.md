@@ -65,7 +65,22 @@ prikk checkout --patch-materialize-delete [path] [--ref REF]
 Deletion is intentionally narrow. Prikk deletes only files that the replayed patch chain removed
 with a `DeleteNode` operation. Before removing a worktree file, Prikk checks that the current file
 bytes still match the operation's old Blob precondition, and that its executable bit is the one that precondition names. The
-plan lists a file that fails either as *refused* and exits `1`.
+plan lists a file that fails either check as `refused:`, counts it under `deletion conflicts`, and exits `1`. Here `a.txt` has other
+bytes than the deleted file had, and `run.sh` is not executable where the deleted file was:
+
+```text
+patch deletion plan repository: …
+ref: heads/main
+planned deletions: 3
+deletable files: 1
+already absent files: 0
+deletion conflicts: 2
+  delete: b.txt
+  refused: a.txt — current file bytes do not match delete precondition blob e1ec5924180fe79538a54d3977c69cf469da96958bef952afa99b0ff7d0bbfbf
+  refused: run.sh — current file mode does not match delete precondition mode 100755
+note: only explicit patch-deleted files are eligible; extra files are never deleted
+error: patch deletion plan has unsafe candidates
+```
 
 Safety boundaries:
 

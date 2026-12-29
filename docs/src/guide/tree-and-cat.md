@@ -114,8 +114,7 @@ prikk cat --path src/main.rs --ref <block-id>     # at an older block
     point's checkpoint changes), not the whole tree -- a 2-byte file in a 130 MiB tree reads 1.5 MB, not
     130.5 MB -- but that file is already in memory when the bound is compared, so `--max-bytes` does not lower
     it. A caller bounding hostile input gets a bound on the output, not on the process.
-  A memory bound would need the read to stream, and `cat` does not stream (the ROADMAP's "`cat`/`tree`
-  streaming" row is not scheduled).
+  A memory bound would need the read to stream, and `cat` does not stream.
 - **`--output <file>`** refuses an existing file unless you pass `--force` (`bundle export`'s own rule), and
   refuses any path inside `.prikk/`. The write goes to a temporary file beside the destination and is
   renamed into place, so a failed or interrupted write leaves the destination untouched rather than half
@@ -177,7 +176,7 @@ terminal.
 
 Under `--format json`, every refusal `cat` exits `1` for (never a usage error, exit `2`) writes one
 `refusal-v1` document to **stdout**, the document `extract` prints with `"command": "cat"`; stderr's text and
-the exit code are unchanged. `refusal` is one of these nine stable ids; `extract` uses all but `path-not-found`,
+the exit code are unchanged. `refusal` is one of these ten stable ids; `extract` uses all but `path-not-found`,
 with the same meaning:
 
 | `refusal` | when |
@@ -189,8 +188,12 @@ with the same meaning:
 | `destination-exists` | `--output` names an existing file and `--force` was not given |
 | `destination-inside-repository` | `--output` is inside `.prikk/` |
 | `outside-version-rule` | a path holding a character this version of `prikk` refuses (a control, bidirectional-control, invisible-format, line- or paragraph-separator, or noncharacter code point) that a newer one may have written |
-| `damaged-repository` | a missing or damaged object, an unresolvable current branch, or a `.prikk/FORMAT` marker that is lost or is not a number (0.71.0; `not-a-repository` is only a directory with no `.prikk`) |
+| `unsupported-repository-format` | the `.prikk/FORMAT` marker holds a number this prikk does not read |
+| `damaged-repository` | a missing or damaged object, an unresolvable current branch, or a `.prikk/FORMAT` marker that is lost or is not a number (`not-a-repository` is only a directory with no `.prikk`) |
 | `io-failure` | a real I/O or resource failure |
 
-`reason` is always `null`. Binary content to a terminal is a text-mode refusal only and has no id: it exists
+The document has six fields, in this order: `schema_version`, `command`, `refusal`, `reason`, `message` and `details`.
+`reason` is always `null`. `message` is the text of the error on stderr, and is not promised. `details` is always
+written: `null`, except for `over-max-bytes`, where it is `{"size": 2, "max_bytes": 1}`, the size of the content and
+the bound. Binary content to a terminal is a text-mode refusal only and has no id: it exists
 when bytes would be written, and `--format json` never writes bytes.

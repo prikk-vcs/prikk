@@ -14,8 +14,15 @@ For each invocation, the CLI reports:
 - the number of active (unsealed) WAL records, and any trailing partial bytes from an interrupted
   append;
 - `heads/main`'s current `RefState` ID, specifically — not whichever ref the active queue is targeting,
-  which is reported separately;
-- the queued-patch count and the ref it targets, when the queue is non-empty;
+  which is reported separately (`heads/main RefState: <not published>` where `heads/main` has none);
+- `current branch: <branch>`, the branch every `--ref` default resolves to (`(closed)` follows a closed one;
+  ``<unresolved; run `prikk doctor`>`` where the pointer names no branch that exists);
+- the queued-patch count: `queued patches: 0` for an empty queue, `queued patches: <n> targeting <ref>`
+  otherwise;
+- under a non-empty queue, its commits, oldest first, at most ten: the first eight characters of the patch id,
+  the first line of the message and the number of operations, for example `  8e28b742 two  (1 operation)`.
+  A longer queue ends with ``  and <n> more: `prikk status --format json` lists all of them``. A control character
+  in a message is shown escaped (`\u{1b}`);
 - when the worktree was written by `checkout --snapshot-materialize` and `prikk verify` has not replayed
   the repository since, `provisional worktree: materialized from the snapshot of <block> on <ref>; not
   replay-verified — run prikk verify` (`provisional_worktree` in `--format json`, `null` otherwise; see
@@ -42,6 +49,14 @@ For each invocation, the CLI reports:
 - otherwise, when a queued commit was written durably but never confirmed (a previous command was
   interrupted after its own write, or an older prikk wrote it), `note: a queued commit was already written
   but not confirmed`; the two cases cannot be told apart (`run_status` in `crates/prikk-cli/src/main.rs`).
+
+`--format json` is `status-report-v1`; its fields are in the [JSON reference](../reference/json.md#status-report-v1).
+At the top level it holds `active_wal_records`, `trailing_partial_wal_bytes`, `heads_main_ref_state`,
+`current_branch`, `provisional_worktree`, `interrupted_materialization` and `queue`. `queue` holds `count`,
+`target_ref`, `target_ref_status` (`missing-metadata` or `malformed-metadata` where the text says
+`<missing metadata>` or `<malformed metadata>`), `threshold_status` (`none`, `warn` or `hard-limit`),
+`warn_threshold`, `hard_limit`, `already_sealed` and `patches`. `patches` lists **every** queued commit, not ten.
+Each has `patch_id`, `message`, `author` (`outcome`, `key_id` and `public_key`) and `operations`.
 
 `status` does not run [`verify`](../reference/integrity-recovery.md)'s integrity checks, and does not
 report the worktree's own divergence from the replay baseline — that is

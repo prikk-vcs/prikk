@@ -116,11 +116,17 @@ prikk log [path] [--ref REF]
 prikk verify [path]
 ```
 
-`prikk log` reports, per history entry:
+`prikk log` reports, in each history entry, a `rollback-block` line (`true` or `false`) and a `rollback-patches` line (the count), among its other lines:
 
 ```text
-rollback-block: true|false
-rollback-patches: N
+block <id>
+  …
+  kind: Normal
+  rollback-block: true
+  parents: 1
+  patches: 1
+  rollback-patches: 1
+  …
 ```
 
 `prikk verify` reports repository-wide counts:

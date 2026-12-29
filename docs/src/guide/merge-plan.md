@@ -57,6 +57,8 @@ cross:
 note: read-only plan; no merge commit, ref update, WAL write, object write, or worktree change was performed
 ```
 
+The item lines are those of [`merge-evidence`](merge-evidence.md#output), the `evidence-scope:` line of an item with missing or unusable evidence included.
+
 Plan status maps the underlying evidence outcome to a non-executable classification:
 
 | Evidence outcome | Plan status |
@@ -92,7 +94,7 @@ Plan status maps the underlying evidence outcome to a non-executable classificat
 A conflict's `cross` item carries both operations (`operation` and `peer_operation`, each `{index, op_seq, kind, path, asserted_by, folded_through}`) and `witness_kind`, the specific reason the pair conflicts, which the text does not print. A refusal is `refusal-v1`, and nothing is written either way.
 
 `ConfluentSubset` means the selected candidates are proven confluent only for the currently supported
-operation subset. It is not a whole-merge guarantee and does not mean Prikk can create a merge commit.
+operation subset. It is not a whole-merge guarantee and does not mean the merge can be made: that is `prikk merge`.
 
 ## Exit Status
 

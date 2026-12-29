@@ -85,6 +85,8 @@ Reading the output:
   came first). Indices and counts are always those of the original
   sequence;
 - report-level items render as `report:` without a fake operation label;
+- an item whose evidence was missing or unusable, or whose operation is not well formed, ends with
+  `evidence-scope: <scope>`, one of `sealed-baseline`, `sealed-candidate` and `unsealed-candidate`; no other item has the line;
 - outcome and reason-code names are those of the [evidence vocabulary](../reference/patch-algebra.md), exactly;
 - a `RenamePath` operand's line also carries `asserted-by=<key-id>` — the patch's AUTHOR signature
   key id. This is structural, not a rendering choice: the underlying read type cannot represent a
