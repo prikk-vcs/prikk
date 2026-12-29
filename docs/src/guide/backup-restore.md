@@ -139,11 +139,8 @@ wrote ../backup.bundle
 
 - **`prikk archive verify <file>`** reads an archive back and checks its structure, its reference closure and every signature against the keys the archive itself carries. It reports *internally consistent*, never *trusted*, needs no repository and writes nothing. Run inside a repository, it also says whether each carried maintainer key is adopted there, not adopted, or in conflict with an adopted key. A signature by a key the archive does not carry (a received branch the source never trusted, say) is named and not refused: trust is the receiving repository's decision.
 - **`prikk archive import <file>`** lands every ref the archive carries, by default under `remotes/<ref>`, as `bundle import` does. With `--adopt` a branch or a tag becomes a local one when it is absent here, signed by a key this repository has adopted, and verified. Every other ref lands under `remotes/` with the reason named.
-- **A tag is adopted the same way:** when its `RefState` and its tag object are signed by an adopted key and the history of its block passes the judgement a branch's does. A tag that does not pass lands under `remotes/tags/`, and the report says why. A tag never makes the import refuse.
-- **A tag this repository holds at the same block is *already here*, and so is a branch that is at the archive's tip or ahead of it.** The report says so and writes nothing for it. A branch that is behind or has diverged lands under `remotes/`; a local tag at another block is not moved, and the archive's tag lands under `remotes/tags/`.
-- **If the archive's exported local ref and one of its carried received pointers would land at the same `remotes/<ref>` name,** the exporter's own ref wins, and the report names the pointer that did not land (its objects are imported either way). Under `--adopt` there is no collision.
 
-An adopting import also replays the adopted branch once after it publishes. It checks that each block's recorded state root is what its patches produce, and it records what it confirmed where `prikk verify` records it. That is why the next `commit` or `extract` does not replay the whole history; it costs one more read of the content at import time. If a block does not replay, the import still succeeds and prints one line naming the block and `prikk verify`. A history that lands under `remotes/` is not replayed, and `prikk verify` records it.
+A tag, a ref that is *already here*, a name that two refs would share, and the replay after an adopting import are in [`archive import`](../reference/commands/share.md#archive-import).
 
 **An archive of a repository that lost content its history needs** (a blob container cut short, say) is still an archive, and may be the only backup. `archive verify` finds it internally consistent, and names the blob that is missing, what needs it and the way out:
 
@@ -168,9 +165,8 @@ If the process was killed outright, its lock files are still on disk, because no
 What the two ways out do, and say:
 
 - **A resumed import that refuses** after it had published and written (a file changed under it, or a landing that would be refused) cuts the branch and its files back and says so (*the import had published and written before, and the cut removed it*). Where you changed one of the files it wrote, it does not cut: it says *the import was not cut back, and it is still unfinished*, exits `1`, keeps the journal, and `branch switch` refuses too. The ways on are in [Troubleshooting](troubleshooting.md#locks-and-crashes).
-- **A resumed `--adopt` import of a branch left part-way published** takes that branch as its own, publishes the rest of the chain, writes the files, clears the switch marker and ends *adopted as a local branch*.
-- **Both ways out remove the stale temporary file of a killed cache write** under `.prikk` (a live or unjudgeable writer's is kept), and say how many.
-- **An import that starts while a `--cancel-import` of the same journal runs** writes nothing and exits `1`: *the import journal changed while this import was starting … run the same import again*.
+
+A resumed `--adopt` import, the stale temporary files a resume or a cancel removes, and a run that starts beside a `--cancel-import` are in [`archive import`](../reference/commands/share.md#archive-import).
 
 ## What an archive leaves out, and how to get a store without a taken-back commit
 
@@ -236,7 +232,13 @@ note: this bundle contains one ref's closure only -- other refs in the source re
 note: this checks structural and internal consistency only -- no signature is cryptographically verified (a standalone bundle carries no trust material to check one against), and this bundle's own author-key section is recorded here, never independently verified, the same as at import. A verified bundle is not yet a trusted one -- import it and run `prikk verify` for that.
 ```
 
-**A clean `bundle verify` does not mean the file is whole.** The signatures, and what stands beside them, are covered by no object id. A change of one bit in a signature passes `bundle verify`; an adopting import refuses it or does not adopt it. To check a bundle whole, run `prikk bundle preview --input <file>` in a repository that has adopted the sealing key. It writes nothing. It **exits `0` also where it says *would refuse***, so read its lines, not its exit code ([`bundle preview`](../reference/commands/share.md#bundle-preview)). The same command is the look to take before you import a bundle from somebody you do not know. For an archive, `prikk archive verify <file>` checks every signature against the keys the archive carries and refuses a changed signature. A file that is not a valid bundle is refused with exit `1`. `--format json` prints `bundle-verify-v1` ([JSON reference](../reference/json.md#bundle-verify-v1)); a file that is not a bundle is a `refusal-v1` with the id `input-undecodable`. `bundle import`, `bundle preview` and `bundle verify` each refuse a bundle over a size bound before reading it, and any one object over a separate bound ([Size bounds on incoming artifacts](../reference/commands/share.md#size-bounds-on-incoming-artifacts)).
+**A clean `bundle verify` does not mean the file is whole.** The signatures, and what stands beside them, are covered by no object id. A change of one bit in a signature passes `bundle verify`; an adopting import refuses it or does not adopt it. A file that is not a valid bundle is refused with exit `1`. `--format json` prints `bundle-verify-v1` ([JSON reference](../reference/json.md#bundle-verify-v1)); a file that is not a bundle is a `refusal-v1` with the id `input-undecodable`.
+
+To check a bundle whole, run `prikk bundle preview --input <file>` in a repository that has adopted the sealing key. It writes nothing. It **exits `0` also where it says *would refuse***, so read its lines, not its exit code ([`bundle preview`](../reference/commands/share.md#bundle-preview)). The same command is the look to take before you import a bundle from somebody you do not know.
+
+For an archive, `prikk archive verify <file>` checks every signature against the keys the archive carries and refuses a changed signature.
+
+`bundle import`, `bundle preview` and `bundle verify` each refuse a bundle over a size bound before reading it, and any one object over a separate bound ([Size bounds on incoming artifacts](../reference/commands/share.md#size-bounds-on-incoming-artifacts)).
 
 ## Restore
 

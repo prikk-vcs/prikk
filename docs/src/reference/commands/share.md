@@ -195,6 +195,7 @@ Every refusal exits `1` and writes nothing, unless a row says otherwise. A missi
 | an object over `--max-object-bytes` | `an object in this input declares <n> bytes, over the limit of <m> bytes (…), set by --max-object-bytes` | raise the bound only if you trust the source |
 | `export` over an existing file | `refusing to overwrite existing file at <file> (pass --force to overwrite it intentionally)` | `--force`, or another path |
 | `export` of a ref that does not exist | `precondition not met: ref <name> does not exist in this repository` | name a ref that exists |
+| `export` of a ref that reaches an object over 256 MiB | `an object declares <n> bytes, over the per-object bound of 268435456 bytes`; nothing is written | a branch that does not reach it exports. The way to a store without such an object is in [Backup and Restore](../../guide/backup-restore.md#what-an-archive-leaves-out-and-how-to-get-a-store-without-a-taken-back-commit) |
 | `export --with-ref-log` of a tag | `precondition not met: --with-ref-log is for a branch (heads/...): bundle import --adopt adopts branches only, and <ref> is not one` | export the tag without the flag |
 | `export --with-ref-log` of a branch with a state that has no record here | `<ref>'s ref log holds no record for RefState <id>, so a bundle with its records cannot be made: the interrupted publication is finished this way: …; then export again` | the sender runs `prikk ref complete <ref>` and exports again |
 | a bundle from a repository of format 8 or later, or with a non-ASCII path whatever it declares, into a repository of format 6 or 7 (`bundle import`, `bundle preview`, `archive import`; `repository-format-too-old`) | ``this bundle declares repository format <n>, and this repository is format <m>; … Run `prikk format upgrade` to move this repository to format 10 (a prikk older than this one cannot open a format-10 repository), then import again; nothing was written`` (a plain upgrade moves a repository to the default format, 10) | `prikk format upgrade`, then the same import. This is a precondition, not damage |
@@ -294,6 +295,18 @@ Work taken back with `sync unaccept` is not carried, and pending work under a re
 
 This is reporting only. The consistency check and its exit code are unaffected, and trust remains the receiver's own adopted set, never the archive's.
 
+A signature by a key the archive does not carry (a received branch the source never trusted, say) is named, one line each, as `not checked: MAINTAINER key <id> is not carried by this archive`. It is not refused, and the exit code stays `0`: trust is the receiving repository's decision.
+
+An archive of a repository that lost content its history needs (a blob container cut short, say) is still an archive, and may be the only backup. `archive verify` names each blob that is missing and the patch that needs it:
+
+```text
+missing content: blob <id> is needed by patch <id>, and is not in this archive
+```
+
+It prints at most ten such lines, then `missing content: and <n> more blob(s) the history needs`. It exits `1`, and in JSON `"ok"` is `false` and `missing_content[]` lists them. Its last line says to keep any older backup, so that a script that keeps the newest archive that verifies does not delete the last sound one. Content that a deleted file held is not missing and is not listed.
+
+`archive import` of it succeeds, exits `0` and says the same on stderr. `prikk verify` in the receiving repository then fails until a sound copy of the history is imported over it (`prikk archive import <a sound archive>`). `archive import --adopt` refuses it before the first write (`delivered-history-fails-verify`).
+
 A carried patch outside this version's path rule that no ref the archive carries reaches is held, not refused. An archive made by an older prikk carries every stored object, so it can carry such a patch (after `received remove`, say). `archive verify` and `archive import` judge it as `verify` does. Reached by a carried ref, it refuses the archive (see *What `archive` refuses*). Reached by nothing, it is admitted and held as an unreached object, with `warning: patch <id>: a path in it is outside what this version … nothing this archive carries reaches it, so it is held as an unreached object and this is not a failure` (JSON: `unreached_outside_version_rule`). The receiving repository's `verify` then passes with the warning for the block, as the source's did. Damage (an empty path, say) is never held.
 
 #### `archive import`
@@ -304,6 +317,17 @@ A carried patch outside this version's path rule that no ref the archive carries
 - **Every landing is classified against the local repository before anything is written.** A refusal leaves the repository as it was found: no object written, no unfinished import record behind. A refusal raised later, once the import has written its first object (a file that changed after the check: *the archive changed while it was being imported*), cuts the import back itself before it exits and leaves the repository as it was found. A kill during that cut leaves the unfinished import record. Resuming an interrupted import (after a real crash, say) works the same way, and still catches the pointer moving again in the gap before the resume.
 - **`--adopt` also checks the received pointer already held at the name a ref would otherwise land under** (`remotes/<ref>`), before it adopts a real local branch. The same classes refuse the same way, under the same flag. When the flag lets the adoption through, the landing's `"remote_reason"` names the class, even though the adoption succeeded.
 - **A local branch of that name already exists:** `--adopt` lands the delivery as `remotes/<name>`, classified against the received pointer only (often `no-local-history`). The report says that a local branch of the name exists, that adopting onto it is not done, and where the history is kept. The local branch is neither compared nor moved.
+
+What `--adopt` does with a tag, with what is already here, and after it publishes:
+
+- **A tag is adopted** when its `RefState` and its tag object are signed by an adopted key and the history of its block passes the judgement a branch's does. A tag that does not pass lands under `remotes/tags/<name>` with the reason (for a key this repository has not adopted: `not adopted -- ref-update <id> has no trusted MAINTAINER signature`). A tag never makes the import refuse.
+- **Already here:** a tag at the same block, and a branch at the archive's tip or ahead of it, are reported as `already here (… nothing was written for it)`. A branch that is behind or has diverged lands under `remotes/<ref>`. A local tag at another block is not moved: the archive's tag lands under `remotes/tags/<name>` and the report names both blocks.
+- **A name collision** is possible without `--adopt`: the exporter's own ref and one of its carried received pointers would land at the same `remotes/<ref>`. The exporter's own ref wins, and the report says `remotes/<ref>: not landed -- collides with the exporter's own ref at this name; the exporter's ref wins (would have landed RefState <id>)`. The objects of both are imported. Where `--adopt` adopts the exporter's ref as a local branch, the pointer lands at `remotes/<ref>` and nothing collides.
+- **After it publishes,** an adopting import replays each adopted branch once and records the blocks that replay confirmed where `prikk verify` records them. The next `commit` or `extract` then does not replay the whole history; the import reads the content once more. A block that does not replay does not fail the import: stderr says ``the imported history did not replay cleanly at block <id>; run `prikk verify` ``. A history that lands under `remotes/` is not replayed.
+
+A resumed `--adopt` import and the cut of a refused one are described at [`archive import --adopt`](record.md#archive-import---adopt). A resume and `doctor --cancel-import` both remove the stale temporary files in `.prikk` that a killed cache write left, where their writer is judged gone; one whose writer is running or cannot be judged is kept. The resume says `removed <n> stale temporary file(s) the interrupted run left in .prikk (…)` on stderr.
+
+A run that starts while a `doctor --cancel-import` of the same journal runs writes nothing and exits `1`: `lock conflict: the import journal changed while this import was starting …`. Run the same import again.
 
 ### Options of `archive`
 
@@ -393,7 +417,7 @@ prikk sync unaccept <patch-id>... [--format json]
 prikk sync seal <ref> --claim <id>
 prikk sync seal <ref> --claims <file>
 prikk sync tags
-prikk sync adopt-tag <name>
+prikk sync adopt-tag tags/<name>
 ```
 
 Two repositories exchange work through files: one builds an artifact, the other accepts it and seals it under its own key (prikk has no network code). [Sync](../../guide/sync.md) walks the loop step by step.
@@ -411,7 +435,7 @@ Two repositories exchange work through files: one builds an artifact, the other 
 | `sync unaccept` | takes accepted work that is not sealed back |
 | `sync seal` | seals the patches of accepted claims into blocks on `<ref>`, under this repository's maintainer key |
 | `sync tags` | lists received tags and how each one resolves |
-| `sync adopt-tag <name>` | makes a local tag, signed by this repository, from a received tag |
+| `sync adopt-tag tags/<name>` | makes a local tag, signed by this repository, from a received tag |
 
 An artifact that `sync build` writes holds repository content in the clear. prikk does not encrypt it: move it only over a channel you trust.
 
@@ -463,6 +487,12 @@ Who learns of the work taken back:
 
 `archive import` never brings a claim back: a claim the log does not know is pending, and a claim taken back stays so.
 
+#### `sync adopt-tag`
+
+`sync adopt-tag tags/<name>` takes the received tag's full name, with `tags/`. It finds the block of this repository that holds the tag's patch set, and makes a local tag there, signed by this repository's maintainer key. `sync accept` alone does not make it: the patch set must be held by a block of a local branch or tag, which `sync seal` makes. Until then `sync tags` says `resolution: NotHeld`, and after it `resolution: Resolved <block>`.
+
+An adopted tag stays listed by `sync tags`, with its received signature outcome. The refusals are in *What `sync` refuses*.
+
 ### Options of `sync`
 
 | option | meaning | default |
@@ -492,6 +522,13 @@ Every refusal prints `error: …`. Exit codes are in [Exit codes](../commands.md
 | `error: refusing: no accepted, unsealed patch here has these ids …` (`unaccept-not-accepted`) | `1` | `prikk sync pending` lists the patches that can be taken back |
 | `error: precondition not met: taking accepted work back needs repository format 12 …` | `1` | `prikk format upgrade --to 12`; there is no way back from format 12 |
 | `error: sync unaccept requires one or more patch ids …` | `2` | name the patches |
+| ``error: integrity error: have-list names ref <a>, but <b> was requested`` (`sync build`) | `1` | the have-list was made for another ref: `prikk sync have <b> --output <file>` in the receiving repository, then build again |
+| `error: invalid name: ref <name> is not a local tag ref; expected tags/<name>` (`sync adopt-tag v1`) | `1` | name the tag `tags/<name>` |
+| `error: integrity error: no received tag named tags/<name> -- nothing to adopt` | `1` | `prikk sync tags` lists the received tags |
+| `error: integrity error: received tag tags/<name> (<id>)'s patch set is not held locally yet -- not enough of this repository's history has been synced to adopt it …` | `1` | seal the accepted claims onto a branch (`sync seal`), then adopt. |
+| `error: integrity error: patch-set digest resolves to <n> distinct local blocks, refusing to pick: <ids>` (`sync adopt-tag`) | `1` | none by itself: the tag's patches are held by more than one block, and nothing picks one |
+| `error: integrity error: tag tags/<name> already exists` (`sync adopt-tag`) | `1` | the tag is adopted already |
+| `error: sync adopt-tag requires <name>` | `2` | name the tag |
 | `error: refusing to overwrite existing file at <path> (pass --force …)` (`sync build --output`, `sync accept --claims-out`) | `1` | choose another file, or pass `--force` |
 | `error: unknown sync seal argument: --format` | `2` | `sync seal` has no `--format json`; the same holds for every subcommand that the `--format json` row does not list |
 

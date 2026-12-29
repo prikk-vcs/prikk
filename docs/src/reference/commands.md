@@ -91,7 +91,7 @@ prikk sync unaccept <patch-id>... [--format json]
 prikk sync seal <ref> --claim <id>
 prikk sync seal <ref> --claims <file>
 prikk sync tags
-prikk sync adopt-tag <name>
+prikk sync adopt-tag tags/<name>
 prikk worktree-status [path] [--ref REF] [--format json]
 prikk verify [path] [--stop-on-first-error] [--format json]
 prikk doctor [path] [--format json]

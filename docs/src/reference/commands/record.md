@@ -348,7 +348,7 @@ The patch leaves the active WAL and is kept in the recovery log. The files in yo
 
 #### Which commit can be taken back
 
-Only the newest queued commit, and only from a healthy queue. A patch with others queued after it is refused, naming them: take those back first, newest first. A sealed patch, a block, any other object and an unknown id are each refused by what the id is.
+Only the newest queued commit, and only from a healthy queue. A patch with others queued after it is refused, naming them: take those back first, newest first. A sealed patch, a block, any other object and an unknown id are each refused by what the id is. A rollback draft that is queued and not sealed is a queued commit: `uncommit` takes it back like any other, and you can run [`rollback-draft`](undo.md#rollback-draft) again.
 
 Committing a change again gives it a new patch id only where the patch is new. A file created again is a node minted again, and another message is another patch. An edit of the same file with the same message is the same patch and has the same id: a patch id covers the operations, the purpose and the message, not the patch before it.
 
@@ -510,6 +510,13 @@ Over a stopped switch or a stopped `--patch-materialize-delete`, `checkout --pat
 A command that would not finish the run neither closes nor moves the stopped run's ref. `branch close` of it, `rollback-draft --append-inverse` onto it, and `merge` or `sync seal` onto it from a worktree on another branch refuse in the same sentence.
 
 Into the current branch, where the stopped run is that branch's own, `merge`, `branch create --from`, `sync seal` and the `--adopt` imports finish it. They write the new tip in full, remove what it lacks and clear the marker, and refuse, naming the stopped run's command, where you changed the worktree. `seal` and `ref complete` are not refused.
+
+Four cases differ from this.
+
+- **It names a tag** (`tags/<name>`). The command it names, a `checkout` that writes, refuses with `invalid name: ref namespace is reserved: tags/<name>`, because that mode takes a branch. The way out is in [the entry on an interrupted worktree materialization](../../guide/troubleshooting.md#error-precondition-not-met-worktree-materialization-was-interrupted-so-the-worktree-is-not-verified-against-its-baseline-and-nothing-can-be-committed-run-command-to-finish-it-).
+- **It names no target** (a crash tore the line). The two commands the refusal names are the current branch's: `prikk checkout --patch-materialize --ref <the current branch>` and `prikk branch switch <the current branch>`. Either writes the branch's files again and clears the marker, and a switch to another branch is not refused.
+- **An older prikk left it** after a stopped `checkout --patch-materialize-delete`: it names the non-delete checkout. Where that checkout refuses naming files it would leave, run the `prikk branch switch <ref>` it names.
+- **The current branch has no published history** (a stopped first `merge`, `branch create --from`, `sync seal` or `--adopt` import onto it, or an `archive import --adopt` that an older prikk cancelled). `commit`, `status` and `doctor` name `prikk branch switch <the current branch>`. That switch says `an interrupted command published nothing for <ref>, and nothing is left to write to the worktree; the marker is cleared.` and writes no file. Run the stopped command again.
 
 ### One lock for every command that writes the worktree
 

@@ -132,7 +132,7 @@ prikk key status [path] [--role author|maintainer] [--format json]
 
 - **`key generate` without `--out`** prints the seed (and a note to treat it as a secret: it is in your terminal scrollback), its key id, its public key and the next steps.
 - **`key generate --out <path>`** writes the seed (mode 0600) and its key id to `<path>.key-id`, and never prints the seed.
-- **The next steps are those of the role.** With `--role` and `--out` they are that role's. With no `--role` they are the maintainer's, and a `note:` says the same seed works as an author key.
+- **The next steps are those of the role.** With `--role` and `--out` they are that role's. With no `--role` they are the maintainer's, and a `note:` says the same seed works as an author key. Two paths in your key directory differ: for `author.seed` the program prints `nothing -- this is your AUTHOR key, prikk finds it automatically, and an AUTHOR key needs no trust step` and no trust line; for `maintainer.seed` the steps are the maintainer's with no `export` line and another `note:`.
 - **`key public`** prints the public key of a seed file. With no `--seed-file` it reads the role's own file in your key directory.
 - **`key status`** names, for each role, the seed it found, whether it is usable, its key id, and its `binding` in the repository it reads. Where the key is not adopted, it prints `adopted here: …` after `binding: not-adopted`. The fields: [JSON](../json.md#key-status-v1).
 - **A machine that holds an author key and no maintainer key**, when it meets a command that signs a publication, is told the first step: `prikk key generate --role maintainer --out <path>`, then the `prikk trust maintainer add` line it prints, then `PRIKK_MAINTAINER_SEED_FILE`. The sentence is the same for an author-only machine and for a maintainer who deleted both maintainer files. It is not shown when no author key is usable, or when a named `PRIKK_MAINTAINER_SEED_FILE` is the one missing.
@@ -164,6 +164,7 @@ The command after it is the same on both platforms, with the id and the public k
 |---|---|---|
 | `--role` without `--out` (exit `2`) | `key generate --role needs --out <path>: …` | add `--out <path>` |
 | a role other than `author` or `maintainer` (exit `2`) | `key generate --role does not support "<x>" …` | use one of the two |
+| `--out` over a path with a `.prikk` component (exit `2`) | `the seed output path must not be inside .prikk/ -- prikk never manages a secret's lifecycle` | name a path outside `.prikk` |
 | `--out` over files that exist | `refusing to overwrite an existing file: a new seed needs both <path> and <path>.key-id to be absent` | name a path where neither exists |
 | `--out` on Windows, so `--role` too | `` `--out` does not write a seed to a file on Windows -- … `` | `prikk key generate`, and save the seed by hand: [the route](#the-route-to-a-new-key-per-platform) |
 | a seed file that cannot be read | `cannot read <path>: …` | name a seed file that exists |
