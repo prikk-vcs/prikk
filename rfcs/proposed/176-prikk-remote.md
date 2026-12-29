@@ -1,10 +1,10 @@
 # RFC 176: `prikk remote`: pull and push by name
 
-**Status.** **PROPOSED 2026-12-28 by the architect, at the owner's request.** The build is 0.73.0.
+**Status.** **PROPOSED 2026-12-28 by the architect, at the owner's request.** The build is 0.74.0, and its step 1 is 0.73.0 (owner, 2026-12-29; first planned as one release, 0.73.0).
 **This is a concept in concrete form, not a frozen specification** (owner, 2026-12-28: *"I do not intend to freeze the specifications of 0.73 and 0.74 with this change"*). Reviews and
 measurements change it. Each change is written here, with its date.
 
-**The scope of 0.73.0 is approved** (owner, 2026-12-29: *"Approved. Verify carefully each of them matches my fundamental philosophy. If passed, proceed on the next."*): the five steps of §12. **Changed that day:** a push that a server cannot take writes nothing there (§5); tags on `push`, K3 and a server on Windows are not in 0.73.0 (§13); two open questions are closed (§13).
+**The scope is approved** (owner, 2026-12-29: *"Approved. Verify carefully each of them matches my fundamental philosophy. If passed, proceed on the next."*): the five steps of §12. **Changed that day:** a push that a server cannot take writes nothing there (§5); tags on `push`, K3 and a server on Windows are not in it (§13); two open questions are closed (§13).
 
 **What it takes over.** RFC 175 §6 and §13 (accepted 2026-12-23, corrected 2026-12-24) ruled what `remote` is. Those rulings stand and are gathered here, so that one page holds the design.
 Where this page is silent, RFC 175 applies.
@@ -210,13 +210,13 @@ Each step is reviewed by itself, and **2 is usable without 3 and 4**.
 |---|---|
 | **The portable trust statement (RFC 175 K3)** | **Decided 2026-12-29: left out**, until somebody asks. It saves nothing over `trust maintainer retire` on each machine, and it adds a second kind of statement to understand. `pull` then lists no statements either |
 | Does any command of today make a state that leaves out the branch's block on purpose? | **`branch create`, `close` and `reopen` make none** (run, 2026-12-29); step 1 proves it for the other commands and for histories of older prikk, before the rule is written |
-| Tags | **Decided 2026-12-29: `pull <name> tags/<tag>`, and no `push` of a tag in 0.73.0.** It arrives as a received tag, and `sync adopt-tag` takes it once its history is on a branch here. Adopting a tag signs a new one, which a server with no key cannot do; that the server keeps the sender's is a design of its own, and the first thing after 0.73.0 |
+| Tags | **Decided 2026-12-29: `pull <name> tags/<tag>`, and no `push` of a tag in 0.74.0.** It arrives as a received tag, and `sync adopt-tag` takes it once its history is on a branch here. Adopting a tag signs a new one, which a server with no key cannot do; that the server keeps the sender's is a design of its own, and the first thing after 0.74.0 |
 | A forge that is not reached by `ssh`: how does the user's side take part? | **Closed 2026-12-29: through files, which exist.** planeter answered |
-| How a repository is made a server | an option of `prikk init`; the word, a keyless repository that is used as one today, and what a prikk older than 0.73.0 does there, are for the design round |
+| How a repository is made a server | an option of `prikk init`; the word, a keyless repository that is used as one today, and what a prikk older than 0.74.0 does there, are for the design round |
 | Small, from 106 R8 | the state signed by rule T is printed with its id; `--only` compares directories by identity; nobody waits for the end of standard error |
 | Read, but not push | **Decided 2026-12-29: one option of `serve`**, set on the server only (§5) |
 | The size of a part | from measurement |
-| The disk: about three waits for each state of a first pull (2,400 commits: 33 s on an encrypted disk, 1.2 s in memory) | measure in step 2. If a part can be made durable in one act without changing what a stop leaves, it belongs here; else 0.74.0 |
+| The disk: about three waits for each state of a first pull (2,400 commits: 33 s on an encrypted disk, 1.2 s in memory) | measure in step 2. If a part can be made durable in one act without changing what a stop leaves, it belongs here; else 0.75.0 |
 | Creating the repository on the server | by hand, with `ssh` and `prikk init`, and the guide says how. No command that creates things on another machine |
 
 ## 14. Not in it

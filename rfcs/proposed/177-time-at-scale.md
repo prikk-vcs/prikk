@@ -1,7 +1,7 @@
 # RFC 177: Time at scale: a merge costs what it changes
 
-**Status.** **PROPOSED 2026-12-28 by the architect, at the owner's request.** The build is 0.74.0 (theme accepted by the owner, 2026-12-28).
-**This is a concept in concrete form, not a frozen specification** (owner, 2026-12-28: *"I do not intend to freeze the specifications of 0.73 and 0.74 with this change"*). It is measured again when 0.73.0 is out, and what
+**Status.** **PROPOSED 2026-12-28 by the architect, at the owner's request.** The build is 0.75.0 (theme accepted by the owner, 2026-12-28; moved from 0.74.0 on 2026-12-29).
+**This is a concept in concrete form, not a frozen specification** (owner, 2026-12-28: *"I do not intend to freeze the specifications of 0.73 and 0.74 with this change"*). It is measured again when 0.74.0 is out, and what
 `remote` teaches comes in then.
 
 **The principle:** a command's time follows what you changed, not how large the project is. No answer changes to make it faster.
@@ -62,7 +62,7 @@ which is why it read as a cost of long histories.
 
 | Candidate | Known today |
 |---|---|
-| the disk waits of a first pull | about three for each state; 33 s for 2,400 commits on an encrypted disk. First in line, if 0.73.0 does not take it |
+| the disk waits of a first pull | about three for each state; 33 s for 2,400 commits on an encrypted disk. First in line, if 0.74.0 does not take it |
 | `commit` and `seal` read the object index three and four times | 14 and 24 ms at 1,200 commits; grows with the history |
 | Windows reads the object index once for each state it adopts | the cure of 0.72.0 needs a file identity there |
 | a history with several newest common blocks takes a proof for each | cured in part by 1 and 2 |
