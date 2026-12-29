@@ -21,7 +21,7 @@ prikk received adopt remotes/heads/<branch>
 ```
 
 - **`pull`** takes the other side's branch: what `bundle export` there, a copy, and `bundle import --adopt` here do today.
-- **`push`** gives yours. On a **server** (a repository with no signing key) the branch moves. On a **machine where somebody works** it lands beside their branch, and they take it with
+- **`push`** gives yours. On a **server** (a repository its owner made as one, §5) the branch moves. On a **machine where somebody works** it lands beside their branch, and they take it with
   `received adopt`.
 - **The connection is your own `ssh`.** Prikk links no network library, stores no password, and opens no port.
 - **No format step.** Bundles, archives and repositories stay as they are.
@@ -55,6 +55,8 @@ prikk remote pull home heads/main
 The history arrives and is **kept beside**, because no key is trusted on arrival. The output names the signing key, says to compare it with its owner by another way, and gives the one command:
 `prikk trust maintainer add --key-id … --public-key …`. The same `pull` again then makes the branch.
 
+**The day a key is retired** (2026-12-29, 106 R4): *pull, look, then retire*. Whoever retires before pulling cannot follow the shared branch past their point. On the server the retirement is made by hand, and until then it takes what that key signs. What `pull` and `push` say to a person whose point does not reach the server's last state is for the design round.
+
 **Every day:** `prikk remote pull home`, work, `commit`, `seal`, `prikk remote push home`. With no `<ref>`, both take the current branch and print its name.
 
 **Both sides worked:** `push` says that the other side has work you do not hold, and names `pull`. `pull` keeps it beside and names `merge`. Then `push` goes through.
@@ -77,14 +79,16 @@ The history arrives and is **kept beside**, because no key is trusted on arrival
 
 ## 5. `push`
 
-**The far side says what it is,** and the output repeats it: *a repository that follows* (no signing key that can sign), or *a repository where somebody works*.
+**The far side says what it is,** and the output repeats it: *a server*, or *a repository where somebody works*.
+
+**Changed 2026-12-29: a repository is a server because its owner said so, once, when it was made; not because no key was found.** The same repository opened from another login finds no key (external architect, 106 R2), and a push would have moved the branch and written the files of a person who works there. **A server has no working files:** a push moves its branches, and the commands that work on files refuse there and say why. Without the last part, `commit` there would record the deletion of every file (run). Every other repository gets a push beside its branch.
 
 ### To a machine where somebody works
 
 The history lands beside the branch. A push never moves a branch, or touches a file, on such a machine. The person there runs `prikk received adopt remotes/heads/main`: the same decision as
 `bundle import --adopt`, over history that is already there. `merge` would make a block of its own where none is needed.
 
-### To a server with no key: rule T
+### To a server: rule T
 
 A branch is a chain of signed states. A server cannot sign, so somebody else must sign the state that follows the server's last one. **Today only the person whose chain the server happens to hold can.**
 
@@ -104,8 +108,8 @@ A branch is a chain of signed states. A server cannot sign, so somebody else mus
 
 ### New: an advance never leaves out work
 
-**The receiver checks it too, for every adopting import, with files or by `remote`:** a delivered state whose block does not hold the branch's block is not adopted. It is kept beside, with the
-sentence. The sender's check protects against a mistake; only the receiver's protects against a sender that does not ask. With `remote` it matters more, because many people push to one place.
+**The receiver checks it too, for every adopting import, with files or by `remote`:** a delivered tip is not adopted if its block does not hold the branch's block, and every block the delivered chain had on the way. It is kept beside, with the
+sentence. (The second half: 2026-12-29, 106 R1. However the parts are cut, no part that leaves work out is taken; a history that got the work back by a merge is.) The sender's check protects against a mistake; only the receiver's protects against a sender that does not ask. With `remote` it matters more, because many people push to one place.
 
 The way on is `merge`, as for any history kept beside. **Today only a faulty or ill-willed sender whose key you adopted can make such a state,** by a file as well.
 
@@ -125,7 +129,7 @@ The way on is `merge`, as for any history kept beside. **Today only a faulty or 
 **What the far side sends is untrusted input,** as a file is: every length is bounded; `incoming.max-object-bytes` applies; its words are printed with control characters made visible, its standard error too;
 the two sides take turns; a first line that is not the protocol's is refused with a sentence that names a login script as the likely cause.
 
-**Who may connect is `ssh`'s question; whose work is kept is prikk's.** Everybody who can connect can read the whole repository, and the guide says it.
+**Who may connect is `ssh`'s question; whose work is kept is prikk's.** Everybody who can connect can read **the local branches and tags, with their whole history**, and the guide says it. **Never offered** (2026-12-29, 106 R5): `remotes/…`, pending work, and what was taken back.
 
 ## 7. What is stored
 
@@ -148,12 +152,13 @@ The receiver imports a part only after its last byte has arrived and been checke
 ## 9. For another program that builds on it
 
 - `--format json` on `remote list`, `pull` and `push`, with the shapes the imports already have, and one id for each refusal.
-- **Exit 0:** your request holds now (moved, landed beside where that is the rule, or already there). **Exit 1:** it does not, and the output says why. **Exit 2:** the command was not understood.
+- **Exit 0:** your request holds now (moved, landed beside where that is the rule, or already there). A `pull` that leaves the branch where it was, though the other side has more, is exit 1; *beside* is success for a `push` to a person only (2026-12-29, 106 R6). **Exit 1:** it does not, and the output says why. **Exit 2:** the command was not understood.
 - Prikk asks nothing. Only `ssh` may, on the terminal.
 
 **Amended 2026-12-28: a forge is a user of this design too.** The owner's coming project will be similar to planeter, though its needs are not settled. planeter runs `prikk` as a command, its server holds
 no key, and it brings its own connection, which is not `ssh`. So, as aims for the design round:
 
+- **Answered 2026-12-29: planeter would use neither half of the conversation, only files.** Nothing is built for a forge; `sync have`, `build` and `accept` exist.
 - **The conversation does not depend on `ssh`.** `prikk remote serve --stdio` speaks over plain input and output, so a server program can start it behind a connection of its own.
 - **It takes few turns, and their number has a bound.** A forge's connection may be one request and one answer at a time.
 - **Prikk judges the history; the forge judges the person:** who may read, who may push, and to which branch.
@@ -181,6 +186,10 @@ no key, and it brings its own connection, which is not `ssh`. So, as aims for th
 | a stop has a way on | a cut at every message, on both sides, then the same command |
 | no option, no shell, no program of the worktree | hosts and paths with `-`, quotes, newlines, `;`, `$( )`; an edited `.prikk/remotes`; `PATH` with `.` and an empty entry |
 | a hostile far side is bounded | an endless stream, a huge length, an early close, escapes; each byte of a delivery flipped |
+| only what is offered travels | a commit taken back on the far side, pending work, a received branch: the bytes that travelled are searched for each |
+| a login decides nothing | a person's repository served from a session that does not find its key: branch and files byte-identical |
+| a server has no files | each command that works on files refuses there; a push after it goes through |
+| the near side goes away while the far side imports | the import ends, its lock is released |
 | nothing is signed for a lying server | a last state by an unknown key, of another branch, closed, or not held |
 
 **In CI without a server:** a stand-in `ssh` on `PATH` records its arguments and starts `serve` on the same machine. One job uses a real `sshd` on Linux. **Windows and macOS are measured, not assumed.**
@@ -202,7 +211,9 @@ Each step is reviewed by itself, and **2 is usable without 3 and 4**.
 | **The portable trust statement (RFC 175 K3)** | **Decided 2026-12-29: left out**, until somebody asks. It saves nothing over `trust maintainer retire` on each machine, and it adds a second kind of statement to understand. `pull` then lists no statements either |
 | Does any command of today make a state that leaves out the branch's block on purpose? | **`branch create`, `close` and `reopen` make none** (run, 2026-12-29); step 1 proves it for the other commands and for histories of older prikk, before the rule is written |
 | Tags | **Decided 2026-12-29: `pull <name> tags/<tag>`, and no `push` of a tag in 0.73.0.** It arrives as a received tag, and `sync adopt-tag` takes it once its history is on a branch here. Adopting a tag signs a new one, which a server with no key cannot do; that the server keeps the sender's is a design of its own, and the first thing after 0.73.0 |
-| A forge that is not reached by `ssh`: how does the user's side take part? | either the client's half of the conversation over plain input and output as well, or the same steps through files. **Not chosen.** The repository must never be able to name a program to run. planeter is asked, and one way is built, not two |
+| A forge that is not reached by `ssh`: how does the user's side take part? | **Closed 2026-12-29: through files, which exist.** planeter answered |
+| How a repository is made a server | an option of `prikk init`; the word, a keyless repository that is used as one today, and what a prikk older than 0.73.0 does there, are for the design round |
+| Small, from 106 R8 | the state signed by rule T is printed with its id; `--only` compares directories by identity; nobody waits for the end of standard error |
 | Read, but not push | **Decided 2026-12-29: one option of `serve`**, set on the server only (§5) |
 | The size of a part | from measurement |
 | The disk: about three waits for each state of a first pull (2,400 commits: 33 s on an encrypted disk, 1.2 s in memory) | measure in step 2. If a part can be made durable in one act without changing what a stop leaves, it belongs here; else 0.74.0 |
