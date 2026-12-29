@@ -44,7 +44,7 @@ For the current branch the files are written in the same act. A branch that alre
 
 - **Nothing is re-signed.** Each state and each carried record keeps the maintainer who signed it, and the import says so (*the original signers stay on those RefStates and records, and no MAINTAINER key was trusted by this import*). `verify` on the follower names those keys.
 - **The follower's adopted set is an admission filter:** it decides what this repository will keep. It is never a trust anchor for anyone else; each client checks against its own set. Adopting the sender's key (`trust maintainer add`) is the one trust decision, and it is yours.
-- **A follower cannot know whether it has the newest state.** A shared place can withhold a newer state or serve an older one (freshness), and two followers can be shown two different branches (split view); a repository sees that only when two holders compare. That is the transport's to detect, and prikk makes no claim about it: see the [Trust and Threat Model](../reference/trust-threat-model.md).
+- **A follower cannot know whether it has the newest state.** A shared place can withhold a newer state or serve an older one (freshness), and two followers can be shown two different branches (split view); a repository sees that only when two holders compare. That is the transport's to detect, and prikk makes no claim about it: see the [Trust and Threats](../reference/trust-threat-model.md).
 - **A key that was retired** before it signed a state, so that its retirement point does not reach the state, does not count. The import says so and moves nothing, and no command makes it count.
 
 ## When an import does not move the branch
@@ -89,7 +89,7 @@ A close is never undone by it, and a delivery that is behind your tip or beside 
 
 **A repository with no maintainer key cannot sign the one state,** so it keeps the sentence *… both advanced from RefState …, so neither holds the other*. That is the case of a shared place that only follows (a forge): its maintainer makes a new repository in a new, empty directory they have created (`prikk init`, then `prikk trust maintainer add` for both keys), adopts a `--with-ref-log` bundle of the branch to keep, and works from that repository from then on; the original cannot follow that chain again and stays as it is.
 
-The section *One tip again* of [Working on More Than One Machine](more-than-one-machine.md) walks both cases. The conditions of the move are at [`bundle import --adopt`](../reference/commands/share.md#a-delivery-whose-tip-block-holds-the-branchs-own-tip-block).
+The section *One tip again* of [More Than One Machine](more-than-one-machine.md) walks both cases. The conditions of the move are at [`bundle import --adopt`](../reference/commands/share.md#a-delivery-whose-tip-block-holds-the-branchs-own-tip-block).
 
 ## An import that was stopped
 
@@ -108,4 +108,4 @@ When the current branch was being advanced, the files are written by that rerun 
 
 ## Cost
 
-The **first** adoption of a long branch takes longer than its length would suggest: about three times as long for each doubling, at 500, 1,000 and 2,000 states (measured on 0.69.0 and on 0.70.0). Advancing a branch that already holds many states is not where the time goes: in a release build, advancing a branch of 10,000 states by one state took 1.8 s in all, of which the check that the receiver's log agrees with the carried records took 5 ms.
+An adopting import takes time with the length of the branch, also where it adds one state to a branch that already holds many. What was timed, on what, and the figures, on tmpfs and on a disk: [What scale to expect](../reference/current-state.md#what-scale-to-expect).

@@ -1,15 +1,10 @@
 # Data Model Lifecycle
 
-How Prikk's objects relate to one another, and how each moves through its states.
-
-This is the *relationship and lifecycle* view. For the per-object field contracts, identity rules, and
-their source anchors, see [Data Model](./data-model.md). For the crate layering these objects live in,
-see [System Architecture](./architecture.md).
+How the objects relate to one another, and how each moves through its states. The fields of each object are in [Data Model](data-model.md); the crates they live in are in [Architecture](architecture.md).
 
 ## The object taxonomy
 
-Ten object types. The type code is part of object identity, so an object of one type can never
-collide with another type's id.
+Every object type is a row of this table. The type code is part of an object's identity, so an object of one type never collides with the id of another type.
 
 <!-- object-taxonomy-table:start -->
 | Code | Type | Role | Stored in |
@@ -54,28 +49,15 @@ graph TD
     RCLAIM -.->|"patch_ids (block's own order, verbatim)"| PATCH
 ```
 
-Three edges deserve comment:
+Some edges deserve comment:
 
-- **`RefState → RefState`** is a backward chain via `previous_ref_state_id`, with a monotonic
-  `update_seq`. Publication is compare-and-swap against the expected previous state.
-- **`Patch → Patch` does not exist.** `parent_patch_ids` (`PatchPayload` tag 2) was removed outright
-  at Patch schema 2, not merely left unpopulated — **there is no patch DAG, by
-  construction, not by omission.** Merge provenance is carried by block parentage instead. Schema 1
-  patches (written before the retirement) may still carry the tag on disk, always empty;
-  `accept_exchange_artifact` refuses it schema-blind — an incoming Patch carrying a non-empty
-  `parent_patch_ids` at *any* schema is **refused outright** (`patch_exchange/accept.rs`), not
-  merely ignored.
-- **`Tag → Patch` is a digest, not a pointer, and resolving it is a search.** A tag's `target_block_id`
-  is the local pointer half of its identity; `patch_set_digest` (RFC 117 T1) is the *portable* half —
-  the digest of `target_block_id`'s own patch closure, the same value two repositories holding the same
-  patches produce independently. A receiver with no local block matching `target_block_id` resolves the
-  tag by **searching local blocks for one whose own patch closure produces the same digest**, pruned by
-  the accompanying `patch_count` (T7) before any hashing — never by looking the digest up in an index.
-  See [Recognition claims and sync relations](#recognition-claims-and-sync-relations) below.
+- **`RefState → RefState`** is a backward chain with an update sequence that only grows. Publication is compare-and-swap against the expected previous state.
+- **`Patch → Patch` does not exist.** The field `parent_patch_ids` was removed at Patch schema 2: there is no patch DAG, by construction. Merge provenance is carried by block parentage. A patch of schema 1 may carry the field, always empty; an incoming patch with a non-empty one is refused at any schema.
+- **`Tag → Patch` is a digest, and resolving it is a search.** A tag's `target_block_id` is the local pointer; `patch_set_digest` is the portable half, the digest of that block's patch closure, the same in every repository that holds the same patches ([Data Model](data-model.md#tags)). A receiver with no matching block searches its local blocks for one whose closure gives the digest, pruning by `patch_count` before it hashes ([below](#recognition-claims-and-sync-relations)).
 
 ## Block lineage
 
-A block's `kind` determines its parent arity, and the shape validator enforces it.
+A block's `kind` fixes its number of parents, and the shape check enforces it.
 
 | Kind | Parents | Extra required fields | Status |
 |---|---|---|---|
@@ -97,79 +79,37 @@ gitGraph
     commit id: "Normal"
 ```
 
-`parent_block_ids` is stored **sorted** by object id, which is why a merge cannot express "which parent
-is mainline" positionally — `mainline_parent_id` names it explicitly instead. `merge_baseline_block_id`
-records **the block the proof started from**: the patches both parents hold since it were applied first, once, and the rest of each side was proven against that
-(0.69.0; before it, a block both sides reached with no patch in common since it). `verify` re-derives that it is a genuine common ancestor of both parents rather than trusting it.
+`parent_block_ids` is stored sorted by object id, so a merge cannot say positionally which parent is the mainline: `mainline_parent_id` names it. `merge_baseline_block_id` records the block the proof started from: the patches both parents hold after it were applied first, once, and the rest of each side was proven against that. `verify` re-derives that it is a common ancestor of both parents and does not trust it.
 
 ## Patch and operations
 
-A patch carries an ordered list of operations with contiguous `op_seq` from 1. Operations name **what**
-they change by stable identity, never **where** by position — this is what lets a patch be adopted by a
-merge without transformation, keeping its bytes and its author's signature intact.
+A patch carries an ordered list of operations, with `op_seq` from 1 and no gap. An operation names **what** it changes by a stable identity, never **where** by position. That is why a merge can adopt a patch unchanged, with its bytes and its author's signature intact.
 
-| Operation | Identifies its target by | Authorable today |
+| Operation | Identifies its target by | Authored by prikk |
 |---|---|---|
 | `CreateFile` | `node_id`, path | Yes |
 | `DeleteNode` | `node_id` | Yes |
 | `EditText` | `node_id` + `left_anchor_hash` / `right_anchor_hash` | Yes |
 | `ReplaceBinary` | `node_id` | Yes |
 | `ChangePerm` | `node_id` | Yes |
-| `RenamePath` | `node_id` | Yes — only as declared with `prikk mv` (a move is otherwise a delete and a create) |
-| `CreateSymlink` | `node_id` | **No** — symlink authoring is out of scope |
+| `RenamePath` | `node_id` | Yes, only as declared with `prikk mv` (otherwise a move is a delete and a create) |
+| `CreateSymlink` | `node_id` | **No**: symlink authoring is out of scope |
 
-`EditText` also carries `presentation_hint_line`, which is explicitly **not part of algebraic identity**
-— it is a display hint and never affects commutation.
+`EditText` also carries `presentation_hint_line`, a display hint that is not part of identity and never affects commutation.
 
-A patch's `purpose` is either `Normal` or `RollbackDraft`; the latter survives WAL-to-object persistence
-so a rollback draft stays classifiable.
+**An `EditText` from another producer is replayed under these rules.** Replay finds the span by its old text, the hashes of the text on both sides and its span id; no byte or line offset is part of identity. The span hash is 32 bytes and equals the hash of the old span text. The old and the new span text are well-formed UTF-8. The target is a live text file. How prikk authors one: [Recording Your Work](../guide/recording.md#content-anchored-text-edits).
+
+A patch's `purpose` is `Normal` or `RollbackDraft`. The second survives the move from the queue to an object, so a rollback draft stays classifiable.
 
 ## Recognition claims and sync relations
 
-RFC 115/116/117 shipped a new object type, a namespace, and a resolution relation that don't fit
-anywhere above. None of the three objects here are Blocks — they are how one repository tells another
-what it holds, or records what it received.
+These relations do not fit the graph above. None of them is a block: they are how one repository tells another what it holds, or records what it received.
 
-**Claim → Block.** A `RecognitionClaim` is a signed assertion that specific patches were sealed into a
-specific block, under the signer's key — nothing more. It is **never existence-checked against the
-block or patches it names** at decode time: that is the entire reason it is a claim object and not a
-Block, and it is what lets a claim be verified with none of its referenced objects present. Two fields
-carry a *block's own* data verbatim, not independently chosen:
+**Claim → Block.** A `RecognitionClaim` is a signed statement that named patches were sealed into a named block. It is **never checked against that block or those patches when it is decoded**, which is why a claim can be verified with none of them present ([Data Model](data-model.md#recognition-claims)). Its `patch_ids` and `parent_block_ids` are the block's own, verbatim and in the block's order. Order matters, because the receiver applies the patches in that sequence; so a check against a block that is held compares sequences, not sets. A claim that contradicts a held block is a detected lie and is refused by that separate check.
 
-- **`patch_ids`** — the block's own `patch_ids`, in the block's own order (design-v1.md §11, D6).
-  `Block.patch_ids` has no sorted-or-unique invariant; it is a free sequence consumed in order, and the
-  claim mirrors it exactly. Order is load-bearing here — the receiver applies patches in this sequence —
-  so sequence equality, not set equality, is what a consistency check against a held block must test.
-- **`parent_block_ids`** — the block's own `parent_block_ids`, verbatim (RFC 116 design-v1.md §3, N3).
-  This is what lets a batch of claims spanning a multi-block delta be sorted into sealing order without
-  the receiver needing to have any of the blocks yet.
+**Tag → patch set digest → the patches.** `target_block_id` does not survive a move between repositories, because blocks diverge by design even where the history is identical. `patch_set_digest` does. A receiver searches its blocks for one whose closure hashes to the digest. The search can end *not held* (not enough history synced yet) or *ambiguous* (two local candidates match); either refuses the adoption, and prikk never guesses.
 
-A claim that contradicts a block the receiver *does* hold is a detected lie, refused loudly by a
-separate consistency check — the claim payload itself has no object-store access and cannot perform
-that check.
-
-**Tag → patch set digest → the patches that resolve it.** `patch_set_digest` is the identity that survives a tag moving between repositories, because two
-repositories holding the same patches produce the same digest independently, while `target_block_id`
-does not survive — blocks diverge by design even between repositories with identical history. A
-receiver resolving a travelled tag has no direct pointer to follow; it **searches** its own local blocks
-for one whose own patch closure hashes to the declared digest, using `patch_count` to prune candidates
-by size before ever hashing one. This is a plausibility-tried relation, not a lookup — the search can
-find `NotHeld` (not enough history synced yet) or `Ambiguous` (two local candidates match), and either
-outcome refuses adoption rather than guessing.
-
-**Received objects → `remotes/` → local refs, and a plain import never advances a local ref.** Imported history
-(via `bundle import` or `archive import`) is recorded under a **received pointer**, always named
-`remotes/<origin ref name>` — a distinct namespace from the ordinary branch and tag pointers, because a
-received `RefState`'s embedded `ref_name` still names the *origin's own* ref (rewriting it would
-invalidate the object's content-addressed identity and signature). `sync accept` records no received pointer: it holds the accepted patches as pending claims until `sync seal`. Turning received history into local
-history is an ordinary `merge`, using machinery that already exists — receiving is never itself a "pull"
-that advances anything. (`bundle import --adopt` is the one place an import moves a branch, and only where it is asked for and the
-delivery extends the branch: [Following One Branch From a Shared Place](../guide/shared-branch.md).) The received-pointer index is its own small append-only container, and `verify_repository` reads it. The
-`ReceivedRefs` stage checks each received pointer's RefState, target, required attestations, and previous
-state (the `received-refs` stage of `verify`, `crates/prikk-store/src/verify.rs`), and the index file's own tail and interior damage are
-reported with the other appended files. Every object a received pointer leads to (RefState,
-Block, Patch, Blob, Attestation) is also an ordinary object-store entry, checked by the type-based object
-scan like any other. See [integrity and recovery diagnostics](./integrity-recovery.md#verify-scope).
+**Received objects → `remotes/` → local refs.** History imported with `bundle import` or `archive import` is recorded under a received pointer named `remotes/<origin ref name>`, apart from branch and tag pointers ([Data Model](data-model.md#received-namespace)). A plain import never moves a local ref, and `sync accept` records no pointer: it holds the accepted patches as pending claims until `sync seal`. Received history becomes local history through an ordinary `merge`. Only `--adopt` lets an import write a local branch ([Following a Shared Branch](../guide/shared-branch.md)). `verify` checks each received pointer and the objects it leads to ([Integrity](integrity-recovery.md#verify-scope)).
 
 ## Lifecycle: content, from worktree to sealed history
 
@@ -183,12 +123,11 @@ stateDiagram-v2
     Published --> [*]
 ```
 
-Sealed history is append-only. Nothing above removes or rewrites a sealed object; a rollback is a new
-patch that inverts an earlier one, not an erasure.
+Sealed history is append-only. Nothing removes or rewrites a sealed object. A rollback is a new patch that inverts an earlier one.
 
 ## Lifecycle: a node
 
-Nodes — files and their identities — have their own state machine, enforced by `prikk-replay`.
+A file and its identity have their own state machine.
 
 ```mermaid
 stateDiagram-v2
@@ -198,10 +137,7 @@ stateDiagram-v2
     Tombstoned --> Live: CreateFile (restoration-equivalent only)
 ```
 
-The last transition is the constrained one. Once a `node_id` has been seen, re-creating it requires
-**restoration-equivalence** to that node's latest tombstone — you cannot silently reuse a node identity
-for different content. Every `node_id` ever seen is retained for exactly this check, which is why
-lifecycle state grows with cumulative history rather than with the current tree.
+The last transition is the constrained one. Once a `node_id` has been seen, creating it again needs **restoration-equivalence** to the node's latest tombstone: a node identity is never reused for different content. Every `node_id` ever seen is kept for this check, so the lifecycle state grows with the whole history, not with the current tree.
 
 ## Lifecycle: a ref
 
@@ -213,113 +149,43 @@ stateDiagram-v2
     Closed --> Open: branch reopen
 ```
 
-Closure is a published ref state carrying `closed`, not a deletion — history and every object stay.
+Closing is a published ref state that carries `closed`. It deletes nothing: history and every object stay.
 
-**A closed branch stays closed.** Every command that would extend it refuses, before its first write, in one
-sentence that names the way back: `seal`, `merge --into`, `sync seal`, `commit` (the current branch or `--ref`),
-`rollback-draft --append-inverse`, and `branch create` over the closed name. The publication itself holds the same line: an
-open successor of a closed ref state that does not keep the target is refused, so no path reaches a closed branch's tip
-without going through `branch reopen`. Not refused, because none extends the branch: `branch create --from` and `tag create
---target` (they read it), `merge --from` (it reads it), `uncommit`, `ref complete`, the `--adopt` imports and every reader.
+**A closed branch stays closed.** These commands refuse before their first write, in one sentence that names the way back: `seal`, `merge --into`, `sync seal`, `commit` (the current branch or `--ref`), `rollback-draft --append-inverse`, and `branch create` over the closed name. Publication holds the same line: an open successor of a closed ref state that does not keep the target is refused, so no path extends a closed branch without `branch reopen`. These are not refused, because none extends the branch: `branch create --from` and `tag create --target` (they read it), `merge --from`, `uncommit`, `ref complete`, the `--adopt` imports and every reader.
 
-`prikk branch reopen heads/<name>` is the one way back. It publishes a new open ref state with **the same target**, the
-next `update_seq` and the closed state as its previous, under the ref's lock; it writes no worktree and queues nothing. It
-refuses where the branch is not closed, where the branch does not exist, and **where the repository no longer trusts the
-branch's history** — a block anywhere in it, not only at the tip, sealed by a signer the repository has since removed (a
-signer that was retired passes). Reopening is therefore a gated operation, judged by the same rule as the seal.
+`prikk branch reopen heads/<name>` is the one way back. It publishes an open ref state with the same target, under the ref's lock, and refuses in the cases [`branch` lists](commands/branches.md#a-closed-branch). One of them is a block anywhere in the branch's history that was sealed by a signer the repository has removed: reopening is judged by the rule `seal` uses.
 
-An older prikk does not inspect `closed`, and its `seal` reopens a closed branch ([what older releases left](release-compatibility.md#what-older-releases-left)):
-closing does not bind it.
+An older prikk does not read `closed`, and its `seal` reopens a closed branch ([what older releases left](release-compatibility.md#what-older-releases-left)).
 
 ## Lifecycle: a repository
 
-Before `init`, there is nothing: no `.prikk/` directory, no lifecycle to describe. `init` creates the
-full layout in one pass and writes `FORMAT` **last** — every other required file or empty container is
-created first, all through idempotent, retryable primitives. An interrupted `init` therefore leaves
-`FORMAT` absent, which is itself the detectable, safe state: a re-run of `init` skips straight past the
-already-initialized guard (which only fires once `FORMAT` exists) and completes whichever names are
-still missing. This is tolerated only because an interrupted `init` has nothing to lose — no user
-history exists yet.
+Before `init` there is no `.prikk/` directory. `init` creates the layout in one pass and writes `FORMAT` **last**; every other required file is created first, each by an idempotent primitive. An interrupted `init` therefore leaves `FORMAT` absent. A second `init` skips the already-initialized refusal, which fires only once `FORMAT` exists, and creates whatever is still missing. That is safe because an interrupted `init` has no history to lose.
 
-Every other command opens an existing repository through `RepositoryLayout::open`, which reads `FORMAT`
-and refuses outright if it names anything but a format it reads: 10, the default, which `init` makes; 11 and 12, which `prikk format upgrade --to 11` and `--to 12` make; or 6 to 9, which
-older releases made ([which](release-compatibility.md#repository-format-transitions); formats 1 to 5 are refused). The one
-format-migration verb is `prikk format upgrade`, which moves format 6, 7, 8 or 9 to 10 in place after verification (with `--to 11`, a repository of format 6 to 10 to 11; with `--to 12`, a repository of format 6 to 11 to 12);
-any other marker is refused by every command, including `init` itself against an already-initialized
-directory (its own, terser refusal).
+Every other command reads `FORMAT` and refuses if it names a format this prikk does not read: formats 6 to 12 are read, 10 is the default that `init` makes, and 1 to 5 are refused ([Release and Compatibility](release-compatibility.md#repository-format-transitions)). `prikk format upgrade` is the one migration verb. Any other marker is refused by every command, `init` included, against an already-initialized directory (with its own, shorter message).
 
-There is no decommission or deletion lifecycle for a repository as a whole — closure exists only at the
-branch-ref level (see [Lifecycle: a ref](#lifecycle-a-ref) above), with no repository-level equivalent.
+A repository has no decommission stage. Closing exists only for a branch.
 
-`doctor` and `unlock` are not lifecycle stages; they operate on whatever state a repository is already
-in, regardless of how it got there. `doctor` has a set of opt-in repairs, each narrow, among them
-a tail truncation (`--repair-wal-tail`) and a pointer-index rebuild from the ref log
-(`--rebuild-pointer-index`). `--repair-main-ref` is a recognized input that performs no repair and is always
-refused. The full list is in the
-[integrity and recovery diagnostics](./integrity-recovery.md#doctor-repair-boundary) reference. `unlock` reports, and on
-request clears, stale lock files. Neither `doctor` nor `unlock` advances a repository through a stage
-the way `init`/`commit`/`seal`/`publish` do.
+`doctor` and `unlock` are not lifecycle stages: they act on whatever state a repository is in. `doctor` has opt-in repairs, each narrow (the list is in [Integrity](integrity-recovery.md#doctor-repair-boundary)); `--repair-main-ref` is recognized, repairs nothing and is always refused. `unlock` reports stale lock files and, on request, clears them.
 
 ## Lifecycle: compaction
 
-Everything above is append-only: nothing is ever removed from a container, only new records added and
-superseded. Three containers accumulate dead records this way — the ref-pointer index, the received
-(imported-ref) index, and the trust policy container — and `prikk compact` is the only operation
-that reclaims any of it.
+Appending never removes a record. These containers collect dead records this way: the ref pointer index, the received index and the trust policy container. `prikk compact` is the only operation that reclaims them, and its `--all` does all of them ([`compact`](commands/repair.md#what-compact-does)).
 
-**What it rewrites.** Each of the three targets is compacted independently
-(`compact_ref_pointer_index`, `compact_received_index`, `compact_trust_policy`; `--all` runs all three).
-Compaction reads a container's currently-live slot, corruption-checked in full, reduces it to the same
-"keep only the last record per key" rule its own reader already applies at read time, writes that
-reduction to the container's currently-*retired* slot, and only then durably switches the generation log
-to name the new slot live. The old slot's bytes are never touched until the switch to the new one is
-already durable.
+It reads the live slot of a container, keeps the last record for each key, writes that to the retired slot, and only then makes the generation log name the new slot live. The old slot is untouched until the switch is durable. The result is what a reader computes anyway, so `verify` says the same before and after. `--plan-only` reports the record counts and writes nothing. There is no confirmation prompt: nothing is left for one to decide.
 
-**What it preserves.** The reduction persists exactly what a reader would compute anyway — `verify`'s
-output is unchanged by construction, not merely by inspection, because compaction writes the same
-per-key "last entry wins" result its own read path already resolves at query time. `--plan-only` computes
-and reports the same before/after record counts without writing anything, so an operator can preview the
-effect before committing to it. There is no confirmation prompt, unlike `unlock`: the container lock
-already excludes concurrent writers, the corruption check already covers every record, and the reduction
-already persists exactly what every reader independently resolves — there is no unresolved fact left for
-a prompt to gate on.
+Compaction refuses on any known-corrupt record, not only the last. It is stricter than a read because it overwrites the retired slot: dropping a corrupt record there would turn corruption into permanent deletion. The container's lock is held throughout, so `publish`, trust changes and the imports cannot see a half-done state.
 
-**What guarantees hold across it.** Compaction refuses outright on *any* known-corrupt record, not only
-the latest one — stricter than an ordinary read, because compaction is destructive to the retired slot in
-a way a read never is: a naive compactor that silently dropped a corrupt record while abandoning the old
-slot would turn corruption into permanent deletion, through the very mechanism built to survive it. The
-container's lock is held for the whole operation (resolve, read, reduce, and — for a real run —
-truncate/write/switch), excluding every other writer of that container for its duration: `publish`,
-trust changes, and bundle/sync import cannot observe a torn state, because they cannot run at all while
-compaction holds the lock.
-
-**What it never touches.** The ref log (`refs/containers/`, DC-38/DC-69's audit trail) is never a
-compaction target — there is no function for it. Compaction never
-touches sealed objects (`containers/<type>/`) at all; only the three pointer/policy containers above ever
-accumulate reclaimable dead records.
+It never touches the ref log or any sealed object under `containers/<type>/`.
 
 ## What the model does not currently record
 
-Stated here so it is not inferred from silence:
+Stated here so that it is not inferred from silence.
 
-- **No patch DAG.** `parent_patch_ids` was removed outright at Patch schema 2, not left
-  inert — an incoming Patch carrying a non-empty one (legal only at schema 1) is still refused
-  outright on import.
-- **A ref's `required_attestation_ids` are cleared by every ordinary seal**, while branch closure
-  preserves them.
-- **`CreateSymlink`** decodes and validates but cannot be authored; `RenamePath` is authored only by `prikk mv`.
-- **The merge base is the newest block both branches reach.** `merge`, `merge-plan` and `merge-evidence` find it when `--baseline-block` is left out, and, for a criss-cross history (more than one such block), try each in block id order and use the first the merge is proven from (since 0.69.0; the patches both sides hold since it are applied once, as part of the baseline); no other search is made. Proven from none, the merge is refused as `merge-base-ambiguous`, naming no block.
-- **`0x0A` was `ProjectGenesis`, removed by the repository-identity settlement.** The code is
-  permanently retired and must never be reassigned — see [Trust Roots and
-  Roles](./trust-threat-model.md#trust-roots-and-roles) for why repositories carry no identity to
-  anchor.
-- **`Attestation` is defined but never constructed.** No production code path builds one; the object
-  type and its container exist, and nothing populates it.
-- **A tag's deletion and movement do not travel.** `sync`/`bundle` move a tag's *creation* and its
-  adoption; a tag deleted or repointed locally has no mechanism to propagate that change to a
-  repository that already received it.
-- **No command removes a branch or a tag.** The one pointer a command removes is a received one
-  (`prikk received remove`; the objects it named stay). A
-  branch can be *closed* (above); it cannot be *removed*. This is also why a tag cannot be cleared to
-  make room for a new one of the same name: `tag create` refuses an existing name (*tag tags/v1 already exists*), and there is no
-  supported way to remove the ref standing in the way.
+- **No patch DAG** ([above](#how-they-relate)).
+- **A ref's `required_attestation_ids` are cleared by every ordinary seal**, while closing a branch keeps them.
+- **`CreateSymlink`** decodes and validates and cannot be authored. `RenamePath` is authored only by `prikk mv`.
+- **The merge base is the newest block both branches reach.** `merge`, `merge-plan` and `merge-evidence` find it when `--baseline-block` is left out. For a history with more than one such block, they try each in block id order and use the first the merge is proven from, and the patches both sides hold after it are applied once, as part of the baseline ([Merging](../guide/merge.md)). No other search is made. Proven from none, the merge is refused as `merge-base-ambiguous`, naming no block.
+- **`0x0A` was `ProjectGenesis`.** The code is retired and is never reassigned. Why a repository carries no identity: [Trust and Threats](trust-threat-model.md#trust-roots-and-roles).
+- **`Attestation` is defined and never constructed.** Nothing populates its container.
+- **A tag's deletion and movement do not travel.** `sync` and `bundle` move a tag's creation and its adoption. A tag deleted or repointed here does not reach a repository that already holds it.
+- **No command removes a branch or a tag.** The one pointer a command removes is a received one (`prikk received remove`; the objects it named stay). A branch can be closed and cannot be removed. So a tag cannot be cleared to make room for a new one of the same name: `tag create` refuses an existing name (*integrity error: tag tags/v1 already exists*).

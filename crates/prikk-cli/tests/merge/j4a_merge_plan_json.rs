@@ -255,17 +255,17 @@ fn the_pages_mapping_is_the_one_table() {
     let expected: Vec<String> = MERGE_PLAN_ROWS
         .iter()
         .map(|r| {
-            // 0.69.0 Series 1b T3: the Confluent row's line also says the sentence a plan gives where the right side holds nothing to adopt.
+            // The Confluent row's line also says the sentence a plan gives where the right side holds nothing to adopt.
             let nothing = if r.outcome_text == "Confluent" {
                 format!(
-                    "; **0.69.0:** where the right side holds no patch the left lacks since the baseline, so a `merge` of it has nothing to adopt and refuses, the id is the same and `action_message` says \"{}\"",
+                    "; where the right side holds no patch the left lacks since the baseline, a `merge` of it has nothing to adopt and refuses; the id is the same and `action_message` says \"{}\"",
                     prikk_store::NOTHING_TO_ADOPT_ACTION
                 )
             } else {
                 String::new()
             };
             format!(
-                "- text `evidence outcome: {}` → `outcome` `{}`; text `status: {}` → `status` `{}`; `action` `{}`, with `action_message` \"{}\" (today's wording{nothing})",
+                "- text `evidence outcome: {}` → `outcome` `{}`; text `status: {}` → `status` `{}`; `action` `{}`, with `action_message` \"{}\"{nothing}",
                 r.outcome_text, r.outcome_id, r.status_text, r.status_id, r.action_id, r.action_text
             )
         })

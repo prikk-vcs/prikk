@@ -90,7 +90,7 @@ An object's id is the hash of its payload, and signatures are not part of the pa
 
 ### Memory
 
-`accept` reads the artifact file twice, one object at a time, and never holds it whole. The first pass validates every object and writes nothing. The second writes each one after checking that it is the object the first pass validated; an artifact that changed between the passes is refused before the changed object is written (the entry in [Troubleshooting](troubleshooting.md#sync-and-bundles) says what to do). Memory follows the largest object the artifact carries, plus about 650 bytes for each object (13 MB of heap for the 20,052 objects of a 10,000-patch artifact). A named pipe cannot be read twice, so it is read once into memory, up to `PRIKK_EXCHANGE_MAX_BYTES`. The figure for one large object is in [Known limitations](../reference/current-state.md#known-limitations).
+`accept` reads the artifact file twice, one object at a time, and never holds it whole. The first pass validates every object and writes nothing. The second writes each one after checking that it is the object the first pass validated; an artifact that changed between the passes is refused before the changed object is written (the entry in [Troubleshooting](troubleshooting.md#sync-and-bundles) says what to do). Memory follows the largest object the artifact carries, plus a small amount for each object; the figures, for one large object and for many small ones, are in [What scale to expect](../reference/current-state.md#what-scale-to-expect). A named pipe cannot be read twice, so it is read once into memory, up to `PRIKK_EXCHANGE_MAX_BYTES`.
 
 ### One id, several signers
 

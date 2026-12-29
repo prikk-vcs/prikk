@@ -96,7 +96,7 @@ A modified text file becomes one `edit-text` operation. It holds the one span th
 - Only modified tracked files are candidates, and both the baseline and the new bytes must be valid UTF-8.
 - A change is never split: two separate changes to one file are one edit (`text edits: 1`).
 
-Replay of a patch from elsewhere checks that the span hash is exactly 32 bytes and is the hash of the old span text, that the old and the new span text are well-formed UTF-8, and that the target node is a live text file.
+The rules replay applies to an `EditText` that another producer wrote are in [Data Model Lifecycle](../reference/data-model-lifecycle.md#patch-and-operations).
 
 `inverse-plan` shows the inverse of an edit: [`inverse-plan`](../reference/commands/undo.md#inverse-plan). When both sides of a merge edit the same file, the merge refuses (`Deferred`, or `Conflict` where the edits touch the same line; [Patch Algebra](../reference/patch-algebra.md#evidence-outcomes)).
 
