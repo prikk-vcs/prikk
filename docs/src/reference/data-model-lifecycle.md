@@ -148,8 +148,7 @@ A claim that contradicts a block the receiver *does* hold is a detected lie, ref
 separate consistency check — the claim payload itself has no object-store access and cannot perform
 that check.
 
-**Tag → patch set digest → the patches that resolve it.** See the taxonomy diagram's comment above:
-`patch_set_digest` is the identity that survives a tag moving between repositories, because two
+**Tag → patch set digest → the patches that resolve it.** `patch_set_digest` is the identity that survives a tag moving between repositories, because two
 repositories holding the same patches produce the same digest independently, while `target_block_id`
 does not survive — blocks diverge by design even between repositories with identical history. A
 receiver resolving a travelled tag has no direct pointer to follow; it **searches** its own local blocks
@@ -159,10 +158,10 @@ find `NotHeld` (not enough history synced yet) or `Ambiguous` (two local candida
 outcome refuses adoption rather than guessing.
 
 **Received objects → `remotes/` → local refs, and a plain import never advances a local ref.** Imported history
-(via `bundle import` or `sync accept`) is recorded under a **received pointer**, always named
-`remotes/<origin ref name>` — a distinct namespace from `refs/by-id/`'s ordinary pointers, because a
+(via `bundle import` or `archive import`) is recorded under a **received pointer**, always named
+`remotes/<origin ref name>` — a distinct namespace from the ordinary branch and tag pointers, because a
 received `RefState`'s embedded `ref_name` still names the *origin's own* ref (rewriting it would
-invalidate the object's content-addressed identity and signature). Turning received history into local
+invalidate the object's content-addressed identity and signature). `sync accept` records no received pointer: it holds the accepted patches as pending claims until `sync seal`. Turning received history into local
 history is an ordinary `merge`, using machinery that already exists — receiving is never itself a "pull"
 that advances anything. (`bundle import --adopt` is the one place an import moves a branch, and only where it is asked for and the
 delivery extends the branch: [Following One Branch From a Shared Place](../guide/shared-branch.md).) The received-pointer index is its own small append-only container, and `verify_repository` reads it. The
@@ -243,9 +242,9 @@ still missing. This is tolerated only because an interrupted `init` has nothing 
 history exists yet.
 
 Every other command opens an existing repository through `RepositoryLayout::open`, which reads `FORMAT`
-and refuses outright if it names anything but a supported format: 10, which new repositories get, 11 and 12, which `prikk format upgrade --to 11` and `--to 12` make (0.69.0, 0.72.0), or 6 to 9, which
-older releases made ([which](release-compatibility.md#repository-format-transitions); RFC 114 rules formats 1-5 out of scope). The one
-format-migration verb is `prikk format upgrade`, which moves format 6, 7, 8 or 9 to 10 in place after verification (and, with `--to 11`, 6 to 10 to 11, or with `--to 12`, 8 to 11 to 12);
+and refuses outright if it names anything but a format it reads: 10, the default, which `init` makes; 11 and 12, which `prikk format upgrade --to 11` and `--to 12` make; or 6 to 9, which
+older releases made ([which](release-compatibility.md#repository-format-transitions); formats 1 to 5 are refused). The one
+format-migration verb is `prikk format upgrade`, which moves format 6, 7, 8 or 9 to 10 in place after verification (with `--to 11`, a repository of format 6 to 10 to 11; with `--to 12`, a repository of format 6 to 11 to 12);
 any other marker is refused by every command, including `init` itself against an already-initialized
 directory (its own, terser refusal).
 
@@ -265,7 +264,7 @@ the way `init`/`commit`/`seal`/`publish` do.
 
 Everything above is append-only: nothing is ever removed from a container, only new records added and
 superseded. Three containers accumulate dead records this way — the ref-pointer index, the received
-(imported-ref) index, and the trust-key/policy container — and `prikk compact` is the only operation
+(imported-ref) index, and the trust policy container — and `prikk compact` is the only operation
 that reclaims any of it.
 
 **What it rewrites.** Each of the three targets is compacted independently
@@ -315,12 +314,12 @@ Stated here so it is not inferred from silence:
   Roles](./trust-threat-model.md#trust-roots-and-roles) for why repositories carry no identity to
   anchor.
 - **`Attestation` is defined but never constructed.** No production code path builds one; the object
-  type and directory exist, and nothing populates them.
+  type and its container exist, and nothing populates it.
 - **A tag's deletion and movement do not travel.** `sync`/`bundle` move a tag's *creation* and its
   adoption; a tag deleted or repointed locally has no mechanism to propagate that change to a
   repository that already received it.
-- **There is no ref deletion at all**, of any kind, anywhere in `prikk-store` — the only
-  `remove_ref_pointer_entry`-shaped function is test-only support, never reachable from a command. A
-  branch can be *closed* (above); nothing can be *removed*. This is also why a tag written by an older
-  schema cannot be cleared to make room for a new one under a later schema — there is no supported way
-  to remove the ref standing in the way.
+- **No command removes a branch or a tag.** The one pointer a command removes is a received one
+  (`prikk received remove`; the objects it named stay). A
+  branch can be *closed* (above); it cannot be *removed*. This is also why a tag cannot be cleared to
+  make room for a new one of the same name: `tag create` refuses an existing name (*tag tags/v1 already exists*), and there is no
+  supported way to remove the ref standing in the way.

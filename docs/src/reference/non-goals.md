@@ -34,18 +34,6 @@ future increment to add trust *around*. Identity lives only in signer keys and p
 `0x0A`, formerly `ProjectGenesis`, is permanently retired and must never be reassigned.
 **Full statement:** [Trust Roots and Roles](trust-threat-model.md#trust-roots-and-roles).
 
-## The library crates are not a supported dependency surface
-
-The seven library crates behind the `prikk` CLI (`prikk-store`, `prikk-object`, `prikk-crypto`,
-`prikk-hash`, `prikk-error`, `prikk-ffi`, `prikk-replay`) are implementation detail, not a product
-of their own — the `prikk` CLI is the one supported surface. This is a scope decision, stated
-independently of the API-stability disclaimer each crate's own README also carries for the period
-before `prikk` reaches 1.0.
-
-**Decision:** the published-crate-posture review (2026-08-26).
-**Full statement:** each crate's own README, e.g.
-[`prikk-store`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/README.md).
-
 ## What is not on this page
 
 **Networked transport is deferred, not refused.** RFC 116 states it in deferral terms ("deferred," "in this

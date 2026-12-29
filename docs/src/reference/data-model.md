@@ -40,11 +40,12 @@ signatures must be 64 bytes, duplicate signature tuples are rejected, and signat
 key-id bytes, signer-role code, algorithm code, then signature bytes. Advisory signature timestamps
 do not affect that order.
 
-The current object model includes persistent Patch, Block, RefState, Blob, Tag, and RecognitionClaim
-object directories. **Tag objects are produced by `prikk tag create` and `sync adopt-tag` (RFC 117).**
-**Attestation remains genuinely unconstructed**: the object type and directory are defined, but no
+`Patch`, `Block`, `RefState`, `Blob`, `Tag` and `RecognitionClaim` objects are persistent: each is a record in
+the container of its type, `containers/<type>/{a,b}.container` ([layout](repository-layout.md#object-store)).
+**Tag objects are produced by `prikk tag create` and `sync adopt-tag`.**
+**Attestation remains genuinely unconstructed**: the object type and its container are defined, but no
 production code path builds one. RefUpdate is an object-envelope type stored inline in ref logs rather
-than as a persistent object-store directory. BlockSummaryCache and RecoveryNote are explicitly not
+than as a record in an object container. BlockSummaryCache and RecoveryNote are explicitly not
 roots of trust.
 
 ## Patch and Operation Model
@@ -116,7 +117,7 @@ reference is empty.
   directly from an unconfirmed snapshot is marked provisional until `prikk verify`. Both are described in
   [snapshot materialization](../guide/checkout/snapshot-materialization.md).
 
-**What a checkpoint costs.** Measured on the RFC 139 corpus profile (`profiles/prikk-self.toml`), against
+**What a checkpoint costs.** Measured on the corpus profile `tools/corpus/profiles/prikk-self.toml`, against
 the same history sealed by a build from before checkpoints existed:
 
 | history depth | checkpoints | repository bytes without | with | checkpoints add | growth over the repository without them |
@@ -177,7 +178,7 @@ RefState is the content-addressed state for a branch or tag ref. A ref pointer e
 append-only container holding every ref's current pointer, stores the current RefState id for
 convenience and recovery, but the pointer is not itself the root of trust. RefUpdate records are
 signed envelope entries in a shared append-only ref-log container and link old and new RefState ids,
-target Block id, update sequence, a schema-1 no-clock sentinel, and maintainer key id. The `created_at`
+target Block id, update sequence, a schema-1 no-clock sentinel, and the field `author_key_id`, which holds the key id of the maintainer who signed the update. The `created_at`
 field is exactly zero for current writes and is not a trusted creation or event timestamp.
 
 Publication is guarded by ref-specific locking and compare-and-swap checks. The
@@ -188,9 +189,10 @@ entry, confirms pointer/log agreement, then drains the active WAL and active ref
 
 ## Received Namespace
 
-Imported history (`bundle import`, `sync accept`) lands under a **received pointer**, always named
-`remotes/<origin ref name>` — a distinct index from `refs/by-id/`'s ordinary ref-pointer container, kept
-in its own small append-only format. A received `RefState` keeps its *origin's own* embedded `ref_name`
+Imported history (`bundle import`, `archive import`) lands under a **received pointer**, always named
+`remotes/<origin ref name>` — in its own index, apart from the ordinary ref-pointer container, kept
+in its own small append-only format. `sync accept` records no received pointer: it holds the accepted patches as pending
+claims, listed by `sync pending`, until `sync seal` seals them. A received `RefState` keeps its *origin's own* embedded `ref_name`
 (rewriting it would invalidate the object's content-addressed identity and signature), so a pointer
 declared as `remotes/heads/main` could never agree with a payload that still says `heads/main` under the
 ordinary pointer container's own consistency check — storing received refs separately sidesteps that
@@ -206,8 +208,9 @@ new way to trust an object, only a new way to discover a receiver's own object g
 
 ## Sync and Exchange Artifacts
 
-Three wire formats move information between repositories. None is a persistent object type or a root
-of trust — each is **representational, not frozen** (RFC 114 §3): every object it carries has identity
+Three formats of `sync` move information between repositories (a bundle and an archive are files too: see
+[Backup and Restore](../guide/backup-restore.md) and [Archive Format](archive-format.md)). None of the three is a persistent object type or a root
+of trust — each is **representational, not frozen**: every object it carries has identity
 already frozen elsewhere, and the artifact itself carries none of its own.
 
 - **`PSYNCSU1`** (sync summary) — one message per repository: every local `heads/*` ref, each with its
@@ -241,8 +244,8 @@ failures.
 The detailed persistence, seal-publication, and recovery framing lives in the
 [durability and crash recovery](./durability-recovery.md) reference.
 
-The active session is a queue: each `commit` appends one Patch and its witness to the default active WAL
-(RFC 166), and the queue holds up to the `PRIKK_ACTIVE_PATCH_LIMIT` bound described in the
+The active session is a queue: each `commit` appends one Patch to the default active WAL and writes its witness
+to the separate file `active/default/witness`, and the queue holds up to the `PRIKK_ACTIVE_PATCH_LIMIT` bound described in the
 [FAQ](../guide/faq.md). Active ref metadata records which branch ref owns a non-empty active WAL, and a
 commit for a different ref is refused while the queue is non-empty (`require_active_ref_for_non_empty_wal` in
 `crates/prikk-store/src/commit_boundary/active.rs`). Missing or malformed active ref metadata on a non-empty WAL is an integrity issue; stale
@@ -272,10 +275,9 @@ The diagnostic catalog lives in the
 ## What the data model does not hold
 
 No repository-format stability commitment (formats move in place with `prikk format upgrade`), no network
-transport or remote tracking (exchange is by files: [sync](../guide/sync.md)), no hosted forge trust, no audit or
+code and no remote tracking (exchange is by files: [sync](../guide/sync.md)), no hosted forge trust, no audit or
 plugin execution, no persisted proof objects, no rollback authorization policy, and no multi-maintainer
-publication policy. Platform gaps are in [platform support](platform-support.md). None of these is scheduled;
-what is refused by design is in [non-goals](non-goals.md).
+publication policy. Platform gaps are in [platform support](platform-support.md). What is refused by design is in [non-goals](non-goals.md).
 
 ## Claim-to-Source Anchors
 
@@ -283,7 +285,7 @@ what is refused by design is in [non-goals](non-goals.md).
 |---|---|
 | Object ids derive from type, schema version, payload length, and unsigned canonical payload. | [`id.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-object/src/id.rs), [`envelope.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-object/src/envelope.rs), [DC-09](https://github.com/prikk-vcs/prikk/blob/main/rfcs/archive/DC-09-PHASE-4-NODE-MODEL.md) |
 | Signatures are outside object identity; strict new envelopes enforce Ed25519 shape, tuple uniqueness, and canonical order. | [`envelope.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-object/src/envelope.rs), [`signature.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-object/src/signature.rs), [DC-39](https://github.com/prikk-vcs/prikk/blob/main/rfcs/done/DC-39-SIGNATURE-ENVELOPE-AUTHORITY.md) |
-| Current persistent object directories exclude RefUpdate. | [`layout.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/foundation/layout.rs), [`id.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-object/src/id.rs) |
+| No object container holds RefUpdate: it is stored inline in the ref log. | [`layout.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/foundation/layout.rs), [`id.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-object/src/id.rs) |
 | Patch payloads require non-empty contiguous operations and carry identity-bearing purpose. | [`patch.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-object/src/payload/patch.rs), [DC-10](https://github.com/prikk-vcs/prikk/blob/main/rfcs/done/DC-10-ROLLBACK-DRAFT-SIGNING.md) |
 | Worktree authoring derives baselines from authoritative replay or valid genesis. | [`node_authoring.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/commit_boundary/worktree_patch/node_authoring.rs), [DC-13](https://github.com/prikk-vcs/prikk/blob/main/rfcs/done/DC-13-NONDEFAULT-REF-GENESIS.md) |
 | Blocks contain parent ids, kind, Patch ids, state root, and optional snapshot Blob ref. | [`block.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-object/src/payload/block.rs), [`seal.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-cli/src/seal.rs) |

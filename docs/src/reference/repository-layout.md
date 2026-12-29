@@ -17,8 +17,8 @@ For format stability, migration limits, and release identity, see
 
 - Prikk is early implementation software and is not a production Git replacement.
 - `.prikk/` is Prikk's native repository format and is not Git-compatible storage.
-- `.prikk/FORMAT` is a current format-version gate, not a stable-format or migration guarantee.
-- Ref files are mutable pointers for convenience and recovery, not roots of trust.
+- `.prikk/FORMAT` is a format-version gate, not a stable-format or migration guarantee.
+- Ref pointers are mutable entries in a shared container, kept for convenience and recovery, and are not roots of trust.
 - Cache-like directories are initialized, but are not roots of trust; `init` makes no
   quarantine directory.
 - Durability and recovery claims are supported by current unit and integration tests, not by a
@@ -93,20 +93,21 @@ then writes it and changes no file.
       received-index-{a,b}.container
       received-index-generation.log
     locks/
+    tmp/
   trust/
     keys.container
     author-keys.container
     policy-{a,b}.container
     policy-generation.log
-    witness.container        (format 10; at format 9, from the first chain record)
+    witness.container        (format 10 and later; at format 9, from the first chain record)
     transitions.container    (from the first chain record)
   anchor/
-    trust.container          (format 10)
+    trust.container          (format 10 and later)
   unaccepted.container       (format 12: the log of work taken back; made by `format upgrade --to 12`, empty until the first `sync unaccept`)
   cache/
 ```
 
-Every file above except `trust/transitions.container` is created by `init`. Each is empty until first use, except `FORMAT` (its version) and
+`init` creates every file and directory above except `trust/transitions.container`, `unaccepted.container` and, when it makes a repository of format 8 or 9, `trust/witness.container` and `anchor/trust.container`. Each is empty until first use, except `FORMAT` (its version) and
 `current-branch` (`heads/main`). **No container, and none of the directories above, is created after `init`** — that is a design
 invariant, not an implementation detail, and it is what makes the repository durable on filesystems that
 cannot make a new directory entry durable. **The names a later command does create** are `trust/transitions.container` (the first
@@ -145,12 +146,12 @@ missing is [below](#refstmp-is-still-required).
 validates their presence at open; a repository an older prikk made may still have them ([what older releases left](release-compatibility.md#what-older-releases-left)). One dormant diagnostic still reads the
 `objects/` tree if present — see [Object Store](#object-store) below.
 
-New repositories contain `10` in `FORMAT`; a repository an older prikk made contains `6`, `7`, `8` or `9`, still opens, and moves
-to 10 in place with `prikk format upgrade`; `prikk format upgrade --to 11` (0.69.0) moves any of 6 to 10 to **format 11**, which a prikk older than 0.69.0 refuses, and `--to 12` (0.72.0) moves any of 8 to 11 to **format 12**, which a prikk older than 0.72.0 refuses;
-neither is ever made by `init` (see
+New repositories contain `10` in `FORMAT`, the default format; the newest format is 12. A repository an older prikk made contains `6`, `7`, `8` or `9`, still opens, and moves
+to 10 in place with `prikk format upgrade`. `prikk format upgrade --to 11` moves a repository of format 6 to 10 to **format 11**, which a prikk older than 0.69.0 refuses, and `--to 12` moves a repository of format 6 to 11 to **format 12**, which a prikk older than 0.72.0 refuses;
+`init` makes neither (see
 [Release Compatibility](release-compatibility.md#repository-format-transitions)). **Formats 1 through 5
 are rejected at open**, with an error naming the format found (*this repository uses format 5, which prikk no longer supports*) and saying there is no
-supported migration path; a number this build does not know (`0`, `12`, …) is rejected too (*unsupported format version: 12; … upgrade prikk before restoring or changing anything*).
+supported migration path; a number this build does not know (`0`, `13`, …) is rejected too (*unsupported format version: 13; this repository may have been written by a newer prikk (format version 13): upgrade prikk before restoring or changing anything*; for `0` the error is *unsupported format version: 0*).
 The format marker is a gate: a repository whose on-disk shape does not match what the code expects is
 refused rather than opened and left to fail later.
 
@@ -203,7 +204,7 @@ object: every record is durable before any entry names it, and what the import d
 stopped import leaves the chunk's records present and unindexed, which a resume appends again (the duplicates stay; `verify` does not mind them). A single write (`commit`, `seal`, `tag create`) is unchanged.
 
 **Nothing deletes an object, and nothing is rewritten.** Writing an id that already exists with
-identical bytes is a no-op. In formats 7 to 10 an id may hold several records, and **the last one is
+identical bytes is a no-op. From format 7 on an id may hold several records, and **the last one is
 authoritative**: another signer's copy of a stored object — the same type, schema and payload under other
 signatures — is written as one superseding record carrying the union of both signature sets, and the
 index's last entry for the id points at it. Every reader resolves an id to that last record, in every
@@ -245,8 +246,8 @@ It is useful for lookup and recovery, but is not trusted alone: verification che
 against RefState objects and ref-log evidence.
 
 `received-index-{a,b}.container` holds the same shape of entry for **received** refs — pointers
-imported by `prikk bundle import` under the separate `remotes/<name>` namespace (DC-78 §D4), never
-`refs/by-id/`: an imported RefState object keeps the origin repository's own embedded ref name, which
+imported by `prikk bundle import` and `prikk archive import` under the separate `remotes/<name>` namespace,
+not in the pointer index: an imported RefState object keeps the origin repository's own embedded ref name, which
 could never agree with a locally renamed pointer, so received refs get their own container and key
 space rather than a special case in the ordinary one. Last-entry-wins, the same as the ref-pointer
 index, and compacted the same way. This index is never consulted by `verify_repository` directly —
@@ -277,17 +278,24 @@ missing: …/refs/tmp*, exit `1`), with the way out: recreate it as a fresh `ini
 does not create it. Every other command works without it: repository open does not check it, `verify`'s scan of it for leftover
 pointer candidates finds nothing and exits `0`, and `commit` and `seal` neither need nor recreate it.
 
+A file found in `refs/tmp/` (a ref pointer candidate an older prikk left) is reported by `verify` and `doctor` as `PRIKK-VERIFY-REF-CANDIDATE-DEBRIS`.
+`prikk doctor --remove-ref-candidates` removes it, saving it in the recovery log first, and `--plan-only` previews that.
+
 ## Active Session
 
 The default active-session paths are:
 
 ```text
 active/default/queue.wal
-active/default/active.lock
 active/default/ref-name
+active/default/declarations
+active/default/witness
+active/default/active.lock
 ```
 
-These files are runtime-written, not guaranteed members of a bare initialized repository.
+`init` creates the first four, empty. `active.lock` is created by a command that writes and is not a member of a bare initialized repository.
+
+`declarations` holds the rename declarations of `prikk mv`, and `witness` holds the commit witness (see [durability and crash recovery](./durability-recovery.md)).
 
 `queue.wal` stores exact signed Patch envelopes before sealing. WAL records are load-bearing local
 session state: they are the pending changes that `seal` replays and publishes, but they are not sealed
@@ -423,18 +431,18 @@ persist across key removal, so it stays a single append-only file, never compact
 
 | Path or data | Classification | Current meaning |
 |---|---|---|
-| `.prikk/FORMAT` | Format gate | Required by repository open; `10` is the current format, which `init` makes (**`init --repository-format 8` or `9` makes an earlier one**, as an older release made it, plus the empty `.prikk/import/journal` that every `init` makes since 0.70.0; `prikk format show` prints a repository's); `11` (0.69.0) is made only by `prikk format upgrade --to 11`, and is opened and kept as it is. `init` writes it last, through a temporary file and a rename, so a killed `init` leaves no marker (or a `FORMAT.tmp.*` it ignores), never an empty one; absent or empty, every command names `prikk init` (nothing else is in `.prikk`) or `prikk format upgrade` (a populated repository). Formats `6`, `7`, `8` and `9` still open and are written as they are until `prikk format upgrade` moves them to `10` in place (the chain's anchor and, where there is none, its witness, the marker, and the replay-verified cache its `verify` writes; no downgrade). Formats 1-5 are rejected at open, with no bridge and no in-place migration. |
+| `.prikk/FORMAT` | Format gate | Required by repository open. `10` is the default format, the one `init` makes (**`init --repository-format 8` or `9` makes an earlier one**, as an older release made it, plus the empty `.prikk/import/journal` that every `init` makes; `prikk format show` prints a repository's). `11` is made only by `prikk format upgrade --to 11`, and `12`, the newest format, only by `--to 12`; both are opened and kept as they are. `init` writes it last, through a temporary file and a rename, so a killed `init` leaves no marker (or a `FORMAT.tmp.*` it ignores), never an empty one; absent or empty, every command names `prikk init` (nothing else is in `.prikk`) or `prikk format upgrade` (a populated repository). Formats `6`, `7`, `8` and `9` still open and are written as they are until `prikk format upgrade` moves them to `10` in place (the chain's anchor and, where there is none, its witness, the marker, and the replay-verified cache its `verify` writes; no downgrade). Formats 1-5 are rejected at open, with no bridge and no in-place migration. |
 | `.prikk/config` | Local settings, optional | Written only by `prikk config set` (`unset` removes the file); absent means every key takes its default. One key today, `incoming.max-object-bytes`. Never authority for history and never read from the worktree or from anything imported, so nothing received can set a value in it; `bundle verify`, which opens no repository, does not read it, and an older `prikk` build ignores it. |
-| `containers/<type>/a.container` | Content-addressed object authority | One checksum-framed record per object in format 6; in formats 7 to 10 an id may hold several, and the last is authoritative. Authority when the frame checksum verifies, the envelope validates, and its computed id/type match the requested object. `objects/` is a retired remnant `init` does not create; authority for nothing. |
+| `containers/<type>/a.container` | Content-addressed object authority | One checksum-framed record per object in format 6; from format 7 on an id may hold several, and the last is authoritative. Authority when the frame checksum verifies, the envelope validates, and its computed id/type match the requested object. `objects/` is a retired remnant `init` does not create; authority for nothing. |
 | `refs/containers/log-a.container` (`log-b.container` reserved) | Publication evidence | Shared, append-only signed RefUpdate records for every ref, interleaved; authoritative only with valid chain, object, signature, and trust checks. |
 | `trust/policy-{a,b}.container` and `trust/keys.container` | Repository-local trust authority | Current local MAINTAINER trust input for seal and verify publication-trust checks. `policy-{a,b}` is compacted by `prikk compact --trust-policy` (the live slot is named by its own generation log); `keys.container` has no slot pair and is never compacted — TOFU history must persist across key removal. |
 | `trust/transitions.container`, `trust/witness.container` | The trust chain and its witness | One record per change to the adopted set (format 9 to 12), and one record per chain record beside it. See [the threat model](trust-threat-model.md). |
-| `anchor/trust.container` | The chain's anchor (format 10) | A second witness, outside `trust/`, so that losing that directory is refused: at format 10 an absent anchor is `PRIKK-TRUST-CHAIN-BROKEN`. It never travels in a bundle or an archive. |
+| `anchor/trust.container` | The chain's anchor (format 10 and later) | A second witness, outside `trust/`, so that losing that directory is refused: from format 10 on, an absent anchor is `PRIKK-TRUST-CHAIN-BROKEN`. It never travels in a bundle or an archive. |
 | `unaccepted.container` | The log of work taken back (format 12, 0.72.0) | One record for each `prikk sync unaccept` (the claims taken back; **at most 65,536 claims**, all or nothing: a command over that refuses before it writes) and one or more for each `prikk sync accept` that brings claims back (a stop between two records is safe: the same command run again writes the rest); the last record about a claim decides. **An empty file is a log in which nothing was taken back; a missing one, at format 12, is damage and is never read as that.** It holds a fact nothing else records, so a restore of `.prikk/` must carry it. Its way out when it is damaged inside is `prikk doctor --unaccept-all`; when it ends in an incomplete record, `prikk doctor --repair-tails`. It never travels in a bundle or an archive. |
 | `active/default/queue.wal` | Local active-session state | Pending signed Patch envelopes before seal; load-bearing for the active session, not sealed history. |
 | `active/default/ref-name` | Local active-session metadata | Identifies which ref owns a non-empty active WAL; not sealed history. |
 | `refs/containers/pointer-index-{a,b}.container` | Mutable convenience pointer | Shared, append-only, last-entry-wins RefState pointer for every ref; fast current-state lookup and recovery target; not trusted without RefState/ref-log checks. Compacted by `prikk compact --pointer-index`; the live slot is named by its own generation log, not always `a` — see [Compaction](#compaction). |
-| `refs/containers/received-index-{a,b}.container` | Mutable convenience pointer | Same shape as the ref-pointer index, for imported `remotes/<name>` refs (`prikk bundle import`); not consulted by `verify_repository` directly. Compacted by `prikk compact --received-index`. |
+| `refs/containers/received-index-{a,b}.container` | Mutable convenience pointer | Same shape as the ref-pointer index, for imported `remotes/<name>` refs (`prikk bundle import`, `prikk archive import`); not consulted by `verify_repository` directly. Compacted by `prikk compact --received-index`. |
 | `*-generation.log` (`pointer-index-`, `received-index-`, `policy-`) | Compaction state | Records which slot (`a`/`b`) is currently live for its own container; empty means `a`. Not history or trust evidence — see [Compaction](#compaction). |
 | `active/default/active.lock`, `refs/locks/*.lock`, and the five container locks (`pointer-index.lock`, `log.lock`, `received-index.lock`, `policy.lock` and `objects.lock`, under `refs/containers/`, `trust/` or `containers/`) | Local synchronization | Prevent concurrent writers, and (for the container locks) a concurrent `prikk compact` run; not history or trust evidence. Recoverable after a crash via `prikk unlock` — see [concurrency and locking](./concurrency-locking.md). |
 | `cache/` | Initialized, rebuildable, non-root | Never authority; a corrupt or absent cache file is not an error and does not change any result. |
@@ -446,7 +454,7 @@ persist across key removal, so it stays a single append-only file, never compact
 
 ## Not Provided and Not Stable
 
-`prikk format upgrade` moves a format-6, 7, 8 or 9 repository to 10 in place, after verification, keeping its history (`--to 11` goes on to 11; see
+`prikk format upgrade` moves a format-6, 7, 8 or 9 repository to 10 in place, after verification, keeping its history (`--to 11` goes on to 11 and `--to 12` to 12; see
 [Release Compatibility](release-compatibility.md#repository-format-transitions)). Formats 1 through 5 are not migrated: formats 3, 4 and 5 were
 never used in a released prikk, format-1 and format-2 support was removed after 0.19.0, and the open error says there is no supported migration
 path. Copying
@@ -454,17 +462,17 @@ path. Copying
 
 Exchange is by files: [sync](../guide/sync.md), [merge](../guide/merge.md), and [backup and
 restore](../guide/backup-restore.md) (a bundle carries one ref, an archive the whole repository). `prikk doctor --rebuild-caches`
-rebuilds the derived caches. Not provided, and not scheduled: garbage collection, remote trust, hosted forge semantics, remote
-tracking, and full cross-platform filesystem validation ([platform support](platform-support.md)).
+rebuilds the derived caches. Not provided: garbage collection, remote trust, hosted forge semantics, remote
+tracking (prikk has no network code), and full cross-platform filesystem validation ([platform support](platform-support.md)).
 
 ## Claim-to-Source Anchors
 
 | Claim | Source anchors |
 |---|---|
 | Repository initialization creates the listed directories and writes `.prikk/FORMAT`. | [`layout.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/foundation/layout.rs), [DC-31](https://github.com/prikk-vcs/prikk/blob/main/rfcs/done/DC-31-REPOSITORY-LAYOUT-AUTHORITY-REFERENCE.md) |
-| `.prikk/FORMAT` selects format 10 for new repositories; formats 6, 7, 8 and 9 still open and upgrade in place; formats 1-5 are rejected at open. | [`layout.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/foundation/layout.rs), [DC-40](https://github.com/prikk-vcs/prikk/blob/main/rfcs/done/DC-40-STATE-MERKLE-FORMAT-TRANSITION.md) |
+| `.prikk/FORMAT` selects format 10 for new repositories; formats 6, 7, 8 and 9 still open and upgrade in place; formats 11 and 12 are made by `format upgrade --to 11` and `--to 12`; formats 1-5 are rejected at open. | [`layout.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/foundation/layout.rs), [DC-40](https://github.com/prikk-vcs/prikk/blob/main/rfcs/done/DC-40-STATE-MERKLE-FORMAT-TRANSITION.md) |
 | Persistent objects are checksum-framed records appended into per-type containers allocated at `init`. | [`layout.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/foundation/layout.rs), [`object_store.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/object_store.rs) |
-| Seven object types currently have initialized persistent object directories; `RefUpdate` is inline-only in ref logs. | [`layout.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/foundation/layout.rs), [`object_store.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/object_store.rs), [`refs/container.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/refs/container.rs) |
+| Seven object types have an object container allocated at `init`; `RefUpdate` is inline-only in ref logs. | [`layout.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/foundation/layout.rs), [`object_store.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/object_store.rs), [`refs/container.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/refs/container.rs) |
 | Ref storage keys are SHA-256 hex digests of human-readable ref names, shared by the pointer index, the log container, and per-ref lock files. | [`layout.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/foundation/layout.rs), [`refs.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/refs.rs) |
 | The ref-pointer index is a shared, append-only, last-entry-wins container holding every ref's own current-pointer entry (name, RefState id, storage key). | [`refs/pointer_index.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/refs/pointer_index.rs), [`refs.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/refs.rs), [data model](./data-model.md) |
 | The ref-log container is a shared, append-only sequence holding every ref's own signed RefUpdate envelopes, interleaved, with frame magic, checksums, and per-ref replay semantics. | [`refs/container.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/refs/container.rs), [`refs.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/refs.rs), [durability and crash recovery](./durability-recovery.md) |
@@ -472,7 +480,7 @@ tracking, and full cross-platform filesystem validation ([platform support](plat
 | Trust policy and maintainer public-key files are written by the trust command and define current repository-local MAINTAINER trust. | [`trust.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/trust.rs), [`layout.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/foundation/layout.rs), [security and signing setup](../guide/security-setup.md) |
 | Verification checks object placement, ref pointer/log consistency, active WAL state, and publication trust within current limits. | [`verify.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/verify.rs), [integrity and recovery diagnostics](./integrity-recovery.md), [trust and threat model](./trust-threat-model.md) |
 | `cache/` is initialized but not a root of trust; `quarantine/` is retired and not initialized, and `gc/` is not an initialized directory. | [`layout.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/foundation/layout.rs), [DC-31](https://github.com/prikk-vcs/prikk/blob/main/rfcs/done/DC-31-REPOSITORY-LAYOUT-AUTHORITY-REFERENCE.md) |
-| The received-ref index is a shared, append-only, last-entry-wins container for imported `remotes/<name>` pointers, kept separate from `refs/by-id/` because an imported RefState's own embedded ref name can never agree with a locally renamed pointer. | [`received.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/received.rs), [`received_index.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/received/received_index.rs) |
+| The received-ref index is a shared, append-only, last-entry-wins container for imported `remotes/<name>` pointers, kept apart from the ref-pointer index because an imported RefState's own embedded ref name can never agree with a locally renamed pointer. | [`received.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/received.rs), [`received_index.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/received/received_index.rs) |
 | Three containers (ref-pointer index, received-ref index, trust policy) each have a generation log naming which slot is live, defaulting to `a` when empty *and slot `b` itself holds no data* -- an empty log over a non-empty slot `b` deduces the live slot by testing both directions (is either slot a compaction of some earlier point in the other's own history, or did the other take real writes after a full compaction of it; handoff 165), warning (`verify`/`doctor`) rather than refusing when one direction decides it; when neither or both directions hold with disagreeing folds, the state is genuinely ambiguous (proven by command-built cases with byte-identical slots and opposite answers) and refuses with its own typed error, naming `prikk compact --received-index|--trust-policy --keep-slot a|b --plan-only` first, to see both slots and choose, then a whole-`.prikk/` backup; for the pointer index (no `--keep-slot`), the rebuild; a restore refuses outright in either state, being a deliberate writer; `prikk compact` reads the live slot, writes the reduced set to the other slot durably, then appends a generation record naming it live -- for the received index and the trust policy container, when the live slot it read was itself deduced, it first saves the slot it is about to overwrite, and the generation log, as one recovery run, both saves landing before either file is written; for the ref pointer index, `compact --pointer-index` instead refuses outright in the deduced state and names the rebuild, which needs no such save at all; `--plan-only` performs the same read with no write. Object containers and the ref log allocate an unused `b` slot and never compact; the trust key container has no slot pair at all. | [`generation.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/foundation/generation.rs), [`compact.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/compact.rs), [`lock.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/lock.rs) |
 
 ## Provenance
