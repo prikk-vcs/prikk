@@ -133,7 +133,7 @@ Each row is one flag that changes the repository, or, for `--repair-main-ref`, o
 | `--unaccept-all` | Replaces a log of work taken back that is missing or damaged inside. | A sound log, an incomplete record at the end of the log, a format below 12. |
 | `--discard-damaged-commits` | Removes an acknowledged commit the active WAL no longer holds soundly, or declares it lost. | Anything else. |
 | `--restore-queue-target --ref <ref>` | Gives a queued commit that has no owner its ref back. The ref always comes from you, never from the witness. | Without a witness, a ref that is not your current branch, unless `--not-current-branch` is given. |
-| `--cancel-import <id>` | Cancels an interrupted `archive import`: saves the bytes it appended and cuts every container it touched back to its own starting length. | An id for which no import is present. |
+| `--cancel-import <id>` | Cancels an interrupted `archive import`: saves the bytes it appended and cuts every container it touched back to its own starting length. It also removes the stale temporary file of a killed cache write under `.prikk` (a live writer's is kept) and says how many. | An id for which no import is present. |
 | `--recovery-restore <run id>` | Undoes one repair run, its steps in reverse order. | A run unless every file still holds what the run left. |
 | `--recovery-clear` | Removes every saved entry of the recovery log, permanently. | Nothing of its own. |
 | `--repair-main-ref` | Nothing. | Always: `--repair-main-ref has no implemented repair; doctor cannot reconstruct a missing heads/main ref`. |

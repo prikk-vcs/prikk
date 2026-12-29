@@ -281,7 +281,7 @@ A file written inside the file system's current timestamp tick gets no entry in 
 | not in NFC (format 8 or later), or any non-ASCII name in format 6 or 7 | `untracked` | `refused`, the reason in `refusal` |
 | holds a character of the decode table | `unsupported-path` | `refused` |
 
-An importer (`bundle import`, `bundle preview`, `archive import`, `sync accept`) refuses an artifact that carries a non-ASCII path when the receiving repository is format 6 or 7, whatever format the artifact declares, naming the path and `prikk format upgrade` and writing nothing. [`bundle`](share.md#bundle) lists its refusal id for the first three. See [Paths](../path-safety.md).
+An importer (`bundle import`, `bundle preview`, `archive import`, `sync accept`) refuses an artifact that carries a non-ASCII path when the receiving repository is format 6 or 7, whatever format the artifact declares, naming `prikk format upgrade` and writing nothing. `archive import` and `sync accept` name the path; `bundle import` and `bundle preview` name the format the bundle declares. [`bundle`](share.md#bundle) lists its refusal id for the first three. See [Paths](../path-safety.md).
 
 ### Options of `commit`
 

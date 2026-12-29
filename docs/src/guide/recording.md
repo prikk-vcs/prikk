@@ -91,7 +91,7 @@ Path handling is strict: a worktree path that is not UTF-8 fails closed, and the
 
 ## Content-Anchored Text Edits
 
-A modified text file becomes one `edit-text` operation. It holds the one span that encloses every change, chosen by the common prefix and suffix of the old and new bytes and widened to whole UTF-8 characters. A patch names the node and the text around the span, never a byte or line offset, so no offset is part of its identity and replay needs none: replay finds the span by its old text, the hashes of the text on both sides, and its span id, then splices exactly.
+A modified text file becomes one `edit-text` operation. It holds the one span that encloses every change, chosen by the common prefix and suffix of the old and new bytes and widened to whole UTF-8 characters. A patch names the node and the text around the span, never a byte or line offset, so no offset is part of its identity and replay needs none ([the rules replay applies](../reference/data-model-lifecycle.md#patch-and-operations)).
 
 - Only modified tracked files are candidates, and both the baseline and the new bytes must be valid UTF-8.
 - A change is never split: two separate changes to one file are one edit (`text edits: 1`).
