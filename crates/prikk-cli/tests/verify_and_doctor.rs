@@ -41,6 +41,8 @@ mod rfc163_generation_log;
 mod rfc163_n6_trailing_partial_suppressed;
 #[path = "verify_and_doctor/rfc163_write_never_buries_a_crash_state.rs"]
 mod rfc163_write_never_buries_a_crash_state;
+#[path = "verify_and_doctor/doctor_lists_have_one_home.rs"]
+mod doctor_lists_have_one_home;
 #[path = "verify_and_doctor/rfc164_a6_item4_repair_tails_plan_only.rs"]
 mod rfc164_a6_item4_repair_tails_plan_only;
 #[path = "verify_and_doctor/rfc164_addendum1_matrix.rs"]

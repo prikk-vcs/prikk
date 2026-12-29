@@ -527,3 +527,89 @@ fn the_archive_writers_meeting_a_held_lock_are_lock_conflict() {
     }
     let _ = std::fs::remove_dir_all(target);
 }
+
+/// The ids of the table `### `details`, per id` of `docs/src/reference/json.md`: the first cell of each row, every code span of it, except the
+/// closing row `every other id`. **The one home of the list of refusal ids that carry `details`.**
+fn ids_with_details_in_json_md() -> std::collections::BTreeSet<String> {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .and_then(Path::parent)
+        .expect("repository root")
+        .join("docs/src/reference/json.md");
+    let page = std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("read {}: {error}", path.display()));
+    let mut ids = std::collections::BTreeSet::new();
+    let mut inside = false;
+    for line in page.lines() {
+        if line.starts_with("### ") {
+            inside = line.contains("per id");
+            continue;
+        }
+        if !inside || !line.starts_with("| ") || line.starts_with("| id ") || line.starts_with("|---") {
+            continue;
+        }
+        let Some(first) = line.split('|').nth(1) else {
+            continue;
+        };
+        if first.contains("every other id") {
+            continue;
+        }
+        for (index, piece) in first.split('`').enumerate() {
+            if index % 2 == 1 {
+                ids.insert(piece.to_owned());
+            }
+        }
+    }
+    ids
+}
+
+/// **The page's list of ids with `details` and the program agree on every refusal the conformance cases reach.** An id in the page's table
+/// prints an object in `details`; an id that is not in it prints `null`; and every id of the table is a string the program has. Ids with no case
+/// in the table (the claim ids, which need a claim chain) are held by their own tests beside their fixtures; the last assertion names how many
+/// the cases reached, so a table that stopped being read cannot pass.
+/// **Perturb:** remove `over-max-bytes` from the page's table, or add `not-a-repository` to it: this names the id.
+#[test]
+fn the_details_table_of_json_md_and_the_program_agree_on_every_refusal_the_cases_reach() {
+    let documented = ids_with_details_in_json_md();
+    assert!(documented.len() >= 10, "parsed only {documented:?} from the table of json.md");
+    let f = fixture();
+    let mut reached_with = std::collections::BTreeSet::new();
+    for (name, dir, args, _command, id) in &refusal_cases(&f) {
+        let refs: Vec<&str> = args.iter().map(String::as_str).collect();
+        let (stdout, stderr, _code) = text(&run(dir, &refs));
+        let docs = documents(&stdout).unwrap_or_else(|| panic!("{name}: not documents: {stdout:?}\n{stderr}"));
+        let Some(document) = docs.first() else {
+            continue;
+        };
+        let carries = details(document) != "null";
+        assert_eq!(
+            carries,
+            documented.contains(*id),
+            "{name} ({id}): the program prints {} in `details`, and the table of json.md {} the id",
+            if carries { "an object" } else { "null" },
+            if documented.contains(*id) { "lists" } else { "does not list" }
+        );
+        if carries {
+            reached_with.insert((*id).to_owned());
+        }
+    }
+    assert!(!reached_with.is_empty(), "no case reached an id with details");
+    // Every documented id is a string the program has (a renamed id cannot stay in the table).
+    let mut sources = String::new();
+    for directory in ["crates/prikk-cli/src", "crates/prikk-store/src", "crates/prikk-error/src"] {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().and_then(Path::parent).expect("repository root").join(directory);
+        let mut stack = vec![root];
+        while let Some(next) = stack.pop() {
+            for entry in std::fs::read_dir(&next).expect("read a source directory").flatten() {
+                let path = entry.path();
+                if path.is_dir() {
+                    stack.push(path);
+                } else if path.extension().and_then(|e| e.to_str()) == Some("rs") {
+                    sources.push_str(&std::fs::read_to_string(&path).unwrap_or_default());
+                }
+            }
+        }
+    }
+    for id in &documented {
+        assert!(sources.contains(&format!("\"{id}\"")), "{id} is in the table of json.md and is not a string of the program");
+    }
+}
