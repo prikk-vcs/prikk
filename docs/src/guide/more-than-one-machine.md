@@ -16,9 +16,13 @@ adopted maintainer keys: 1
 
 your keys are in laptop/.config/prikk
 every new shell finds them -- nothing to export
+
+next steps:
+  prikk commit -m "<message>"
+  prikk seal --allow-no-audit  # no audit trust policy is configured yet; see `prikk seal --help`
 ```
 
-**Why a key per machine: a secret never travels.** A seed is a file; copying it to another machine puts the secret in two places, and a lost machine then cannot be answered (the [last section](#5-backing-up-a-seed) says what that costs). A second key makes the second machine a second signer that you can add and, if it is lost, retire.
+**Why a key per machine: a secret never travels.** A seed is a file; copying it to another machine puts the secret in two places, and a lost machine then cannot be answered (the [section on backing up a seed](#5-backing-up-a-seed) says what that costs). A second key makes the second machine a second signer that you can add and, if it is lost, retire.
 
 **What this means for authorship.** One person on two machines is **two authors** to prikk: two author key ids, two public keys. Nothing joins them, and nothing needs to. [Section 3](#3-check-an-author-out-of-band) is how you tell, on one machine, that a patch really came from your other one.
 
@@ -155,6 +159,7 @@ laptop$ prikk trust maintainer rotate --from ed25519-d1d2e062b7c2dab7 --to ed255
 rotated maintainer key: ed25519-d1d2e062b7c2dab7 to ed25519-de7f56b3ab3aecea
 ed25519-d1d2e062b7c2dab7 is retired from the current tip of 1 ref(s): everything in this repository now stays verifying
 ed25519-de7f56b3ab3aecea is adopted from this record on
+trust tip: 885d3041…
 ```
 
 **What you lose with a lost machine** is what was only there: work not yet sealed and sent, and the seeds. Backups of the repository ([Backup and Restore](backup-restore.md)) are how you keep the first; the next section is the second.
@@ -312,6 +317,9 @@ Nothing was written, and `verify` exits `0` (the refusal says so since 0.71.0; t
 
 ```
 desktop$ prikk diff --from 3a551646… --to heads/main
+diff repository: desktop/repo/.prikk
+from: block 3a551646…
+to: heads/main (block …)
 entries: 2
 modified a.txt
 --- a/a.txt

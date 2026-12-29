@@ -114,7 +114,7 @@ active WAL records: 1
 trailing partial WAL bytes: 0
 heads/main RefState: ...
 queued patches: 1 targeting heads/main
-  26abc3f8 fix the typo  (1 operation)
+  470f84b6 notes, not yet sealed  (1 operation)
 ...
 ```
 
@@ -146,6 +146,8 @@ wrote ../backup.bundle
 because `../backup.bundle` already existed from the first export. (`repository format: 8` is what a bundle
 declares for a repository of format 8, 9, 10, 11 or 12: the trust chain that formats 9 to 12 add does not travel in a bundle.)
 
+**`archive export` is not silent about queued work.** It refuses and writes nothing, and names each session that holds some (the first line is ``error: precondition not met: export refuses: at least one active session holds queued, unsealed commits, which live only in that session's own WAL and would be silently lost from the archive -- run `prikk seal` for each named session first, then export again:``). Only `bundle export` says nothing.
+
 ## A bundle is one ref
 
 `bundle export` takes exactly one `--ref`. A repository with several branches needs a bundle per
@@ -154,7 +156,7 @@ bundle you make, not only here.
 
 For every ref, every object, and the trust material in one file, see
 [The Archive Format](../reference/archive-format.md) instead: `prikk archive export <file>` carries
-the history the repository reaches: every object a branch, a tag, a received ref, accepted work not yet sealed or the trust chain reaches, and not what nothing reaches (`prikk verify` lists those objects as `unreached`, and the export says how many it left out). **After a restore, an id of removed history reads nothing:** `prikk show <id>` says `no object <id> in the repository`. Take a copy of `.prikk/` if you want what an archive leaves out. `prikk archive verify <file>` reads one back and checks structure, reference closure and every
+the history the repository reaches: every object a branch, a tag, a received ref, accepted work not yet sealed or the trust chain reaches, and not what nothing reaches (`prikk verify` lists those objects as `unreached`, and the export says how many it left out). **After a restore, an id of removed history reads nothing:** `prikk show <id>` refuses with `no object <id> in the object store or the active WAL; …`. Take a copy of `.prikk/` if you want what an archive leaves out. `prikk archive verify <file>` reads one back and checks structure, reference closure and every
 signature against the archive's own carried key material, reporting *internally consistent*, never
 *trusted*; it needs no repository and writes nothing (run inside a repository, it also says whether each
 carried maintainer key is already adopted there, not adopted, or conflicting with an adopted key). A
@@ -181,11 +183,9 @@ refuses such a history before the first write, as 0.71.0 does. The old content a
 [what older releases left](../reference/release-compatibility.md#what-older-releases-left), and run `archive verify`
 on it before relying on it.
 
-**A repository holding any file over 256 MiB cannot be archived.** `archive export` (and
-`bundle export`, for a ref that reaches such a file) refuses up front, naming the over-bound
-object, and writes nothing — the same per-object bound `archive import`/`bundle import` already
-enforce when reading one back. A copy of this repository's own `.prikk/` directory is the real
-backup for a repository in this state.
+**A repository that holds an object over 256 MiB cannot be archived**, even when nothing reaches the object.
+`archive export` refuses before it writes anything. What refuses, and the way that works, is in
+[What an archive leaves out, and how to get a store without a taken-back commit](#what-an-archive-leaves-out-and-how-to-get-a-store-without-a-taken-back-commit).
 
 **If the archive's own exported local ref and one of its own carried received pointers would land
 at the same `remotes/<ref>` name** — because the source repository itself once `bundle import`ed
@@ -206,7 +206,7 @@ removes the files it wrote into the worktree, if you have not changed them. A fi
 is kept and named (it is an untracked file then), and so is a file that was there before the import
 with the archive's own bytes; `--plan-only` lists what it would remove and what it would keep. If the process was killed outright — a real
 `SIGKILL`, a lost machine, not a command that returned an error on its own — its lock files are
-still on disk (nothing steals a lock automatically: see `prikk unlock`'s own guide), and `doctor`'s
+still on disk (nothing steals a lock automatically: see [Stale Locks and Manual Cleanup](../reference/concurrency-locking.md#stale-locks-and-manual-cleanup)), and `doctor`'s
 own message says so, naming `prikk unlock` *first*, ahead of resume or cancel. The sequence is
 always the same order: `prikk doctor` to see what is true, `prikk unlock --lock <path>` for each
 lock it (or `prikk unlock` on its own) lists, if any are present, and only then the same import
@@ -217,11 +217,11 @@ What the two ways out do, and say:
 - **A resumed `--adopt` import of a branch left part-way published** ends *adopted as a local branch*, with the rest of the chain published, the files written and the switch marker cleared (0.67.0 and 0.68.0 said *heads/main: landed as remotes/heads/main (not adopted -- a local branch heads/main already exists …)* and landed the whole history as `remotes/…`).
 - **Both ways out remove the stale temporary file of a killed cache write** under `.prikk` (its writer judged gone; a live or unjudgeable writer's is kept) and say how many.
 - **An import that starts while a `--cancel-import` of the same journal runs** writes nothing and exits `1`: *the import journal changed while this import was starting … run the same import again*.
-- **An import journal written since 0.69.0 is version 3**, and 0.68.0 and before cannot read it: finish or cancel with the prikk that began it, or upgrade. This prikk reads versions 1 and 2 and says what a version 1 or 2 journal cannot tell it (which files were there before the import).
+- **An import journal is version 3**, and 0.68.0 and before cannot read it: finish or cancel with the prikk that began it, or upgrade. This prikk reads version 3, and also versions 1 and 2, and says what a version 1 or 2 journal cannot tell it (which files were there before the import).
 
 ## What an archive leaves out, and how to get a store without a taken-back commit
 
-`prikk uncommit` takes a commit back from the history, and `prikk received remove` forgets a received ref, but **the content they leave behind stays in this repository's store, and no command removes it**: `prikk show <id>`, `prikk tree` and `prikk extract` read any object the store holds, by its id. Since 0.71.0 `prikk archive export` **leaves out** what nothing reaches (the objects `prikk verify` lists as unreached), says how many (`left out: 9 object(s) that nothing reaches (…)`; `left_out` in `--format json`), and carries accepted work that is not yet sealed (`prikk sync pending` lists it). So **an archive is a copy without the taken-back content, and a copy of `.prikk/` is not.** If a commit held a password, change the password: a copy of the directory, an older backup and a bundle made before it was taken back keep it.
+`prikk uncommit` takes a commit back out of the queue, and `prikk received remove` forgets a received ref, but **the content they leave behind stays in this repository's store, and no command removes it**: `prikk show <id>`, `prikk tree` and `prikk extract` read any object the store holds, by its id. Since 0.71.0 `prikk archive export` **leaves out** what nothing reaches (the objects `prikk verify` lists as unreached), says how many (`left out: 9 object(s) that nothing reaches (…)`; `left_out` in `--format json`), and carries accepted work that is not yet sealed (`prikk sync pending` lists it). So **an archive is a copy without the taken-back content, and a copy of `.prikk/` is not.** If a commit held a password, change the password: a copy of the directory, an older backup and a bundle made before it was taken back keep it.
 
 The way to a **store without** it is an archive, imported into a new repository. Walked on a repository whose commit holding a marker was taken back (`marker files` is `grep -rl <marker> .prikk | wc -l`):
 
@@ -237,11 +237,29 @@ new$ prikk verify                                      # exit 0
 
 The archive does not carry the history of the trust chain; `prikk trust export` and `prikk trust import` give the new repository the keys it needs. Do the same with a new directory and not over the old repository. When the export prints `not filtered: …`, the repository's reached history could not be walked, or a file it relies on lost something (the line says what): nothing was left out, and content that was taken back may be in that archive. A `note:` line means the archive was filtered and the export could not tell whether a received branch was lost from a file that only appends; read it before you rely on the archive for that branch.
 
-**A restored repository answers nothing for an id of removed history.** After a restore from an archive `prikk show <id>` says `no object <id> in the repository`, as it should: the id is not part of the history the archive carries.
+**An object over the bound stops `archive export`, even when nothing reaches it.** The bound is 256 MiB of an object's encoded size: a file's content plus 69 bytes, so a file a little under 256 MiB is over it (`archive import` and `bundle import` refuse the same objects when they read one back). `archive export` checks every object in the store and not only what a branch reaches. A commit taken back with `prikk uncommit` leaves its file in the store (`prikk verify` exits `0` and lists it as unreached), and the export still refuses:
+
+```text
+error: precondition not met: export refuses: the blob container holds a record (position 2) declaring more than the per-object bound of 268435456 bytes -- `archive import` would refuse it too; this repository cannot be archived as is
+```
+
+`bundle export --ref <branch>` refuses only for a branch that reaches such an object (`error: an object declares 268435469 bytes, over the per-object bound of 268435456 bytes`), and it writes nothing then. So the way to a store without the object is a bundle of the branch, adopted in a new repository, and that store can be archived. Make one bundle for each branch you keep (a bundle is one ref: [above](#a-bundle-is-one-ref)):
+
+```text
+old$ prikk bundle export --ref heads/main --output ../backup.bundle
+new$ prikk init
+new$ prikk trust maintainer add --key-id <id> --public-key <hex>   # the key that sealed the branch
+new$ prikk bundle import --input ../backup.bundle --adopt
+new$ prikk verify                                                  # exit 0
+```
+
+If the new repository has no maintainer key of its own, make the bundle with `--with-ref-log` ([Following One Branch From a Shared Place](shared-branch.md)). When a branch itself reaches an object over the bound, neither an archive nor a bundle carries it: a copy of this repository's `.prikk/` directory is the backup.
+
+**A restored repository answers nothing for an id of removed history.** After a restore from an archive `prikk show <id>` refuses with `no object <id> in the object store or the active WAL; …`, as it should: the id is not part of the history the archive carries.
 
 ## Work taken back, and a retired key (repository format 12)
 
-*(0.72.0.)* Two things a format-12 repository decides that a restore must not undo:
+*(0.72.0.)* Three facts of a format-12 repository that a restore must not undo or lose:
 
 - **Work taken back with `prikk sync unaccept` is not in an archive made afterwards** (`archive export` leaves the claims, and the patches and blobs only they reach, out, and says `left out: N claim(s) of work taken back`). An archive made **before** still holds it. Imported into a **new** repository, that older archive brings the work back as pending, because the new repository's log knows nothing of it; imported into the repository that took it back, a claim taken back stays so (`archive import` never brings a claim back; only `prikk sync accept` of an artifact that carries it does: the same one, or a later one from the same branch). So **if work was taken back because it must not return, do not restore from an archive made before**, and keep the artifact if you may want it.
 - **A copy of `.prikk/` must carry `.prikk/unaccepted.container`.** At format 12 a missing log is damage and is never read as *nothing was taken back*: `prikk sync pending`, `sync accept`, `sync unaccept`, `sync seal --claim` and `archive export` refuse over it and `verify` exits `1`; `prikk doctor --unaccept-all --plan-only` says what the way out would do (it takes back every accepted claim whose patches no block holds), and [Troubleshooting](troubleshooting.md#sync-and-bundles) walks it.
@@ -271,7 +289,7 @@ note: this bundle contains one ref's closure only -- other refs in the source re
 note: this checks structural and internal consistency only -- no signature is cryptographically verified (a standalone bundle carries no trust material to check one against), and this bundle's own author-key section is recorded here, never independently verified, the same as at import. A verified bundle is not yet a trusted one -- import it and run `prikk verify` for that.
 ```
 
-A script reads the same answer with `--format json` (`bundle-verify-v1`): `ref_name`, `ref_state_id`, `tip_block_id`, `object_count`, `author_key_count`, `manifest` (`null` for a bundle that predates the manifest section) and `note`. **It verifies structure only, as the text says: no signature is checked, so a `bundle-verify-v1` document means the file is intact, never that its history is trusted.** A file that is not a valid bundle is a `refusal-v1` with the id `input-undecodable`, and exit 1. Fields: the [JSON reference](../reference/json.md#bundle-verify-v1).
+A script reads the same answer with `--format json` (`bundle-verify-v1`): `ref_name`, `ref_state_id`, `tip_block_id`, `object_count`, `author_key_count`, `ref_log_record_count`, `ref_state_count`, `manifest` (`null` for a bundle that predates the manifest section; otherwise `repository_format`, `tool_version` and `scope`) and `note`. **It verifies structure only, as the text says: no signature is checked, so a `bundle-verify-v1` document means the file is intact, never that its history is trusted.** A file that is not a valid bundle is a `refusal-v1` with the id `input-undecodable`, and exit 1. Fields: the [JSON reference](../reference/json.md#bundle-verify-v1).
 
 ## Restore
 
@@ -308,7 +326,8 @@ is held), `diverged` (both sides moved) or `does-not-connect` (no shared history
 refused when a pointer already exists, before anything is written (``error: precondition not met: bundle
 import: this delivery classifies as `rollback` against remotes/heads/main's current pointer -- refusing
 rather than silently rewriting received history; pass --allow-non-fast-forward to accept a delivery
-that does not simply extend the pointer it would replace``). Restoring an older backup over a newer copy therefore
+that does not simply extend the pointer it would replace. That pointer holds work the local branch does not (a pointer
+whose blocks the branch holds is replaced without a flag): merge it first``). Restoring an older backup over a newer copy therefore
 needs `--allow-non-fast-forward`, given on purpose. `--format json` prints the same facts.
 
 **Import records material; it does not create trust.** The imported history lands as
@@ -415,10 +434,6 @@ bundle still lands under `remotes/`, and the output says why in a sentence you c
 
 - **One ref per bundle.** Multi-ref export does not exist; back up each branch you care about
   separately.
-- **No rehearsed restore across a repository-format change.** This page exercises ordinary export
-  and import on the current format; migrating a repository from an older on-disk format via bundle
-  export/import, as `layout.rs`'s own retired-format messages describe, has not been exercised end
-  to end as part of this page.
 - **`bundle import`, `bundle preview` and `bundle verify` each refuse a bundle over a size bound
   before reading it**, and refuse any one object inside it over a separate bound you can set
   (equal to the total by default, so it only bites once you lower it) — see [Size bounds on incoming artifacts](../reference/commands.md#size-bounds-on-incoming-artifacts)
@@ -435,7 +450,7 @@ bundle still lands under `remotes/`, and the output says why in a sentence you c
 | `bundle import` records objects and author-key material and creates a `remotes/<ref>` received pointer; by default it advances no local ref and adopts no maintainer key; with `--adopt` a branch signed throughout by an already-adopted key becomes a local branch published under your own maintainer key, and still no key is adopted. | [`bundle.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/bundle.rs) |
 | `verify_repository`, unmodified, is what checks a restored repository — the bundle format adds no separate verification path. | [`bundle.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/bundle.rs), [`verify.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/verify.rs) |
 | AUTHOR key material transported in a bundle is trust-on-first-use; it proves continuity of authorship, not identity. | [Trust and Threat Model](../reference/trust-threat-model.md) |
-| Multi-ref export does not exist, and no rehearsed restore across a repository-format change has been performed. | [`bundle.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/bundle.rs), [rfcs/done/DC-44-MIGRATION-BACKUP-RESTORE-EVIDENCE.md](https://github.com/prikk-vcs/prikk/blob/main/rfcs/done/DC-44-MIGRATION-BACKUP-RESTORE-EVIDENCE.md) |
+| Multi-ref export does not exist. | [`bundle.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/bundle.rs), [rfcs/done/DC-44-MIGRATION-BACKUP-RESTORE-EVIDENCE.md](https://github.com/prikk-vcs/prikk/blob/main/rfcs/done/DC-44-MIGRATION-BACKUP-RESTORE-EVIDENCE.md) |
 
 ## Provenance
 

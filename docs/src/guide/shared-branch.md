@@ -3,22 +3,22 @@
 Several people (or several machines) can work from **one branch** that lives in a shared place: a shared drive, a forge
 such as [planeter](https://github.com/prikk-vcs/planeter), a directory that gets copied. prikk has no network
 transport, so the branch travels as a **bundle**, a file, and a repository **adopts** it with `prikk bundle import --adopt`.
-Since 0.70.0 that works for a branch the repository **already has**: the new states are added to it, as a fast-forward.
-(`prikk archive import --adopt` already published the sender's own records, with no key here, for a branch the repository **lacks**; the bundle route now does the same,
-for a branch it lacks and for one it holds.)
+That works for a branch the repository **already has**: the new states are added to it, or, when the delivery holds the repository's own tip, the branch moves to the delivery by [one state of its own](#when-the-delivery-holds-your-tip-the-branch-moves-by-one-state-of-its-own).
+(`prikk archive import --adopt` publishes the sender's own records, with no key here, for a branch the repository **lacks**; the bundle route does the same
+for a bundle made with `--with-ref-log`, for a branch it lacks and for one it holds.)
 
 This page says what the two ways are, who needs a key, what is and is not trusted, when an import will not move the branch and
 what to do then, and what to do when an import is stopped half-way.
 
 ## Two ways to publish an adopted state
 
-An adopting import of a branch the repository holds adds the bundle's new states to the branch. It publishes each of them in one of two
+An adopting import of a branch the repository holds adds the bundle's new states to the branch (or, when the bundle holds the branch's tip, moves it by one state of its own: [below](#when-the-delivery-holds-your-tip-the-branch-moves-by-one-state-of-its-own)). It publishes each state in one of two
 ways, and **never mixes the two in one import**.
 
 | the bundle | published | the receiver needs |
 |---|---|---|
 | carries the sender's own signed ref-log records (`prikk bundle export --ref heads/main --with-ref-log --output <file>`) | **unchanged**: the sender's records become the receiver's log, and the output says *published with the sender's records* | **no key of its own**; only the sender's maintainer key adopted |
-| carries no records (a plain `bundle export`) | one record per new state, **signed by the receiver's own maintainer key**; the output says *published under your own key* | a maintainer key that can sign here |
+| carries no records (a plain `bundle export`) | one record per new state, **signed by the receiver's own maintainer key**; the output says *published with your own key* | a maintainer key that can sign here |
 
 The first is how a repository that holds no key (a forge, a mirror, a build machine) follows a branch. The second is
 how a maintainer fast-forwards their own repository from a colleague's bundle.
@@ -83,7 +83,7 @@ The way on depends on whether **this repository has a maintainer key that can si
 | *the worktree is not clean* | the adoption would write files over your changes | `prikk worktree-status`; restore or commit those files, then import again | restore those files (`commit` signs); then import again |
 | *the active WAL holds unsealed work for heads/main* | queued work for the branch would be left behind | `prikk seal --allow-no-audit --ref heads/main`, then import again (the tip moved, so a merge may follow) | whoever holds a maintainer key seals it here, then import again |
 | *heads/main is closed here* | a closed branch is not built on | `prikk branch reopen heads/main`, then import | whoever holds a key reopens it |
-| *… do not share a state* | unrelated histories | `prikk setup <new-dir>` (it creates the directory), add the sender's key, import there | create a new, empty directory, run `prikk init` in it, add the sender's key, import there (`prikk init <dir>` refuses a directory that does not exist) |
+| *… shares no RefState with the local …* | unrelated histories | `prikk setup <new-dir>` (it creates the directory), add the sender's key, import there | create a new, empty directory, run `prikk init` in it, add the sender's key, import there (`prikk init <dir>` refuses a directory that does not exist) |
 
 **One advance is refused, and nothing is written:** a delivery that brings an object `prikk verify` would fail (`delivered-history-fails-verify`, exit `1`). What it brings is every Block that the new tip reaches through any of its parents and the branch's own tip does not (the side of a merge included, even when a plain import stored it before), with their Patches and checkpoints. The checks are those of `verify`: a Block whose content does not replay to the state root its signer signed, a checkpoint that does not describe its Block, a merge that names a baseline that is not a common ancestor of its parents, a Patch whose author signature does not verify. The sentence names the object, gives `verify`'s own reason and says that the sender runs `prikk verify` there; no way round it is named, since the delivery is not what its signer signed. What `verify` only warns of (an author key recorded nowhere) does not refuse. **0.71.0: a first adoption of such a history, `archive import --adopt` of a ref new here, and `merge` of a received branch are refused the same way, before anything is written** (0.70.0 adopted a first adoption with a line, and left `verify` failing). The way a backup still comes back is **the same import without `--adopt`**: the history lands as a received branch, `prikk verify` says it as a note (*received history … does not replay*) and exits `0`, and `prikk cat --ref remotes/<ref> --path <file>` or `prikk extract --ref remotes/<ref> <dir>` read its files. `prikk received remove remotes/<ref>` forgets the ref (the note stays, as the objects do; `prikk archive export` leaves them out). Where a local ref, a tag, queued work or a retirement's point reaches such a Block, `verify` fails it as before. A branch whose own history already fails is advanced as before.
 

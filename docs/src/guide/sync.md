@@ -13,6 +13,7 @@ prikk sync accept    <file> [--claims-out <file>] [--force] [--format json]
 prikk sync pending [--format json]
 prikk sync seal      <ref> --claim <id>
 prikk sync seal      <ref> --claims <file>
+prikk sync unaccept  <patch-id>... [--format json]
 prikk sync tags
 prikk sync adopt-tag <name>
 ```
@@ -191,12 +192,9 @@ ordinary, not corruption. **Two machines that both worked on one branch and took
   remembers nothing about who you last synced with. Each round starts from nothing.
 - **Each exchange costs O(history), not O(change).** A have-list is 32 bytes per patch reachable from
   the ref — at 100,000 patches, roughly 3&nbsp;MB, sent on every exchange regardless of how small the
-  actual delta turns out to be.
+  actual delta turns out to be. **100,000 patches is also the most `sync build` reads from a have-list**, and the bound
+  cannot be changed: a list that declares more is refused (`error: malformed persisted data: have-list declares 100001 patch ids, over the configured limit of 100000`).
 - **Adopting a tag resolves by scanning local blocks**, so its cost follows the length of the branch.
-  Measured on the 0.69.0 release build, one long branch of one-patch blocks, the whole `sync adopt-tag`
-  command, three runs each: about 7&nbsp;ms over 500 blocks and 30&nbsp;ms over 2000 (4.3 times the time
-  for 4 times the blocks). 0.23.0 measured 12.6 and 86 ms and called it superlinear; it no
-  longer is, on this shape.
 - **The summary covers `heads/*` only.** `remotes/*` never appears in it — received, unsealed
   history is a separate namespace. **Tags are not listed in the summary, but they do travel in the
   build artifact and are adopted separately** (RFC 117) — a repository can receive and adopt tags
@@ -216,7 +214,7 @@ forthcoming.
 
 | Claim | Source anchors |
 |---|---|
-| `sync` has nine subcommands — `summary`, `compare`, `have`, `build`, `accept`, `pending`, `seal`, `tags`, `adopt-tag` — each reading and writing local files only. | [`sync.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-cli/src/sync.rs) |
+| The subcommands of `sync` are `summary`, `compare`, `have`, `build`, `accept`, `pending`, `seal`, `unaccept`, `tags` and `adopt-tag`, each reading and writing local files only. | [`sync.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-cli/src/sync.rs) |
 | `summary` lists every `heads/*` ref with its patch-set digest and count; `remotes/*` never appears, and `tags/*` is filtered out deliberately. | [`summary.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/sync_negotiation/summary.rs) |
 | `compare` reports each ref as `in-sync`, `differs`, `remote-only`, or `local-only`. | [`summary.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/sync_negotiation/summary.rs) |
 | A have-list carries 32 bytes (one `ObjectId`) per patch reachable from the ref. | [`have_list.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/sync_negotiation/have_list.rs) |
@@ -227,7 +225,7 @@ forthcoming.
 | `pending` lists accepted patches not yet reachable from any local block. | [`patch_exchange.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/patch_exchange.rs) |
 | `seal` turns accepted patches named by claim ids into sealed blocks under the receiver's own maintainer key, ordered by each claim's own signed parent relationships; it refuses a target ref whose history this repository does not trust; it judges "already sealed" against the target ref's own history and refuses, before writing, a claim whose parent block that ref's tip does not reach. | [`seal_from_accepted.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/seal_from_accepted.rs), [`recognition_claim.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/recognition_claim.rs) |
 | `tags` lists every received tag (adopted or not) with a live signature outcome and current resolution state (`Resolved`, `NotHeld`, or ambiguous); `adopt-tag` resolves one by patch set and creates a **local** tag under the receiver's own key, refusing when the patch set is not yet held or resolves ambiguously. | [`tag_travel.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/tag_travel.rs) |
-| Tag resolution by patch set is a full local-block scan (measured on 0.69.0: ~7 ms at 500 blocks, ~30 ms at 2000, one long branch). | [`patch_set_digest.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/patch_set_digest.rs), [RFC 117](https://github.com/prikk-vcs/prikk/blob/main/rfcs/accepted/117-tag-sync.md) |
+| Tag resolution by patch set is a full local-block scan. | [`patch_set_digest.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/patch_set_digest.rs), [RFC 117](https://github.com/prikk-vcs/prikk/blob/main/rfcs/accepted/117-tag-sync.md) |
 | Negotiation is by artifacts; prikk stays off the network and `prikk-store` stays bytes-in/bytes-out by design. | [RFC 116](https://github.com/prikk-vcs/prikk/blob/main/rfcs/accepted/116-sync-negotiation-and-transport.md) |
 | A received Tag object is stored and reportable; sync never mints a local tag — adoption is a separate, explicit, receiver-signed act. | [RFC 117](https://github.com/prikk-vcs/prikk/blob/main/rfcs/accepted/117-tag-sync.md), [`tag_travel.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/tag_travel.rs) |
 | Transport, remote-tracking, and tag deletion are not implemented. | [`sync.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-cli/src/sync.rs), [RFC 116](https://github.com/prikk-vcs/prikk/blob/main/rfcs/accepted/116-sync-negotiation-and-transport.md) |
