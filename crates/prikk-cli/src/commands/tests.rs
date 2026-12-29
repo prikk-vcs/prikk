@@ -46,6 +46,7 @@ use super::{COMMANDS, find};
 /// (RFC 135 §4/§9.7) to explain the two new registry entries, `key` and `setup`.
 const DECLARED_DOCUMENTS: &[&str] = &[
     "docs/landing/index.html",
+    "docs/src/contributing/crash-tests.md",
     "docs/src/guide/backup-restore.md",
     "docs/src/guide/checkout/checkout.md",
     "docs/src/guide/checkout/snapshot-checkout.md",

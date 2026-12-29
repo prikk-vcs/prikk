@@ -62,3 +62,4 @@
 # Contributing
 
 - [Development](contributing/development.md)
+- [Crash Tests](contributing/crash-tests.md)

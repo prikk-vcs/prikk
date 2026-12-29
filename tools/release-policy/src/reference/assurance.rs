@@ -20,7 +20,7 @@ use std::path::Path;
 
 use crate::error::Result;
 
-const PAGE: &str = "docs/src/reference/durability-recovery.md";
+const PAGE: &str = "docs/src/contributing/crash-tests.md";
 const CI_WORKFLOW: &str = ".github/workflows/ci.yml";
 const BEGIN: &str = "<!-- assurance-table:begin -->";
 const END: &str = "<!-- assurance-table:end -->";

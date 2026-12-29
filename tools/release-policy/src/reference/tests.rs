@@ -22,6 +22,7 @@ fn rust_command() -> String {
 /// (called unconditionally from `verify`) would otherwise report every site as missing.
 fn msrv_authority_fixture(temporary: &std::path::Path) {
     fs::create_dir_all(temporary.join(".github/workflows")).unwrap();
+    fs::create_dir_all(temporary.join("docs/src/contributing")).unwrap();
     fs::write(
         temporary.join("Cargo.toml"),
         "[workspace]\nmembers = [\"crates/t\"]\n\n[workspace.package]\nrust-version = \"1.85\"\n",
@@ -40,7 +41,7 @@ fn msrv_authority_fixture(temporary: &std::path::Path) {
     )
     .unwrap();
     fs::write(
-        temporary.join("docs/src/reference/durability-recovery.md"),
+        temporary.join("docs/src/contributing/crash-tests.md"),
         "not that it still asserts the property\n<!-- assurance-table:begin -->\n| a | `t` (`crates/t/src/lib.rs`) | unit | Linux, macOS, Windows | |\n<!-- assurance-table:end -->\n",
     )
     .unwrap();

@@ -20,6 +20,7 @@ site-url = "/docs/"
 "/guide/patches/patch-deletions.html" = "patch-materialization.html#deletion-the-plan"
 "/guide/rollback/rollback-draft-verify.html" = "rollback-draft.html#rollback-draft-verification"
 "/guide/rollback/sealed-rollback-history.html" = "rollback-draft.html#sealed-rollback-history"
+"/reference/durability-recovery.html#which-test-holds-which-crash-point" = "../contributing/crash-tests.html#crash-tests"
 
 [preprocessor]
 

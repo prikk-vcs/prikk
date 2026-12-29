@@ -105,7 +105,7 @@ fn fixture(rows: &[String]) -> tempfile::TempDir {
     let rows: Vec<&str> = rows.iter().map(String::as_str).collect();
     write(
         root,
-        "docs/src/reference/durability-recovery.md",
+        "docs/src/contributing/crash-tests.md",
         &page(&rows),
     );
     temporary
@@ -334,7 +334,7 @@ fn a_missing_table_or_statement_fails() {
     let fixture = fixture(&good_rows());
     write(
         fixture.path(),
-        "docs/src/reference/durability-recovery.md",
+        "docs/src/contributing/crash-tests.md",
         "# Page\n",
     );
     let errors = errors_of(fixture.path());
@@ -365,7 +365,7 @@ fn a_file_no_test_target_reaches_fails() {
     rows.push(row("orphaned", "crates/lib/src/orphan.rs", "Linux", ""));
     write(
         fixture.path(),
-        "docs/src/reference/durability-recovery.md",
+        "docs/src/contributing/crash-tests.md",
         &page(&rows.iter().map(String::as_str).collect::<Vec<_>>()),
     );
     let errors = errors_of(fixture.path());

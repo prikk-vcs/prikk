@@ -19,7 +19,7 @@ threat model](./trust-threat-model.md) and the [security and signing setup](../g
   most 5 seconds by default ([below](#waiting-for-a-holder-that-is-running)); it never waits for any other holder.
 - Commands queue on one default active session (a WAL and its ref metadata); there is no multi-session model.
 - Durability and recovery claims are supported by unit and integration tests and a real-kill sweep on Linux, not by a crash-matrix or
-  fuzzing campaign ([durability](./durability-recovery.md#which-test-holds-which-crash-point)).
+  fuzzing campaign ([durability](../contributing/crash-tests.md#crash-tests)).
 - Repository mutation is exercised by project gates on Linux, macOS and Windows. Windows' anchoring guarantee is weaker than Linux's and
   macOS's in one stated way; [platform support](./platform-support.md) gives the gap, which durability guarantees are held, weaker, or
   no-ops there, and how read-only commands are gated.
@@ -547,7 +547,7 @@ switch runs is not held by it: a file edited between the command's check of it a
 Prikk has no multi-session active state, distributed locking, hosted-forge lock semantics, branch transactions, lock expiry, or automatic
 stale-lock recovery: every lock it clears is cleared by an explicit operator decision, through `prikk unlock`. It does not support
 multi-user concurrent repository mutation, or race-free behaviour under arbitrary concurrent filesystem modification. What is and is not
-tested is in [durability and crash recovery](./durability-recovery.md#which-test-holds-which-crash-point); backup and restore are in
+tested is in [durability and crash recovery](../contributing/crash-tests.md#crash-tests); backup and restore are in
 [Backup and Restore](../guide/backup-restore.md).
 
 ## Claim-to-Source Anchors
