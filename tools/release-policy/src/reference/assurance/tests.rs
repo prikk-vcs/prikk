@@ -103,11 +103,7 @@ fn fixture(rows: &[String]) -> tempfile::TempDir {
     write(root, "crates/lib/src/needs_feature.rs", NEEDS_FEATURE_RS);
     write(root, ".github/workflows/ci.yml", CI);
     let rows: Vec<&str> = rows.iter().map(String::as_str).collect();
-    write(
-        root,
-        "docs/src/contributing/crash-tests.md",
-        &page(&rows),
-    );
+    write(root, "docs/src/contributing/crash-tests.md", &page(&rows));
     temporary
 }
 
