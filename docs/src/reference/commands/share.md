@@ -131,6 +131,8 @@ The import and the preview run one decision. The import takes its locks, runs it
 
 With `--adopt` the preview also says where `bundle import --adopt` would land the delivery, and how many states it advances and by what it is published. It does not read your signing seed. It takes the maintainer key id you have configured (the key-id file or `PRIKK_MAINTAINER_KEY_ID`) and judges it against the adopted keys. `bundle import`, which signs, is what proves that key id is the seed's. A seed file that is absent is reported with the import's own sentence.
 
+**The preview exits `0` also where it says *would refuse*:** the exit code says the preview ran, and the lines say what the import would do. Read the lines. It is the look to take before importing a bundle from somebody you do not know, and the only way to check a bundle's signatures before the import: `bundle verify` has no repository to check them against.
+
 What the preview does not do:
 
 - It reports every refusal the first pass of `bundle import` raises, against this repository as it is when the preview runs. It does not run the second pass's per-object checks (a frame that changed after the first pass, an I/O failure while writing). A writer that acts between a preview and the import can change the answer: the import holds its locks and the preview takes none.
@@ -173,6 +175,8 @@ What the preview does not do:
 | `--format json` | print `bundle-preview-v1`, or a `refusal-v1` document | text |
 
 `bundle verify`
+
+`bundle verify` checks the structure of the file, that every reference inside it resolves, and that every object's content has the id it is named by. **It checks no signature**, and a signature is covered by no object id, so a bundle in which a signature was changed passes it. `bundle preview` checks them.
 
 | option | meaning | default |
 |---|---|---|

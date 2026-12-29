@@ -161,9 +161,9 @@ If the archive file changes while `archive import` reads it (a file on a share t
 
 ### If `archive import` is stopped
 
-`prikk doctor` names a killed or lost import (`PRIKK-DOCTOR-INTERRUPTED-IMPORT`) and its id, and offers two ways out: run the same import again, which resumes from where it stopped, or `prikk doctor --cancel-import <id>`, which puts the repository back to what it was before the import ([the entry in Troubleshooting](troubleshooting.md#locks-and-crashes)). `--plan-only` says first what the cancel would remove and what it would keep: a file you changed since the import wrote it is kept and named, and so is a file that was there before the import with the archive's own bytes.
+`prikk doctor` names a killed or lost import (`PRIKK-DOCTOR-INTERRUPTED-IMPORT`) and its id. **Cancel it first:** `prikk doctor --cancel-import <id>` puts the repository back to what it was before the import, and then you run the same import again. The same import run again without cancelling resumes, but after a stop that left an incomplete end in the ref log it can exit `0` and leave a log that `commit` refuses to write behind ([the entry in Troubleshooting](troubleshooting.md#after-a-command-that-writes-a-branch-was-stopped)). `--plan-only` says first what the cancel would remove and what it would keep: a file you changed since the import wrote it is kept and named, and so is a file that was there before the import with the archive's own bytes.
 
-If the process was killed outright, its lock files are still on disk, because nothing steals a lock ([Stale Locks and Manual Cleanup](../reference/concurrency-locking.md#stale-locks-and-manual-cleanup)). The order is always: `prikk doctor` to see what is true; `prikk unlock --lock <path>` for each lock it lists, if any (or `prikk unlock` alone); only then the same import again, or `--cancel-import`.
+If the process was killed outright, its lock files are still on disk, because nothing steals a lock ([Stale Locks and Manual Cleanup](../reference/concurrency-locking.md#stale-locks-and-manual-cleanup)). The order is always: `prikk doctor` to see what is true; `prikk unlock --lock <path>` for each lock it lists, if any (or `prikk unlock` alone); only then `--cancel-import <id>`, and after it the same import again.
 
 What the two ways out do, and say:
 
@@ -216,7 +216,7 @@ Three facts of a format-12 repository that a restore must not undo or lose:
 
 ## Check a backup later, without restoring it
 
-`bundle verify` reads a bundle file and reports whether it is structurally sound and internally consistent. It needs no repository and writes nothing, so it is safe to run against a backup on a shelf, from any directory. Leave `source-repo` first, to show it needs none:
+`bundle verify` reads a bundle file and checks its structure, and that every object's content has the id it is named by. It needs no repository and writes nothing, so it is safe to run against a backup on a shelf, from any directory. **It does not check a signature**, so a clean result is not proof that the bundle restores. Leave `source-repo` first, to show it needs none:
 
 ```sh
 cd ..
@@ -236,7 +236,7 @@ note: this bundle contains one ref's closure only -- other refs in the source re
 note: this checks structural and internal consistency only -- no signature is cryptographically verified (a standalone bundle carries no trust material to check one against), and this bundle's own author-key section is recorded here, never independently verified, the same as at import. A verified bundle is not yet a trusted one -- import it and run `prikk verify` for that.
 ```
 
-**It verifies structure only: no signature is checked, so a clean `bundle verify` means the file is intact, never that its history is trusted.** A file that is not a valid bundle is refused with exit `1`. `--format json` prints `bundle-verify-v1` ([JSON reference](../reference/json.md#bundle-verify-v1)); a file that is not a bundle is a `refusal-v1` with the id `input-undecodable`. `bundle import`, `bundle preview` and `bundle verify` each refuse a bundle over a size bound before reading it, and any one object over a separate bound ([Size bounds on incoming artifacts](../reference/commands/share.md#size-bounds-on-incoming-artifacts)).
+**A clean `bundle verify` does not mean the file is whole.** The signatures, and what stands beside them, are covered by no object id. A change of one bit in a signature passes `bundle verify`; an adopting import refuses it or does not adopt it. To check a bundle whole, run `prikk bundle preview --input <file>` in a repository that has adopted the sealing key. It writes nothing. It **exits `0` also where it says *would refuse***, so read its lines, not its exit code ([`bundle preview`](../reference/commands/share.md#bundle-preview)). The same command is the look to take before you import a bundle from somebody you do not know. For an archive, `prikk archive verify <file>` checks every signature against the keys the archive carries and refuses a changed signature. A file that is not a valid bundle is refused with exit `1`. `--format json` prints `bundle-verify-v1` ([JSON reference](../reference/json.md#bundle-verify-v1)); a file that is not a bundle is a `refusal-v1` with the id `input-undecodable`. `bundle import`, `bundle preview` and `bundle verify` each refuse a bundle over a size bound before reading it, and any one object over a separate bound ([Size bounds on incoming artifacts](../reference/commands/share.md#size-bounds-on-incoming-artifacts)).
 
 ## Restore
 
@@ -312,11 +312,11 @@ A plain `bundle import` is therefore an intact, checkable copy of the history, n
 
 ## What this proves
 
-- **Corruption is detectable.** Every object's id is a hash of its own bytes, and `bundle verify` confirms that every reference inside the bundle resolves to an object whose recomputed id matches. Like a downloaded release's checksum, it proves the bytes are intact and consistent, not who made them.
+- **A change to an object is detectable.** Every object's id is a hash of its own bytes, and `bundle verify` confirms that every reference inside the bundle resolves to an object whose recomputed id matches. It does not cover the signatures: a changed signature passes `bundle verify` and is found by `bundle preview` or by the import. Like a downloaded release's checksum, it says nothing of who made the bytes.
 - **A deletion carries the content it removed.** A bundle includes the file content each deleted node held, so a receiver can read the deletion in full: `prikk show` renders the content and not `<unavailable blob …>`. Where nothing stored that content (a text file whose edits only travelled as spans), the exporter derives it by replaying the history and checks the result against the id the deletion names. **Rolling the deletion back is a separate matter:** `rollback-preview` and `inverse-plan` work on a published local ref, and an imported history lands at `remotes/…`, so both refuse there. The content is present for when the history is local.
 
 ## What this does not prove
 
-- **No signature is checked offline.** A bundle file carries no trust material to check a signature against. Authenticity is checked after import, by `verify`.
+- **`bundle verify` checks no signature.** A bundle file carries no trust material to check a signature against. `bundle preview` in a repository that has adopted the sealing key checks them without writing; the import checks them again, and `verify` after it.
 - **Authorship is trust-on-first-use, not identity.** [Trust and Threats](../reference/trust-threat-model.md#trust-roots-and-roles) says what that does and does not establish.
 - **This is not release authority.** Releases of `prikk` itself are signed separately ([How prikk releases](../reference/release-compatibility.md#how-prikk-releases)). Trusting a maintainer key here says nothing about who built the binary you run.
