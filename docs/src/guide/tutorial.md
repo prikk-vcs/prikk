@@ -1,13 +1,8 @@
 # Tutorial
 
-This tutorial comes after [Install](install.md). It is one continuous path from an empty
-directory to a sealed, verified repository: create it, make a commit, seal it, then look at what you
-built. It confronts key setup directly, because `commit` and `seal` both need one and a tutorial that
-hides that fails at your second command.
+This tutorial comes after [Install](install.md). It is one path from an empty directory to a sealed, verified repository: create it, make a commit, seal it, then look at what you built. It meets key setup head on, because `commit` and `seal` each need a key, and a tutorial that hid that would fail at your second command. [First Run](first-run.md) makes the same keys with one command, `prikk setup`.
 
-Prikk is early implementation software and is not a production Git replacement. Work through this
-tutorial with throwaway content — nothing here is a claim that Prikk is ready to hold history you
-care about yet.
+Prikk is early implementation software and is not a production Git replacement. Work through this tutorial with throwaway content: nothing here claims that prikk is ready to hold history you care about.
 
 ## Create a repository
 
@@ -35,38 +30,29 @@ prikk commit -m "genesis"
 error: author signing is required: no seed at /home/you/.config/prikk/author.seed. Create one with `prikk key generate --out /home/you/.config/prikk/author.seed`, run `prikk setup` in a new project directory, or set PRIKK_AUTHOR_SEED_FILE to an existing seed file
 ```
 
-**This refusal is the point, not a mistake in this tutorial.** Every commit in Prikk produces a
-signed Patch — there is no unsigned-commit mode to fall back to. The refusal names the file prikk
-looked for; create it and try again:
+**This refusal is the point, not a mistake in the tutorial.** Every commit produces a signed patch, and there is no unsigned mode to fall back to. The refusal names the file prikk looked for. Create it and try again:
 
 ```sh
 prikk key generate --out ~/.config/prikk/author.seed
 prikk commit -m "genesis"
 ```
 
-(On Windows, `key generate --out` refuses to write a seed file, so the refusal above names `prikk key generate` and where to save what it prints; run `prikk setup` in a new directory
-instead, which makes and adopts both keys — see [First Run](first-run.md).)
+On Windows `key generate --out` refuses to write a seed file, and the refusal above names `prikk key generate` and where to save what it prints. Run `prikk setup` in a new directory instead, which makes and adopts both keys: [First Run](first-run.md).
 
 ```
 recorded worktree patch in active WAL
 baseline ref: heads/main
-patch id: ...
+patch id: f92302ec86bbac8ccc26661015fe50136656e66139e5e58d4aeacdff22ffd6f8
 WAL sequence: 1
 operations: 1
 referenced blobs: 1
 text edits: 0
   create-file readme.txt
-...
 ```
 
-**`key generate --out` made a new key, yours alone**: a seed drawn from your system's random source,
-written with its key id beside it in your key directory, where every later `prikk` run finds it. See
-[First Run](first-run.md) for where keys live, and [Security and Signing Setup](security-setup.md) for
-how to keep them.
+**`key generate --out` made a new key, yours alone:** a seed drawn from your system's random source, written with its key id beside it in your key directory, where every later `prikk` run finds it. [First Run](first-run.md#where-your-keys-live) says where keys live, and [Security and Signing Setup](security-setup.md) how to keep them.
 
-The commit is recorded, but nothing has been published — `readme.txt`'s patch sits in the active
-write-ahead log until you seal it. You can commit again before sealing; Prikk queues patches and
-seals them together. This tutorial seals right away.
+The commit is recorded, and nothing is published: the patch sits in the active write-ahead log until you seal. You can commit again before sealing. Prikk queues the patches and seals them together. A commit goes to the current branch, `heads/main` after `init`. This tutorial seals right away.
 
 ## Sealing — and the second key
 
@@ -74,19 +60,13 @@ seals them together. This tutorial seals right away.
 prikk seal --allow-no-audit
 ```
 
-`--allow-no-audit` is required on every `seal`; without it `seal` exits with `error: seal scaffold
-requires --allow-no-audit`. prikk has no audit plugins, so the flag says that you seal without one.
+`--allow-no-audit` is required on every `seal`. Without it `seal` exits with `2` and `error: seal scaffold requires --allow-no-audit`. Prikk has no audit plugins, so the flag says that you seal without one.
 
 ```
 error: maintainer signing is required: no seed at /home/you/.config/prikk/maintainer.seed. Create one with `prikk key generate --out /home/you/.config/prikk/maintainer.seed`, run `prikk setup` in a new project directory, or set PRIKK_MAINTAINER_SEED_FILE to an existing seed file; this machine holds an author key and no maintainer key: to make one for this repository, run `prikk key generate --role maintainer --out <path>`, then the `prikk trust maintainer add` line it prints, then set PRIKK_MAINTAINER_SEED_FILE to <path>
 ```
 
-**A different role, a different key.** `commit` signs as the *author* of a change; `seal` signs as
-the *maintainer* who publishes it — Prikk keeps the two separate even when one person holds both
-roles, because the trust boundary they express is different (see
-[Trust and Threat Model](../reference/trust-threat-model.md) for why). Make the maintainer key and try
-again. The step below writes it to the default path, `maintainer.seed` in the key directory, where `seal` looks for it, so you do not need
-to set `PRIKK_MAINTAINER_SEED_FILE`:
+**A different role, a different key.** `commit` signs as the *author* of a change, and `seal` signs as the *maintainer* who publishes it. Prikk keeps the two apart even when one person holds both roles, because the trust boundary they express differs ([Trust and Threat Model](../reference/trust-threat-model.md) says why). Make the maintainer key and try again. This writes it to the default path, `maintainer.seed` in the key directory, where `seal` looks for it, so you need not set `PRIKK_MAINTAINER_SEED_FILE`:
 
 ```sh
 prikk key generate --out ~/.config/prikk/maintainer.seed
@@ -94,12 +74,12 @@ prikk key generate --out ~/.config/prikk/maintainer.seed
 
 ```
 wrote seed to /home/you/.config/prikk/maintainer.seed (mode 0600)
-key id: ed25519-4f6f306d46b9b225 (in /home/you/.config/prikk/maintainer.key-id)
-public key: 4f6f306d46b9b2250cb46d85558f30de3a458dbceb4ac7525fd865bf33ec687b
+key id: ed25519-7cb0bc0c41bb24aa (in /home/you/.config/prikk/maintainer.key-id)
+public key: 7cb0bc0c41bb24aaff1d857c3d3265bc5e95610023b6a10b6c8e4845221ca159
 
 next steps:
-  prikk trust maintainer add --key-id ed25519-4f6f306d46b9b225 --public-key 4f6f306d46b9b2250cb46d85558f30de3a458dbceb4ac7525fd865bf33ec687b
-...
+  prikk trust maintainer add --key-id ed25519-7cb0bc0c41bb24aa --public-key 7cb0bc0c41bb24aaff1d857c3d3265bc5e95610023b6a10b6c8e4845221ca159
+…
 ```
 
 Your key id and public key are your own, not the ones shown here. Seal again:
@@ -112,22 +92,18 @@ prikk seal --allow-no-audit
 error: precondition not met: no maintainer key is adopted in this repository yet; run `prikk trust maintainer add --key-id <id> --public-key <hex>` (a trust policy container that replays empty reads the same way -- run `prikk doctor` if a key was adopted here before)
 ```
 
-**One more refusal, and it is also expected.** Having a maintainer key is not the same as Prikk
-*trusting* it — a repository only publishes under keys it has been told to trust, explicitly, once.
-Run the `prikk trust maintainer add` line `key generate` printed under `next steps:`; it names your
-key's id and public key:
+**One more refusal, and it is also expected.** Having a maintainer key is not the same as the repository trusting it. A repository publishes only under keys it was told to trust, once, explicitly. Run the `prikk trust maintainer add` line that `key generate` printed under `next steps:`. It names your key's id and public key:
 
 ```sh
-prikk trust maintainer add --key-id ed25519-4f6f306d46b9b225 --public-key 4f6f306d46b9b2250cb46d85558f30de3a458dbceb4ac7525fd865bf33ec687b
+prikk trust maintainer add --key-id ed25519-7cb0bc0c41bb24aa --public-key 7cb0bc0c41bb24aaff1d857c3d3265bc5e95610023b6a10b6c8e4845221ca159
 ```
 
 ```
-trusted maintainer key: ed25519-4f6f306d46b9b225
+trusted maintainer key: ed25519-7cb0bc0c41bb24aa
 adopted maintainer keys: 1
 ```
 
-Trust-on-first-use means whichever public key you adopt for a key id here is the one Prikk holds that
-id to from now on. Now seal succeeds:
+This is trust on first use: the public key you adopt for an id is the one the repository holds that id to ([`trust maintainer add`](../reference/commands/trust.md#trust-maintainer-add)). Now seal succeeds:
 
 ```sh
 prikk seal --allow-no-audit
@@ -136,13 +112,11 @@ prikk seal --allow-no-audit
 ```
 sealed active WAL into block
 patches: 1
-block id: ...
-heads/main RefState: ...
-...
+block id: d1b25da3fd954b1c5f0cb843c3983a0e62f87dbe5854fe58d9dc9bf92ae0444c
+heads/main RefState: 0bcb84497af4aba3449fed98294c479a0d4014b810e2c657fafce950041f1b6b
 ```
 
-Your commit is now published: a sealed `Block` on `heads/main`, with a `RefState` recording exactly
-which block that ref points at.
+Your commit is published: a sealed block on `heads/main`, with a ref state recording which block that ref points at.
 
 ## Look at what you built
 
@@ -151,20 +125,18 @@ prikk log
 ```
 
 ```
-history repository: /path/to/sample-repo/.prikk
-ref: heads/main
-current branch: heads/main
-block ...
-  ref-state: ...
+…
+block d1b25da3fd954b1c5f0cb843c3983a0e62f87dbe5854fe58d9dc9bf92ae0444c
+  ref-state: 0bcb84497af4aba3449fed98294c479a0d4014b810e2c657fafce950041f1b6b
   update-seq: 1
   kind: Root
-  ...
+  …
   parents: 0
   patches: 1
-  ...
+  …
 ```
 
-`Root` means this is the first block on this ref — nothing came before it.
+`Root` means this is the first block on this ref: nothing came before it. What `log` prints and its options: [`log`](../reference/commands/read.md#log).
 
 ## Check its integrity
 
@@ -174,13 +146,12 @@ prikk verify
 
 ```
 verified repository: /path/to/sample-repo/.prikk
-...
+…
 checked blocks: 1
-...
+…
 ```
 
-`verify` re-derives every check from the objects on disk — signatures, structural links, WAL
-replay — rather than trusting any cached summary, and exits `0` when every check passes.
+`verify` re-derives every check from the objects on disk (signatures, structural links, write-ahead log replay) instead of trusting a cached summary, and exits `0` when every check passes: [`verify`](../reference/commands/repair.md#verify).
 
 ## Doctor
 
@@ -190,26 +161,15 @@ prikk doctor
 
 ```
 doctor repository: /path/to/sample-repo/.prikk
-...
+…
 issue summary: errors=0, warnings=0, info=1
 ```
 
-`doctor` runs the same structural checks as `verify` and adds repair-oriented diagnostics — this is
-the command to reach for when something looks wrong, not `verify` again. On a healthy repository its
-one finding is the `info` line saying the scan completed; that is not a problem, only a note.
+`doctor` runs the checks of `verify` and adds repair-oriented diagnostics. It is the command to reach for when something looks wrong. On a healthy repository its one finding is the `info` line that says the scan completed, which is a note and not a problem: [`doctor`](../reference/commands/repair.md#doctor).
 
 ## Where to go next
 
-- Hit a refusal this tutorial didn't cover? See [Troubleshooting](troubleshooting.md).
-- Wondering *why* Prikk works this way rather than *how* to make it work? See the
-  [FAQ](faq.md).
+- Hit a refusal this tutorial did not cover? See [Troubleshooting](troubleshooting.md).
+- Wondering *why* prikk works this way rather than *how* to make it work? See the [FAQ](faq.md).
 - Ready for the rest of the key-handling story? See [Security and Signing Setup](security-setup.md).
-- Want the list of every command? See the [Command Surface](../reference/commands.md). The pages of
-  this guide are about tasks, not one page per command.
-
----
-
-**This tutorial's own command sequence is exercised by an automated test**
-(`crates/prikk-cli/tests/installers_and_help/beginners_tutorial.rs`), which runs every command above, in order, against
-the compiled binary, and asserts on the same output lines quoted here — including all three refusals. A
-change to the CLI that alters any of them fails that test, not just this page.
+- Want the list of every command? See the [Command Surface](../reference/commands.md). The pages of this guide are about tasks, not one page per command.

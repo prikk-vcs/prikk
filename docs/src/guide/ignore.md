@@ -1,85 +1,50 @@
 # Ignoring Files
 
-`.prikkignore` is a plain file at the repository root. Each non-blank line is one
-rule: a literal repository-relative path prefix.
+`.prikkignore` is a plain file at the repository root. Each non-blank line is one rule: a literal repository-relative path prefix.
 
 ```
 target
 build/output
 ```
 
-`target` matches `target` itself and everything under `target/` — never `target2` or `targetfoo`.
-Matching is by whole path component, not by string prefix, so a rule can never accidentally cover a
-differently-named sibling.
+`target` matches `target` itself and everything under `target/`, never `target2` or `targetfoo`. Matching is by whole path component, not by string prefix, so a rule cannot cover a differently named sibling. A trailing `/` is allowed and ignored.
 
 ## What the syntax deliberately does not have
 
-**No globbing, no negation, no comments, no per-directory files.** `*.log` does not work. This is a
-stated limit, not a first step toward gitignore compatibility — RFC 124's own reasoning is that a
-syntax which *nearly* matches gitignore's semantics would be worse than one that obviously does not
-attempt to.
+There is no globbing, no negation, no comment line and no per-directory file. `*.log` is the literal name of one file, not a pattern, and a line that starts with `#` is a path too. This is a stated limit, not a first step toward gitignore compatibility: a syntax that nearly matches gitignore would be worse than one that plainly does not.
 
 ## Where it binds
 
 `.prikkignore` is consulted where prikk reads the worktree to decide what to author or show:
-[`prikk commit`](recording.md#recording-your-work)'s worktree walk, [`prikk worktree-status`](../reference/commands/record.md#worktree-status)'s
-untracked-path scan, the worktree side of [`prikk diff`](../reference/commands/read.md#diff), which reads the worktree the way
-`commit` does, and the destination of a declared move. A destination that a rule matches resolves as
-`deletion-ignored` (see [Worktree Status](../reference/commands/record.md#worktree-status)). A rule that matches keeps a path out of
-discovery.
 
-**Nowhere else.** Applying a patch, replaying history, verifying a repository, and materializing a
-checkout all ignore `.prikkignore` entirely. This is deliberate: if those steps consulted it, two
-repositories holding the same signed history but different `.prikkignore` files could disagree about
-what that history means — the ignore file governs what gets *proposed* for authoring, never what
-already-sealed history *is*.
+- [`prikk commit`](recording.md#recording-your-work)'s walk of the worktree;
+- the untracked-path scan of [`prikk worktree-status`](../reference/commands/record.md#worktree-status);
+- the worktree side of [`prikk diff`](../reference/commands/read.md#diff), which reads the worktree as `commit` does;
+- the destination of a declared move. A destination that a rule matches resolves as `deletion-ignored` ([Declared Move and Rename Authoring](recording.md#declared-move-and-rename-authoring)).
 
-**A rule can never hide an already-tracked path**, or a path lying under one. Adding a line to
-`.prikkignore` cannot make `commit` read an existing file as missing and author a deletion for it —
-only untracked, undiscovered paths are affected.
+A path a rule matches is never discovered, so it is never authored and never reported.
 
-One practical consequence worth stating: an ignored directory is skipped without being opened or
-descended into. That is not only a speed benefit. `commit`'s own worktree walk fails closed on any
-symlink or unsupported entry it encounters, and a real `node_modules/`-style directory is typically
-full of exactly those — without skipping the whole directory rather than each file inside it,
-ignoring it would not actually let such a worktree commit at all.
+**Nowhere else.** Applying a patch, replaying history, verifying a repository and materializing a checkout ignore `.prikkignore` entirely. If they used it, two repositories holding the same signed history but different `.prikkignore` files could disagree about what that history means. The file governs what is proposed for authoring, never what sealed history is.
+
+**A rule never hides an already-tracked path**, or a path under one. A line added to `.prikkignore` cannot make `commit` read an existing file as missing and author a deletion for it. Only untracked paths are affected.
+
+An ignored directory is skipped without being opened. That matters beyond speed: `commit`'s walk refuses a symlink or an unsupported entry, and a directory such as `node_modules/` is full of them. Ignoring the directory is what lets such a worktree commit.
 
 ## A malformed file refuses; an absent one does not
 
-A `.prikkignore` that is not valid UTF-8, or contains a line that is not a valid repository-relative
-path once a trailing `/` is stripped, is refused outright — `commit` and `worktree-status` both fail
-closed rather than silently treating it as empty (`invalid name: .prikkignore line 1: …`, or `invalid name:
-.prikkignore is not valid UTF-8`). No `.prikkignore` at all is not malformed: it means no rules.
+A `.prikkignore` that is not valid UTF-8, or has a line that is not a valid repository-relative path once a trailing `/` is stripped, is refused by `commit` and by `worktree-status`. Neither treats it as empty:
+
+```text
+error: invalid name: .prikkignore is not valid UTF-8
+error: invalid name: .prikkignore line 1: invalid name: absolute paths are not allowed
+```
+
+The second line names the first bad line and the reason, such as `absolute paths are not allowed` or `dot path components are not allowed`. No `.prikkignore` at all means no rules.
 
 ## It is an ordinary tracked file, not configuration
 
-There is no separate configuration mechanism for it. `prikk config` exists, but its one key bounds the
-size of incoming objects and has nothing to do with exclusion. `.prikkignore` is committed and signed like any other
-worktree file, and it travels through `bundle export`/`import` and `sync` the same way. A repository
-you receive carries the sender's own rules, and those rules shape *your* future commits from that
-point on — they say nothing about, and change nothing in, the patches you already received.
+`.prikkignore` is committed and signed like any other worktree file, and it travels through `bundle export` and `bundle import` and through `sync` the same way. `prikk config` has nothing to do with it. A repository you receive carries the sender's rules, and they shape your future commits. They change nothing in the patches you already received.
 
 ## Limits
 
-- **No globbing, negation, or per-directory files.** One flat list of literal path prefixes at the
-  repository root is the whole mechanism.
-- **A file swept into history by mistake stays in history.** A later `commit` can delete the file,
-  but the history keeps it. `.prikkignore` prevents future capture; it does nothing about
-  what a worktree already committed before the rule existed.
-
-## Claim-to-Source Anchors
-
-| Claim | Source anchors |
-|---|---|
-| `.prikkignore` rules are literal repository-relative path prefixes, matched by whole path component, with no globbing or negation. | [`ignore.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/ignore.rs) |
-| The rule set binds only at `commit`'s worktree walk, `worktree-status`'s untracked scan, the worktree side of `diff`, and the destination of a declared move — nowhere else. | [`ignore.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/ignore.rs), [`worktree_files.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/commit_boundary/worktree_patch/node_authoring/worktree_files.rs), [`worktree_status.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/worktree_status.rs), [`declaration_resolution.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/declaration_resolution.rs) |
-| An already-tracked path, or one lying under an already-tracked path, is never hidden by a rule. | [`ignore.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/ignore.rs) |
-| A malformed `.prikkignore` is refused; an absent one means no rules and no behavior change for an existing repository. | [`ignore.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/ignore.rs) |
-| `.prikkignore` is an ordinary tracked, signed worktree file and travels through bundle export/import and sync like any other. | [`ignore.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/ignore.rs) |
-
-## Provenance
-
-This guide documents RFC 124's worktree ignore mechanism
-(`rfcs/done/124-worktree-ignore-mechanism.md`). It is documentation-only and adds
-no behavior: `.prikkignore`'s syntax, binding sites, and limits are exactly as `ignore.rs`'s own
-module doc records them.
+A file swept into history by mistake stays in history. A later `commit` can delete it, but the history keeps it. `.prikkignore` prevents future capture only.

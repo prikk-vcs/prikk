@@ -189,6 +189,11 @@ repository.
 - **Commit memory is flat up to about a thousand tracked files, then grows linearly,** at roughly 2 KiB per file: about 12 MiB at 1,000
   files and 140 MiB at 64,000. (Measured on 0.72.0, a release build on Linux: one file of 64,000 files of about 900 bytes changed and
   committed, three runs, 139 to 143 MiB.)
+- **`cat` reads the one file it prints, and the few files a block after the point's checkpoint changes, not the whole tree.** `--max-bytes`
+  bounds what `cat` writes, not what it holds. (Measured on 0.72.0, a release build on Linux: a 130-block history of 129 files of 1 MiB
+  and one of 2 bytes, about 130 MiB. One run of `cat` of the 2-byte file read 1.7 MB from disk (all `read` calls of the process, counted with
+  `strace`), where `tree` read 136 MB. Peak memory, three runs each: 11.5 to 11.8 MiB for `cat` of the 2-byte file, 12.0 to 12.8 MiB for
+  `cat` of a 1 MiB file and 12.1 to 12.7 MiB for `tree`; one run of `prikk --version` took 11.5 MiB.)
 - **What a first commit reads follows the size of the files it adds:** 4,000 files of 20 KB read about 81 MB, and doubling the file count
   doubles it. Adding one small file to a repository with a 256 MiB blob container peaked at 22 MiB, the same as with an 8 MiB one.
 

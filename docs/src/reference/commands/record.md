@@ -457,6 +457,8 @@ If an earlier `seal` stopped after it published and before it cleaned the queue,
 
 After the publication `seal` writes the worktree's record to name the new block, when the record matched the queue that was sealed ([The recorded baseline](#the-recorded-baseline)).
 
+After a command that writes a branch was stopped, run `prikk verify` before anything else; the way out depends on what it names: see [the entry](../../guide/troubleshooting.md#after-a-command-that-writes-a-branch-was-stopped).
+
 ### Options of `seal`
 
 | option | meaning | default |

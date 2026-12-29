@@ -911,7 +911,7 @@ What the text prints, and the ids the document carries. **Generated from the one
 
 ## `refusal-v1`
 
-**Command:** every command with a JSON form, when it refuses. **Exit codes:** 1 (always; the prose is on stderr beside it). **Since:** 0.54.0. See "Refusals" above.
+**Command:** every command with a JSON form, when it refuses. **Exit codes:** 1 (always; the prose is on stderr beside it). **Since:** 0.54.0. See "Refusals" above. One document is written to stdout, and the text on stderr and the exit code are those of the text form. The fields are written in this order: `schema_version`, `command`, `refusal`, `reason`, `message`, `details`. A usage error (exit 2) prints no document.
 
 | path | type | presence | since | notes |
 |---|---|---|---|---|

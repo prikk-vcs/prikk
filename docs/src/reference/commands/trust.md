@@ -53,7 +53,7 @@ prikk trust author retire --key-id ID [--reason TEXT] [--plan-only]
 
 - **`retire --key-id K` ends K's authority from a point.** With no `--at`, the point is every local ref's current tip (heads and tags), so nothing already in the repository stops verifying.
 - **`--at <ref>=<block>` (repeatable)** counts from an earlier block of that ref instead. Work K signed after it stays in that ref's history and stops verifying for good: nothing re-signs history. A block that was never the tip of its ref is refused.
-- **`verify` and the refusals name the way on in place,** from the point. No sentence advises copying the old tip's files, because a thief's change made in a stopped block would come along. The walk is in [Troubleshooting](../../guide/troubleshooting.md#moving-a-retired-keys-point-earlier-needs-repository-format-11-and-the-other-refusals-of-a-retired-keys-point-0690).
+- **`verify` and the refusals name the way on in place,** from the point. No sentence advises copying the old tip's files, because a thief's change made in a stopped block would come along. The walk is in [Troubleshooting](../../guide/troubleshooting.md#prikk-trust-signed-after-retirement-a-key-signed-after-its-point).
 - **`--reason TEXT`** (1 to 1,024 bytes, no control character) is recorded and shown.
 - **`rotate --from K1 --to K2 --public-key HEX`** is one record: K1 is retired, K2 is adopted, and K2 is checked as `add` checks a key.
 - **`--plan-only`** (on `retire` and `remove`) prints, by object kind, what would stop verifying and every ref that holds it, and writes nothing. At the default point it says that nothing would stop.

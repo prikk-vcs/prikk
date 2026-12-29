@@ -65,7 +65,7 @@ unsigned inverse patch id hint: 462f83614174904bfe05c5bb3315a275204cef48ca32d92b
 note: this is a non-mutating unsigned inverse plan for the supported operation subset
 ```
 
-Each numbered line is one inverse operation, in the order it applies.
+Each numbered line is one inverse operation, in the order it applies. In the later samples on this page, a `…` on a line of its own stands for lines an earlier sample here already shows.
 
 ## `rollback-preview`
 
@@ -96,12 +96,10 @@ It refuses what `inverse-plan` refuses, with the same words, exit codes and ways
 
 ```text
 rollback preview repository: …
-ref: heads/main
-target block: 3de46a53f4c5011650f50b10a57ad395e27eb76a1a1d51ead9c95a8a460ac3ae
+…
 blocks validated: 2
 patches validated: 2
-inverse operations: 4
-unsigned inverse patch id hint: 462f83614174904bfe05c5bb3315a275204cef48ca32d92b25b100ed6d4ca2e0
+…
 current files: 3
 current content bytes: 16
 preview files: 0
@@ -156,18 +154,13 @@ It writes no object file, publishes no ref and does not change the worktree. It 
 
 ```text
 rollback draft repository: …
-ref: heads/main
-target block: 3de46a53f4c5011650f50b10a57ad395e27eb76a1a1d51ead9c95a8a460ac3ae
+…
 inverse patch: be17fa2fb371117383274be0c8384af8fa8a9f3b2c9faaf3e4ce1371c24334ef
 author key: ed25519-8b7423cb7a87238e
 WAL sequence: 1
-blocks inspected: 2
-patches inspected: 2
-inverse operations: 4
+…
 preview changes: 3
-would create: 0
-would delete: 3
-would replace: 0
+…
   0001 edit-text a.txt
   …
 note: this appended a signed inverse Patch draft to the active WAL only
@@ -210,14 +203,9 @@ It checks that the queue has no trailing partial record and holds exactly one re
 
 ```text
 rollback draft verification repository: …
-ref: heads/main
-target block: 3de46a53f4c5011650f50b10a57ad395e27eb76a1a1d51ead9c95a8a460ac3ae
+…
 draft patch: be17fa2fb371117383274be0c8384af8fa8a9f3b2c9faaf3e4ce1371c24334ef
-author key: ed25519-8b7423cb7a87238e
-WAL sequence: 1
-blocks inspected: 2
-patches inspected: 2
-inverse operations: 4
+…
 decoded operations: 4
 note: this validates the active rollback draft against the current inverse plan only; seal, rollback refs, authorization, audit policy, and worktree writes remain separate
 ```

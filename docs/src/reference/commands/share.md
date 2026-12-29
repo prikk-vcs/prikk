@@ -238,7 +238,7 @@ The JSON of `bundle import` is `bundle-import-report-v1`, of `bundle preview` `b
 - `ref_log_record_count` and `manifest.scope` say what a bundle carries. `object_count` counts objects and not the records. `ref_state_count` says how many states the bundle carries.
 - `pointer_updated` is `false` only for an `already-at-tip` delivery whose own publication history reads `older`: it writes every object and leaves the pointer.
 
-A refusal under `--format json` is a `refusal-v1` document on stdout, with `"command": "bundle-import"` or `"bundle-preview"`; `"reason"` is `null`; stderr and the exit code are as without the flag. A damaged or cut bundle is `input-undecodable`, and the other ids are those every command shares (`input-not-found`, `lock-conflict`, or the fallback `refused`: [Refusals and JSON](../commands.md#refusals-and-json)). The ids of the exchange commands:
+A refusal under `--format json` is a `refusal-v1` document ([the document](../json.md#refusal-v1)) with `"command": "bundle-import"` or `"bundle-preview"`. A damaged or cut bundle is `input-undecodable`, and the other ids are those every command shares (`input-not-found`, `lock-conflict`, or the fallback `refused`: [Refusals and JSON](../commands.md#refusals-and-json)). The ids of the exchange commands:
 
 | `refusal` | `bundle import` | `bundle preview` | `archive import` |
 |---|---|---|---|
@@ -275,7 +275,7 @@ What only the trust chain names, and this repository was never given (a retireme
 
 When it filters, the export says in a `note:` line (JSON: `left_out.cautions`) what an append-only file cannot say. The received index ends in a partial record. Or it holds no ref, and no `received remove` emptied it, or a `received remove` ran and its recovery-log entry does not name some ref-state that was left out. A stopped import leaves the same bytes, and so does a received index that lost its records. So a received branch missing from the archive may have been named there.
 
-Work taken back with `sync unaccept` is not carried, and pending work under a retired author key travels: see [Work taken back, and a retired key](../../guide/backup-restore.md#work-taken-back-and-a-retired-key-repository-format-12).
+Work taken back with `sync unaccept` is not carried, and pending work under a retired author key travels: see [Work taken back, and a retired key](../../guide/backup-restore.md#work-taken-back-and-a-retired-key).
 
 #### `archive verify`
 
@@ -537,8 +537,7 @@ materialized into the worktree: files written: 1, unchanged: 0, deleted: 0
 ```text
 $ prikk sync unaccept 8f53b12e… e22dd561…
 taken back: 2 patch(es) in 2 claim(s)
-  8f53b12e…
-  e22dd561…
+  …
 what was taken back stays on this disk (`prikk verify` calls it unreached, as after `prikk uncommit`), and an archive made before this still holds it
 the same work comes back when you accept an artifact that carries it (`prikk sync accept <artifact>`): the same one, or a later one from the same branch; keep the artifact if you may want it, and to keep the work away, do not accept from that branch, and look at `prikk sync pending` before you seal
 ```

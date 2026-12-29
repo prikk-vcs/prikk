@@ -60,13 +60,11 @@ The set of outcomes is open. A claim that carries no maintainer signature prints
 
 ### What `log` refuses
 
-Exit code `1` unless the row says `2`. Under `--format json` an exit `1` refusal prints `refusal-v1` with the id in parentheses ([all the ids](../json.md#refusals-refusal-v1)); an exit `2` prints no JSON.
+Exit code `1` unless the row says `2`. Under `--format json` an exit `1` refusal prints `refusal-v1` with the id in parentheses ([all the ids](../json.md#refusals-refusal-v1)); an exit `2` prints no JSON. An absent ref, a block the repository does not hold, an id of another kind, no repository, a format or damage: [Refusals of every command that reads a point](../commands.md#refusals-of-every-command-that-reads-a-point). The rows below are `log`'s own.
 
 | What the program prints (first words) | What to do |
 |---|---|
 | ``<id> is a block id; `log` does not show history ending at a block …`` (`point-not-found`) | Give a ref name. `show`, `tree` and `cat` read a block. |
-| `precondition not met: ref <name> does not exist in this repository` (`point-not-found`) | Name a ref that exists: `prikk branch` and `prikk tag` list them. |
-| `log --ref "…" is neither a ref name (heads/…, tags/… or remotes/…) nor a block id (64 lowercase hex characters)` (exit `2`) | Give `heads/…`, `tags/…` or `remotes/…`. |
 | ``<id> names no block this repository holds; `log --after` takes a block id `prikk log` listed`` (`point-not-found`) | Give a block id that `log` listed. |
 | ``object <id> is a patch, not a block; `log --after` takes a block id …`` (`point-not-found`; the sentence names the kind: a patch, a ref-state) | Give a block id. |
 | ``block <id> is not in the history of <ref>; to build the index again from the root, run `prikk log --ref <ref> --paths` without --after`` (`not-an-ancestor`) | Run the command the line gives. The block is on another branch. |
@@ -75,7 +73,6 @@ Exit code `1` unless the row says `2`. Under `--format json` an exit `1` refusal
 | ``log --paths does not read a received ref (<ref>); `prikk show <block>` gives the paths of one of its blocks`` | Run `show` on one block at a time. |
 | ``log --after does not read a received ref (<ref>); `prikk log --ref <ref>` lists it from its tip`` | List the received ref from its tip. |
 | `log --after "…" is not a block id (64 lowercase hex characters)`, `log --limit must be a non-negative integer`, `log --ref must not be empty`, `duplicate --limit flag`, `log accepts at most one path`, `unknown log argument: …` (exit `2`) | Fix the command line. |
-| `precondition not met:` with a line that says there is no repository at the path (`not-a-repository`) | Give the repository's directory, or run `log` inside it. See [Error classes](../commands.md#error-classes). |
 
 ### Output of `log`
 
@@ -341,12 +338,10 @@ The line diff finds the **shortest** edit script **within a work bound**: 45,000
 
 ### What `diff` refuses
 
+An absent ref, a block the repository does not hold, an id of another kind, a value that is no point (exit `2`), no repository, a format or damage: [Refusals of every command that reads a point](../commands.md#refusals-of-every-command-that-reads-a-point), with `--from` and `--to` in place of `--ref`. The rows below are `diff`'s own.
+
 | refusal | what the program prints | way out |
 |---|---|---|
-| a ref that does not exist | `precondition not met: ref heads/x does not exist in this repository` | Name a ref the repository holds. |
-| a block id the repository does not hold | `precondition not met: block <id> is not in this repository` | Name a block it holds. |
-| an id that names a patch | `precondition not met: object <id> is a patch, not a block` | Name the block. |
-| a value that is neither a ref name nor a block id (exit `2`) | `diff --from "…" is neither a ref name (heads/…, tags/… or remotes/…) nor a block id (64 lowercase hex characters)` | Give a ref or 64 lowercase hex characters. |
 | a `--path` that is not a repository-relative path (exit `2`) | `diff --path "…" is not a valid repository-relative path (…)` | Give a path relative to the repository root. |
 | a lone `--to` (exit `2`) | `diff --to needs --from as well: …` | Add `--from`, or leave `--to` off. |
 | a repeated flag, a second `path`, or a `--format` other than `json` (exit `2`) | `duplicate --from flag`, `diff accepts at most one path`, `diff --format does not support "…"` | Give each flag once. |
@@ -354,7 +349,7 @@ The line diff finds the **shortest** edit script **within a work bound**: 45,000
 | a blob that is missing or does not recompute | `integrity error`; no entry is shown as unavailable, because a comparison with a hole in it is not a comparison | Run `prikk verify` to find the damage ([Integrity](../integrity-recovery.md)). |
 | a live rename declaration that `commit` would refuse (both paths present, say) | `commit`'s own message, and nothing on stdout | The message names the way out. |
 
-The current branch is never absent when it is the worktree's baseline (`--from` alone, or `--from` left off). Named as one side of two points with `--to`, it refuses exactly like any other unpublished ref.
+The current branch is never absent when it is the worktree's baseline (`--from` alone, or `--from` left off). Named as one side of two points with `--to`, it refuses as an absent ref: `ref <name> does not exist in this repository`.
 
 ### Output of `diff`
 
@@ -440,7 +435,7 @@ A **point** is a ref (`heads/main`, `tags/v1`, `remotes/heads/main`) or a bare b
 
 In a fresh repository whose branch has never been sealed, the listing is empty and the exit code is `0`. Naming that same branch with `--ref` answers exactly the same way, because the current branch is never absent, published or not. An explicit `--ref` naming any *other* absent name refuses.
 
-**Cost.** One replay of the point, anchored at its nearest checkpoint, like `checkout --patch-plan`. `tree` **holds one file at a time**. A file's size is in the record that holds its bytes (a binary file's declared size; a text file's is counted), so `tree` reads each file it lists, validates it as every read does, measures it and lets it go. Peak memory is about the largest listed file, not the whole tree (a 130-block history with 130 MiB of files: 11 MB). It still reads every listed file, so a damaged one among them is found by the listing.
+**Cost.** One replay of the point, anchored at its nearest checkpoint, like `checkout --patch-plan`. `tree` **holds one file at a time**. A file's size is in the record that holds its bytes (a binary file's declared size; a text file's is counted), so `tree` reads each file it lists, validates it as every read does, measures it and lets it go. Peak memory is about the largest listed file, not the whole tree: [What scale to expect](../current-state.md#what-scale-to-expect). It still reads every listed file, so a damaged one among them is found by the listing.
 
 ### Options of `tree`
 
@@ -453,11 +448,10 @@ In a fresh repository whose branch has never been sealed, the listing is empty a
 
 ### What `tree` refuses
 
+An absent ref (never the current branch), a block the repository does not hold, an id of another kind, a `--ref` that is no point (exit `2`), no repository, a format or damage: [Refusals of every command that reads a point](../commands.md#refusals-of-every-command-that-reads-a-point). The rows below are `tree`'s own.
+
 | refusal | what the program prints | way out |
 |---|---|---|
-| a ref that does not exist (never the current branch) | `precondition not met: ref <name> does not exist in this repository` | Name a ref the repository holds. |
-| a block id the repository does not hold, or an id that names a patch | `precondition not met: block <id> is not in this repository`, `precondition not met: object <id> is a patch, not a block` | Name a block it holds. |
-| a `--ref` that is neither a ref name nor a block id (exit `2`) | `tree --ref "…" is neither a ref name (heads/…, tags/… or remotes/…) nor a block id (64 lowercase hex characters)` | Give a ref or 64 lowercase hex characters. |
 | a `--prefix` that is not a repository-relative path (exit `2`) | `tree --prefix "…" is not a valid repository-relative path (…)` | Give a path relative to the repository root. |
 | a repeated flag, a second `path`, or a `--format` other than `json` (exit `2`) | `duplicate --ref flag`, `tree accepts at most one path`, `tree --format does not support "…"` | Give each flag once. |
 | an operation replay does not support, anywhere in the history (a symlink, for one) | the whole call fails and nothing is listed, rather than listing part of the tree | None in `tree`. |
@@ -519,11 +513,7 @@ Without `--ref` the point is the tip of the current branch. A point is a ref or 
 
 The content is resolved in full before one byte is written. A failure anywhere (an operation replay does not support, damage, a bound) writes nothing at all.
 
-`--max-bytes <N>` refuses content larger than N, names the size and the bound, and writes nothing, not even a partial file. It bounds what is written, exactly. It does not bound memory:
-
-- `cat` reads the one file it prints, and the few files a block after the point's checkpoint changes, not the whole tree (a 2-byte file in a 130 MiB tree reads 1.5 MB, not 130.5 MB).
-- That file is already in memory when the bound is compared, so `--max-bytes` does not lower it. A caller bounding hostile input gets a bound on the output, not on the process.
-- A memory bound would need the read to stream, and `cat` does not stream.
+`--max-bytes <N>` refuses content larger than N, names the size and the bound, and writes nothing, not even a partial file. It bounds what is written, not the memory used: [What scale to expect](../current-state.md#what-scale-to-expect).
 
 `--output <file>` refuses an existing file unless you pass `--force` (the rule of `bundle export`), and refuses any path inside `.prikk/`. The write goes to a temporary file beside the destination and is renamed into place, so a failed or interrupted write leaves the destination untouched.
 
@@ -546,23 +536,19 @@ With `--format json`, `cat` writes no bytes and no file: `--output` is checked a
 
 ### What `cat` refuses
 
-Exit `1`, unless the row says `2`. Under `--format json` each exit-1 refusal also writes one `refusal-v1` document ([below](#cat---format-json-refusals-refusal-v1)). `tree` refuses in the same words for the causes in the first rows (the repository, the point, the usage errors, replay and damage); the rows about the path, `--max-bytes`, `--output` and a terminal belong to `cat`.
+Exit `1`, unless the row says `2`. Under `--format json` each exit-1 refusal prints one `refusal-v1` document, with the id of the third column ([the document](../json.md#refusal-v1)). The refusals of the point and of the repository (an absent ref, a block the repository does not hold, an id of another kind, no repository, a format, damage, a failed read, a path of a newer `prikk`) are in [Refusals of every command that reads a point](../commands.md#refusals-of-every-command-that-reads-a-point); `tree` refuses the same way. The rows below belong to `cat`: the path, `--max-bytes`, `--output` and a terminal.
 
 | cause | the line starts | JSON `refusal` | way out |
 |---|---|---|---|
-| No repository at the path | `precondition not met:` and *no prikk repository at \<path\>* | `not-a-repository` | Run it in a repository. |
-| An absent ref, a block id the repository does not hold, or an id that names another kind of object | `precondition not met: ref <name> does not exist in this repository`, `block <id> is not in this repository`, `object <id> is a patch, not a block` | `point-not-found` | Give a ref or a block id the repository holds. The current branch is never absent, published or not. |
 | The current branch has no published history | `precondition not met: path <p> does not exist at <ref> (<ref> has no published history yet)` | `point-not-found` | Seal first. `tree` answers such a branch with an empty listing, exit `0`. |
 | A path that is not a file at the point: it never existed, was deleted by then, or is a directory prefix such as `src` | `precondition not met: path <p> does not exist at <point>` | `path-not-found` | List the files with `tree`. |
 | The file is over `--max-bytes` | `precondition not met: <p> is <n> bytes at <point>, above the --max-bytes bound of <N>` | `over-max-bytes` | Raise the bound, or leave it out. |
 | `--output` names an existing file | `precondition not met: refusing to overwrite existing file <file>; pass --force to replace it` | `destination-exists` | Pass `--force`, or name a new file. |
 | `--output` is inside `.prikk/` | `precondition not met: refusing to write inside the repository's own `.prikk` directory: <file>` | `destination-inside-repository` | Write outside `.prikk/`. |
 | Binary content, stdout on a terminal | `precondition not met: <p> is binary, and binary content is not written to a terminal` | none: a text-mode refusal only, since `--format json` never writes bytes | Redirect stdout, or pass `--output <file>`. |
-| `--ref` is neither a ref name nor a block id; `--path` (or, for `tree`, `--prefix`) is not a repository-relative path; `--path` is missing; `--max-bytes` is not a number | `cat --ref "<value>" is neither a ref name (heads/…, tags/… or remotes/…) nor a block id (64 lowercase hex characters)`, `cat --path "<value>" is not a valid repository-relative path`, `cat requires --path <p>` | exit `2`, no document | Correct the argument. |
-| A path this version of `prikk` refuses (a control, bidirectional-control, invisible-format, line- or paragraph-separator, or noncharacter code point) that a newer one may have written | the message names the path and says it is outside what this version of `prikk` accepts | `outside-version-rule` | Read the repository with a newer `prikk`: [a path this version does not accept is not damage](../commands.md#a-path-this-version-does-not-accept). |
-| The `.prikk/FORMAT` marker holds a number this prikk does not read | `unsupported format version: <n>; …` | `unsupported-repository-format` | Use the prikk that made the repository, or a newer one. This is not damage ([error classes](../commands.md#error-classes)). |
-| A lost or malformed `.prikk/FORMAT` marker, a missing or damaged object, an unresolvable current branch, or an operation replay does not support anywhere in the history | `integrity error: …` for damage; for an operation replay cannot do, the line names what failed. Nothing is listed or written, and no entry is shown as unavailable | `damaged-repository` | Run `prikk verify`, then `prikk doctor` ([error classes](../commands.md#error-classes)). |
-| A real I/O or resource failure, including a failed write of `--output` | `i/o error: …`, or for `--output`, `failed to create a temporary file beside the destination at <file>…: <reason>` | `io-failure` | Fix what the reason says (a missing directory, a permission) and run it again. |
+| `--path` (or, for `tree`, `--prefix`) is not a repository-relative path; `--path` is missing; `--max-bytes` is not a number | `cat --path "<value>" is not a valid repository-relative path`, `cat requires --path <p>` | exit `2`, no document | Correct the argument. |
+| An operation replay does not support, anywhere in the history | the line names what failed. Nothing is listed or written, and no entry is shown as unavailable | `damaged-repository` | Run `prikk verify`, then `prikk doctor` ([error classes](../commands.md#error-classes)). |
+| A failed write of `--output` | `failed to create a temporary file beside the destination at <file>…: <reason>` | none: `--format json` writes no file | Fix what the reason says (a missing directory, a permission) and run it again. |
 
 #### A damaged checkpoint copy of a file
 
@@ -586,10 +572,6 @@ The file's bytes, to stdout or to `--output`, and nothing else. `--format json` 
 ```
 
 No bytes. The fields are those of one `tree-listing-v1` entry, computed by the same code, so a consumer can choose between rendering inline and downloading, and show a size, before it fetches anything.
-
-#### `cat --format json` refusals: `refusal-v1`
-
-Under `--format json`, every refusal `cat` exits `1` for (never a usage error, exit `2`) writes one `refusal-v1` document to stdout: the document `extract` prints, with `"command": "cat"`. The text on stderr and the exit code do not change. The fields are written in this order: `schema_version`, `command`, `refusal`, `reason`, `message`, `details`. The `refusal` ids are in the table above. Every id but `path-not-found` is the id `extract` gives the same cause. `reason` is `null`, and `message` is the text of the error on stderr. `details` is as [`details`, per id](../json.md#details-per-id) lists it; for `over-max-bytes` it holds the size of the content and the bound.
 
 ## `extract`
 
@@ -641,14 +623,13 @@ When the claim's declared parent is not a real, reachable block, `extract --clai
 
 ### What `extract` refuses
 
-Exit `1`, unless the row says `2`. Under `--format json` each exit-1 refusal writes one `refusal-v1` document ([below](#output-of-extract)). The id is decided from the error's kind, never from its text. A refusal reached by a path the table does not name still gets a document, classified by a fallback.
+Exit `1`, unless the row says `2`. Under `--format json` each exit-1 refusal prints one `refusal-v1` document, with the id of the third column ([the document](../json.md#refusal-v1)). The refusals of the point and of the repository (an absent ref, a block the repository does not hold, an id of another kind, no repository, a format, damage, a failed read) are in [Refusals of every command that reads a point](../commands.md#refusals-of-every-command-that-reads-a-point). The rows below belong to `extract`.
 
 | cause | the line starts | JSON `refusal` | way out |
 |---|---|---|---|
 | `<dir>` exists | `precondition not met: refusing to extract into an existing path:` | `destination-exists` | Name a directory that does not exist. |
 | `<dir>` is inside the repository | `precondition not met: refusing to extract into <dir>, inside this repository's own root` | `destination-inside-repository` | Choose a destination outside the repository. |
 | A temporary sibling of an earlier run is there | `precondition not met: a temporary sibling from a previous run already exists at` | `temporary-sibling-exists` | Remove it yourself, once you have confirmed that no other run is in progress. |
-| An absent ref, a block id the repository does not hold, or an id that names another kind of object | `precondition not met: ref <name> does not exist in this repository`, `block <id> is not in this repository`, `object <id> is a patch, not a block` | `point-not-found` | Give a ref or a block id the repository holds. |
 | The current branch has no published history | `precondition not met: <ref> has no published history yet -- nothing to extract` | `point-not-found` | Seal first. |
 | The point has more files than `--max-files` | `precondition not met: this point has <n> files, over --max-files <N>` | `over-max-files` | Raise the bound. |
 | The point holds more bytes than `--max-bytes` | `precondition not met: this point holds <n> bytes of content, over --max-bytes <N>` | `over-max-bytes` | Raise the bound. |
@@ -663,8 +644,8 @@ Exit `1`, unless the row says `2`. Under `--format json` each exit-1 refusal wri
 | The walk would revisit a block | `precondition not met: this claim chain loops back on itself` | `claim-chain-cycle` | None: the claims name each other. |
 | A patch in the point, or in a chain link, names a path this version of `prikk` refuses (today: a decode-table character) | the message names the path and says it is outside what this version of `prikk` accepts | `outside-version-rule` (a link of a claim chain with such a path is this, not `claim-does-not-fold`) | Read it with a newer `prikk`: [a path this version does not accept is not damage](../commands.md#a-path-this-version-does-not-accept). A claim can be sound and still carry a patch a newer `prikk` wrote. |
 | An empty, absolute, too-long or otherwise ill-formed path in the history | `integrity error: …` | `damaged-repository` | Run `prikk verify`. This path is invalid by the path rule itself, not by this version's. |
-| No repository, a format number this prikk does not read, a lost or malformed marker, damage, or an I/O failure (including a failed sync or rename of the target) | as in the table of [`cat`](#what-cat-refuses) | `not-a-repository`, `unsupported-repository-format`, `damaged-repository`, `io-failure` | As in that table. |
-| Both `--ref` and `--claim`, no `<dir>`, two directories, `--claim` that is not an object id, `--ref` that is neither a ref name nor a block id, a `--max-bytes` or `--max-files` that is not a number | `extract accepts --ref or --claim, not both`, `extract requires an output directory`, `extract accepts at most one output directory`, `--claim "<value>" is not a valid object id` | exit `2`, no document | Correct the command line. |
+| A failure while writing the target (a failed sync or rename of it, say) | `failed to create the temporary sibling directory <dir>.prikk-extract-tmp: <reason>`; a failed sync or rename of the target has its own line | `io-failure` | Fix what the reason says (a missing parent directory, a permission) and run it again. |
+| Both `--ref` and `--claim`, no `<dir>`, two directories, `--claim` that is not an object id, a `--max-bytes` or `--max-files` that is not a number | `extract accepts --ref or --claim, not both`, `extract requires an output directory`, `extract accepts at most one output directory`, `--claim "<value>" is not a valid object id` | exit `2`, no document | Correct the command line. |
 
 `no-checkpoint-in-reach` carries a `reason`: the first cause the search for an admitted snapshot met, not necessarily the only one. Fix it and run again; the next refusal names the next cause, if there is one. A received point under a key this repository has not adopted first says `not-recorded`, and after `prikk verify` says `signer-not-adopted`.
 
@@ -692,11 +673,11 @@ largest file: 240128 bytes
 
 The second line is `block: <id>` for a block id and `claim: <id>` for a claim. `--plan-only` prints `plan only: nothing was written` in place of `output directory`, and `files: N` in place of `files written`. `provisional: yes` says no admitted snapshot was in reach and every file was replayed from the start of history: the files match that history, and `prikk verify` checks it and records checkpoints, so a later read near this point replays less.
 
-For a claim the text names the chain, one line per link, root to foot, and says so when a signature names a key this repository has not adopted:
+For a claim the text names the chain, one line per link, root to foot, and says so when a signature names a key this repository has not adopted (`…` stands for lines of the sample above):
 
 ```text
 claim: ba1f2680…
-target block: 6937e5b0…
+…
 claim parent block: 98091f3e…
 chain: 2 link(s), root to foot
   link 1: claim 923f8e7e… (unverifiable)
@@ -716,8 +697,6 @@ An indented `also recognized by, not used:` line follows a link that has `other_
 `chain` is `[]` for a ref or a block id, which name no claim. For a claim it holds every link the walk used, oldest first, the named claim last. Each entry has `claim_id`, `target_block_id`, `parent_block_ids` and `signature`, the field names of `sync pending`'s `claims[]` entries, and `other_candidates`. An `"invalid"` link never appears: it refuses the whole command first.
 
 `other_candidates` is not empty only on the one link chosen because it was the single adopted-key candidate among two or more held claims that recognize the same block. Each of its entries is `{"claim_id", "signature"}`, a candidate that was named and not used. `chain_signature` is the weakest `outcome` over the links, `sound` only if every link is and otherwise `unverifiable`, and `null` when `chain` is empty, so a tool need not scan the array.
-
-Under `--format json`, every refusal `extract` exits `1` for (never a usage error, exit `2`, which prints no document) writes exactly one `refusal-v1` document to stdout. stderr's text and the exit code do not change. `message` is stderr's text without its `error: ` prefix. `details` is as [`details`, per id](../json.md#details-per-id) lists it.
 
 ## `checkout`
 
@@ -746,7 +725,7 @@ prikk checkout --patch-plan --format json --content-path a.txt --ref <block-id>
 
 A tag ref resolves through its tag object to the block that object names: `--ref tags/v1` reads the tagged block, not the branch tip. A block id replays exactly as a ref naming the same block does, from the same checkpoint.
 
-**What a writing mode writes.** A writing mode takes a branch, not a block id: the next `commit` authors against a branch, and a block id names none. It takes the active lock first. Without `--ref` it reads the current branch after it has the lock, so it writes the branch that is current when it writes. It checks every file before it writes the first one ([what `checkout` refuses](#what-checkout-refuses)). For the lock, and for a run that stopped part-way, see [the worktree's record](record.md#the-worktrees-record).
+**What a writing mode writes.** A writing mode takes a branch, not a block id: the next `commit` authors against a branch, and a block id names none. **Never give it a tag:** for the files of a tag use `prikk extract --ref tags/<name> <new directory>`. It takes the active lock first. Without `--ref` it reads the current branch after it has the lock, so it writes the branch that is current when it writes. It checks every file before it writes the first one ([what `checkout` refuses](#what-checkout-refuses)). For the lock, and for a run that stopped part-way, see [the worktree's record](record.md#the-worktrees-record).
 
 ### Options of `checkout`
 
@@ -873,16 +852,16 @@ For the shared boundary, see [Paths](../path-safety.md#deletion-safety).
 
 ### What `checkout` refuses
 
-A refusal prints `error: ` and one line; the exit code is `1` unless the table says `2`. A writing mode refuses before its first write, except in the last row.
+A refusal prints `error: ` and one line; the exit code is `1` unless the table says `2`. An absent ref, a block the repository does not hold, an id of another kind, no repository, a format and damage are in [Refusals of every command that reads a point](../commands.md#refusals-of-every-command-that-reads-a-point); on the current branch, which has never been sealed and has nothing queued, every mode but `--plan-only` says `ref <name> does not exist in this repository`. The rows below are `checkout`'s own. A writing mode refuses before its first write, except in the tag row and the last row.
 
 | the line says | exit | way out |
 |---|---|---|
 | `checkout requires one mode flag: …`, `checkout accepts only one mode flag`, `checkout accepts at most one path`, `unknown checkout argument: <arg>` | `2` | Give one mode flag, one path, and options this page lists. |
 | `checkout --format and --content-path are only meaningful with --patch-plan`, `checkout --content-path requires --format json`, `checkout --format does not support "<value>"`, `checkout --content-path "<path>" is not a valid repository-relative path (…)` | `2` | Use `--format json` and `--content-path` together, with `--patch-plan`. |
-| `checkout --ref "<value>" is neither a ref name (heads/…, tags/… or remotes/…) nor a block id (64 lowercase hex characters)`, `checkout --ref must not be empty` | `2` | Give a ref name or a block id as `log` prints it. |
-| `ref <name> does not exist in this repository`, `<name> is a received ref, and this command does not accept received refs` | `1` | See [Refusals and JSON](../commands.md#refusals-and-json). |
-| `block <id> is not in this repository`, `object <id> is a patch, not a block` (it names the type the object is) | `1` | A reading mode was given an id it cannot read. Take a block id from `prikk log`. |
+| `checkout --ref must not be empty` | `2` | Give a ref name or a block id as `log` prints it. |
+| `<name> is a received ref, and this command does not accept received refs` | `1` | See [A received ref](../commands.md#a-received-ref). |
 | `checkout --<mode> writes the worktree, which needs a branch: the next commit authors against one, and a block id names no branch` | `1` | A writing mode was given a block id. Give a branch. |
+| `invalid name: ref namespace is reserved: tags/<name>` | `1` | A writing mode was given a tag. It can write a file of the tag that was missing, and it leaves the worktree marked as interrupted, so that `commit` refuses until the mark is cleared: see [Troubleshooting](../../guide/troubleshooting.md#error-precondition-not-met-worktree-materialization-was-interrupted-so-the-worktree-is-not-verified-against-its-baseline-and-nothing-can-be-committed-run-command-to-finish-it-). Give a branch, and for a tag use `prikk extract --ref tags/<name> <new directory>`. |
 | `<ref> has no sealed block yet (<n> commit queued) — prikk seal publishes it` | `1` | Every mode but `--plan-only`. Run `prikk seal`. |
 | `checkout target for <ref> is not a checkpoint, so it carries no snapshot (…)` | `1` | `--snapshot-plan` and `--snapshot-materialize`. Use `prikk checkout --patch-plan --ref <ref>`, which replays without one. |
 | `refusing to materialize: …` | `1` | A writing mode would leave or overwrite something. The two sections below say which, and the way out. |
@@ -931,7 +910,7 @@ error: precondition not met: refusing to materialize: 2 path(s) in the way: dev-
 
 ### Output of `checkout`
 
-The text output is one report per mode. Each report starts with a line that names the mode and the repository (`repository: …`) and ends with a `note:` line. `ref:` reads `block: <id>` where `--ref` was a block id, and `--plan-only` then prints `ref-state: <none>`. A report exits `0`, except a deletion plan that lists a `refused:` file, which exits `1`.
+The text output is one report per mode. A `…` on a line of its own stands for lines an earlier sample on this page shows. Each report starts with a line that names the mode and the repository (`repository: …`) and ends with a `note:` line. `ref:` reads `block: <id>` where `--ref` was a block id, and `--plan-only` then prints `ref-state: <none>`. A report exits `0`, except a deletion plan that lists a `refused:` file, which exits `1`.
 
 `--plan-only` and `--patch-plan` print:
 
@@ -950,8 +929,7 @@ note: use `prikk checkout --patch-plan` for supported replay planning
 
 ```text
 patch replay plan repository: …
-ref: heads/main
-target block: d7eb9838c4975fab8f1bdd6795bd7c05b9b0c40cfa0cd16c31603836084eda17
+…
 blocks replayed: 2
 patches replayed: 2
 operations applied: 4

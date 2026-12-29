@@ -2,16 +2,16 @@
 
 This guide is for the case where **one person or process writes changes** and **another person decides what enters their repository**: an author on one machine, a maintainer on another. The author's repository is the author's own. The maintainer's repository is the maintainer's own. What moves between them is a file, and **the maintainer seals what they accept under their own key.**
 
-Every command below was run on a release build of the code this page describes, with test keys in two separate home directories. The output shown is that run's, with the machine's scratch path taken off and each claim, patch and block id of 64 hex characters cut to its first eight followed by `…` (the commands print them whole; a `…` alone stands for lines left out). For what a seal is and what each key does, see [Security and Signing Setup](security-setup.md); for the commands used here, see [Sync](sync.md).
+Every command below was run with test keys in two separate home directories. The output shown is from a run of 0.72.0, with the machine's scratch path taken off. Ids differ on every run; an id cut to its first eight characters ends in `…` (the commands print it whole), and a `…` alone stands for lines left out. For what a seal is and what each key does, see [Security and Signing Setup](security-setup.md); for the commands used here, see [Sync](sync.md).
 
 ## The shape, in one paragraph
 
-The author repository **seals under its own maintainer key**, a key made for that repository alone and adopted nowhere else. The author runs `sync build` and sends the file. The maintainer runs `sync accept` (which reads no seed), **reviews what is pending**, and runs `sync seal --claims`, which **re-seals under the maintainer's own key**. The author's seal reads **`Unverifiable`** on the maintainer's side, because the maintainer never adopted the author's key. **That is the expected answer, and it is the point:** the maintainer's repository trusts only the maintainer's key.
+The author repository **seals under its own maintainer key**, made for that repository alone and adopted nowhere else. The author runs `sync build` and sends the file. The maintainer runs `sync accept` (which reads no seed), **reviews what is pending**, and runs `sync seal --claims`, which **re-seals under the maintainer's own key**. The author's seal reads **`Unverifiable`** on the maintainer's side, because the maintainer never adopted the author's key: **that is the expected answer, and it is the point.**
 
 ## The rules
 
-1. **Never run a command that reads your maintainer seed in a repository someone else wrote or handed you.** **Every command that seals or signs a publication reads it**, for example `seal`, `merge`, `branch create`, `branch close`, `tag create`, `sync build`, `sync seal`, `sync adopt-tag`, `bundle import --adopt` and `ref complete` (its `--plan-only` reads no seed; the real run does; `bundle import --adopt` of a bundle made with `--with-ref-log` publishes the sender's own records and reads no seed, see [Following One Branch From a Shared Place](shared-branch.md)); what they write is signed by your key. A repository's trust policy is whatever its writer wrote: it can adopt your *public* key (a public key is public) and then your `seal` or `sync build` there lends your key to everything that repository holds. Receive another person's work by **`sync accept` into your own repository**, never by opening theirs.
-2. **Never run `prikk setup` for an author repository in the receiving maintainer's key directory without both seed-out flags.** Without them `setup` reuses the keys already there (it says `reusing the maintainer key <id> from <dir>` and `using your keys in <dir>`) and adopts **the maintainer's own key** in the author repository: the author's seal is then the maintainer's. See [If the two must share an account](#if-the-two-must-share-an-account).
+1. **Never run a command that reads your maintainer seed in a repository someone else wrote or handed you.** **Every command that signs a publication reads it** ([the list](../reference/trust-threat-model.md#trust-roots-and-roles)); what they write is signed by your key. (`ref complete --plan-only` reads no seed. `bundle import --adopt` of a bundle made with `--with-ref-log` publishes the sender's own records and reads none: see [Following a Shared Branch](shared-branch.md).) A repository's trust policy is whatever its writer wrote: it can adopt your *public* key (a public key is public), and then your `seal` or `sync build` there lends your key to everything that repository holds. Receive another person's work by **`sync accept` into your own repository**, never by opening theirs.
+2. **Never run `prikk setup` for an author repository in the receiving maintainer's key directory without both seed-out flags.** Without them `setup` reuses the keys already there and adopts **the maintainer's own key** in the author repository: the author's seal is then the maintainer's. See [If the two must share an account](#if-the-two-must-share-an-account).
 3. **The separation between an author's machine and a maintainer's is an operating-system boundary, not a prikk check.** Another account, another machine or a container keeps the author's process from reading the maintainer's seed. **A process of the same account can read every seed of that account** (a seed file is mode `0600`: private to the account, not to the processes in it). `prikk key status` tells you which key is in effect; it does not make a boundary.
 4. **The bundle route is not for proposals.** `bundle import` lands what it receives under `remotes/` and never seals it; `bundle import --adopt` lands nothing for a key the receiver has not adopted. See [Why not a bundle](#why-not-a-bundle).
 
@@ -26,7 +26,7 @@ error: maintainer signing is required: no seed at home-author/.config/prikk/main
 
 ## 1. The author's repository, with its own keys
 
-The author makes the repository **with both seed-out flags**, into a directory that **already exists** (prikk does not create the directory a secret lives in, and refuses before writing anything if it is missing or not writable):
+The author makes the repository **with both seed-out flags** ([`setup`](../reference/commands/start.md#options-of-setup)), into a directory that **already exists** (prikk does not create the directory a secret lives in, and refuses before writing anything if it is missing or not writable):
 
 ```
 $ prikk setup author-repo --author-seed-out keys/author.seed --maintainer-seed-out keys/maintainer.seed
@@ -45,7 +45,7 @@ next steps:
   prikk seal --allow-no-audit  # no audit trust policy is configured yet; see `prikk seal --help`
 ```
 
-The repository adopted **only** the key it just made. Export the two lines it printed. Then ask `key status` which key is in effect in this repository, and whether it is the one the repository adopted:
+The repository adopted **only** the key it just made. Export the two lines it printed. Then ask `key status` which key is in effect, and whether it is the one the repository adopted:
 
 ```
 $ prikk key status author-repo --role maintainer
@@ -58,7 +58,7 @@ public key: 7acc9f06da8228d91e66413644d6c9e1c62d25b2ba05f9bceb5a0e5bfa271a23
 binding: matches
 ```
 
-**`binding: matches`** is the witness: the key in effect is the one this repository adopted. Without the exports, `key status` reads the default key directory instead: on the author's own machine, which holds no maintainer key there, `usable: false`, `reason: missing` and `binding: <not computed>`; on a shared account, `binding: not-adopted` (see the last section). Either way a `seal` refuses.
+**`binding: matches`** is the witness: the key in effect is the one this repository adopted. Without the exports, `key status` reads the default key directory instead: on the author's own machine, which holds no maintainer key there, `usable: false`, `reason: missing` and `binding: <not computed>`; on a shared account, `binding: not-adopted` ([below](#if-the-two-must-share-an-account)). Either way a `seal` refuses.
 
 The author works and seals as usual:
 
@@ -118,9 +118,11 @@ pending (accepted, unsealed) patches: 2
   d822cd37dea32c47c95cfb93ea3a111220ef567c6dd698b0faf76ede6a4dfba4
 ```
 
-The text is the header and one patch id per line, and nothing else: **the author key a patch's signature names is in `show <patch>` (an `author` line, which also gives the public key recorded for that id) and in `sync pending --format json` (`patches[].author`, with `public_key`).** Read it with care: **`sound` means the signature verifies against the key material recorded for that key id** — and for a patch that arrived in a delivery, that material came with the delivery (`author key material: 1 recorded (continuity only, not a trust decision)`), so `sound` says the patch is consistently signed by *that key*, not that the key belongs to the person you expect. **`unverifiable` is the ordinary state of a patch whose key this repository holds no material for** (the line says *key not recorded here*), and says nothing against it; `invalid` would be an alarm. **To check an author out of band, compare the printed key, all 64 digits, with `prikk key public --role author` on the author's machine**; `prikk trust author list` shows every key this repository has recorded. The same object is `author` in `sync pending --format json`, `show --format json` and, for a queued commit, `status --format json`; `show <patch>` prints it as a line.
+The text is the header and one patch id per line, and nothing else. **The author key a patch's signature names** is in `show <patch>` (an `author` line, with the public key recorded for that id) and in the JSON of `sync pending`: [The AUTHOR key a patch names](../reference/json.md#the-author-key-a-patch-names) says what each outcome means. In short, `sound` says the patch is consistently signed by *that key*, and for a patch that arrived in a delivery the key material came with the delivery (`author key material: 1 recorded (continuity only, not a trust decision)`), so it does not say the key belongs to the person you expect. 
 
-`sync pending --format json` carries, for each patch, the claims that name it and **each claim's own signature outcome** (`unverifiable` here). **`invalid` would be an alarm** (a claim whose signature does not verify), not the expected answer.
+`unverifiable` is the ordinary state of a patch whose key this repository holds no material for, and says nothing against it; `invalid` would be an alarm. **To check an author out of band, compare the printed key, all 64 digits, with `prikk key public --role author` on the author's machine**; `prikk trust author list` shows every key this repository has recorded. `log` does not print the key id. **An author key is continuity, never a trust decision:** the maintainer decides what to seal by reading the patch, not by the key's word.
+
+`sync pending --format json` also carries, for each patch, the claims that name it and **each claim's own signature outcome** (`unverifiable` here). **`invalid` would be an alarm** (a claim whose signature does not verify).
 
 ```
 maintainer$ prikk show b7ab0df9d0a9bd5d7c15e4499067064b19c5f22963173117c5e85929a6489b61
@@ -157,8 +159,6 @@ largest file: 2 bytes
 
 And `prikk verify` on the maintainer's repository, which at this point still holds only what `sync accept` stored: `object items: 6 scanned, 0 failed`, **`unverifiable author signatures: 0`** (no patch signature was left unchecked), exit 0.
 
-**Which author key signed a patch** is printed by `show` (above), with the public key recorded for it, and in `sync pending --format json` and `status --format json` for a queued commit; `sync accept --format json` gives it for each carried patch (`author_signatures[].signature.public_key`). `sync accept` also prints a **count** (`author key material: 1 recorded (continuity only, not a trust decision)`), and `log` does not print the key id. **An author key is continuity, never a trust decision:** the maintainer decides what to seal by reading the patch, not by the key's word.
-
 **If you do not want it,** `prikk sync pending` lists what is accepted and not yet sealed, and `prikk sync unaccept <patch-id>...` takes it back (repository format 12; [Sync](sync.md#taking-accepted-work-back) says what it does). It stays on this disk, and it comes back if you accept an artifact that carries it.
 
 ## 4. The seal
@@ -178,7 +178,7 @@ claim 188780f2…: sealed 1 patch(es) into heads/main
 materialized into the worktree: files written: 2, unchanged: 0, deleted: 0
 ```
 
-The block ids equal the author's: the same patches, the same parents, the same block. **The signature on the block is the maintainer's.** `prikk verify` now reads `publication trust issues: 0`, and the sealed blocks are signed by the maintainer's key alone:
+Here the block ids equal the author's: the same patches on the same parents. (Block ids can differ between repositories where the histories differ: [`sync seal`](../reference/commands/share.md#sync-seal).) **The signature on the block is the maintainer's.** `prikk verify` now reads `publication trust issues: 0`, and the sealed blocks are signed by the maintainer's key alone:
 
 ```
 sealed-block 0cb9841a…: ed25519-9eac5f0e1caf5c6e
@@ -198,6 +198,7 @@ not adopted: RefState b1c54a36… is signed by ed25519-7acc9f06da8228d9 and this
 …
 note: no local ref was created or advanced, and no MAINTAINER key was trusted; …
 maintainer$ prikk log
+…
 history: <empty>
 maintainer$ prikk verify
 …
@@ -237,6 +238,7 @@ Same-account separation is the weakest the guidance allows: a process of the acc
   $ prikk seal --allow-no-audit
   error: precondition not met: maintainer signer key id ed25519-9eac5f0e1caf5c6e is not trusted by policy; run `prikk trust maintainer add --key-id ed25519-9eac5f0e1caf5c6e --public-key <hex>` for it, or export a key id this repository already trusts (adopted here: ed25519-7acc9f06da8228d9)
   $ prikk key status --role maintainer
+  …
   source: key-directory
   key id: ed25519-9eac5f0e1caf5c6e (key-file home-receiver/.config/prikk/maintainer.key-id)
   binding: not-adopted
@@ -247,4 +249,4 @@ Same-account separation is the weakest the guidance allows: a process of the acc
 
 ## Changing a repository's trust
 
-How a repository's adopted keys change — adding, removing, retiring a key from a recorded point, rotating one, and a change signed beforehand on another machine — is in [Trust and Threat Model](../reference/trust-threat-model.md#the-trust-chain-formats-9-to-12). Nothing on this page depends on it.
+How a repository's adopted keys change (adding, removing, retiring from a recorded point, rotating, and a change signed beforehand on another machine) is in [Trust and Threats](../reference/trust-threat-model.md#the-trust-chain-formats-9-to-12). Nothing on this page depends on it.

@@ -24,7 +24,7 @@ A branch is a ref named `heads/<name>`. These commands list branches, publish a 
 
 - **`branch create --from REF`** takes any published ref. A branch ref names its block directly. A tag ref is dereferenced through its tag object, so `--from tags/v1` publishes the new branch at the block that tag names.
 - **`tag create --target`** takes a block id or a **branch** ref, and refuses a tag ref. A tag of a tag is outside the model (ref, tag object, block: one hop), and resolving it silently would make `--target tags/v1` and `--target` that tag's own block indistinguishable in history. The refusal names both accepted forms.
-- **A bare block id** is held to the same standing in both commands: a local branch or tag must reach the block. A block held only through a received ref, or reached by nothing, refuses by name before anything is written, with the same way forward. A block a local branch or tag reaches is unaffected, and so is `--target <branch ref>`.
+- **A bare block id** is held to the same standing in both commands: the block must be in the ancestry of a `heads/*` tip or of a tag's block, and a received ref's history does not count. The id goes through the point resolver that `cat`, `tree` and `extract` use. A block held only through a received ref, or reached by no ref at all (after `prikk received remove`, say), refuses by name, exit `1`, before anything is written: publishing a local branch there would take in history without the trust checks that `archive import --adopt` makes. A block a local branch or tag reaches is unaffected, and so is `--target <branch ref>`. A branch made at a block is written as a ref route writes one: `update_seq: 1`, no previous RefState, no attestations, open.
 
 ### Options of `branch`
 
@@ -46,14 +46,34 @@ Every refusal is exit `1` and writes nothing.
 | a name that is closed | ``heads/z is closed; `prikk branch reopen heads/z` opens it again`` | reopen it |
 | `--from` or a branch that does not exist | `ref heads/nope does not exist in this repository` | name a published ref |
 | `--from` a received ref (`remotes/…`) | `remotes/heads/main is a received ref, and this command does not accept received refs; received refs are read by …` | the sentence names the readers of a received ref and the adopting import: `prikk bundle import --input <the bundle> --adopt` or `archive import --adopt` |
-| a block id held only through a received ref, or reached by nothing | `block <id> is not reached by any local branch or tag; it is held only through the received ref(s) …` | `prikk bundle import --input <the bundle> --adopt` or `prikk archive import <the archive> --adopt`, or `prikk sync seal <ref> --claim <id>` for patches a `sync accept` left; then run the command again |
-| a block id this repository does not hold | `block <id> is not in this repository` | |
+| a block id held only through a received ref, or reached by nothing | `block <id> is not reached by any local branch or tag; it is held only through the received ref(s) …` | `prikk bundle import --input <the bundle> --adopt` or `prikk archive import <the archive> --adopt`, or `prikk sync seal <ref> --claim <id>` for patches a `sync accept` left; then run the command again. An import adopts a branch whose name is free here: where a local branch of that name exists, the delivery stays under `remotes/` |
+| a block id this repository does not hold | `block <id> is not in this repository` | name a block it holds: `prikk log` prints them |
+| an id of another kind | ``object <id> is a patch, not a block: `branch create --from` takes a block id that `prikk log` lists, or a ref name`` | give a block id or a ref |
+| `create --from <block id>` where the new branch is the unborn current branch and a file is in the way of the block's files | refuses before the publish, as it does for a ref | see the message |
 | `switch` to a closed branch | `heads/z is closed; switch to an open branch …` | `prikk branch list` shows the open ones |
 | `switch` to a missing branch | ``heads/nope does not exist; run `prikk branch create heads/nope` first`` | create it |
 | `close` of a closed branch | `branch heads/z is already closed` | |
 | `reopen` of a branch whose history holds a record this repository does not trust | the first finding (`PRIKK-TRUST-…`) and the ways out | the message names them |
 
 `switch` also refuses unsealed work for another ref and a dirty worktree.
+
+#### A closed branch
+
+`prikk branch reopen heads/<name>` opens it again with the same target and prints *reopened branch heads/\<name\> at block \<id\>; nothing in its history changed*. It publishes a new open ref state (the next `update_seq`, the closed one as its previous) under the ref's lock, writes no worktree and queues nothing.
+
+`branch reopen` refuses a branch that is already open (`branch heads/<name> is already open; there is nothing to reopen`), one that does not exist, and one whose history carries work of a signer the repository has removed. The check covers a block anywhere in the history, not only the tip. A signer that was retired is accepted. The refusal counts the findings and names the first with its ways out, told apart by what happened to the key:
+
+- A key removed by mistake, or whose holder left, is added back (unless it was retired under another id) and retired; then the reopen is run again.
+- A compromised key is never added back. `heads/<name>` stays closed, and the message names the newest block of the branch whose whole history the repository trusts, to make a new branch from (`prikk branch create heads/<new> --from <block>`). Where no block is free of that work, it says so and names no command.
+
+Until it is reopened, every command that would extend the branch refuses before its first write with ``heads/<name> is closed; `prikk branch reopen heads/<name>` opens it again`` (exit `1`; `branch-closed` is that refusal's `refusal-v1` id, which no writer prints, because none has a `--format json` form). The commands are listed in [Lifecycle: a ref](../data-model-lifecycle.md#lifecycle-a-ref), with those that do not extend the branch and so are not refused.
+
+- A closed current branch refuses a writer that defaults to it with that sentence, then the way to work on another branch. Only `commit`, `seal` and `rollback-draft --append-inverse` refuse a closed current branch they default to.
+- A command that does not write to the branch reads it: `log`, `worktree-status`, `tree`, `cat`, `diff`, `extract`, every `checkout` mode, `inverse-plan`, `rollback-preview`, `rollback-draft-verify` and `bundle preview` answer without `--ref` exactly what they answer with `--ref heads/<name>`. So do `branch create` without `--from` (as `--from heads/<name>`) and `doctor --rebuild-caches`, which write a new branch and derived caches, not to this one.
+- Every report names the branch `.prikk/current-branch` names, open or closed. `status`, `log` and `worktree-status` print *current branch: heads/main (closed)* and give `"current_branch": "heads/main"` in `--format json`; `branch list --all` stars the row and gives it `"current": true` beside `"closed": true`. Exit `0`. A pointer naming a ref that does not exist keeps the *unresolved* line, `null` and no star. Reporting the branch is not defaulting to it.
+- `mv` still works on a closed current branch: it moves the file and declares the rename, and extends no branch. The next commit takes the rename and must name an open branch, `prikk commit --ref heads/<open>` then `prikk seal --ref heads/<open>` (a plain `commit` refuses with the sentence above). `branch switch` refuses, naming the rename declaration, until `prikk mv <new> <old>` takes it back.
+
+Closing is not a lock against a key holder: a holder of a trusted signing key can publish whatever the key may publish, including a reopen. An older prikk opens a closed branch by sealing onto it ([what older releases left](../release-compatibility.md#what-older-releases-left)).
 
 ### Output of `branch`
 
@@ -139,8 +159,9 @@ prikk ref complete <ref> [--plan-only]
 ### What `ref` does
 
 - **`<ref>` is a local branch or tag ref** (`heads/<name>` or `tags/<name>`). The command completes only a ref whose pointer leads its log by exactly one coherent transition: a publication that stopped after the pointer and before the log record. Every condition is checked before the first write. What a stopped publication leaves, and how `verify` reports it: [Durability](../durability-recovery.md#ref-pointer-and-ref-log-recovery).
+- **After a command that writes a branch was stopped,** run `prikk verify` before anything else; the way out depends on what it names: see [the entry](../../guide/troubleshooting.md#after-a-command-that-writes-a-branch-was-stopped).
 - **The real run signs one record of the ref's log** with your maintainer key, which must be adopted here, under the active lock. It then prints `<ref> completed: RefState <id>`. The key that started the publication need not be the one that completes it.
-- **If the ref's log ends in an incomplete record,** the plan says how many bytes (`partial tail to remove: N byte(s)`), and the run removes those bytes before it appends. `ref complete` is not `doctor --repair-tails`, which is a separate repair; `prikk verify` says whether the repository is sound afterwards.
+- **If the ref's log ends in an incomplete record,** the plan says how many bytes (`partial tail to remove: N byte(s)`), and the run removes those bytes before it appends. `ref complete` is **not** `doctor --repair-tails`: the two are not interchangeable. `prikk verify` says whether the repository is sound afterwards.
 - **`--plan-only` needs no seed.** It prints the configured key id (from the `.key-id` file beside the seed, or `PRIKK_MAINTAINER_KEY_ID`) and what the real run needs, and never opens the seed. The real run still proves the seed.
 
 ### Options of `ref`

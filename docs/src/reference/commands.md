@@ -144,17 +144,28 @@ A command that writes waits up to 5 seconds for a lock whose holder appears to b
 A point is a ref or a bare block id (64 lowercase hex characters), resolved by one resolver. `checkout`'s read-only modes (`--plan-only`, `--snapshot-plan`, `--patch-plan` with or without `--content-path`, `--patch-delete-plan`) take `--ref` as a point.
 
 - A block the repository holds resolves whether or not any ref reaches it: an older block on a branch, or a block only received history holds. Reading it adopts nothing.
-- The modes that write the worktree (`--snapshot-materialize`, `--patch-materialize`, `--patch-materialize-delete`) refuse a block id: writing the worktree needs a branch, because the next `commit` authors against one.
+- The modes that write the worktree (`--snapshot-materialize`, `--patch-materialize`, `--patch-materialize-delete`) refuse a block id: writing the worktree needs a branch, because the next `commit` authors against one. They take a branch and never a tag: [What `checkout` refuses](commands/read.md#what-checkout-refuses).
 - The prose header reads `block: <id>` for a block id and `ref: <name>` otherwise; `--plan-only` prints `ref-state: <none>` for a block id. `patch-plan-content-v1`'s `ref` holds the value as given, which may be a block id.
 
-**The exit rule for a point.** It holds in every command that reads at a point (`log`, `worktree-status`, `diff --from/--to`, `tree`, `cat`, `extract`, `checkout`).
+**The exit rule for a point.** It holds in every command that reads at a point (`log`, `worktree-status`, `diff --from/--to`, `tree`, `cat`, `extract`, `checkout`): a value that is neither a ref name nor 64 lowercase hex is a usage error (exit `2`, nothing on stdout); a well-formed point the command cannot read at is exit `1`, and `point-not-found` under `--format json`. A block id where the command needs a branch (`log`, `worktree-status`) is the second kind. The next section has the words of each.
 
-- A `--ref` or `--from`/`--to` value that is neither a ref name (`heads/…`, `tags/…`, `remotes/…`) nor 64 lowercase hex is a usage error: exit `2`, nothing on stdout.
-- A well-formed point that names nothing this command can read at is exit `1`, and `refusal-v1` `point-not-found` under `--format json`. That is an absent ref, a block id the repository does not hold (`block <id> is not in this repository`), a block id of another kind (`object <id> is a patch, not a block`, naming the type it is) and a block id where the command needs a branch (`log`, `worktree-status`). The message says which.
+## Refusals of every command that reads a point
 
-**`log --ref` and a bare block id.** A block id that does resolve refuses, because `log` shows the publication chain of a ref, not a block's own ancestry: ``<id> is a block id; `log` does not show history ending at a block -- a block can have more than one parent, so there is no single next entry to walk; expected a ref name (heads/…, tags/… or remotes/…)`` (exit `1`; `point-not-found` under `--format json`). `log --ref` never answers a block id with an empty history.
+`log`, `diff`, `tree`, `cat`, `extract` and `checkout` refuse a point in these words. Each command's own section lists only the refusals that are its own, and says where it differs from this table. The exit code is `1`, unless the row says `2`. Under `--format json` a command that has a JSON form prints one `refusal-v1` document with the id of the third column ([the document](json.md#refusal-v1)); a usage error prints none. `checkout` has a JSON form only with `--patch-plan --format json`.
 
-The usage error reads `<command> --ref "<value>" is neither a ref name (heads/…, tags/… or remotes/…) nor a block id (64 lowercase hex characters)`, with the command's own name (and `--from` or `--to` for `diff`). A block id that names nothing refuses as `precondition not met: block <id> is not in this repository`.
+| cause | the line starts | `refusal` id | way out |
+|---|---|---|---|
+| No repository at the path | `precondition not met:` *no prikk repository at \<path\>* | `not-a-repository` | Give the repository's directory, or run the command inside it. A `.prikk` that is a link or not a directory: [A path with no repository](#a-path-with-no-repository). |
+| A ref that does not exist | `precondition not met: ref <name> does not exist in this repository` | `point-not-found` | Name a ref that exists: `prikk branch` and `prikk tag` list them. `log`, `tree`, `cat`, `diff` and `extract` never call the current branch absent, published or not; `checkout` does. More at [A ref that does not exist](#a-ref-that-does-not-exist). |
+| A block id the repository does not hold | `precondition not met: block <id> is not in this repository` | `point-not-found` | Name a block it holds: `prikk log` prints them. |
+| An id of another kind | `precondition not met: object <id> is a patch, not a block` (the line names the kind) | `point-not-found` | Name the block. |
+| A `--ref`, `--from` or `--to` that is neither a ref name nor a block id (exit `2`) | `<command> --ref "<value>" is neither a ref name (heads/…, tags/… or remotes/…) nor a block id (64 lowercase hex characters)`, with `--from` or `--to` for `diff` | none: no document | Give a ref name, or 64 lowercase hex characters. |
+| `.prikk/FORMAT` holds a number this prikk does not read | `unsupported format version: <n>; …` | `unsupported-repository-format` | Use the prikk that made the repository, or a newer one. This is not damage ([error classes](#error-classes)). |
+| `.prikk/FORMAT` is lost, or is not a number | `integrity error: the format marker is lost …`, `integrity error: the repository format marker .prikk/FORMAT holds "…", which is not a well-formed format marker …` | `damaged-repository` | The line names `prikk format upgrade` and the other ways out. |
+| A missing or damaged object | `integrity error: …` | `damaged-repository` | Run `prikk verify`, then `prikk doctor` ([error classes](#error-classes)). |
+| `.prikk/current-branch` names a ref that does not exist | `precondition not met: .prikk/current-branch names <ref>, which does not exist; …` | `damaged-repository` for `cat` and `extract`; `refused` for `log`, `tree`, `diff` and `checkout` | The line names the way out: `prikk branch switch heads/<name>` to a branch that exists. |
+| A path this version of `prikk` refuses (a control, bidirectional-control, invisible-format, line- or paragraph-separator, or noncharacter code point) that a newer one may have written | the message names the path and says it is outside what this version of `prikk` accepts | `outside-version-rule` (`cat`, `extract`) | Read the repository with a newer `prikk`: [a path this version does not accept is not damage](#a-path-this-version-does-not-accept). |
+| A real I/O or resource failure | `i/o error: <path>: <reason>` | `io-failure` | Fix what the reason says (a permission, say) and run it again. |
 
 ## Key ids
 
@@ -177,29 +188,11 @@ A received ref given to a command that cannot use one (`checkout`, `inverse-plan
 
 ### A block id for a new branch
 
-`branch create --from <block id>` makes a branch at a block that a local branch or tag reaches: the block is in the ancestry of a `heads/*` tip or of a tag's block. A received ref's history does not count. The block id goes through the point resolver that `cat`, `tree` and `extract` use: an id the store does not hold refuses with `block <id> is not in this repository`, and an id of another kind with `object <id> is a patch, not a block` (naming that kind).
-
-A block held only through a received ref, or reached by no ref at all (after `received remove`, say), refuses by name, exit `1`, before anything is written. Publishing a local branch there would take in history without the trust checks that `archive import --adopt` makes. The refusal names the received ref or refs that hold the block and the way forward: `prikk archive import <the archive that carried it> --adopt` or `prikk bundle import --input <the bundle that carried it> --adopt`, after which the same command succeeds.
-
-The received index records no arrival route, so the refusal names both importers, and `prikk sync seal <ref> --claim <id>` for a block sealed here. An adopted branch needs a name free here: where a local branch of that name exists, the delivery stays under `remotes/`. The RefState written is the one a ref route writes (`update_seq: 1`, no previous RefState, no attestations, open). When the new branch is the unborn current branch, a file in the way of the block's files refuses before the publish, as it does for a ref.
+`branch create --from <block id>` takes a block that a local branch or tag reaches, and refuses any other by name before it writes: [What `--from` and `--target` accept](commands/branches.md#what---from-and---target-accept) and [What `branch` refuses](commands/branches.md#what-branch-refuses).
 
 ### A closed branch
 
-`prikk branch reopen heads/<name>` opens it again with the same target and prints *reopened branch heads/\<name\> at block \<id\>; nothing in its history changed*. It publishes a new open ref state (the next `update_seq`, the closed one as its previous) under the ref's lock, writes no worktree and queues nothing.
-
-`branch reopen` refuses a branch that is already open (`branch heads/<name> is already open; there is nothing to reopen`), one that does not exist, and one whose history carries work of a signer the repository has removed. The check covers a block anywhere in the history, not only the tip. A signer that was retired is accepted. The refusal counts the findings and names the first with its ways out, told apart by what happened to the key:
-
-- A key removed by mistake, or whose holder left, is added back (unless it was retired under another id) and retired; then the reopen is run again.
-- A compromised key is never added back. `heads/<name>` stays closed, and the message names the newest block of the branch whose whole history the repository trusts, to make a new branch from (`prikk branch create heads/<new> --from <block>`). Where no block is free of that work, it says so and names no command.
-
-Until it is reopened, every command that would extend the branch refuses before its first write with ``heads/<name> is closed; `prikk branch reopen heads/<name>` opens it again`` (exit `1`; `branch-closed` is that refusal's `refusal-v1` id, which no writer prints, because none has a `--format json` form). The commands are listed in [Lifecycle: a ref](data-model-lifecycle.md#lifecycle-a-ref), with those that do not extend the branch and so are not refused.
-
-- A closed current branch refuses a writer that defaults to it with that sentence, then the way to work on another branch. Only `commit`, `seal` and `rollback-draft --append-inverse` refuse a closed current branch they default to.
-- A command that does not write to the branch reads it: `log`, `worktree-status`, `tree`, `cat`, `diff`, `extract`, every `checkout` mode, `inverse-plan`, `rollback-preview`, `rollback-draft-verify` and `bundle preview` answer without `--ref` exactly what they answer with `--ref heads/<name>`. So do `branch create` without `--from` (as `--from heads/<name>`) and `doctor --rebuild-caches`, which write a new branch and derived caches, not to this one.
-- Every report names the branch `.prikk/current-branch` names, open or closed. `status`, `log` and `worktree-status` print *current branch: heads/main (closed)* and give `"current_branch": "heads/main"` in `--format json`; `branch list --all` stars the row and gives it `"current": true` beside `"closed": true`. Exit `0`. A pointer naming a ref that does not exist keeps the *unresolved* line, `null` and no star. Reporting the branch is not defaulting to it.
-- `mv` still works on a closed current branch: it moves the file and declares the rename, and extends no branch. The next commit takes the rename and must name an open branch, `prikk commit --ref heads/<open>` then `prikk seal --ref heads/<open>` (a plain `commit` refuses with the sentence above). `branch switch` refuses, naming the rename declaration, until `prikk mv <new> <old>` takes it back.
-
-Closing is not a lock against a key holder: a holder of a trusted signing key can publish whatever the key may publish, including a reopen. An older prikk opens a closed branch by sealing onto it ([what older releases left](release-compatibility.md#what-older-releases-left)).
+A closed branch refuses every command that would extend it, until `prikk branch reopen heads/<name>` opens it again. What it refuses, what still works on it and how to reopen it: [A closed branch](commands/branches.md#a-closed-branch).
 
 ### A path with no repository
 

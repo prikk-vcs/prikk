@@ -131,27 +131,16 @@ The refusals are those of [`merge-plan`](#what-merge-plan-refuses), with `merge-
 
 ### Output of `merge-evidence`
 
-The output is text, for people to read. The JSON form of the same evidence is [`merge-plan --format json`](#output-of-merge-plan). Block ids are cut as above. The report for the two branches of the plan above, the right side given as a block:
+The output is text, for people to read. The JSON form of the same evidence is [`merge-plan --format json`](#output-of-merge-plan). Block ids are cut as above. The report for the two branches of the plan above, the right side given as a block (`…` stands for lines the plan above shows):
 
 ```text
 merge evidence
-baseline block: b2409a66…, the newest block both branches reach
-left selector: ref heads/main
-left target block: 222b6f42…
-left operations: 1
+…
 right selector: block 69339b1d…
-right target block: 69339b1d…
-right operations: 1
+…
 outcome: Conflict
 reason: pair_conflict
-items: 1 displayed of 1
-
-cross:
-  left[0] op_seq=1 EditText
-  right[0] op_seq=1 EditText
-  outcome: Conflict
-  reason: pair_conflict
-  phase: classification
+…
 note: read-only evidence; no merge commit, ref update, WAL write, or worktree change was performed
 ```
 
