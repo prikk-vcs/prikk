@@ -12,6 +12,7 @@ diagnostics](../reference/integrity-recovery.md).
 - [Trust](#trust)
 - [Sync and bundles](#sync-and-bundles)
 - [Locks and crashes](#locks-and-crashes)
+- [Something not listed here](#something-not-listed-here)
 
 ## Setup and keys
 
@@ -56,7 +57,8 @@ A file `<name>.tmp.<pid>.<n>` beside a key file is a copy a killed run left. pri
 
 ### `error: <path> must be 64 hex characters, got <n>; this is not a seed …`
 
-The file is longer than a seed. A file of the right length with a character that is not hex reads `<path> contains a non-hex character;
+The file is longer than a seed, or shorter and holds a character that is not hex (a shorter file of hex digits only reads as the
+interrupted one above). A file of the right length with a character that is not hex reads `<path> contains a non-hex character;
 this is not a seed …`. Neither is what a killed run leaves, so the way out is the backup: if the file was damaged,
 restore it from your backup (the key id is in the `.key-id` file beside it). `prikk key status` reports both as `reason: undecodable`.
 
@@ -86,14 +88,15 @@ adopted in this repository before, run `prikk doctor`.
 
 ### `error: precondition not met: no adopted maintainer key can be read: the trust policy container holds <n> byte(s) that are not a whole snapshot (…); …`
 
-A repository of format 8 or below. Its trust policy file was cut short, or its first adoption was interrupted. **The way out is three
+The trust policy file was cut short, or its first adoption was interrupted. It reads the same in every format. **The way out is three
 steps, in this order:**
 1. `prikk doctor --repair-tails`, which removes the partial bytes (`trust policy: truncated <n> trailing byte(s)`);
 2. `prikk trust maintainer add` with the key's id and its **original** public key;
 3. the command again.
 
-The message names the first two. `trust maintainer add` refuses while the partial bytes are there (`the trust policy container has an
-incomplete tail at byte offset 0 …`, naming `--repair-tails`), so the repair comes first.
+The message names the first two. In a repository of format 8 or below, `trust maintainer add` refuses while the partial bytes are there
+(`the trust policy container has an incomplete tail at byte offset 0 …`, naming `--repair-tails`), so the repair comes first. From
+format 9 `trust maintainer add` writes the trust chain and does not meet those bytes; `doctor --repair-tails` still removes them.
 
 ### ``error: precondition not met: <path> already holds a repository; to use your existing maintainer key here run `prikk trust maintainer add --key-id <id> --public-key <hex>`, or pick a different directory for a new project``
 
@@ -155,14 +158,14 @@ if it refuses, restore a sound copy. With `--format json` the refusal is `damage
 
 ### `error: unsupported format version: <n>`
 
-The marker names a format this prikk does not read, such as `12`: the repository may have been made by a newer prikk. prikk never
+The marker names a format this prikk does not read, such as `13`: the repository may have been made by a newer prikk. prikk never
 touches it, `format upgrade` included. Use the prikk that made it ([release compatibility](../reference/release-compatibility.md)).
 
 ### `error: integrity error: <path>: read target is not a regular file`
 
 What is at `<path>` is not a file: a directory, a socket, a device or a link stands where prikk keeps one (`.prikk/cache/commit-index.v2` is the one met in practice; *stat target* and *mutation target* say the same of a file's state and of a write). prikk reads or writes nothing through it, and nothing was changed.
 
-A file under `.prikk/cache` holds only what `prikk doctor --rebuild-caches` rebuilds, so the way out is to remove what is there (an empty directory: `rmdir <path>`; anything else, after you have looked at it) and run `prikk doctor --rebuild-caches`. **`doctor --rebuild-caches` refuses with the same sentence until it is removed.** For any other path under `.prikk`, do not remove it: restore from a copy ([Backup and Restore](backup-restore.md#restore)).
+A file under `.prikk/cache` holds only what `prikk doctor --rebuild-caches` rebuilds, so the way out is to remove what is there (an empty directory: `rmdir <path>`; anything else, after you have looked at it) and run `prikk doctor --rebuild-caches`. For `commit-index.v2`, **`doctor --rebuild-caches` refuses with the same sentence until it is removed.** A directory at `trusted-history.v1` is refused with its own sentence (`… is a directory, not the file prikk keeps there, and prikk does not remove what it did not write: move it out of the way …`; see the `PRIKK-DOCTOR-TRUSTED-HISTORY-CACHE-DAMAGED` entry below). For any other path under `.prikk`, do not remove it: restore from a copy ([Backup and Restore](backup-restore.md#restore)).
 
 ### `error: i/o error: <path>: Permission denied (os error 13)`
 
@@ -297,7 +300,7 @@ See [Declared Moves](patches/declared-move.md).
 `branch switch` replaces the tracked files with the other branch's, so it refuses while any of them differs from the branch you are on.
 Each path is listed with what differs: `modified`, `missing`, `unsupported-path`, or `mode` (only the executable bit; `modified, mode` is
 both). Commit the changes, or restore the files (a `chmod` back for `mode`), and switch again. Untracked files do not count and are never
-touched. `merge --into`, `branch create --from`, `sync seal` and `archive import --adopt` onto the current branch refuse in the same words,
+touched. `merge --into`, `branch create --from`, `sync seal` and `archive import --adopt` onto the current branch refuse in the same words (`bundle import --adopt` says them after `not adopted:`, exits `0` and keeps the history as a received branch),
 ending `before merging <from> into <into>`, `before creating <ref>`, `before sealing onto <ref>` or `before adopting <ref>`.
 
 Where the message says ``its record says nothing was written here, so `commit` cannot record these yet``, the worktree's record is one an
@@ -305,6 +308,11 @@ older `init` wrote over history ([what older releases left](../reference/release
 refuses over it too. To keep your changes: take back a declared rename (`prikk mv <new> <old>`), move the changed files aside, run
 `prikk branch switch <the current branch>` (it writes the record and brings back a deleted file), redo your changes and commit. To give them
 up: restore the listed files (`prikk cat --path <path> --ref <the current branch> --output <path> --force`) and switch.
+
+Where the message goes on ``a run stopped part-way: for each of these files that you changed, keep a copy of your changes elsewhere and put the
+file back as <ref> holds it (`prikk cat --path <path> --ref <ref> --output <path> --force` …)``, a checkout or switch stopped part-way (see *worktree
+materialization was interrupted* below). Do that for each file, then run the command the message ends with. A tracked file moved aside reads as
+`missing`, and the next run refuses it unless `<ref>` has no such file.
 
 ### `error: precondition not met: the worktree is not clean against <ref>, which is closed: <path> (modified); keep a copy of your changes, restore those files, switch, then put your changes back: …`
 
@@ -323,8 +331,8 @@ the file may be your branch's own, with your change. Move it aside, run the swit
 
 ### `error: precondition not met: <n> file(s) are in the way of <ref>'s files: <path> (…); move them aside before <action> (nothing was written)`
 
-`merge --into`, `branch create --from`, `sync seal` or `archive import --adopt` was about to write the current branch's new files, and an
-untracked file sits at one of those paths. Nothing was written. Move the listed paths aside and run the same command again.
+`merge --into`, `branch create --from`, `sync seal`, `archive import --adopt` or `bundle import --adopt` was about to write the current branch's new files, and an
+untracked file sits at one of those paths. Nothing was written. Move the listed paths aside and run the same command again. `bundle import --adopt` says it after `not adopted:` and exits `0`; it keeps the history as `remotes/<ref>`.
 
 If the file appeared after the branch moved (another program wrote it in between), the message reads `<ref> was published, but <n> file(s)
 are in the way of materializing it into the worktree: …; move them aside, then run prikk branch switch <ref> to finish`. The branch is
@@ -335,7 +343,8 @@ published; the switch writes the files.
 The branch moved and the worktree was not written from it: an `archive import`, a `sync seal` or a `merge` moved it, or you commit with
 `--ref` onto a branch other than the one the worktree was written from. Committing now would record the files you did not receive as deleted,
 or undo what moved the branch. The message lists the paths and ends with the command that brings the worktree up to date: run it, then commit
-again. `prikk worktree-status` reports the state as `behind <ref>`.
+again. Where the worktree's record names the branch that moved, `prikk worktree-status` reports the state as `behind <ref>`. Where you
+ran `commit --ref` for another branch, `prikk worktree-status` lists the files that branch has and the worktree lacks as `missing`, with no `behind` line.
 
 The message names other ways where the switch would refuse:
 - **You changed a file since:** keep a copy of your change, restore the recorded file with `prikk cat --path <file> --ref <block> --output <file>
@@ -382,7 +391,10 @@ A checkout or `branch switch` stopped part-way: a crash, a kill, or the change a
 stopped run never wrote, so it refuses and names the one command that finishes the run: `prikk branch switch <ref>`, `prikk checkout
 --patch-materialize --ref <ref>` or `prikk checkout --patch-materialize-delete --ref <ref>`. `prikk status` prints the same command after
 `interrupted materialization:`, `status --format json` carries it as `interrupted_materialization.routes`, and `doctor` warns
-`PRIKK-DOCTOR-INTERRUPTED-MATERIALIZATION`. Move aside any file the stopped run named, and run that command.
+`PRIKK-DOCTOR-INTERRUPTED-MATERIALIZATION`. `status` says to move aside any file the stopped run named, then run that command. Where a file you
+changed is a file of the branch, the refusal `the worktree is not clean against <ref>: <path> (modified); a run stopped part-way: …` says to keep a copy of your
+changes and put the file back as `<ref>` holds it (`prikk cat --path <path> --ref <ref> --output <path> --force`) before the command: a tracked file moved aside
+reads as `missing`.
 
 **Finish it first.** Until then, a switch or checkout of another ref refuses before it writes anything: `a switch of <ref> stopped part-way;
 run … to finish it first, then run this command again`. So do `branch close` of the stopped run's ref, `rollback-draft --append-inverse`
@@ -402,12 +414,12 @@ full, removes what the tip lacks and clears the marker.
   `archive import --adopt` that 0.68.0 or before cancelled, stopped). `commit`, `status` and `doctor` name `prikk branch
   switch <current branch>`. Where nothing was published, the switch says so, clears the marker and writes no file: run the stopped command
   again.
-- A file `<name>.tmp.<number>.<32 hex digits>` beside a file the run was writing is prikk's own: see the next section.
+- A file `<name>.tmp.<pid>.<16 hex digits>.<32 hex digits>` beside a file the run was writing is prikk's own: see the next section.
 
 ### `error: precondition not met: refusing to commit: <path> is a temporary file … while writing <name>; delete it, or rename it if it is yours (nothing was written)`
 
-prikk writes a worktree file through a temporary beside it, named `<name>.tmp.<number>.<32 hex digits>`, and a kill inside that write leaves
-it. `commit` records nothing while a new file of that shape is there.
+prikk writes a worktree file through a temporary beside it, named `<name>.tmp.<pid>.<16 hex digits>.<32 hex digits>`, and a kill inside that write leaves
+it. `commit` records nothing while a new file of that shape, or of the shape without the 16 hex digits (`<name>.tmp.<pid>.<32 hex digits>`), is there.
 - **Run the stopped command again.** When it writes `<name>` it removes a temporary of that shape beside it that holds the start of what it
   is writing (an empty one included), and says how many. It never removes a file your history tracks.
 - **One that is left** holds other bytes, or no later run wrote `<name>`. Delete it, or rename it if it is yours.
@@ -425,7 +437,9 @@ tag's block) or a branch ref. `prikk branch create --from` is the other way roun
 ### `error: precondition not met: ref <ref> does not exist in this repository`
 
 The ref is not there: usually a typo, or a branch not created yet (`prikk branch list --all` shows what exists). The repository's own current
-branch never gets this message, published or not; `prikk status` names it.
+branch (`prikk status` names it) gets this message before its first `seal` from `branch create --from`, `tag create --target`,
+`bundle export --ref` and `checkout --patch-plan`; `log`, `tree`, `cat`, `extract` and `branch switch` report that it has no published
+history yet.
 
 If the message goes on `; remotes/<ref> exists: received refs are read by …`, the name belongs to a received ref. Pass it as
 `remotes/<ref>` to a command the message names. Since `<ref>` does not exist here, the message ends by naming the import that makes it a
@@ -439,8 +453,8 @@ Received refs (`remotes/…`, from `prikk bundle import` or `prikk sync accept`)
 `tree`, `cat`, `diff`, `extract`, `merge-evidence`, `merge-plan` and `bundle preview` read them; `checkout`, `inverse-plan`,
 `rollback-preview`, `bundle export`, `branch create --from` and `tag create --target` do not. For a received branch the message ends with
 the way to work on it, chosen by whether the local branch of the same name exists:
-- it exists: ``and taken into heads/<name> by `prikk merge --allow-no-audit --into heads/<name> --from remotes/heads/<name>` (it finds the baseline itself: the newest block that both … reach, or, where there are several, the first it is proven from)``,
-  the whole command, which runs as printed ([Merge](merge.md) says how the baseline is found, for a first merge and a later one);
+- it exists: ``and taken into heads/<name> by `prikk merge --allow-no-audit --into heads/<name> --from remotes/heads/<name>` (it finds the baseline itself: the newest block that both … reach)``,
+  the whole command, which runs as printed ([Merge](merge.md) says how the baseline is found, for a first merge, a later one and a history with several newest blocks);
 - it does not: ``heads/<name> does not exist here, so `prikk bundle import --input <the bundle that carried it> --adopt` (or …) makes it
   a local branch``.
 
@@ -480,7 +494,7 @@ branch's history was sealed by a signer since removed from the trust store. The 
 ### ``error: precondition not met: the active WAL holds unsealed work for <ref>; seal it (`prikk seal --allow-no-audit --ref <ref>`) before switching to <ref>``
 
 Unsealed work belongs to the branch it was committed on, and a switch would leave it behind. Run the seal the message names, then switch.
-`merge --into`, `branch create --from` and `archive import --adopt` say the same where they would move a branch that holds unsealed work.
+`merge --into`, `branch create --from`, `archive import --adopt` and `bundle import --adopt` say the same where they would move a branch that holds unsealed work.
 
 ### `error: precondition not met: refusing to switch to <ref>: its queue holds <n> commit(s) that change <paths>, which the switch would overwrite or delete on disk (nothing was written); …`
 
@@ -633,11 +647,15 @@ commands that would append to it:
 
 | `<file>` | Refused by |
 |---|---|
-| `ref pointer index` | `seal`, `branch create`, `tag create`, `merge`, `sync seal`, `compact --pointer-index` |
+| `ref pointer index` | `seal`, `branch create`, `tag create`, `merge`, `sync seal`, an import with `--adopt`, `compact --pointer-index` |
+| `ref log` | `seal`, `branch create` and the other commands that publish a ref |
 | `ref pointer index's generation log`, and those of the received index and trust policy container | `compact` of that container |
 | `trust key container`, `trust policy container` | `trust maintainer add` and `remove`, where they would append (format 8 and below) |
+| `trust chain`, `trust witness`, `trust anchor` | a trust change in a repository of format 9 or above (`trust maintainer add`, `remove` and `retire`); the message ends `which truncates it (nothing was applied)` |
 | `author key container` | a commit, rollback draft, `bundle import` or `sync accept` by an author key not yet recorded here |
-| `received index` | `bundle import` |
+| `received index` (also named `received-ref index`: one file) | `bundle import`, `received remove`, `compact --received-index` |
+
+The log of work taken back has its own sentence, in *Sync and bundles* below.
 
 **Every one names `prikk doctor --repair-tails`, then the command again.** It removes the incomplete bytes under the file's own lock,
 saving them to the recovery log first; then the command runs, and `verify` exits `0`. A command that would append nothing (adopting a key already adopted, a commit by an author key already
@@ -653,7 +671,7 @@ names: the rebuild derives the index from the ref log and reads neither slot. Th
 ### ``error: integrity error: <container> has a damaged entry; no repair exists -- preserve the repository; the way out is a copy of this repository's own `.prikk/` directory from a backup taken before the damage``
 
 A record inside the author key container (`author key container`), the trust key container (`trust key container`), the trust policy container
-(`trust policy container`) or the received-ref index (`received-ref index`) is damaged. For the trust policy container a read of the policy itself
+(`trust policy container`) or the received-ref index (`received-ref index`, the file the table above calls `received index`) is damaged. For the trust policy container a read of the policy itself
 says `trust policy container has a damaged snapshot; …`, and ends `then re-apply every trust change made since that backup`. `verify` and
 `doctor` print the same sentence, and **it names the ways out that were walked to `verify` exit `0` with the branch and its files back**: for the author key
 container, a copy of `.prikk/`, or a new repository that trusts the same maintainers (`prikk trust maintainer add`, or `prikk trust import`) and then
@@ -715,8 +733,8 @@ remnant that something later reaches becomes the error above.
 
 ### `unreached content: <n> object(s) (<p> patch(es), <b> blob(s)) that nothing reaches -- …`
 
-`verify` prints this, and `doctor` as `info [PRIKK-DOCTOR-UNREACHED-CONTENT]`. Patches or blobs that no ref, queued commit or pending patch
-reaches: what `prikk uncommit`, `received remove`, a rolled-back block, discarded commits, or a refused or interrupted import leave. Nothing
+`verify` prints this, and `doctor` as `info [PRIKK-DOCTOR-UNREACHED-CONTENT]`. Patches, blobs or tags that no ref, queued commit or pending patch
+reaches (a tag count, `, <t> tag(s)`, follows the blob count when a tag is among them): what `prikk uncommit`, `received remove`, a rolled-back block, discarded commits, or a refused or interrupted import leave. Nothing
 was published under them. It is a count, `verify` exits `0`, and nothing is wrong. Committing the same file again reuses its blob. `prikk
 verify --format json` lists each under `unreached_objects`. A block or ref-state that nothing reaches has its own `warning:` line.
 
@@ -728,9 +746,15 @@ and `archive import` refuse the archive and name the path. Read that history wit
 
 ### ``warning: the snapshot of Block <block> failed validation (…); this report replayed the whole history instead -- run `prikk verify` ``
 
-`checkout --patch-plan`, `--patch-delete-plan` or `bundle preview` did not use a snapshot that did not validate: it replayed the whole
-history, so its output is what it would have been with no snapshot. A snapshot that fails is damaged or was tampered with. Run `prikk
+A read-only report (`checkout --patch-plan`, `diff --from` or `tree`, for example) found a snapshot that fails validation. It replayed the whole
+history instead, so its output is what it would have been with no snapshot. A snapshot that fails is damaged or was tampered with. Run `prikk
 verify`, which names the block and the finding.
+
+Two other sentences say the same of a command that used the snapshot for something else, and both end ``-- run `prikk verify` ``:
+- ``warning: the verified snapshot of Block <block> could not supply a file's text (…); this command replayed the whole history instead``
+  (`commit`, `worktree-status`, `merge-evidence` and `diff`, for example);
+- ``warning: the recorded snapshot of Block <block> was not used as an anchor (…); this command derived its state from the whole history instead``
+  (`seal`, `merge`, `sync seal` and a write to the worktree, for example).
 
 ### `error: precondition not met: no object <id> in the object store or the active WAL; …`
 
@@ -757,7 +781,8 @@ and the message gives them in the order that works:
   exists, the message says so and names no command.
 - **A key that signed past its retirement point** (`PRIKK-TRUST-SIGNED-AFTER-RETIREMENT`): a retirement is not undone. Start a new branch
   as for a compromised key.
-- **A record nobody signed** (`PRIKK-TRUST-PUBLICATION-UNTRUSTED` with *has no trusted MAINTAINER signature*): no key can be adopted that makes it count (0.71.0: `verify` no longer says
+- **A record nobody signed** (`PRIKK-TRUST-PUBLICATION-UNTRUSTED`; the ways out begin *the record carries no maintainer signature, so no change of keys makes it count*. The
+  finding's own words, *has no trusted MAINTAINER signature*, are also what a removed key's record says, which the first way out above answers): no key can be adopted that makes it count (0.71.0: `verify` no longer says
   *adopt the key that signed it*). Where only a `remotes/…` ref reaches it, `prikk received remove <ref>`; where a local branch or tag reaches it, `branch close` does not end the finding: restore
   `.prikk/` from a copy taken before the record arrived, or make a new repository and bring a sound archive or bundle into it with `--adopt`.
 
@@ -776,7 +801,7 @@ a long history with few.
 section's, by the first finding's kind:
 - `PRIKK-TRUST-PUBLICATION-UNTRUSTED`, from a removed key: add it back and retire it, or, for a compromised key, leave the branch closed and
   start a new one from the block the message names.
-- `PRIKK-TRUST-SIGNED-AFTER-RETIREMENT`: start a new branch from the point's block and close the stopped one (the way on in place, above).
+- `PRIKK-TRUST-SIGNED-AFTER-RETIREMENT`: start a new branch from the point's block and close the stopped one (the way on in place, [below](#prikk-trust-signed-after-retirement-a-key-signed-after-its-point)).
 - `PRIKK-TRUST-PUBLICATION-UNTRUSTED` on a record with no maintainer signature, or `PRIKK-TRUST-PUBLICATION-INVALID-SIGNATURE` (the
   record was damaged or altered): restore `.prikk/` from a sound copy, or start a new branch.
 
@@ -821,7 +846,7 @@ first (what that id signed stops verifying, which the plan says), then add the r
 
 ### ***this repository's trust chain holds a record kind this prikk does not know (…): it was written by a newer prikk; upgrade prikk before restoring or changing anything here***
 
-`verify` and `doctor` print `PRIKK-TRUST-CHAIN-NEWER` (exit `1`); a marker above the newest format reads *unsupported format version: 12; this repository may have been written by a newer
+`verify` and `doctor` print `PRIKK-TRUST-CHAIN-NEWER` (exit `1`); a marker above the newest format (13, for example) reads *unsupported format version: 13; this repository may have been written by a newer
 prikk …*, with no code. The repository is not damaged. Use a prikk that knows the record or the format
 ([release compatibility](../reference/release-compatibility.md)); a restore from a copy would throw away sound work.
 
@@ -842,6 +867,28 @@ A key was **retired** at a point, and this repository does not hold everything t
 2. **If it is not a branch you are given, or whoever retired the key says so, treat the object as signed after the retirement**, which is the finding `PRIKK-TRUST-SIGNED-AFTER-RETIREMENT` above, with the way on it has: a new branch from the point, the old refs closed, what came after the point read before it is committed again. **Do not wait for a delivery that will not come:** the object stays refused until you do one of the two.
 
 (`prikk trust maintainer list --format json` holds the point, as `tip_block` under `point` of the key's `retire` entry in `chain`.) Where every ref of the point *is* held and the point does not reach the object, the finding is `PRIKK-TRUST-SIGNED-AFTER-RETIREMENT`, above, and for history that only `remotes/…` reaches `prikk verify` says the key was retired, the point does not reach it, and `prikk received remove <ref>` forgets it (a retired key is not adopted again).
+
+### `way out [a publication's signing key is not adopted]: adopt the key that signed it …` (`verify`, `doctor`: `PRIKK-TRUST-PUBLICATION-UNTRUSTED`)
+
+A record is signed by a key this repository does not adopt, or has removed. The sentence names `prikk trust maintainer add --key-id <id>
+--public-key <hex>`, then `prikk verify` again. A key that was removed stops counting for everything it signed, and adding it back with its
+original public key restores it. A public key is adopted under one key id only, so a key already adopted under another id signs as that id, and
+a retired key is not adopted again (`prikk trust maintainer list` shows both). `doctor` does not adopt keys or repair signatures.
+
+### `way out [a stored record carries no maintainer signature]: nobody signed this record …` (`verify`, `doctor`: `PRIKK-TRUST-PUBLICATION-UNTRUSTED`)
+
+Nobody signed the record, so no key can be adopted that makes it count, and no `prikk trust` command changes that. `prikk bundle export` and
+`prikk archive export` never write such a record: the file it came in was damaged, or was not made by prikk. What to do depends on what reaches
+it: where only a `remotes/…` ref does, `prikk received remove <ref>` ends the finding; to hold the real history, make a new repository, give it
+this repository's trust record (`prikk trust export <file>` here, `prikk trust import <file>` there) and bring a sound archive or bundle into it
+with `--adopt`; where a local branch or tag reaches it, restore `.prikk/` from a sound copy taken before the delivery.
+
+### `way out [the trust chain is damaged]: the trust chain is damaged, and nothing repairs it automatically …` (`PRIKK-TRUST-CHAIN-BROKEN`)
+
+Repairing it would change what is trusted, so no command does. The way out is the sound-copy sequence ([Backup and Restore](backup-restore.md#restore)):
+start from a copy of this repository's own `.prikk/` taken before the damage, run `prikk verify` on that copy, and re-apply the trust changes made
+after that copy with `prikk trust maintainer add --key-id <id> --public-key <hex>` and `prikk trust maintainer remove --key-id <id>`. Until then every
+command that reads or writes the adopted set refuses.
 
 ### `set-aside [PRIKK-TRUST-CLOSED-BRANCH-SET-ASIDE]: <kind> <id>, signed by <key id>, which does not count here, is reached only by closed branches (<ref>): set aside, still readable (…); writers refuse to build on it`
 
@@ -950,8 +997,8 @@ with the same bundle or archive**; it finishes the publication from the bundle's
 
 The bundle or archive comes from a format-8 or later repository, which may hold non-ASCII paths, and this repository is format 6 or 7, which
 cannot. Every artifact from format 8 or later declares 8, even with only ASCII paths. Nothing was written. Run `prikk format upgrade`, as the
-message says, then import again. The upgrade verifies the repository first, and there is no downgrade: the message names the older prikk
-that cannot open the result. `bundle preview` refuses the same way; `bundle verify` and `archive verify` need no repository and pass. With
+message says, then import again. The upgrade verifies the repository first, and there is no downgrade: the message says that a prikk older
+than this one cannot open the result. `bundle preview` refuses the same way; `bundle verify` and `archive verify` need no repository and pass. With
 `--format json` the `refusal` is `repository-format-too-old`.
 
 ### `error: … declares repository format <n>, which this build does not know how to read; … so this is not damage -- …`
@@ -992,10 +1039,10 @@ See [Sync](sync.md).
 
 ### ``error: integrity error: the log of work taken back (`.prikk/unaccepted.container`) …``
 
-*(Repository format 12, 0.72.0.)* The file that remembers what `prikk sync unaccept` took back cannot be read, so **`sync pending`, `sync seal --claim`, `sync accept`, `sync unaccept` and `archive export` refuse, and `verify` exits `1` and names it**: reading it as *nothing was taken back* would bring withdrawn work back into the pending list, into a seal and into the next archive. `show`, `commit`, `seal`, `log` and the bundle commands do not need it and go on (`show` says it is not known whether an accepted patch is still accepted). Which sentence you have says which way out:
+*(Repository format 12, 0.72.0.)* The file that remembers what `prikk sync unaccept` took back is not whole. Reading it as *nothing was taken back* would bring withdrawn work back into the pending list, into a seal and into the next archive, so what prikk does depends on what is wrong with it. Which sentence you have says which way out:
 
-- **`… ends in an incomplete record (N byte(s): a sync unaccept or sync accept was stopped while it wrote) …`:** `prikk doctor --repair-tails`. It removes the incomplete bytes, saving them first, and loses nothing that was taken back (an incomplete record is a step that did not happen); then run the command again. `doctor --unaccept-all` refuses over this state and names the same command.
-- **Damaged inside, or the file is missing** (at format 12 a missing log is damage): `prikk doctor --unaccept-all --plan-only` lists the claims and patches and writes nothing; `prikk doctor --unaccept-all` sets the damaged file aside (it names where) and writes a new log that takes back **every** accepted claim whose patches no block holds. The cost: **accepted work that you still wanted is no longer pending either.** `prikk sync accept <artifact>` of an artifact that carries it brings it back (the same one, or a later one from the same branch), so keep the artifacts. Over a log that is sound it refuses, naming `prikk sync unaccept`.
+- **`… ends in an incomplete record (N byte(s): a sync unaccept or sync accept was stopped while it wrote) …`:** only the commands that append refuse: `sync accept` and `sync unaccept` (and `doctor --unaccept-all`, which names the same way out). `sync pending`, `sync seal --claim`, `archive export` and `verify` read the complete records and leave the tail alone, and `verify` exits `0`. Run `prikk doctor --repair-tails`. It removes the incomplete bytes, saving them first, and loses nothing that was taken back (an incomplete record is a step that did not happen); then run the command again.
+- **Damaged inside, or the file is missing** (at format 12 a missing log is damage): **`sync pending`, `sync seal --claim`, `sync accept`, `sync unaccept` and `archive export` refuse, and `verify` exits `1` and names it.** `show`, `commit`, `seal`, `log` and the bundle commands do not need the file and go on (`show` says it is not known whether an accepted patch is still accepted). `prikk doctor --unaccept-all --plan-only` lists the claims and patches and writes nothing; `prikk doctor --unaccept-all` sets the damaged file aside (it names where) and writes a new log that takes back **every** accepted claim whose patches no block holds. The cost: **accepted work that you still wanted is no longer pending either.** `prikk sync accept <artifact>` of an artifact that carries it brings it back (the same one, or a later one from the same branch), so keep the artifacts. Over a log that is sound it refuses, naming `prikk sync unaccept`.
 
 ## Locks and crashes
 
@@ -1007,8 +1054,10 @@ Recovery](../reference/durability-recovery.md#ref-pointer-and-ref-log-recovery).
 
 Another prikk process is writing this repository and is still running. A writer waits for it first, up to 5 seconds, and says on stderr
 after one second what it is waiting for; the refusal then ends `(waited 5 s: pid <n> still appears to be running)`.
-`PRIKK_LOCK_WAIT_SECONDS` sets the wait (`0` for none). Wait for that process to finish, then run the command again. `prikk unlock` lists
-the lock as `appears running -- do not clear`, and refuses to clear it.
+`PRIKK_LOCK_WAIT_SECONDS` sets the wait: a whole number of seconds from `0` (none) to `300`. Any other value (`off`, `0.5`, an empty value, `301`) makes a writer
+that would have waited refuse at once, and the refusal ends `(not waited: PRIKK_LOCK_WAIT_SECONDS must be a whole number of seconds from 0 to 300, got "<value>")`.
+Wait for that process to finish, then run the command again. `prikk unlock` lists the lock as `appears running -- do not clear`, and refuses to clear
+it unless `--force` is given (`--force` can corrupt what that process is writing).
 
 ### ``error: lock conflict: <kind> lock already exists: <path> -- run `prikk unlock` to list held locks, or `prikk unlock --lock <path>` to clear one once the process that held it is confirmed gone``
 
@@ -1088,6 +1137,8 @@ out:
 | `the ref log is ahead of the pointer index for <ref>` | the same rebuild. It refuses a pointer the log does not hold, or one more than one transition ahead, and says so |
 | `a ref-log record carries a time this version never writes (…)` | the record is legacy data; `prikk verify` reports it as `PRIKK-VERIFY-REF-LEGACY-TIMESTAMP` and names the way out |
 | ``run `prikk verify`, which names the way out of this state`` | a state the sentence cannot name; `prikk verify` and `prikk doctor` print the way out |
+| `<ref> names RefState <id>, which this repository does not hold; …` | restore a sound copy (the entry that follows this table, which a command that only reads prints as `error: integrity error: …`) |
+| `<ref> names RefState <id>, which the object index does not list although a container holds it: …` | `prikk doctor --repair-index` (the entry after that one, printed the same two ways) |
 
 ### `error: integrity error: <ref> names RefState <id>, which this repository does not hold; no command repairs a missing RefState in place: restore a sound copy …`
 
