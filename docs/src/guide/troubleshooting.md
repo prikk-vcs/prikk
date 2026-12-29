@@ -147,7 +147,7 @@ Where the sentence goes on *; skipped, because commit never reads a nested repos
 
 `commit` found a symbolic link where it records a regular file: an untracked link, or a tracked file replaced by one, a dangling link
 included. prikk does not record symbolic links. Replace the link with a regular file, move it out of the repository, or add it to
-`.prikkignore` ([Ignoring Worktree Paths](ignore.md)), then commit again. `worktree-status` counts the same paths in `refused paths:` and
+`.prikkignore` ([Ignoring Files](ignore.md)), then commit again. `worktree-status` counts the same paths in `refused paths:` and
 marks each `[refused: …]`.
 
 ### `error: precondition not met: <path>: existing TextFile cannot accept non-UTF-8 content`
@@ -173,7 +173,7 @@ damage ([Paths](../reference/path-safety.md)).
 
 A file's name cannot be a repository path: here it holds a backslash. A name that is not UTF-8 reads `invalid name: worktree path is not
 valid UTF-8: <name>`. `commit` refuses the whole commit rather than skip the file; `worktree-status` counts it in `unsupported paths:`.
-Rename the file, or exclude it in `.prikkignore` ([Ignoring Worktree Paths](ignore.md)).
+Rename the file, or exclude it in `.prikkignore` ([Ignoring Files](ignore.md)).
 
 ### `error: invalid name: case-insensitive path collision involving: <path> and <path>; the two are one name once Unicode case folding and normalization are applied, …`
 

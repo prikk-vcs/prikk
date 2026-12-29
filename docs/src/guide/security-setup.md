@@ -94,7 +94,7 @@ prikk key status --role author --format json
 
 A repository made by `prikk init` has no maintainer key of its own, and that is a supported state: it is how a forge, a mirror or a build machine follows a branch. It does that
 with `prikk bundle import --adopt` of a bundle the sender made with `--with-ref-log`, which publishes the sender's own signed records and **signs nothing here**
-([Following One Branch From a Shared Place](shared-branch.md)).
+([Following a Shared Branch](shared-branch.md)).
 
 What it cannot do is what a maintainer key signs: `seal`, `merge`, `ref complete`, `branch create`, `branch close`, `tag create`, and an adopting import of a bundle
 **without** records. Each refuses and says what is missing. Where an import's reason names a command that signs, it says who runs it: whoever holds a maintainer key
