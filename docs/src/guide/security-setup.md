@@ -50,8 +50,7 @@ paths, see [repository layout and authority](../reference/repository-layout.md).
   to build on what the removed key signed. **A MAINTAINER key can also be retired from a recorded point, or rotated to a new key** (a repository of format 9 to 12: `prikk trust maintainer retire` and `rotate`,
   each one record; `retire` and `remove` take `--plan-only`, to print what would stop verifying first): what the key signed up to the point keeps verifying and what it signs after does not
   (see [the trust threat model](../reference/trust-threat-model.md)). There is no hardware
-  signing, remote trust, sync trust, hosted identity, multi-maintainer threshold policy, or a stable migration policy for the repository format or the trust policy (there is no stability
-  guarantee before 1.0). **Moving to another machine, and losing one, are in [Working on More Than One Machine](more-than-one-machine.md):** a key per machine, adopting the second machine's
+  signing, remote trust, sync trust, hosted identity or multi-maintainer threshold policy. **Moving to another machine, and losing one, are in [Working on More Than One Machine](more-than-one-machine.md):** a key per machine, adopting the second machine's
   MAINTAINER key, retiring or rotating a lost one, and what an AUTHOR key that is lost can and cannot do.
 
 ## Current Signing Roles
@@ -259,7 +258,3 @@ is listed once, in [Current State](../reference/current-state.md). What an autho
 | Seal verifies the configured MAINTAINER signer against local trust before publication. | [`seal.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-cli/src/seal.rs), [`trust.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/trust.rs) |
 | Verify checks publication trust for Block, RefState, and RefUpdate objects against local MAINTAINER trust. | [`verify.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/verify.rs), [`trust.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/trust.rs), [integrity and recovery diagnostics](../reference/integrity-recovery.md) |
 | Current AUTHOR signatures are not checked against a repository-wide AUTHOR trust policy. | [`verify.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/verify.rs), [`rollback_verify.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/rollback/verify.rs), [trust and threat model](../reference/trust-threat-model.md) |
-
-## Provenance
-
-This guide describes prikk 0.72.0.

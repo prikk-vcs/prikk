@@ -11,8 +11,10 @@ identity-bearing objects, see the [data model](./data-model.md). For persistence
 ## Core Caveats
 
 - Prikk is pre-1.0 experimental software, not a production Git replacement.
-- Cargo APIs, CLI behavior, object schemas, and repository formats are not generally stable.
-- No migration path, support window, LTS line, or 1.0 schedule is promised.
+- The library APIs and the text output of the commands may change. What a repository keeps for ever, and what may change with a
+  documented and tested migration, is the [Format Stability Contract](#format-stability-contract); for JSON, see
+  [What a consumer may rely on](json.md#what-a-consumer-may-rely-on).
+- There is no support window, no LTS line and no date for 1.0.
 - The workspace version alone does not identify an official release.
 - Current release checks are partly manual. `cargo deny` is not a configured gate. **`cargo audit`
   is**: it runs as a standing release gate locally (`--no-fetch`, in [`CONTRIBUTING.md`](https://github.com/prikk-vcs/prikk/blob/main/CONTRIBUTING.md))
@@ -21,8 +23,8 @@ identity-bearing objects, see the [data model](./data-model.md). For persistence
   still caught.
 - **Releases are made by one maintainer under their own signing key**, by the procedure in
   [RFC 152](https://github.com/prikk-vcs/prikk/blob/main/rfcs/accepted/152-how-prikk-releases.md) — see [How prikk releases](#how-prikk-releases) below. In v0 there is
-  **no second signer, no support window** (only the latest release gets fixes) **and no stability
-  promise** for the object format, the CLI's JSON schemas or the library API. Each is absent on
+  **no second signer, no support window** (only the latest release gets fixes) **and no promise for the
+  library API**. Each is absent on
   purpose and named here so nobody discovers it after depending on it.
 - **Every release tag is signed by the maintainer key and verified before it is pushed.** A list of release keys is made the day a second maintainer with a release key exists
   ([§ What changes as the project grows](#what-changes-as-the-project-grows)).
@@ -166,8 +168,8 @@ older binaries off for nothing, so nothing prompts it.
 
 The format has moved repeatedly and deliberately: 1→2 (state Merkle roots), 2→3 (object containers),
 3→4 (ref containers), 4→5 (trust containers, received-ref index, active ref metadata), 5→6 (compaction
-slots and generation logs), 6→7 (several records per object id), 7→8 (non-ASCII repository paths), 8→9 (the trust chain), 9→10 (the chain's anchor), 10→11 (the record that moves a retired key's point earlier), 11→12 (the record that retires an AUTHOR key, and the log of work taken back). Prikk is early implementation software
-and has not committed to format stability. Bumps up to 6 each made every older repository unopenable,
+slots and generation logs), 6→7 (several records per object id), 7→8 (non-ASCII repository paths), 8→9 (the trust chain), 9→10 (the chain's anchor), 10→11 (the record that moves a retired key's point earlier), 11→12 (the record that retires an AUTHOR key, and the log of work taken back). Prikk is early implementation software.
+Bumps up to 6 each made every older repository unopenable,
 with no in-place migration; 6→7, 7→8, 8→9, 9→10, 10→11 and 11→12 are crossed in place.
 
 To carry work across one of the earlier transitions, use `prikk bundle export` on a version that still
@@ -413,8 +415,8 @@ artifact, not the tree; publication by a person after the artifact is verified; 
 — a bad version is superseded by a patch release, and yanked only on the owner's word with a CHANGELOG
 line saying why.
 
-**Does not exist, on purpose, in v0:** a second signer; a support window; a stability promise for the
-object format, the CLI's JSON schemas or the library API. A checksum on a downloaded binary proves
+**Does not exist, on purpose, in v0:** a second signer; a support window; a promise for the
+library API. A checksum on a downloaded binary proves
 integrity of transport. Whatever you obtain, verify its content with `prikk verify`.
 
 ## What changes as the project grows

@@ -33,15 +33,17 @@ objects, refs or WAL records, materialize worktree conflicts, or persist proof/w
 
 The text is intended for human planning diagnostics; **`--format json` is the machine-readable form, `merge-plan-v1`** (see the [JSON reference](../reference/json.md#merge-plan-v1), which has its field table and the text-to-JSON mapping). `merge-evidence` has no JSON form and stays text.
 
+The plan of two branches that each changed the same line of one file (each block id is cut to eight characters and `…`):
+
 ```text
 merge plan
-baseline block: <block-id>, the newest block both branches reach
-left selector: ref heads/topic-a
-left target block: <block-id>
-left operations: 3
-right selector: block <block-id>
-right target block: <block-id>
-right operations: 2
+baseline block: cc05a0c4…, the newest block both branches reach
+left selector: ref heads/main
+left target block: 34f7b262…
+left operations: 1
+right selector: ref heads/topic
+right target block: ded26b64…
+right operations: 1
 status: BlockedConflict
 evidence outcome: Conflict
 reason: pair_conflict
@@ -49,8 +51,8 @@ action: inspect evidence; conflict resolution is not implemented
 items: 1 displayed of 1
 
 cross:
-  left[0] op_seq=1 ChangePerm
-  right[0] op_seq=1 ChangePerm
+  left[0] op_seq=1 EditText
+  right[0] op_seq=1 EditText
   outcome: Conflict
   reason: pair_conflict
   phase: classification

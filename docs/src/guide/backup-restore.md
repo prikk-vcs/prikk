@@ -319,6 +319,15 @@ additional signature — a copy another maintainer sealed — merges into the st
 repository, reported as `objects gaining signatures: N`, and is refused in a format-6 one (see
 [Sync](sync.md)).
 
+**Before an `archive import`, or a `bundle import --adopt`, into a repository that has had a crash, run `prikk verify`.** If it warns of an
+incomplete tail, run `prikk doctor --repair-tails` first. An `archive import` that lands a received ref appends behind a torn tail of the
+received index, and an adopting import that adopts a branch or advances one appends behind a torn tail of the ref log. The import exits `0`
+and `verify` then fails: the tail has become damage that `--repair-tails` refuses to cut, and with the ref log, `commit` and `seal` refuse
+in that repository for good. If it has happened, no history is lost. Make a bundle of each branch with `prikk bundle export --ref <branch>`
+and adopt each in a new repository with `prikk bundle import --adopt`. **Do not use an archive of the damaged repository**: `archive export`
+there can exit `0` and write an archive that `archive verify` and `archive import` refuse. Which files are guarded, and which imports check
+them, is in [Durability](../reference/durability-recovery.md#a-write-never-buries-a-crash-state-rfc-163).
+
 **A bundle that would take a received pointer backward or sideways is refused.** `bundle import` (and
 `archive import`) compare the delivery with the received pointer they would replace, and print the
 result as `class:` — `no-local-history`, `already-at-tip`, `fast-forward`, `rollback` (older than what

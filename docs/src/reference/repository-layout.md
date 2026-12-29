@@ -17,7 +17,7 @@ For format stability, migration limits, and release identity, see
 
 - Prikk is early implementation software and is not a production Git replacement.
 - `.prikk/` is Prikk's native repository format and is not Git-compatible storage.
-- `.prikk/FORMAT` is a format-version gate, not a stable-format or migration guarantee.
+- `.prikk/FORMAT` is a format-version gate. What a release keeps for ever, and what may change with a migration, is the [Format Stability Contract](release-compatibility.md#format-stability-contract).
 - Ref pointers are mutable entries in a shared container, kept for convenience and recovery, and are not roots of trust.
 - Cache-like directories are initialized, but are not roots of trust; `init` makes no
   quarantine directory.
@@ -29,7 +29,7 @@ For format stability, migration limits, and release identity, see
   guarantees (G1–G4 and G6–G9 in `crates/prikk-store/src/foundation/fsutil/contract.rs`; G5 was retired
   in DC-98) are held, weaker, or documented no-ops there. Read-only commands are CI-gated on macOS
   and Windows too — see [platform support](./platform-support.md).
-- There is no format-stability commitment, garbage collection, hosted forge trust or remote tracking
+- There is no garbage collection, hosted forge trust or remote tracking
   ([not provided](#not-provided-and-not-stable)); exchange is by files ([sync](../guide/sync.md), [merge](../guide/merge.md)).
 
 ## Initialized Layout

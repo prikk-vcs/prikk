@@ -14,7 +14,7 @@ fixture of this test**: the test requires such a row *not* to be emitted by its 
 - **Presence classes.**
   - **P** — always present, never `null`.
   - **N** — always present, and may be `null`. The note says when.
-  - **A** — absent by a stated rule, never `null` when present. The rule is in the notes, in words. A field never moves between N and A.
+  - **A** — absent by a stated rule, never `null` when present, unless its row says so. The rule is in the notes, in words. A field never moves between N and A.
 - **A closed set** lists every value the field can have (`closed: …` in its row). **A value is added to a closed set only after the consumers are
   told, and in the release whose `### Output changes` names it.** The closed sets are the ones a consumer decides on, **and this is the whole list**
   (a test compares it with the rows; every `schema_version` is closed too). **A set not listed here is open.**
@@ -626,7 +626,7 @@ its path **could not be inspected** (*… could not be inspected (\<why\>): …*
 | `blocks[].operations[].paths` | array | P | 0.60.0 | one path, or two for `rename-path` (old, new) |
 | `blocks[].operations[].paths[]` | object | P | 0.60.0 | a path is `{path}` or `{unresolved_node_id, reason}`, as in `show` |
 | `blocks[].operations[].paths[].path` | string | A | 0.60.0 | A: **a path is `{path}` or `{unresolved_node_id, reason}`**: `path` is present exactly when the node resolved; otherwise `unresolved_node_id` and `reason` are |
-| `blocks[].operations[].paths[].reason` | string | N | 0.60.0 | [code] present with `unresolved_node_id`; `null` when no reason is known |
+| `blocks[].operations[].paths[].reason` | string | A | 0.60.0 | [code] A: present exactly with `unresolved_node_id`; it may be `null` there, when no reason is known |
 | `blocks[].operations[].paths[].unresolved_node_id` | string | A | 0.60.0 | [code] A: present exactly when `path` is absent |
 | `blocks[].parent_block_ids` | array | P | 0.56.0 |  |
 | `blocks[].parent_block_ids[]` | string | P | 0.56.0 |  |
@@ -999,7 +999,7 @@ What the text prints, and the ids the document carries. **Generated from the one
 | `patches[].operations[].paths` | array | P | 0.36.0 |  |
 | `patches[].operations[].paths[]` | object | P | 0.36.0 |  |
 | `patches[].operations[].paths[].path` | string | A | 0.36.0 | A: **a path is `{path}` or `{unresolved_node_id, reason}`**: `path` is present exactly when the node resolved; otherwise `unresolved_node_id` and `reason` are |
-| `patches[].operations[].paths[].reason` | string | N | 0.41.0 | [code] present with `unresolved_node_id`; `null` when no reason is known |
+| `patches[].operations[].paths[].reason` | string | A | 0.41.0 | [code] A: present exactly with `unresolved_node_id`; it may be `null` there, when no reason is known |
 | `patches[].operations[].paths[].unresolved_node_id` | string | A | 0.36.0 | [code] A: present exactly when `path` is absent |
 | `patches[].patch_id` | string | P | 0.36.0 |  |
 | `patches[].queued` | boolean | P | 0.42.0 |  |

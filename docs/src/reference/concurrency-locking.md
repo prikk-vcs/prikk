@@ -23,7 +23,6 @@ threat model](./trust-threat-model.md) and the [security and signing setup](../g
 - Repository mutation is exercised by project gates on Linux, macOS and Windows. Windows' anchoring guarantee is weaker than Linux's and
   macOS's in one stated way; [platform support](./platform-support.md) gives the gap, which durability guarantees are held, weaker, or
   no-ops there, and how read-only commands are gated.
-- `.prikk/` is not a stable repository format, and there is no stable migration policy.
 
 ## Lock Files and Scope
 

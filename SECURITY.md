@@ -59,8 +59,9 @@ matters is the fingerprint match.
 **Tags are never moved or re-signed.**
 
 There is
-**no second signer**, **no support window** (only the latest release gets fixes) and **no stability
-promise** for the object format, the CLI's JSON schemas or the library API before 1.0. The one
+**no second signer**, **no support window** (only the latest release gets fixes) and **no promise for the
+library API** before 1.0. What a repository keeps for ever is the [Format Stability
+Contract](./docs/src/reference/release-compatibility.md#format-stability-contract). The one
 maintainer key signs every release tag.
 See [Release, Versioning, and Compatibility § How prikk
 releases](./docs/src/reference/release-compatibility.md#how-prikk-releases). Whatever you obtain,

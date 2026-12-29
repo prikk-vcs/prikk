@@ -17,7 +17,7 @@ and implementation status records listed in the anchor table at the foot of the 
   guarantees (G1–G4 and G6–G9 in `crates/prikk-store/src/foundation/fsutil/contract.rs`; G5 was retired
   in DC-98) are held, weaker, or documented no-ops there. Read-only commands are CI-gated on macOS
   and Windows too — see [platform support](./platform-support.md).
-- prikk makes no repository-format stability commitment, and has no network transport, hosted forge trust or
+- prikk has no network transport, hosted forge trust or
   plugin execution ([what the data model does not hold](#what-the-data-model-does-not-hold)). Exchange is by
   files: see the [sync](../guide/sync.md) and [merge](../guide/merge.md) guides.
 
@@ -274,7 +274,7 @@ The diagnostic catalog lives in the
 
 ## What the data model does not hold
 
-No repository-format stability commitment (formats move in place with `prikk format upgrade`), no network
+No network
 code and no remote tracking (exchange is by files: [sync](../guide/sync.md)), no hosted forge trust, no audit or
 plugin execution, no persisted proof objects, no rollback authorization policy, and no multi-maintainer
 publication policy. Platform gaps are in [platform support](platform-support.md). What is refused by design is in [non-goals](non-goals.md).

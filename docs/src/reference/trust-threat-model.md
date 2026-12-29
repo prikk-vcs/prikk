@@ -1,6 +1,6 @@
 # Trust and Threat Model
 
-This page is the reference for Prikk's trust and threat model. It describes prikk 0.72.0 and is
+This page is the reference for Prikk's trust and threat model. It is
 grounded in the code and the records listed in the anchor table at the foot of the page.
 
 ## Core Caveats
@@ -13,7 +13,7 @@ grounded in the code and the records listed in the anchor table at the foot of t
   add` a key of its own, with no signature from an adopted maintainer, and seal under it.
 - `verify` is not a global trust proof.
 - A MAINTAINER key can be removed, retired from a recorded point, or rotated. There is no hardware signing, remote trust, distinct
-  peer or sync trust framework, or a stable migration policy for the repository format or the trust policy. An author key can be retired in one repository of format 12. No other repository learns of it, and an archive does not carry it. prikk has no revocation that reaches other repositories, no rotation and no expiry for author keys ([Retiring an AUTHOR Key](#retiring-an-author-key-and-work-taken-back-format-12)). (Moving to a second machine, and losing one, are in [Working on More Than One Machine](../guide/more-than-one-machine.md).) Sync and tag adoption make no new trust decision of their own — every
+  peer or sync trust framework. An author key can be retired in one repository of format 12. No other repository learns of it, and an archive does not carry it. prikk has no revocation that reaches other repositories, no rotation and no expiry for author keys ([Retiring an AUTHOR Key](#retiring-an-author-key-and-work-taken-back-format-12)). (Moving to a second machine, and losing one, are in [Working on More Than One Machine](../guide/more-than-one-machine.md).) Sync and tag adoption make no new trust decision of their own — every
   trust check either resolves against locally-held history or the receiver's own already-adopted keys;
   see [Trust Roots and Roles](#trust-roots-and-roles) below for the tag-adoption specifics.
   For AUTHOR keys specifically (DC-53 Stage 2): one `key_id` is permanently bound to the first public
@@ -547,7 +547,7 @@ state that no adopted key signed count. A repository with no key of its own foll
 
 **What prikk does not have:** global identity trust, remote trust, hardware signing, AUTHOR key rotation
 or expiry (signing under an AUTHOR key's *own* `key_id` with another key is refused, indistinguishably from impersonation,
-per Core Caveats above; a new `key_id` is not restricted; retiring a key in one repository is described [above](#retiring-an-author-key-and-work-taken-back-format-12)), stable repository-format migration, multi-maintainer
+per Core Caveats above; a new `key_id` is not restricted; retiring a key in one repository is described [above](#retiring-an-author-key-and-work-taken-back-format-12)), multi-maintainer
 thresholds (the trust store's `required` policy supports a threshold; only `required = 1` is used), hosted forge
 semantics, production audit policy, and plugin execution. [Non-Goals](non-goals.md)
 lists what is refused for good, such as the repository identity settled above.
@@ -572,7 +572,3 @@ lists what is refused for good, such as the repository identity settled above.
 | Rollback-draft verification is structural and semantic for the supported subset only. | [`rollback_verify.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/rollback/verify.rs), [DC-14](https://github.com/prikk-vcs/prikk/blob/main/rfcs/done/DC-14-ARBITRARY-SPAN-TEXT-INVERSE-ROLLBACK.md), [DC-14 FDD-04 handoff](https://github.com/prikk-vcs/prikk/blob/main/rfcs/handoffs/DC-14-arbitrary-span-text-inverse-rollback/fdd-04-update.md) |
 | Active WAL metadata integrity is part of verification and doctor diagnostics. | [`verify.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/verify.rs), [`doctor.rs`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/src/doctor.rs), [DC-15](https://github.com/prikk-vcs/prikk/blob/main/rfcs/done/DC-15-ACTIVE-SESSION-INTEGRITY-HARDENING.md) |
 | Durability and platform claims remain limited by current test evidence. | [DC-24 baseline recap](https://github.com/prikk-vcs/prikk/blob/main/rfcs/handoffs/DC-24-data-model-trust-threat-docs/baseline-recap.md), [DC-24](https://github.com/prikk-vcs/prikk/blob/main/rfcs/done/DC-24-DATA-MODEL-TRUST-THREAT-DOCS.md) |
-
-## Provenance
-
-This page describes prikk 0.72.0.

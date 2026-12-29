@@ -15,7 +15,6 @@ diagnostics](./integrity-recovery.md). Release-transaction durability, artifact 
   which prikk has on Linux, macOS and Windows. Windows' anchoring is not handle-scoped between path components the way Linux's and macOS's
   is; [platform support](./platform-support.md) gives that gap, the guarantee-by-guarantee table, and which commands a filesystem without
   those capabilities still runs.
-- `.prikk/` is not a stable repository format, and there is no stable migration policy.
 - The ref pointer is a mutable convenience pointer (an entry in a shared, append-only container, not a file of its own), not a root of
   trust.
 - `doctor` repairs are opt-in and narrow; they do not synthesize missing objects, signatures, trust policy, or key material.
@@ -351,9 +350,16 @@ reads; only the refusal is conditioned on an append.
   write**, before even the bundle's own objects are written, in the pre-write phase where a refused import writes nothing at all. It also
   refuses on a damaged entry, not only a torn tail, so it never appends behind damage `verify` has already reported. The way out for a
   tail: `prikk doctor --repair-tails`, then the import again; interior damage gives no truncation advice. `received remove` also refuses over
-  a tail in the received index or its generation log, before it writes (`--plan-only` is unaffected). **`archive import` appends
-  received pointers and makes no such check:** over a tail it appends behind it, and `verify` then reports a damaged entry that
-  `--repair-tails` refuses to cut.
+  a tail in the received index or its generation log, before it writes (`--plan-only` is unaffected). **`archive import` makes no such
+  check, with or without `--adopt`, when it lands a received ref:** over a tail it appends behind it, exits `0`, and `verify` then reports
+  a damaged entry that `--repair-tails` refuses to cut. `commit` and `seal` go on; `archive export` refuses.
+- **The ref log.** `bundle import --adopt` and `archive import --adopt` make no such check either, when they adopt a new branch or advance
+  one. Over a torn ref log they append behind the tail and exit `0`; `verify` then fails with a damaged ref log record, `--repair-tails`
+  refuses to cut it, and `commit` and `seal` refuse in that repository for good. `archive export` there exits `0` and writes an archive
+  that `archive verify` and `archive import` refuse: it is no backup. **Before an adopting import, or any `archive import`, run
+  `prikk verify`; if it warns of an incomplete tail, run `prikk doctor --repair-tails` first.** If it has happened, no history is lost: make
+  a bundle of each branch with `prikk bundle export --ref <branch>` and adopt each in a new repository with `prikk bundle import --adopt`.
+  Do not use an archive of the damaged repository.
 - **The trust chain, its witness and its anchor.** A trust change completes the witness and the anchor behind the chain before it appends
   to the chain, and refuses, writing nothing, over a tail in any of the three, naming `prikk doctor --repair-tails`.
 - **The log of work taken back (format 12).** `sync unaccept` and `sync accept` refuse behind a tail in it, naming
@@ -635,7 +641,7 @@ There is no crash-matrix campaign and no fuzzing campaign for WAL or ref-log rec
 `crates/prikk-store/src/test_gates/framed_decoder_fuzz.rs` are a fuzz target, not that campaign; a fuzzing campaign for the streaming
 decoders is an unscheduled ROADMAP candidate). Nothing here validates particular macOS or Windows filesystems beyond what [platform
 support](./platform-support.md) states. No command repairs a complete damaged ref-log record (a copy is the way out), recovers a missing
-object, or removes stored objects, and there is no stable repository-format migration. For backup and restore, see [Backup and
+object, or removes stored objects. For backup and restore, see [Backup and
 Restore](../guide/backup-restore.md).
 
 ## Claim-to-Source Anchors

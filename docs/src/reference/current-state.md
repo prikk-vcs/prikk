@@ -95,6 +95,10 @@ Recovery](integrity-recovery.md). This list is what no command repairs, and what
   - `verify` and `doctor` warn on a tail and fail on damage. `prikk doctor --repair-tails` truncates the tails of every file
     [listed here](integrity-recovery.md#doctor-repair-boundary) in one run, saving what it removes first, and refuses, changing nothing, if any of them has damage.
   - **Damage inside a file has no repair command.** The way out is a sound copy ([Backup and Restore](../guide/backup-restore.md#restore)).
+  - **Two imports append behind a torn tail without checking for one.** `archive import` over a torn received index, and `bundle import --adopt`
+    or `archive import --adopt` over a torn ref log, exit `0` and leave damage that `--repair-tails` refuses to cut. Run `prikk verify`
+    before such an import, and `prikk doctor --repair-tails` if it warns of an incomplete tail. If it has happened, the way out is a bundle of
+    each branch adopted in a new repository, not an archive ([Backup and Restore](../guide/backup-restore.md#restore)).
   - **Corruption across several fields of a last record** (a zeroed sector, say, touching the checksum and other fields together) can
     still read as a tail. The checksum rule resolves only one field's corruption against an otherwise intact record.
   - The object containers' short tails are reported (`verify` and `doctor` count trailing partial bytes per object type), and not
