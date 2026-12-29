@@ -1,6 +1,6 @@
 # Release 0.72.0 preparation: three corrections, and the candidate again
 
-Architect, 2026-12-29. **LIVE.** On `f18cf8ed`. The review is `.git-exclude/reviewed/release-0.72.0-prep-review-v2.md`; it says why. One commit each, on top of `main`. No commit is amended.
+Architect, 2026-12-29. **Done** (`c9a0f92e`, released as 0.72.0). On `f18cf8ed`. The review is `.git-exclude/reviewed/release-0.72.0-prep-review-v2.md`; it says why. One commit each, on top of `main`. No commit is amended.
 
 1. **The check of the book exits 0.** In `commands.md` (line 1243) and in the CHANGELOG (line 35), the `retired author key:` line is quoted in a code span and holds code spans itself. Quote it so that every word is seen, `<patch-id>` too: a double-backtick span, or a code block. Look at the built page. Look for the same nesting in the other lines this release adds to the CHANGELOG; the check does not read that file.
 2. **`format upgrade --to 12` says what it wrote and what it brings.**

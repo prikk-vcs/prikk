@@ -141,18 +141,21 @@ Row: *SCHEDULE for 0.70.0*.
 
 **Release preparation: done 2026-12-28** (owner: *"Yes."*, preparation only, no tag and no publishing): `rfcs/handoffs/119-release-policy-reset/release-0.71.0-prep-handoff-v1.md`. **Accepted 2026-12-27, candidate `a04d6603`** (`.git-exclude/reviewed/release-0.71.0-prep-review-v3.md`), after two fix rounds: the old content a file delete names is checked by replay and need not be held (without it, an archive of a history that edited and later deleted a text file could not be adopted, `archive export` left nothing out of it, and `verify` failed while such a delete waited for its seal); and the export's peak memory follows the largest stored file, not the store. **Fixed after it, accepted the same day (`deb571b0`):** an import into a damaged repository blamed the delivery (`admission-refused`, `author-key-conflict`) for the receiver's own damage. One test of that fix looked for a path with `/` and was red on Windows; fixed (`c0fe2fd0`), accepted the same day. **After the release, with the owner:** the wording of one fix that its report holds. **Moved from 0.71.0 to 0.72.0:** the remainder of the docs modularity row (`.git-exclude/review-request/0.70.0-series-5b-report.md` §4).
 
-### Now: 0.72.0, "what you once took in, you can put out again" (scope approved 2026-12-28)
+### Done: 0.72.0, released 2026-12-29: "what you once took in, you can put out again"
+
+**RELEASED 2026-12-29:** the signed tag `0.72.0` on `c9a0f92e`, and the eight crates on crates.io (owner: *"Authorized on the tag and publish when ready."*).
 
 **Scope approved by the owner, 2026-12-28** (*"Yes. Approved. Verify carefully each of them matches my fundamental philosophy."*): `.git-exclude/scratch/0.72.0-scope-proposal-v1.md`, the verification in its §7. **It takes RFC 175's K3 and K2b out:** K3 is weighed again with `remote pull` in 0.73.0; K2b is built when somebody asks.
 - **Series 1: BUILT 2026-12-28** (`8af815c4`, `d022e9d7`, `9408f6a0`; accepted with the fix rounds `a6852cf3` and `ad9d867d`; the docs remainder left out). No state of the working files reads as damage; a lost content is named; `prikk unlock` for one stopped holder; the rest of the docs modularity row. `rfcs/handoffs/119-release-policy-reset/0.72.0-series-1-small-true-words-handoff-v1.md`
 - **Series 2: BUILT 2026-12-28** (`cb6205c6`; Linux and macOS; accepted). `bundle import --adopt` and `archive import --adopt` read the square of the history. `rfcs/handoffs/175-one-person-several-machines/0.72.0-series-2-adopting-a-long-history-handoff-v1.md`
 - **Series 3:** an AUTHOR key can be retired (`trust author retire`). **Series 4:** accepted work that will not be sealed can be taken back (`sync unaccept`). **Design accepted 2026-12-28** (RFC 175 §3 and §3a): one format step for both, 12, made only by `format upgrade --to 12`. **BUILT 2026-12-28:** `rfcs/handoffs/175-one-person-several-machines/0.72.0-series-3-4-build-handoff-v1.md`. All four parts built (`ad9d867d` to `6087e1a1`), reviewed 2026-12-28, and their five fixes (`9b3f311b`) reviewed the same day.
-- **Release preparation LIVE** (owner, 2026-12-28; preparation only, no tag and no publishing): `rfcs/handoffs/119-release-policy-reset/release-0.72.0-prep-handoff-v1.md`. No dependency moves (`curve25519-dalek` 5.1.1 read: nothing for us).
-- **Candidates `c965ff07` and `f18cf8ed` reviewed 2026-12-29:** three small corrections before the cut, `rfcs/handoffs/119-release-policy-reset/release-0.72.0-prep-fix-handoff-v2.md` (LIVE).
+- **Release preparation: done 2026-12-29** (owner, 2026-12-28; preparation only, no tag and no publishing): `rfcs/handoffs/119-release-policy-reset/release-0.72.0-prep-handoff-v1.md`. No dependency moves (`curve25519-dalek` 5.1.1 read: nothing for us).
+- **Candidates `c965ff07`, `f18cf8ed` and `c9a0f92e` reviewed 2026-12-29;** the third is the release. `rfcs/handoffs/119-release-policy-reset/release-0.72.0-prep-fix-handoff-v2.md`.
 - **After the release:** `scripts/gates.py` runs each gate in 8 GB, and a cold build of the tests is killed there with four jobs (0.71.0 round 3, 0.72.0 preparation, three runs). Weigh fewer jobs against more memory, measured on this machine.
-- **Before the release, to planeter:** the table of what a reader of format 12 does differently; that a fresh stage at 12 is `init` at 10 and `format upgrade --to 12`; that `archive verify` exits 1 on a missing content.
+- **After the release: a check that a Linux build asks for no newer glibc than 2.34.** The x86_64 build runs on `ubuntu-latest`, which moves by itself; 0.70.0 to 0.72.0 ask for 2.34 (measured), and nothing would say so if that changed.
+- **Done, sent 2026-12-29 before the release, to planeter:** the table of what a reader of format 12 does differently; that a fresh stage at 12 is `init` at 10 and `format upgrade --to 12`; that `archive verify` exits 1 on a missing content.
 
-### 0.73.0: `prikk remote`, pull and push by name (design ahead of time, 2026-12-28)
+### Now: 0.73.0, `prikk remote`, pull and push by name (scope approved 2026-12-29)
 
 **Designed before 0.72.0 is finished** (owner, 2026-12-28): a separate project will build on `prikk remote`. **Not frozen:** reviews change it as the work goes on. **RFC 176** (`rfcs/proposed/176-prikk-remote.md`) holds the design; the build starts after 0.72.0 is out, with the scope approved by the owner.
 1. *an advance never leaves out work* (a rule for every adopting import), and `received adopt`;
@@ -161,7 +164,7 @@ Row: *SCHEDULE for 0.70.0*.
 4. `push` to a server with no key: rule T (owner, 2026-12-26), the sender signs onto the chain the server holds;
 5. the guide, the threat model, and every page that says prikk has no network code.
 
-**Scope approved by the owner, 2026-12-29** (*"Approved. Verify carefully each of them matches my fundamental philosophy. If passed, proceed on the next."*): `.git-exclude/scratch/0.73.0-scope-proposal-v1.md`, the verification in its §7. **Step 1:** `rfcs/handoffs/175-one-person-several-machines/0.73.0-step-1-the-ground-handoff-v1.md`, live when 0.72.0 is out. It also corrects a refusal of `sync adopt-tag` that advises a repair which finds nothing (since 0.71.0).
+**Scope approved by the owner, 2026-12-29** (*"Approved. Verify carefully each of them matches my fundamental philosophy. If passed, proceed on the next."*): `.git-exclude/scratch/0.73.0-scope-proposal-v1.md`, the verification in its §7. **Step 1:** `rfcs/handoffs/175-one-person-several-machines/0.73.0-step-1-the-ground-handoff-v1.md`, LIVE. It also corrects a refusal of `sync adopt-tag` that advises a repair which finds nothing (since 0.71.0).
 - **Left out:** K3 (until somebody asks), a place for each remote, a server on Windows (the far side is tested on Linux and macOS).
 - **After 0.73.0, first: a tag on a server with no key.** The server would keep the sender's tag; a design of its own.
 - **Before the design round of step 2:** a letter to planeter, about their needs only.
