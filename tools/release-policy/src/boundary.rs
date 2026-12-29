@@ -4,6 +4,7 @@ mod open_work_index;
 mod package;
 mod placement;
 mod publication;
+mod rfc_index;
 mod rfc_lifecycle;
 mod rfc_naming;
 mod unsafe_boundary;
@@ -28,7 +29,7 @@ const PRODUCTS: [(&str, &str); 8] = [
     ("prikk-store", "crates/prikk-store/Cargo.toml"),
     ("prikk", "crates/prikk-cli/Cargo.toml"),
 ];
-const CATEGORY_ORDER: [&str; 19] = [
+const CATEGORY_ORDER: [&str; 20] = [
     "workspace-members",
     "default-members",
     "tool-metadata",
@@ -38,6 +39,7 @@ const CATEGORY_ORDER: [&str; 19] = [
     "unsafe-boundary",
     "rfc-naming",
     "rfc-lifecycle",
+    "rfc-index",
     "open-work-index",
     "changelog-history",
     "module-coupling",
@@ -87,6 +89,7 @@ pub(crate) fn run(root: &Path) -> Result<BoundaryReport> {
     unsafe_boundary::check(root, &mut errors);
     rfc_naming::check(root, &mut errors);
     rfc_lifecycle::check(root, &mut errors);
+    rfc_index::check(root, &mut errors);
     open_work_index::check(root, &mut errors);
     changelog_history::check(root, &mut errors)?;
     coupling::check(root, &mut errors);
