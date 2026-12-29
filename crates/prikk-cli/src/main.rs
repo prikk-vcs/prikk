@@ -604,13 +604,21 @@ fn run_format(args: Vec<String>) -> std::result::Result<(), CliError> {
     )
     .map_err(CliError::from)?;
     match outcome {
-        prikk_store::FormatUpgradeOutcome::Upgraded { from, to: 11 } => {
+        prikk_store::FormatUpgradeOutcome::Upgraded { from, to: 11, .. } => {
             print_upgraded_to_eleven(from, findings_of_what_keys_signed_remain.get());
         }
-        prikk_store::FormatUpgradeOutcome::Upgraded { from, to: 12 } => {
-            print_upgraded_to_twelve(from, findings_of_what_keys_signed_remain.get());
+        prikk_store::FormatUpgradeOutcome::Upgraded {
+            from,
+            to: 12,
+            wrote_unaccepted_log,
+        } => {
+            print_upgraded_to_twelve(
+                from,
+                findings_of_what_keys_signed_remain.get(),
+                wrote_unaccepted_log,
+            );
         }
-        prikk_store::FormatUpgradeOutcome::Upgraded { from, to } => {
+        prikk_store::FormatUpgradeOutcome::Upgraded { from, to, .. } => {
             println!("repository format: upgraded from {from} to {to}");
             println!(
                 "note: it wrote the chain's anchor (.prikk/anchor/trust.container), the chain's witness when the repository had none, the marker and, through the verification it ran, the replay-verified cache (.prikk/cache/replay-verified-blocks.v1), and nothing else; \
@@ -625,10 +633,15 @@ fn run_format(args: Vec<String>) -> std::result::Result<(), CliError> {
             restored_to,
             anchor,
             to,
+            wrote_unaccepted_log,
         } => {
             print_marker_restored(restored_to, anchor);
             if to == 12 {
-                print_upgraded_to_twelve(restored_to, findings_of_what_keys_signed_remain.get());
+                print_upgraded_to_twelve(
+                    restored_to,
+                    findings_of_what_keys_signed_remain.get(),
+                    wrote_unaccepted_log,
+                );
             } else {
                 print_upgraded_to_eleven(restored_to, findings_of_what_keys_signed_remain.get());
             }
@@ -716,8 +729,9 @@ fn print_upgraded_to_eleven(from: u32, findings_of_what_keys_signed_remain: bool
     );
 }
 
-/// What `format upgrade --to 12` prints for a move to 12 (0.72.0): **it says what it does to every other program that opens this repository**, and that there is no way back.
-fn print_upgraded_to_twelve(from: u32, findings_of_what_keys_signed_remain: bool) {
+/// What `format upgrade --to 12` prints for a move to 12 (0.72.0): **it says what it wrote, what it does to every other program that opens this repository**, that there is no way back, and
+/// what format 12 brings. `wrote_log`: this run made `.prikk/unaccepted.container` (it did not where an upgrade that stopped after it left the empty file; then the note does not name it).
+fn print_upgraded_to_twelve(from: u32, findings_of_what_keys_signed_remain: bool, wrote_log: bool) {
     println!("repository format: upgraded from {from} to 12");
     if findings_of_what_keys_signed_remain {
         println!(
@@ -725,11 +739,16 @@ fn print_upgraded_to_twelve(from: u32, findings_of_what_keys_signed_remain: bool
         );
     }
     println!(
-        "note: it wrote {anchor}the marker and, through the verification it ran, the replay-verified cache (.prikk/cache/replay-verified-blocks.v1), and nothing else. \
+        "note: it wrote {anchor}the marker{log} and, through the verification it ran, the replay-verified cache (.prikk/cache/replay-verified-blocks.v1), and nothing else. \
          **Every program that opens this repository with a prikk older than 0.72.0 is refused from now on**: it says `unsupported format version: 12` and nothing else, and there is no downgrade; \
-         what a format-12 repository adds is `prikk trust author retire --key-id <id>` (an AUTHOR key that was lost or stolen)",
+         what a format-12 repository adds is two commands: `prikk trust author retire --key-id <id>` (an AUTHOR key that was lost or stolen) and `prikk sync unaccept <patch-id>...` (accepted work taken back)",
         anchor = if from < 10 {
-            "the chain's anchor (.prikk/anchor/trust.container), the chain's witness when the repository had none, "
+            "the chain's anchor (.prikk/anchor/trust.container), the chain's witness (.prikk/trust/witness.container) when the repository had none, "
+        } else {
+            ""
+        },
+        log = if wrote_log {
+            ", the log of work taken back (.prikk/unaccepted.container, empty)"
         } else {
             ""
         }

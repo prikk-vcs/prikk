@@ -58,7 +58,11 @@ fn a_verified_format_6_repository_is_upgraded_in_place() -> prikk_error::Result<
     let (root, layout) = format_6_repository("format-upgrade-ok")?;
     assert_eq!(
         upgrade_repository_format(&layout, passes)?,
-        FormatUpgradeOutcome::Upgraded { from: 6, to: 10 }
+        FormatUpgradeOutcome::Upgraded {
+            from: 6,
+            to: 10,
+            wrote_unaccepted_log: false,
+        }
     );
     assert_eq!(marker(&root), b"10\n");
     assert_eq!(
@@ -78,7 +82,11 @@ fn a_verified_format_7_repository_is_upgraded_in_place_to_format_9() -> prikk_er
     let before = repository_bytes(&layout)?;
     assert_eq!(
         upgrade_repository_format(&layout, passes)?,
-        FormatUpgradeOutcome::Upgraded { from: 7, to: 10 }
+        FormatUpgradeOutcome::Upgraded {
+            from: 7,
+            to: 10,
+            wrote_unaccepted_log: false,
+        }
     );
     assert_eq!(marker(&root), b"10\n");
     let upgraded = RepositoryLayout::open(root.clone())?;
@@ -111,7 +119,11 @@ fn a_verified_format_8_repository_is_upgraded_to_format_10_with_an_empty_anchor(
     let before = repository_bytes(&layout)?;
     assert_eq!(
         upgrade_repository_format(&layout, passes)?,
-        FormatUpgradeOutcome::Upgraded { from: 8, to: 10 }
+        FormatUpgradeOutcome::Upgraded {
+            from: 8,
+            to: 10,
+            wrote_unaccepted_log: false,
+        }
     );
     let upgraded = RepositoryLayout::open(root.clone())?;
     assert_eq!(upgraded.format(), RepositoryFormat::V10);
@@ -284,7 +296,11 @@ fn a_lost_marker_on_a_populated_repository_is_written_after_it_verifies() -> pri
         // Run again: the marker is there, so it is the ordinary upgrade from the format it now names.
         assert_eq!(
             upgrade_repository_format_in(root.clone(), passes)?,
-            FormatUpgradeOutcome::Upgraded { from: 9, to: 10 }
+            FormatUpgradeOutcome::Upgraded {
+                from: 9,
+                to: 10,
+                wrote_unaccepted_log: false,
+            }
         );
         let _ = std::fs::remove_dir_all(root);
     }
@@ -415,7 +431,11 @@ mod anchor_seeding {
         let witness_before = std::fs::read(layout.trust_witness_container_path()).unwrap();
         assert_eq!(
             upgrade_repository_format(&layout, passes).unwrap(),
-            FormatUpgradeOutcome::Upgraded { from: 9, to: 10 }
+            FormatUpgradeOutcome::Upgraded {
+                from: 9,
+                to: 10,
+                wrote_unaccepted_log: false,
+            }
         );
         let upgraded = RepositoryLayout::open(root.clone()).unwrap();
         assert_eq!(marker(&root), b"10\n");

@@ -201,7 +201,8 @@ fn format_migrates_in_place(format: u32) {
         outcome,
         crate::FormatUpgradeOutcome::Upgraded {
             from: format,
-            to: 10
+            to: 10,
+            wrote_unaccepted_log: false,
         }
     );
 

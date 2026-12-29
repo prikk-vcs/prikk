@@ -100,6 +100,8 @@ pub enum FormatUpgradeOutcome {
         anchor: Option<AnchorLevelled>,
         /// The format it is at now.
         to: u32,
+        /// As in [`FormatUpgradeOutcome::Upgraded`]: the move to `to` made the log of work taken back in this run.
+        wrote_unaccepted_log: bool,
     },
     /// The marker was changed.
     Upgraded {
@@ -107,6 +109,9 @@ pub enum FormatUpgradeOutcome {
         from: u32,
         /// The format it is at now.
         to: u32,
+        /// **0.72.0: a move to 12 made `.prikk/unaccepted.container` in this run** (the empty log of work taken back). `false` for every other move, and for a move to 12 that found the
+        /// empty log of a stopped upgrade already there (it did not make it).
+        wrote_unaccepted_log: bool,
     },
 }
 
@@ -182,13 +187,16 @@ pub fn upgrade_repository_format_to(
             },
         )?;
         return Ok(match moved {
-            FormatUpgradeOutcome::Upgraded { from, to: moved_to } => {
-                FormatUpgradeOutcome::MarkerRestoredThenUpgraded {
-                    restored_to: from,
-                    anchor,
-                    to: moved_to,
-                }
-            }
+            FormatUpgradeOutcome::Upgraded {
+                from,
+                to: moved_to,
+                wrote_unaccepted_log,
+            } => FormatUpgradeOutcome::MarkerRestoredThenUpgraded {
+                restored_to: from,
+                anchor,
+                to: moved_to,
+                wrote_unaccepted_log,
+            },
             other => other,
         });
     }
@@ -249,9 +257,11 @@ fn move_a_marked_repository(
 
     // **0.72.0: the log of work taken back is made empty before the marker moves to 12**, so that at 12 a missing log is damage and never an empty one. A kill between the log and the
     // marker leaves a sound repository of the old format with an empty file beside it, which every command (and an older prikk) reads past; the run again finishes the move.
-    if target == FormatTarget::Twelve {
-        crate::unaccepted_log::create_empty_if_absent(current)?;
-    }
+    let wrote_unaccepted_log = if target == FormatTarget::Twelve {
+        crate::unaccepted_log::create_empty_if_absent(current)?
+    } else {
+        false
+    };
 
     #[cfg(test)]
     if let Some(change) = BEFORE_MARKER_WRITE.with(|slot| slot.borrow_mut().take()) {
@@ -279,6 +289,7 @@ fn move_a_marked_repository(
     Ok(FormatUpgradeOutcome::Upgraded {
         from,
         to: target.format().number(),
+        wrote_unaccepted_log,
     })
 }
 

@@ -1341,3 +1341,107 @@ fn a_retired_key_with_nothing_pending_says_nothing_and_format_10_prints_nothing_
         "a repository of format 10 prints nothing new"
     );
 }
+
+// ---- what the upgrade says it wrote (0.72.0, the round before the cut, fix v2 part 2) ----------------------------------------------------------------------------------------------
+
+/// **The files an upgrade to 12 changes are the files its note names**, from 8, 9, 10 and 11 and after a stop between the log and the marker; the note names the log of work taken back
+/// (`.prikk/unaccepted.container`) **when this run made it and not otherwise**, and says what format 12 adds: both commands. The set is read off the bytes, before and after, not off a
+/// list in the test. Fails if a file changes that the note does not name, if the note names the log where an earlier stopped run had made it, or if either command is missing.
+#[test]
+fn the_note_of_the_upgrade_to_12_names_the_files_it_wrote_and_both_commands() {
+    for source in ["8", "9", "10", "11", "stopped"] {
+        let repo = support::unique_repo(&format!("s3-note-{source}"));
+        let init = match source {
+            "8" | "9" | "10" => vec!["init", "--repository-format", source],
+            _ => vec!["init"],
+        };
+        let user = Actor {
+            dir: repo,
+            signs_as: None,
+        };
+        user.ok(&init);
+        user.ok(&["setup", "."]);
+        user.work("f.txt");
+        user.seal("heads/main");
+        if source == "11" {
+            user.ok(&["format", "upgrade", "--to", "11"]);
+        }
+        if source == "stopped" {
+            // A stop between the log and the marker: the empty log is there, the marker is still 10.
+            std::fs::write(user.dir.join(".prikk/unaccepted.container"), b"").unwrap();
+            assert_eq!(user.format_marker(), b"10\n");
+        }
+        let before = support::store_bytes(&user.dir);
+        let said = user.ok(&["format", "upgrade", "--to", "12"]);
+        assert_eq!(user.format_marker(), b"12\n", "{source}: {said}");
+        let after = support::store_bytes(&user.dir);
+
+        let note = said
+            .lines()
+            .find(|line| line.starts_with("note: it wrote"))
+            .unwrap_or_else(|| panic!("{source}: no note in {said}"));
+        let written = note.split(". **Every program").next().unwrap();
+        // The paths the note names, and the marker by its word.
+        let mut named: Vec<String> = written
+            .split('(')
+            .skip(1)
+            .filter_map(|rest| rest.split([')', ',']).next())
+            .map(|path| path.trim().to_string())
+            .filter(|path| path.starts_with(".prikk/"))
+            .collect();
+        if written.contains("the marker") {
+            named.push(".prikk/FORMAT".to_string());
+        }
+        let changed: Vec<String> = after
+            .iter()
+            .filter(|(path, bytes)| before.get(*path) != Some(*bytes))
+            .map(|(path, _)| {
+                path.strip_prefix(&user.dir)
+                    .unwrap()
+                    .to_string_lossy()
+                    .replace('\\', "/")
+            })
+            .collect();
+        for path in &changed {
+            assert!(
+                named.contains(path),
+                "{source}: {path} changed and the note does not name it: {note}"
+            );
+        }
+        let made_the_log = !before.contains_key(&user.dir.join(".prikk/unaccepted.container"));
+        assert_eq!(
+            written.contains(".prikk/unaccepted.container"),
+            made_the_log,
+            "{source}: the note names the log exactly when this run made it: {note}"
+        );
+        assert!(
+            changed.contains(&".prikk/unaccepted.container".to_string()) == made_the_log,
+            "{source}: {changed:?}"
+        );
+        assert!(
+            said.contains("`prikk trust author retire --key-id <id>`")
+                && said.contains("`prikk sync unaccept <patch-id>...`"),
+            "{source}: both commands that format 12 adds: {said}"
+        );
+        let verified = support::verify(&user.dir);
+        support::ok(&verified, "verify after the upgrade");
+    }
+}
+
+/// The help line of `format upgrade` names both commands that `--to 12` brings.
+#[test]
+fn the_help_of_the_upgrade_names_both_commands_format_12_adds() {
+    let user = Actor::new("s3-help-12");
+    support::init(&user.dir);
+    let help = user.ok(&["format", "--help"]);
+    let line = help
+        .lines()
+        .find(|line| line.contains("--to 12"))
+        .unwrap_or_else(|| panic!("{help}"));
+    assert!(
+        line.contains("`prikk trust author retire --key-id <id>`")
+            && line.contains("`prikk sync unaccept <patch-id>...`")
+            && line.contains("the empty log of work taken back"),
+        "{line}"
+    );
+}

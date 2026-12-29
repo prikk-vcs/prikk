@@ -380,14 +380,14 @@ pub(crate) fn append_all(
 }
 
 /// **Make the empty log** (`format upgrade --to 12`, before the marker moves). A log that is there and reads sound is kept (an upgrade that stopped after this step); one that does
-/// not read is refused, naming the file.
+/// not read is refused, naming the file. **`true` when this call made the file**, `false` when it found a sound one (the note of the upgrade says it wrote the log only then).
 ///
 /// # Errors
 /// A file that is there and does not read; the create's own errors.
-pub(crate) fn create_empty_if_absent(layout: &RepositoryLayout) -> Result<()> {
+pub(crate) fn create_empty_if_absent(layout: &RepositoryLayout) -> Result<bool> {
     let relative = relative(layout)?;
     match create_new_file_required(layout.repository_mutation_root(), &relative, &[]) {
-        Ok(()) => Ok(()),
+        Ok(()) => Ok(true),
         Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => {
             let replay = replay_file(layout)?.ok_or_else(|| {
                 PrikkError::Integrity(
@@ -400,7 +400,7 @@ pub(crate) fn create_empty_if_absent(layout: &RepositoryLayout) -> Result<()> {
                         .to_string(),
                 ));
             }
-            Ok(())
+            Ok(false)
         }
         Err(err) => Err(err.into()),
     }
