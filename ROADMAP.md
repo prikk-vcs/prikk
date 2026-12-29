@@ -161,7 +161,7 @@ Row: *SCHEDULE for 0.70.0*.
 4. `push` to a server with no key: rule T (owner, 2026-12-26), the sender signs onto the chain the server holds;
 5. the guide, the threat model, and every page that says prikk has no network code.
 
-**Scope approved by the owner, 2026-12-29** (*"Approved. Verify carefully each of them matches my fundamental philosophy. If passed, proceed on the next."*): `.git-exclude/scratch/0.73.0-scope-proposal-v1.md`, the verification in its §7. **Step 1:** `rfcs/handoffs/176-prikk-remote/0.73.0-step-1-the-ground-handoff-v1.md`, live when 0.72.0 is out. It also corrects a refusal of `sync adopt-tag` that advises a repair which finds nothing (since 0.71.0).
+**Scope approved by the owner, 2026-12-29** (*"Approved. Verify carefully each of them matches my fundamental philosophy. If passed, proceed on the next."*): `.git-exclude/scratch/0.73.0-scope-proposal-v1.md`, the verification in its §7. **Step 1:** `rfcs/handoffs/175-one-person-several-machines/0.73.0-step-1-the-ground-handoff-v1.md`, live when 0.72.0 is out. It also corrects a refusal of `sync adopt-tag` that advises a repair which finds nothing (since 0.71.0).
 - **Left out:** K3 (until somebody asks), a place for each remote, a server on Windows (the far side is tested on Linux and macOS).
 - **After 0.73.0, first: a tag on a server with no key.** The server would keep the sender's tag; a design of its own.
 - **Before the design round of step 2:** a letter to planeter, about their needs only.

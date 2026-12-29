@@ -248,6 +248,7 @@ on Linux. **Windows and macOS are measured, not assumed.**
 
 ## 9. The order in 0.71.0
 
+**Changed 2026-12-29 (owner: *"Approved."*, the scope of 0.73.0): an advance never leaves out work.** An adopting import moves a branch only to a state whose block is the branch's block or has it among its ancestors; else the delivery is kept beside, and `merge` is the way on. With `received adopt` (§6) it is step 1 of 0.73.0, built under this RFC, because it needs nothing of `remote`. K3 is not built until somebody asks. The later steps wait for RFC 176 to be accepted.
 **Changed 2026-12-28 (owner: *"Yes. Approved."*, the scope of 0.72.0): 0.72.0 builds K2a alone. K3 is weighed again with `remote pull` in 0.73.0: without it, a statement carried to each machine saves nothing over one command on each. K2b is built when somebody asks; this replaces ruling 4 of §11.**
 **Changed 2026-12-24 (owner: *"Yes. Approved."*, the scope of 0.71.0):** 0.71.0 builds J and the received pointer's rule (the first half of 3); 0.72.0 the keys (1, 2 and 5, one format step); 0.73.0 `remote` (4) with `received adopt`.
 **Decided 2026-12-26 (owner: *"Yes. Approved."*): §6.1 is built as it stands, in 0.71.0, for `bundle import --adopt`. The server with no key is cured in 0.73.0, with `push`: the sender signs, for what it delivers, ref-states that follow the one the server holds.** Until then:
