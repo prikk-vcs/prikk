@@ -45,7 +45,7 @@ For each invocation, the CLI reports:
   [troubleshooting](../../guide/troubleshooting.md#prikk-verify-ref-active-cleanup-pending));
 - a warning once the queued-patch count reaches the recommended threshold or the configured hard
   limit (`PRIKK_ACTIVE_PATCH_WARN`/`PRIKK_ACTIVE_PATCH_LIMIT`; see NFR-PERF-02), the same thresholds
-  [`prikk commit`](../../guide/patches/worktree-patch.md) enforces on the write path.
+  [`prikk commit`](../../guide/recording.md#recording-your-work) enforces on the write path.
 - when the next `commit` or `seal` would refuse, `warning: the next commit or seal will refuse: <reason>`,
   where the reason is the one that write would give;
 - otherwise, when a queued commit was written durably but never confirmed (a previous command was
@@ -207,7 +207,7 @@ its baseline byte for byte — nothing is missing, modified or untracked — and
 refuses, because the declaration contradicts what the worktree holds. So read the commit's prospects
 as "`refused paths: 0` **and** `refused declarations: 0`"; either one alone is only half the answer.
 The resolution comes from the same classifier `prikk commit` obeys, so the two commands cannot
-disagree about a declaration — see [Declared Moves](../../guide/patches/declared-move.md).
+disagree about a declaration — see [Declared Moves](../../guide/recording.md#declared-move-and-rename-authoring).
 
 The scanner is intentionally conservative:
 
@@ -317,11 +317,11 @@ sealed, and nothing is wrong when you run it: it is not a repair, and it shares 
 
 ## `mv`
 
-See [Declared Move and Rename Authoring](../../guide/patches/declared-move.md).
+See [Declared Move and Rename Authoring](../../guide/recording.md#declared-move-and-rename-authoring).
 
 ## `seal`
 
-See [Worktree Patch Authoring](../../guide/patches/worktree-patch.md).
+See [Worktree Patch Authoring](../../guide/recording.md#recording-your-work).
 
 ## The worktree's record
 

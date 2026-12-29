@@ -1,4 +1,4 @@
-# Patch Algebra and Merge Evidence
+# Patch Algebra
 
 This page is the authoritative current-state reference for Prikk's patch algebra and merge-evidence
 concepts. It describes the current implementation and is grounded in the code, released RFCs, and

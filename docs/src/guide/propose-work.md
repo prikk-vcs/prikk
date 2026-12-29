@@ -1,4 +1,4 @@
-# An Author Proposes, the Receiving Maintainer Seals
+# Proposing Work
 
 This guide is for the case where **one person or process writes changes** and **another person decides what enters their repository**: an author on one machine, a maintainer on another. The author's repository is the author's own. The maintainer's repository is the maintainer's own. What moves between them is a file, and **the maintainer seals what they accept under their own key.**
 

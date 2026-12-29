@@ -1,4 +1,4 @@
-# Repository Layout and Authority
+# Repository Layout
 
 This page is the authoritative current-state reference for Prikk's on-disk repository layout and
 storage authority boundaries. It describes the current implementation and is grounded

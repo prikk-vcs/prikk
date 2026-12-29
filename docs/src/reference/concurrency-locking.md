@@ -1,4 +1,4 @@
-# Concurrency and Locking
+# Locking
 
 What prikk's lock files protect, how active-session and ref publication writes are serialized, how ref compare-and-swap checks fail, and
 how a lock left behind is cleared. For physical paths and authority boundaries, see [repository layout and

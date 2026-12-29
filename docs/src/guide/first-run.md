@@ -1,4 +1,4 @@
-# First Run: Keys and Setup
+# First Run
 
 This page is about getting your *own* signing keys: where they live, and the one command, `prikk setup`,
 that makes them. The [Tutorial](tutorial.md) makes the same kind of keys one command at a time, so you

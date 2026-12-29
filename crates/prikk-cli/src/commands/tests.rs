@@ -29,7 +29,7 @@ use super::{COMMANDS, find};
 /// `prikk <command>` — declared, not scanned by wildcard (§3), so a new `docs/` file cannot
 /// silently escape the gate and a deleted one fails loudly (`every_declared_document_exists`
 /// below). **38 files under `docs/src/`** (31 found in the original search, plus
-/// `docs/src/guide/status.md`, added along with the page itself to close the one gap this gate
+/// the `status` section of `docs/src/reference/commands/record.md`, added along with the page itself to close the one gap this gate
 /// found — review v1 §1/§4; plus `docs/src/guide/backup-restore.md`, added along with the page
 /// itself for the same reason — DC-44 increment 4's own amendment §7.5; plus
 /// `docs/src/reference/git-mapping.md`, added along with the page itself (RFC 128 §5), and four
@@ -52,14 +52,12 @@ const DECLARED_DOCUMENTS: &[&str] = &[
     "docs/src/guide/first-run.md",
     "docs/src/guide/ignore.md",
     "docs/src/guide/merge.md",
-    "docs/src/guide/patches/declared-move.md",
-    "docs/src/guide/patches/text-edits.md",
-    "docs/src/guide/patches/worktree-patch.md",
-    "docs/src/guide/rollback/rollback-draft.md",
+    "docs/src/guide/recording.md",
     "docs/src/guide/security-setup.md",
     "docs/src/guide/sync.md",
     "docs/src/guide/troubleshooting.md",
     "docs/src/guide/tutorial.md",
+    "docs/src/guide/undoing.md",
     "docs/src/reference/architecture.md",
     "docs/src/reference/commands.md",
     "docs/src/reference/commands/start.md",
@@ -96,7 +94,7 @@ const DECLARED_DOCUMENTS: &[&str] = &[
 /// **Empty, deliberately.** `status` briefly lived here (review v1 §1): the reviewer ruled that an
 /// accidental documentation gap is not what this list is for — `RFC114_ADMITTED_BUT_UNWRITTEN`
 /// declares pairs no production code path has ever constructed, a *fact about the code*, not "we
-/// have not written the page yet." `docs/src/guide/status.md` was written instead, closing the gap
+/// have not written the page yet." The `status` page (now a section of `docs/src/reference/commands/record.md`) was written instead, closing the gap
 /// directly. The constant stays, with its shape established, for a genuine future case — a command
 /// that *cannot* be documented, not merely one that has not been yet — rather than being removed
 /// only to be re-added under pressure the next time a gap appears.

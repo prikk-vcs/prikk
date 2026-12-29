@@ -1,4 +1,4 @@
-# Data Model Relationships and Lifecycle
+# Data Model Lifecycle
 
 How Prikk's objects relate to one another, and how each moves through its states.
 

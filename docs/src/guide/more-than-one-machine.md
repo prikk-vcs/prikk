@@ -1,4 +1,4 @@
-# Working on More Than One Machine
+# More Than One Machine
 
 This guide is for one person (or one team) who works from more than one machine: a laptop and a desktop, say. Each machine has its own repository, and **prikk has no network code**, so a second machine joins by files and by one decision you make on purpose: adopting the key that machine signs with.
 

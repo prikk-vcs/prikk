@@ -14,7 +14,7 @@
 //! Neither `branch switch heads/main` (a self-switch) nor `branch switch heads/docs` could ever
 //! succeed, and an ordinary `commit` refused as stale and named the self-switch that had just
 //! refused -- no command reached a clean worktree (§2.7's deadlock again, this time reachable
-//! through `commit --ref <other>`, which `docs/src/guide/patches/worktree-patch.md`'s own
+//! through `commit --ref <other>`, which `docs/src/guide/recording.md`'s own
 //! documented walkthrough puts a real user through).
 //!
 //! **The fix:** both functions now use the recorded replay whenever `compare_worktree_baseline`
@@ -203,7 +203,7 @@ fn case2_switch_to_the_ref_the_record_names_also_resyncs_from_the_stuck_state() 
     let _ = std::fs::remove_dir_all(&repo);
 }
 
-/// `docs/src/guide/patches/worktree-patch.md`'s own documented walkthrough (`commit --ref
+/// `docs/src/guide/recording.md`'s own documented walkthrough (`commit --ref
 /// heads/topic -m "start topic"` on an unborn ref, then `seal`) ends usable.
 ///
 /// **Reproduced literally**, per the brief: a fresh repository, `commit --ref heads/topic -m

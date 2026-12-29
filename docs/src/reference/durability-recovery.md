@@ -1,4 +1,4 @@
-# Durability and Crash Recovery
+# Durability
 
 What prikk makes durable, in what order, and what each crash leaves for the next command. For related concepts, see the [repository
 layout and authority](./repository-layout.md) reference, the [data model](./data-model.md), and the [trust and threat

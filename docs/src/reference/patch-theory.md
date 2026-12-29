@@ -1,4 +1,4 @@
-# Patch Theory and Where Prikk Stands
+# Patch Theory
 
 *A background page: it describes no command and changes none. State of the literature as read in December 2026; prikk
 as of the 0.72.0 release, whose published build every command here was run on. What it says of other projects

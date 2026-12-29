@@ -1,4 +1,4 @@
-# Merge
+# Merging
 
 `prikk merge` executes a merge. It decides on the same read-only evidence [merge evidence](../reference/commands/merge.md#merge-evidence)
 and [merge plan](../reference/commands/merge.md#merge-plan) report — see those pages, and

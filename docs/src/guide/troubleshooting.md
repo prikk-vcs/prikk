@@ -293,7 +293,7 @@ A `prikk mv` declared that `<old>` became `<new>`, and the worktree says otherwi
 missing or modified, so `worktree-status` counts it in `refused declarations:`. Run one of the two commands the message names:
 `prikk mv <new> <old>` drops the declaration (it nets to no move), and `prikk mv <old> <new>` makes the move again. A shell `mv` back is not
 a way out: it makes the state again. If both paths exist, `prikk mv` refuses either way until one copy is set aside.
-See [Declared Moves](patches/declared-move.md).
+See [Declared Moves](recording.md#declared-move-and-rename-authoring).
 
 ### `error: precondition not met: the worktree is not clean against <ref>: <path> (modified); commit it, or restore those files, before switching (…)`
 
@@ -725,13 +725,13 @@ older prikk leaves this. The message varies with what is missing, for example `s
 missing` or `lifecycle replay: blob <id> required for a state effect is missing`. The way out is the same `bundle import` again, with the
 same bundle: objects are content-addressed, so it writes only what is missing. `doctor`'s repairs do not clear this.
 
-### `warning: <owner type> <id> references missing <missing type> <id> (<role>) -- re-run the import if you still have the bundle; otherwise it is harmless`
+### `warning: object <id> references missing <role> <id> -- re-run the import if you still have the bundle; otherwise it is harmless`
 
 The same dangling reference, from an object nothing committed reaches: an unreferenced remnant (`PRIKK-DOCTOR-UNREFERENCED-REMNANT`).
 `verify` exits `0`, and nothing needs to be done. Re-running the import makes it whole. Reachability is computed afresh on every run, so a
 remnant that something later reaches becomes the error above.
 
-### `unreached content: <n> object(s) (<p> patch(es), <b> blob(s)) that nothing reaches -- …`
+### `unreached content: <n> object(s) (<p> patch(es), <b> blob(s)[, <t> tag(s)]) that nothing reaches -- …`
 
 `verify` prints this, and `doctor` as `info [PRIKK-DOCTOR-UNREACHED-CONTENT]`. Patches, blobs or tags that no ref, queued commit or pending patch
 reaches (a tag count, `, <t> tag(s)`, follows the blob count when a tag is among them): what `prikk uncommit`, `received remove`, a rolled-back block, discarded commits, or a refused or interrupted import leave. Nothing

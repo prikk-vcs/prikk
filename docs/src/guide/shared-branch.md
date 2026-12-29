@@ -1,4 +1,4 @@
-# Following One Branch From a Shared Place
+# Following a Shared Branch
 
 Several people (or several machines) can work from **one branch** that lives in a shared place: a shared drive, a forge
 such as [planeter](https://github.com/prikk-vcs/planeter), a directory that gets copied. prikk has no network

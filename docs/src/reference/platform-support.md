@@ -1,4 +1,4 @@
-# Platform Support
+# Platforms
 
 This page is the authoritative current-state reference for which platforms Prikk runs on and,
 concretely, which commands are read-only versus repository mutation. It exists because that

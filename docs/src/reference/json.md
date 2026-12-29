@@ -1,4 +1,4 @@
-# JSON output: what a consumer may rely on
+# JSON
 
 Every command that takes `--format json` prints **one JSON document** on stdout. This page is the contract for those documents: for each
 schema, every field's type, its **presence class**, the values of an enum-like field and whether the set is closed or open, and the release

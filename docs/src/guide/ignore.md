@@ -1,4 +1,4 @@
-# Ignoring Worktree Paths
+# Ignoring Files
 
 `.prikkignore` is a plain file at the repository root. Each non-blank line is one
 rule: a literal repository-relative path prefix.
@@ -22,7 +22,7 @@ attempt to.
 ## Where it binds
 
 `.prikkignore` is consulted where prikk reads the worktree to decide what to author or show:
-[`prikk commit`](patches/worktree-patch.md)'s worktree walk, [`prikk worktree-status`](../reference/commands/record.md#worktree-status)'s
+[`prikk commit`](recording.md#recording-your-work)'s worktree walk, [`prikk worktree-status`](../reference/commands/record.md#worktree-status)'s
 untracked-path scan, the worktree side of [`prikk diff`](../reference/commands/read.md#diff), which reads the worktree the way
 `commit` does, and the destination of a declared move. A destination that a rule matches resolves as
 `deletion-ignored` (see [Worktree Status](../reference/commands/record.md#worktree-status)). A rule that matches keeps a path out of

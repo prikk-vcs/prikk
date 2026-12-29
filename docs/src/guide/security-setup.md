@@ -1,4 +1,4 @@
-# Security and Signing Setup
+# Security and Signing
 
 This guide describes the current operator setup for Prikk signing and repository-local maintainer
 trust. For the full security model, see the [trust and threat model](../reference/trust-threat-model.md).

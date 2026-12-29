@@ -1,4 +1,4 @@
-# System Architecture
+# Architecture
 
 An overview of how Prikk is put together: which crate owns what, which way dependencies point, and
 where the boundaries that matter are enforced.

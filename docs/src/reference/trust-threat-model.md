@@ -1,4 +1,4 @@
-# Trust and Threat Model
+# Trust and Threats
 
 This page is the reference for Prikk's trust and threat model. It is
 grounded in the code and the records listed in the anchor table at the foot of the page.

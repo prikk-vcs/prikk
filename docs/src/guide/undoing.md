@@ -1,4 +1,4 @@
-# Rollback Draft
+# Undoing Sealed Work
 
 `prikk rollback-draft` appends an explicit rollback-draft Patch for the supported patch-operation subset.
 
@@ -48,18 +48,18 @@ prikk seal --allow-no-audit
 
 `prikk log` and `prikk verify` classify the sealed Block as a rollback Block when it contains Patch
 objects with `PatchPurpose::RollbackDraft`. The inverse covers the whole chain, back to its first block
-(what [`rollback-preview`](../../reference/commands/undo.md#rollback-preview) shows), so the sealed draft takes the ref to the empty state.
+(what [`rollback-preview`](../reference/commands/undo.md#rollback-preview) shows), so the sealed draft takes the ref to the empty state.
 The worktree is not changed by the draft or the seal; the draft says so and names `prikk branch switch <ref>`,
 which applies it.
 
 The inverse operations, and the ones with none (a ref with a `RenamePath` **anywhere in its chain** refuses with `error: unsupported object type: the inverse of a
-RenamePath is not built`), are those of [inverse planning](../../reference/commands/undo.md#inverse-plan).
+RenamePath is not built`), are those of [inverse planning](../reference/commands/undo.md#inverse-plan).
 
 ## What a rollback does not have
 
 This is the book's one statement of it; the other pages link here. A rollback has no rollback-specific ref publication or reflog, and no authorization or audit
 policy for a rollback. A sealed rollback is an ordinary block on an ordinary ref, and `seal` publishes it like any queued patch. Rollback does not run the merge analysis
-(commutation, confluence, conflict witnesses: [Patch Algebra](../../reference/patch-algebra.md)) against later history: the draft is checked against the inverse derived now, and nothing else.
+(commutation, confluence, conflict witnesses: [Patch Algebra](../reference/patch-algebra.md)) against later history: the draft is checked against the inverse derived now, and nothing else.
 Nothing on the ROADMAP schedules any of it.
 
 ## Rollback draft verification
@@ -91,7 +91,7 @@ active WAL record` (exit `1`).
 
 `prikk verify` also counts sealed rollback Blocks and sealed rollback Patch references after a rollback draft has been sealed.
 The broader repository verification and doctor diagnostic boundary is described in the
-[integrity and recovery diagnostics](../../reference/integrity-recovery.md) reference.
+[integrity and recovery diagnostics](../reference/integrity-recovery.md) reference.
 
 ### What it does not check
 

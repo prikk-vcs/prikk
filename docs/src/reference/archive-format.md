@@ -1,4 +1,4 @@
-# The archive format, `PREPO001`
+# Archive Format
 
 `prikk archive export <file>` writes the history a repository **reaches**, and what it needs to be read back, into one file (RFC 155): every object that a ref, a received ref, accepted work not yet sealed or the trust chain reaches, and **nothing else** (since 0.71.0 the export leaves out the objects `prikk verify` lists as not reached, and says how many; a copy of `.prikk/` keeps them). Where the walk of what the repository reaches cannot be finished, nothing is left out and the export says so: the repository is damaged, or something it names is not held.
 `prikk archive verify <file>` reads one back, streamed, and checks structure, reference closure, and

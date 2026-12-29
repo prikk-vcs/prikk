@@ -1,4 +1,4 @@
-# Release, Versioning, and Compatibility
+# Release and Compatibility
 
 This page defines Prikk's current pre-1.0 compatibility and official-release policy. It separates
 source versioning, Git release identity, external distribution, and evidence so a release does not need
@@ -303,6 +303,8 @@ this repository never recorded AUTHOR key material for, and a `PBNDL001`/`PBNDL0
 `verify` report simply states no manifest is present rather than printing absent fields as if they
 had been checked.
 
+## Minimum Supported Rust Version
+
 The workspace's declared minimum Rust version is exactly 1.85.0. The locked product workspace must
 check, test, and build on that toolchain:
 
@@ -320,6 +322,8 @@ is indistinguishable from a rise for convenience, which this policy forbids.
 
 Current-stable quality gates are separate from minimum-version compatibility. In particular, strict
 Clippy runs on current stable because its lint set changes between compiler releases.
+
+## Patch Releases
 
 A patch release must not intentionally break a documented surface. An unavoidable correctness or
 security break uses a minor release unless a committed emergency exception is accepted by maintainer
