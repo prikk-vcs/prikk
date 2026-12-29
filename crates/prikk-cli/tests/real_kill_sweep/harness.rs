@@ -277,7 +277,7 @@ pub struct Outcome {
     pub refused_as_done: u64,
 }
 
-fn real_command(ctx: &Ctx, shape: &Shape, dir: &Path) -> Command {
+pub fn real_command(ctx: &Ctx, shape: &Shape, dir: &Path) -> Command {
     let refs: Vec<&str> = shape.argv.iter().map(String::as_str).collect();
     match &shape.program {
         None => ctx.prikk(dir, &refs),

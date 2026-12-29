@@ -224,6 +224,12 @@ round follows it.
 
 Addendum 2, `#[non_exhaustive]` on the report types with a breaking-once CHANGELOG entry, is before the push.
 
+**Replaced, 2026-12-30 (0.73.0 step 1, part 7):** F3's rule for the ref log, *another ref's crash never blocks a publish* (a publication of one ref stepped
+over another ref's incomplete end and wrote behind it), is replaced by RFC 165 C3 (Rule D) as 0.73.0 completes it: **the end of the ref log is one end, whoever left it.**
+A publication refuses over an incomplete end that no pointer of its own ref leads, before it writes, and where its own pointer leads it saves the end in the recovery
+log, cuts it and writes the record whole. The test that held the F3 sentence, `an_interrupted_ref_log_append_past_which_another_ref_published_stays_a_failed_item`,
+became `an_interrupted_ref_log_append_is_never_published_behind`.
+
 ## 9. ACCEPTED 2026-09-27 — a loop that never ends must not take the machine with it
 
 **The incident.** During the F3 round, a control's perturbation made a decode loop stop advancing, so it pushed failed

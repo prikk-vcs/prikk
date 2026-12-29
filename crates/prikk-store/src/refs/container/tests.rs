@@ -4,8 +4,7 @@ use prikk_error::Result;
 
 use super::{
     RefContainerRecordStatus, append_ref_container_record, decode_ref_container_records,
-    encode_ref_container_record, incomplete_tail_matches, replay_ref_subsequence,
-    truncate_incomplete_tail,
+    cut_incomplete_end_saving, encode_ref_container_record, replay_ref_subsequence,
 };
 use crate::foundation::layout::{ContainerSlot, RepositoryLayout, ref_name_key_bytes};
 use crate::test_gates::test_support::{
@@ -257,7 +256,7 @@ fn replay_ref_subsequence_filters_correctly_across_interleaved_refs() -> Result<
 
 /// Design-v1.md §13.6 point 2: a ref's own torn tail is correctly attributed (via the header's
 /// `ref_name_key`), reported through this ref's own `trailing_partial_bytes`, confirmed by
-/// `incomplete_tail_matches`, and cleanly repairable by `truncate_incomplete_tail` -- the exact
+/// cut by `cut_incomplete_end_saving`, which keeps the bytes it removes -- the exact
 /// recovery shape `refs/log.rs`'s per-file mechanism already proved, re-earned at container scale.
 #[test]
 fn own_torn_tail_is_attributed_and_repairable() -> Result<()> {
@@ -278,10 +277,18 @@ fn own_torn_tail_is_attributed_and_repairable() -> Result<()> {
     let replay = replay_ref_subsequence(&layout, key)?;
     assert_eq!(replay.records.len(), 0);
     assert_eq!(replay.trailing_partial_bytes, torn.len());
-    assert!(incomplete_tail_matches(&layout, key, &envelope)?);
 
-    let removed = truncate_incomplete_tail(&layout)?;
+    let removed = cut_incomplete_end_saving(&layout)?;
     assert_eq!(removed, torn.len());
+    // The cut bytes are in the recovery log, not lost (RFC 162 rule 3).
+    let saved = crate::recovery_log::list(layout.repository_mutation_root())?;
+    assert!(
+        saved
+            .entries
+            .iter()
+            .any(|listed| listed.entry.removed == torn),
+        "the bytes the cut removed are kept in the recovery log"
+    );
     let after_truncate = replay_ref_subsequence(&layout, key)?;
     assert_eq!(after_truncate.trailing_partial_bytes, 0);
 

@@ -608,7 +608,7 @@ Run `prikk doctor --repair-tails` (`--plan-only` first shows what it would cut).
 lock, saving them to the recovery log first, and `verify` exits `0`. Then run the command again. A command that would append nothing
 (adopting a key already adopted, a commit by an author key already recorded) is not refused.
 
-**Where `verify` also names `prikk ref complete <ref>` or `prikk seal`,** run none of them and do not run the stopped command again:
+**Where the file is the ref log and `verify` names `prikk ref complete <ref>` or `prikk seal`,** a publication stopped: that command removes the incomplete end itself, and `--repair-tails` refuses until it has run:
 [After a command that writes a branch was stopped](#after-a-command-that-writes-a-branch-was-stopped) says what to run.
 
 Each file is refused by the commands that would append to it:
@@ -931,7 +931,7 @@ Adopting a bundle without ref-log records (a plain `bundle export`) signs one re
 
 ### ``ref-publication [PRIKK-VERIFY-REF-POINTER-LEADS-LOG] … a repository without one runs the cut `prikk bundle import --adopt` (or `prikk archive import --adopt`) again …``
 
-An adopting import was stopped after the branch's pointer moved and before its log did. **With a maintainer key,** `prikk ref complete heads/main` finishes it. **Without one** (it signs): run the same import again, with the same bundle or archive, or any `--with-ref-log` bundle that carries the record. It finishes the publication from that record and signs nothing. A killed import leaves locks, which the rerun refuses until each is cleared ([Locks and crashes](#locks-and-crashes)). **Where `verify` also names `--repair-tails`, do not run the import again** ([After a command that writes a branch was stopped](#after-a-command-that-writes-a-branch-was-stopped)). The whole order: [An import that was stopped](shared-branch.md#an-import-that-was-stopped).
+An adopting import was stopped after the branch's pointer moved and before its log did. **With a maintainer key,** `prikk ref complete heads/main` finishes it. **Without one** (it signs): run the same import again, with the same bundle or archive, or any `--with-ref-log` bundle that carries the record. It finishes the publication from that record and signs nothing. A killed import leaves locks, which the rerun refuses until each is cleared ([Locks and crashes](#locks-and-crashes)). The whole order: [An import that was stopped](shared-branch.md#an-import-that-was-stopped).
 
 ### `error: precondition not met: this <bundle|archive> declares repository format <n>, and this repository is format <m>; …`
 
@@ -980,11 +980,12 @@ A command that writes a branch (`branch create`, `tag create`, `merge`, `seal`, 
 | `verify` names | what to do |
 |---|---|
 | only `prikk doctor --repair-tails` (*warning: ref log has an incomplete tail at byte offset \<n\> (\<k\> byte(s)); run `prikk doctor --repair-tails`*) | run it |
-| `prikk ref complete <ref>` or `prikk seal --allow-no-audit`, and no incomplete tail | run that command (with no key of your own: the same import again, as the line says) |
-| `--repair-tails` together with `ref complete` or `seal` | none of the three, and not the stopped command again (below) |
+| `prikk ref complete <ref>` or `prikk seal --allow-no-audit` (the warning about an incomplete tail, if there is one, says the publication issue comes first) | run that command (with no key of your own: the same import again, as the line says) |
 | an `archive import` was stopped | `prikk doctor --cancel-import <id>` first, then the same import again |
 
-**When both are named,** an incomplete end stands behind a publication that is not finished. `prikk doctor --repair-tails` refuses (*--repair-tails refuses: 1 file(s) have interior damage, not a tail -- nothing was touched …*). `ref complete`, `seal` and the stopped command again can write behind the leftover, exit `0`, and leave a ref log in which `commit`, `seal` and `branch create` refuse for good (*error: integrity error: the ref log has a damaged record at byte offset \<n\> …*), and `--repair-tails` refuses that too. The way out is a new repository:
+**`verify` names one command, the one that works where the repository stands.** Beside a pointer that leads the log, the incomplete end behind it is that publication's own leftover: `ref complete`, `seal` and the stopped command again save it in the recovery log (`prikk doctor --recovery-list`), cut it and write the record whole, so `verify` does not name `--repair-tails` there (the warning says the publication issue above comes first). Where no pointer leads, the end is nobody's publication, and a command that publishes refuses over it, **before it writes**, naming `prikk doctor --repair-tails`: run it, then the command again. An import (`bundle import --adopt`, `archive import --adopt`) asks the same for each branch it will move before its first write.
+
+**A repository that 0.72.0 or an earlier prikk left in a worse state.** Those versions could write a record behind an incomplete end that was not the publication's own (`ref complete`, `seal`, an adopting import, an `archive import` that landed a received ref), exit `0`, and leave a ref log in which `commit`, `seal` and `branch create` refuse for good (*error: integrity error: the ref log has a damaged record at byte offset \<n\> …*), and `--repair-tails` refuses that too. No history is lost. The way out is a new repository:
 
 1. For each branch: `prikk bundle export --ref <branch> --output <file>`, **without** `--with-ref-log`.
 2. In a new repository (`prikk setup <new-dir>`, with the key that sealed the history adopted, as in [Backup and Restore](backup-restore.md#restore)): `prikk bundle import --input <file> --adopt` of each.
@@ -1026,11 +1027,11 @@ Something other than this command renamed, replaced or removed a directory under
 
 ### `error: precondition not met: repository mutation is blocked by an interrupted publication for <ref>: its pointer leads the ref log by one sound transition; …`
 
-The same interrupted publication, met by a command that would write (`commit`, `seal`, `branch create`, `merge --into`, `trust maintainer add` and the rest). Nothing was written. The message ends with the command that clears it, as the `verify` line does: `prikk ref complete <ref>` (it signs: it needs a maintainer key adopted here), or `prikk seal --allow-no-audit` where the queued patches are already sealed in the block the pointer names. A repository with no key is told to run the cut import again ([An import that was stopped](shared-branch.md#an-import-that-was-stopped)). **Run `prikk verify` first:** where it also names `--repair-tails`, none of these is safe ([After a command that writes a branch was stopped](#after-a-command-that-writes-a-branch-was-stopped)).
+The same interrupted publication, met by a command that would write (`commit`, `seal`, `branch create`, `merge --into`, `trust maintainer add` and the rest). Nothing was written. The message ends with the command that clears it, as the `verify` line does: `prikk ref complete <ref>` (it signs: it needs a maintainer key adopted here), or `prikk seal --allow-no-audit` where the queued patches are already sealed in the block the pointer names. A repository with no key is told to run the cut import again ([An import that was stopped](shared-branch.md#an-import-that-was-stopped)).
 
 ### `error: precondition not met: repository mutation is blocked by incomplete ref publication: <state>; …`
 
-A command that would write found the ref stores in a state it will not write over. Nothing was written. Each state names its own way out. Where the way out is `ref complete` or `seal`, run `prikk verify` first ([After a command that writes a branch was stopped](#after-a-command-that-writes-a-branch-was-stopped)):
+A command that would write found the ref stores in a state it will not write over. Nothing was written. Each state names its own way out ([After a command that writes a branch was stopped](#after-a-command-that-writes-a-branch-was-stopped) has what `verify` names after a stopped command):
 
 | The sentence says | The way out |
 |---|---|
@@ -1052,7 +1053,7 @@ The object a ref points at is in no container. Every command that reads the ref 
 
 ### `error: integrity error: the ref log has a damaged record at byte offset <n>: <detail>; this is not an incomplete publication and no seal retry resolves it -- …`
 
-A complete record in the ref log fails its checksum: damage, not an interrupted write. Every command that publishes refuses, and so do `ref complete` and the pointer-index rebuild, and `--repair-tails` refuses interior damage. `ref complete`, `seal` or the stopped command again, run when `verify` named `--repair-tails` as well, can leave exactly this ([After a command that writes a branch was stopped](#after-a-command-that-writes-a-branch-was-stopped)).
+A complete record in the ref log fails its checksum: damage, not an interrupted write. Every command that publishes refuses, and so do `ref complete` and the pointer-index rebuild, and `--repair-tails` refuses interior damage. 0.72.0 and earlier could leave exactly this, by a command that wrote behind an incomplete end that was not its own; since 0.73.0 such a command refuses first ([After a command that writes a branch was stopped](#after-a-command-that-writes-a-branch-was-stopped)).
 
 Keep the repository as it is, and take its branches to a new repository the same way: `prikk bundle export --ref <branch> --output <file>` for each, then `prikk bundle import --input <file> --adopt` there. Where a command reported success and left this damage, `--with-ref-log` bundles work too (a repository with no key of its own needs them). An archive is no way out: `archive verify` fails it and `archive import` refuses it.
 

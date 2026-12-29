@@ -720,6 +720,17 @@ fn first_over_bound_record(
 ///   `resolve_trust_policy_source` refusing on the identical condition later in this same function.
 fn refuse_on_blocking_ref_publication(layout: &RepositoryLayout) -> Result<()> {
     let ref_log = crate::refs::read_and_decode_ref_log(layout, "verify-scan");
+    // Part 7: an archive of a ref log with damage inside it is an archive no import takes (`archive import` refuses such a log); the export refuses, before it
+    // writes a byte, and says what works.
+    if let Ok(Some(decoded)) = &ref_log {
+        if decoded.has_interior_damage() {
+            return Err(PrikkError::Integrity(
+                "archive export refuses: the ref log has a damaged record inside it, and no import takes an archive of it; make a bundle of each branch \
+                 (`prikk bundle export --ref <branch> --output <file>`) and adopt each in a new repository with `prikk bundle import --input <file> --adopt`"
+                    .to_string(),
+            ));
+        }
+    }
     let mut issues = crate::refs::verify::classify_live_pointer_log_issues(layout, &ref_log)?;
 
     let records = Wal::for_layout(layout, DEFAULT_ACTIVE_NAME)

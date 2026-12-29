@@ -1025,6 +1025,20 @@ fn import_archive_stages<R: Read + Seek>(
                     }
                 }
             }
+            // Part 7: before the journal, so that a refusal writes nothing. The received index must end at its last sound record, and an adopting
+            // import must be able to extend the ref log for each branch it will land.
+            crate::received::received_index::require_received_index_clean_tail(layout)?;
+            if options.adopt {
+                for entry in landing
+                    .iter()
+                    .filter(|entry| entry.origin == LandingOrigin::Local)
+                {
+                    crate::ref_completion::ensure_ref_may_move_naming_its_way_out(
+                        layout,
+                        &entry.ref_name,
+                    )?;
+                }
+            }
             let containers = compute_container_starting_lengths(layout)?;
             let journal = ImportJournal {
                 archive_identity,

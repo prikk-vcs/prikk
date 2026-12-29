@@ -760,13 +760,24 @@ pub(crate) fn list_resolved_received_entries(
 /// wins" already makes a duplicate harmless, and `received.rs`'s own doc is explicit that a re-import
 /// has no CAS to enforce -- "this is what I have now."
 ///
-/// **Carries no tail guard of its own** (RFC 163 §2, Addendum 1 item 1): the sole production caller,
-/// `bundle.rs::import_bundle`, decides that in its own pre-write phase now
-/// (`require_received_index_clean_tail`, under the same received-index lock this append later runs
-/// under), so that a refused import writes nothing at all -- not even the objects a check running this
-/// late would have already durably written. Called by test fixtures too, which do not need the guard
-/// re-run per append the way production code, with its single well-defined entry point, does.
+/// **Refuses over an incomplete end of the file** (Part 7): the append makes the tail check itself, under the lock every caller holds, so that no writer
+/// can forget it and none can write behind a leftover. The importing commands (`bundle import`, `archive import`) make the same check in their own
+/// pre-write phase, so that a refused import writes nothing at all -- not even the objects a check running this late would have written.
 pub(crate) fn append_received_index_entry(
+    layout: &RepositoryLayout,
+    entry: &ReceivedIndexEntry,
+) -> Result<()> {
+    // Part 7: the append makes the check itself, so that no writer can forget it. A refusal here is the last resort; the importing commands make the
+    // same check before their first write, so that a refused import writes nothing.
+    require_received_index_clean_tail(layout)?;
+    append_received_index_entry_after_the_tail_check(layout, entry)
+}
+
+/// [`append_received_index_entry`] for the one caller that appends many entries under one hold of the received-index lock and made the check itself, under that
+/// lock, before its first write (`archive import`, stage 3): the check reads the whole file, and once per entry that is a cost in the square of the number of
+/// refs received (measured: +0.11 s at 1,000 refs). Nothing else may write between the check and this call, because the lock is held; the test that takes the
+/// check out of the archive import's pre-write phase fails.
+pub(crate) fn append_received_index_entry_after_the_tail_check(
     layout: &RepositoryLayout,
     entry: &ReceivedIndexEntry,
 ) -> Result<()> {

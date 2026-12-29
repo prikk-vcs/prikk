@@ -835,6 +835,13 @@ pub(crate) struct DecodedRefLog {
     pub(crate) replay: RefContainerReplay,
 }
 
+impl DecodedRefLog {
+    /// Whether the log holds damage inside it (a record that does not verify, or a frame that failed with something after it) -- never a tail.
+    pub(crate) fn has_interior_damage(&self) -> bool {
+        self.replay.has_damage()
+    }
+}
+
 /// One read and one decode of the ref log container, or `None` when the file does not exist. `scope`
 /// names the whole-read guard scope this read belongs to (`verify-scan` for `verify`'s shared read).
 pub(crate) fn read_and_decode_ref_log(
@@ -955,45 +962,11 @@ fn trailing_tail_ref_name_key(bytes: &[u8], trailing_partial_bytes: usize) -> Op
         .map(|slice| slice.try_into().unwrap_or([0_u8; 32]))
 }
 
-/// Return whether the container's own trailing partial suffix is an exact prefix of the record
-/// `expected` would produce if appended now under `ref_name_key`. Mirrors
-/// `refs::log::incomplete_tail_matches`, generalized from "the one file this ref owns" to "the
-/// container's own physical tail".
-pub(in crate::refs) fn incomplete_tail_matches(
-    layout: &RepositoryLayout,
-    ref_name_key: [u8; 32],
-    expected: &ObjectEnvelope,
-) -> Result<bool> {
-    #[cfg(test)]
-    let _whole_read_scope = crate::foundation::fsutil::whole_read_guard::declare("ref-log-replay");
-    let relative = layout.repository_relative(
-        &layout.ref_log_container_slot_path(crate::foundation::layout::ContainerSlot::A),
-    )?;
-    let bytes =
-        read_file_if_exists(layout.repository_mutation_root(), &relative)?.unwrap_or_default();
-    let replay = decode_ref_container_records(&bytes)?;
-    if replay.trailing_partial_bytes == 0 {
-        return Ok(false);
-    }
-    let retained = bytes
-        .len()
-        .checked_sub(replay.trailing_partial_bytes)
-        .ok_or_else(|| {
-            PrikkError::Integrity("ref container retained length underflow".to_string())
-        })?;
-    let expected_record = encode_ref_container_record(ref_name_key, expected)?;
-    let suffix = bytes.get(retained..).ok_or_else(|| {
-        PrikkError::Integrity("ref container incomplete suffix range overflow".to_string())
-    })?;
-    Ok(expected_record.starts_with(suffix))
-}
-
-/// Truncate only a structurally incomplete final frame from the shared container and required-sync
-/// the retained bytes. Safe regardless of which ref (if any) the torn tail is attributable to
-/// (design-v1.md §13.6 point 3): "trailing" already means "past the last fully-parseable frame", so
-/// nothing sound is ever removed. Mirrors `refs::log::truncate_incomplete_tail`, generalized from a
-/// per-ref file to the shared container.
-pub(in crate::refs) fn truncate_incomplete_tail(layout: &RepositoryLayout) -> Result<usize> {
+/// Cut the incomplete end of the shared container -- everything after its last sound record, whoever left it -- and sync what is kept, **after saving
+/// the removed bytes in the recovery log** as `prikk doctor --repair-tails` does (RFC 162 rule 3: a repair keeps every byte it removes). Called only by
+/// a publication that finishes its own lead (Part 7): the leftover is worth nothing as bytes, because the publication writes the whole record again, and
+/// it is kept for the one who wants to look. Returns the number of bytes removed.
+pub(in crate::refs) fn cut_incomplete_end_saving(layout: &RepositoryLayout) -> Result<usize> {
     #[cfg(test)]
     let _whole_read_scope = crate::foundation::fsutil::whole_read_guard::declare("ref-log-replay");
     let relative = layout.repository_relative(
@@ -1011,11 +984,17 @@ pub(in crate::refs) fn truncate_incomplete_tail(layout: &RepositoryLayout) -> Re
         .ok_or_else(|| {
             PrikkError::Integrity("ref container retained length underflow".to_string())
         })?;
+    let retained_len = u64::try_from(retained)
+        .map_err(|_| PrikkError::Integrity("ref container length exceeds u64".to_string()))?;
+    let _run = crate::recovery_log::begin_run();
+    let source = relative.to_string_lossy().replace('\\', "/");
+    let entry =
+        crate::recovery_log::entry_for(layout, &source, &bytes, retained_len, "ref log")?;
+    crate::recovery_log::append(layout.repository_mutation_root(), &entry)?;
     crate::foundation::fsutil::truncate_existing_file_required(
         layout.repository_mutation_root(),
         &relative,
-        u64::try_from(retained)
-            .map_err(|_| PrikkError::Integrity("ref container length exceeds u64".to_string()))?,
+        retained_len,
     )?;
     Ok(replay.trailing_partial_bytes)
 }

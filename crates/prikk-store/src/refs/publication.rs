@@ -25,15 +25,17 @@ pub(super) fn publish(
     object_store: &mut impl ObjectWriter,
     publication: &RefPublication,
 ) -> Result<ObjectId> {
-    publish_locked(store, object_store, publication, false)
+    publish_locked(store, object_store, publication)
 }
 
+/// The retry of a publication a stopped command left (a pointer one transition ahead of the log). It is the same write as [`publish`]: the rule about an
+/// incomplete end of the ref log is one rule, in `publish_body`, and does not depend on which command asks.
 pub(super) fn finish_interrupted(
     store: &RefStore,
     object_store: &mut impl ObjectWriter,
     publication: &RefPublication,
 ) -> Result<ObjectId> {
-    publish_locked(store, object_store, publication, true)
+    publish_locked(store, object_store, publication)
 }
 
 /// As [`publish`], for a caller that **already holds the ref's `RefLock`** and has written an object this publication names under it (0.59.0 RS2d:
@@ -52,30 +54,22 @@ pub(super) fn publish_under_ref_lock(
             publication.ref_name
         )));
     }
-    publish_locked_with(store, object_store, publication, false, ref_lock)
+    publish_locked_with(store, object_store, publication, ref_lock)
 }
 
 fn publish_locked(
     store: &RefStore,
     object_store: &mut impl ObjectWriter,
     publication: &RefPublication,
-    allow_partial_tail_repair: bool,
 ) -> Result<ObjectId> {
     let ref_lock = RefLock::acquire(&store.layout, &publication.ref_name)?;
-    publish_locked_with(
-        store,
-        object_store,
-        publication,
-        allow_partial_tail_repair,
-        ref_lock,
-    )
+    publish_locked_with(store, object_store, publication, ref_lock)
 }
 
 fn publish_locked_with(
     store: &RefStore,
     object_store: &mut impl ObjectWriter,
     publication: &RefPublication,
-    allow_partial_tail_repair: bool,
     ref_lock: RefLock,
 ) -> Result<ObjectId> {
     // RFC 102 Stage 6 Step 2, design-v1.md §15.8 (ruled wide): both containers this function writes
@@ -94,7 +88,7 @@ fn publish_locked_with(
             LockableContainer::RefLog,
         ],
     )?;
-    let result = publish_body(store, object_store, publication, allow_partial_tail_repair);
+    let result = publish_body(store, object_store, publication);
     drop(container_locks);
     drop(ref_lock);
     result
@@ -110,9 +104,8 @@ fn publish_locked_with(
 /// primitive while believing it holds locks it does not. The ref-specific [`RefLock`] is still
 /// acquired here, per call: it is not one of the four `LockableContainer` kinds import holds
 /// continuously, and nothing about it conflicts with a continuous container-lock hold. Never used
-/// for an interrupted-publication repair (`allow_partial_tail_repair: false` always) -- import's own
-/// chain replay only ever publishes a ref from a clean, freshly-computed state, never resumes one
-/// left mid-write by a different writer.
+/// for an interrupted-publication repair -- import's own chain replay only ever publishes a ref from a
+/// clean, freshly-computed state, never resumes one left mid-write by a different writer.
 pub(super) fn publish_under_held_lock(
     store: &RefStore,
     object_store: &mut impl ObjectWriter,
@@ -127,7 +120,7 @@ pub(super) fn publish_under_held_lock(
         ));
     }
     let ref_lock = RefLock::acquire(&store.layout, &publication.ref_name)?;
-    let result = publish_body(store, object_store, publication, false);
+    let result = publish_body(store, object_store, publication);
     drop(ref_lock);
     result
 }
@@ -136,7 +129,6 @@ fn publish_body(
     store: &RefStore,
     object_store: &mut impl ObjectWriter,
     publication: &RefPublication,
-    allow_partial_tail_repair: bool,
 ) -> Result<ObjectId> {
     let update = validate_coherent_publication(publication)?;
     // DC-72: `expected_previous_ref_state_id: None` is this publication's own CAS signal for "no
@@ -187,28 +179,22 @@ fn publish_body(
     // acquired above are held for this function's entire remaining body, so nothing else can write
     // to either container in between (proved by `a_second_writer_between_the_reads_is_excluded_by_the_lock`,
     // which bypasses the lock on purpose to show the assumption is load-bearing, not free).
-    let (state, replay) = classify_state(store, publication, &update)?;
+    let (state, replay, end) = classify_state_with_end(store, publication, &update)?;
     // 0.58.0 P2b: the first pointer or log write below is what makes the work visible; every directory this command's hold kept open
     // is checked against its path first, so a directory moved while the command ran refuses here, with nothing published.
     store
         .layout
         .repository_mutation_root()
         .check_held_directories()?;
-    if replay.trailing_partial_bytes != 0 {
-        if !allow_partial_tail_repair
-            || state != PublicationState::PointerLeading
-            || !container::incomplete_tail_matches(
-                &store.layout,
-                ref_name_key,
-                &publication.ref_update,
-            )?
-        {
-            return Err(PrikkError::Integrity(format!(
-                "ref {} has an unauthorized incomplete log tail",
-                publication.ref_name
-            )));
+    // Part 7: **the end of the ref log is one end, whoever left it.** An incomplete record at the end is either the leftover of the very publication
+    // this one finishes (this ref's pointer leads the log): what follows the last sound record is saved in the recovery log, cut, and the whole record
+    // is written; or it is somebody's, and nothing is written behind it. (A leftover is worth nothing as bytes: whoever finishes writes the record
+    // anew.) The object containers are not in this rule: a later record may stand behind an incomplete one there, and the reader steps over it.
+    if end.len != 0 {
+        if state != PublicationState::PointerLeading {
+            return Err(refuse_behind_incomplete_end(&end));
         }
-        container::truncate_incomplete_tail(&store.layout)?;
+        container::cut_incomplete_end_saving(&store.layout)?;
     }
     let outcome = match state {
         PublicationState::Ready => {
@@ -270,6 +256,20 @@ fn publish_body(
     };
     ensure_agreement(store, publication, &update, &replay, &outcome)?;
     Ok(ref_state_id)
+}
+
+/// The refusal of a publication that finds an incomplete record at the end of the ref log and has no lead of its own to finish: nothing is written behind
+/// it. The way out is the one every other writer's refusal over a file's end names; it is the same words as the precondition's.
+fn refuse_behind_incomplete_end(end: &LogEnd) -> PrikkError {
+    match crate::foundation::tail_guard::require_no_unclean_tail(
+        "the ref log",
+        end.len,
+        end.offset,
+        "`prikk doctor --repair-tails` truncates it",
+    ) {
+        Err(error) => error,
+        Ok(()) => PrikkError::Integrity("the ref log has an incomplete end".to_string()),
+    }
 }
 
 /// Reject a new ref whose ASCII-folded name collides with an existing ref other than itself
@@ -339,13 +339,31 @@ fn validate_coherent_publication(publication: &RefPublication) -> Result<RefUpda
 /// the [`super::RefLogReplay`] it read** (RFC 165 R1/F1) -- the one whole-container read a
 /// publication now pays, reused by the append's own idempotency check and by [`ensure_agreement`]'s
 /// post-write check, instead of either reading the container again.
+#[cfg(test)]
 pub(in crate::refs) fn classify_state(
     store: &RefStore,
     publication: &RefPublication,
     update: &RefUpdatePayload,
 ) -> Result<(PublicationState, super::RefLogReplay)> {
+    let (state, replay, _end) = classify_state_with_end(store, publication, update)?;
+    Ok((state, replay))
+}
+
+/// The end of the ref log as the read found it: how many bytes follow the last sound record, and where that record ends. **Not attributed to a ref:**
+/// the file has one end.
+pub(in crate::refs) struct LogEnd {
+    pub(in crate::refs) len: usize,
+    pub(in crate::refs) offset: usize,
+}
+
+/// [`classify_state`] and the end of the ref log the same read found (Part 7), so that the publication reads the log once.
+pub(in crate::refs) fn classify_state_with_end(
+    store: &RefStore,
+    publication: &RefPublication,
+    update: &RefUpdatePayload,
+) -> Result<(PublicationState, super::RefLogReplay, LogEnd)> {
     let current = store.read_current_ref_state_id(&publication.ref_name)?;
-    let (replay, summarised) = read_ref_log_for_publication(store, publication)?;
+    let (replay, summarised, end) = read_ref_log_for_publication(store, publication)?;
     // RFC 102 Stage 2: a damaged record silently missing from `replay.records` could make
     // `log_position` below classify a corrupted log as a shorter, sound one -- refuse explicitly
     // rather than let a publication proceed against a chain that isn't what it appears to be.
@@ -380,7 +398,7 @@ pub(in crate::refs) fn classify_state(
             )));
         }
     };
-    Ok((state, replay))
+    Ok((state, replay, end))
 }
 
 /// The log position a summary gives a publication: (the log's tip for the ref, whether its last record is exactly the publication's `RefUpdate`,
@@ -396,7 +414,7 @@ type LogPosition = (Option<ObjectId>, bool, Option<ObjectId>);
 fn read_ref_log_for_publication(
     store: &RefStore,
     publication: &RefPublication,
-) -> Result<(super::RefLogReplay, Option<LogPosition>)> {
+) -> Result<(super::RefLogReplay, Option<LogPosition>, LogEnd)> {
     use super::kept_ref_log::{RefLogView, load_ref_log_view};
     use super::ref_log_summary::{Fallback, count_fallback};
     let key = ref_name_key_bytes(&publication.ref_name);
@@ -408,11 +426,23 @@ fn read_ref_log_for_publication(
                 record_outcomes: Vec::new(),
             },
             None,
+            LogEnd { len: 0, offset: 0 },
         )),
-        Some(RefLogView::Whole(loaded)) => Ok((
-            container::ref_subsequence_of_parts(&loaded.replay, &loaded.bytes, key)?,
-            None,
-        )),
+        Some(RefLogView::Whole(loaded)) => {
+            // The end of the file is the container's, not this ref's: its length is taken from the whole decode, whoever the leftover names.
+            let end = LogEnd {
+                len: loaded.replay.trailing_partial_bytes,
+                offset: loaded
+                    .bytes
+                    .len()
+                    .saturating_sub(loaded.replay.trailing_partial_bytes),
+            };
+            Ok((
+                container::ref_subsequence_of_parts(&loaded.replay, &loaded.bytes, key)?,
+                None,
+                end,
+            ))
+        }
         Some(RefLogView::Summary(summary)) => match summary.chain(&key) {
             None => Ok((
                 super::RefLogReplay {
@@ -421,6 +451,7 @@ fn read_ref_log_for_publication(
                     record_outcomes: Vec::new(),
                 },
                 Some((None, false, None)),
+                LogEnd { len: 0, offset: 0 },
             )),
             Some(chain) if chain.sound && chain.name == publication.ref_name => Ok((
                 super::RefLogReplay {
@@ -435,6 +466,8 @@ fn read_ref_log_for_publication(
                     chain.last == publication.ref_update,
                     chain.before_last,
                 )),
+                // A summary is kept only of a clean log: its end is complete.
+                LogEnd { len: 0, offset: 0 },
             )),
             Some(chain) => {
                 count_fallback(if chain.sound {
@@ -442,7 +475,11 @@ fn read_ref_log_for_publication(
                 } else {
                     Fallback::ChainUnsound
                 });
-                Ok((store.replay_log(&publication.ref_name)?, None))
+                Ok((
+                    store.replay_log(&publication.ref_name)?,
+                    None,
+                    LogEnd { len: 0, offset: 0 },
+                ))
             }
         },
     }

@@ -752,6 +752,23 @@ pub(super) fn decide(
             }
         }
     };
+    // Part 7: an adopting import that will move the branch refuses **here**, before its first write, when the ref log cannot be extended (an incomplete record at
+    // its end that no lead of this branch explains, or another branch's publication that stopped). The preview says the same, because it calls this function.
+    let adoption_decision = match (&adoption_decision, adoption) {
+        (adopt::AdoptionDecision::Adopt(_), Some(_)) => {
+            match crate::ref_completion::ensure_ref_may_move_naming_its_way_out(
+                layout,
+                &origin_ref_name,
+            ) {
+                Ok(()) => adoption_decision,
+                Err(error) => {
+                    refusals.push(ImportRefusal::new("adoption-refused", None, error));
+                    adopt::AdoptionDecision::NotRequested
+                }
+            }
+        }
+        _ => adoption_decision,
+    };
     // Part 3 review, finding 4: an adopting import that **extends the local branch** (or finds it already holding the tip) writes no received
     // pointer, so it is not judged against one: the class refusal above is for the landings that replace the pointer. `--allow-non-fast-forward`
     // keeps its one meaning for those.

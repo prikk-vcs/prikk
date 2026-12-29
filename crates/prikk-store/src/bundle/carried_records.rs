@@ -138,7 +138,8 @@ pub(super) fn collect_for_export(
     let replay = ref_store.replay_log(ref_name)?;
     if replay.has_item_failure() {
         return Err(PrikkError::Precondition(format!(
-            "{ref_name}'s ref log has a damaged record, so its records cannot be carried: run `prikk doctor`, then export again"
+            "{ref_name}'s ref log has a damaged record, so its records cannot be carried; no repair removes a damaged record from the middle of the log. \
+             The export without `--with-ref-log` does not read the log and works over it"
         )));
     }
     let mut by_state: BTreeMap<ObjectId, Vec<ObjectEnvelope>> = BTreeMap::new();
@@ -162,7 +163,7 @@ pub(super) fn collect_for_export(
             None => {
                 return Err(PrikkError::Precondition(format!(
                     "{ref_name}'s ref log holds no record for RefState {state_id}, so a bundle with its records cannot be made: \
-                     the interrupted publication is finished this way: {}; then export again",
+                     the interrupted publication is finished this way: {}; then export again. The export without `--with-ref-log` does not read the log and works now",
                     crate::ref_completion::complete_publication_step(ref_name, Some(*state_id))
                 )));
             }

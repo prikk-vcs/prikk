@@ -141,7 +141,7 @@ Each row is one flag that changes the repository, or, for `--repair-main-ref`, o
 
 #### `--repair-tails`
 
-`doctor --repair-tails [--plan-only]` truncates the incomplete final bytes of every file in the list below, saving them first. `prikk doctor --repair-tails --plan-only` prints one line for each file, in this order, labelled as here (a line reads `nothing to repair` where the file has no incomplete final bytes). It refuses while any ref's pointer leads its log: `prikk ref complete <ref>` completes that publication first, except where `verify` names both: then run neither ([Troubleshooting](../../guide/troubleshooting.md#after-a-command-that-writes-a-branch-was-stopped)).
+`doctor --repair-tails [--plan-only]` truncates the incomplete final bytes of every file in the list below, saving them first. `prikk doctor --repair-tails --plan-only` prints one line for each file, in this order, labelled as here (a line reads `nothing to repair` where the file has no incomplete final bytes). It refuses while any ref's pointer leads its log: `prikk ref complete <ref>` completes that publication first, and removes the incomplete end behind the pointer itself ([Troubleshooting](../../guide/troubleshooting.md#after-a-command-that-writes-a-branch-was-stopped)).
 
 <!-- doctor-tail-files:begin -->
 - `WAL`: the queue of commits waiting for `seal`.

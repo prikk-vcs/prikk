@@ -31,7 +31,8 @@ use prikk_object::ObjectId;
 
 use crate::foundation::layout::{RepositoryLayout, ref_name_key_bytes};
 use crate::received::received_index::{
-    ReceivedIndexEntry, append_received_index_entry, list_resolved_received_entries,
+    ReceivedIndexEntry, append_received_index_entry, append_received_index_entry_after_the_tail_check,
+    list_resolved_received_entries,
     lookup_received_index_entry,
 };
 
@@ -144,7 +145,17 @@ pub(crate) fn write_received_pointer_under_held_lock(
                 .to_string(),
         ));
     }
-    write_received_pointer(layout, ref_name, ref_state_id)
+    // The caller made the tail check under this same hold before its first write (see `append_received_index_entry_after_the_tail_check`).
+    validate_received_ref(ref_name)?;
+    layout.repository_mutation_root().check_held_directories()?;
+    append_received_index_entry_after_the_tail_check(
+        layout,
+        &ReceivedIndexEntry {
+            ref_name_key: ref_name_key_bytes(ref_name),
+            ref_name: ref_name.to_string(),
+            ref_state_id,
+        },
+    )
 }
 
 /// Read a received ref's current pointer, if one has been imported.

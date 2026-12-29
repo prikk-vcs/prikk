@@ -1707,6 +1707,13 @@ pub fn doctor_repository(layout: &RepositoryLayout) -> DoctorReport {
             // seven files' own shape.
             for status in &verification.appended_file_tails {
                 if status.trailing_partial_bytes != 0 {
+                    // Part 7: a stopped publication stands beside the end of the ref log: `--repair-tails` refuses until it is dealt with, so this finding does not
+                    // name it. The command the publication's own finding names finishes it, and a completion cuts these bytes.
+                    let behind_a_stopped_publication = status.label == "ref log"
+                        && verification
+                            .ref_publication_issues
+                            .iter()
+                            .any(|issue| issue.blocking);
                     issues.push(DoctorIssue::warning_with(
                         "PRIKK-DOCTOR-APPENDED-FILE-TRAILING-PARTIAL",
                         format!(
@@ -1714,7 +1721,11 @@ pub fn doctor_repository(layout: &RepositoryLayout) -> DoctorReport {
                              final record",
                             status.label, status.trailing_partial_bytes, status.tail_offset
                         ),
-                        advice::repair_appended_file_tails(),
+                        if behind_a_stopped_publication {
+                            advice::the_stopped_publication_comes_first()
+                        } else {
+                            advice::repair_appended_file_tails()
+                        },
                     ));
                 }
                 if let Some(message) = &status.interior_damage {

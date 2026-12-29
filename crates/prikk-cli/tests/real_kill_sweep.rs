@@ -36,6 +36,8 @@ mod s2;
 mod shapes;
 #[path = "real_kill_sweep/switched.rs"]
 mod switched;
+#[path = "real_kill_sweep/torn_log.rs"]
+mod torn_log;
 #[path = "real_kill_sweep/unaccept.rs"]
 mod unaccept;
 #[path = "real_kill_sweep/unborn.rs"]
@@ -795,4 +797,41 @@ fn the_driver_counts_what_the_kit_counted_and_the_chmod_the_kit_missed() {
     // 0.72.0 Series 3: 647 -> 648 (`--repair-tails` prints one line more).
     assert_eq!(counts.iter().map(|c| c.1).sum::<u64>(), 648);
     let _ = std::fs::remove_dir_all(&ctx.root);
+}
+
+/// **0.73.0 step 1, part 7: the kill sweeps gain leftovers.** Where a kill lands between a publication's pointer write and its log write, the log gets a torn record
+/// of 1 byte, of 12 bytes and of one byte less than the record, and the person goes on: what `verify` names works, the command again or the command it names works, and the
+/// repository ends sound. The shapes publish a ref: `seal`, `branch create`, `tag create`, and the two adopting imports.
+fn torn(tag: &str, build: impl FnOnce(&Ctx) -> Shape) {
+    let ctx = Ctx::new(tag);
+    let shape = build(&ctx);
+    let leftovers = torn_log::sweep(&ctx, &shape);
+    eprintln!("TORN {:<30} leftovers {leftovers}", shape.name);
+    assert!(leftovers >= 3, "{}: the sweep met no state that a pointer leads the log in ({leftovers} leftover(s))", shape.name);
+    let _ = std::fs::remove_dir_all(&ctx.root);
+}
+
+#[test]
+fn torn_log_seal() {
+    torn("torn-seal", shapes::seal);
+}
+
+#[test]
+fn torn_log_branch_create() {
+    torn("torn-branch-create", shapes::branch_create);
+}
+
+#[test]
+fn torn_log_tag_create() {
+    torn("torn-tag-create", shapes::tag_create);
+}
+
+#[test]
+fn torn_log_bundle_adopt() {
+    torn("torn-bundle-adopt", torn_log::bundle_adopt);
+}
+
+#[test]
+fn torn_log_archive_adopt() {
+    torn("torn-archive-adopt", torn_log::archive_adopt);
 }

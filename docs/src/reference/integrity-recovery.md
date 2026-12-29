@@ -178,7 +178,7 @@ A journal that does not read is cancelled by its own id: the cancel saves the jo
 
 `--repair-main-ref` is recognized and always refused: `--repair-main-ref has no implemented repair; doctor cannot reconstruct a missing heads/main ref` (exit `1`).
 
-`prikk ref complete <ref> [--plan-only]` is a separate command, not a doctor switch. It completes an interrupted publication that is a completable pointer lead. It is not the repair `--repair-tails` makes: over an incomplete end left by an older, longer record, `--repair-tails` refuses, and `ref complete` exits `0` and can leave `verify` failing. Where `verify` names both, run neither ([After a command that writes a branch was stopped](../guide/troubleshooting.md#after-a-command-that-writes-a-branch-was-stopped)).
+`prikk ref complete <ref> [--plan-only]` is a separate command, not a doctor switch. It completes an interrupted publication that is a completable pointer lead. It is not the repair `--repair-tails` makes: `--repair-tails` refuses while a pointer leads the log, and `ref complete` cuts the incomplete end behind that pointer itself, after saving it. `verify` names one of them, the one that works where the repository stands ([After a command that writes a branch was stopped](../guide/troubleshooting.md#after-a-command-that-writes-a-branch-was-stopped)).
 
 ### The recovery log
 

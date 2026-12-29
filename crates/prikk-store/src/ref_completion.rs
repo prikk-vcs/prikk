@@ -328,6 +328,18 @@ pub fn incomplete_publication_refusal_naming_any_lead(
     }
 }
 
+/// [`crate::refs::ensure_may_publish`] for a writer that has no refusal of its own to word: an `IncompletePublication` becomes the sentence that names the
+/// command (`prikk ref complete <ref>`, or the words for a repository with no key that can complete it), as `seal` does, and not *run `prikk verify`*.
+/// Any other refusal is returned as it was.
+///
+/// # Errors
+///
+/// Whatever `ensure_may_publish` refuses with.
+pub fn ensure_ref_may_move_naming_its_way_out(layout: &RepositoryLayout, ref_name: &str) -> Result<()> {
+    crate::refs::ensure_may_publish(layout, ref_name)
+        .map_err(|error| refine_incomplete_publication(layout, error, Some(ref_name)))
+}
+
 /// An interrupted-publication refusal that names its ref (0.60.0 J-1b): a `Refusal` of kind `InterruptedPublication`, so `refusal-v1`'s `details.ref_name`
 /// is the typed name and never read from the sentence. `Display` is `IncompletePublication`'s (`precondition not met: ...`). The states that name no
 /// ref (a damaged pointer index, a legacy timestamp, the last arm) stay `IncompletePublication`, and `details` is `null` for them.
@@ -475,7 +487,7 @@ fn judge_known_lead(
     leading_id: ObjectId,
     log: LeadLog,
 ) -> Result<std::result::Result<CompletionPlan, CompletionRefusal>> {
-    let (_, _, ref_log_interior_damage) = log.status?;
+    let (end_len, _, ref_log_interior_damage) = log.status?;
     if let Some(message) = ref_log_interior_damage {
         return Ok(Err(CompletionRefusal::RefLogDamaged(message)));
     }
@@ -576,7 +588,8 @@ fn judge_known_lead(
         kind: state.kind,
         log_tip,
         next_sequence,
-        removes_partial_tail_bytes: replay.trailing_partial_bytes,
+        // The end of the file is one end, whoever left it (Part 7): the completion cuts what follows the last sound record, so the plan says how many bytes.
+        removes_partial_tail_bytes: end_len,
     }))
 }
 

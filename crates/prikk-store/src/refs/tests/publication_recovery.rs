@@ -256,19 +256,15 @@ fn a_publish_beside_a_damaged_early_ref_log_record_appends_after_it_and_truncate
     Ok(())
 }
 
-/// **RFC 160 F3 Addendum 1, the ref log: an interrupted append followed by another ref's publish is KEPT a failed item, and this test
-/// pins that decision.** `heads/main` publishes; a crash then leaves a torn copy of its next update in the shared log; `heads/other`
-/// publishes past it (the design permits it: another ref's crash never blocks a publish). The torn frame is now interior, followed by
-/// a sound record. For **object containers** the same state is "unreferenced, so a warning": the index names every committed object.
-/// **No such witness exists for the ref log at the reader**: the pointer index names only a ref's *tip*, and a record's identity is
-/// inside the envelope the torn frame cannot yield. Deciding "nothing durable names this frame" would need the ref's whole RefState
-/// chain and its pointer (a complete sequence from 1 whose last update is the pointer's tip) *inside* `replay_ref_subsequence`, which
-/// every consumer shares (publication, `log`, resolution, `verify`, the mutation guards): a change to the publication protocol's
-/// fail-closed core, not to `verify`. So the frame stays `Failed` -- `verify` exits 1 for `heads/main`, and `heads/main`'s next
-/// publish refuses -- exactly as on 0.47.0; the report gives the rule and asks for a ruling. **Never silence a record something names.**
+/// **An interrupted append at the end of the ref log is never published behind (0.73.0 Part 7).** `heads/main` publishes; a crash then leaves a torn
+/// copy of its next update at the end of the shared log. RFC 160 F3 held that `heads/other` may publish past it (*another ref's crash never blocks a
+/// publish*); RFC 165 C3 and Rule D replaced that for every publishing command, and this is the function below them: **the end of the file is one
+/// end, whoever left it.** `heads/other`'s publish refuses and writes nothing to the pointer index or the log; the leftover is still the last bytes.
+///
+/// **The reader is a separate question and stays as it was:** a frame that failed, with a sound record behind it, is a failed item of the ref it
+/// names, over bytes made by hand (an old repository can hold them), and `verify` exits 1 for it. Never silence a record something names.
 #[test]
-fn an_interrupted_ref_log_append_past_which_another_ref_published_stays_a_failed_item()
--> prikk_error::Result<()> {
+fn an_interrupted_ref_log_append_is_never_published_behind() -> prikk_error::Result<()> {
     let root = unique_temp_dir("rfc160-ref-log-interrupted-append");
     let layout = RepositoryLayout::init(root.clone())?;
     let store = RefStore::new(layout.clone());
@@ -280,9 +276,44 @@ fn an_interrupted_ref_log_append_past_which_another_ref_published_stays_a_failed
         ref_name_key_bytes("heads/main"),
         &second.ref_update,
     )?;
-    let other = root_publication(&layout, "heads/other")?;
-    store.publish(&other)?;
+    let log_path = layout.ref_log_container_slot_path(crate::foundation::layout::ContainerSlot::A);
+    let pointer_path =
+        layout.ref_pointer_index_slot_path(crate::foundation::layout::ContainerSlot::A);
+    let log_before = std::fs::read(&log_path)?;
+    let pointer_before = std::fs::read(&pointer_path)?;
 
+    let other = root_publication(&layout, "heads/other")?;
+    assert!(
+        store.publish(&other).is_err(),
+        "heads/other's publish refuses over the leftover of heads/main"
+    );
+    assert_eq!(
+        std::fs::read(&log_path)?,
+        log_before,
+        "nothing was written behind the leftover"
+    );
+    assert_eq!(std::fs::read(&pointer_path)?, pointer_before);
+    assert!(
+        store.publish(&second).is_err(),
+        "heads/main's own publish refuses too: its pointer does not lead the log, so the leftover is nobody's to finish"
+    );
+    assert_eq!(std::fs::read(&log_path)?, log_before);
+    let _ = std::fs::remove_dir_all(root);
+
+    // The reader, over bytes made by hand: a torn frame with a sound record behind it.
+    let root = unique_temp_dir("rfc160-ref-log-interior-torn-frame");
+    let layout = RepositoryLayout::init(root.clone())?;
+    let store = RefStore::new(layout.clone());
+    let first = root_publication(&layout, "heads/main")?;
+    store.publish(&first)?;
+    let second = next_publication(&layout, &first)?;
+    append_torn_ref_log_tail_for_test(
+        &layout,
+        ref_name_key_bytes("heads/main"),
+        &second.ref_update,
+    )?;
+    let other = root_publication(&layout, "heads/other")?;
+    append_log_record_for_signature_test(&layout, "heads/other", &other.ref_update)?;
     assert!(
         store.replay_log("heads/main")?.has_item_failure(),
         "the interior torn frame is a failed record of heads/main"
@@ -293,10 +324,6 @@ fn an_interrupted_ref_log_append_past_which_another_ref_published_stays_a_failed
         outcome.ref_name == "heads/main"
             && matches!(outcome.status, crate::RefItemStatus::Failed { .. })
     }));
-    assert!(
-        store.publish(&second).is_err(),
-        "heads/main's next publish refuses: run doctor"
-    );
     let _ = std::fs::remove_dir_all(root);
     Ok(())
 }

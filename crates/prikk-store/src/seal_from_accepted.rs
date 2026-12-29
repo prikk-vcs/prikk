@@ -195,7 +195,7 @@ fn seal_from_accepted_claim_impl(
 ) -> Result<SealFromAcceptedOutcome> {
     layout.require_current_format()?;
     let canonical_ref = validate_local_branch_ref(ref_name)?;
-    crate::refs::ensure_no_incomplete_publication(layout).map_err(|error| {
+    crate::refs::ensure_no_lead_and_no_incomplete_end(layout).map_err(|error| {
         // 019 §5.2: name `ref complete` only when the refusal is a genuine N3 lead.
         if matches!(&error, PrikkError::IncompletePublication(_)) {
             crate::ref_completion::incomplete_publication_refusal_naming_any_lead(layout, None)
@@ -292,7 +292,7 @@ fn seal_from_accepted_claim_impl(
         None => Some(ActiveLock::acquire_for_write(layout, DEFAULT_ACTIVE_NAME)?),
     };
     crate::unaccepted_log::refuse_a_taken_back_claim(layout, claim_id)?; // 0.72.0: under the lock, a claim `sync unaccept` took back is not sealed
-    crate::refs::ensure_no_incomplete_publication(layout).map_err(|error| {
+    crate::refs::ensure_no_lead_and_no_incomplete_end(layout).map_err(|error| {
         // 019 §5.2: name `ref complete` only when the refusal is a genuine N3 lead.
         if matches!(&error, PrikkError::IncompletePublication(_)) {
             crate::ref_completion::incomplete_publication_refusal_naming_any_lead(layout, None)

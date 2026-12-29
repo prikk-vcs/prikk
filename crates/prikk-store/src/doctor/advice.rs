@@ -208,6 +208,14 @@ pub(super) fn repair_appended_file_tails() -> Advice {
     )
 }
 
+/// The end of the ref log is incomplete beside a publication that stopped: the repair of tails refuses until the publication is dealt with, so it is not named. The
+/// publication's own finding names what finishes it, and the completion removes these bytes.
+pub(super) fn the_stopped_publication_comes_first() -> Advice {
+    Advice::prose(
+        "the ref publication issue above comes first; nothing is repaired here before it, and finishing a publication removes these bytes",
+    )
+}
+
 /// The object index has a tail or an interior record that is damaged: nothing is wrong that readers do not already handle.
 pub(super) fn rebuild_the_object_index_if_desired(first_sentence: &str) -> Advice {
     Advice::command(
@@ -562,6 +570,10 @@ pub(super) fn samples() -> Vec<(&'static str, Advice)> {
         ),
         ("repair_pointer_index_tail", repair_pointer_index_tail()),
         ("repair_appended_file_tails", repair_appended_file_tails()),
+        (
+            "the_stopped_publication_comes_first",
+            the_stopped_publication_comes_first(),
+        ),
         (
             "rebuild_the_object_index_if_desired",
             rebuild_the_object_index_if_desired(

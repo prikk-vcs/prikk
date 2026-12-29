@@ -255,6 +255,13 @@ pub fn ensure_may_publish(layout: &RepositoryLayout, ref_name: &str) -> Result<(
     ensure_publication_precondition_with_replay(layout, Some(ref_name), true, None)
 }
 
+/// [`ensure_may_publish`] for a writer that publishes a ref and has **no lead of its own to finish** (`sync seal`: it advances a branch by new work, so a
+/// pointer ahead of the log on any ref, its own included, is a publication somebody must finish first). No ref is excluded: any lead refuses, and so does an
+/// incomplete end of the ref log whoever left it (Part 7: nothing is written behind it). Refuses before the writer's first write.
+pub fn ensure_no_lead_and_no_incomplete_end(layout: &RepositoryLayout) -> Result<()> {
+    ensure_publication_precondition_with_replay(layout, None, true, None)
+}
+
 #[cfg(test)]
 pub(crate) mod view_hooks;
 
@@ -492,7 +499,9 @@ fn ref_log_damage_refusal(discovery: &container::RefContainerReplay) -> PrikkErr
         .unwrap_or_default();
     PrikkError::Integrity(format!(
         "the ref log has a damaged record{detail}; this is not an incomplete publication and no seal \
-         retry resolves it -- the way out is a copy of a sound repository, not a repair"
+         retry resolves it, and no repair removes a damaged record from the middle of the log. Make a bundle of each branch \
+         (`prikk bundle export --ref <branch> --output <file>`; it works over this log) and adopt each in a new repository \
+         (`prikk bundle import --input <file> --adopt`), or restore a copy of `.prikk/` made before the damage"
     ))
 }
 

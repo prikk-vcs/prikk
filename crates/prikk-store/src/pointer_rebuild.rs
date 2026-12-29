@@ -219,7 +219,8 @@ fn run_pointer_index_rebuild(layout: &RepositoryLayout, mode: RebuildMode) -> Re
         // interior damage (RFC 164 §9.2), the same as every other complete-damage case in this RFC.
         return Err(PrikkError::Integrity(format!(
             "the ref log has a damaged record: {message}; this is not a tail and no repair resolves \
-             it -- the way out is a copy of a sound repository, not a repair"
+             it. Make a bundle of each branch (`prikk bundle export --ref <branch> --output <file>`) and adopt each in a new repository \
+             (`prikk bundle import --input <file> --adopt`), or restore a copy of `.prikk/` made before the damage"
         )));
     }
     require_no_unclean_tail(
