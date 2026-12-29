@@ -4,6 +4,8 @@
 **This is a concept in concrete form, not a frozen specification** (owner, 2026-12-28: *"I do not intend to freeze the specifications of 0.73 and 0.74 with this change"*). Reviews and
 measurements change it. Each change is written here, with its date.
 
+**The scope of 0.73.0 is approved** (owner, 2026-12-29: *"Approved. Verify carefully each of them matches my fundamental philosophy. If passed, proceed on the next."*): the five steps of §12. **Changed that day:** a push that a server cannot take writes nothing there (§5); tags on `push`, K3 and a server on Windows are not in 0.73.0 (§13); two open questions are closed (§13).
+
 **What it takes over.** RFC 175 §6 and §13 (accepted 2026-12-23, corrected 2026-12-24) ruled what `remote` is. Those rulings stand and are gathered here, so that one page holds the design.
 Where this page is silent, RFC 175 applies.
 What is **new** here is marked. Where the two differ, this one is the proposal and RFC 175 is what was accepted.
@@ -69,7 +71,7 @@ The history arrives and is **kept beside**, because no key is trusted on arrival
    - **a dropped connection keeps what has arrived,** and the next pull goes on from there;
    - memory follows the part, not the history.
 
-   When a part is kept beside instead of adopted (no trusted key yet), what the next parts do is for the design round: they must not each be refused by the one before.
+   **When a part is kept beside** (no trusted key yet), the next one is not refused: it extends the first, and after the key is trusted all of it is adopted at once (run, 2026-12-29).
 
 **A partial delivery exists only inside this conversation.** `bundle export` goes on writing whole history, so no file that looks like a backup is one that is not.
 
@@ -94,6 +96,8 @@ A branch is a chain of signed states. A server cannot sign, so somebody else mus
 - **New: what the server's chain is, is asked at each push, and never kept.** The prototype failed on its second push because the person no longer held the state they had signed for the server.
   The server holds it and says so.
 - **Two pushes at once:** the server's own lock decides. The second is told to pull.
+- **Changed 2026-12-29: a push that cannot move the branch writes nothing on a server.** An import that is not adopted keeps the history beside, and on a server nobody would ever merge or remove it. Whoever pushed has the work.
+- **`serve` can refuse every push** (read only), and it does so before it reads one.
 - **What the server says is judged before anything is signed:** its last state is signed by a key adopted here, names this branch, is not closed, and its block is held by your branch.
 - **A server that hides newer work** can make you sign after an older state. Nothing is lost: whoever holds the newer state is not moved by yours. It is the *split view* the
   [threat model](../../docs/src/reference/trust-threat-model.md) already names, and prikk still cannot detect it alone.
@@ -139,7 +143,7 @@ A place for each remote is a larger change, and nobody has needed it.
 | during the receiver's import | what a stopped `bundle import` leaves | the same command |
 | after the import, before the answer | the work is done, the sender does not know | the same command: *already at this tip* |
 
-The receiver imports a part only after its last byte has arrived and been checked. **A stopped import leaves locks on the far side:** who clears them, and with what words here, is for the design round (`prikk unlock --pid`, 0.72.0, is run there).
+The receiver imports a part only after its last byte has arrived and been checked. **A stopped import leaves locks on the far side.** `prikk unlock --pid <pid> --yes` (0.72.0) clears them with no terminal (run, 2026-12-29); the design round makes the sentence here print the whole command.
 
 ## 9. For another program that builds on it
 
@@ -195,11 +199,11 @@ Each step is reviewed by itself, and **2 is usable without 3 and 4**.
 
 | Question | Leaning |
 |---|---|
-| **The portable trust statement (RFC 175 K3)** | **leave it out.** It saves nothing over `trust maintainer retire` on each machine, and it adds a second kind of statement to understand. `pull` then lists no statements either |
-| Does any command of today make a state that leaves out the branch's block on purpose? | none is known; the design round proves it before the rule refuses it, over histories made by older prikk too |
-| Tags | they should travel with `pull` and `push <ref>`. Today only branches are adopted, and a received tag has its own command. The design round shows the shortest true way |
+| **The portable trust statement (RFC 175 K3)** | **Decided 2026-12-29: left out**, until somebody asks. It saves nothing over `trust maintainer retire` on each machine, and it adds a second kind of statement to understand. `pull` then lists no statements either |
+| Does any command of today make a state that leaves out the branch's block on purpose? | **`branch create`, `close` and `reopen` make none** (run, 2026-12-29); step 1 proves it for the other commands and for histories of older prikk, before the rule is written |
+| Tags | **Decided 2026-12-29: `pull <name> tags/<tag>`, and no `push` of a tag in 0.73.0.** It arrives as a received tag, and `sync adopt-tag` takes it once its history is on a branch here. Adopting a tag signs a new one, which a server with no key cannot do; that the server keeps the sender's is a design of its own, and the first thing after 0.73.0 |
 | A forge that is not reached by `ssh`: how does the user's side take part? | either the client's half of the conversation over plain input and output as well, or the same steps through files. **Not chosen.** The repository must never be able to name a program to run. planeter is asked, and one way is built, not two |
-| Read, but not push | today whoever connects may do both. A server needs to be able to refuse a push before it is read: probably one option of `serve`, set on the server only |
+| Read, but not push | **Decided 2026-12-29: one option of `serve`**, set on the server only (§5) |
 | The size of a part | from measurement |
 | The disk: about three waits for each state of a first pull (2,400 commits: 33 s on an encrypted disk, 1.2 s in memory) | measure in step 2. If a part can be made durable in one act without changing what a stop leaves, it belongs here; else 0.74.0 |
 | Creating the repository on the server | by hand, with `ssh` and `prikk init`, and the guide says how. No command that creates things on another machine |
