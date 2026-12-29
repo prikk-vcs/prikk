@@ -7,7 +7,7 @@ reviewed it. If something here is wrong or unfair to a work it describes, please
 issue](https://github.com/prikk-vcs/prikk/issues).*
 
 The commands and outcomes it names are described where they live: [Patch Algebra and Merge Evidence](patch-algebra.md),
-[Merge](../guide/merge.md), [Merge Evidence](../guide/merge-evidence.md) and [Data Model](data-model.md).
+[Merge](../guide/merge.md), [Merge Evidence](commands/merge.md#merge-evidence) and [Data Model](data-model.md).
 
 ## 1. Purpose, method and thanks
 

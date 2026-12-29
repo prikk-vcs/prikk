@@ -64,7 +64,7 @@ commit's own message. A `rename` also says when content or mode changes alongsid
 (`[rename] (content also changes)`), because `commit` authors those in the same patch. In
 `--format json` the fields are `resolution`, `refusal`, `content_changed` and `mode_changed`, plus a
 top-level `refused_declaration_count`. See
-[Worktree Status](../worktree-status.md).
+[Worktree Status](../../reference/commands/record.md#worktree-status).
 
 ## What a commit does with a live declaration
 

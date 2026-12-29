@@ -182,7 +182,7 @@ You ran a command that writes (`init`, `commit`, `seal`, …) on a platform othe
 
 ## The worktree
 
-`prikk worktree-status` lists what `commit` would record and what it would refuse, without committing ([Worktree Status](worktree-status.md)).
+`prikk worktree-status` lists what `commit` would record and what it would refuse, without committing ([Worktree Status](../reference/commands/record.md#worktree-status)).
 Two states print no message of their own: files that came back or were lost after a power loss on Windows
 ([platform support, residual (a)](../reference/platform-support.md#the-durabilitycontract-methods-on-windows)), and a repository on FAT or exFAT, where no
 executable bit is kept ([platform support](../reference/platform-support.md#what-is-not-covered-here)).
@@ -285,7 +285,7 @@ it. Most blocks have none; nothing is missing. Use the replay route the message 
 `commit`, `mv`, `seal`, `merge`, `sync accept`, `sync seal`, `rollback-draft --append-inverse` and `branch switch` refuse, so nothing derived
 from an unverified worktree becomes history. Run `prikk verify`. When it finds nothing wrong it prints `provisional worktree: replay-verified;
 marker cleared`, and the commands work again. If it prints `provisional worktree: kept`, fix what it reported first.
-See [snapshot materialization](checkout/snapshot-materialization.md).
+See [snapshot materialization](../reference/commands/read.md#snapshot-materialization).
 
 ### ``error: precondition not met: <old> -> <new>: the source is present in the worktree again, so the declared move is not what the worktree holds. Run `prikk mv <new> <old>` to drop the declaration, or `prikk mv <old> <new>` to make the move again``
 

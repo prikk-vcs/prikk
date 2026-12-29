@@ -115,7 +115,7 @@ reference is empty.
 - **The replay-verified record and the provisional marker.** Which Blocks count as confirmed is kept in
   `.prikk/cache/replay-verified-blocks.v1`, a cache that is always safe to delete. A worktree written
   directly from an unconfirmed snapshot is marked provisional until `prikk verify`. Both are described in
-  [snapshot materialization](../guide/checkout/snapshot-materialization.md).
+  [snapshot materialization](commands/read.md#snapshot-materialization).
 
 **What a checkpoint costs.** Measured on the corpus profile `tools/corpus/profiles/prikk-self.toml`, against
 the same history sealed by a build from before checkpoints existed:

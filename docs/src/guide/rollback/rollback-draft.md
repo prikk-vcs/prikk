@@ -48,12 +48,12 @@ prikk seal --allow-no-audit
 
 `prikk log` and `prikk verify` classify the sealed Block as a rollback Block when it contains Patch
 objects with `PatchPurpose::RollbackDraft`. The inverse covers the whole chain, back to its first block
-(what [`rollback-preview`](rollback-preview.md) shows), so the sealed draft takes the ref to the empty state.
+(what [`rollback-preview`](../../reference/commands/undo.md#rollback-preview) shows), so the sealed draft takes the ref to the empty state.
 The worktree is not changed by the draft or the seal; the draft says so and names `prikk branch switch <ref>`,
 which applies it.
 
 The inverse operations, and the ones with none (a ref with a `RenamePath` **anywhere in its chain** refuses with `error: unsupported object type: the inverse of a
-RenamePath is not built`), are those of [inverse planning](../patches/patch-inverse.md).
+RenamePath is not built`), are those of [inverse planning](../../reference/commands/undo.md#inverse-plan).
 
 ## What a rollback does not have
 

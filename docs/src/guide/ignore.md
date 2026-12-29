@@ -22,10 +22,10 @@ attempt to.
 ## Where it binds
 
 `.prikkignore` is consulted where prikk reads the worktree to decide what to author or show:
-[`prikk commit`](patches/worktree-patch.md)'s worktree walk, [`prikk worktree-status`](worktree-status.md)'s
-untracked-path scan, the worktree side of [`prikk diff`](diff.md), which reads the worktree the way
+[`prikk commit`](patches/worktree-patch.md)'s worktree walk, [`prikk worktree-status`](../reference/commands/record.md#worktree-status)'s
+untracked-path scan, the worktree side of [`prikk diff`](../reference/commands/read.md#diff), which reads the worktree the way
 `commit` does, and the destination of a declared move. A destination that a rule matches resolves as
-`deletion-ignored` (see [Worktree Status](worktree-status.md)). A rule that matches keeps a path out of
+`deletion-ignored` (see [Worktree Status](../reference/commands/record.md#worktree-status)). A rule that matches keeps a path out of
 discovery.
 
 **Nowhere else.** Applying a patch, replaying history, verifying a repository, and materializing a

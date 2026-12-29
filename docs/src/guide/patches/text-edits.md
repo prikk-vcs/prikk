@@ -32,6 +32,6 @@ Current validation rules:
 - `old_span_text` and `replacement_text` must be well-formed UTF-8.
 - The target `node_id` must name a live `TextFile` during replay.
 
-An edit's inverse is planned by [`inverse-plan`](patch-inverse.md). Splitting one change into several
+An edit's inverse is planned by [`inverse-plan`](../../reference/commands/undo.md#inverse-plan). Splitting one change into several
 edits is not done (see [worktree patch authoring](worktree-patch.md)), and **when both sides of a merge edit the same file, the merge refuses** (`Deferred`, or `Conflict` where the edits touch the same line;
 [Patch Algebra](../../reference/patch-algebra.md#evidence-outcomes)).

@@ -202,7 +202,7 @@ ordinary, not corruption. **Two machines that both worked on one branch and took
 - **`sync compare`, `sync build` and `sync accept` each refuse an oversized input file before
   reading it**, and `sync accept` refuses any one object inside the artifact over a separate
   bound you can set (equal to the total by default, so it only bites once you lower it) — see
-  [Size bounds on incoming artifacts](../reference/commands.md#size-bounds-on-incoming-artifacts)
+  [Size bounds on incoming artifacts](../reference/commands/share.md#size-bounds-on-incoming-artifacts)
   for the defaults, the refusal wording, and how to raise or lower either one.
 
 ## Out of scope

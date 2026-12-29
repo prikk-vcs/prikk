@@ -1,7 +1,7 @@
 # Merge
 
-`prikk merge` executes a merge. It decides on the same read-only evidence [merge evidence](merge-evidence.md)
-and [merge plan](merge-plan.md) report — see those pages, and
+`prikk merge` executes a merge. It decides on the same read-only evidence [merge evidence](../reference/commands/merge.md#merge-evidence)
+and [merge plan](../reference/commands/merge.md#merge-plan) report — see those pages, and
 [Patch Algebra and Merge Evidence](../reference/patch-algebra.md), for the underlying confluence
 concepts.
 

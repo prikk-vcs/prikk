@@ -15,11 +15,38 @@ additional-js = ["mermaid.min.js", "mermaid-init.js"]
 # Cargo.toml -- both changed in the same commit, since neither is correct without the other.
 site-url = "/docs/"
 
-# 0.69.0 Series 5b, D5: three pages were folded into others; the old addresses go to what holds their text.
+# A page that moved, a page that was folded into another, a heading that was renamed or moved: the old address goes to where its text is now.
 [output.html.redirect]
-"/guide/patches/patch-deletions.html" = "patch-materialization.html#deletion-the-plan"
+"/guide/checkout/checkout.html" = "../../reference/commands/read.html#checkout-planning"
+"/guide/checkout/snapshot-checkout.html" = "../../reference/commands/read.html#snapshot-checkout-planning"
+"/guide/checkout/snapshot-materialization.html" = "../../reference/commands/read.html#snapshot-materialization"
+"/guide/diff.html" = "../reference/commands/read.html#diff"
+"/guide/diff.html#claim-to-source-anchors" = "../reference/commands/read.html#claim-to-source-anchors-1"
+"/guide/diff.html#comparing-prikk-diff" = "../reference/commands/read.html#diff"
+"/guide/history.html" = "../reference/commands/read.html#log"
+"/guide/history.html#history-inspection" = "../reference/commands/read.html#log"
+"/guide/merge-evidence.html" = "../reference/commands/merge.html#merge-evidence"
+"/guide/merge-evidence.html#exit-status" = "../reference/commands/merge.html#exit-status-1"
+"/guide/merge-evidence.html#output" = "../reference/commands/merge.html#output-1"
+"/guide/merge-plan.html" = "../reference/commands/merge.html#merge-plan"
+"/guide/patches/patch-deletions.html" = "../../reference/commands/read.html#deletion-the-plan"
+"/guide/patches/patch-inverse.html" = "../../reference/commands/undo.html#inverse-plan"
+"/guide/patches/patch-inverse.html#supported-patch-inverse-planning" = "../../reference/commands/undo.html#inverse-plan"
+"/guide/patches/patch-materialization.html" = "../../reference/commands/read.html#supported-patch-materialization"
+"/guide/patches/patch-replay.html" = "../../reference/commands/read.html#supported-patch-replay-planning"
 "/guide/rollback/rollback-draft-verify.html" = "rollback-draft.html#rollback-draft-verification"
+"/guide/rollback/rollback-preview.html" = "../../reference/commands/undo.html#rollback-preview"
 "/guide/rollback/sealed-rollback-history.html" = "rollback-draft.html#sealed-rollback-history"
+"/guide/show.html" = "../reference/commands/read.html#show"
+"/guide/status.html" = "../reference/commands/record.html#status"
+"/guide/status.html#repository-status" = "../reference/commands/record.html#status"
+"/guide/tree-and-cat.html" = "../reference/commands/read.html#tree"
+"/guide/tree-and-cat.html#prikk-cat--one-files-bytes-at-a-point" = "../reference/commands/read.html#cat"
+"/guide/tree-and-cat.html#prikk-tree--the-files-at-a-point" = "../reference/commands/read.html#tree"
+"/guide/tree-and-cat.html#reading-a-point" = "../reference/commands/read.html#tree"
+"/guide/worktree-status.html" = "../reference/commands/record.html#worktree-status"
+"/reference/commands.html#command-surface" = "commands.html#commands"
+"/reference/commands.html#size-bounds-on-incoming-artifacts" = "commands/share.html#size-bounds-on-incoming-artifacts"
 "/reference/durability-recovery.html#which-test-holds-which-crash-point" = "../contributing/crash-tests.html#crash-tests"
 
 [preprocessor]
