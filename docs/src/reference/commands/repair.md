@@ -407,7 +407,7 @@ Format 12 can hold the record that retires an author key (`prikk trust author re
 
 `--to 12` runs `verify`'s check first, as the other upgrades do. When it is done it names what it wrote: the marker; the empty log (only where this run made it: the empty file of an upgrade that stopped is not named); the replay-verified cache; and, from a format below 10, the chain's anchor and witness (the witness only where there is none). It also names what format 12 brings, `prikk trust author retire --key-id <id>` and `prikk sync unaccept <patch-id>...`. Over a lost marker, `format upgrade` restores 12 where the log of work taken back is there or the chain holds a retirement of an author key, and says so. An upgrade that stopped between the log and the marker left a working repository of the format it had, with an empty log in it, and `format upgrade --to 12` finishes it.
 
-Over a lost or damaged marker a plain `format upgrade` restores the marker from what the repository holds, and says which format it chose and why: [what the restore reads](../release-compatibility.md#repository-format-transitions).
+Over a lost or damaged marker a plain `format upgrade` restores the marker from what the repository holds, and says which format it chose and why: [what the restore reads](../release-compatibility.md#what-the-restore-reads).
 
 ### What `format show` does
 

@@ -40,7 +40,7 @@ The rule is not the same for every framed file.
 
 Before `--repair-wal-tail` truncates, it appends exactly the bytes it will remove to the recovery log (`.prikk/recovery/log`, durably, under the same lock), and only then truncates; its output names the entry. If saving fails, nothing is truncated. The entry holds the raw WAL bytes, so a record removed by mistake can be read from it: the removed region starts at the recorded offset of the old WAL, with the same framing.
 
-`prikk doctor --recovery-list` shows the entries by run, `--recovery-restore <run id>` undoes a run, and `--recovery-clear` empties the log; the conditions of a restore are in [Repository Layout](./repository-layout.md#initialized-layout). The log is never authority: `verify` reads it only to report its own state, which never changes `verify`'s exit status.
+`prikk doctor --recovery-list` shows the entries by run, `--recovery-restore <run id>` undoes a run, and `--recovery-clear` empties the log; the conditions of a restore are in [Repository Layout](./repository-layout.md#the-recovery-log). The log is never authority: `verify` reads it only to report its own state, which never changes `verify`'s exit status.
 
 **Every repair that removes or rewrites repository state saves it first.** The list of repairs is in [Commands: Check and repair](./commands/repair.md#the-repairs-doctor-can-make). Two save nothing, because temporary files and caches hold nothing that is not elsewhere: `--remove-stale-temps` and `--rebuild-caches`. `--repair-index` saves the ids it cannot re-derive, when there are any.
 
