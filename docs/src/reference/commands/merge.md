@@ -2,49 +2,76 @@
 
 ## `merge-plan`
 
-`prikk merge-plan` is a read-only planning classification over the [merge evidence](merge.md#merge-evidence)
-report. It says what Prikk can prove about the selected explicit inputs; it does not execute or prepare a
-merge commit — [`prikk merge`](../../guide/merge.md) does that.
-
-For the current concepts behind evidence outcomes, reason codes, proof phases, and the
-`ConfluentSubset` mapping, see
-[Patch Algebra and Merge Evidence](../patch-algebra.md).
-
 ```sh
 prikk merge-plan \
-  [--baseline-block BLOCK] \
-  (--left-block BLOCK | --left-ref REF) \
-  (--right-block BLOCK | --right-ref REF) \
+  [--baseline-block ID] \
+  (--left-block ID | --left-ref REF) \
+  (--right-block ID | --right-ref REF) \
   [--format json] [path]
 ```
 
-Selector rules:
+`merge-plan` reads the [merge evidence](#merge-evidence) for two sides and says what prikk can prove about them: a status, an outcome and a next step. It writes nothing; [`prikk merge`](../../guide/merge.md) is the command that makes a merge.
 
-- `--baseline-block` is optional. Left out, the command uses the newest block both sides reach and says so on the `baseline block:` line (`baseline block: <block-id>, the newest block both branches reach`). It refuses, before anything is written, when the two sides share no block. When they share **more than one newest block** (a criss-cross history), since 0.69.0 it tries each in block id order and uses the first from which the proof goes through, saying so (`baseline block: <block-id>, one of N newest blocks both branches reach: the merge is proven from this one (K tried, in block id order)`), and a `shared patches: N, held by both branches since the baseline` line says how many patches both sides hold since it; from none of them it refuses as `merge-base-ambiguous`. [Merge](../../guide/merge.md) explains the criss-cross rules once, with the way on. Given, it names the sealed baseline block, and nothing is different.
-- Each side must choose exactly one selector: `--left-block` or `--left-ref`, and `--right-block`
-  or `--right-ref`.
-- A ref selector resolves through the current local branch target block, or, for a `remotes/<name>`
-  value (DC-85), through the received ref it names — read-only, so either side may preview a received
-  ref even though `prikk merge` itself never accepts one as `--into`.
-- The optional positional argument is the repository root. It is not a path filter.
+### What `merge-plan` does
 
-The command is read-only. It does not execute merges, publish merge commits, write
-objects, refs or WAL records, materialize worktree conflicts, or persist proof/witness/plan objects.
+It takes two explicit sides, left and right, and a baseline. It reads the evidence for them (the report of [`merge-evidence`](#output-of-merge-evidence)) and maps its outcome to a plan status: `ConfluentSubset`, or one of the `Blocked…` statuses. The mapping, with the action each status prints, is at [Merge Plan Mapping](../patch-algebra.md#merge-plan-mapping). Outcomes, reason codes and proof phases are explained in [Patch Algebra and Merge Evidence](../patch-algebra.md).
 
-### Output
+`ConfluentSubset` means the selected patches are proven confluent only for the subset of operations the proof supports. It is not a guarantee for the whole merge, and it does not mean the merge can be made: that is for `prikk merge` to decide.
 
-The text is intended for human planning diagnostics; **`--format json` is the machine-readable form, `merge-plan-v1`** (see the [JSON reference](../json.md#merge-plan-v1), which has its field table and the text-to-JSON mapping). `merge-evidence` has no JSON form and stays text.
+The command is read-only. It makes no merge commit and writes no objects, refs or WAL records. It writes no conflict into the worktree and stores no proof, witness or plan.
 
-The plan of two branches that each changed the same line of one file (each block id is cut to eight characters and `…`):
+Each side is chosen by exactly one selector: a block (`--left-block`, `--right-block`) or a ref (`--left-ref`, `--right-ref`). A ref is a local branch, `heads/<name>`, and stands for the target block of that branch. It may also be a received ref, `remotes/<name>`, which is read the same way, and the `left selector:` or `right selector:` line then reads `received ref remotes/<name>`. Either side may be a received ref, although `prikk merge` accepts one only as `--from`, never as `--into`. The preview does not say the merge can be made as it stands.
+
+Left out, `--baseline-block` makes the command use the newest block both sides reach, and the `baseline block:` line says so: `baseline block: <block-id>, the newest block both branches reach`. Given, the line shows the block id alone and the proof starts from that block.
+
+When the two sides reach more than one newest block (a criss-cross history: two merges of the same lines, each way), the command tries each in block id order and uses the first from which the proof goes through. The line says which: `baseline block: <block-id>, one of N newest blocks both branches reach: the merge is proven from this one (K tried, in block id order)`. When the two sides hold patches in common after the baseline, a second line follows: `shared patches: N, held by both branches since the baseline: they are part of the baseline the proof starts from, and applied once`. [Merging](../../guide/merge.md) explains the criss-cross rules, with the way on. A proof that goes through from none of them is a refusal (below).
+
+Not built: resolving a conflict (`prikk merge` does not resolve one either; it executes only merges proven confluent), drafting a merge in the active WAL, writing a conflict into the worktree, filtering by path, and storing the proof, the witnesses or the plan.
+
+### Options of `merge-plan`
+
+| option | meaning | default |
+|---|---|---|
+| `--baseline-block ID` | The sealed block the proof starts from. It must be an ancestor of both targets. | The newest block both sides reach |
+| `--left-block ID`, `--left-ref REF` | The left side: a block, or a ref (`heads/<name>`, or a received `remotes/<name>`). Exactly one of the two. | None: one is required |
+| `--right-block ID`, `--right-ref REF` | The right side, as the left. Exactly one of the two. | None: one is required |
+| `--format json` | Print the plan as JSON, `merge-plan-v1`. | Text |
+| `path` | The repository root. It is not a path filter. | The current directory |
+
+### What `merge-plan` refuses
+
+A refusal writes nothing. Under `--format json` it is printed as `refusal-v1` ([Refusals and JSON](../commands.md#refusals-and-json)). The exit codes are those of [Exit codes](../commands.md#exit-codes).
+
+| the line says (after `error: `) | exit | way out |
+|---|---|---|
+| `merge-plan requires --left-block or --left-ref` (and the same for `--right-…`) | `2` | Give each side one selector. |
+| `merge-plan left side accepts exactly one selector` (and the same for the right) | `2` | Give `--left-block` or `--left-ref`, not both and not twice. |
+| `unknown merge-plan argument: <arg>`, `merge-plan accepts at most one path`, `duplicate --baseline-block flag`, `duplicate --format flag` | `2` | Correct the command line. |
+| `merge-plan --format does not support "<value>"`, `merge-plan --format requires a value` | `2` | The only format is `json`. |
+| `merge-plan --baseline-block must be a lowercase 64-hex object id (…)` (and the same for `--left-block`, `--right-block`), `merge-plan --left-ref must not be empty` (and the same for `--right-ref`) | `2` | Give the block id as 64 lowercase hex digits, and a ref that is not empty. |
+| `invalid name: ref <name> is not a local branch ref; expected heads/<name>`, and `invalid name: ref namespace is reserved: tags/<name>` | `1` | Give `heads/<name>`, or `remotes/<name>` for a received ref. For a tag, give the block it names with `--left-block` or `--right-block`. |
+| `precondition not met: ref <name> does not exist in this repository` | `1` | Give a ref that exists (`prikk branch list`). |
+| `precondition not met: block <id> is not in this repository`, `precondition not met: object <id> is a patch, not a block` | `1` | Give the id of a block this repository holds. |
+| `precondition not met: baseline Block <id> is not an ancestor of target Block <id>` | `1` | Leave `--baseline-block` out, or give a block both sides reach. |
+| `precondition not met: … share no Block, so no baseline Block is an ancestor of both` | `1` | The two sides have no history in common, so there is nothing to plan between them. Check that the selectors name the branches you meant. |
+| `precondition not met: … have N newest Blocks in common, and the merge is proven from none of them (N tried), so no merge of these two goes through yet`; its `refusal-v1` id is `merge-base-ambiguous` | `1` | The line gives the way on: carry on from one branch and commit by hand what you want from the other. `prikk diff --from <left> --to <right>` shows how the two differ; `prikk extract --ref <right> <new directory>` writes the other side's files out to copy from. |
+| `precondition not met:` and *no prikk repository at \<path\>* | `1` | Give the repository root, or run the command inside the repository. |
+| `integrity error: patch <id> has no AUTHOR signature` | `1` | A rename is shown with the key that signed its patch (`asserted-by=`). A patch that holds a rename and has no author signature fails the command rather than show a rename with no signer. Run `prikk verify`. |
+
+With one newest block, a proof that does not go through is not a refusal: the plan is `Blocked…` and the exit code is `0`.
+
+### Output of `merge-plan`
+
+The text is for people to read; its lines are not a schema. Each block id below is cut to eight characters and `…`. The plan of two branches that each changed the same line of one file:
 
 ```text
 merge plan
-baseline block: cc05a0c4…, the newest block both branches reach
+baseline block: b2409a66…, the newest block both branches reach
 left selector: ref heads/main
-left target block: 34f7b262…
+left target block: 222b6f42…
 left operations: 1
 right selector: ref heads/topic
-right target block: ded26b64…
+right target block: 69339b1d…
 right operations: 1
 status: BlockedConflict
 evidence outcome: Conflict
@@ -61,179 +88,93 @@ cross:
 note: read-only plan; no merge commit, ref update, WAL write, object write, or worktree change was performed
 ```
 
-The item lines are those of [`merge-evidence`](merge.md#output-1), the `evidence-scope:` line of an item with missing or unusable evidence included.
+`status:` is the plan status. `evidence outcome:` and `reason:` are those of the evidence report, and `action:` is prikk's own sentence for the next step. The item lines are those of [`merge-evidence`](#output-of-merge-evidence), with the `evidence-scope:` line of an item whose evidence is missing or unusable.
 
-Plan status maps the underlying evidence outcome to a non-executable classification:
+The exit code is `0` whenever a plan is produced, whatever its status: a `BlockedConflict` plan exits `0`.
 
-| Evidence outcome | Plan status |
-|---|---|
-| `Confluent` | `ConfluentSubset` |
-| `Conflict` | `BlockedConflict` |
-| `OrderedDependency` | `BlockedOrderedDependency` |
-| `Unsupported` | `BlockedUnsupported` |
-| `Deferred` | `BlockedDeferred` |
-| `NotConfluent` | `BlockedNotConfluent` |
-| `EvidenceFailure` | `BlockedEvidenceFailure` |
-| `InvalidCandidate` | `BlockedInvalidCandidate` |
-
-**`--format json`** says the same with closed kebab ids: `status` is `blocked-conflict` where the text says `BlockedConflict`, `outcome` is `conflict` where it says `Conflict`, and `action` is a closed id (`inspect-conflict`) beside `action_message`, **prikk's own sentence** for the next step (the text's `action:` line: show it, do not paraphrase it, and do not branch on its wording). A plan of a ref against itself reads:
-
-```json
-{
-  "schema_version": "merge-plan-v1",
-  "baseline_block_id": "2d94fd66…",
-  "left": {"selector": "ref heads/main", "target_block_id": "2d94fd66…", "operation_count": 0},
-  "right": {"selector": "ref heads/main", "target_block_id": "2d94fd66…", "operation_count": 0},
-  "status": "confluent-subset",
-  "outcome": "confluent",
-  "reason": "proven_confluent",
-  "action": "review-then-merge",
-  "action_message": "nothing to merge: the right side holds no patch the left lacks since the baseline, so a merge of it into the left has nothing to adopt",
-  "items": [
-    {"side": "report", "operation": null, "peer_operation": null, "outcome": "confluent", "reason_code": "proven_confluent", "proof_phase": "final-state-comparison", "evidence_scope": null, "witness_kind": null, "witness_path": null, "witness_node_id": null}
-  ]
-}
-```
-
-A conflict's `cross` item carries both operations (`operation` and `peer_operation`, each `{index, op_seq, kind, path, asserted_by, folded_through}`) and `witness_kind`, the specific reason the pair conflicts, which the text does not print. A refusal is `refusal-v1`, and nothing is written either way.
-
-`ConfluentSubset` means the selected candidates are proven confluent only for the currently supported
-operation subset. It is not a whole-merge guarantee and does not mean the merge can be made: that is `prikk merge`.
-
-### Exit Status
-
-| Condition | Exit |
-|---|---:|
-| Valid request and a merge plan was produced, for any plan status | 0 |
-| Invalid CLI arguments, missing selectors, or ambiguous selectors | 2 |
-| Selector, ancestry, object, or ref failure prevents identifying the requested inputs | 1 |
-| Unexpected internal error | 1 |
-
-Process success is independent of plan status: a produced `BlockedConflict` plan exits `0`.
-
-### What `merge-plan` Does Not Do
-
-It does not resolve conflicts (neither does [`prikk merge`](../../guide/merge.md), which executes confluent merges
-only), draft a merge in the active WAL, write conflicts into the worktree, filter by
-path, or store its proof, witnesses or plan. None of these is scheduled.
+`--format json` prints `merge-plan-v1`. Its fields, and the ids it carries where the text has `BlockedConflict` or `Conflict`, are at [`merge-plan-v1`](../json.md#merge-plan-v1) and [The text-to-JSON mapping](../json.md#the-text-to-json-mapping).
 
 ## `merge-evidence`
 
-`prikk merge-evidence` prints the read-only merge/conflict evidence for two explicit sides from a
-baseline (given, or the newest block both sides reach).
-
-For the current concepts behind operation ordering, commutation, confluence, evidence outcomes,
-reason codes, and proof phases, see
-[Patch Algebra and Merge Evidence](../patch-algebra.md).
-
-For the planning classification layer over the same explicit-input evidence, see
-[Merge Plan](merge.md#merge-plan). Neither command executes a merge — for that, see
-[Merge](../../guide/merge.md), which reuses this same evidence to decide whether to seal.
-
 ```sh
 prikk merge-evidence \
-  [--baseline-block BLOCK] \
-  (--left-block BLOCK | --left-ref REF) \
-  (--right-block BLOCK | --right-ref REF) \
+  [--baseline-block ID] \
+  (--left-block ID | --left-ref REF) \
+  (--right-block ID | --right-ref REF) \
   [path]
 ```
 
-The command derives the single-parent candidate sequences from a sealed baseline (given, or the newest block both sides reach) to two
-explicit left/right targets, runs the read-only merge/conflict evidence analysis, and prints the
-resulting report.
+`merge-evidence` prints the read-only evidence for a merge of two explicit sides: whether the patches each side holds after a baseline are proven confluent, or where they conflict. [`merge-plan`](#merge-plan) classifies the same evidence, and [`prikk merge`](../../guide/merge.md) uses it to decide whether to seal a merge.
 
-Selector rules:
+### What `merge-evidence` does
 
-- `--baseline-block` is optional. Left out, the command uses the newest block both sides reach and says so on the `baseline block:` line (`baseline block: <block-id>, the newest block both branches reach`). It refuses, before anything is written, when the two sides share no block. When they share **more than one newest block** (a criss-cross history), since 0.69.0 it tries each in block id order and uses the first from which the proof goes through, saying so (`baseline block: <block-id>, one of N newest blocks both branches reach: the merge is proven from this one (K tried, in block id order)`), and a `shared patches: N, held by both branches since the baseline` line says how many patches both sides hold since it; from none of them it refuses as `merge-base-ambiguous`. [Merge](../../guide/merge.md) explains the criss-cross rules once, with the way on. Given, it names the sealed baseline block, and nothing is different.
-- Each side must choose exactly one selector: `--left-block` or `--left-ref`, and `--right-block`
-  or `--right-ref`.
-- A `--left-ref`/`--right-ref` value may name a received ref (`remotes/<name>`, DC-85), previewing
-  evidence against imported history exactly as it would for a local branch. This is read-only, so a
-  preview can name a `remotes/` ref on either side even though `prikk merge` itself never accepts one
-  as `--into` — the preview does not claim the plan it shows is executable as-is.
-- The optional positional argument is the repository root, as with other commands. It is not a path
-  filter.
+It derives the single-parent candidate sequences of patches from a sealed baseline to the two targets, runs the evidence analysis and prints the report. The concepts behind operation ordering, commutation, confluence, outcomes, reason codes and proof phases are in [Patch Algebra and Merge Evidence](../patch-algebra.md).
 
-The command is read-only. It does not execute merges, publish merge commits, write
-refs or WAL records, materialize worktree conflicts, or persist proof/witness objects.
+The command is read-only. It makes no merge commit and writes no refs or WAL records. It writes no conflict into the worktree and stores no proof or witness.
 
-### Output
+The sides and the baseline are chosen as for [`merge-plan`](#what-merge-plan-does): one selector for each side, a received ref allowed on either side, and the same rules for a baseline that is left out and for a criss-cross history. The path argument is the repository root, not a path filter.
 
-Output is text-only (`--format` is refused as an unknown argument) and intended for human diagnostics.
-It is not a durable machine-readable schema; [`merge-plan --format json`](merge.md#merge-plan) is.
+Not built: resolving a conflict, judging more than two sides, filtering by path, storing the proof or the witnesses, and a JSON form.
+
+### Options of `merge-evidence`
+
+| option | meaning | default |
+|---|---|---|
+| `--baseline-block ID` | The sealed block the proof starts from. It must be an ancestor of both targets. | The newest block both sides reach |
+| `--left-block ID`, `--left-ref REF` | The left side: a block, or a ref (`heads/<name>`, or a received `remotes/<name>`). Exactly one of the two. | None: one is required |
+| `--right-block ID`, `--right-ref REF` | The right side, as the left. Exactly one of the two. | None: one is required |
+| `path` | The repository root. It is not a path filter. | The current directory |
+
+### What `merge-evidence` refuses
+
+The refusals are those of [`merge-plan`](#what-merge-plan-refuses), with `merge-evidence` in the place of `merge-plan` in the first words. It has no `--format`: `unknown merge-evidence argument: --format` (exit `2`), and the way out is to leave the option out. It has no JSON form.
+
+### Output of `merge-evidence`
+
+The output is text, for people to read. The JSON form of the same evidence is [`merge-plan --format json`](#output-of-merge-plan). Block ids are cut as above. The report for the two branches of the plan above, the right side given as a block:
 
 ```text
 merge evidence
-baseline block: <block-id>, the newest block both branches reach
-left selector: ref heads/topic-a
-left target block: <block-id>
-left operations: 3
-right selector: block <block-id>
-right target block: <block-id>
-right operations: 2
+baseline block: b2409a66…, the newest block both branches reach
+left selector: ref heads/main
+left target block: 222b6f42…
+left operations: 1
+right selector: block 69339b1d…
+right target block: 69339b1d…
+right operations: 1
 outcome: Conflict
 reason: pair_conflict
 items: 1 displayed of 1
 
 cross:
-  left[0] op_seq=1 ChangePerm
-  right[0] op_seq=1 ChangePerm
+  left[0] op_seq=1 EditText
+  right[0] op_seq=1 EditText
   outcome: Conflict
   reason: pair_conflict
   phase: classification
 note: read-only evidence; no merge commit, ref update, WAL write, or worktree change was performed
 ```
 
+The exit code is `0` whenever a report is produced, whatever the outcome: a `Conflict` exits `0`.
+
 Reading the output:
 
-- both sides show the submitted selector text and the resolved target block identity;
-- left and right operation counts are shown separately;
-- the full-report `outcome` and `reason` are shown before item details, and are computed over the
-  full candidate sequences;
-- `items: N displayed of N` reports the displayed and total item counts (always equal: nothing is
-  filtered);
-- an operation line names the path of a path-addressed operation (a create, a delete, a rename); a
-  node-addressed one (`EditText`, `ChangePerm`, `ReplaceBinary`) prints its kind only;
-- cross-side items render as a `cross:` block with separate `left[...]` and `right[...]` operation
-  lines, rather than an ambiguous one-line form;
-- when a side changes one file more than once (any mix of edits, permission changes and binary
-  replacements, optionally ending in a delete, or a new text file followed by edits), the evidence judges
-  that run by its net effect from the baseline, and uses it only when replaying it reproduces the side
-  exactly. An operation line for such a run names its first operation and adds
-  `folded-through=left[N] op_seq=M` for its last (a run of an edit and a mode change is named by whichever
-  came first). Indices and counts are always those of the original
-  sequence;
-- report-level items render as `report:` without a fake operation label;
-- an item whose evidence was missing or unusable, or whose operation is not well formed, ends with
-  `evidence-scope: <scope>`, one of `sealed-baseline`, `sealed-candidate` and `unsealed-candidate`; no other item has the line;
-- outcome and reason-code names are those of the [evidence vocabulary](../patch-algebra.md), exactly;
-- a `RenamePath` operand's line also carries `asserted-by=<key-id>` — the patch's AUTHOR signature
-  key id. This is structural, not a rendering choice: the underlying read type cannot represent a
-  rename without its asserting signer, so a patch whose AUTHOR signature is missing fails the
-  command rather than showing a rename with no signer.
+- Both sides show the selector as it was given (`ref heads/topic`, `block <id>`, `received ref remotes/<name>`) and the block it resolved to. The operation counts are shown for each side.
+- The `outcome` and `reason` of the whole report come before the items, and are computed over the full candidate sequences. Their names are those of the [evidence vocabulary](../patch-algebra.md#evidence-outcomes), exactly.
+- `items: N displayed of N` gives the displayed and the total number of items. They are always equal: nothing is filtered.
+- An item between two sides is a `cross:` block with a `left[…]` line and a `right[…]` line. An item about the report as a whole is a `report:` block, with no operation line.
+- An operation line gives the index, the `op_seq` and the kind. It names the path of a path-addressed operation (a create, a delete, a rename). A node-addressed one (`EditText`, `ChangePerm`, `ReplaceBinary`) prints its kind only.
+- When a side changes one file more than once (any mix of edits, permission changes and binary replacements, optionally ending in a delete, or a new text file followed by edits), the evidence judges that run by its net effect from the baseline. It uses the run only when replaying it reproduces the side exactly.
+- The operation line of such a run names its first operation and adds `folded-through=left[N] op_seq=M` for its last (a run of an edit and a mode change is named by whichever came first). Indices and counts are always those of the original sequence.
+- The line of a `RenamePath` operation also carries `asserted-by=<key-id>`, the key id of the patch's author signature.
+- An item whose evidence was missing or unusable, or whose operation is not well formed, ends with `evidence-scope: <scope>`, one of `sealed-baseline`, `sealed-candidate` and `unsealed-candidate`. No other item has the line.
 
-Privacy: the output never includes raw text spans, replacement text, blob bytes, absolute host paths,
-`.prikk` private paths, signer secrets, key material, or arbitrary object debug dumps. Displayed paths
-are repository-relative.
-
-### Exit Status
-
-| Condition | Exit |
-|---|---:|
-| Valid request and an evidence report was produced, for any outcome | 0 |
-| Invalid CLI arguments, missing selectors, or ambiguous selectors | 2 |
-| Selector, ancestry, object, or ref failure prevents building the report | 1 |
-| Unexpected internal error | 1 |
-
-Process success is independent of the evidence outcome: a produced report exits `0` even when the
-outcome is `Conflict`.
-
-### What `merge-evidence` Does Not Do
-
-**[`prikk merge`](../../guide/merge.md) executes confluent merges**; this command stays read-only. It does not resolve
-conflicts, judge more than two sides, filter by path, store its proof or witnesses,
-or print JSON. None of these is scheduled.
+The output never includes raw text spans, replacement text, blob bytes, absolute host paths, `.prikk` private paths, signer secrets or key material. Displayed paths are relative to the repository ([Privacy and Output Limits](../patch-algebra.md#privacy-and-output-limits)).
 
 ## `merge`
 
-See [Merging](../../guide/merge.md).
+```sh
+prikk merge --allow-no-audit [--baseline-block ID] --into REF --from REF [path]
+```
+
+`prikk merge` executes a merge that the same evidence proves confluent; it does not resolve a conflict. Its options, what it records and its refusals are on [Merging](../../guide/merge.md).
