@@ -79,6 +79,7 @@ A delivery that cannot be adopted is not refused for that. It lands under `remot
 | the delivery | the report names |
 |---|---|
 | meets a local branch of the name that it does not extend (both advanced from a shared state, or no state is shared) | `prikk merge --allow-no-audit --into heads/<name> --from remotes/heads/<name>`, or `prikk setup <new-dir>` |
+| **leaves out work:** its tip's history lacks the branch's own block, or a block the delivered chain had on the way (checked through every parent, so a merge that got the work back is taken) | `prikk merge --allow-no-audit --into heads/<name> --from remotes/heads/<name>` here; for a block the sender's branch had, that the sender merges it back and sends the branch again |
 | is signed by a maintainer key this repository has not adopted, or carries a record signed by one | `prikk trust maintainer add --key-id <id> --public-key <hex>` |
 | carries a signature that does not verify | `prikk verify` |
 | is a chain the bundle and this repository do not hold in full | the reason and the way out |

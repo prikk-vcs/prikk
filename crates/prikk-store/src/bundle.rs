@@ -76,6 +76,7 @@ use std::io::{Seek, SeekFrom};
 use std::ops::Range;
 
 pub(crate) mod adopt;
+mod adopt_holds;
 pub(crate) mod adopt_local_ref;
 mod adopt_meet;
 mod adopt_reasons;

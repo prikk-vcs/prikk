@@ -239,6 +239,21 @@ pub(super) fn meet<R: ObjectReader>(inputs: &MeetInputs<'_, R>) -> Result<Meetin
             )));
         }
     };
+    // Part 1 (0.73.0 step 1): the branch takes the delivered tip by a state of its own only where that tip holds every Block the delivered chain had on the way (`adopt_holds`).
+    let delivered_chain = newest_first
+        .iter()
+        .take_while(|(id, _, _)| Some(*id) != *common)
+        .map(|(_, _, state)| state.target_object_id);
+    if let Some(reason) = super::adopt_holds::refusal(
+        *reader,
+        adoption.has_own_key,
+        Some(held_block),
+        (*tip_ref_state_id, block),
+        delivered_chain,
+        (origin_ref_name, received_ref_name),
+    )? {
+        return Ok(Meeting::Kept(reason));
+    }
     // What the delivery brings passes what `verify` checks, before the first write: the refusal of every advance.
     let confirmed = match super::advance_check::verify_advance(
         layout,

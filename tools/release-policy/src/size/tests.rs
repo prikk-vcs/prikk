@@ -487,7 +487,8 @@ fn a_cfg_test_subtree_is_never_walked() {
     // 0.71.0 Series 3 fix round §2 added `not_replayed.rs` (the note of a block that does not replay and that nothing local reaches, and the excuse): 260 -> 261.
     // 0.72.0 Series 3 added `author/author_retirement.rs` (what a retired AUTHOR key does to a patch's outcome), `trust_retirement/author_key.rs` (the verbs) and `foundation/layout/repository_format.rs` (moved out of `layout.rs`, which the format step took over the line limit): 261 -> 264.
     // 0.72.0 Series 3 added `unaccepted_log.rs`, `patch_exchange/unaccept.rs` and `doctor/unaccept_all.rs`: 264 -> 267.
-    assert_eq!(store.production_files, 267);
+    // 0.73.0 step 1, part 1 added `bundle/adopt_holds.rs` (an advance never leaves out work; `adopt.rs` is at the limit): 267 -> 268.
+    assert_eq!(store.production_files, 268);
 }
 
 /// Control 4: the report serialises, and its verdict is the one the exit code is taken from.

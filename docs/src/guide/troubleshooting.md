@@ -915,6 +915,10 @@ The delivery is a `rollback` (older than what you hold), `diverged` (both sides 
 
 Both ways, with and without a key: [When an import does not move the branch](shared-branch.md#when-an-import-does-not-move-the-branch). What the other repository does with your merge: [the branch moves by one state of its own](shared-branch.md#when-the-delivery-holds-your-tip-the-branch-moves-by-one-state-of-its-own).
 
+### ``not adopted: this delivery leaves out work of heads/main: block …, where heads/main is here, is not in its history …``
+
+`prikk bundle import --adopt` did not move the branch (exit `0`): the delivery's tip does not hold a block that moving the branch would drop, either the branch's own (*work of heads/main*) or one the sender's branch had on the way (*leaves out block …, which heads/main held on the sender's side before*). It is kept under `remotes/heads/main`, and the branch, the worktree and the refs under `heads/` are what they were. The sentence names the first block it lacks. With a key here, `prikk merge --allow-no-audit --into heads/main --from remotes/heads/main` brings the work in; without one, or where the block is the sender's, the sentence says who acts. [Each case](shared-branch.md#when-an-import-does-not-move-the-branch).
+
 ### ``not adopted: … sealing it signs, which needs a maintainer key this repository does not have: whoever holds one runs `prikk seal …` here before adopting …``
 
 The same import, in a repository with no maintainer key that can sign, found unsealed work for the branch, a dirty worktree or a closed branch. `seal`, `commit` and `branch reopen` sign and would refuse here, so the sentence says who runs them: whoever holds a maintainer key, in this repository. For a dirty worktree, restore those files (`prikk worktree-status` lists them). Nothing was written. [Each case, with and without a key](shared-branch.md#when-an-import-does-not-move-the-branch).

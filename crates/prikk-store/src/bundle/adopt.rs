@@ -411,7 +411,7 @@ fn closed_sentence(
 /// The way to bring a delivery that does not extend the branch in (A5, A6), by whether this repository has a maintainer key that can sign:
 /// `merge` signs, so a repository with none cannot run it, and the sentence names the sender's side instead (RFC 154 design review v2,
 /// Finding 2).
-fn bring_in_sentence(
+pub(super) fn bring_in_sentence(
     has_own_key: bool,
     origin_ref_name: &str,
     received_ref_name: &str,
@@ -777,6 +777,20 @@ pub(super) fn plan_adoption(
             )));
         }
     };
+
+    // Part 1 (0.73.0 step 1): an advance never leaves out work (`adopt_holds`), asked once the history is judged.
+    if let Some((_, _, tip)) = advance.last()
+        && let Some(reason) = super::adopt_holds::refusal(
+            reader,
+            adoption.has_own_key,
+            local_payload.as_ref().map(|local| local.target_object_id),
+            (tip_ref_state_id, tip.target_object_id),
+            advance.iter().map(|(_, _, state)| state.target_object_id),
+            (origin_ref_name, received_ref_name),
+        )?
+    {
+        return Ok(kept(reason));
+    }
 
     let mut note = remote_reason;
     let mut finish_first = None;
