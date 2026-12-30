@@ -41,6 +41,8 @@ mod j4b_bundle_verify_json;
 mod part1_an_advance_never_leaves_out_work;
 #[path = "archive_and_bundle/part4_every_byte_of_a_delivery.rs"]
 mod part4_every_byte_of_a_delivery;
+#[path = "archive_and_bundle/part5_an_archive_judges_what_it_carries.rs"]
+mod part5_an_archive_judges_what_it_carries;
 #[path = "archive_and_bundle/r154_part1_with_ref_log.rs"]
 mod r154_part1_with_ref_log;
 #[path = "archive_and_bundle/r154_part2_advance_by_carried_records.rs"]

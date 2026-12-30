@@ -42,6 +42,8 @@ pub(super) struct SectionPlan {
     /// RefState container only: the ids of the ref-states left out as unreached, and each held ref-state's previous one. What the received-index caution judges its unreached ref-states by.
     pub(super) unreached_ids: Vec<ObjectId>,
     pub(super) previous_of: std::collections::BTreeMap<ObjectId, ObjectId>,
+    /// 0.73.0 part 5: the frame that travels with the longest body, `(id, body length)`: what the per-object bound is judged against. A frame left out is never in it.
+    pub(super) largest_kept: Option<(ObjectId, u64)>,
 }
 
 /// What the export carries.
@@ -335,6 +337,14 @@ fn plan_container(
         }
         section.kept += 1;
         section.body_len += frame_len;
+        let body =
+            frame_len.saturating_sub(crate::foundation::container::CONTAINER_HEADER_LEN as u64);
+        if section
+            .largest_kept
+            .is_none_or(|(_, largest)| body > largest)
+        {
+            section.largest_kept = Some((*id, body));
+        }
         match section.runs.last_mut() {
             Some((start, run_len)) if *start + *run_len == *offset => *run_len += frame_len,
             _ => section.runs.push((*offset, *frame_len)),

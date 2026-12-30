@@ -268,7 +268,6 @@ pub fn export_archive(
     }
 
     refuse_on_queued_unsealed_work(layout)?;
-    refuse_on_over_bound_object(layout)?;
     refuse_on_blocking_ref_publication(layout)?;
 
     export_archive_body(layout, out)
@@ -297,7 +296,6 @@ pub(crate) fn export_archive_bypassing_blocking_ref_publication_for_test(
         ],
     )?;
     refuse_on_queued_unsealed_work(layout)?;
-    refuse_on_over_bound_object(layout)?;
     export_archive_body(layout, out)
 }
 
@@ -317,6 +315,8 @@ fn export_archive_body(
     // `sync unaccept` holds the object-store lock the export holds, so the log cannot change under the run.
     let taken_back = crate::unaccepted_log::taken_back_claims(layout)?;
     let plan = reached::plan(layout, &taken_back);
+    // 0.73.0 part 5: **the bytes the export is about to write are judged, from this one plan, before the first byte.**
+    refuse_on_over_bound_object(layout, &plan)?;
     let accepted_unsealed_patches = reached::accepted_unsealed_patches(layout)?;
     let pending_under_retired_keys =
         crate::trust_retirement::pending_patches_under_retired_authors(layout)?;
@@ -561,30 +561,100 @@ fn refuse_on_queued_unsealed_work(layout: &RepositoryLayout) -> Result<()> {
     Err(PrikkError::Precondition(message))
 }
 
-/// 0.52.0 step 1 Part A, item 1 (external review 023): refuse before writing anything if any
-/// carried object declares a body over the same per-object bound `archive import`/`archive verify`
-/// already enforce when reading one back (`DEFAULT_BUNDLE_MAX_OBJECT_BYTES`,
-/// `archive/verify.rs:907`) -- otherwise export succeeds today and only that later read refuses,
-/// after the user already has a file they believe is a backup. Seek-only, the same scanning shape
-/// `count_object_records` (below) already uses to report sound record counts: a record's own
-/// declared `body_len` is read from its header and compared to the bound before any body byte is
-/// read, so an over-bound record is named by its type and position, never by reading the oversized
-/// body itself.
-fn refuse_on_over_bound_object(layout: &RepositoryLayout) -> Result<()> {
+/// 0.52.0 step 1 Part A, item 1 (external review 023): refuse before writing anything if any carried object declares a body over the same per-object bound
+/// `archive import`/`archive verify` enforce when reading one back (`DEFAULT_BUNDLE_MAX_OBJECT_BYTES`), otherwise export succeeds and only that later read refuses, after the user
+/// already has a file they believe is a backup.
+///
+/// **0.73.0 part 5: it judges exactly the bytes the export is about to write.** 0.52.0 to 0.72.0 judged every record of every container, also the ones the export leaves out (what
+/// nothing reaches, since 0.71.0): a file over the bound that was committed and then taken back (`uncommit`) made the export refuse for good, though the archive would not carry it.
+/// Now the judge is given **the plan the export already made** (the frames that travel, with their ids and lengths), so what is left out is not judged; and **where the plan cannot say
+/// what nothing reaches, everything is written, so everything is judged** (a seek-only scan of each container, as before), and the refusal says why nothing could be left out.
+/// The bound does not change, and no body is read for the judgement.
+///
+/// The refusal names the object by its **id** (the plan has it; for the scan, the object index does), and says what is the backup of such a repository.
+fn refuse_on_over_bound_object(layout: &RepositoryLayout, plan: &reached::Plan) -> Result<()> {
     let bound = object_over_bound_threshold();
-    for object_type in persisted_object_types() {
-        let path = layout.container_slot_path(object_type, ContainerSlot::A);
-        let sound_len = stat_len(&path)?;
-        if let Some(position) = first_over_bound_record(&path, object_type, sound_len, bound)? {
-            return Err(PrikkError::Precondition(format!(
-                "export refuses: the {} holds a record (position {position}) declaring more than \
-                 the per-object bound of {bound} bytes -- `archive import` would refuse it too; \
-                 this repository cannot be archived as is",
-                ArchiveSectionKind::ObjectContainer(object_type).label()
-            )));
+    match plan {
+        reached::Plan::Filtered { sections, .. } => {
+            for (object_type, section) in sections {
+                if let Some((id, body_len)) = section.largest_kept {
+                    if body_len > bound {
+                        return Err(over_bound_refusal(
+                            *object_type,
+                            &format!("the object {id}"),
+                            body_len,
+                            bound,
+                            None,
+                        ));
+                    }
+                }
+            }
+            Ok(())
+        }
+        reached::Plan::Everything { reason } => {
+            for object_type in persisted_object_types() {
+                let path = layout.container_slot_path(object_type, ContainerSlot::A);
+                let sound_len = stat_len(&path)?;
+                if let Some((position, offset, body_len)) =
+                    first_over_bound_record_at(&path, object_type, sound_len, bound)?
+                {
+                    let what = match object_id_at(layout, object_type, offset) {
+                        Some(id) => format!("the object {id}"),
+                        None => format!(
+                            "a record (position {position}, byte offset {offset}) that the object index does not name"
+                        ),
+                    };
+                    return Err(over_bound_refusal(
+                        object_type,
+                        &what,
+                        body_len,
+                        bound,
+                        Some(reason),
+                    ));
+                }
+            }
+            Ok(())
         }
     }
-    Ok(())
+}
+
+/// The one sentence of the refusal. `why_all` is the plan's reason when it could not say what nothing reaches, so that everything is written and everything judged.
+fn over_bound_refusal(
+    object_type: ObjectType,
+    what: &str,
+    body_len: u64,
+    bound: u64,
+    why_all: Option<&String>,
+) -> PrikkError {
+    let all = match why_all {
+        Some(reason) => format!(
+            " Nothing could be left out of this archive, so every object here is judged, also one that nothing reaches: {reason}."
+        ),
+        None => String::new(),
+    };
+    PrikkError::Precondition(format!(
+        "export refuses: {what} (in the {}) is {body_len} bytes, over the per-object bound of {bound} bytes, and the archive would carry it; `archive import` and `archive verify` \
+         would refuse such an archive.{all} Nothing was written. This repository cannot be archived as it is: a copy of `.prikk/` is its backup",
+        ArchiveSectionKind::ObjectContainer(object_type).label()
+    ))
+}
+
+/// The id of the object whose record starts at `offset` of `object_type`'s container, as the object index names it (`None` when the index cannot be read or names none there).
+fn object_id_at(
+    layout: &RepositoryLayout,
+    object_type: ObjectType,
+    offset: u64,
+) -> Option<prikk_object::ObjectId> {
+    let replay = crate::foundation::index::replay_index(layout).ok()?;
+    replay
+        .entries
+        .iter()
+        .find(|entry| {
+            entry.slot == ContainerSlot::A
+                && entry.object_type == object_type
+                && entry.offset == offset
+        })
+        .map(|entry| entry.object_id)
 }
 
 /// 0.52.0 step 1 Part A round 2 (A-2): the real per-object bound, except on this thread when a test
@@ -600,6 +670,13 @@ fn object_over_bound_threshold() -> u64 {
     #[cfg(feature = "test-support")]
     {
         if let Some(bound) = OBJECT_OVER_BOUND_THRESHOLD_FOR_TEST.with(|cell| *cell.borrow()) {
+            return bound;
+        }
+        // A command run as a binary (`test-support` builds only): `PRIKK_TEST_OBJECT_BOUND=<bytes>` is the bound, so that a test needs no object of 256 MiB.
+        if let Some(bound) = std::env::var("PRIKK_TEST_OBJECT_BOUND")
+            .ok()
+            .and_then(|text| text.parse::<u64>().ok())
+        {
             return bound;
         }
     }
@@ -629,12 +706,27 @@ pub fn clear_object_over_bound_threshold_for_test() {
 /// The zero-based position of the first record in one object-type container whose own declared
 /// body length exceeds `bound`, or `None` if every sound record is within it. Never reads a body:
 /// the same seek-only walk `count_object_records` uses, with one extra comparison per record.
+/// (Production asks [`first_over_bound_record_at`], which also says where the record is; this is the form the unit test of the scan holds.)
+#[cfg(test)]
 fn first_over_bound_record(
     path: &Path,
     object_type: ObjectType,
     sound_len: u64,
     bound: u64,
 ) -> Result<Option<usize>> {
+    Ok(
+        first_over_bound_record_at(path, object_type, sound_len, bound)?
+            .map(|(position, _, _)| position),
+    )
+}
+
+/// [`first_over_bound_record`] with where the record starts and what it declares: `(position, byte offset of its frame, declared body length)`.
+fn first_over_bound_record_at(
+    path: &Path,
+    object_type: ObjectType,
+    sound_len: u64,
+    bound: u64,
+) -> Result<Option<(usize, u64, u64)>> {
     use std::io::{Read, Seek, SeekFrom};
     let mut file = match std::fs::File::open(path) {
         Ok(file) => file,
@@ -644,6 +736,7 @@ fn first_over_bound_record(
     let magic = crate::foundation::container::container_magic(object_type)?;
     let mut remaining = sound_len;
     let mut position = 0usize;
+    let mut offset = 0u64;
     while remaining >= crate::foundation::container::CONTAINER_HEADER_LEN as u64 {
         let mut header = [0u8; crate::foundation::container::CONTAINER_HEADER_LEN];
         if file.read_exact(&mut header).is_err() {
@@ -656,7 +749,7 @@ fn first_over_bound_record(
             break;
         }
         if body_len > bound {
-            return Ok(Some(position));
+            return Ok(Some((position, offset, body_len)));
         }
         if file
             .seek(SeekFrom::Current(
@@ -667,6 +760,7 @@ fn first_over_bound_record(
             break;
         }
         remaining -= body_len;
+        offset += crate::foundation::container::CONTAINER_HEADER_LEN as u64 + body_len;
         position += 1;
     }
     Ok(None)

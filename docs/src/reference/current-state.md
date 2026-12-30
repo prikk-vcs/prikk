@@ -63,7 +63,7 @@ This list is what no command repairs, and what costs more than you might expect.
 - **`sync seal` reads the whole recognition-claim container** to build a batch, and **`extract --plan-only` reads every file's content once**, as a real extraction does.
 
 **Size:**
-- **A file over 256 MiB** (the default per-object bound) cannot be archived or bundled. `archive export` refuses for any such object in the store, even when nothing reaches it (after `uncommit`, say), and `bundle export` for any the exported ref reaches. A store without an object nothing reaches comes from `bundle export --ref <branch>` and `bundle import --adopt` in a new repository ([Backup and Restore](../guide/backup-restore.md#what-an-archive-leaves-out-and-how-to-get-a-store-without-a-taken-back-commit)). Where a branch reaches the object, a copy of `.prikk/` is the backup.
+- **A file over 256 MiB** (the default per-object bound) cannot be archived or bundled. `archive export` refuses for any such object it would carry (one a branch reaches, by its id; where the walk of what is reached cannot be finished, every object here), and `bundle export` for any the exported ref reaches. An object nothing reaches (after `uncommit`, say) is left out of an archive and does not refuse ([Backup and Restore](../guide/backup-restore.md#what-an-archive-leaves-out-and-how-to-get-a-store-without-a-taken-back-commit)). Where a branch reaches the object, a copy of `.prikk/` is the backup.
 - **Large objects are not streamed or chunked.** The memory that costs is in [What scale to expect](#what-scale-to-expect).
 
 ## What scale to expect

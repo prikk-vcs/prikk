@@ -186,9 +186,9 @@ new$ prikk verify                                      # exit 0
 
 The archive does not carry the history of the trust chain; `prikk trust export` and `prikk trust import` give the new repository the keys it needs. Do this with a new directory, and not over the old repository. When the export prints `not filtered: …`, the reached history could not be walked, or a file it relies on lost something (the line says what): nothing was left out, and content that was taken back may be in that archive. A `note:` line means the archive was filtered and the export could not tell whether a received branch was lost from a file that only appends; read it before you rely on the archive for that branch.
 
-**An object over the bound stops `archive export`, even when nothing reaches it.** The bound is 256 MiB of an object's encoded size: a file's content plus 69 bytes, so a file a little under 256 MiB is over it. `archive export` checks every object in the store, and a commit taken back with `prikk uncommit` leaves its file there (`prikk verify` lists it as unreached). `archive import` and `bundle import` refuse the same objects. The refusal is in [what `archive` refuses](../reference/commands/share.md#what-archive-refuses).
+**An object over the bound stops `archive export` when it would be carried, and only then.** The bound is 256 MiB of an object's encoded size: a file's content plus 69 bytes, so a file a little under 256 MiB is over it. `archive export` judges exactly what it is about to write. A commit taken back with `prikk uncommit` leaves its file in the store (`prikk verify` lists it as unreached), and the archive leaves it out, over the bound or not, as above. A file over the bound that a branch reaches is refused before the first byte, by the object's id, and `archive import`, `archive verify` and `bundle import` refuse the same objects; `bundle export --ref <branch>` refuses for a branch that reaches one. Where the walk of what the repository reaches cannot be finished (the export says `not filtered: <why>`, and carries everything), every object is judged, also one that nothing reaches, and the refusal says why nothing could be left out. The refusal is in [what `archive` refuses](../reference/commands/share.md#what-archive-refuses).
 
-`bundle export --ref <branch>` refuses only for a branch that reaches such an object, and it writes nothing then. So the way to a store without the object is a bundle of each branch you keep, adopted in a new repository, and that store can be archived:
+**For a repository with a file over the bound that is in use, a copy of `.prikk/` is the backup:** neither an archive nor a bundle of a branch that reaches it carries it. A bundle of each branch that does not reach it, adopted in a new repository, is another way to a store without anything nothing reaches:
 
 ```text
 old$ prikk bundle export --ref heads/main --output ../backup.bundle
@@ -198,7 +198,7 @@ new$ prikk bundle import --input ../backup.bundle --adopt
 new$ prikk verify                                                  # exit 0
 ```
 
-If the new repository has no maintainer key of its own, make the bundle with `--with-ref-log` ([Following a Shared Branch](shared-branch.md)). When a branch itself reaches an object over the bound, neither an archive nor a bundle carries it: a copy of this repository's `.prikk/` directory is the backup.
+If the new repository has no maintainer key of its own, make the bundle with `--with-ref-log` ([Following a Shared Branch](shared-branch.md)).
 
 **A restored repository answers nothing for an id of removed history.** After a restore from an archive, `prikk show <id>` refuses with `no object <id> in the object store or the active WAL; …`, as it should: the id is not part of the history the archive carries.
 

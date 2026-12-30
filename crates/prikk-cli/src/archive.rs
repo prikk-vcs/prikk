@@ -1201,6 +1201,12 @@ mod tests {
             prikk_object::ObjectEnvelope::unsigned(prikk_object::ObjectType::Patch, 1, bytes);
         prikk_store::ObjectWriter::write_object(&mut object_store, &envelope)
             .expect("write a real, ordinary-sized patch");
+        // 0.73.0 part 5: the export judges the bytes it is about to write, and nothing reaches this patch, so it would be left out and not judged. A damaged record makes the walk
+        // untrustworthy (the export then writes everything, so everything is judged); the body is damaged, not the header the judge reads.
+        let container = dir.join(".prikk/containers/patch/a.container");
+        let mut damaged = std::fs::read(&container).expect("read the patch container");
+        *damaged.get_mut(60).expect("a record body") ^= 1;
+        std::fs::write(&container, damaged).expect("damage the patch record");
 
         prikk_store::lower_object_over_bound_threshold_for_test(4);
 

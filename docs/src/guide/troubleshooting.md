@@ -953,6 +953,12 @@ You were sent an object you already hold, with signatures yours does not carry: 
 
 Bring the branch that holds the tag's history here first, as a local branch: `prikk bundle import --input <file> --adopt` of a bundle of it, or `prikk sync seal` for work taken in with `prikk sync accept`. A branch that is only received (`remotes/heads/<name>`) does not count. Then run `prikk sync adopt-tag tags/<name>` again.
 
+### ``error: precondition not met: export refuses: the object <id> (in the blob container) is <n> bytes, over the per-object bound of 268435456 bytes, and the archive would carry it; …``
+
+`prikk archive export` would write an object that `archive import`, `archive verify` and `bundle import` refuse, because it is over 256 MiB of encoded size (a file's content plus 69 bytes). Nothing was written. The object is named by its id; a branch reaches it (a file of that size was committed and sealed), or the export could not tell what nothing reaches and would write everything, in which case the sentence says why (*Nothing could be left out of this archive, so every object here is judged*), and the object may be one that nothing reaches.
+
+A copy of `.prikk/` is the backup of such a repository. `prikk bundle export --ref <branch>` of a branch that does not reach the object works, and adopted in a new repository it is a store without the object. If a file was committed over the bound and taken back with `prikk uncommit`, the archive leaves it out and nothing refuses. [Backup and Restore](backup-restore.md#what-an-archive-leaves-out-and-how-to-get-a-store-without-a-taken-back-commit).
+
 ### `error: precondition not met: sync seal <ref>: claim <id> builds on block <id>, which <ref> does not reach …`
 
 The claim was made on a block that the tip of `<ref>` does not reach: `<ref>` has no history yet, is behind, or is on another line. Sealing would drop that history, so nothing was written. The message names one next step ([What `sync` refuses](../reference/commands/share.md#what-sync-refuses)):

@@ -373,7 +373,7 @@ Each recovery entry is saved just before the write it undoes.
 
 The patch stays in the recovery log and the blobs it wrote stay in the object store. Committing the same file again reuses a blob. **No command removes them.** `prikk verify` and `doctor` count a blob that nothing else reaches as one `unreached content:` line: it is not a warning, `verify` exits `0`, and it never says a trust was not checked, because nothing was published under a blob.
 
-`prikk archive export` leaves them out of a copy, and an archive imported into a new repository is the way to a store without them ([backup and restore](../../guide/backup-restore.md#what-an-archive-leaves-out-and-how-to-get-a-store-without-a-taken-back-commit)). For an object over 256 MiB, which `archive export` refuses, the way is `bundle export --ref <branch>` and then `bundle import --adopt` in a new repository. If a commit held a password, change the password.
+`prikk archive export` leaves them out of a copy, and an archive imported into a new repository is the way to a store without them ([backup and restore](../../guide/backup-restore.md#what-an-archive-leaves-out-and-how-to-get-a-store-without-a-taken-back-commit)). An object over 256 MiB that nothing reaches is left out of the archive like any other. If a commit held a password, change the password.
 
 #### An interrupted run
 
