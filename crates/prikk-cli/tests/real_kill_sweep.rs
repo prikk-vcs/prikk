@@ -172,6 +172,21 @@ fn ref_complete() {
     sweep("ref_complete", shapes::ref_complete);
 }
 
+/// 0.73.0 step 1, part 7: `ref complete` over the torn end of its own publication saves it in the recovery log and cuts it: the save and the cut are writes of their own.
+#[test]
+fn ref_complete_over_its_own_torn_end_of_12_bytes() {
+    sweep("ref_complete_torn_12", |ctx| {
+        shapes::ref_complete_over_a_torn_end(ctx, "ref-complete-torn-12", Some(12))
+    });
+}
+
+#[test]
+fn ref_complete_over_its_own_torn_end_of_one_byte_less_than_the_record() {
+    sweep("ref_complete_torn_m1", |ctx| {
+        shapes::ref_complete_over_a_torn_end(ctx, "ref-complete-torn-m1", None)
+    });
+}
+
 #[test]
 fn discard_damaged_commits() {
     sweep("discard_damaged_commits", shapes::discard_damaged_commits);
@@ -446,7 +461,7 @@ fn bundle_import_again_says_it_finished_an_interrupted_publication() {
 }
 
 /// **The archive route on a receiver with no key** (0.70.0 Part 5): a cut inside the publication leaves the pointer ahead of the log at some ordinals; `verify`
-/// names `archive import --adopt` among the ways, and the same import again (the import's own journal says it) ends as a clean adoption does.
+/// names the same import again and `prikk doctor --cancel-import` (the import's own journal is present), and the same import again ends as a clean adoption does.
 #[test]
 fn archive_adopt_into_a_new_repository_cut_inside_its_publication_is_finished_by_the_same_import() {
     let ctx = Ctx::new("archive-adopt-leads");
@@ -802,10 +817,10 @@ fn the_driver_counts_what_the_kit_counted_and_the_chmod_the_kit_missed() {
 /// **0.73.0 step 1, part 7: the kill sweeps gain leftovers.** Where a kill lands between a publication's pointer write and its log write, the log gets a torn record
 /// of 1 byte, of 12 bytes and of one byte less than the record, and the person goes on: what `verify` names works, the command again or the command it names works, and the
 /// repository ends sound. The shapes publish a ref: `seal`, `branch create`, `tag create`, and the two adopting imports.
-fn torn(tag: &str, build: impl FnOnce(&Ctx) -> Shape) {
+fn torn(tag: &str, resumes: bool, build: impl FnOnce(&Ctx) -> Shape) {
     let ctx = Ctx::new(tag);
     let shape = build(&ctx);
-    let leftovers = torn_log::sweep(&ctx, &shape);
+    let leftovers = torn_log::sweep(&ctx, &shape, resumes);
     eprintln!("TORN {:<30} leftovers {leftovers}", shape.name);
     assert!(
         leftovers >= 3,
@@ -817,25 +832,34 @@ fn torn(tag: &str, build: impl FnOnce(&Ctx) -> Shape) {
 
 #[test]
 fn torn_log_seal() {
-    torn("torn-seal", shapes::seal);
+    torn("torn-seal", false, shapes::seal);
 }
 
 #[test]
 fn torn_log_branch_create() {
-    torn("torn-branch-create", shapes::branch_create);
+    torn("torn-branch-create", false, shapes::branch_create);
 }
 
 #[test]
 fn torn_log_tag_create() {
-    torn("torn-tag-create", shapes::tag_create);
+    torn("torn-tag-create", false, shapes::tag_create);
 }
 
 #[test]
 fn torn_log_bundle_adopt() {
-    torn("torn-bundle-adopt", torn_log::bundle_adopt);
+    torn("torn-bundle-adopt", false, torn_log::bundle_adopt);
 }
 
 #[test]
 fn torn_log_archive_adopt() {
-    torn("torn-archive-adopt", torn_log::archive_adopt);
+    torn("torn-archive-adopt", true, torn_log::archive_adopt);
+}
+
+#[test]
+fn torn_log_archive_adopt_two_branches() {
+    torn(
+        "torn-archive-adopt-two",
+        true,
+        torn_log::archive_adopt_two_branches,
+    );
 }

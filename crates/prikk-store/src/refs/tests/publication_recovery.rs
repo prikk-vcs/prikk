@@ -328,6 +328,40 @@ fn an_interrupted_ref_log_append_is_never_published_behind() -> prikk_error::Res
     Ok(())
 }
 
+/// **A publication that is already complete writes nothing, so another ref's leftover at the end of the log is not in its way.** An import of several branches that
+/// stopped at its second branch meets its first again, finished, before it comes to the second.
+#[test]
+fn a_complete_publication_over_another_refs_leftover_returns_ok_and_changes_no_byte()
+-> prikk_error::Result<()> {
+    let root = unique_temp_dir("part7-complete-over-leftover");
+    let layout = RepositoryLayout::init(root.clone())?;
+    let store = RefStore::new(layout.clone());
+    let first = root_publication(&layout, "heads/main")?;
+    store.publish(&first)?;
+    let other = root_publication(&layout, "heads/other")?;
+    append_torn_ref_log_tail_for_test(
+        &layout,
+        ref_name_key_bytes("heads/other"),
+        &other.ref_update,
+    )?;
+    let log_path = layout.ref_log_container_slot_path(crate::foundation::layout::ContainerSlot::A);
+    let pointer_path =
+        layout.ref_pointer_index_slot_path(crate::foundation::layout::ContainerSlot::A);
+    let log_before = std::fs::read(&log_path)?;
+    let pointer_before = std::fs::read(&pointer_path)?;
+
+    store.publish(&first)?;
+
+    assert_eq!(
+        std::fs::read(&log_path)?,
+        log_before,
+        "the log is byte for byte what it was, leftover included"
+    );
+    assert_eq!(std::fs::read(&pointer_path)?, pointer_before);
+    let _ = std::fs::remove_dir_all(root);
+    Ok(())
+}
+
 #[test]
 fn format2_ahead_log_refuses_pointer_promotion() -> prikk_error::Result<()> {
     let root = unique_temp_dir("dc38-legacy-ahead");

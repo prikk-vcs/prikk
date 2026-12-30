@@ -616,7 +616,7 @@ Each file is refused by the commands that would append to it:
 | `<file>` | Refused by |
 |---|---|
 | `ref pointer index` | `seal`, `branch create`, `tag create`, `merge`, `sync seal`, an import with `--adopt`, `compact --pointer-index` |
-| `ref log` | `seal`, `branch create`, `tag create` and the other commands that publish a ref |
+| `ref log` | `seal`, `branch create`, `tag create`, `sync seal`, an import with `--adopt` and the other commands that publish a ref |
 | `ref pointer index's generation log`, and those of the received index and trust policy container | `compact` of that container |
 | `trust key container`, `trust policy container` | `trust maintainer add` and `remove`, where they would append (format 8 and below) |
 | `trust chain`, `trust witness`, `trust anchor` | a trust change in a repository of format 9 or above (`trust maintainer add`, `remove` and `retire`); the message ends `which truncates it (nothing was applied)` |
@@ -624,12 +624,6 @@ Each file is refused by the commands that would append to it:
 | `received index` (also named `received-ref index`: one file) | `bundle import`, `received remove`, `compact --received-index` |
 
 The log of work taken back is in [Sync and bundles](#sync-and-bundles). A tail in an object container is reported, not repaired.
-
-**`bundle import --adopt` and `archive import --adopt` do not check the end of the ref log.** Over a tail they write behind it and exit
-`0`; `verify` then exits `1`, and `commit` and `seal` refuse with `the ref log has a damaged record` ([the
-entry](#error-integrity-error-the-ref-log-has-a-damaged-record-at-byte-offset-n-detail-this-is-not-an-incomplete-publication-and-no-seal-retry-resolves-it----)
-has the way out). Run `prikk verify` before an adopting import ([A Write Never Buries a Crash
-State](../reference/durability-recovery.md#a-write-never-buries-a-crash-state)).
 
 ### ``error: integrity error: ref pointer index has a damaged entry; run `prikk doctor --rebuild-pointer-index --plan-only`, then `prikk doctor --rebuild-pointer-index` ``
 
@@ -931,7 +925,7 @@ Adopting a bundle without ref-log records (a plain `bundle export`) signs one re
 
 ### ``ref-publication [PRIKK-VERIFY-REF-POINTER-LEADS-LOG] … a repository without one runs the cut `prikk bundle import --adopt` (or `prikk archive import --adopt`) again …``
 
-An adopting import was stopped after the branch's pointer moved and before its log did. **With a maintainer key,** `prikk ref complete heads/main` finishes it. **Without one** (it signs): run the same import again, with the same bundle or archive, or any `--with-ref-log` bundle that carries the record. It finishes the publication from that record and signs nothing. A killed import leaves locks, which the rerun refuses until each is cleared ([Locks and crashes](#locks-and-crashes)). The whole order: [An import that was stopped](shared-branch.md#an-import-that-was-stopped).
+An adopting import was stopped after the branch's pointer moved and before its log did. **With a maintainer key,** `prikk ref complete heads/main` finishes it. **Without one** (it signs): run the same import again, with the same bundle or archive, or any `--with-ref-log` bundle that carries the record. It finishes the publication from that record and signs nothing. A killed `archive import` leaves a journal, and then `verify` names the same import again, or `prikk doctor --cancel-import <id>`, and not `ref complete`: every writer refuses while the journal is present ([that entry](#error-lock-conflict-an-archive-import-did-not-finish-id-id-every-repository-writer-refuses-while-its-journal-is-present----)). A killed import leaves locks, which the rerun refuses until each is cleared ([Locks and crashes](#locks-and-crashes)). The whole order: [An import that was stopped](shared-branch.md#an-import-that-was-stopped).
 
 ### `error: precondition not met: this <bundle|archive> declares repository format <n>, and this repository is format <m>; …`
 
@@ -981,7 +975,7 @@ A command that writes a branch (`branch create`, `tag create`, `merge`, `seal`, 
 |---|---|
 | only `prikk doctor --repair-tails` (*warning: ref log has an incomplete tail at byte offset \<n\> (\<k\> byte(s)); run `prikk doctor --repair-tails`*) | run it |
 | `prikk ref complete <ref>` or `prikk seal --allow-no-audit` (the warning about an incomplete tail, if there is one, says the publication issue comes first) | run that command (with no key of your own: the same import again, as the line says) |
-| an `archive import` was stopped | `prikk doctor --cancel-import <id>` first, then the same import again |
+| an `archive import` was stopped (its journal is present) | the same import again (it resumes), or `prikk doctor --cancel-import <id>`; where the journal does not read, only the cancel. `ref complete` is not named: every writer refuses while the journal is present |
 
 **`verify` names one command, the one that works where the repository stands.** Beside a pointer that leads the log, the incomplete end behind it is that publication's own leftover: `ref complete`, `seal` and the stopped command again save it in the recovery log (`prikk doctor --recovery-list`), cut it and write the record whole, so `verify` does not name `--repair-tails` there (the warning says the publication issue above comes first). Where no pointer leads, the end is nobody's publication, and a command that publishes refuses over it, **before it writes**, naming `prikk doctor --repair-tails`: run it, then the command again. An import (`bundle import --adopt`, `archive import --adopt`) asks the same for each branch it will move before its first write.
 
@@ -1051,7 +1045,7 @@ The object a ref points at is in no container. Every command that reads the ref 
 
 **Nothing is lost.** The object is in a container, and the object index (`containers/index.container`), which only lists where the records are, does not name it: the file is gone, or it was cut at an entry. Every command that reads the ref prints this, and so do `verify` and `doctor` (`ref-state-index-lost`). Run `prikk doctor --repair-index`: it rebuilds the index from the containers and touches no container. Then `commit`, `seal` and `verify` work as before, and commits waiting for a `seal` are still queued. The same advice ends the sentence wherever a block, a blob or a lifecycle replay says an object is missing and a container holds it.
 
-### `error: integrity error: the ref log has a damaged record at byte offset <n>: <detail>; this is not an incomplete publication and no seal retry resolves it -- …`
+### `error: integrity error: the ref log has a damaged record at byte offset <n>: <detail>; this is not an incomplete publication and no seal retry resolves it, and no repair removes a damaged record from the middle of the log. …`
 
 A complete record in the ref log fails its checksum: damage, not an interrupted write. Every command that publishes refuses, and so do `ref complete` and the pointer-index rebuild, and `--repair-tails` refuses interior damage. 0.72.0 and earlier could leave exactly this, by a command that wrote behind an incomplete end that was not its own; since 0.73.0 such a command refuses first ([After a command that writes a branch was stopped](#after-a-command-that-writes-a-branch-was-stopped)).
 
@@ -1074,7 +1068,7 @@ A file in `.prikk/refs/tmp`, which no command writes or reads. It refuses no wri
 An `archive import` was stopped (killed, or the machine was lost) after it wrote its journal, `.prikk/import/journal`, and before its commit point. Every writer and every import refuses while the journal is present. `verify` is not affected, and `doctor` names it as `PRIKK-DOCTOR-INTERRUPTED-IMPORT`. Where the import also left lock files, run `prikk unlock` for them first, once no holder runs. Then:
 
 - **`prikk doctor --cancel-import <id>`, then the same import again.** `--plan-only` says what it would do first. It saves the bytes it cuts to the recovery log, cuts the import back, removes the files the import wrote that are unchanged since, keeps and names the ones you changed, and empties the journal. It removes files, not the directories the import may have created: where it leaves any, its last line names them (*left 2 empty directories the import may have created (it removes files, not directories): a, a/b*), and you can `rmdir` them.
-- **The same import again, without cancelling,** resumes it. After a stop that left an incomplete end in the ref log it can exit `0` and leave a log that `commit` refuses to write behind: cancel first ([that entry](#after-a-command-that-writes-a-branch-was-stopped)).
+- **The same import again, without cancelling,** resumes it. Where the stop left an incomplete end in the ref log, the resumed import saves it in the recovery log, cuts it and goes on ([that entry](#after-a-command-that-writes-a-branch-was-stopped)). `verify` and `doctor` name both ways.
 
 Where a file the import wrote has been changed, the resumed import (and `branch switch`) refuses with *the worktree is not clean against \<ref\>: \<path\> (modified); an archive import did not finish (id \<id\>); nothing was written …*, and names each way out: put the file back as the import wrote it; or `doctor --cancel-import <id>`; or move the changed files aside and run the import twice (the first cuts the import back and exits `1`). [Backup and Restore](backup-restore.md) walks each.
 

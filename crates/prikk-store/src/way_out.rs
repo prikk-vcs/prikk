@@ -113,6 +113,9 @@ pub enum WayOut {
     /// 0.59.0 step G3: a pointer one transition ahead of the log **and** an active queue already sealed into that lead (a `seal` stopped between its
     /// pointer and its log record). Chosen by the issue's typed `seal_due`, never by its words.
     RefLeadWithSealedQueue(String),
+    /// 0.73.0 step 1: a pointer one transition ahead of the log while an archive import's journal is present. Every writer refuses while the journal is, `ref complete`
+    /// too: the one sentence is what works (the same import again, or the cancel). Chosen by the issue's typed `during_import`; its `kind` is `ref-publication`.
+    RefLeadDuringImport(String),
     /// 0.61.0 Series 1 part 4: temporary files an atomic replace left, whose writer is judged gone (made on this machine, its pid not running).
     /// `prikk doctor --remove-stale-temps` removes them; the destinations hold the real bytes, so nothing is lost.
     StaleTemps,
@@ -204,6 +207,7 @@ impl WayOut {
                 "{}; doctor does not sign or append",
                 crate::ref_completion::seal_then_complete_steps(ref_name)
             ),
+            Self::RefLeadDuringImport(way_on) => way_on.clone(),
             Self::RefPublication { code, ref_name } => match code.as_str() {
                 "PRIKK-VERIFY-REF-POINTER-LEADS-LOG" => match ref_name.as_deref() {
                     Some(ref_name) => format!(
@@ -467,7 +471,7 @@ impl WayOut {
             Self::UnjudgeableTemps => "unjudgeable-temps",
             Self::RefLeadUnproved => "ref-lead-unproved",
             Self::RefLeadWithSealedQueue(_) => "ref-lead-with-sealed-queue",
-            Self::RefPublication { .. } => "ref-publication",
+            Self::RefPublication { .. } | Self::RefLeadDuringImport(_) => "ref-publication",
         }
     }
 
@@ -517,6 +521,8 @@ impl WayOut {
             }
             // Two steps (`seal`, then `ref complete`).
             Self::RefLeadWithSealedQueue(_) => WayOutRepair::of(Manual),
+            // The import again, or its cancel: a person's decision.
+            Self::RefLeadDuringImport(_) => WayOutRepair::of(Manual),
             Self::RefPublication { code, ref_name } => match (code.as_str(), ref_name) {
                 ("PRIKK-VERIFY-REF-POINTER-LEADS-LOG", Some(ref_name))
                     if is_local_ref(ref_name) =>
@@ -575,6 +581,8 @@ pub(crate) fn for_ref_issue(issue: &crate::refs::RefPublicationIssue) -> WayOut 
         WayOut::RefLogLeadsPointer
     } else if issue.unproved_lead {
         WayOut::RefLeadUnproved
+    } else if let Some(way_on) = &issue.during_import {
+        WayOut::RefLeadDuringImport(way_on.clone())
     } else if let (true, Some(ref_name)) = (issue.seal_due, issue.ref_name.as_ref()) {
         WayOut::RefLeadWithSealedQueue(ref_name.clone())
     } else {

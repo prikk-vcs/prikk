@@ -46,6 +46,9 @@ pub struct RefPublicationIssue {
     /// 0.59.0 step G3: the pointer leads the log by one transition **and** the active queue is already sealed into that lead (a `seal` stopped between
     /// its pointer and its log record): `prikk seal --allow-no-audit` finishes both, and is named first. Typed; never read from the message.
     pub(crate) seal_due: bool,
+    /// 0.73.0 step 1: the pointer leads the log **and** an archive import's journal is present: every writer refuses while it is, so `ref complete` would refuse too. The words
+    /// that work there (the same import again, or the cancel), from [`crate::foundation::import_journal_marker::way_on`]. Typed; never read from the message.
+    pub(crate) during_import: Option<String>,
 }
 
 impl RefPublicationIssue {
@@ -465,6 +468,7 @@ pub(in crate::refs) fn candidate_issues(
                 log_leads: false,
                 unproved_lead: false,
                 seal_due: false,
+                during_import: None,
             });
         } else {
             return Err(PrikkError::Integrity(
@@ -484,5 +488,6 @@ fn blocking_issue(code: &'static str, ref_name: &str, message: String) -> RefPub
         log_leads: false,
         unproved_lead: false,
         seal_due: false,
+        during_import: None,
     }
 }

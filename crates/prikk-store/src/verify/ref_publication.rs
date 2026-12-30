@@ -99,8 +99,15 @@ pub(crate) fn require_retained_evidence(
                     }
                     _ => None,
                 };
-                if crate::ref_completion::queue_sealed_into_lead(layout, ref_name, owner, records)?
-                    .is_some()
+                // 0.73.0 step 1: where an archive import's journal is present, every writer refuses, `ref complete` too: what works is the import again, or the cancel.
+                if let Some(present) = crate::foundation::import_journal_marker::present(layout)? {
+                    let way_on = crate::foundation::import_journal_marker::way_on(&present);
+                    issue.message = format!("{}; {way_on}", issue.message);
+                    issue.during_import = Some(way_on);
+                } else if crate::ref_completion::queue_sealed_into_lead(
+                    layout, ref_name, owner, records,
+                )?
+                .is_some()
                 {
                     issue.seal_due = true;
                     issue.message = format!(
@@ -144,6 +151,7 @@ pub(super) fn in_flight_issue(ref_name: &str, pid: u32) -> RefPublicationIssue {
         log_leads: false,
         unproved_lead: false,
         seal_due: false,
+        during_import: None,
     }
 }
 
@@ -157,6 +165,7 @@ pub(super) fn in_flight_issue_for(ref_name: &str, pid: Option<u32>) -> RefPublic
         log_leads: false,
         unproved_lead: false,
         seal_due: false,
+        during_import: None,
     }
 }
 
@@ -209,6 +218,7 @@ fn add_incomplete_cleanup_issue(
                 log_leads: false,
                 unproved_lead: false,
                 seal_due: false,
+                during_import: None,
             });
             return Ok(());
         }
@@ -221,6 +231,7 @@ fn add_incomplete_cleanup_issue(
             log_leads: false,
             unproved_lead: false,
             seal_due: false,
+            during_import: None,
         });
     }
     Ok(())

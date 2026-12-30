@@ -135,6 +135,24 @@ pub(crate) fn short_id(archive_identity: &[u8]) -> String {
 /// Called from inside [`crate::lock::ActiveLock::acquire`] itself for the default session -- see
 /// that function's own doc comment for why this is the structural half of RFC 155 §9.5's "every
 /// repository writer refuses" rule.
+/// **What works while a journal is present, in one text** (the writers' refusal, `verify`, `doctor`): for a journal that reads, the same import again (it resumes) or the
+/// cancel; for one that does not read, only the cancel, as [`unreadable_sentence`] says. A command that is not an import (`ref complete`, say) is not named: every writer
+/// refuses while the journal is present, and it would refuse too.
+pub(crate) fn way_on(present: &Present) -> String {
+    let id = &present.id;
+    match present.unreadable {
+        Some(why) => format!(
+            "the archive import journal (id {id}) does not read: it is {}; run `prikk doctor --cancel-import {id}` (it saves the journal's bytes to the recovery log and \
+             empties it, and removes nothing), then run the same import again",
+            why.describe()
+        ),
+        None => format!(
+            "an archive import did not finish (id {id}); run the same import again (it resumes; where a file it wrote has been changed it refuses and names what to do), \
+             or `prikk doctor --cancel-import {id}`"
+        ),
+    }
+}
+
 pub(crate) fn refuse_while_present(layout: &RepositoryLayout) -> Result<()> {
     let Some(present) = present(layout)? else {
         return Ok(());

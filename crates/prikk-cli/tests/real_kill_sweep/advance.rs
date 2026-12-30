@@ -282,7 +282,18 @@ pub fn archive_adopt_leads(ctx: &Ctx) -> ArchiveLeads {
             continue;
         }
         leads.push(n);
-        if !said.contains(WAY) {
+        // 0.73.0 step 1: beside the journal of the stopped import `ref complete` refuses, as every writer does, so `verify` names the same import again and the cancel there;
+        // the clause for a repository with no key stays for a lead no journal stands beside.
+        let journal_present =
+            std::fs::metadata(state.join(".prikk/import/journal")).is_ok_and(|meta| meta.len() > 0);
+        let named = if journal_present {
+            said.contains("run the same import again (it resumes")
+                && said.contains("prikk doctor --cancel-import")
+                && !said.contains("prikk ref complete")
+        } else {
+            said.contains(WAY)
+        };
+        if !named {
             problems.push(format!("ordinal {n}: verify names no archive way: {said}"));
         }
         let rerun = ctx.out(&state, &words);

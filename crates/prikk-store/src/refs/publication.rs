@@ -191,10 +191,14 @@ fn publish_body(
     // is written; or it is somebody's, and nothing is written behind it. (A leftover is worth nothing as bytes: whoever finishes writes the record
     // anew.) The object containers are not in this rule: a later record may stand behind an incomplete one there, and the reader steps over it.
     if end.len != 0 {
-        if state != PublicationState::PointerLeading {
-            return Err(refuse_behind_incomplete_end(&end));
+        match state {
+            PublicationState::PointerLeading => {
+                container::cut_incomplete_end_saving(&store.layout)?;
+            }
+            PublicationState::Ready => return Err(refuse_behind_incomplete_end(&end)),
+            // Already published: this writes nothing, so there is nothing it could write behind the end.
+            PublicationState::Complete => {}
         }
-        container::cut_incomplete_end_saving(&store.layout)?;
     }
     let outcome = match state {
         PublicationState::Ready => {

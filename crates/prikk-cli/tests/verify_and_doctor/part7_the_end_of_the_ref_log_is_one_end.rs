@@ -2,8 +2,8 @@
 //!
 //! Before: a publication refused over a leftover *at the end of the ref log* only when the leftover was the publishing ref's own, and the repair it named (`prikk doctor
 //! --repair-tails`) refused beside a pointer that leads the log. A command that publishes a branch wrote its record behind another's leftover, and `verify` then failed
-//! over a repository that had verified. Now: where this branch's pointer leads the log, the publication saves what follows the last sound record in the log of work taken
-//! back, cuts it, and writes the whole record; anywhere else it refuses naming `prikk doctor --repair-tails`; an importer asks, for each branch it will move, before its first
+//! over a repository that had verified. Now: where this branch's pointer leads the log, the publication saves what follows the last sound record in the recovery log,
+//! cuts it, and writes the whole record; anywhere else it refuses naming `prikk doctor --repair-tails`; an importer asks, for each branch it will move, before its first
 //! write; the append to the received index makes the tail check itself; `archive export` refuses a ref log with damage inside; and `verify` and `doctor` name no command that
 //! refuses where they stand.
 //!
@@ -420,43 +420,53 @@ fn bundle_preview_adopt_says_what_the_import_would_refuse() {
     let _ = std::fs::remove_dir_all(&fx.root);
 }
 
-/// No key: the maintainer's public key is adopted, the seed is not at hand. A delivery that carries the sender's own records is adopted without signing; the leftover of a
-/// stopped adoption is walked to its end with the commands `verify` names.
+/// No key: the maintainer's public key is adopted, the seed is not at hand. A delivery that carries the sender's own records is adopted without signing. **Over the leftover of its
+/// own stopped adoption it goes on at once** (exit 0, `verify` 0, the branch there), whatever the leftover is: nothing, 12 bytes, one byte less than the record, zeros. Over
+/// another branch's leftover it refuses and writes nothing; the other branch's delivery finishes that one, and then this one goes on: each exit 0.
 #[test]
 fn a_repository_with_no_key_goes_on_after_a_stopped_adoption_of_records() {
     let fx = Fixture::new("part7-nokey");
-    let t = fx.state(Kind::Records, "own12");
-    let report = said(&support::verify(&t));
-    let named = mending_commands(&report);
-    assert!(
-        named
-            .iter()
-            .all(|command| !command.contains("--repair-tails")),
-        "verify names a repair that refuses beside a stopped publication: {report}"
-    );
-    // The way out that needs no key: the same import again, over a log that still holds the leftover.
-    let output = prikk_without_a_key(&t)
-        .args([
-            "bundle",
-            "import",
-            "--input",
-            fx.files.join("xr.b").to_str().unwrap(),
-            "--adopt",
-        ])
-        .output()
-        .unwrap();
-    let again = said(&output);
-    // Either it goes on, or it refuses naming a command that works without a key; a refusal that names `ref complete` here says it signs, and says what to do instead.
-    if code(&output) != 0 {
+    let import_without_a_key = |repo: &Path, branch: &str| {
+        let name = branch.trim_start_matches("heads/");
+        prikk_without_a_key(repo)
+            .args([
+                "bundle",
+                "import",
+                "--input",
+                fx.files.join(format!("{name}r.b")).to_str().unwrap(),
+                "--adopt",
+            ])
+            .output()
+            .unwrap()
+    };
+    for state in ["own0", "own12", "ownm1", "ownzeros"] {
+        let t = fx.state(Kind::Records, state);
+        let output = import_without_a_key(&t, "heads/x");
+        assert_eq!(code(&output), 0, "{state}: {}", said(&output));
+        assert_eq!(verify_code(&t), 0, "{state}: verify after the import");
         assert!(
-            again.contains("it signs")
-                || again.contains("--adopt")
-                || again.contains("repair-tails"),
-            "the refusal names no way out: {again}"
+            said(&run(&t, &["branch", "list"])).contains("heads/x"),
+            "{state}: heads/x is not there"
         );
-    } else {
-        assert_eq!(verify_code(&t), 0, "{again}");
+        let _ = std::fs::remove_dir_all(&t);
     }
+    // Another branch's stopped adoption: refused, nothing written; its own delivery finishes it; then this one.
+    let t = fx.state(Kind::Records, "other12");
+    let before = support::store_bytes_but_the_caches(&t);
+    let refused = import_without_a_key(&t, "heads/x");
+    assert_ne!(code(&refused), 0, "{}", said(&refused));
+    assert_eq!(support::store_bytes_but_the_caches(&t), before);
+    for branch in ["heads/y", "heads/x"] {
+        let output = import_without_a_key(&t, branch);
+        assert_eq!(code(&output), 0, "{branch}: {}", said(&output));
+    }
+    assert_eq!(verify_code(&t), 0);
+    let branches = said(&run(&t, &["branch", "list"]));
+    assert!(
+        branches.contains("heads/x") && branches.contains("heads/y"),
+        "{branches}"
+    );
+    let _ = std::fs::remove_dir_all(&t);
     let _ = std::fs::remove_dir_all(&fx.root);
 }
 
@@ -507,6 +517,91 @@ fn verify_and_doctor_name_no_command_that_refuses_beside_a_stopped_publication()
         "doctor --repair-tails",
     );
     assert_eq!(verify_code(&t), 0);
+    let _ = std::fs::remove_dir_all(&fx.root);
+}
+
+/// **Beside the journal of a stopped archive import, `verify` and `doctor` name what works there: the same import again, or the cancel; not `ref complete`**, which refuses
+/// like every writer while the journal is present. Where the journal does not read, only the cancel. The text, `verify --format json` (the issue's message and the way out's)
+/// and `doctor` say the same, and the way out's typed repair is `manual`. (The journal is made by hand: `verify` reads only its id; the real stopped imports are walked by
+/// `torn_log_archive_adopt` in `real_kill_sweep`.)
+#[test]
+fn verify_and_doctor_name_the_import_and_not_ref_complete_beside_an_import_journal() {
+    let fx = Fixture::new("part7-journal-words");
+    for readable in [true, false] {
+        let t = fx.state(Kind::Bundle, "own12");
+        let mut journal = b"PRIMPJ01".to_vec();
+        journal.extend([0_u8, 1]);
+        journal.extend(0_u8..32);
+        journal.extend([0_u8, 0]);
+        let checksum = prikk_hash::sha256(&journal);
+        journal.extend_from_slice(&checksum);
+        let id = if readable {
+            prikk_hash::to_hex(&journal[10..42])[..16].to_string()
+        } else {
+            journal.pop();
+            prikk_hash::to_hex(&prikk_hash::sha256(&journal))[..16].to_string()
+        };
+        std::fs::create_dir_all(t.join(".prikk/import")).unwrap();
+        std::fs::write(t.join(".prikk/import/journal"), &journal).unwrap();
+        let cancel = format!("`prikk doctor --cancel-import {id}`");
+
+        let verify = said(&support::verify(&t));
+        let doctor = said(&run(&t, &["doctor"]));
+        let json_output = support::prikk(&t)
+            .args(["verify", "--format", "json"])
+            .output()
+            .unwrap();
+        let json = support::json::parse(&String::from_utf8_lossy(&json_output.stdout));
+        let issue_message = json
+            .get("ref_publication_issues")
+            .as_array()
+            .iter()
+            .find(|issue| issue.get("code").as_str() == "PRIKK-VERIFY-REF-POINTER-LEADS-LOG")
+            .expect("the pointer leads the log")
+            .get("message")
+            .as_str()
+            .to_string();
+        let ways = json.get("ways_out").as_array();
+        let way = ways
+            .iter()
+            .find(|way| way.get("kind").as_str() == "ref-publication")
+            .expect("a ref-publication way out");
+        let way_message = way.get("message").as_str().to_string();
+        assert_eq!(way.get("repair").get("action").as_str(), "manual");
+        for (what, text) in [
+            ("verify", &verify),
+            ("doctor", &doctor),
+            ("the issue's message in JSON", &issue_message),
+            ("the way out's message in JSON", &way_message),
+        ] {
+            let label = format!("readable {readable}, {what}");
+            assert!(
+                !text.contains("prikk ref complete"),
+                "{label} names `ref complete`:\n{text}"
+            );
+            assert!(
+                text.contains(&cancel),
+                "{label} does not name the cancel {cancel}:\n{text}"
+            );
+            if readable {
+                assert!(
+                    text.contains("run the same import again (it resumes"),
+                    "{label} does not name the import again:\n{text}"
+                );
+            } else {
+                assert!(
+                    text.contains("does not read") && !text.contains("(it resumes"),
+                    "{label}: a journal that does not read has the cancel only:\n{text}"
+                );
+            }
+        }
+        // The one sentence, in the three places that print a way out.
+        assert!(
+            issue_message.ends_with(&way_message),
+            "{issue_message}\n{way_message}"
+        );
+        let _ = std::fs::remove_dir_all(&t);
+    }
     let _ = std::fs::remove_dir_all(&fx.root);
 }
 

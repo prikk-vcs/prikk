@@ -64,7 +64,9 @@ fn clear_locks(ctx: &Ctx, dir: &Path) -> Result<(), String> {
 }
 
 /// Sweep `shape`; returns the number of leftovers judged. Panics, naming the ordinal and the tear, where one is not walked to a sound end.
-pub fn sweep(ctx: &Ctx, shape: &Shape) -> usize {
+/// `resumes`: the command is an import that resumes its own stopped run (`archive import`), so the same command again must go through at once. The other commands refuse an
+/// interrupted publication by design and name `ref complete`; for them the way the refusal names is walked.
+pub fn sweep(ctx: &Ctx, shape: &Shape, resumes: bool) -> usize {
     let total = dry_count(ctx, shape);
     let full = ctx.root.join(format!("torn-full-{}", shape.name));
     let _ = std::fs::remove_dir_all(&full);
@@ -86,17 +88,31 @@ pub fn sweep(ctx: &Ctx, shape: &Shape) -> usize {
         "{}: the command wrote no ref-log record",
         shape.name
     );
-    let record = &full_log[usize::try_from(base_log_len).unwrap()..];
-    let first_len =
-        HEADER + usize::try_from(u64::from_be_bytes(record[42..50].try_into().unwrap())).unwrap();
+    // The records the finished command wrote, in order: `(offset in the log, length)`. A command may publish several refs, one record each.
+    let new_bytes = &full_log[usize::try_from(base_log_len).unwrap()..];
+    let mut records: Vec<(u64, usize)> = Vec::new();
+    let mut at = 0;
+    while at < new_bytes.len() {
+        let body = u64::from_be_bytes(new_bytes[at + 42..at + 50].try_into().unwrap());
+        let len = HEADER + usize::try_from(body).unwrap();
+        assert!(
+            len > 12 && at + len <= new_bytes.len(),
+            "{}: a record of length {len} at {at} is not in the log's new bytes",
+            shape.name
+        );
+        records.push((base_log_len + at as u64, len));
+        at += len;
+    }
     assert!(
-        first_len > 12 && first_len <= record.len(),
-        "{}: the first record's length {first_len} is not in the log's new bytes",
+        !records.is_empty(),
+        "{}: the command wrote no ref-log record",
         shape.name
     );
     let work = ctx.root.join(format!("torn-work-{}", shape.name));
     let sink = ctx.root.join(format!("torn-out-{}.txt", shape.name));
     let mut leftovers = 0;
+    let mut settled: std::collections::HashMap<u64, u64> =
+        std::collections::HashMap::from([(base_log_len, base_pointer_len)]);
     for n in 1..=total {
         let _ = std::fs::remove_dir_all(&work);
         copy_tree(&shape.base, &work);
@@ -112,11 +128,20 @@ pub fn sweep(ctx: &Ctx, shape: &Shape) -> usize {
             "{}: ordinal {n} was not reached",
             shape.name
         );
-        // The state between the two writes: the pointer index grew, the log did not.
-        if !(size(&work, POINTER_INDEX) > base_pointer_len && size(&work, LOG) == base_log_len) {
+        // The state between a publication's two writes: the pointer index grew past what it was when the log reached its present length, the log did not grow.
+        // (`settled_len` is the pointer index's size the first time the log was seen at this length: the writes go pointer first, so that is the size with every
+        // publication behind the log's end finished.) The leftover is the next record's bytes: with several refs published, the lead is met after each pointer write.
+        let (pointer_len, log_len) = (size(&work, POINTER_INDEX), size(&work, LOG));
+        let settled_len = *settled.entry(log_len).or_insert(pointer_len);
+        let Some(&(_, record_len)) = records.iter().find(|(start, _)| *start == log_len) else {
+            continue;
+        };
+        if pointer_len <= settled_len {
             continue;
         }
-        for tear in [1, 12, first_len - 1] {
+        let record_at = usize::try_from(log_len - base_log_len).unwrap();
+        let record = &new_bytes[record_at..record_at + record_len];
+        for tear in [1, 12, record_len - 1] {
             leftovers += 1;
             let leftover = ctx.root.join(format!("torn-leftover-{}", shape.name));
             let _ = std::fs::remove_dir_all(&leftover);
@@ -130,7 +155,7 @@ pub fn sweep(ctx: &Ctx, shape: &Shape) -> usize {
                     .write_all(&record[..tear])
                     .unwrap();
             }
-            if let Err(message) = judge(ctx, shape, &leftover) {
+            if let Err(message) = judge(ctx, shape, &leftover, resumes) {
                 panic!(
                     "{} killed at ordinal {n}, the ref-log write torn to {tear} byte(s): {message}",
                     shape.name
@@ -143,15 +168,19 @@ pub fn sweep(ctx: &Ctx, shape: &Shape) -> usize {
     leftovers
 }
 
-fn judge(ctx: &Ctx, shape: &Shape, leftover: &Path) -> Result<(), String> {
+fn judge(ctx: &Ctx, shape: &Shape, leftover: &Path, resumes: bool) -> Result<(), String> {
     clear_locks(ctx, leftover)?;
     // 1. Every command `verify` names works.
     let said = text(&ctx.out(leftover, &["verify"]));
-    // **Not judged here: a stopped archive import.** Its journal is present, every writer refuses while it is (*an archive import did not finish ... run the same import again, or
-    // `prikk doctor --cancel-import <id>`*), and `verify` names `ref complete` beside it as it did before this part. That is a finding of its own, in the round's report (0.72.0
-    // does the same with no leftover at all); the walk below follows the refusal, which names the way.
-    let journal_present = size(leftover, ".prikk/import/journal") > 0;
-    for command in named(&said).into_iter().filter(|_| !journal_present) {
+    // Beside the journal of a stopped archive import every writer refuses, `ref complete` too: `verify` names the same import again and the cancel, and the cancel is run below
+    // on a copy like any other command it names.
+    if size(leftover, ".prikk/import/journal") > 0 {
+        assert!(
+            !said.contains("prikk ref complete") && said.contains("prikk doctor --cancel-import"),
+            "a stopped import's journal is present, and verify names `ref complete` or no cancel: {said}"
+        );
+    }
+    for command in named(&said) {
         // `prikk doctor` and `prikk verify` are questions: their exit code is their answer, and where the repository has an issue it is 1.
         // `prikk bundle import --adopt` and `prikk archive import --adopt` are named as the import to run again, with its own arguments: they are not complete commands.
         if matches!(
@@ -181,6 +210,14 @@ fn judge(ctx: &Ctx, shape: &Shape, leftover: &Path) -> Result<(), String> {
     }
     // 2. The command again, and the command a refusal names.
     let mut rerun = real_command(ctx, shape, leftover).output().expect("rerun");
+    // **The same command again goes through at once.** Its own stopped publication is the one whose pointer leads: it saves the leftover, cuts it and writes the record; a publication
+    // already finished writes nothing, and the end behind it is not in its way. (A command that refuses here and names a repair that then works is a way out that costs the work.)
+    if resumes && !rerun.status.success() {
+        return Err(format!(
+            "the same command again refuses: {}",
+            text(&rerun).lines().next().unwrap_or("")
+        ));
+    }
     let mut mended = false;
     for _ in 0..5 {
         if rerun.status.success() {
@@ -281,5 +318,32 @@ pub fn archive_adopt(ctx: &Ctx) -> Shape {
         base,
         args(&["archive", "import", archive.to_str().unwrap(), "--adopt"]),
         |ctx, dir| ctx.clean(dir) && text(&ctx.out(dir, &["branch", "list"])).contains("heads/k1"),
+    )
+}
+
+/// An adopting `archive import` that lands **two** new branches: a stopped import is then met again with the first branch's publication finished and the second's pointer leading,
+/// and the same import again must go through the finished one (it writes nothing) before it finishes the other.
+pub fn archive_adopt_two_branches(ctx: &Ctx) -> Shape {
+    let source = ctx.repo("torn-src-archive-two");
+    ctx.gens(&source, 1, false, 1);
+    for branch in ["heads/k1", "heads/k2"] {
+        ctx.ok(
+            &source,
+            &["branch", "create", branch, "--from", "heads/main"],
+        );
+    }
+    let archive = ctx.root.join("torn-k1-k2.prepo");
+    let _ = std::fs::remove_file(&archive);
+    ctx.ok(&source, &["archive", "export", archive.to_str().unwrap()]);
+    let base = ctx.repo("torn-base-archive-two");
+    ctx.gens(&base, 1, false, 5);
+    shape(
+        "torn-archive-adopt-two",
+        base,
+        args(&["archive", "import", archive.to_str().unwrap(), "--adopt"]),
+        |ctx, dir| {
+            let branches = text(&ctx.out(dir, &["branch", "list"]));
+            ctx.clean(dir) && branches.contains("heads/k1") && branches.contains("heads/k2")
+        },
     )
 }

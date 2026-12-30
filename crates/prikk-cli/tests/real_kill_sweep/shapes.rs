@@ -573,6 +573,29 @@ pub fn ref_complete(ctx: &Ctx) -> Shape {
     )
 }
 
+/// `ref complete` over **its own torn leftover** (0.73.0 step 1, part 7): the pointer leads the log by the second generation, and the log ends in `tear` bytes of the record
+/// that finishes it (`None`: one byte less than the record). The command saves those bytes in the recovery log, cuts them and writes the whole record: new writes, which the
+/// sweep of the plain lead does not pass through. Killed at every mutating syscall, the same command again, or the command a refusal names, ends with `verify` 0.
+pub fn ref_complete_over_a_torn_end(ctx: &Ctx, name: &'static str, tear: Option<usize>) -> Shape {
+    let base = ctx.repo(&format!("base-{name}"));
+    ctx.gens(&base, 1, true, 1);
+    let log = base.join(".prikk/refs/containers/log-a.container");
+    let first = std::fs::read(&log).unwrap();
+    ctx.gens(&base, 1, true, 2);
+    let both = std::fs::read(&log).unwrap();
+    let record = &both[first.len()..];
+    let kept = tear.unwrap_or(record.len() - 1);
+    let mut bytes = first;
+    bytes.extend_from_slice(&record[..kept]);
+    std::fs::write(&log, bytes).unwrap();
+    shape(
+        name,
+        base,
+        args(&["ref", "complete", "heads/main"]),
+        |ctx, d| ctx.tree_files(d) == 1 && ctx.exit(d, &["verify"]) == 0,
+    )
+}
+
 fn damaged_commit_repo(ctx: &Ctx, name: &str) -> PathBuf {
     let base = ctx.repo(name);
     std::fs::write(base.join("a.txt"), "a\n").unwrap();
