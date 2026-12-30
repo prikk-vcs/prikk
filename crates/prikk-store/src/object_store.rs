@@ -647,6 +647,12 @@ impl ObjectReadSnapshot {
         }
         matches!(self.snapshot.lookup(id), Some(entry) if entry.object_type == object_type)
     }
+
+    /// Whether the object index lists `id` under any type, as of when this snapshot was taken. Reads no container.
+    #[must_use]
+    pub(crate) fn index_lists(&self, id: ObjectId) -> bool {
+        self.snapshot.lookup(id).is_some()
+    }
 }
 
 impl ObjectReadSnapshot {

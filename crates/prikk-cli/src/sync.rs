@@ -459,8 +459,9 @@ fn run_tags(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliErro
             }
             ReceivedTagResolution::NotHeld => {
                 println!(
-                    "  resolution: NotHeld (not enough of this repository's history has been \
-                     synced yet)"
+                    "  resolution: NotHeld ({}; nothing is damaged: {})",
+                    prikk_store::TAG_HISTORY_NOT_HERE,
+                    prikk_store::TAG_HISTORY_WAY
                 );
             }
             ReceivedTagResolution::Ambiguous { detail } => {

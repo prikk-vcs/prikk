@@ -418,6 +418,11 @@ pub fn index_lost_advice(layout: &RepositoryLayout, message: &str) -> Option<Str
     if !says_not_held || message.contains(crate::object_store::INDEX_LOST_IT) {
         return None;
     }
+    // 0.73.0 part 3: the advice is for an object **the index does not list**. A sentence names other ids too (a tag's own id, a block that is held), and a container holds those:
+    // asking the containers alone made the advice appear beside every such sentence. Without a readable index nothing can be said to be absent from it.
+    let Ok(index) = crate::object_store::ObjectReadSnapshot::open(layout) else {
+        return None;
+    };
     let mut seen: Vec<&str> = Vec::new();
     for token in message.split(|c: char| !c.is_ascii_hexdigit()) {
         if token.len() != 64 || seen.contains(&token) {
@@ -427,7 +432,7 @@ pub fn index_lost_advice(layout: &RepositoryLayout, message: &str) -> Option<Str
         let Ok(id) = token.parse::<ObjectId>() else {
             continue;
         };
-        if crate::object_store::object_index_lost_it(layout, id) {
+        if !index.index_lists(id) && crate::object_store::object_index_lost_it(layout, id) {
             return Some(format!(
                 " ({token}: a container holds it and the object index does not list it: {})",
                 crate::object_store::INDEX_LOST_IT

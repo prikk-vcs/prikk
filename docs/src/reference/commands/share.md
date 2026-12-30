@@ -493,7 +493,7 @@ Who learns of the work taken back:
 
 #### `sync adopt-tag`
 
-`sync adopt-tag tags/<name>` takes the received tag's full name, with `tags/`. It finds the block of this repository that holds the tag's patch set, and makes a local tag there, signed by this repository's maintainer key. `sync accept` alone does not make it: the patch set must be held by a block of a local branch or tag, which `sync seal` makes. Until then `sync tags` says `resolution: NotHeld`, and after it `resolution: Resolved <block>`.
+`sync adopt-tag tags/<name>` takes the received tag's full name, with `tags/`. It finds the block of this repository that holds the tag's patch set, and makes a local tag there, signed by this repository's maintainer key. `sync accept` alone does not make it: the patch set must be held by a block of a local branch or tag, which `sync seal` makes. Until then `sync tags` says `resolution: NotHeld (no branch here holds the history the tag names; …)`, and after it `resolution: Resolved <block>`. The refusal says the same and what helps: the branch that holds the tag's history must be here first, as a local branch.
 
 An adopted tag stays listed by `sync tags`, with its received signature outcome. The refusals are in *What `sync` refuses*.
 
@@ -529,7 +529,7 @@ Every refusal prints `error: …`. Exit codes are in [Exit codes](../commands.md
 | ``error: integrity error: have-list names ref <a>, but <b> was requested`` (`sync build`) | `1` | the have-list was made for another ref: `prikk sync have <b> --output <file>` in the receiving repository, then build again |
 | `error: invalid name: ref <name> is not a local tag ref; expected tags/<name>` (`sync adopt-tag v1`) | `1` | name the tag `tags/<name>` |
 | `error: integrity error: no received tag named tags/<name> -- nothing to adopt` | `1` | `prikk sync tags` lists the received tags |
-| `error: integrity error: received tag tags/<name> (<id>)'s patch set is not held locally yet -- not enough of this repository's history has been synced to adopt it …` | `1` | seal the accepted claims onto a branch (`sync seal`), then adopt. |
+| `error: precondition not met: received tag tags/<name> (<id>)'s patch set is not held locally yet -- no branch here holds the history the tag names. Nothing is damaged: bring the branch that holds that history here first (…), then adopt the tag` | `1` | bring the branch that holds the tag's history here first: `prikk bundle import --input <file> --adopt` of a bundle of it, or `prikk sync seal` for work taken in with `prikk sync accept`; then `prikk sync adopt-tag` again. Nothing is damaged, and `doctor --repair-index` finds nothing here. A branch that is only *received* (`remotes/heads/<name>`) does not count |
 | `error: integrity error: patch-set digest resolves to <n> distinct local blocks, refusing to pick: <ids>` (`sync adopt-tag`) | `1` | none by itself: the tag's patches are held by more than one block, and nothing picks one |
 | `error: integrity error: tag tags/<name> already exists` (`sync adopt-tag`) | `1` | the tag is adopted already |
 | `error: sync adopt-tag requires <name>` | `2` | name the tag |

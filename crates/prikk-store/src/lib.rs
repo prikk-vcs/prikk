@@ -476,8 +476,9 @@ pub use sync_negotiation::{
     compare_sync_summary, compute_sync_delta, decode_have_list, decode_sync_summary,
 };
 pub use tag_travel::{
-    LocalTagCreation, ReceivedTagResolution, ReceivedTagSummary, TagSignatureVerification,
-    adopt_tag, create_local_tag, create_local_tag_from, list_received_tags, received_tag_ids,
+    LocalTagCreation, ReceivedTagResolution, ReceivedTagSummary, TAG_HISTORY_NOT_HERE,
+    TAG_HISTORY_WAY, TagSignatureVerification, adopt_tag, create_local_tag, create_local_tag_from,
+    list_received_tags, received_tag_ids,
 };
 #[cfg(feature = "test-support")]
 pub use trust::adopt_unchecked_for_test_support;

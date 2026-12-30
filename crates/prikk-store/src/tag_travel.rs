@@ -34,6 +34,12 @@ use crate::patch_set_digest::{PatchSetDigest, PatchSetResolution, resolve_patch_
 use crate::refs::{RefPublication, RefStore, validate_local_tag_ref};
 use crate::trust::{GatedOperation, MaintainerTrustPolicy, verify_signer_trusted};
 
+/// 0.73.0 part 3: what is the matter with a received tag whose patch set no branch here holds, and what helps. **One pair of sentences** for `sync adopt-tag`'s refusal and for the line `sync tags`
+/// prints, so that they say the same. It is no integrity error: the index is sound and nothing is damaged; the history the tag names has not been brought here.
+pub const TAG_HISTORY_NOT_HERE: &str = "no branch here holds the history the tag names";
+/// What helps, for [`TAG_HISTORY_NOT_HERE`]: the branch that holds the tag's history must be here first.
+pub const TAG_HISTORY_WAY: &str = "bring the branch that holds that history here first (`prikk bundle import --input <file> --adopt` of a bundle of it, or `prikk sync seal` for work taken in with `prikk sync accept`), then adopt the tag";
+
 /// The outcome of checking one received `Tag` object's own MAINTAINER signature. Shaped identically
 /// to `ClaimSignatureVerification` and for the same reason (design T6 point 3, T3): **never gating**.
 /// A tag naming a `key_id` this repository has not adopted still accepts -- it reads `Unverifiable`,
@@ -575,9 +581,9 @@ pub fn adopt_tag(
         source_payload.patch_count,
     )? {
         PatchSetResolution::NotHeld => {
-            return Err(PrikkError::Integrity(format!(
-                "received tag {canonical} ({source_tag_id})'s patch set is not held locally yet -- \
-                 not enough of this repository's history has been synced to adopt it"
+            // 0.73.0 part 3: nothing is damaged and no integrity check failed, so this is a precondition, and the sentence says what helps.
+            return Err(PrikkError::Precondition(format!(
+                "received tag {canonical} ({source_tag_id})'s patch set is not held locally yet -- {TAG_HISTORY_NOT_HERE}. Nothing is damaged: {TAG_HISTORY_WAY}"
             )));
         }
         PatchSetResolution::Resolved(block_id) => block_id,

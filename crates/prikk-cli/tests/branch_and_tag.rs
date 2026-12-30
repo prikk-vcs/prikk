@@ -16,6 +16,8 @@ mod dc60_branch_management;
 mod dc61_branch_closure;
 #[path = "branch_and_tag/dc63_tag_surface.rs"]
 mod dc63_tag_surface;
+#[path = "branch_and_tag/part3_a_tag_whose_history_is_not_here.rs"]
+mod part3_a_tag_whose_history_is_not_here;
 #[path = "branch_and_tag/rfc117_stage3_tag_travel_cli.rs"]
 mod rfc117_stage3_tag_travel_cli;
 #[path = "branch_and_tag/rfc147_tag_ref_resolution.rs"]

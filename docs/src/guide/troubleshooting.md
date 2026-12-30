@@ -947,6 +947,12 @@ You were sent an object you already hold, with signatures yours does not carry: 
 
 `sync accept` reads the artifact twice, to validate every object and to write it. The file changed between the reads (a copy still being written, a sync tool, an editor), so the changed object was refused before it was written. The objects written before it were validated first and can stay. Run the same `sync accept` again once the file is stable; stored objects are skipped. If another tool touches the drive, copy the artifact to a local path first.
 
+### ``error: precondition not met: received tag tags/<name> (<id>)'s patch set is not held locally yet -- no branch here holds the history the tag names. Nothing is damaged: …``
+
+`prikk sync adopt-tag` makes a local tag at a block of this repository that holds the tag's history, and no local branch holds it yet (`prikk sync tags` says `NotHeld`, in the same words). The tag was received, and nothing is damaged: the object index is sound, `prikk verify` passes and `prikk doctor --repair-index` finds nothing. 0.71.0 and 0.72.0 added *a container holds it and the object index does not list it* to this refusal, which sent people to a repair that does nothing.
+
+Bring the branch that holds the tag's history here first, as a local branch: `prikk bundle import --input <file> --adopt` of a bundle of it, or `prikk sync seal` for work taken in with `prikk sync accept`. A branch that is only received (`remotes/heads/<name>`) does not count. Then run `prikk sync adopt-tag tags/<name>` again.
+
 ### `error: precondition not met: sync seal <ref>: claim <id> builds on block <id>, which <ref> does not reach …`
 
 The claim was made on a block that the tip of `<ref>` does not reach: `<ref>` has no history yet, is behind, or is on another line. Sealing would drop that history, so nothing was written. The message names one next step ([What `sync` refuses](../reference/commands/share.md#what-sync-refuses)):
