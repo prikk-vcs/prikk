@@ -193,6 +193,25 @@ pub(super) fn as_said_for_received_adopt(message: &str, received_ref_name: &str)
             "run `prikk bundle import --input <file> --adopt` with a bundle made by",
         )
         .replace("run the import again", &again)
+        .replace("run the same import again", &again)
+        // The files of history that fails `verify` are read from the received branch, which this is already: only the half that reads is left.
+        .replace(
+            "to read its files anyway, run the same import without `--adopt`, which keeps the history as a received branch (`prikk verify` notes it and does not fail), then",
+            "its files are read from the received branch it already is (`prikk verify` notes it and does not fail):",
+        )
+        .replace(
+            "this bundle's own objects are already written; run",
+            "the received objects are already written; run",
+        )
+        // *The pointer under X is written* is said of an import that lands nothing beside; here the pointer is the delivery, and the command removes it.
+        .replace(
+            &format!(", so no pointer under {received_ref_name} is written"),
+            "",
+        )
+        .replace(
+            &format!("; nothing else is adopted, and no pointer under {received_ref_name} is written"),
+            "; nothing else is adopted",
+        )
         .replace(
             "then the import again",
             &format!("then `prikk received adopt {received_ref_name}`"),
@@ -203,6 +222,10 @@ pub(super) fn as_said_for_received_adopt(message: &str, received_ref_name: &str)
             ),
             "; there is nothing to adopt",
         )
+        // An object the received history names and the store does not hold: the history was received earlier, and it is damaged here.
+        .replace("was not written by the import", "is not held here")
+        .replace("bundle import --adopt: ", "received adopt: ")
+        .replace("an earlier run of this import", "an earlier run of this command")
         .replace("this bundle (RefState", "the received branch (RefState")
         .replace("this bundle's history for", "the received history for")
         .replace("this bundle's tip", "the received tip")

@@ -131,7 +131,13 @@ pub fn maintainer_key_is_adopted(layout: &RepositoryLayout, key_id: &str) -> boo
 
 /// D1 (RFC 154 §6): a bundle that carries no records is published under the receiver's own key, and the receiver has none that can sign
 /// here. Refused before anything is written, naming both ways on, the flag first (it is the way meant for a forge).
-pub const NO_RECORDS_NO_KEY: &str = "this bundle carries no ref-log records and this repository has no usable maintainer key of its own: ask the sender for a bundle made with `prikk bundle export --with-ref-log`, or create a key with `prikk setup` (`prikk key status --role maintainer` says what is missing)";
+#[must_use]
+pub fn no_records_no_key() -> String {
+    format!(
+        "this bundle carries no ref-log records and this repository has no usable maintainer key of its own: ask the sender for a bundle made with `prikk bundle export --with-ref-log`, or make a key: {}, then run `prikk trust maintainer add --key-id <id> --public-key <hex>` with them (`prikk key status --role maintainer` says where prikk looks for the seed, and what is missing)",
+        crate::new_key_route::new_key_makes(crate::new_key_route::NewKeyRole::Maintainer)
+    )
+}
 
 /// The `refusal-v1` id of an advance refused because something it brings fails `prikk verify` (0.70.0 fix rounds 3 and 4; RFC 154 §4 condition 3 and §9).
 pub const DELIVERED_HISTORY_FAILS_VERIFY: &str = "delivered-history-fails-verify";
@@ -475,7 +481,7 @@ pub(super) fn plan_adoption(
     if published_with == PublishedWith::OwnKey {
         // The receiver signs the local ref log: its key must be adopted here, like every publisher's, and a refusal is before any write.
         let Some(key_id) = adoption.key_id.as_deref() else {
-            return Err(PrikkError::Precondition(NO_RECORDS_NO_KEY.to_string()));
+            return Err(PrikkError::Precondition(no_records_no_key()));
         };
         crate::trust::verify_key_identity_trusted(layout, key_id, adoption.public_key)
             // Already a `Precondition`, which prints its own *precondition not met:*; wrapping its text in another printed it twice (0.69.0 Series 5, D4).

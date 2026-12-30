@@ -84,7 +84,8 @@ fn run_adopt(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliErr
     let signer = crate::maintainer_signer_from_env().map_err(|_| {
         CliError::Failure(format!(
             "received adopt: this repository has no usable maintainer key of its own, and a plain import did not store the sender's ref-log records, which would publish {ref_name} without one: \
-             run `prikk bundle import --input <file> --adopt` with a bundle made by `prikk bundle export --with-ref-log`, or create a key with `prikk setup` (`prikk key status --role maintainer` says what is missing)"
+             run `prikk bundle import --input <file> --adopt` with a bundle made by `prikk bundle export --with-ref-log`, or make a key: {}, then run `prikk trust maintainer add --key-id <id> --public-key <hex>` with them (`prikk key status --role maintainer` says where prikk looks for the seed, and what is missing)",
+            prikk_store::new_key_makes(prikk_store::NewKeyRole::Maintainer)
         ))
     })?;
     let adoption = prikk_store::BundleAdoption {

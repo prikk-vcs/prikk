@@ -46,8 +46,8 @@ use prikk_error::PrikkError;
 use prikk_store::{
     BundleAdoption, BundleImportOptions, BundleManifest, BundleScope,
     DEFAULT_BUNDLE_MAX_OBJECT_BYTES, DEFAULT_BUNDLE_MAX_OBJECT_COUNT,
-    DEFAULT_BUNDLE_MAX_TOTAL_BYTES, NO_RECORDS_NO_KEY, export_bundle, export_bundle_with_ref_log,
-    import_bundle_adopting, read_bundle_scope, verify_bundle,
+    DEFAULT_BUNDLE_MAX_TOTAL_BYTES, export_bundle, export_bundle_with_ref_log,
+    import_bundle_adopting, no_records_no_key, read_bundle_scope, verify_bundle,
 };
 
 /// Dispatch `prikk bundle [export|import|preview|verify]`.
@@ -299,7 +299,8 @@ pub(crate) fn print_bundle_import_plain(
     // Not printed where the branch advanced or had nothing to adopt (Part 3 fix review, §2.1): they describe the delivery against a received
     // pointer, which that import did not write, and *class: diverged* beside a successful advance reads as a failure. A pointer that is kept
     // names itself below. The JSON keeps `import_class` and the rest.
-    if !(report.adopted && report.extended_existing_branch) && !nothing_to_adopt {
+    // `received adopt` reads no file: the class and the chain are fixed values there (the delivery against itself), and *already at tip* beside *adopted* misleads. The JSON keeps the fields.
+    if from_a_file && !(report.adopted && report.extended_existing_branch) && !nothing_to_adopt {
         println!("class: {}", report.class.as_str());
         if let Some(chain) = report.ref_state_chain {
             println!("ref state chain: {}", chain.as_str());
@@ -323,8 +324,9 @@ pub(crate) fn print_bundle_import_plain(
             ),
             _ if report.meeting.is_some() => println!(
                 "note: {ref_name} names the block the sender's chain ends at, by one state signed with your own maintainer key; the sender's states and records are stored and not published \
-                 here, and no MAINTAINER key was trusted by this import",
-                ref_name = report.landed_as
+                 here, and no MAINTAINER key was trusted by this {this}",
+                ref_name = report.landed_as,
+                this = if from_a_file { "import" } else { "command" }
             ),
             _ if !from_a_file => println!(
                 "note: {ref_name} is now a local branch, published under this repository's own maintainer key over the RefStates received earlier; \
@@ -734,7 +736,7 @@ fn no_key_sentence(
 ) -> String {
     match prikk_store::read_bundle_origin_ref(source, options) {
         Ok(ref_name) if ref_name.starts_with("tags/") => prikk_store::no_key_for_a_tag(&ref_name),
-        _ => NO_RECORDS_NO_KEY.to_string(),
+        _ => no_records_no_key(),
     }
 }
 

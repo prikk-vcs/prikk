@@ -91,8 +91,8 @@ mod reach;
 mod write_order;
 
 pub use adopt::{
-    AdoptionRequest, BundleAdoption, CurrentBranchReader, NO_RECORDS_NO_KEY, OpenSigner,
-    maintainer_key_is_adopted,
+    AdoptionRequest, BundleAdoption, CurrentBranchReader, OpenSigner, maintainer_key_is_adopted,
+    no_records_no_key,
 };
 
 use prikk_error::{PrikkError, Result};
@@ -2270,7 +2270,7 @@ pub fn read_bundle_scope(
     decision::read_scope(source, options)
 }
 
-/// [`NO_RECORDS_NO_KEY`] for a bundle **of a tag** (0.70.0 fix 5, review 100 §2.4): `--with-ref-log` is refused for a tag at export, so naming it sent the reader to a command that
+/// [`no_records_no_key`] for a bundle **of a tag** (0.70.0 fix 5, review 100 §2.4): `--with-ref-log` is refused for a tag at export, so naming it sent the reader to a command that
 /// cannot work. `--adopt` adopts branches only, so what works is the import without it, which keeps the tag as `remotes/<ref>`.
 #[must_use]
 pub fn no_key_for_a_tag(ref_name: &str) -> String {
@@ -2456,7 +2456,7 @@ fn import_bundle_adopting_locked(
             if plan.meet.is_some() && adoption.signer.is_none() =>
         {
             let Some(open) = adoption.open_signer else {
-                return Err(PrikkError::Precondition(NO_RECORDS_NO_KEY.to_string()));
+                return Err(PrikkError::Precondition(no_records_no_key()));
             };
             let signer = open().map_err(|why| {
                 PrikkError::Precondition(format!(

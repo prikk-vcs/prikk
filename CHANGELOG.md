@@ -31,6 +31,7 @@ All notable changes to prikk are recorded here, and for releases before the curr
   - `doctor` said *no automated repair* beside an incomplete end of an object container where nothing needed is missing.
   - The steps `archive export` prints for work under a retired AUTHOR key left out that the receiver must be format 12; a lost marker restored as 12 said only that the chain holds a retirement.
   - `trust author list` left out a retirement the trust record holds and no work has shown.
+  - `bundle import --adopt` of a bundle without records, in a repository with no key, sent people to `prikk setup`, which is refused in a repository that exists; it names `prikk key generate --out <path> --role maintainer` and the `trust maintainer add` line it prints.
   - `prikk help diff` said a bare `diff` writes nothing, and `sync adopt-tag` was told `<name>` and not `tags/<name>`.
 
 ### Output changes

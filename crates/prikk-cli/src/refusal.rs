@@ -273,7 +273,7 @@ fn json_requested() -> bool {
 }
 
 /// The `command` field for a refusal whose raise site did not name one: the command, with its subcommand where the command line has one
-/// (`bundle-import`, `archive-verify`, `trust-maintainer-add`, `sync-pending`, `key-status`), the same spelling the five original emitters used.
+/// (`bundle-import`, `archive-verify`, `trust-maintainer-add`, `sync-pending`, `key-status`, `received-adopt`), the same spelling the five original emitters used.
 pub(crate) fn command_label(args: &[String]) -> String {
     let word = |index: usize| {
         args.get(index)
@@ -281,10 +281,12 @@ pub(crate) fn command_label(args: &[String]) -> String {
             .filter(|w| !w.starts_with('-'))
     };
     match word(0) {
-        Some(first @ ("archive" | "bundle" | "sync" | "key" | "format")) => match word(1) {
-            Some(second) => format!("{first}-{second}"),
-            None => first.to_owned(),
-        },
+        Some(first @ ("archive" | "bundle" | "sync" | "key" | "format" | "received")) => {
+            match word(1) {
+                Some(second) => format!("{first}-{second}"),
+                None => first.to_owned(),
+            }
+        }
         Some("trust") => match (word(1), word(2)) {
             // `trust apply <file>`: the file is not part of the command's name.
             (Some("apply"), _) => "trust-apply".to_owned(),

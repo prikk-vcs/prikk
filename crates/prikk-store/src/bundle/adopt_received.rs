@@ -35,16 +35,19 @@ pub fn adopt_received_branch(
         )));
     };
     let origin_ref_name = origin_ref_name.to_string();
+    // **Every error and note of this command goes through the one function** (`as_said_for_received_adopt`), whichever step of the shared decision made it.
     let mut report = adopt_locked(
         layout,
         received_ref_name,
         &origin_ref_name,
         adoption,
         allow_non_fast_forward,
-    )?;
+    )
+    .map_err(|error| said_for_received_adopt(error, received_ref_name))?;
     // After the locks are released, as the import does: a kill between the publication and the removal leaves the pointer, which `received remove` clears.
     if report.adopted || report.adopt_reason.is_some() {
-        settle_received_pointer(layout, &mut report)?;
+        settle_received_pointer(layout, &mut report)
+            .map_err(|error| said_for_received_adopt(error, received_ref_name))?;
     }
     Ok(report)
 }
@@ -157,7 +160,10 @@ fn adopt_locked(
                 .as_ref()
                 .filter(|meet| meet.moves)
                 .map(super::adopt_meet::MeetPlan::report);
-            report.adopt_reason.clone_from(&plan.remote_reason);
+            report.adopt_reason = plan
+                .remote_reason
+                .as_deref()
+                .map(|reason| as_said_for_received_adopt(reason, received_ref_name));
             report.materialization = outcome.materialization;
             report.adopted_history_note =
                 super::record_what_the_adoption_confirms(layout, &object_store, &plan);
@@ -208,3 +214,6 @@ fn said_for_received_adopt(error: PrikkError, received_ref_name: &str) -> PrikkE
         other => other,
     }
 }
+
+#[cfg(test)]
+mod tests;

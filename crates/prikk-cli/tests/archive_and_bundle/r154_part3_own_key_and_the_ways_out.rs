@@ -131,7 +131,11 @@ fn a_receiver_with_no_key_is_refused_for_a_bundle_without_records_and_nothing_is
     let flag = said
         .find("bundle export --with-ref-log")
         .expect("names the flag");
-    let setup = said.find("prikk setup").expect("names setup");
+    // Round 4 review §3.1: `prikk setup` is refused in a repository that exists; the way that works is `key generate`.
+    let setup = said
+        .find("prikk key generate --out <path> --role maintainer")
+        .expect("names key generate");
+    assert!(!said.contains("prikk setup"), "{said}");
     assert!(
         flag < setup,
         "the way meant for a forge comes first: {said}"

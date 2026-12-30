@@ -86,6 +86,11 @@ fn no_key_then_the_key_then_adopt() {
         "pointer: {said}"
     );
     assert!(adopted_branch_exists(&d), "{said}");
+    // §3.4: the class and the chain are fixed values here, and *already at tip* beside *adopted* misleads: the text leaves them out (the JSON keeps the fields).
+    assert!(
+        !said.contains("class:") && !said.contains("ref state chain:"),
+        "{said}"
+    );
     assert_eq!(
         std::fs::read_to_string(d.repo.join("a.txt")).unwrap(),
         "a.txt\n"
@@ -226,7 +231,10 @@ fn a_repository_with_no_key_is_refused_before_the_first_write() {
         said.contains("prikk bundle export --with-ref-log"),
         "{said}"
     );
-    assert!(said.contains("prikk setup"), "{said}");
+    assert!(
+        said.contains("prikk key generate --out <path> --role maintainer"),
+        "{said}"
+    );
     assert_eq!(d.store(), before, "before the first write");
     assert!(!d.repo.join("a.txt").exists());
 }
@@ -399,6 +407,8 @@ fn json_is_the_imports_shape() {
         said.contains("\"schema_version\": \"refusal-v1\""),
         "{said}"
     );
+    // One command, one name (round 4 review §3.5): every refusal of `received adopt` is `received-adopt`, as `bundle import` prints `bundle-import`.
+    assert!(said.contains("\"command\": \"received-adopt\""), "{said}");
 }
 
 /// Only a received branch is adopted, and only one that is here.
@@ -424,9 +434,9 @@ fn only_a_received_branch_that_is_here() {
     assert_eq!(usage.status.code(), Some(2), "{}", text(&usage));
 }
 
-/// **A closed branch, and queued work for the ref**: the import's refusals, said with this command where they sent the reader back to the import, and with nothing written.
+/// **Queued work for the ref**: the import's refusal, said with this command where they sent the reader back to the import, and with nothing written.
 #[test]
-fn a_closed_branch_and_queued_work_say_this_command() {
+fn queued_work_for_the_ref_says_this_command() {
     let (l, d) = received_here("p2-closed", false);
     d.adopt(L_KEY);
     support::ok(&d.run(&ADOPT), "the first adoption");
@@ -452,11 +462,24 @@ fn a_closed_branch_and_queued_work_say_this_command() {
         "{queued}"
     );
     assert_eq!(d.store(), before);
-    support::ok(
-        &d.run(&["seal", "--allow-no-audit", "--ref", "heads/main"]),
-        "seal",
-    );
+}
 
+/// **Closed, then reopened** (round 4 review §3.2): the branch was adopted from the sender's records, the next delivery came plain, the branch was closed. After the reopen the command advances it, and **the notes
+/// agree**: the one that says the pointer is removed is not beside one that says no pointer is written.
+#[test]
+fn closed_then_reopened_says_one_thing_of_the_pointer() {
+    let l = Machine::new("p2-reopen-l", L_KEY, &[L_KEY, D_KEY]);
+    let d = Machine::new("p2-reopen-d", D_KEY, &[L_KEY, D_KEY]);
+    l.work("a.txt");
+    support::ok(
+        &d.take(&l.export("p2-reopen-0", true), &["--adopt"]),
+        "d adopts the first delivery",
+    );
+    l.work("b.txt");
+    support::ok(
+        &d.take(&l.export("p2-reopen-1", true), &[]),
+        "d takes the second as received",
+    );
     for args in [
         &["branch", "create", "heads/other", "--from", "heads/main"][..],
         &["branch", "switch", "heads/other"][..],
@@ -475,4 +498,128 @@ fn a_closed_branch_and_queued_work_say_this_command() {
     );
     assert!(!said.contains("this import"), "{said}");
     assert_eq!(d.store(), before);
+    support::ok(&d.run(&["branch", "reopen", "heads/main"]), "reopen");
+    let reopened = d.run(&ADOPT);
+    support::ok(&reopened, "adopt, after the reopen");
+    let said = text(&reopened);
+    assert!(
+        said.contains("removed the received pointer remotes/heads/main"),
+        "{said}"
+    );
+    assert!(!said.contains("no pointer under"), "{said}");
+    assert!(
+        !said.contains("this bundle") && !said.contains("this import"),
+        "{said}"
+    );
+    d.verify_ok("verify");
+}
+
+/// What a person with no key does with the sentence: runs `prikk key generate --out <path> --role maintainer`, then the `trust maintainer add` line it prints, then the command again with the seed where it was made.
+/// Returns the output of that command.
+fn follow_the_key_sentence(d: &Machine, again: &[&str], tag: &str) -> std::process::Output {
+    let path = std::env::temp_dir().join(format!("p2-{tag}-{}.seed", support::unique_suffix()));
+    let made = support::prikk(&d.repo)
+        .args([
+            "key",
+            "generate",
+            "--out",
+            path.to_str().unwrap(),
+            "--role",
+            "maintainer",
+        ])
+        .output()
+        .unwrap();
+    support::ok(&made, "the key the sentence says to make");
+    let printed = text(&made);
+    let field = |label: &str| {
+        printed
+            .lines()
+            .find_map(|line| line.strip_prefix(label))
+            .map(|rest| rest.split_whitespace().next().unwrap().to_string())
+            .unwrap_or_else(|| panic!("no `{label}` in: {printed}"))
+    };
+    let (key_id, public_key) = (field("key id: "), field("public key: "));
+    support::ok(
+        &d.run(&[
+            "trust",
+            "maintainer",
+            "add",
+            "--key-id",
+            &key_id,
+            "--public-key",
+            &public_key,
+        ]),
+        "the trust line it printed",
+    );
+    support::prikk(&d.repo)
+        .env("PRIKK_MAINTAINER_SEED_FILE", &path)
+        .env("PRIKK_AUTHOR_KEY_ID", support::AUTHOR_KEY_ID)
+        .env(
+            "PRIKK_AUTHOR_SEED_FILE",
+            support::seed_file(support::AUTHOR_SEED_HEX),
+        )
+        .args(again)
+        .output()
+        .unwrap()
+}
+
+/// **The sentence of a repository with no key names commands that work** (round 4 review §3.1): `prikk setup` is refused in a repository that exists, so the sentence says `prikk key generate --out <path> --role
+/// maintainer` and the `trust maintainer add` line it prints. Both commands that say it are followed to a published branch. Perturbation: the old sentence (`prikk setup`) fails the first assertion of each.
+#[test]
+fn the_commands_of_the_no_key_sentence_end_in_a_published_branch() {
+    // `received adopt`
+    let (_l, d) = received_here("p2-keysentence-received", false);
+    d.adopt(L_KEY);
+    let refused = d.keyless(&ADOPT);
+    let said = text(&refused);
+    assert!(
+        said.contains("prikk key generate --out <path> --role maintainer"),
+        "{said}"
+    );
+    assert!(
+        said.contains("prikk trust maintainer add --key-id <id> --public-key <hex>"),
+        "{said}"
+    );
+    assert!(!said.contains("prikk setup"), "{said}");
+    let adopted = follow_the_key_sentence(&d, &ADOPT, "received");
+    support::ok(&adopted, "received adopt, after the sentence");
+    assert!(
+        text(&adopted).contains("heads/main: adopted as a local branch"),
+        "{}",
+        text(&adopted)
+    );
+    d.verify_ok("verify");
+
+    // `bundle import --adopt` of a bundle without records
+    let l = Machine::new("p2-keysentence-import-l", L_KEY, &[L_KEY, D_KEY]);
+    l.work("a.txt");
+    let bundle = l.export("p2-keysentence-import", false);
+    let d = Machine::new("p2-keysentence-import-d", D_KEY, &[L_KEY]);
+    let refused = d.keyless(&[
+        "bundle",
+        "import",
+        "--input",
+        bundle.to_str().unwrap(),
+        "--adopt",
+    ]);
+    let said = text(&refused);
+    assert!(
+        said.contains("prikk key generate --out <path> --role maintainer"),
+        "{said}"
+    );
+    assert!(!said.contains("prikk setup"), "{said}");
+    let adopted = follow_the_key_sentence(
+        &d,
+        &[
+            "bundle",
+            "import",
+            "--input",
+            bundle.to_str().unwrap(),
+            "--adopt",
+        ],
+        "import",
+    );
+    support::ok(&adopted, "bundle import --adopt, after the sentence");
+    assert!(d.repo.join("a.txt").exists());
+    d.verify_ok("verify");
 }

@@ -286,7 +286,8 @@ fn a_receiver_with_no_maintainer_key_is_refused_before_any_write() {
     assert_eq!(output.status.code(), Some(1), "{said}");
     assert!(
         said.contains("prikk key status --role maintainer")
-            && said.contains("prikk setup")
+            && said.contains("prikk key generate --out <path> --role maintainer")
+            && !said.contains("prikk setup")
             && said.contains("bundle export --with-ref-log"),
         "{said}"
     );

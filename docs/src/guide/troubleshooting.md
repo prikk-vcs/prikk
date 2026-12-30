@@ -928,7 +928,7 @@ The same import, in a repository with no maintainer key that can sign, found uns
 
 ### ``error: bundle import --adopt: this bundle carries no ref-log records and this repository has no usable maintainer key of its own: …``
 
-Adopting a bundle without ref-log records (a plain `bundle export`) signs one record for each new state, and this repository has no key that can sign. Nothing was written. Ask the sender for `prikk bundle export --ref heads/main --with-ref-log --output <file>`, which needs no key of yours, or create and adopt a key (`prikk setup`; `prikk key status --role maintainer` says what is missing). `bundle preview --adopt` refuses the same way.
+Adopting a bundle without ref-log records (a plain `bundle export`) signs one record for each new state, and this repository has no key that can sign. Nothing was written. Ask the sender for `prikk bundle export --ref heads/main --with-ref-log --output <file>`, which needs no key of yours, or make a key and adopt it: `prikk key generate --out <path> --role maintainer` prints its id and public key, then run the `prikk trust maintainer add` line it prints (`prikk setup` is refused in a repository that exists; `prikk key status --role maintainer` says where prikk looks for the seed, and what is missing). `bundle preview --adopt` refuses the same way.
 
 ### ``ref-publication [PRIKK-VERIFY-REF-POINTER-LEADS-LOG] … a repository without one runs the cut `prikk bundle import --adopt` (or `prikk archive import --adopt`) again …``
 
