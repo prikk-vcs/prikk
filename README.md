@@ -19,14 +19,29 @@ Prikk keeps history in its own `.prikk/` repository format. It is not a Git wrap
 
 ## Project Goals
 
-These are aims. [Current State](./docs/src/reference/current-state.md) says what is reached today.
+Prikk began with an idea about patches and a problem that comes with them.
 
-- easy to use every day, alone or with others;
-- safe and secure by default: signatures are bound to a role, and prikk refuses when a check cannot be made;
-- resilient: after an interrupted command or damage, prikk says what happened and names the way out;
-- distributed: a repository holds the whole history of each branch it holds, and exchanges signed history with others;
-- fast for long histories;
-- able to explain why it cannot prove a combination of changes safe.
+- **The idea: manage each change on its own, by mathematical rules.** A patch holds one signed change.
+  It keeps its identity and its signature wherever it goes, and it is never rewritten to fit the changes
+  around it. Whether two changes can be combined should be a matter of calculation, not of guesswork.
+- **The problem: patches pile up.** The more of them a history holds, the more there is to reason about.
+  Prikk seals patches into blocks that never change, so that this reasoning can stay with the work at
+  hand while the history behind it grows.
+
+On that foundation, prikk aims to be:
+
+- **exact:** it combines two lines of work only when either order gives the same result; otherwise it
+  changes nothing and says why;
+- **secure by default:** work is signed by its author and sealed by a maintainer, and each repository
+  decides whose keys it trusts;
+- **resilient:** after an interruption or damage, it says what happened and names the way out;
+- **distributed:** a repository holds the whole history of its branches, needs no server, and exchanges
+  signed history with others;
+- **easy to use every day,** alone or with others;
+- **fast,** also when the history is long.
+
+[Current State](./docs/src/reference/current-state.md) says how far these aims are reached, and
+[Patch Theory](./docs/src/reference/patch-theory.md) how far the mathematics is.
 
 ## Install
 
