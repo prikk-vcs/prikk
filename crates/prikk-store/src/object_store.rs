@@ -494,6 +494,25 @@ fn resolve_object_location_entries(layout: &RepositoryLayout) -> Result<Vec<Inde
     }
 }
 
+/// The id of the object whose record starts at `offset` of `object_type`'s container (slot A), as the object index names it: `None` when the index cannot be read or names none there. Read-only, and
+/// only for a sentence (`archive export` names the object it refuses by its id); a refusal never depends on it.
+pub(crate) fn object_id_recorded_at(
+    layout: &RepositoryLayout,
+    object_type: ObjectType,
+    offset: u64,
+) -> Option<ObjectId> {
+    let replay = index::replay_index(layout).ok()?;
+    replay
+        .entries
+        .iter()
+        .find(|entry| {
+            entry.slot == crate::foundation::layout::ContainerSlot::A
+                && entry.object_type == object_type
+                && entry.offset == offset
+        })
+        .map(|entry| entry.object_id)
+}
+
 /// Like [`resolve_object_location_entries`], but for use only from inside `append_object_under_lock`'s hold --
 /// this is rule 1's writer half: called before the write decision is made, so a writer that finds the
 /// index damaged rebuilds it **on disk** (the lock it already holds makes this safe to persist) and

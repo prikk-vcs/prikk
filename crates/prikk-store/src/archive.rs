@@ -47,7 +47,6 @@ use prikk_error::{PrikkError, Result};
 use prikk_hash::IncrementalSha256;
 use prikk_object::ObjectType;
 
-use crate::bundle::DEFAULT_BUNDLE_MAX_OBJECT_BYTES;
 use crate::foundation::fsutil::len_to_u64;
 use crate::foundation::generation::resolve_live_slot;
 use crate::foundation::layout::{
@@ -578,7 +577,7 @@ fn refuse_on_over_bound_object(layout: &RepositoryLayout, plan: &reached::Plan) 
         reached::Plan::Filtered { sections, .. } => {
             for (object_type, section) in sections {
                 if let Some((id, body_len)) = section.largest_kept {
-                    if body_len > bound {
+                    if crate::object_bound::is_over(body_len, bound) {
                         return Err(over_bound_refusal(
                             *object_type,
                             &format!("the object {id}"),
@@ -598,7 +597,11 @@ fn refuse_on_over_bound_object(layout: &RepositoryLayout, plan: &reached::Plan) 
                 if let Some((position, offset, body_len)) =
                     first_over_bound_record_at(&path, object_type, sound_len, bound)?
                 {
-                    let what = match object_id_at(layout, object_type, offset) {
+                    let what = match crate::object_store::object_id_recorded_at(
+                        layout,
+                        object_type,
+                        offset,
+                    ) {
                         Some(id) => format!("the object {id}"),
                         None => format!(
                             "a record (position {position}, byte offset {offset}) that the object index does not name"
@@ -639,68 +642,22 @@ fn over_bound_refusal(
     ))
 }
 
-/// The id of the object whose record starts at `offset` of `object_type`'s container, as the object index names it (`None` when the index cannot be read or names none there).
-fn object_id_at(
-    layout: &RepositoryLayout,
-    object_type: ObjectType,
-    offset: u64,
-) -> Option<prikk_object::ObjectId> {
-    let replay = crate::foundation::index::replay_index(layout).ok()?;
-    replay
-        .entries
-        .iter()
-        .find(|entry| {
-            entry.slot == ContainerSlot::A
-                && entry.object_type == object_type
-                && entry.offset == offset
-        })
-        .map(|entry| entry.object_id)
-}
-
-/// 0.52.0 step 1 Part A round 2 (A-2): the real per-object bound, except on this thread when a test
-/// has armed [`lower_object_over_bound_threshold_for_test`] -- so an end-to-end "nothing written"
-/// test (including one driven from `prikk-cli`'s own test binary, through its real
-/// `durable_output` write wrapper) can exercise the real refusal path without building a real
-/// 257 MiB object. `feature = "test-support"`, not `cfg(test)`: `prikk-cli`'s own tests build
-/// `prikk-store` as an ordinary dependency with that feature enabled (its own `Cargo.toml`), not as
-/// `prikk-store`'s own `cfg(test)` build, the same reason `anchor_uses_for_test_support` and this
-/// crate's other cross-crate test seams are gated the same way. Production code never arms this,
-/// and this function itself is always compiled, always returning the real bound outside tests.
+/// The per-object bound (0.73.0 part 6: the one in `object_bound`, which the bundle and `commit` ask too). Lowered on this thread, in tests, by [`lower_object_over_bound_threshold_for_test`].
 fn object_over_bound_threshold() -> u64 {
-    #[cfg(feature = "test-support")]
-    {
-        if let Some(bound) = OBJECT_OVER_BOUND_THRESHOLD_FOR_TEST.with(|cell| *cell.borrow()) {
-            return bound;
-        }
-        // A command run as a binary (`test-support` builds only): `PRIKK_TEST_OBJECT_BOUND=<bytes>` is the bound, so that a test needs no object of 256 MiB.
-        if let Some(bound) = std::env::var("PRIKK_TEST_OBJECT_BOUND")
-            .ok()
-            .and_then(|text| text.parse::<u64>().ok())
-        {
-            return bound;
-        }
-    }
-    DEFAULT_BUNDLE_MAX_OBJECT_BYTES as u64
+    crate::object_bound::bound()
 }
 
-#[cfg(feature = "test-support")]
-std::thread_local! {
-    static OBJECT_OVER_BOUND_THRESHOLD_FOR_TEST: std::cell::RefCell<Option<u64>> =
-        const { std::cell::RefCell::new(None) };
-}
-
-/// Arm a lowered per-object bound for `refuse_on_over_bound_object`, on this thread only, until
-/// [`clear_object_over_bound_threshold_for_test`] runs. Re-exported at the crate root under
-/// `feature = "test-support"` so `prikk-cli`'s own tests can call it.
+/// Arm a lowered per-object bound for the commands on this thread (the archive's export, the bundle's export and `commit`'s note: one bound), until [`clear_object_over_bound_threshold_for_test`]
+/// runs. Re-exported at the crate root under `feature = "test-support"` so `prikk-cli`'s own tests can call it.
 #[cfg(feature = "test-support")]
 pub fn lower_object_over_bound_threshold_for_test(bound: u64) {
-    OBJECT_OVER_BOUND_THRESHOLD_FOR_TEST.with(|cell| *cell.borrow_mut() = Some(bound));
+    crate::object_bound::lower_for_test(bound);
 }
 
 /// Disarm whatever [`lower_object_over_bound_threshold_for_test`] last armed on this thread.
 #[cfg(feature = "test-support")]
 pub fn clear_object_over_bound_threshold_for_test() {
-    OBJECT_OVER_BOUND_THRESHOLD_FOR_TEST.with(|cell| *cell.borrow_mut() = None);
+    crate::object_bound::clear_for_test();
 }
 
 /// The zero-based position of the first record in one object-type container whose own declared
@@ -748,7 +705,7 @@ fn first_over_bound_record_at(
         if record_magic != *magic || body_len > remaining {
             break;
         }
-        if body_len > bound {
+        if crate::object_bound::is_over(body_len, bound) {
             return Ok(Some((position, offset, body_len)));
         }
         if file

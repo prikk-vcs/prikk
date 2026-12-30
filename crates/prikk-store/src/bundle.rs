@@ -1087,46 +1087,29 @@ fn first_over_bound_object_index(
 ) -> Result<Option<(usize, u64)>> {
     for (index, envelope) in objects.iter().enumerate() {
         let encoded_len = len_to_u64(encode_envelope_file(envelope)?.len())?;
-        if encoded_len > bound {
+        if crate::object_bound::is_over(encoded_len, bound) {
             return Ok(Some((index, encoded_len)));
         }
     }
     Ok(None)
 }
 
-/// 0.52.0 step 1 Part A round 2 (A-2): the real per-object bound, except on this thread when a test
-/// has armed [`lower_bundle_object_over_bound_threshold_for_test`] -- the same end-to-end
-/// "nothing written" test seam `archive.rs`'s own `object_over_bound_threshold` uses, so a test can
-/// exercise `export_bundle`'s own real refusal path without a real 257 MiB object.
+/// The per-object bound `export_bundle` judges by (0.73.0 part 6: the one in `object_bound`, which the archive and `commit` ask too).
 fn bundle_object_over_bound_threshold() -> u64 {
-    #[cfg(feature = "test-support")]
-    {
-        if let Some(bound) = BUNDLE_OBJECT_OVER_BOUND_THRESHOLD_FOR_TEST.with(|cell| *cell.borrow())
-        {
-            return bound;
-        }
-    }
-    DEFAULT_BUNDLE_MAX_OBJECT_BYTES as u64
+    crate::object_bound::bound()
 }
 
-#[cfg(feature = "test-support")]
-std::thread_local! {
-    static BUNDLE_OBJECT_OVER_BOUND_THRESHOLD_FOR_TEST: std::cell::RefCell<Option<u64>> =
-        const { std::cell::RefCell::new(None) };
-}
-
-/// Arm a lowered per-object bound for `export_bundle`'s own refusal, on this thread only, until
-/// [`clear_bundle_object_over_bound_threshold_for_test`] runs. Re-exported at the crate root under
-/// `feature = "test-support"` so `prikk-cli`'s own tests can call it.
+/// Arm a lowered per-object bound on this thread (the same one the archive's export and `commit`'s note read), until [`clear_bundle_object_over_bound_threshold_for_test`] runs.
+/// Re-exported at the crate root under `feature = "test-support"` so `prikk-cli`'s own tests can call it.
 #[cfg(feature = "test-support")]
 pub fn lower_bundle_object_over_bound_threshold_for_test(bound: u64) {
-    BUNDLE_OBJECT_OVER_BOUND_THRESHOLD_FOR_TEST.with(|cell| *cell.borrow_mut() = Some(bound));
+    crate::object_bound::lower_for_test(bound);
 }
 
 /// Disarm whatever [`lower_bundle_object_over_bound_threshold_for_test`] last armed on this thread.
 #[cfg(feature = "test-support")]
 pub fn clear_bundle_object_over_bound_threshold_for_test() {
-    BUNDLE_OBJECT_OVER_BOUND_THRESHOLD_FOR_TEST.with(|cell| *cell.borrow_mut() = None);
+    crate::object_bound::clear_for_test();
 }
 
 /// Export a genesis-complete, verifiable subset of objects for `ref_name` (DC-78 §D4/§D6). Walks the

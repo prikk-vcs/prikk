@@ -223,7 +223,8 @@ fn walk_finds_the_confirmed_production_module_count() {
     // 0.72.0 Series 3 added `author::author_retirement`, `trust_retirement::author_key` and `foundation::layout::repository_format`: 260 -> 263.
     // 0.72.0 Series 3 added `unaccepted_log`, `patch_exchange::unaccept` and `doctor::unaccept_all` (the log of work taken back, the verb, and its way out): 263 -> 266.
     // 0.73.0 step 1, part 1 added `bundle::adopt_holds` (an advance never leaves out work: `adopt.rs` is at the line limit): 266 -> 267.
-    assert_eq!(modules.len(), 267, "modules: {modules:?}");
+    // 0.73.0 step 1, part 6 added `object_bound` (the one place that decides whether an object travels) and `node_authoring::too_large`: 267 -> 269.
+    assert_eq!(modules.len(), 269, "modules: {modules:?}");
     assert!(
         !modules
             .iter()

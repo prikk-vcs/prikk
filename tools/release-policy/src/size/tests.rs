@@ -336,8 +336,9 @@ fn an_inline_test_module_is_not_production() {
         // 0.70.0 fix 14: the `test-support` hook that leaves an author key's material unrecorded (`unrecorded-author`, one call and an `if`), 2,142 -> 2,149.
         // 0.71.0 release preparation F1: two more `test-support` hooks (`blob-not-stored`, `delete-wrong-preimage`: a call and an `if`, and a short block), 2,149 -> 2,166.
         // 0.72.0 Series 3: no authoring signs with an AUTHOR key this repository retired, the check beside the others before the first write, 2,166 -> 2,169. The review's H2 (the refusal compares the key as well as the id: the call takes the signer's public key), 2,169 -> 2,173.
+        // 0.73.0 step 1, part 6: `commit` says when a file is too large to share (the list the report carries, a call at the create site, one in `plan_replace_binary`, what each text edit carries, and the call that judges the patch; the judgement is in the child module `too_large`), 2,173 -> 2,198.
         physical,
-        2173,
+        2198,
         "the fixture moved; re-read it before trusting this"
     );
 
@@ -353,7 +354,8 @@ fn an_inline_test_module_is_not_production() {
     // 0.66.0 Series 4b (Q3): 2055 -> 2057. 0.67.0 Series 3 A5: 2057 -> 2085. 0.70.0 Series 4c (4.4): 2085 -> 2093.
     // 0.70.0 fix 14: the `unrecorded-author` hook, 2093 -> 2100. 0.71.0 release preparation F1: the two hooks, 2100 -> 2117.
     // 0.72.0 Series 3: no authoring signs with a retired AUTHOR key, 2117 -> 2120; the review's H2 (the key as well as the id), 2120 -> 2124.
-    assert_eq!(counted.production_lines, 2124);
+    // 0.73.0 step 1, part 6: `commit` says when a file is too large to share (the judgement itself is in `node_authoring/too_large.rs`), 2124 -> 2149.
+    assert_eq!(counted.production_lines, 2149);
     assert_eq!(
         physical - counted.production_lines,
         49,
@@ -488,7 +490,8 @@ fn a_cfg_test_subtree_is_never_walked() {
     // 0.72.0 Series 3 added `author/author_retirement.rs` (what a retired AUTHOR key does to a patch's outcome), `trust_retirement/author_key.rs` (the verbs) and `foundation/layout/repository_format.rs` (moved out of `layout.rs`, which the format step took over the line limit): 261 -> 264.
     // 0.72.0 Series 3 added `unaccepted_log.rs`, `patch_exchange/unaccept.rs` and `doctor/unaccept_all.rs`: 264 -> 267.
     // 0.73.0 step 1, part 1 added `bundle/adopt_holds.rs` (an advance never leaves out work; `adopt.rs` is at the limit): 267 -> 268.
-    assert_eq!(store.production_files, 268);
+    // 0.73.0 step 1, part 6 added `object_bound.rs` (the one place that decides whether an object travels, for the note, the bundle and the archive) and `node_authoring/too_large.rs` (what `commit` says of a file too large to share): 268 -> 270.
+    assert_eq!(store.production_files, 270);
 }
 
 /// Control 4: the report serialises, and its verdict is the one the exit code is taken from.

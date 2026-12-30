@@ -66,6 +66,36 @@ pub struct WorktreePatchCommitReport {
     /// could have preserved identity for (RFC 144 §4o.4). Purely a suggestion computed from what
     /// was already planned -- authors nothing, and never changes `changes` above.
     pub move_hints: MoveHints,
+    /// 0.73.0 part 6: the files this commit wrote a blob for whose object is over the per-object bound (so the branch can no longer be bundled, nor the repository archived, once
+    /// they are sealed). Disclosure only -- the commit is made, and nothing is refused. A file whose version before this commit was already over the bound is not listed: the
+    /// branch could not be shared before, and saying so on every edit would help no one.
+    pub files_too_large_to_share: Vec<FileTooLargeToShare>,
+}
+
+/// One file `commit` took in whose object is over the per-object bound ([`WorktreePatchCommitReport::files_too_large_to_share`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FileTooLargeToShare {
+    /// Repository-relative path.
+    pub path: String,
+    /// The file's size in bytes.
+    pub size: u64,
+    /// The per-object bound the file's object is over, in bytes.
+    pub bound: u64,
+    /// The largest file, in bytes, whose object is within that bound (the bound less the object's own header).
+    pub largest_file_that_travels: u64,
+    /// What made the file's commit too large.
+    pub kind: TooLargeKind,
+}
+
+/// What made a commit's object over the per-object bound ([`FileTooLargeToShare::kind`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TooLargeKind {
+    /// A file that was not in the project: its own object is over the bound, `size` is the file's size.
+    NewFile,
+    /// A binary file that was in the project, replaced by a version whose object is over the bound; `size` is the file's size. The version before was within the bound.
+    ReplacedFile,
+    /// A text file that was in the project, edited: the **patch** is over the bound by the text the edit carries, and `size` is the size of that text.
+    TextEdit,
 }
 
 /// Summary of one generated patch operation.

@@ -89,6 +89,33 @@ Path handling is strict: a worktree path that is not UTF-8 fails closed, and the
 - **Rename detection.** A move not declared with [`prikk mv`](#declared-move-and-rename-authoring) is a `delete-file` and a `create-file`, with a `hint:` line when the content is identical.
 - **Splitting one text change into several edits.** A commit records one text operation per file ([below](#content-anchored-text-edits)).
 
+## A file too large to share
+
+An object over 256 MiB can be neither bundled nor archived: `bundle export` of a branch that reaches it and `archive export` of a repository that holds it refuse, and so do the imports of what they would have made. `commit` does not refuse it (a repository's own commit has no bound), and for a long time it said nothing, so the first word was the refusal of the bundle or the archive, long after. Now one note follows `commit`'s output. A file of **268,435,387** bytes (the bound less the object's 69 bytes of header) travels and gets no note; one more byte gets it:
+
+```text
+$ prikk commit -m "the recording"
+recorded worktree patch in active WAL
+baseline ref: heads/main
+patch id: f89638070be593e070c8ecdfc6d3772cc3de6aa50ebb033ab49c41288a99e922
+…
+note: this file is too large to be shared or backed up: an object may be at most 268435456 bytes, which is a file of 268435387 bytes at most
+  over.txt: 268435388 bytes
+once sealed, `prikk bundle export` of this branch and `prikk archive export` of this repository refuse for good, and neither carries the file; a copy of `.prikk/` is the only backup of such a repository
+to leave it out, in two steps (`uncommit` takes back this whole commit, and alone it is a circle: the next `commit` takes the file in again):
+  prikk uncommit f89638070be593e070c8ecdfc6d3772cc3de6aa50ebb033ab49c41288a99e922
+  echo over.txt >> .prikkignore
+(or move the file out of the project)
+```
+
+The lines of the way out are commands, to be typed as they stand. **`uncommit` alone is a circle**: it takes the commit back, and the next `commit` takes the file in again. The second step puts the path in [`.prikkignore`](ignore.md), or the file is moved out of the project.
+
+- **A file that was in the project already** gets no `.prikkignore` line: a rule never hides a tracked path ([Ignoring Files](ignore.md#where-it-binds)). The note says so, and says what works instead: after `uncommit`, a binary file at most the size the note names, or a text file changed less in one commit (a text edit holds the old text and the new in its patch, and a patch is an object too), or the file moved out of the project and its removal committed.
+- **No note where it cannot help.** A file whose version before this commit was over the bound already is not named again (the commit that took it in said so), and a commit over such a file is not blamed for the patch it makes. An edit of a file sealed over the bound prints nothing.
+- **It is a disclosure.** The commit is made whatever the note says, and the exit code is `0`. The note costs no more memory or time than the commit.
+
+The same function decides for the note, the bundle and the archive, so a file the note does not name is one they carry.
+
 ## Content-Anchored Text Edits
 
 A modified text file becomes one `edit-text` operation. It holds the one span that encloses every change, chosen by the common prefix and suffix of the old and new bytes and widened to whole UTF-8 characters. A patch names the node and the text around the span, never a byte or line offset, so no offset is part of its identity and replay needs none ([the rules replay applies](../reference/data-model-lifecycle.md#patch-and-operations)).

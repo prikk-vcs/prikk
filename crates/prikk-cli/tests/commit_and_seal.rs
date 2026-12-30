@@ -45,6 +45,8 @@ mod p2b_held_directory_moved_before_publish;
 mod p2b_stale_commit_way_out_every_shape;
 #[path = "commit_and_seal/p3b_worktree_record_naming_a_missing_block.rs"]
 mod p3b_worktree_record_naming_a_missing_block;
+#[path = "commit_and_seal/part6_a_file_too_large_to_be_shared.rs"]
+mod part6_a_file_too_large_to_be_shared;
 #[path = "commit_and_seal/rfc111_seal_drift_guard.rs"]
 mod rfc111_seal_drift_guard;
 #[path = "commit_and_seal/rfc121_aud10_signer_ordering.rs"]

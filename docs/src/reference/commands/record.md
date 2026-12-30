@@ -334,6 +334,8 @@ text edits: 0
 
 A declared move that did not become the rename it asserted gets a `  declaration <old> -> <new>: …` line, and a move made without `mv` gets a `hint:` line after the operations: [What a commit does with a live declaration](../../guide/recording.md#what-a-commit-does-with-a-live-declaration) shows both.
 
+A file whose object is over the per-object bound (256 MiB: the file's bytes and 69 of header) gets one `note:` after everything else, with the exit code unchanged and nothing refused: it names each file and its size, and gives the way out. [A file too large to share](../../guide/recording.md#a-file-too-large-to-share) shows it, and says what the note leaves out.
+
 ## `uncommit`
 
 ```sh

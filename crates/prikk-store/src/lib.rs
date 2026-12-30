@@ -26,6 +26,7 @@ mod anchor_fallback;
 mod anchor_trust;
 mod confirmed_history;
 mod framed_source;
+mod object_bound;
 // RFC 155 §9: `prikk archive export|verify|import`, the whole-repository artifact. Implemented
 // across four parts (export, verify, import A, import B), all of which exist.
 mod archive;
@@ -226,9 +227,10 @@ pub use commit_boundary::witness::{
 };
 pub use commit_boundary::worktree_patch::{
     CachesRebuildReport, DEFAULT_ACTIVE_PATCH_LIMIT, DeclarationDisclosure,
-    DeclarationDisclosureReason, LifecycleCacheRebuildReport, MOVE_HINT_SUMMARY_THRESHOLD,
-    MoveHintCandidate, MoveHints, WorktreePatchCommitOptions, WorktreePatchCommitReport,
-    WorktreePatchOperationKind, WorktreePatchOperationSummary, commit_worktree_changes_signed,
+    DeclarationDisclosureReason, FileTooLargeToShare, LifecycleCacheRebuildReport,
+    MOVE_HINT_SUMMARY_THRESHOLD, MoveHintCandidate, MoveHints, TooLargeKind,
+    WorktreePatchCommitOptions, WorktreePatchCommitReport, WorktreePatchOperationKind,
+    WorktreePatchOperationSummary, commit_worktree_changes_signed,
     commit_worktree_changes_signed_under_lock,
 };
 pub use commit_index::{

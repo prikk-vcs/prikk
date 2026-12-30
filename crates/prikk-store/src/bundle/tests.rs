@@ -284,6 +284,15 @@ fn export_of_missing_ref_fails() {
     let _ = std::fs::remove_dir_all(root);
 }
 
+/// 0.73.0 step 1, part 6: the one per-object bound (`object_bound`, a leaf the lower layer reaches too) is the bundle's own default.
+#[test]
+fn the_one_per_object_bound_is_the_bundles_own_default() {
+    assert_eq!(
+        crate::object_bound::DEFAULT_BOUND,
+        DEFAULT_BUNDLE_MAX_OBJECT_BYTES as u64
+    );
+}
+
 /// 0.52.0 step 1 Part A, item 1: the scanning logic `export_bundle` calls before encoding, exercised
 /// directly against a small, test-chosen bound -- building a real over-256-MiB object just to prove
 /// the comparison works would be pure cost for no more signal. Shown red on the code before this

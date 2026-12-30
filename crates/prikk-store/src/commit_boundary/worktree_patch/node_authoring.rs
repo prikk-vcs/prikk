@@ -22,6 +22,7 @@ use std::fmt;
 use std::path::Path;
 
 mod cache_rebuild;
+mod too_large;
 mod worktree_files;
 mod worktree_read;
 
@@ -43,9 +44,10 @@ use crate::commit_boundary::active::{
     prepare_empty_active_ref_for_append, require_active_ref_for_non_empty_wal,
 };
 use crate::commit_boundary::worktree_patch::{
-    DeclarationDisclosure, DeclarationDisclosureReason, MOVE_HINT_SUMMARY_THRESHOLD,
-    MoveHintCandidate, MoveHints, WorktreePatchCommitOptions, WorktreePatchCommitReport,
-    WorktreePatchOperationKind, WorktreePatchOperationSummary, next_op_seq,
+    DeclarationDisclosure, DeclarationDisclosureReason, FileTooLargeToShare,
+    MOVE_HINT_SUMMARY_THRESHOLD, MoveHintCandidate, MoveHints, TooLargeKind,
+    WorktreePatchCommitOptions, WorktreePatchCommitReport, WorktreePatchOperationKind,
+    WorktreePatchOperationSummary, next_op_seq,
 };
 use crate::commit_index::{self, CommitIndex, CommitIndexEntry};
 use crate::foundation::fsutil::{EntryKind, RootFileStat, read_file_if_exists};
@@ -70,6 +72,7 @@ use crate::{
 #[cfg(test)]
 use crate::file_mode::EXECUTABLE_FILE_MODE;
 use crate::file_mode::{REGULAR_FILE_MODE, mode_differs};
+use too_large::{note_if_too_large, note_patch_if_too_large, note_replaced_if_too_large};
 use worktree_files::{WorktreeFileMeta, enumerate_worktree_files};
 
 /// Structured authoring failure. Kept structured internally (review E2/E3/E4) and flattened into
@@ -898,6 +901,8 @@ fn author_inner<S: NodeIdEntropySource, A: AuthorSigner>(
     let mut working_state = baseline_state.clone();
 
     let mut planned: Vec<PlannedOp> = Vec::new();
+    // 0.73.0 part 6: the files whose blob is over the per-object bound (disclosed after the commit, never refused).
+    let mut too_large: Vec<FileTooLargeToShare> = Vec::new();
 
     // 0.56.0 step W2b: every path found stale-and-about-to-be-authored, across every per-path site
     // below -- the one collection point the generalized rule feeds, named in full before anything
@@ -991,6 +996,7 @@ fn author_inner<S: NodeIdEntropySource, A: AuthorSigner>(
                             base,
                             &bytes,
                             path,
+                            &mut too_large,
                         )?);
                     }
                 }
@@ -1164,6 +1170,7 @@ fn author_inner<S: NodeIdEntropySource, A: AuthorSigner>(
                         base,
                         &bytes,
                         new_path,
+                        &mut too_large,
                     )?);
                 }
                 NodeKind::Symlink => unreachable!("symlinks already refused above"),
@@ -1435,6 +1442,7 @@ fn author_inner<S: NodeIdEntropySource, A: AuthorSigner>(
             .map_err(AuthorError::Store)?;
         let (blob_kind, node_kind) = classify_new(bytes);
         let blob_id = write_content_blob(&mut object_store, &object_store_lock, blob_kind, bytes)?;
+        note_if_too_large(&mut too_large, path, bytes.len(), TooLargeKind::NewFile)?;
         let node_id = generator
             .mint_fresh(&working_state)
             .map_err(AuthorError::Mint)?;
@@ -1544,12 +1552,19 @@ fn author_inner<S: NodeIdEntropySource, A: AuthorSigner>(
     let mut operations = Vec::with_capacity(planned.len());
     let mut referenced_blob_count = 0_usize;
     let mut text_edit_count = 0_usize;
+    // 0.73.0 part 6: what each text edit carries (the new text, and the old text it replaces), by path -- the patch holds both.
+    let mut edit_text_carried: Vec<(String, u64, u64)> = Vec::new();
     let mut summaries = Vec::with_capacity(planned.len());
     for (index, op) in planned.into_iter().enumerate() {
         let op_seq = next_op_seq(index).map_err(AuthorError::Store)?;
         referenced_blob_count += op.blob_refs;
-        if matches!(op.kind, OperationKind::EditText(_)) {
+        if let OperationKind::EditText(edit) = &op.kind {
             text_edit_count += 1;
+            edit_text_carried.push((
+                op.path.clone(),
+                u64::try_from(edit.replacement_text.len()).unwrap_or(u64::MAX),
+                u64::try_from(edit.old_span_text.len()).unwrap_or(u64::MAX),
+            ));
         }
         summaries.push(WorktreePatchOperationSummary {
             path: op.path,
@@ -1593,6 +1608,7 @@ fn author_inner<S: NodeIdEntropySource, A: AuthorSigner>(
     let signature = crate::author::author_signing::author_signature(signer, patch_id)
         .map_err(AuthorError::Store)?;
     patch.add_signature(signature).map_err(AuthorError::Store)?;
+    note_patch_if_too_large(&mut too_large, &patch, &edit_text_carried)?;
     // DC-53 Stage 1: record this signer's key material now, while it is still available -- the
     // signer is the only party that ever holds it, and Ed25519 signatures are not
     // public-key-recoverable, so `verify` has nothing to check this Patch's signature against
@@ -1669,6 +1685,7 @@ fn author_inner<S: NodeIdEntropySource, A: AuthorSigner>(
         changes: summaries,
         declaration_disclosures,
         move_hints,
+        files_too_large_to_share: too_large,
     })
 }
 
@@ -1821,9 +1838,17 @@ fn plan_replace_binary(
     base: &BaselineFile,
     new_bytes: &[u8],
     path: &str,
+    too_large: &mut Vec<FileTooLargeToShare>,
 ) -> std::result::Result<PlannedOp, AuthorError> {
     let new_blob_id =
         write_content_blob(object_store, object_store_lock, BlobKind::Binary, new_bytes)?;
+    note_replaced_if_too_large(
+        &*object_store,
+        too_large,
+        base.blob_id,
+        path,
+        new_bytes.len(),
+    )?;
     Ok(PlannedOp {
         kind: OperationKind::ReplaceBinary(ReplaceBinary {
             node_id: base.node_id,

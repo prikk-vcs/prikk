@@ -101,7 +101,7 @@ pub(super) const UPPER_LAYER: [&str; 37] = [
 /// A new top-level module appears on neither list and fails the gate until someone decides which
 /// side it belongs on. That decision is the growth-direction control: without it, a new module lands
 /// on whichever side a default puts it and the rule silently stops describing the store.
-pub(super) const LOWER_LAYER: [&str; 50] = [
+pub(super) const LOWER_LAYER: [&str; 51] = [
     // The core: the five modules of the declared cycles.
     "commit_boundary",
     "lifecycle_cache",
@@ -140,6 +140,9 @@ pub(super) const LOWER_LAYER: [&str; 50] = [
     // and `author` (all lower) and the CLI name it in their messages, and it reaches nothing.
     "new_key_route",
     "node",
+    // 0.73.0 step 1, part 6: the one place that decides whether an object travels (the per-object bound), asked by `commit` (lower) for its note and by `bundle` and `archive` (upper) for their refusals. A leaf over
+    // `foundation::file_codec` and `prikk-object`; it reaches none of them back, which is why it holds its own copy of the number (a test of `bundle` pins that they agree).
+    "object_bound",
     "object_store",
     "path",
     "rename_declaration",

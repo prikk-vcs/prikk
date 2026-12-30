@@ -32,6 +32,7 @@ mod bundle;
 mod cat;
 mod checkout;
 mod commands;
+mod commit_note;
 mod compact;
 mod config;
 mod current_branch;
@@ -409,6 +410,13 @@ fn run_commit(args: Vec<String>) -> std::result::Result<(), CliError> {
                  would have preserved their identity"
             );
         }
+    }
+    // 0.73.0 part 6: after everything the commit printed, one note for the files whose object is over the bound; the exit code is not changed by it.
+    for line in commit_note::lines(
+        &report.files_too_large_to_share,
+        &report.patch_id.to_string(),
+    ) {
+        println!("{line}");
     }
     Ok(())
 }

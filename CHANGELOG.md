@@ -4,6 +4,10 @@ All notable changes to prikk are recorded here, and for releases before the curr
 
 ## Unreleased
 
+### Added
+
+- **`prikk commit` says when a file is too large to be shared or backed up** (an object over 256 MiB: a file of 268,435,387 bytes travels, one more byte does not). One note follows its output, with the exit code unchanged and nothing refused: it names each file and its size, says that `bundle export` and `archive export` will refuse for good once the file is sealed, and gives the way out in two steps (`prikk uncommit <id>`, then the path in `.prikkignore`; for a file that was in the project already, a smaller file instead, since `.prikkignore` does not hide a tracked path). Before this, the first word was the refusal of the bundle or the archive, long after the commit. One function decides for the note, the bundle and the archive. [What a commit says of a file too large to share](docs/src/guide/recording.md#a-file-too-large-to-share)
+
 ### Fixed
 
 - **A command that published a branch could write its record behind an incomplete end of the ref log that was not its own, and leave the log damaged for good** (`seal` and `ref complete` since 0.60.0, `sync seal` in 0.72.0, the imports with `--adopt` since 0.71.0): it exited `0`, then `verify` failed and `commit`, `seal` and `branch create` refused for good. Now a publication finishes its own stopped record, saving the incomplete end in the recovery log and cutting it, and refuses before its first write over an end that is not its own, naming `prikk doctor --repair-tails`; an import asks for each branch before it writes. A repository that an older prikk left damaged loses no history: [take each branch to a new repository](docs/src/guide/troubleshooting.md#after-a-command-that-writes-a-branch-was-stopped).
@@ -15,6 +19,7 @@ All notable changes to prikk are recorded here, and for releases before the curr
 
 ### Output changes
 
+- **`commit` prints a note after its output** where a file it took in is too large to be shared or backed up, beginning *note: this file is too large to be shared or backed up: an object may be at most 268435456 bytes, which is a file of 268435387 bytes at most* (or *these N files are*), then one line per file and the two-step way out. Nothing was printed before. Scripts that read `commit`'s output line by line see new lines after the last operation (and after a `hint:` line).
 - **New refusals, each before the first write:** `bundle import --adopt`, `archive import --adopt` and `sync seal` over an incomplete end of the ref log that no pointer of theirs leads exit `1` naming `prikk doctor --repair-tails` (0.72.0 exited `0` and left the log damaged); `bundle preview --adopt` says *adoption-refused* with the same sentence; `archive export` over a ref log damaged inside says what works.
 - **A new refusal of `bundle import --adopt` and `bundle preview --adopt`, kept beside:** *not adopted: this delivery leaves out work of heads/main: block …, where heads/main is here, is not in its history …* (or *… leaves out block …, which heads/main held on the sender's side before …*), exit `0`, the branch, the worktree and the refs under `heads/` unchanged. `archive import --adopt` only creates branches and is not affected.
 - **`sync adopt-tag` and `sync tags` over a tag whose history is on no local branch** say *no branch here holds the history the tag names. Nothing is damaged: bring the branch that holds that history here first (…), then adopt the tag*; the refusal is `error: precondition not met: …` (exit `1`, as before), not `error: integrity error: …`, and no longer ends with the advice to run `prikk doctor --repair-index`.
