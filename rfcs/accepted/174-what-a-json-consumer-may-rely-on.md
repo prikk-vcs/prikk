@@ -272,6 +272,28 @@ The owner is told, and may refuse it.**
   today, `crates/prikk-store/src/show.rs`, `block_starting_state`). The block's `kind` says why it has none.
 - **inklkunn is told in the 0.60.0 letter.** Nothing has shipped, so no reader changes.
 
+### Amendment 4 (the architect, 2026-12-31): `log` lists the history, `log --positions` the positions
+
+**The owner, 2026-12-30: *"Yes. Approved. Verify carefully it matches my fundamental philosophy."*** Built for 0.73.0.
+
+**What was wrong.** `log` followed the chain of ref states. A ref state names one block, and what lies between the blocks of two states was not looked at. So `log` left blocks out and said `truncated: false`:
+- a branch made from another listed only from where it was made;
+- after `bundle import --adopt` took a merge of one's own work, the other side of the merge, and then each block of a later delivery but its newest, were missing, and a person's own patches stood twice.
+
+`verify`, `tree` and `show` were right throughout, because they walk the block graph. Item 3 of Amendment 1 promised a reader who builds an index that the list is whole; it was not.
+
+**What is decided.**
+1. **`log` is the history of a point:** the blocks from the one it names, along the mainline parent, to the root. It is a function of that block alone, so two copies at one block list the same. A branch, a received ref, a tag and a block id are read by one walk. `log-report-v2`.
+2. **`log --positions` is the list of before,** `log-report-v1`, byte for byte. It answers *where did this ref stand*, which `trust maintainer retire --at` counts from and a forge reads to judge a successor.
+3. **Two lists and two names, and no mark inside one list.** The alternatives were an entry for each block with empty positions (a `null` where a field never was one), and one list in the order of arrival (two copies at one block would list differently, and a patch could stand twice).
+4. **A new schema number,** because an entry lost four fields (§2). They stand once, in `position`.
+5. **No silent end.** A block with several parents and no mainline is an error that names it, never a short list.
+6. **`--limit N` reads `N` blocks,** at any length of history.
+
+**Four consumers were asked before the decision** (stikk, planeter, inklkunn, regn) and told of it before the build.
+
+**Not in it:** `--paths` and `--after` stay refused for a received ref.
+
 ## 8. Decided
 
 1. **Accepted by the owner, 2026-11-28,** with the verification's five corrections folded in (Status).
