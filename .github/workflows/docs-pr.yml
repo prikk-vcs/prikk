@@ -3,7 +3,7 @@ name: Docs (build check)
 # RFC 126 §4: `docs.yml`'s own build+deploy job triggers only on a release tag (or a manual run), so
 # the book was never built before the tag, and a code change that falsifies a documented claim
 # triggers nothing until the release is tagged. This is a build-only check on **pull requests and on
-# pushes to `main`** touching `docs/**`, `scripts/check-book.py` or the CLI (RFC 118 binds documentation to `COMMANDS`; a CLI change is exactly the kind of change
+# pushes to `main`** touching `docs/**`, `README.md` (the check reads it), `scripts/check-book.py` or the CLI (RFC 118 binds documentation to `COMMANDS`; a CLI change is exactly the kind of change
 # that can silently falsify a documented command surface even though it touches no file under
 # `docs/`). **The push trigger is 0.70.0 Series 5b-fix §2.4:** the work lands on `main`, not through pull requests, so a
 # pull-request trigger alone left the book unbuilt until the tag (two broken things went unseen: a link whose id mdBook builds
@@ -20,6 +20,7 @@ on:
     paths:
       - "docs/**"
       - "scripts/check-book.py"
+      - "README.md"
       - "crates/prikk-cli/**"
   push:
     branches:
@@ -27,6 +28,7 @@ on:
     paths:
       - "docs/**"
       - "scripts/check-book.py"
+      - "README.md"
       - "crates/prikk-cli/**"
 
 # RFC 126 §6a: declares a property already held by the repository's own default

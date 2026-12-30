@@ -87,6 +87,7 @@ prikk <command> --help   # or: prikk help <command>
 - [Trust and Threats](./docs/src/reference/trust-threat-model.md): what a signature proves and what it
   does not. [SECURITY.md](SECURITY.md) says how to report a problem.
 - [Contributing](./CONTRIBUTING.md): how work is reviewed here and the gates every change passes.
+- [What is being worked on](./ROADMAP.md), and the [design records](./rfcs/README.md) behind it.
 - The whole [documentation](https://prikk.org/docs/), and its sources in [docs/src](./docs/src).
 
 ## Crates
@@ -98,10 +99,10 @@ The library crates have no stability promise in v0 ([Architecture](./docs/src/re
 | Crate | Purpose | Docs | Dependencies |
 |---|---|---|---|
 | [`prikk`](https://crates.io/crates/prikk) | The command-line tool: a standalone distributed version control system | [prikk.org/docs](https://prikk.org/docs/) | [![Dependency Status](https://deps.rs/crate/prikk/latest/status.svg)](https://deps.rs/crate/prikk/latest) |
-| [`prikk-store`](https://crates.io/crates/prikk-store) | Repository storage engine: layout, object storage, WAL durability, verification and patch replay | [docs.rs](https://docs.rs/prikk-store) | [![Dependency Status](https://deps.rs/crate/prikk-store/latest/status.svg)](https://deps.rs/crate/prikk-store/latest) |
-| [`prikk-object`](https://crates.io/crates/prikk-object) | Object identity, canonical encoding and payload types | [docs.rs](https://docs.rs/prikk-object) | [![Dependency Status](https://deps.rs/crate/prikk-object/latest/status.svg)](https://deps.rs/crate/prikk-object/latest) |
-| [`prikk-replay`](https://crates.io/crates/prikk-replay) | Replay and lifecycle semantics for repositories | [docs.rs](https://docs.rs/prikk-replay) | [![Dependency Status](https://deps.rs/crate/prikk-replay/latest/status.svg)](https://deps.rs/crate/prikk-replay/latest) |
-| [`prikk-crypto`](https://crates.io/crates/prikk-crypto) | Ed25519 signing and verification | [docs.rs](https://docs.rs/prikk-crypto) | [![Dependency Status](https://deps.rs/crate/prikk-crypto/latest/status.svg)](https://deps.rs/crate/prikk-crypto/latest) |
-| [`prikk-hash`](https://crates.io/crates/prikk-hash) | SHA-256 hash primitives | [docs.rs](https://docs.rs/prikk-hash) | [![Dependency Status](https://deps.rs/crate/prikk-hash/latest/status.svg)](https://deps.rs/crate/prikk-hash/latest) |
-| [`prikk-error`](https://crates.io/crates/prikk-error) | Shared error taxonomy | [docs.rs](https://docs.rs/prikk-error) | [![Dependency Status](https://deps.rs/crate/prikk-error/latest/status.svg)](https://deps.rs/crate/prikk-error/latest) |
-| [`prikk-ffi`](https://crates.io/crates/prikk-ffi) | Windows and macOS system-call bindings: file identity, process liveness, machine identity | [docs.rs](https://docs.rs/prikk-ffi) | [![Dependency Status](https://deps.rs/crate/prikk-ffi/latest/status.svg)](https://deps.rs/crate/prikk-ffi/latest) |
+| [`prikk-store`](https://crates.io/crates/prikk-store) | Repository storage engine: layout, object storage, WAL durability, verification and patch replay | [API docs](https://docs.rs/prikk-store) | [![Dependency Status](https://deps.rs/crate/prikk-store/latest/status.svg)](https://deps.rs/crate/prikk-store/latest) |
+| [`prikk-object`](https://crates.io/crates/prikk-object) | Object identity, canonical encoding and payload types | [API docs](https://docs.rs/prikk-object) | [![Dependency Status](https://deps.rs/crate/prikk-object/latest/status.svg)](https://deps.rs/crate/prikk-object/latest) |
+| [`prikk-replay`](https://crates.io/crates/prikk-replay) | Replay and lifecycle semantics for repositories | [API docs](https://docs.rs/prikk-replay) | [![Dependency Status](https://deps.rs/crate/prikk-replay/latest/status.svg)](https://deps.rs/crate/prikk-replay/latest) |
+| [`prikk-crypto`](https://crates.io/crates/prikk-crypto) | Ed25519 signing and verification | [API docs](https://docs.rs/prikk-crypto) | [![Dependency Status](https://deps.rs/crate/prikk-crypto/latest/status.svg)](https://deps.rs/crate/prikk-crypto/latest) |
+| [`prikk-hash`](https://crates.io/crates/prikk-hash) | SHA-256 hash primitives | [API docs](https://docs.rs/prikk-hash) | [![Dependency Status](https://deps.rs/crate/prikk-hash/latest/status.svg)](https://deps.rs/crate/prikk-hash/latest) |
+| [`prikk-error`](https://crates.io/crates/prikk-error) | Shared error taxonomy | [API docs](https://docs.rs/prikk-error) | [![Dependency Status](https://deps.rs/crate/prikk-error/latest/status.svg)](https://deps.rs/crate/prikk-error/latest) |
+| [`prikk-ffi`](https://crates.io/crates/prikk-ffi) | Windows and macOS system-call bindings: file identity, process liveness, machine identity | [API docs](https://docs.rs/prikk-ffi) | [![Dependency Status](https://deps.rs/crate/prikk-ffi/latest/status.svg)](https://deps.rs/crate/prikk-ffi/latest) |
