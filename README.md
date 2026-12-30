@@ -33,7 +33,7 @@ On that foundation, prikk aims to be:
 - **exact:** it combines two lines of work only when either order gives the same result; otherwise it
   changes nothing and says why;
 - **secure by default:** work is signed by its author and sealed by a maintainer, and each repository
-  decides whose keys it trusts;
+  decides which maintainers' keys it trusts;
 - **resilient:** after an interruption or damage, it says what happened and names the way out;
 - **distributed:** a repository holds the whole history of its branches, needs no server, and exchanges
   signed history with others;
