@@ -31,7 +31,8 @@ use super::adopt_local_ref::{
 };
 use super::adopt_meet::{MeetInputs, MeetPlan, Meeting};
 use super::adopt_reasons::{
-    for_the_key_holder_or_not, plain_message, untrusted_reason, untrusted_record_reason,
+    closed_sentence, first_state_that_does_not_count, for_the_key_holder_or_not, plain_message,
+    untrusted_reason, untrusted_record_reason,
 };
 use super::carried_records::CarriedRecord;
 use super::{BundleConnectivityClass, RefStateChainRelation};
@@ -387,27 +388,6 @@ fn local_is_closed(reader: &impl ObjectReader, local: ObjectId) -> Result<bool> 
     )
 }
 
-/// C5: the sentence for a closed local branch, by whether this repository has a key that can sign (reopening signs).
-fn closed_sentence(
-    has_own_key: bool,
-    origin_ref_name: &str,
-    received_ref_name: &str,
-    local: ObjectId,
-) -> String {
-    if has_own_key {
-        format!(
-            "{origin_ref_name} is closed here (RefState {local}); `prikk branch reopen {origin_ref_name}` opens it, then run this import \
-             again, which says how to join the two. The history is kept as {received_ref_name}"
-        )
-    } else {
-        format!(
-            "{origin_ref_name} is closed here (RefState {local}), and reopening it signs a state, which needs a maintainer key this \
-             repository does not have; whoever holds one runs `prikk branch reopen {origin_ref_name}` here. The history is kept as \
-             {received_ref_name}"
-        )
-    }
-}
-
 /// The way to bring a delivery that does not extend the branch in (A5, A6), by whether this repository has a maintainer key that can sign:
 /// `merge` signs, so a repository with none cannot run it, and the sentence names the sender's side instead (RFC 154 design review v2,
 /// Finding 2).
@@ -660,6 +640,18 @@ pub(super) fn plan_adoption(
                 }
                 Meeting::Kept(reason) => return Ok(kept(reason)),
                 Meeting::Meet(plan) => return Ok(AdoptionDecision::Adopt(plan)),
+            }
+            // Both sides moved on. The way on is a merge, and a merge refuses history whose signature does not count here: say that, not `merge`.
+            if let Some(reason) = common.and_then(|common| {
+                first_state_that_does_not_count(
+                    &walked.newest_first,
+                    common,
+                    &trusted,
+                    adopted_policy,
+                    received_ref_name,
+                )
+            }) {
+                return Ok(kept(reason));
             }
             return Ok(kept(match common {
                 Some(common) => format!(

@@ -133,3 +133,43 @@ pub(super) fn untrusted_reason(
         )
     }
 }
+
+/// C5: the sentence for a closed local branch, by whether this repository has a key that can sign (reopening signs).
+pub(super) fn closed_sentence(
+    has_own_key: bool,
+    origin_ref_name: &str,
+    received_ref_name: &str,
+    local: ObjectId,
+) -> String {
+    if has_own_key {
+        format!(
+            "{origin_ref_name} is closed here (RefState {local}); `prikk branch reopen {origin_ref_name}` opens it, then run this import \
+             again, which says how to join the two. The history is kept as {received_ref_name}"
+        )
+    } else {
+        format!(
+            "{origin_ref_name} is closed here (RefState {local}), and reopening it signs a state, which needs a maintainer key this \
+             repository does not have; whoever holds one runs `prikk branch reopen {origin_ref_name}` here. The history is kept as \
+             {received_ref_name}"
+        )
+    }
+}
+
+/// **Both sides moved on, and a state of the delivery after the one both hold is signed by a key that does not count here** (0.73.0, round 3): the reason that state gives, in place of `merge`, which refuses
+/// the same history. `newest_first` is the delivery's chain down to the state the branch holds; the states judged are the ones after `common`. `None` where every one of them counts.
+pub(super) fn first_state_that_does_not_count(
+    newest_first: &[(ObjectId, ObjectEnvelope, prikk_object::RefStatePayload)],
+    common: ObjectId,
+    trusted: &dyn Fn(&ObjectEnvelope) -> Result<String, crate::trust::PublicationTrustIssue>,
+    policy: &MaintainerTrustPolicy,
+    received_ref_name: &str,
+) -> Option<String> {
+    newest_first
+        .iter()
+        .take_while(|(id, _, _)| *id != common)
+        .find_map(|(id, envelope, _)| {
+            trusted(envelope)
+                .err()
+                .map(|issue| untrusted_reason(policy, &issue, envelope, *id, received_ref_name))
+        })
+}

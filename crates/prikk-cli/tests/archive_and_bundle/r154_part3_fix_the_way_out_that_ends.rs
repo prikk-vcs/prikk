@@ -251,7 +251,9 @@ fn a_key_holders_way_out_of_a_diverged_delivery_ends_with_the_other_maintainer_f
     assert!(has_file(&t2, "b.txt") && has_file(&t2, "c.txt"));
     support::ok(&verify(&t2), "T2 verifies");
 
-    // T's original repository cannot follow F again.
+    // T's original repository cannot follow F again. (0.73.0: T adopts F's key first. A delivery under a key this repository never adopted is told to adopt the key, not to merge,
+    // so the sentence asserted here is the one for a key that counts.)
+    sender_adopts(&t, RECEIVER_KEY_ID, &RECEIVER_SEED);
     let again = text(&import(&t, &from_f, &["--adopt"]));
     assert!(again.contains("both advanced from RefState"), "{again}");
 }

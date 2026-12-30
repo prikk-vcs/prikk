@@ -697,3 +697,111 @@ fn a_signature_of_a_key_retired_before_it_signed_moves_nothing() {
         "the retired key's work is not in the worktree"
     );
 }
+
+/// 0.73.0 step 1, round 3 (architect review v1 §4, row 4): **where both sides moved on, a delivery signed by a key that does not count here is told so, and not told to `merge`**
+/// (the merge refuses it too). Three keys, one test each, both sides moved on in each: a key **retired here** (no command makes its signature count, so none is named), a key **never adopted**
+/// (adopt it with `prikk trust maintainer add`, then the import again; the command is run, and what follows is the sentence of an adopted key), and an adopted key (`merge`, as before, and the merge works).
+/// Preview and import say the same. **Red** with the judging of the states after the common one left out (`plan_adoption`): the first two say *both advanced from RefState ... Bring it in with merge*.
+fn both_moved_on_with(tag: &str, adopt_at_l: &[&'static str]) -> (Machine, Machine) {
+    let l = Machine::new(&format!("{tag}-l"), L_KEY, adopt_at_l);
+    let u = Machine::new(&format!("{tag}-u"), U_KEY, &[L_KEY, U_KEY]);
+    l.work("a.txt");
+    support::ok(
+        &u.take(&l.export(&format!("{tag}-0"), false), &["--adopt"]),
+        "u takes the first work",
+    );
+    (l, u)
+}
+
+#[test]
+fn a_delivery_under_a_key_retired_here_where_both_sides_moved_on_names_the_retirement_and_not_merge()
+ {
+    let tag = "r3-row4-retired";
+    let (l, u) = both_moved_on_with(tag, &[L_KEY, U_KEY]);
+    l.work("f.txt");
+    support::ok(
+        &l.run(&["trust", "maintainer", "retire", "--key-id", U_KEY]),
+        "l retires u's key at its own tip",
+    );
+    u.work("uu.txt");
+    l.work("m.txt");
+    let delivery = u.export(&format!("{tag}-1"), false);
+    let (state, block) = (l.state(), l.block());
+
+    let preview = text(&l.run(&[
+        "bundle",
+        "preview",
+        "--input",
+        delivery.to_str().unwrap(),
+        "--adopt",
+    ]));
+    let sent = l.take(&delivery, &["--adopt"]);
+    support::ok(&sent, "the import keeps the history beside");
+    let said = text(&sent);
+    for (what, sentence) in [("preview", &preview), ("import", &said)] {
+        assert!(
+            sentence.contains("which was retired at")
+                && sentence.contains("the signature does not count"),
+            "{what} names the retirement: {sentence}"
+        );
+        assert!(
+            !sentence.contains("both advanced from RefState") && !sentence.contains("merge"),
+            "{what} does not send the person to a merge that refuses: {sentence}"
+        );
+    }
+    assert_eq!(
+        (l.state(), l.block()),
+        (state, block),
+        "the branch did not move"
+    );
+    assert!(
+        text(&l.run(&["branch", "list"])).contains("remotes/heads/main"),
+        "the history is kept under remotes/"
+    );
+    // The merge it used to name refuses, which is why it is not named.
+    assert_eq!(l.merge_received().status.code(), Some(1));
+}
+
+#[test]
+fn a_delivery_under_a_key_never_adopted_where_both_sides_moved_on_is_told_to_adopt_the_key_and_that_works()
+ {
+    let tag = "r3-row4-never";
+    let (l, u) = both_moved_on_with(tag, &[L_KEY]);
+    u.work("uu.txt");
+    l.work("m.txt");
+    let delivery = u.export(&format!("{tag}-1"), false);
+    let preview = text(&l.run(&[
+        "bundle",
+        "preview",
+        "--input",
+        delivery.to_str().unwrap(),
+        "--adopt",
+    ]));
+    let sent = l.take(&delivery, &["--adopt"]);
+    support::ok(&sent, "the import keeps the history beside");
+    let said = text(&sent);
+    for (what, sentence) in [("preview", &preview), ("import", &said)] {
+        assert!(
+            sentence.contains("has not adopted that key")
+                && sentence.contains("prikk trust maintainer add --key-id <id> --public-key <hex>"),
+            "{what} says to adopt the key: {sentence}"
+        );
+        assert!(
+            !sentence.contains("both advanced from RefState"),
+            "{what} does not say merge: {sentence}"
+        );
+    }
+    // The merge it used to name refuses; the command now named is run, then the import again.
+    assert_eq!(l.merge_received().status.code(), Some(1));
+    l.adopt(U_KEY);
+    let again = l.take(&delivery, &["--adopt"]);
+    support::ok(&again, "the import again, with the key adopted");
+    let said = text(&again);
+    assert!(
+        said.contains("both advanced from RefState") && said.contains("merge"),
+        "an adopted key: the sentence of a key that counts, unchanged: {said}"
+    );
+    support::ok(&l.merge_received(), "and the merge it names works");
+    l.verify_ok("l verifies after the merge");
+    assert!(l.files().contains(&"uu.txt".to_string()) && l.files().contains(&"m.txt".to_string()));
+}
