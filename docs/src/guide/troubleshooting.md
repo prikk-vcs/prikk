@@ -341,9 +341,11 @@ stopped part-way; run … to finish it first, then run this command again`. Whic
 
 #### The command it names is a checkout of a tag
 
-Where the message names `prikk checkout --patch-materialize --ref tags/<name>` (or `--patch-materialize-delete`), that command refuses:
-`error: invalid name: ref namespace is reserved: tags/<name>`. A `checkout` that writes takes a branch; a tag is not one. The stopped run
-may have written a file of the tag that your branch does not have. In 0.72.0 the way out is:
+Since 0.73.0 a `checkout` of a tag refuses before it writes anything, naming `prikk extract --ref tags/<name> <new directory>`, and a marker that
+0.63.0 to 0.72.0 left after a `checkout` of a tag counts as one that names no target: `status` and `commit` name `prikk branch switch <the current branch>`, and
+it works. In 0.72.0 and before, where the message names `prikk checkout --patch-materialize --ref tags/<name>` (or `--patch-materialize-delete`), that command
+refuses: `error: invalid name: ref namespace is reserved: tags/<name>`. A `checkout` that writes takes a branch; a tag is not one. The stopped run
+may have written a file of the tag that your branch does not have. Look at what is `untracked` first (`prikk worktree-status`): a file the tag brought is one `commit` would record as yours. In 0.72.0 and before the way out is:
 
 1. Run `prikk worktree-status` and look at what is `untracked`. A file the tag brought is one `commit` would record as yours: delete it, or
    keep it on purpose.

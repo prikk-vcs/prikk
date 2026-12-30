@@ -15,6 +15,8 @@ mod j2c_log_paths;
 mod j2d_log_after;
 #[path = "extract_and_read/j2d_recognized_by.rs"]
 mod j2d_recognized_by;
+#[path = "extract_and_read/part14_a_checkout_of_a_tag_refuses_before_it_writes.rs"]
+mod part14_a_checkout_of_a_tag_refuses_before_it_writes;
 #[path = "extract_and_read/rfc140_status_json_and_enumeration.rs"]
 mod rfc140_status_json_and_enumeration;
 #[path = "extract_and_read/rfc142_queued_patch_paths.rs"]

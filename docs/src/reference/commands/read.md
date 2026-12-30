@@ -725,7 +725,7 @@ prikk checkout --patch-plan --format json --content-path a.txt --ref <block-id>
 
 A tag ref resolves through its tag object to the block that object names: `--ref tags/v1` reads the tagged block, not the branch tip. A block id replays exactly as a ref naming the same block does, from the same checkpoint.
 
-**What a writing mode writes.** A writing mode takes a branch, not a block id: the next `commit` authors against a branch, and a block id names none. **Never give it a tag:** for the files of a tag use `prikk extract --ref tags/<name> <new directory>`. It takes the active lock first. Without `--ref` it reads the current branch after it has the lock, so it writes the branch that is current when it writes. It checks every file before it writes the first one ([what `checkout` refuses](#what-checkout-refuses)). For the lock, and for a run that stopped part-way, see [the worktree's record](record.md#the-worktrees-record).
+**What a writing mode writes.** A writing mode takes a branch, not a block id: the next `commit` authors against a branch, and a block id names none. **Never give it a tag:** it refuses before it writes anything, naming `prikk extract --ref tags/<name> <new directory>`, which writes the files of a tag beside the repository. It takes the active lock first. Without `--ref` it reads the current branch after it has the lock, so it writes the branch that is current when it writes. It checks every file before it writes the first one ([what `checkout` refuses](#what-checkout-refuses)). For the lock, and for a run that stopped part-way, see [the worktree's record](record.md#the-worktrees-record).
 
 ### Options of `checkout`
 

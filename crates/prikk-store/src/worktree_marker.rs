@@ -152,6 +152,11 @@ pub(crate) fn interrupted_target(layout: &RepositoryLayout) -> Result<Option<Mar
             continue;
         };
         if let Some((verb, ref_name)) = rest.split_once(' ') {
+            // A run of a tag can never be finished: 0.63.0 to 0.72.0 set the marker before they refused one.
+            if ref_name.starts_with("tags/") {
+                target = None;
+                continue;
+            }
             target = match verb {
                 "switch" => Some(MarkedTarget::Switch(ref_name.to_string())),
                 "checkout" => Some(MarkedTarget::Checkout(ref_name.to_string())),

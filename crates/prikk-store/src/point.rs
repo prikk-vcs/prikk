@@ -55,17 +55,25 @@ pub fn is_point_name(name: &str) -> bool {
         || is_bare_block_id(name)
 }
 
-/// Refuse a bare block id given to a command that writes the worktree: the next `commit` authors against
-/// a branch, and a block id names none (RFC 153 point-resolver handoff §2.4).
+/// Refuse a bare block id, or a tag, given to a command that writes the worktree: the next `commit` authors against
+/// a branch, and a block id or a tag names none (RFC 153 point-resolver handoff §2.4; 0.73.0: the tag is refused here too, first, where 0.63.0 to 0.72.0 refused it at the
+/// record of the worktree, the last write, with the interrupted-checkout marker set).
 ///
 /// # Errors
 ///
-/// `Precondition` when `name` is a bare block id.
+/// `Precondition` when `name` is a bare block id or names a tag; it names `prikk extract --ref <tag> <new directory>` for a tag.
 pub fn refuse_block_point_for_worktree_write(name: &str, command: &str) -> Result<()> {
     if is_bare_block_id(name) {
         return Err(PrikkError::Precondition(format!(
             "{command} writes the worktree, which needs a branch: the next `commit` authors against \
              one, and a block id names no branch"
+        )));
+    }
+    if name.starts_with("tags/") {
+        return Err(PrikkError::Precondition(format!(
+            "{command} writes the worktree, which needs a branch: the next `commit` authors against \
+             one, and {name} names a tag; `prikk extract --ref {name} <new directory>` writes its files \
+             beside the repository (nothing was written)"
         )));
     }
     Ok(())
