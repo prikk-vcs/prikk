@@ -16,6 +16,8 @@ tagged or published without the owner's word.
 
 **The work:** `rfcs/handoffs/175-one-person-several-machines/0.73.0-step-1-the-ground-handoff-v1.md`, fifteen parts, LIVE since the documentation work ended on 2026-12-30 (parts 8 and 9, and a stricter part 1, approved 2026-12-29 after the replies about 0.72.0; parts 10 to 15 approved 2026-12-29). It also corrects a refusal of `sync adopt-tag` that advises a repair which finds nothing (since 0.71.0).
 
+**Before the tag: what was first required, against what is done** (owner, 2026-12-30). The pages were checked against the program, never against the requirements, so a mistake the two share cannot be seen that way. On the release candidate, the external architect reviews the documentation and the program against `specs/`, the first design documents and the accepted RFCs; the architect traces every requirement apart from them, and the two are compared. **Known from a sample on 0.72.0:** `prikk status` does not show the state of the files (requirement 6.3), `verify` has no quick and deep mode (NFR-PERF-05), and no decision for either was found. A finding about data loss, security or a false statement of either is corrected before the release; every other one is built, or its requirement is changed openly by an RFC.
+
 ## 0.74.0: `prikk remote`, pull and push by name (scope approved 2026-12-29)
 
 **Designed before 0.72.0 is finished** (owner, 2026-12-28): a separate project will build on `prikk remote`. **Not frozen:** reviews change it as the work goes on. **RFC 176** (`rfcs/proposed/176-prikk-remote.md`) holds the design; the build starts after 0.73.0 is out.
