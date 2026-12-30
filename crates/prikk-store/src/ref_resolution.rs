@@ -370,7 +370,7 @@ pub fn resolve_branch_source_block(
             PrikkError::Refusal {
                 kind,
                 message: format!(
-                    "{message}: `branch create --from` takes a block id that `prikk log` lists, or a ref name"
+                    "{message}: `branch create --from` takes a block id, or a ref name; `prikk log` lists the blocks of a ref"
                 ),
             }
         }

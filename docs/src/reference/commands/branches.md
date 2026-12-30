@@ -47,8 +47,8 @@ Every refusal is exit `1` and writes nothing.
 | `--from` or a branch that does not exist | `ref heads/nope does not exist in this repository` | name a published ref |
 | `--from` a received ref (`remotes/…`) | `remotes/heads/main is a received ref, and this command does not accept received refs; received refs are read by …` | the sentence names the readers of a received ref and the adopting import: `prikk bundle import --input <the bundle> --adopt` or `archive import --adopt` |
 | a block id held only through a received ref, or reached by nothing | `block <id> is not reached by any local branch or tag; it is held only through the received ref(s) …` | `prikk bundle import --input <the bundle> --adopt` or `prikk archive import <the archive> --adopt`, or `prikk sync seal <ref> --claim <id>` for patches a `sync accept` left; then run the command again. An import adopts a branch whose name is free here: where a local branch of that name exists, the delivery stays under `remotes/` |
-| a block id this repository does not hold | `block <id> is not in this repository` | name a block it holds: `prikk log` prints them |
-| an id of another kind | ``object <id> is a patch, not a block: `branch create --from` takes a block id that `prikk log` lists, or a ref name`` | give a block id or a ref |
+| a block id this repository does not hold | `block <id> is not in this repository` | name a block it holds: `prikk log` lists the blocks of a ref |
+| an id of another kind | ``object <id> is a patch, not a block: `branch create --from` takes a block id, or a ref name; `prikk log` lists the blocks of a ref`` | give a block id or a ref |
 | `create --from <block id>` where the new branch is the unborn current branch and a file is in the way of the block's files | refuses before the publish, as it does for a ref | see the message |
 | `switch` to a closed branch | `heads/z is closed; switch to an open branch …` | `prikk branch list` shows the open ones |
 | `switch` to a missing branch | ``heads/nope does not exist; run `prikk branch create heads/nope` first`` | create it |

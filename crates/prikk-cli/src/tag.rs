@@ -193,7 +193,7 @@ fn resolve_target_block(
             .map_err(|err| match err {
                 // A patch id typed for a block id is the usual slip: say what `--target` takes (0.69.0 Series 5, D4). The refusal class is the one it was.
                 PrikkError::ObjectTypeMismatch { actual, .. } => format!(
-                    "--target {block_id} names an object of type {actual}, not a block: `tag create --target` takes a block id that `prikk log` lists, or a ref name"
+                    "--target {block_id} names an object of type {actual}, not a block: `tag create --target` takes a block id, or a ref name; `prikk log` lists the blocks of a ref"
                 ),
                 other => other.to_string(),
             })?

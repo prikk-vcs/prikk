@@ -120,7 +120,8 @@ fn a_patch_id_given_for_a_block_is_told_what_the_command_takes() {
     assert!(
         said.contains(&format!(
             "--target {patch} names an object of type patch, not a block"
-        )) && said.contains("takes a block id that `prikk log` lists, or a ref name"),
+        )) && said
+            .contains("takes a block id, or a ref name; `prikk log` lists the blocks of a ref"),
         "{said}"
     );
     assert!(!said.contains("object type mismatch"), "{said}");
@@ -131,7 +132,7 @@ fn a_patch_id_given_for_a_block_is_told_what_the_command_takes() {
     assert!(
         said.contains(&format!("object {patch} is a patch, not a block"))
             && said.contains(
-                "`branch create --from` takes a block id that `prikk log` lists, or a ref name"
+                "`branch create --from` takes a block id, or a ref name; `prikk log` lists the blocks of a ref"
             ),
         "{said}"
     );

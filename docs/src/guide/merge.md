@@ -74,7 +74,7 @@ None of these is damage: the repository verifies clean, and the refusal is a pre
 
 ## What gets recorded
 
-A merge block (`kind: Merge` in `prikk log`) names **both parents**, and which of them is the `--into` side. State and replay follow that mainline parent only, as for an ordinary block; the other parent's chain is verified by the same scan every block gets. [Block lineage](../reference/data-model-lifecycle.md#block-lineage) lists the fields.
+A merge block (`kind: Merge` in `prikk log`) names **both parents**, and which of them is the `--into` side. State and replay follow that mainline parent only, as for an ordinary block, and so does `prikk log`: the merged side is no entry of its list, the merge's entry names it (`merged from: <id>`), and `prikk log --ref <id>` lists it. The other parent's chain is verified by the same scan every block gets. [Block lineage](../reference/data-model-lifecycle.md#block-lineage) lists the fields.
 
 It also records **the baseline** the proof started from, given or found. The patches both branches hold since it were applied first, once, and what is left of each side was proven against that. A criss-cross merge records the newest common block it was proven from.
 

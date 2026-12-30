@@ -163,7 +163,7 @@ Every refusal is exit `1` and writes nothing, unless a code is given. Under `--f
 | `retire`, `rotate` in a repository of format 6, 7 or 8 | the sentence names `prikk format upgrade` | Upgrade |
 | `retire`, `rotate` of a key that is not adopted | `cannot retire <id>: <id> is not an adopted key. …` | `prikk trust maintainer list` shows what is adopted |
 | `remove` of a retired key, with or without `--plan-only` | ``cannot remove <id>: <id> was retired by transition <n>; what it signed before its point still counts, and `remove` cannot change a retired key. …`` | `retire --key-id <id> --at <ref>=<block>` moves its point earlier |
-| `retire --at` of a block that was never the tip of its ref | ``<block> was never the tip of <ref>; `prikk log --ref <ref>` lists the blocks it was`` | Name a block from that list |
+| `retire --at` of a block that was never the tip of its ref | ``<block> was never the tip of <ref>; `prikk log --positions --ref <ref>` lists the blocks it was`` | Name a block from that list |
 | `retire --at` of a ref with no history | `<ref> has no published history, so no block was ever its tip` | Name a ref that has history |
 | `retire` of a key that is retired, without `--at`, also a repeat with another `--reason` (or none after one) | ``cannot retire <id>: <id> was already retired by transition <n>, and `retire` without `--at` does not move its point. …`` | `retire --key-id <id> --at <ref>=<block>` |
 | `retire --at` of a retired key, to a point that is not earlier | `cannot move <id>'s point to the place --at names: it is not before the point <id> has now, …` | Name a block each `--at` ref's history holds before that point, on a ref that point names |

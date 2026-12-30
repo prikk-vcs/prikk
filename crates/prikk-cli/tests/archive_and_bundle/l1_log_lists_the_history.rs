@@ -160,6 +160,27 @@ fn two_copies_at_one_block_list_one_history_and_the_merged_side_is_one_command_a
     assert_eq!(alice, expected.map(String::as_str));
     assert_eq!(bob, alice, "the list is a function of the tip block alone");
 
+    // The advertisement of a ref (planeter): `--limit 1` gives the tip and where the ref stands, and the number is the one the positions give.
+    let one = json_of(&p.bob.run(&["log", "--limit", "1", "--format", "json"]));
+    assert_eq!(one.get("blocks").as_array().len(), 1);
+    assert_eq!(
+        one.get("blocks").as_array()[0].get("block_id").as_str(),
+        p.z[2]
+    );
+    let newest_position =
+        json_of(
+            &p.bob
+                .run(&["log", "--positions", "--limit", "1", "--format", "json"]),
+        );
+    let state = &newest_position.get("blocks").as_array()[0];
+    assert_eq!(
+        one.get("position").get("update_seq"),
+        state.get("update_seq")
+    );
+    assert_eq!(
+        one.get("position").get("ref_state_id").as_str(),
+        state.get("ref_state_id").as_str()
+    );
     // What 0.72.0 listed on Bob's copy is still what `--positions` lists: Z1 and Z2 are not in it, and nothing says so there either.
     let held = positions(&p.bob, &[]);
     assert!(
@@ -323,6 +344,15 @@ fn judge(machine: &Machine, context: &str, seen: &mut Seen) {
                 .any(|id| id.as_str() == before),
             "{context}: a gap in the list"
         );
+    }
+    // The letters' promise: every merge lists a patch (a merge that took in nothing is refused, so none is empty).
+    for block in &oldest_first {
+        if block.get("kind").as_str() == "Merge" {
+            assert!(
+                !block.get("operations").as_array().is_empty(),
+                "{context}: a merge lists no operation"
+            );
+        }
     }
     let mut net: std::collections::BTreeMap<String, i32> = std::collections::BTreeMap::new();
     let mut patches = std::collections::BTreeSet::new();
@@ -653,6 +683,9 @@ fn no_id_stands_above_the_first_block_line_for_any_kind_of_ref() {
     let fresh = Machine::new("l1-head-fresh", L_KEY, &[L_KEY]);
     let said = String::from_utf8_lossy(&fresh.run(&["log"]).stdout).to_string();
     assert!(said.contains("history: <empty>") && !id_in(&said), "{said}");
+    // A tag lists the history behind the block it names (0.72.0 listed that one block), and its positions are that one state.
+    assert_eq!(history(&p.bob, &["--ref", "tags/v1"]), history(&p.bob, &[]));
+    assert_eq!(positions(&p.bob, &["--ref", "tags/v1"]).len(), 1);
     // After a close (and a reopen): the head is the same shape.
     support::ok(
         &p.bob
@@ -665,6 +698,11 @@ fn no_id_stands_above_the_first_block_line_for_any_kind_of_ref() {
     support::ok(&p.bob.run(&["branch", "reopen", "heads/t"]), "reopen");
     let reopened = head_of(&p.bob, &["--ref", "heads/t"]);
     assert!(!id_in(&reopened), "after a reopen: {reopened}");
+    // A branch closed and reopened lists each block once, and it is the history it was made from.
+    let again = history(&p.bob, &["--ref", "heads/t"]);
+    let unique: std::collections::BTreeSet<&String> = again.iter().collect();
+    assert_eq!(unique.len(), again.len(), "each block once: {again:?}");
+    assert_eq!(again, history(&p.bob, &[]));
 }
 
 /// **`--positions` takes `--ref`, `--limit` and `--format` and nothing else**: `--paths` and `--after` are a usage error (exit 2, nothing on stdout) that names the command that lists the history;

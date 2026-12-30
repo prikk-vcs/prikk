@@ -495,11 +495,11 @@ aside and switch again). With no record, it writes what is absent and deletes no
 `rollback-draft --append-inverse` refuse to write to it: …``. To write, run `prikk branch switch heads/<name>` to an open branch (`prikk branch
 list` shows them), or `prikk branch reopen <ref>`.
 
-### ``error: <block id> is a block id; `log` does not show history ending at a block -- …``
+### ``error: <block id> is a block id, and a block is not a ref: it has no positions; …``
 
-`prikk log --ref` takes a ref name and shows the publications that ref went through; a block can have more than one parent, so it has no
-such chain. To read what a block holds, use `prikk show <block id>`, `prikk tree --ref <block id>` or `prikk cat --ref <block id>`. A block id
-that names nothing here reads `block <id> is not in this repository`.
+`prikk log --positions` lists the states a ref held, and a block is no ref, so it holds none. Without `--positions`, `prikk log --ref <block id>`
+lists the history behind the block, from it along the mainline to the root. To read what a block holds, use `prikk show <block id>`,
+`prikk tree --ref <block id>` or `prikk cat --ref <block id>`. A block id that names nothing here reads `block <id> is not in this repository`.
 
 ### `error: active WAL has no patch records to seal`
 
