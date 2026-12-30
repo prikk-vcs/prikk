@@ -655,6 +655,8 @@ fn run_seal(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliErro
     // materialize either -- see Step 4 below.
     let mut batch_error: Option<String> = None;
     let mut published_count: usize = 0;
+    // 0.73.0: what the branch reaches before this command, so that the line below counts what this command landed and nothing it held already.
+    let retired_baseline = prikk_store::RetiredWorkBaseline::take(&layout);
     for &claim_id in &ordered {
         match seal_from_accepted_claim_in_batch(
             &layout,
@@ -760,7 +762,9 @@ fn run_seal(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliErro
 
     // 0.73.0: where sealing landed work under an AUTHOR key this repository retired, one line says so (as `sync accept` has)
     if published_count > 0 {
-        for line in crate::trust_author::retired_work_lines(&layout, &canonical_ref) {
+        for line in
+            crate::trust_author::retired_work_lines(&layout, &canonical_ref, &retired_baseline)
+        {
             println!("{line}");
         }
     }

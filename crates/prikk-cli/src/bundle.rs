@@ -177,6 +177,7 @@ fn run_import(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliEr
             .map(|signer| signer as &dyn prikk_store::MaintainerSigner),
         current_branch: crate::current_branch::defaulted_current_branch,
     });
+    let retired_baseline = prikk_store::RetiredWorkBaseline::take(&layout);
     let report = import_bundle_adopting(&layout, &mut source, &options, adoption.as_ref())
         .map_err(|err| importer_error(err, &object_bound, "bundle-import"))?;
     if format_json {
@@ -190,7 +191,9 @@ fn run_import(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliEr
     // 0.58.0 R2: stderr, after the report, in both formats: JSON on stdout is unchanged.
     crate::warn_adopted_history(report.adopted_history_note.iter());
     if report.adopted {
-        for line in crate::trust_author::retired_work_lines(&layout, &report.landed_as) {
+        for line in
+            crate::trust_author::retired_work_lines(&layout, &report.landed_as, &retired_baseline)
+        {
             eprintln!("{line}");
         }
     }

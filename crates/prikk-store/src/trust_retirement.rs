@@ -19,10 +19,11 @@ mod transfer;
 pub(crate) use self::transfer::{Journal, journal_ways_on, read_journal};
 
 pub use self::apply::{AppliedStatement, apply_statement};
+pub(crate) use self::author_key::retired_author_patches_brought;
 pub use self::author_key::{
-    AuthorRetirementDone, AuthorRetirementOutcome, AuthorRetirementPlan,
+    AuthorRetirementDone, AuthorRetirementOutcome, AuthorRetirementPlan, RetiredWorkBaseline,
     pending_patches_under_retired_authors, pending_patches_under_retired_authors_among,
-    plan_author_retirement, retire_author_key, retired_author_patches_on_ref,
+    plan_author_retirement, retire_author_key, retired_author_patches_landed,
 };
 pub(crate) use self::plan::plan_departure_of;
 pub use self::plan::{Departure, DeparturePlan, OthersAfterThePoint, Planned, plan_departure};

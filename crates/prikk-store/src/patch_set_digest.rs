@@ -142,6 +142,14 @@ fn resolve_ref_to_tip_block(
     tip_block_of_ref_state(object_store, ref_state_id)
 }
 
+/// [`tip_block_of_ref_state`] for the crate (0.73.0: the tips a command's landing is judged against).
+pub(crate) fn tip_block_of(
+    object_store: &impl ObjectReader,
+    ref_state_id: ObjectId,
+) -> Result<ObjectId> {
+    tip_block_of_ref_state(object_store, ref_state_id)
+}
+
 /// The tip Block of the RefState a pointer names (0.59.0 RS2c: the digests take **one** pointer read -- a caller that listed the pointers passes each
 /// RefState id here instead of reading the ref's pointer a second time).
 fn tip_block_of_ref_state(

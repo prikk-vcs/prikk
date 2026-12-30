@@ -273,6 +273,10 @@ One section per schema, in alphabetical order. A heading is the schema name; the
 | `import_adoption.landed_as` | string | P | 0.58.0 | [code] where it would land |
 | `import_adoption.moved_to_block` | string | N | 0.71.0 | [code] the Block the branch would move to because the delivered tip's Block holds its own (one state of its own); `null` when it would not move so |
 | `import_adoption.published_with` | string | N | 0.70.0 | [code] open: carried-records, own-key; `null` when it would not adopt |
+| `import_adoption.retired_author_work` | array | P | 0.73.0 | [code] the patches the import would bring that are under an AUTHOR key this repository retired, one entry per key id; `[]` where none |
+| `import_adoption.retired_author_work[]` | object | P | 0.73.0 | [code] `key_id` and `patches` |
+| `import_adoption.retired_author_work[].key_id` | string | P | 0.73.0 | [code] the retired AUTHOR key id |
+| `import_adoption.retired_author_work[].patches` | integer | P | 0.73.0 | [code] how many of the patches the import would bring are under it |
 | `import_adoption.reason` | string | N | 0.58.0 | [code] why it would not be adopted; `null` when it would |
 | `import_adoption.sender_ref_state` | string | N | 0.71.0 | [code] with `moved_to_block`: the sender's tip RefState, stored and not published here; `null` otherwise |
 | `import_class` | string | P | 0.56.0 | open: no-local-history, already-at-tip, rollback, fast-forward, diverged, does-not-connect; what `bundle import` of this delivery would classify as against the received pointer (`remotes/…`), not against `local_ref` (the text's `bundle import of this delivery would classify as:` line) |

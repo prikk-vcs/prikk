@@ -899,8 +899,20 @@ pub(crate) fn patch_author_judged(
     judge: &super::author_retirement::RetirementJudge<'_>,
     standing: super::author_retirement::Standing,
 ) -> Result<Option<PatchAuthor>> {
-    match judge_author_signatures_with(envelope, |key_id| lookup_author_key_entries(layout, key_id))
-    {
+    patch_author_judged_with(envelope, judge, standing, |key_id| {
+        lookup_author_key_entries(layout, key_id)
+    })
+}
+
+/// [`patch_author_judged`] with the keys of an id looked up by the caller: **a delivery's own AUTHOR keys count beside the recorded ones** (0.73.0: `bundle preview --adopt` judges what the import
+/// would bring before it brings it).
+pub(crate) fn patch_author_judged_with(
+    envelope: &ObjectEnvelope,
+    judge: &super::author_retirement::RetirementJudge<'_>,
+    standing: super::author_retirement::Standing,
+    lookup: impl FnMut(&str) -> Result<Vec<AuthorKeyEntry>>,
+) -> Result<Option<PatchAuthor>> {
+    match judge_author_signatures_with(envelope, lookup) {
         Ok(None) => Ok(None),
         Ok(Some(judgement)) => {
             let recorded_key = single_recorded_key(&judgement.entries);

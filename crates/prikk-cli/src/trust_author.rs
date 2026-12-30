@@ -344,19 +344,30 @@ fn print_json(
     println!("{json}");
 }
 
-/// **One line where the work of a ref is under an AUTHOR key this repository retired** (0.73.0, as `sync accept` has it): `sync seal` and the adopting imports say it after they land work, naming the
-/// count per key. Empty below format 12, where nothing is retired, and where the ref holds no such work; `verify` prints nothing for it.
+/// **One line where a command landed work under an AUTHOR key this repository retired** (0.73.0): `sync seal` and the adopting imports say it after they land work, naming the count per key. **It counts
+/// what the command landed**: the patches `ref_name` reaches now and did not reach at `baseline`, so work that was on the branch already is not said again by the next seal. After a landing nothing is
+/// left to decide (the work is sealed), so the line says what is so and nothing else changes; `sync accept` and `sync pending` keep their own lines, where a person can still decide. Empty below format 12,
+/// where nothing is retired, and where the command landed no such work; `verify` prints nothing for it.
 pub(crate) fn retired_work_lines(
     layout: &prikk_store::RepositoryLayout,
     ref_name: &str,
+    baseline: &prikk_store::RetiredWorkBaseline,
 ) -> Vec<String> {
-    prikk_store::retired_author_patches_on_ref(layout, ref_name)
+    prikk_store::retired_author_patches_landed(layout, ref_name, baseline)
         .unwrap_or_default()
         .into_iter()
-        .map(|(key_id, count)| {
-            format!(
-                "retired author key: {count} patch(es) of {ref_name} are under {key_id}, which this repository retired: they read `retired` beside the work, and `verify` says nothing of it; whoever seals decides"
-            )
-        })
+        .map(|(key_id, count)| retired_work_sentence(count, ref_name, &key_id, "just landed on"))
         .collect()
+}
+
+/// The one sentence of the line, for what has landed (`just landed on`) and what a preview says would (`would land on`).
+pub(crate) fn retired_work_sentence(
+    count: usize,
+    ref_name: &str,
+    key_id: &str,
+    landing: &str,
+) -> String {
+    format!(
+        "retired author key: {count} of the patch(es) {landing} {ref_name} are under {key_id}, which this repository retired: they read `retired` beside the work, and nothing else changes"
+    )
 }

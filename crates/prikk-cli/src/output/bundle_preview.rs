@@ -122,6 +122,18 @@ pub(crate) fn print_bundle_preview_json(report: &BundlePreviewReport) {
                     None => json.push_str("null"),
                 }
             }
+            // 0.73.0, added: the patches the import would bring that are under an AUTHOR key this repository retired, per key id; `[]` where none.
+            json.push_str(", \"retired_author_work\": [");
+            for (index, (key_id, count)) in adoption.retired_author_work.iter().enumerate() {
+                if index > 0 {
+                    json.push_str(", ");
+                }
+                json.push_str(&format!(
+                    "{{\"key_id\": {}, \"patches\": {count}}}",
+                    escape_json_string(key_id)
+                ));
+            }
+            json.push(']');
             json.push('}');
         }
         None => json.push_str("null"),
@@ -310,6 +322,18 @@ pub(crate) fn print_bundle_preview_plain(report: &BundlePreviewReport) {
         }
         if let Some(reason) = &adoption.reason {
             println!("  {reason}");
+        }
+        // 0.73.0: where a person can still decide, before the work is here.
+        for (key_id, count) in &adoption.retired_author_work {
+            println!(
+                "  {}",
+                crate::trust_author::retired_work_sentence(
+                    *count,
+                    &adoption.landed_as,
+                    key_id,
+                    "this import would land on"
+                )
+            );
         }
     }
     match &report.conflict {

@@ -653,6 +653,9 @@ pub struct BundleImportAdoption {
     pub published_with: Option<PublishedWith>,
     /// 0.71.0 Series 4c (rule J): set when the branch would move to the delivered block by one state of its own; `advanced_states` is `0` then.
     pub meeting: Option<BundleMeeting>,
+    /// 0.73.0: the patches the import would bring that are under an AUTHOR key this repository retired, per key id (they would read `retired`): the one place where a person can still decide before the work is here.
+    /// The delivery's own AUTHOR keys count as known, as they will after the import. Empty where nothing is retired, nothing would move, or a read failed (it is a disclosure, never a refusal).
+    pub retired_author_work: Vec<(String, usize)>,
 }
 
 /// Full report of previewing a bundle's impact on a local ref (RFC 144 §4m), never mutating
@@ -816,6 +819,7 @@ pub fn preview_bundle_adopting(
         refusals,
         carried_records,
         ref_state_count,
+        author_keys: delivered_author_keys,
         ..
     } = decided;
     let ref_log_record_count = carried_records.len();
@@ -961,6 +965,39 @@ pub fn preview_bundle_adopting(
             message: refusal.error.to_string(),
         })
         .collect();
+    // 0.73.0: what the import would bring that is under an AUTHOR key this repository retired, judged over the delivery and the repository together (nothing is stored yet).
+    let retired_author_work = match (&adoption_decision, adoption) {
+        (adopt::AdoptionDecision::Adopt(plan), Some(_))
+            if plan.meet.as_ref().is_none_or(|meet| meet.moves) =>
+        {
+            let combined = BundleAndLocalReader {
+                source: &source_cell,
+                prepared: &prepared,
+                index_by_id: &index_by_id,
+                cache: &cache,
+                local: Some(&read_snapshot),
+            };
+            let old_tip = match plan.base {
+                Some(base) => crate::patch_set_digest::tip_block_of(&combined, base)
+                    .ok()
+                    .map(Some),
+                None => Some(None),
+            };
+            old_tip
+                .and_then(|old_tip| {
+                    crate::trust_retirement::retired_author_patches_brought(
+                        layout,
+                        &combined,
+                        &delivered_author_keys,
+                        bundle_target,
+                        old_tip,
+                    )
+                    .ok()
+                })
+                .unwrap_or_default()
+        }
+        _ => Vec::new(),
+    };
     let import_adoption = adoption.and_then(|_| match &adoption_decision {
         adopt::AdoptionDecision::Adopt(plan) => {
             // Rule J's finishing of a stopped run writes only a log record: the delivery is nothing to adopt.
@@ -976,6 +1013,7 @@ pub fn preview_bundle_adopting(
                     .as_ref()
                     .filter(|meet| meet.moves)
                     .map(adopt_meet::MeetPlan::report),
+                retired_author_work,
             })
         }
         adopt::AdoptionDecision::NothingToAdopt { reason, .. } => Some(BundleImportAdoption {
@@ -985,6 +1023,7 @@ pub fn preview_bundle_adopting(
             advanced_states: 0,
             published_with: None,
             meeting: None,
+            retired_author_work: Vec::new(),
         }),
         adopt::AdoptionDecision::FellThrough { reason } => Some(BundleImportAdoption {
             adopted: false,
@@ -993,6 +1032,7 @@ pub fn preview_bundle_adopting(
             advanced_states: 0,
             published_with: None,
             meeting: None,
+            retired_author_work: Vec::new(),
         }),
         // A hard adoption refusal: `import_refusals` says which.
         adopt::AdoptionDecision::NotRequested => None,

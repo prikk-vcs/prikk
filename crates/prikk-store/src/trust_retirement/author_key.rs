@@ -295,34 +295,121 @@ pub fn pending_patches_under_retired_authors(
     pending_patches_under_retired_authors_among(layout, None)
 }
 
-/// **The patches of one ref's history that read `retired`, per key id** (0.73.0): work under an AUTHOR key this repository retired that the ref holds and that was not on a local branch at the
-/// retirement point, so it reads `retired` beside the history. `sync seal` and the adopting imports say it in one line. Empty below format 12 and where nothing is retired (no patch is read then).
+/// **The patches a landing brings that read `retired`, per key id** (0.73.0, round 3): the patches the new tip's history holds and the old tip's does not (`old_tip` `None`: a branch new here, so all
+/// of them), read over `reader`, which may be the delivery and the repository together (`bundle preview --adopt`: nothing is stored yet). `delivered_keys` are the AUTHOR keys the delivery carries; they
+/// count beside the recorded ones, as they will after the import. Empty below format 12 and where nothing is retired (no patch is read then).
 ///
 /// # Errors
-/// The trust chain's own errors; an object read that fails.
-pub fn retired_author_patches_on_ref(
+/// The trust chain's own errors; a read that fails.
+pub(crate) fn retired_author_patches_brought(
     layout: &RepositoryLayout,
-    ref_name: &str,
+    reader: &impl ObjectReader,
+    delivered_keys: &[crate::author::author_key_index::AuthorKeyEntry],
+    new_tip: ObjectId,
+    old_tip: Option<ObjectId>,
 ) -> Result<Vec<(String, usize)>> {
     let judge = RetirementJudge::open(layout)?;
     if !judge.any_retired() {
         return Ok(Vec::new());
     }
-    let store = ObjectReadSnapshot::open(layout)?;
+    let before: BTreeSet<ObjectId> = match old_tip {
+        Some(tip) => crate::patch_set_digest::patch_ids_reachable_from_block(reader, tip)?
+            .into_iter()
+            .collect(),
+        None => BTreeSet::new(),
+    };
     let mut per_key: BTreeMap<String, usize> = BTreeMap::new();
-    for patch_id in crate::patch_set_digest::patch_ids_in_ref(layout, ref_name)? {
-        let Some(envelope) = store.read_typed(patch_id, ObjectType::Patch)? else {
+    for patch_id in crate::patch_set_digest::patch_ids_reachable_from_block(reader, new_tip)? {
+        if before.contains(&patch_id) {
+            continue;
+        }
+        let Some(envelope) = reader.read_typed(patch_id, ObjectType::Patch)? else {
             continue;
         };
-        if let Some(author) =
-            patch_author_judged(layout, &envelope, &judge, Standing::MayBeNamedByABlock)?
-        {
+        let author = crate::author::author_key_index::patch_author_judged_with(
+            &envelope,
+            &judge,
+            Standing::MayBeNamedByABlock,
+            |key_id| {
+                let mut entries = lookup_author_key_entries(layout, key_id)?;
+                for entry in delivered_keys.iter().filter(|entry| entry.key_id == key_id) {
+                    if !entries
+                        .iter()
+                        .any(|held| held.public_key == entry.public_key)
+                    {
+                        entries.push(entry.clone());
+                    }
+                }
+                Ok(entries)
+            },
+        )?;
+        if let Some(author) = author {
             if author.outcome == crate::PatchAuthorOutcome::Retired {
                 *per_key.entry(author.key_id).or_insert(0) += 1;
             }
         }
     }
     Ok(per_key.into_iter().collect())
+}
+
+/// **The tip Block of each local branch, taken before a command** (0.73.0, round 3), so that what the command landed is what the branch reaches after it and did not reach before. Inert (and no
+/// ref is read) where nothing is retired, or where a read fails: the line it serves is a disclosure, never a reason to refuse.
+#[derive(Debug, Clone, Default)]
+pub struct RetiredWorkBaseline {
+    tips: Option<BTreeMap<String, ObjectId>>,
+}
+
+impl RetiredWorkBaseline {
+    /// The tips as they are now.
+    #[must_use]
+    pub fn take(layout: &RepositoryLayout) -> Self {
+        Self {
+            tips: Self::read(layout).ok().flatten(),
+        }
+    }
+
+    fn read(layout: &RepositoryLayout) -> Result<Option<BTreeMap<String, ObjectId>>> {
+        if !RetirementJudge::open(layout)?.any_retired() {
+            return Ok(None);
+        }
+        let snapshot = ObjectReadSnapshot::open(layout)?;
+        let mut tips = BTreeMap::new();
+        for pointer in crate::RefStore::new(layout.clone()).list_ref_pointers()? {
+            if !pointer.ref_name.starts_with("heads/") {
+                continue;
+            }
+            if let Ok(tip) = crate::patch_set_digest::tip_block_of(&snapshot, pointer.ref_state_id)
+            {
+                tips.insert(pointer.ref_name, tip);
+            }
+        }
+        Ok(Some(tips))
+    }
+}
+
+/// **The patches that `ref_name` reaches now and did not reach at `baseline`, that read `retired`, per key id** (0.73.0, round 3): what `sync seal` and an adopting import just landed. Work
+/// that was on the branch already is not counted again, so a later seal that brings none says nothing.
+///
+/// # Errors
+/// The trust chain's own errors; a read that fails.
+pub fn retired_author_patches_landed(
+    layout: &RepositoryLayout,
+    ref_name: &str,
+    baseline: &RetiredWorkBaseline,
+) -> Result<Vec<(String, usize)>> {
+    let Some(tips) = &baseline.tips else {
+        return Ok(Vec::new());
+    };
+    if ref_name.starts_with("remotes/") {
+        return Ok(Vec::new());
+    }
+    let snapshot = ObjectReadSnapshot::open(layout)?;
+    let Some(state) = crate::RefStore::new(layout.clone()).read_current_ref_state_id(ref_name)?
+    else {
+        return Ok(Vec::new());
+    };
+    let new_tip = crate::patch_set_digest::tip_block_of(&snapshot, state)?;
+    retired_author_patches_brought(layout, &snapshot, &[], new_tip, tips.get(ref_name).copied())
 }
 
 /// The same count **restricted to the patches named** (`Some`): `sync accept` asks it of the patches the artifact carried, so that the line it prints counts what arrived and is pending

@@ -1521,11 +1521,11 @@ fn sealing_work_under_a_key_retired_here_says_so_in_one_line() {
         .find(|line| line.starts_with("retired author key:"))
         .unwrap_or_else(|| panic!("the seal says the work is under a retired key: {said}"));
     assert!(
-        line.contains("1 patch(es) of heads/main are under")
+        line.contains("1 of the patch(es) just landed on heads/main are under")
             && line.contains(&key)
             && line.contains("read `retired` beside the work")
-            && line.contains("`verify` says nothing of it")
-            && line.contains("whoever seals decides"),
+            && line.contains("nothing else changes")
+            && !line.contains("whoever seals decides"),
         "{line}"
     );
     assert_eq!(
@@ -1534,4 +1534,150 @@ fn sealing_work_under_a_key_retired_here_says_so_in_one_line() {
             .count(),
         1
     );
+}
+
+/// Round 3 (architect review v1 §3.2): **the line counts what the command landed**, and not every patch of the branch. Before, every seal after the first printed it again for work it did not bring,
+/// and nothing a person could do ended it. Work of the retired key is sealed once (one line); then another person's work is accepted and sealed, twice (no line). **Fails** where the count is of the whole branch.
+#[test]
+fn a_seal_says_it_only_of_the_work_it_landed() {
+    let user = the_user("r3-retired-seal-landed", true);
+    let key = user.author_key_id();
+    let thief = a_thief(&user, "r3-retired-seal-landed-t", "stolen-1.txt");
+    accept(&user, &artifact(&user, &thief, "r3a"));
+    user.ok(&["trust", "author", "retire", "--key-id", &key]);
+    let claims = claim_ids_pending(&user);
+    assert_eq!(claims.len(), 1);
+    let first = user.ok(&["sync", "seal", "heads/main", "--claim", &claims[0]]);
+    assert_eq!(
+        retired_lines(&first).len(),
+        1,
+        "the work of the key landed: {first}"
+    );
+    // Another person builds on what the user holds now (the retired work included), and sends two states of work of their own.
+    let colleague = a_colleague(&user, "r3-retired-seal-landed-c", "c-1.txt");
+    accept(&user, &artifact(&user, &colleague, "r3b"));
+    let claims = claim_ids_pending(&user);
+    assert_eq!(claims.len(), 1, "{claims:?}");
+    let second = user.ok(&["sync", "seal", "heads/main", "--claim", &claims[0]]);
+    assert!(
+        retired_lines(&second).is_empty(),
+        "the seal brought none of the retired key's work: {second}"
+    );
+    colleague.work("c-2.txt");
+    colleague.seal("heads/main");
+    accept(&user, &artifact(&user, &colleague, "r3c"));
+    let claims = claim_ids_pending(&user);
+    assert_eq!(claims.len(), 1, "{claims:?}");
+    let third = user.ok(&["sync", "seal", "heads/main", "--claim", &claims[0]]);
+    assert!(
+        retired_lines(&third).is_empty(),
+        "nor did the one after it: {third}"
+    );
+}
+
+/// The lines of a preview, which prints its adoption lines indented by two spaces.
+fn indented_retired_lines(text: &str) -> Vec<&str> {
+    text.lines()
+        .map(str::trim_start)
+        .filter(|line| line.starts_with("retired author key: "))
+        .collect()
+}
+
+/// The same for an adopting import: one that brings the retired work says so, the next one that does not says nothing, and **the preview says it before the work is here**, in text and in JSON,
+/// with the delivery's own AUTHOR key counted as known. Fails where the line counts the whole branch, or where the preview says nothing.
+#[test]
+fn an_adopting_import_and_its_preview_say_it_of_the_work_that_would_land() {
+    let user = the_user("r3-retired-import", true);
+    let key = user.author_key_id();
+    let thief = a_thief(&user, "r3-retired-import-t", "stolen-1.txt");
+    user.ok(&["trust", "author", "retire", "--key-id", &key]);
+    let bundle = |from: &Actor, tag: &str| -> String {
+        let out =
+            std::env::temp_dir().join(format!("r3-{tag}-{}.bundle", support::unique_suffix()));
+        from.ok(&[
+            "bundle",
+            "export",
+            "--ref",
+            "heads/main",
+            "--output",
+            &out.display().to_string(),
+        ]);
+        out.display().to_string()
+    };
+    let delivery = bundle(&thief, "thief");
+    let before = user.tip("heads/main");
+
+    let preview = user.ok(&["bundle", "preview", "--input", &delivery, "--adopt"]);
+    let said = indented_retired_lines(&preview);
+    assert_eq!(said.len(), 1, "the preview says it: {preview}");
+    assert!(
+        said[0].contains("1 of the patch(es) this import would land on heads/main are under")
+            && said[0].contains(&key),
+        "{preview}"
+    );
+    let json = user.ok(&[
+        "bundle", "preview", "--input", &delivery, "--adopt", "--format", "json",
+    ]);
+    assert!(
+        json.contains(&format!(
+            "\"retired_author_work\": [{{\"key_id\": \"{key}\", \"patches\": 1}}]"
+        )),
+        "{json}"
+    );
+    assert_eq!(user.tip("heads/main"), before, "a preview moves nothing");
+
+    let imported = user.ok(&["bundle", "import", "--input", &delivery, "--adopt"]);
+    let said = retired_lines(&imported);
+    assert_eq!(said.len(), 1, "{imported}");
+    assert!(
+        said[0].contains("1 of the patch(es) just landed on heads/main are under")
+            && said[0].contains(&key),
+        "{imported}"
+    );
+
+    // The next delivery builds on what the user holds now and brings none of it: no line, in the preview or the import.
+    // (A colleague with a key of their own, who takes what the user holds **with its ref-log records**, so that their states extend the user's branch, and adds work of their own.)
+    let colleague = Actor::new("r3-retired-import-c");
+    support::init(&colleague.dir);
+    colleague.ok(&["setup", "."]);
+    colleague.trusts(&user);
+    colleague.trusts(&thief);
+    user.trusts(&colleague);
+    let with_records = |from: &Actor, tag: &str| -> String {
+        let out =
+            std::env::temp_dir().join(format!("r3-{tag}-{}.bundle", support::unique_suffix()));
+        from.ok(&[
+            "bundle",
+            "export",
+            "--ref",
+            "heads/main",
+            "--with-ref-log",
+            "--output",
+            &out.display().to_string(),
+        ]);
+        out.display().to_string()
+    };
+    let taken = colleague.ok(&[
+        "bundle",
+        "import",
+        "--input",
+        &with_records(&user, "user-after"),
+        "--adopt",
+    ]);
+    assert!(taken.contains("adopted as a local branch"), "{taken}");
+    colleague.work("c-1.txt");
+    colleague.seal("heads/main");
+    let next = with_records(&colleague, "colleague");
+    let preview = user.ok(&["bundle", "preview", "--input", &next, "--adopt"]);
+    assert!(indented_retired_lines(&preview).is_empty(), "{preview}");
+    let json = user.ok(&[
+        "bundle", "preview", "--input", &next, "--adopt", "--format", "json",
+    ]);
+    assert!(json.contains("\"retired_author_work\": []"), "{json}");
+    let imported = user.ok(&["bundle", "import", "--input", &next, "--adopt"]);
+    assert!(
+        imported.contains("heads/main: advanced by 1 state"),
+        "the branch moved (so a line would have been printed if it counted the whole branch): {imported}"
+    );
+    assert!(retired_lines(&imported).is_empty(), "{imported}");
 }

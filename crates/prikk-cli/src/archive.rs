@@ -746,6 +746,7 @@ fn run_import(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliEr
     // 0.56.0 step W3c-5 (R3, RFC 151 §2.1): `prikk-store` never reads the current-branch pointer, so the CLI hands it the reader, as a
     // field on `options`. 0.64.0 Series 2d C1: the import calls it under its active lock.
     options.current_branch = Some(crate::current_branch::defaulted_current_branch);
+    let retired_baseline = prikk_store::RetiredWorkBaseline::take(&layout);
     let report = prikk_store::import_archive(&layout, &mut reader, &options).map_err(|err| {
         // 0.60.0 J-1a: classified by variant, by the one function the importers share; the message is `err`'s own text, as before.
         // 0.64.0 Series 2f J1: a held lock keeps `lock-conflict`.
@@ -768,7 +769,9 @@ fn run_import(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliEr
         .iter()
         .filter(|landing| landing.adopted)
     {
-        for line in crate::trust_author::retired_work_lines(&layout, &landing.landed_as) {
+        for line in
+            crate::trust_author::retired_work_lines(&layout, &landing.landed_as, &retired_baseline)
+        {
             eprintln!("{line}");
         }
     }
