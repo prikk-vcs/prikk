@@ -135,7 +135,10 @@ pub const VERBS: &[(&str, Status)] = &[
     ),
     (
         "received",
-        NotSwept("not measured: removes a received ref's pointer record"),
+        Partly(
+            &["received_adopt"],
+            "`received adopt` is swept; `received remove` is not measured: it removes a received ref's pointer record",
+        ),
     ),
     (
         "trust",

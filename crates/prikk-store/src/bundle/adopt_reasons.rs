@@ -173,3 +173,38 @@ pub(super) fn first_state_that_does_not_count(
                 .map(|issue| untrusted_reason(policy, &issue, envelope, *id, received_ref_name))
         })
 }
+
+/// A reason or refusal of the adoption decision, said for `prikk received adopt <received>`: where it sends the reader back to *the import*, it names this command, which is one command and needs no file; where it says
+/// *this bundle*, it says the received history; and *no pointer under X is written* (said of an import that landed nothing beside) is left out, since the pointer is the thing being adopted.
+///
+/// The decision's sentences are shared with `bundle import --adopt` and are not copied: this maps the few phrases that name the import. The first phrase is the longest; an unchanged text is returned as it is.
+pub(super) fn as_said_for_received_adopt(message: &str, received_ref_name: &str) -> String {
+    let again = format!("run `prikk received adopt {received_ref_name}`");
+    message
+        // A key that is not adopted: after `trust maintainer add` it is this one command.
+        .replace("run the import again with --adopt", &again)
+        .replace(
+            "run this import again, which",
+            &format!("{again} again, which"),
+        )
+        // A bundle with the sender's records is the only thing that can finish an interrupted publication here: that one stays an import.
+        .replace(
+            "run this import again with a bundle made by",
+            "run `prikk bundle import --input <file> --adopt` with a bundle made by",
+        )
+        .replace("run the import again", &again)
+        .replace(
+            "then the import again",
+            &format!("then `prikk received adopt {received_ref_name}`"),
+        )
+        .replace(
+            &format!(
+                "; there is nothing to adopt, and no pointer under {received_ref_name} is written"
+            ),
+            "; there is nothing to adopt",
+        )
+        .replace("this bundle (RefState", "the received branch (RefState")
+        .replace("this bundle's history for", "the received history for")
+        .replace("this bundle's tip", "the received tip")
+        .replace("this bundle cannot", "the received history cannot")
+}

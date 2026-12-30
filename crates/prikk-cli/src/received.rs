@@ -16,24 +16,116 @@ use prikk_store::ReceivedRemoveReport;
 
 use crate::arg_scan::{mark_seen, unknown_argument};
 use crate::commands::CliError;
+use crate::stderr::eprintln;
 use crate::stdout::println;
 
 pub(crate) fn run_received(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliError> {
     let mut iter = args.into_iter();
     let Some(verb) = iter.next() else {
         return Err(CliError::Usage(
-            "received requires a sub-command: remove".to_string(),
+            "received requires a sub-command: adopt, remove".to_string(),
         ));
     };
     match verb.as_str() {
+        "adopt" => run_adopt(root, iter.collect()),
         "remove" => run_remove(root, iter.collect()),
         other if other.starts_with('-') => Err(CliError::Usage(
-            "received requires a sub-command before any flags: remove".to_string(),
+            "received requires a sub-command before any flags: adopt, remove".to_string(),
         )),
         other => Err(CliError::Usage(format!(
-            "received has no sub-command {other:?}; expected: remove"
+            "received has no sub-command {other:?}; expected: adopt, remove"
         ))),
     }
+}
+
+/// `prikk received adopt <remotes/heads/…> [--allow-non-fast-forward] [--format json]` (0.73.0): **the decision of `bundle import --adopt` over history that is already here**, with no file. A plain
+/// import stores none of the sender's ref-log records, so the branch is published under this repository's own key; where there is none the command refuses before its first write and names the
+/// import with a records-carrying bundle.
+fn run_adopt(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliError> {
+    let mut ref_name = None;
+    let mut allow_non_fast_forward = false;
+    let mut format_json = false;
+    let mut iter = args.into_iter();
+    while let Some(arg) = iter.next() {
+        match arg.as_str() {
+            "--allow-non-fast-forward" => {
+                mark_seen(&mut allow_non_fast_forward, "--allow-non-fast-forward")?;
+            }
+            "--format" => {
+                let value = crate::arg_scan::flag_value(&mut iter, "received adopt --format")?;
+                if value != "json" {
+                    return Err(CliError::Usage(format!(
+                        "received adopt --format only accepts \"json\", got {value:?}"
+                    )));
+                }
+                mark_seen(&mut format_json, "--format")?;
+            }
+            other if other.starts_with('-') => {
+                return Err(unknown_argument("received adopt", other));
+            }
+            _ => {
+                if ref_name.is_some() {
+                    return Err(CliError::Usage(
+                        "received adopt accepts exactly one ref name".to_string(),
+                    ));
+                }
+                ref_name = Some(arg);
+            }
+        }
+    }
+    let Some(ref_name) = ref_name else {
+        return Err(CliError::Usage(
+            "received adopt requires a received branch: prikk received adopt <remotes/heads/…> [--allow-non-fast-forward] [--format json]"
+                .to_string(),
+        ));
+    };
+    let layout = crate::open_repository(root)?;
+    // The branch is published under this repository's own key: none usable is a refusal before anything is read or written, naming the way meant for a forge and the way for a personal repository.
+    let signer = crate::maintainer_signer_from_env().map_err(|_| {
+        CliError::Failure(format!(
+            "received adopt: this repository has no usable maintainer key of its own, and a plain import did not store the sender's ref-log records, which would publish {ref_name} without one: \
+             run `prikk bundle import --input <file> --adopt` with a bundle made by `prikk bundle export --with-ref-log`, or create a key with `prikk setup` (`prikk key status --role maintainer` says what is missing)"
+        ))
+    })?;
+    let adoption = prikk_store::BundleAdoption {
+        signer: Some(&signer as &dyn prikk_store::MaintainerSigner),
+        open_signer: None,
+        has_own_key: true,
+        current_branch: crate::current_branch::defaulted_current_branch,
+    };
+    let retired_baseline = prikk_store::RetiredWorkBaseline::take(&layout);
+    let report =
+        prikk_store::adopt_received_branch(&layout, &ref_name, &adoption, allow_non_fast_forward)
+            .map_err(|error| {
+            crate::bundle::classified_importer_error(
+                &error,
+                "received-adopt",
+                CliError::from(error.clone()),
+            )
+        })?;
+    if format_json {
+        crate::output::print_bundle_import_json(&report);
+    } else {
+        let key_adopted = prikk_store::load_maintainer_trust_policy(&layout).is_ok();
+        crate::bundle::print_bundle_import_plain(&report, key_adopted, true);
+        // A branch that already held what the pointer names adopts nothing, and the pointer is then said to be redundant: the import's own line is printed for an adoption only.
+        if !report.adopted {
+            if let Some(removed) = report.removed_received_pointer {
+                println!(
+                    "removed the received pointer {}: {} now holds what it names (RefState {removed})",
+                    report.ref_name, report.landed_as
+                );
+            }
+        }
+    }
+    if report.adopted {
+        for line in
+            crate::trust_author::retired_work_lines(&layout, &report.landed_as, &retired_baseline)
+        {
+            eprintln!("{line}");
+        }
+    }
+    Ok(())
 }
 
 fn run_remove(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliError> {

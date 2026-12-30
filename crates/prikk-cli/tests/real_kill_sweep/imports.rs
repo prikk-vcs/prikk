@@ -98,3 +98,62 @@ pub fn sync_accept(ctx: &Ctx) -> Shape {
         |ctx, dir| ctx.clean(dir) && dir.join("claims.txt").is_file(),
     )
 }
+
+/// 0.73.0 step 1, part 2: `received adopt remotes/heads/main`, killed at every mutating syscall. The receiver holds the sender's twelve generations as a received pointer (a plain import of a bundle with its records),
+/// has adopted the sender's key and has a key of its own; the command publishes the branch under that key, writes the files and removes the pointer. Recovered as a user would and run again, **every ordinal ends
+/// sound**: `verify` 0, `doctor` clean, and the branch holds what the pointer named.
+pub fn received_adopt(ctx: &Ctx) -> Shape {
+    use super::advance::export_with_records;
+    let sender_ctx = Ctx::new("received-adopt-s");
+    let source = sender_ctx.repo("src");
+    sender_ctx.gens(&source, COMMITS, false, 1);
+    let bundle = ctx.root.join("ra.pbndl");
+    export_with_records(&sender_ctx, &source, "heads/main", &bundle);
+    let value_after = |said: &str, label: &str| -> String {
+        said.lines()
+            .find_map(|line| line.strip_prefix(label))
+            .unwrap_or_else(|| panic!("no `{label}` line in: {said}"))
+            .trim()
+            .to_string()
+    };
+    let key_id = value_after(
+        &sender_ctx.ok(&source, &["key", "status", "--role", "maintainer"]),
+        "key id:",
+    )
+    .split_whitespace()
+    .next()
+    .unwrap()
+    .to_string();
+    let public = value_after(
+        &sender_ctx.ok(&source, &["key", "public", "--role", "maintainer"]),
+        "public key:",
+    );
+    let base = ctx.repo("base-received-adopt");
+    ctx.ok(
+        &base,
+        &[
+            "trust",
+            "maintainer",
+            "add",
+            "--key-id",
+            &key_id,
+            "--public-key",
+            &public,
+        ],
+    );
+    ctx.ok(
+        &base,
+        &["bundle", "import", "--input", bundle.to_str().unwrap()],
+    );
+    let _ = std::fs::remove_dir_all(&sender_ctx.root);
+    shape(
+        "received-adopt",
+        base,
+        args(&["received", "adopt", "remotes/heads/main"]),
+        |ctx, dir| {
+            ctx.clean(dir)
+                && text(&ctx.out(dir, &["log", "--ref", "heads/main"]))
+                    .contains(&format!("s{COMMITS}"))
+        },
+    )
+}

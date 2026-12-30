@@ -592,10 +592,36 @@ the same work comes back when you accept an artifact that carries it (`prikk syn
 ## `received`
 
 ```sh
+prikk received adopt <remotes/heads/…> [--allow-non-fast-forward] [--format json]
 prikk received remove <remotes/…> [--plan-only]
 ```
 
-`received remove` removes one received ref's own pointer from the received index. The objects the ref reached stay.
+`received adopt` makes a received branch a local branch, with no file. `received remove` removes one received ref's own pointer from the received index. The objects the ref reached stay.
+
+### `received adopt`
+
+**It is the decision of `bundle import --adopt`, over history that is already here.** One function decides for both, so what `--adopt` refuses this refuses, for the same reasons: no adopted key for a state's signature, files changed here, queued work for the branch, a closed branch, a branch that has grown apart from the delivery. After a plain `bundle import` (or `archive import`) of a branch, `prikk trust maintainer add` and then `prikk received adopt remotes/heads/main` are the two commands that follow, and no file is needed.
+
+**It publishes under this repository's own key.** A plain import keeps the history as received and **stores none of the sender's ref-log records** (*ref-log records: N carried, none stored*), so there is nothing to republish: the branch is published as a bundle without records is, with one `RefUpdate` signed by the maintainer key of this repository, over the states the sender signed. The note says so. Where this repository has no usable maintainer key, the command refuses before it reads or writes anything and names the other way: `prikk bundle import --input <file> --adopt` with a bundle made by `prikk bundle export --with-ref-log`, which publishes the sender's own records and reads no seed.
+
+The end state is that of `bundle import --adopt` of the same history **without records**: every object, the ref log and the pointer index are the same bytes; what differs is the trace of the received pointer this command removes and the import never wrote. After it the sender's next bundle, with records or without, advances the branch.
+
+After a success the received pointer is removed, as it is after `bundle import --adopt` (`prikk received remove` is for the pointer of a branch that was not adopted). A refusal leaves everything as it was: the import lands the delivery beside as received and says why, and here the delivery is already received, so the command exits `1` and prints the reason, with the way on named by this command where the import's sentence says *run the import again*:
+
+| said | what to do |
+|---|---|
+| *… has not adopted that key* | `prikk trust maintainer add --key-id <id> --public-key <hex>`, then `prikk received adopt remotes/heads/main` |
+| *the worktree is not clean against heads/main* | restore those files (`prikk worktree-status` lists them), then `prikk received adopt …` |
+| *the active WAL holds unsealed work for heads/main* | `prikk seal --allow-no-audit --ref heads/main`, then `prikk received adopt …` |
+| *heads/main is closed here* | `prikk branch reopen heads/main`, then `prikk received adopt …` |
+| *… both advanced from RefState …, so neither holds the other* | the answer is a merge, and the sentence gives the command: `prikk merge --allow-no-audit --into heads/main --from remotes/heads/main` |
+
+`--format json` prints `bundle-import-report-v1`, the import's own document ([JSON](../json.md#bundle-import-report-v1)): `object_count` is `0` (no file was read), `class` is `already-at-tip` and `published_with` is `own-key`. A refusal under it is a `refusal-v1` document: `"command": "received-adopt"` where the refusal has an id of its own (`worktree-files-in-the-way`, `delivered-history-fails-verify`), and the generic `refused` otherwise. `--allow-non-fast-forward` is the import's flag with the import's meaning.
+
+Names: only `remotes/heads/<name>` is adopted. Anything else, and a name that is not received here, is refused with the sentence that says so. A run stopped by a kill is run again: the branch is published, the files are written or finished, and the pointer is removed; `received adopt` is swept at every write the way the importers are.
+
+### `received remove`
+
 
 ### What `received remove` does
 

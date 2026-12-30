@@ -494,7 +494,8 @@ fn a_cfg_test_subtree_is_never_walked() {
     // 0.72.0 Series 3 added `unaccepted_log.rs`, `patch_exchange/unaccept.rs` and `doctor/unaccept_all.rs`: 264 -> 267.
     // 0.73.0 step 1, part 1 added `bundle/adopt_holds.rs` (an advance never leaves out work; `adopt.rs` is at the limit): 267 -> 268.
     // 0.73.0 step 1, part 6 added `object_bound.rs` (the one place that decides whether an object travels, for the note, the bundle and the archive) and `node_authoring/too_large.rs` (what `commit` says of a file too large to share): 268 -> 270.
-    assert_eq!(store.production_files, 270);
+    // 0.73.0 step 1, part 2 added `bundle/adopt_received.rs` (`received adopt`): 270 -> 271.
+    assert_eq!(store.production_files, 271);
 }
 
 /// Control 4: the report serialises, and its verdict is the one the exit code is taken from.

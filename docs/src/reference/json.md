@@ -213,7 +213,7 @@ One section per schema, in alphabetical order. A heading is the schema name; the
 
 ## `bundle-import-report-v1`
 
-**Command:** `prikk bundle import --format json`. **Exit codes:** 0.
+**Command:** `prikk bundle import --format json`, and `prikk received adopt --format json` (the same document: `object_count` is `0` there, no file was read). **Exit codes:** 0.
 
 | path | type | presence | since | notes |
 |---|---|---|---|---|

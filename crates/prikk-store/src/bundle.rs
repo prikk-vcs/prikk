@@ -80,6 +80,8 @@ mod adopt_holds;
 pub(crate) mod adopt_local_ref;
 mod adopt_meet;
 mod adopt_reasons;
+mod adopt_received;
+pub use adopt_received::adopt_received_branch;
 pub(crate) mod advance_check;
 pub use adopt::PublishedWith;
 pub(crate) mod carried_records;
@@ -2348,6 +2350,29 @@ fn settle_received_pointer(
     Ok(())
 }
 
+/// 0.58.0 R2 (i): record what the adopted history confirms, in `verify`'s record. Best effort; never a refusal. Returns the note the walk can still give. One function for `bundle import --adopt` and `received adopt`.
+fn record_what_the_adoption_confirms(
+    layout: &RepositoryLayout,
+    object_store: &ObjectWriteSession,
+    plan: &adopt::AdoptionPlan,
+) -> Option<crate::confirmed_history::AdoptedHistoryNote> {
+    if let Some(blocks) = &plan.confirmed_blocks {
+        // An advance walked its lineage before its first write (0.70.0 fix round 3): what that walk confirmed is recorded, and it is not walked again.
+        crate::confirmed_history::record_confirmed_advance(layout, blocks.clone());
+    }
+    // 0.71.0 Series 3c: a first adoption's lineage was judged the same way (before the first write), so the walk finds it recorded and walks nothing; the note it can still return is the walk's own.
+    if plan.confirmed_blocks.is_none() || plan.base.is_none() {
+        if let Some((final_state_id, _)) = plan.states.last() {
+            return crate::confirmed_history::record_adopted_history(
+                layout,
+                object_store,
+                *final_state_id,
+            );
+        }
+    }
+    None
+}
+
 #[allow(clippy::too_many_lines)]
 fn import_bundle_adopting_locked(
     layout: &RepositoryLayout,
@@ -2693,21 +2718,7 @@ fn import_bundle_adopting_locked(
             landed_as.clone_from(&origin_ref_name);
             adopt_reason.clone_from(&plan.remote_reason);
             materialization = outcome.materialization;
-            // 0.58.0 R2 (i): record what the adopted history confirms, in `verify`'s record. Best effort; never a refusal.
-            if let Some(blocks) = &plan.confirmed_blocks {
-                // An advance walked its lineage before its first write (0.70.0 fix round 3): what that walk confirmed is recorded, and it is not walked again.
-                crate::confirmed_history::record_confirmed_advance(layout, blocks.clone());
-            }
-            // 0.71.0 Series 3c: a first adoption's lineage was judged the same way (before the first write), so the walk finds it recorded and walks nothing; the note it can still return is the walk's own.
-            if plan.confirmed_blocks.is_none() || plan.base.is_none() {
-                if let Some((final_state_id, _)) = plan.states.last() {
-                    adopted_history_note = crate::confirmed_history::record_adopted_history(
-                        layout,
-                        &object_store,
-                        *final_state_id,
-                    );
-                }
-            }
+            adopted_history_note = record_what_the_adoption_confirms(layout, &object_store, plan);
         }
         (
             adopt::AdoptionDecision::NothingToAdopt {

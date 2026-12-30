@@ -203,7 +203,7 @@ fn run_import(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliEr
 /// `bundle import`'s plain-text form. `key_adopted` says whether this repository has adopted any maintainer key, which
 /// decides what the received-history note says `verify` does. `adopt_asked` is whether `--adopt` was given: the sentence that says what *a plain import* keeps is
 /// printed only for one (0.70.0 Series 4b-fix 3.3).
-fn print_bundle_import_plain(
+pub(crate) fn print_bundle_import_plain(
     report: &prikk_store::BundleImportReport,
     key_adopted: bool,
     adopt_asked: bool,
@@ -255,8 +255,12 @@ fn print_bundle_import_plain(
         }
     }
     println!("RefState: {}", report.ref_state_id);
-    println!("objects: {}", report.object_count);
-    println!("new objects: {}", report.written_object_count);
+    // `received adopt` reads no file: it has no objects of a delivery to count.
+    let from_a_file = report.object_count > 0;
+    if from_a_file {
+        println!("objects: {}", report.object_count);
+        println!("new objects: {}", report.written_object_count);
+    }
     // RFC 154 §6: shown only when the bundle carries records, so an ordinary import reads exactly as before.
     // Only where nothing was adopted: an adopting import that moved the branch published them (Part 3 review, finding 5).
     if report.ref_log_record_count > 0 && !report.adopted {
@@ -284,10 +288,12 @@ fn print_bundle_import_plain(
             dropped.reason.describe()
         );
     }
-    println!(
-        "author key material: {} recorded (continuity only, not a trust decision)",
-        report.recorded_author_key_count
-    );
+    if from_a_file {
+        println!(
+            "author key material: {} recorded (continuity only, not a trust decision)",
+            report.recorded_author_key_count
+        );
+    }
     // 0.56.0 step 3a: class and ref_state_chain, shown so a plain-text import reads the same
     // classification `--format json` carries (0.56.0 step 3b).
     // Not printed where the branch advanced or had nothing to adopt (Part 3 fix review, §2.1): they describe the delivery against a received
@@ -318,6 +324,11 @@ fn print_bundle_import_plain(
             _ if report.meeting.is_some() => println!(
                 "note: {ref_name} names the block the sender's chain ends at, by one state signed with your own maintainer key; the sender's states and records are stored and not published \
                  here, and no MAINTAINER key was trusted by this import",
+                ref_name = report.landed_as
+            ),
+            _ if !from_a_file => println!(
+                "note: {ref_name} is now a local branch, published under this repository's own maintainer key over the RefStates received earlier; \
+                 a plain import did not store the sender's ref-log records, so the ref log is signed here, not by the sender; the original signers stay on those RefStates, and no MAINTAINER key was trusted by this command",
                 ref_name = report.landed_as
             ),
             _ => println!(

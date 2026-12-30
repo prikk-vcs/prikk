@@ -119,6 +119,7 @@ prikk unlock --pid <pid> [--yes]
 prikk unlock --lock <path> [--yes] [--force]
 prikk compact --pointer-index|--received-index|--trust-policy|--all [--plan-only]
 prikk compact --trust-policy|--received-index --keep-slot a|b [--plan-only]
+prikk received adopt <remotes/heads/…> [--allow-non-fast-forward] [--format json]
 prikk received remove <remotes/…> [--plan-only]
 prikk --version
 ```

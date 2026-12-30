@@ -462,9 +462,10 @@ pub(crate) const COMMANDS: &[Command] = &[
     Command {
         name: "received",
         group: Group::Share,
-        summary: "Remove a received ref's pointer; its objects stay",
+        summary: "Adopt a received branch; remove a received pointer",
         run: crate::run_received,
         help_lines: &[
+            "  prikk received adopt <remotes/heads/…> [--allow-non-fast-forward] [--format json]  Adopt a received branch as a local branch, published under this repository's own key (no file needed)",
             "  prikk received remove <remotes/…> [--plan-only]  Remove a received ref's own pointer; the objects it reached stay, reported as unreached by verify",
         ],
     },

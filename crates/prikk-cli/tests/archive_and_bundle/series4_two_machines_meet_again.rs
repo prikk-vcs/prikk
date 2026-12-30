@@ -11,22 +11,22 @@ use prikk_store::MaintainerSigner as _;
 use std::path::{Path, PathBuf};
 use std::process::Output;
 
-const L_KEY: &str = support::MAINTAINER_KEY_ID;
-const D_KEY: &str = "s4-d-key";
+pub(crate) const L_KEY: &str = support::MAINTAINER_KEY_ID;
+pub(crate) const D_KEY: &str = "s4-d-key";
 const D_SEED: [u8; 32] = [0x44; 32];
-const T_KEY: &str = "s4-t-key";
+pub(crate) const T_KEY: &str = "s4-t-key";
 const T_SEED: [u8; 32] = [0x54; 32];
-const U_KEY: &str = "s4-u-key";
+pub(crate) const U_KEY: &str = "s4-u-key";
 const U_SEED: [u8; 32] = [0x55; 32];
 
 /// One machine: a repository and a maintainer key of its own. Every key in `adopt` is adopted in it.
-struct Machine {
-    repo: PathBuf,
-    key: &'static str,
-    seed: [u8; 32],
+pub(crate) struct Machine {
+    pub(crate) repo: PathBuf,
+    pub(crate) key: &'static str,
+    pub(crate) seed: [u8; 32],
 }
 
-fn public_hex(key: &'static str, seed: &[u8; 32]) -> String {
+pub(crate) fn public_hex(key: &'static str, seed: &[u8; 32]) -> String {
     support::hex(
         &prikk_store::Ed25519MaintainerSigner::from_seed(key, seed)
             .unwrap()
@@ -34,7 +34,7 @@ fn public_hex(key: &'static str, seed: &[u8; 32]) -> String {
     )
 }
 
-fn seed_of(key: &str) -> [u8; 32] {
+pub(crate) fn seed_of(key: &str) -> [u8; 32] {
     match key {
         L_KEY => support::MAINTAINER_SEED,
         D_KEY => D_SEED,
@@ -44,7 +44,7 @@ fn seed_of(key: &str) -> [u8; 32] {
 }
 
 impl Machine {
-    fn new(tag: &str, key: &'static str, adopt: &[&'static str]) -> Machine {
+    pub(crate) fn new(tag: &str, key: &'static str, adopt: &[&'static str]) -> Machine {
         let repo = support::unique_repo(tag);
         support::init(&repo);
         let machine = Machine {
@@ -58,7 +58,7 @@ impl Machine {
         machine
     }
 
-    fn command(&self) -> std::process::Command {
+    pub(crate) fn command(&self) -> std::process::Command {
         let mut command = support::prikk(&self.repo);
         command
             .env("PRIKK_MAINTAINER_KEY_ID", self.key)
@@ -74,16 +74,16 @@ impl Machine {
         command
     }
 
-    fn run(&self, args: &[&str]) -> Output {
+    pub(crate) fn run(&self, args: &[&str]) -> Output {
         self.command().args(args).output().unwrap()
     }
 
     /// The same machine **with no key**: what a forge is.
-    fn keyless(&self, args: &[&str]) -> Output {
+    pub(crate) fn keyless(&self, args: &[&str]) -> Output {
         support::prikk(&self.repo).args(args).output().unwrap()
     }
 
-    fn adopt(&self, key: &'static str) {
+    pub(crate) fn adopt(&self, key: &'static str) {
         support::ok(
             &self.run(&[
                 "trust",
@@ -99,7 +99,7 @@ impl Machine {
     }
 
     /// One generation: a new file, committed and sealed on `heads/main`.
-    fn work(&self, file: &str) {
+    pub(crate) fn work(&self, file: &str) {
         std::fs::write(self.repo.join(file), format!("{file}\n")).unwrap();
         support::ok(
             &self.run(&["commit", "--ref", "heads/main", "-m", file]),
@@ -112,7 +112,7 @@ impl Machine {
     }
 
     /// The first line of `prikk log` that names `what` (`block`, `ref-state`) for `heads/main`.
-    fn log_id(&self, what: &str) -> String {
+    pub(crate) fn log_id(&self, what: &str) -> String {
         let said = text(&self.run(&["log", "--ref", "heads/main", "--limit", "1"]));
         said.lines()
             .find_map(|line| {
@@ -124,15 +124,15 @@ impl Machine {
             .unwrap_or_else(|| panic!("no `{what}` in the log: {said}"))
     }
 
-    fn block(&self) -> String {
+    pub(crate) fn block(&self) -> String {
         self.log_id("block")
     }
 
-    fn state(&self) -> String {
+    pub(crate) fn state(&self) -> String {
         self.log_id("ref-state")
     }
 
-    fn export(&self, tag: &str, with_records: bool) -> PathBuf {
+    pub(crate) fn export(&self, tag: &str, with_records: bool) -> PathBuf {
         let out = std::env::temp_dir().join(format!("s4-{tag}-{}.pbndl", support::unique_suffix()));
         let mut args = vec!["bundle", "export", "--ref", "heads/main"];
         if with_records {
@@ -145,14 +145,14 @@ impl Machine {
         out
     }
 
-    fn take(&self, bundle: &Path, extra: &[&str]) -> Output {
+    pub(crate) fn take(&self, bundle: &Path, extra: &[&str]) -> Output {
         let mut args = vec!["bundle", "import", "--input", bundle.to_str().unwrap()];
         args.extend_from_slice(extra);
         self.run(&args)
     }
 
     /// `merge` of the received pointer into the branch.
-    fn merge_received(&self) -> Output {
+    pub(crate) fn merge_received(&self) -> Output {
         self.run(&[
             "merge",
             "--allow-no-audit",
@@ -163,15 +163,15 @@ impl Machine {
         ])
     }
 
-    fn verify_ok(&self, what: &str) {
+    pub(crate) fn verify_ok(&self, what: &str) {
         support::ok(&self.run(&["verify"]), what);
     }
 
-    fn store(&self) -> std::collections::BTreeMap<PathBuf, Vec<u8>> {
+    pub(crate) fn store(&self) -> std::collections::BTreeMap<PathBuf, Vec<u8>> {
         support::store_bytes_but_the_caches(&self.repo)
     }
 
-    fn files(&self) -> Vec<String> {
+    pub(crate) fn files(&self) -> Vec<String> {
         let mut names: Vec<String> = std::fs::read_dir(&self.repo)
             .unwrap()
             .flatten()
@@ -183,7 +183,7 @@ impl Machine {
     }
 }
 
-fn text(output: &Output) -> String {
+pub(crate) fn text(output: &Output) -> String {
     format!(
         "{}{}",
         String::from_utf8_lossy(&output.stdout),
@@ -192,7 +192,7 @@ fn text(output: &Output) -> String {
 }
 
 /// `l` and `d`, each with the other's key adopted, at one block: `l` worked first and `d` took it.
-fn two_machines(tag: &str) -> (Machine, Machine) {
+pub(crate) fn two_machines(tag: &str) -> (Machine, Machine) {
     let l = Machine::new(&format!("{tag}-l"), L_KEY, &[L_KEY, D_KEY]);
     let d = Machine::new(&format!("{tag}-d"), D_KEY, &[L_KEY, D_KEY]);
     l.work("a.txt");

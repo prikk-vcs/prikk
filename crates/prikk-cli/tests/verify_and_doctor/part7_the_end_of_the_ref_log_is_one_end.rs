@@ -835,6 +835,54 @@ fn world_of_imports(format: u8) -> World {
     }
 }
 
+/// The world of `received adopt` (0.73.0 step 1, part 2): a destination that holds a received branch from a plain import, has the sender's key adopted, and has no local branch of that name.
+fn world_of_a_received_branch() -> World {
+    let root = support::unique_repo("part7-sweep-received");
+    let src = root.join("src");
+    let files = root.join("files");
+    let base = root.join("base");
+    for dir in [&src, &files, &base] {
+        std::fs::create_dir_all(dir).unwrap();
+    }
+    support::init(&src);
+    support::generation(&src, "heads/main", "a.txt", b"1\n", "one");
+    support::ok(
+        &run(
+            &src,
+            &[
+                "bundle",
+                "export",
+                "--ref",
+                "heads/main",
+                "--output",
+                files.join("1.b").to_str().unwrap(),
+            ],
+        ),
+        "bundle export",
+    );
+    support::init(&base);
+    support::trust_maintainer(&base);
+    support::ok(
+        &run(
+            &base,
+            &[
+                "bundle",
+                "import",
+                "--input",
+                files.join("1.b").to_str().unwrap(),
+            ],
+        ),
+        "bundle import",
+    );
+    World {
+        format: 10,
+        root,
+        base,
+        files,
+        claim: None,
+    }
+}
+
 /// A destination whose main is an adopted copy of the source's, with one accepted claim waiting to be sealed, a closed branch and two branches that merge.
 fn world_of_branches() -> World {
     let root = support::unique_repo("part7-sweep-branches");
@@ -1065,6 +1113,13 @@ fn rows() -> Vec<Row> {
                     ],
                 )
             },
+        },
+        Row {
+            name: "received adopt",
+            covers: &["received adopt"],
+            world: 2,
+            format: 0,
+            run: |t, _| run(t, &["received", "adopt", "remotes/heads/main"]),
         },
         Row {
             name: "received remove",
@@ -1477,6 +1532,7 @@ const PUBLISHERS: &[&str] = &[
     "merge",
     "sync seal",
     "sync seal, adopt-tag",
+    "received adopt",
 ];
 
 fn sweep(world: &World, world_number: usize) -> (usize, Vec<String>) {
@@ -1575,6 +1631,20 @@ fn no_writing_command_turns_a_torn_tail_into_damage_in_the_imports_world_of_form
 }
 
 #[test]
+fn no_writing_command_turns_a_torn_tail_into_damage_in_the_received_branch_world() {
+    let world = world_of_a_received_branch();
+    let (cases, bad) = sweep(&world, 2);
+    assert!(cases >= 5, "the sweep ran {cases} cases");
+    assert!(
+        bad.is_empty(),
+        "{} of {cases}:\n{}",
+        bad.len(),
+        bad.join("\n")
+    );
+    let _ = std::fs::remove_dir_all(&world.root);
+}
+
+#[test]
 fn no_writing_command_turns_a_torn_tail_into_damage_in_the_branches_world() {
     let world = world_of_branches();
     let (cases, bad) = sweep(&world, 1);
@@ -1597,6 +1667,7 @@ fn every_row_of_the_sweep_does_something_in_a_sound_repository() {
         (0_usize, (|| world_of_imports(10)) as fn() -> World),
         (0, || world_of_imports(12)),
         (1, world_of_branches),
+        (2, world_of_a_received_branch),
     ] {
         let world = make();
         for row in rows()

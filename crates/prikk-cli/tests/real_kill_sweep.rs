@@ -63,6 +63,12 @@ fn archive_import() {
     sweep("archive-import", imports::archive_import);
 }
 
+/// 0.73.0 step 1, part 2: `received adopt`.
+#[test]
+fn received_adopt() {
+    sweep("received-adopt", imports::received_adopt);
+}
+
 #[test]
 fn sync_accept() {
     sweep("sync-accept", imports::sync_accept);
