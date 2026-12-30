@@ -89,6 +89,18 @@ pub(crate) fn nested_repositories_skipped_sentence(paths: &[String]) -> String {
     )
 }
 
+/// **Whether `path` can be written as one line of `.prikkignore` and read back as the same rule** (0.73.0, round 3): the line is trimmed when it is read, a line break ends it, and what is left must be a
+/// repository-relative path. The note `commit` prints for a file too large to share says *add this line* only where this is true; for any other name it names the move out of the project alone.
+/// It holds the conditions `IgnoreRules::load` reads a line by (trimmed, one line, a repository-relative path); a test pins both sides of them, and the part 6 test adds each name as a line and commits.
+#[must_use]
+pub fn can_be_an_ignore_line(path: &str) -> bool {
+    let rule = path.trim_end_matches('/');
+    !rule.is_empty()
+        && rule.trim() == path
+        && !path.chars().any(|c| c == '\n' || c == '\r')
+        && RepoPath::parse(rule).is_ok()
+}
+
 /// A loaded, validated set of ignore rules — literal repo-relative path prefixes.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct IgnoreRules {

@@ -102,13 +102,14 @@ patch id: f89638070be593e070c8ecdfc6d3772cc3de6aa50ebb033ab49c41288a99e922
 note: this file is too large to be shared or backed up: an object may be at most 268435456 bytes, which is a file of 268435387 bytes at most
   over.txt: 268435388 bytes
 once sealed, `prikk bundle export` of this branch and `prikk archive export` of this repository refuse for good, and neither carries the file; a copy of `.prikk/` is the only backup of such a repository
-to leave it out, in two steps (`uncommit` takes back this whole commit, and alone it is a circle: the next `commit` takes the file in again):
+to leave it out (`uncommit` takes back this whole commit, and alone it is a circle: the next `commit` takes the file in again):
   prikk uncommit f89638070be593e070c8ecdfc6d3772cc3de6aa50ebb033ab49c41288a99e922
-  echo over.txt >> .prikkignore
+then add this line to `.prikkignore`, alone on its own line:
+over.txt
 (or move the file out of the project)
 ```
 
-The lines of the way out are commands, to be typed as they stand. **`uncommit` alone is a circle**: it takes the commit back, and the next `commit` takes the file in again. The second step puts the path in [`.prikkignore`](ignore.md), or the file is moved out of the project.
+The first step is a command. **`uncommit` alone is a circle**: it takes the commit back, and the next `commit` takes the file in again. The second step is a line to add to [`.prikkignore`](ignore.md), or the file is moved out of the project. The note gives the path alone, as `.prikkignore` reads it, and no shell line: a line such as `echo over.txt >> .prikkignore` joins the path to the last line of a file that has no line break at its end (`build` and `over.txt` become the one rule `buildover.txt`, and both rules are lost), and is not the same in every shell. Add the line in an editor, on a line of its own. A name that cannot be one line (a line is read without the spaces around it) gets no line: the note says to move it out of the project.
 
 - **A file that was in the project already** gets no `.prikkignore` line: a rule never hides a tracked path ([Ignoring Files](ignore.md#where-it-binds)). The note says so, and says what works instead: after `uncommit`, a binary file at most the size the note names, or a text file changed less in one commit (a text edit holds the old text and the new in its patch, and a patch is an object too), or the file moved out of the project and its removal committed.
 - **No note where it cannot help.** A file whose version before this commit was over the bound already is not named again (the commit that took it in said so), and a commit over such a file is not blamed for the patch it makes. An edit of a file sealed over the bound prints nothing.

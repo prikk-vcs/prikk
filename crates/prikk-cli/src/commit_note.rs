@@ -2,9 +2,9 @@
 //!
 //! A file whose object is over the per-object bound is committed and sealed without a word, and then the branch can never be bundled nor the repository archived. The note is the word: it names
 //! each file and its size, says what will not work once the file is sealed, and gives the way out in **two** steps -- `prikk uncommit <id>`, then the path in `.prikkignore` (`uncommit` alone is a
-//! circle: the next `commit` takes the file in again). The exit code is unchanged and nothing is refused. The lines of the way out are commands, printed so that they can be typed as they stand.
+//! circle: the next `commit` takes the file in again). The exit code is unchanged and nothing is refused. The way out is a command and a line to add to `.prikkignore`, said in words: the line is the path as `.prikkignore` reads it, never a shell line (`echo` and `>>` are not the same in every shell, and add the path behind a last line that has no line break).
 
-use prikk_store::{FileTooLargeToShare, TooLargeKind};
+use prikk_store::{FileTooLargeToShare, TooLargeKind, can_be_an_ignore_line};
 
 /// The lines of the note, or none where no file is too large.
 pub(crate) fn lines(files: &[FileTooLargeToShare], patch_id: &str) -> Vec<String> {
@@ -41,17 +41,39 @@ pub(crate) fn lines(files: &[FileTooLargeToShare], patch_id: &str) -> Vec<String
         .iter()
         .partition(|file| file.kind == TooLargeKind::NewFile);
     out.push(
-        "to leave it out, in two steps (`uncommit` takes back this whole commit, and alone it is a circle: the next `commit` takes the file in again):"
+        "to leave it out (`uncommit` takes back this whole commit, and alone it is a circle: the next `commit` takes the file in again):"
             .to_string(),
     );
     out.push(format!("  prikk uncommit {patch_id}"));
-    for file in &new {
+    // Not a shell line: `echo >>` writes the path behind a last line that has no line break, joins the two rules into one, and is not the same thing in every shell. The path is said as it is read.
+    let (as_a_line, cannot): (Vec<&&FileTooLargeToShare>, Vec<&&FileTooLargeToShare>) = new
+        .iter()
+        .partition(|file| can_be_an_ignore_line(&file.path));
+    if !as_a_line.is_empty() {
         out.push(format!(
-            "  echo {} >> .prikkignore",
-            shell_quoted(&file.path)
+            "then add {} to `.prikkignore`, {} on its own line:",
+            if as_a_line.len() == 1 {
+                "this line"
+            } else {
+                "these lines"
+            },
+            if as_a_line.len() == 1 {
+                "alone"
+            } else {
+                "each"
+            },
+        ));
+        for file in &as_a_line {
+            out.push(file.path.clone());
+        }
+    }
+    for file in &cannot {
+        out.push(format!(
+            "{} cannot be written as a line of `.prikkignore` (a line is read without the spaces around it): after `uncommit`, move it out of the project",
+            file.path
         ));
     }
-    if !new.is_empty() {
+    if !as_a_line.is_empty() {
         out.push("(or move the file out of the project)".to_string());
     }
     for file in &in_the_project {
@@ -66,30 +88,4 @@ pub(crate) fn lines(files: &[FileTooLargeToShare], patch_id: &str) -> Vec<String
         ));
     }
     out
-}
-
-/// `text` as one shell word, quoted only where it needs it.
-fn shell_quoted(text: &str) -> String {
-    let plain = !text.is_empty()
-        && text
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '/' | '.' | '_' | '-' | '+' | ','));
-    if plain {
-        text.to_string()
-    } else {
-        format!("'{}'", text.replace('\'', "'\\''"))
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_path_is_quoted_only_where_a_shell_would_read_it_otherwise() {
-        assert_eq!(shell_quoted("big.bin"), "big.bin");
-        assert_eq!(shell_quoted("data/a-b_c.bin"), "data/a-b_c.bin");
-        assert_eq!(shell_quoted("my file.bin"), "'my file.bin'");
-        assert_eq!(shell_quoted("it's.bin"), "'it'\\''s.bin'");
-    }
 }

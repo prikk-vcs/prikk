@@ -85,31 +85,44 @@ fn noted(output: &Output) -> bool {
     text(output).lines().any(|line| line.starts_with("note: "))
 }
 
-/// The lines of the way out, as printed (the ones indented by two spaces after the `to leave it out` line).
+/// The way out, as printed: the command (`prikk uncommit ...`), then each path of the lines the note says to add to `.prikkignore` (the lines of the note that name a path that cannot be a line are not among them).
 fn way_out(output: &Output) -> Vec<String> {
     let said = text(output);
     let mut lines = said
         .lines()
         .skip_while(|l| !l.starts_with("to leave it out"));
     lines.next();
-    lines
-        .take_while(|l| l.starts_with("  "))
-        .map(|l| l.trim().to_string())
-        .collect()
+    let mut out = vec![lines.next().unwrap_or_default().trim().to_string()];
+    if lines.next().is_some_and(|l| l.starts_with("then add ")) {
+        out.extend(
+            lines
+                .take_while(|l| {
+                    *l != "(or move the file out of the project)"
+                        && !l.contains("cannot be written as a line of `.prikkignore`")
+                })
+                .map(str::to_string),
+        );
+    }
+    out
 }
 
-/// Run a printed line the way it was typed: through a shell, in the repository, with the same environment as `prikk`.
+/// Run a printed command the way it was typed: in the repository, with the same environment as `prikk`.
 fn type_it(repo: &Path, line: &str) -> Output {
-    if let Some(rest) = line.strip_prefix("prikk ") {
-        let args: Vec<&str> = rest.split(' ').collect();
-        return run(repo, &args);
+    let rest = line.strip_prefix("prikk ").expect("a prikk command");
+    let args: Vec<&str> = rest.split(' ').collect();
+    run(repo, &args)
+}
+
+/// What a person does when told *add this line to `.prikkignore`*: a line of its own at the end, whether or not the last line had a line break.
+fn add_line(repo: &Path, line: &str) {
+    let file = repo.join(".prikkignore");
+    let mut bytes = std::fs::read(&file).unwrap_or_default();
+    if !bytes.is_empty() && !bytes.ends_with(b"\n") {
+        bytes.push(b'\n');
     }
-    std::process::Command::new("sh")
-        .arg("-c")
-        .arg(line)
-        .current_dir(repo)
-        .output()
-        .unwrap()
+    bytes.extend_from_slice(line.as_bytes());
+    bytes.push(b'\n');
+    std::fs::write(&file, bytes).unwrap();
 }
 
 #[test]
@@ -222,17 +235,21 @@ fn the_way_out_typed_as_printed_leaves_a_repository_that_commits_seals_bundles_a
     assert_eq!(
         lines.len(),
         2,
-        "uncommit, then the path in .prikkignore: {lines:?}"
+        "uncommit, then the path as a line of .prikkignore: {lines:?}"
     );
     assert!(lines[0].starts_with("prikk uncommit "), "{lines:?}");
+    assert_eq!(
+        lines[1], "my big.bin",
+        "the path alone, as .prikkignore reads it, with no quoting: {lines:?}"
+    );
     assert!(
-        lines[1].contains(".prikkignore") && lines[1].contains("'my big.bin'"),
-        "{lines:?}"
+        !text(&said).contains("echo") && !text(&said).contains(">>"),
+        "no shell line: {}",
+        text(&said)
     );
 
-    for line in &lines {
-        support::ok(&type_it(&repo, line), line);
-    }
+    support::ok(&type_it(&repo, &lines[0]), &lines[0]);
+    add_line(&repo, &lines[1]);
     // The file is out of the way: the next commit takes the small file in, says nothing, and everything passes.
     let said = commit(&repo, "again");
     support::ok(&said, "commit after the way out");
@@ -338,7 +355,7 @@ fn a_file_in_the_project_that_grows_over_the_bound_gets_its_own_way_out() {
         "only `uncommit` is a command here: {lines:?}"
     );
     assert!(
-        !shown.contains(">> .prikkignore"),
+        !shown.contains("then add ") && !shown.contains(".prikkignore`:"),
         "no line that would not work: {shown}"
     );
     // What it says works: uncommit, make the files smaller, commit, seal, bundle, archive.
@@ -396,4 +413,117 @@ fn several_files_are_named_in_one_note() {
         3,
         "one uncommit, one line for each path: {shown}"
     );
+}
+
+/// The files of the repository as `extract` writes them (the worktree is not asked: what a commit took in is).
+fn extracted(repo: &Path, name: &str) -> Vec<String> {
+    let out =
+        std::env::temp_dir().join(format!("part6-extract-{name}-{}", support::unique_suffix()));
+    support::ok(
+        &run(
+            repo,
+            &["extract", "--ref", "heads/main", out.to_str().unwrap()],
+        ),
+        "extract",
+    );
+    let mut files = Vec::new();
+    let mut stack = vec![out.clone()];
+    while let Some(dir) = stack.pop() {
+        for entry in std::fs::read_dir(&dir).unwrap().flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                stack.push(path);
+            } else {
+                files.push(
+                    path.strip_prefix(&out)
+                        .unwrap()
+                        .to_string_lossy()
+                        .replace('\\', "/"),
+                );
+            }
+        }
+    }
+    files.sort();
+    files
+}
+
+/// Round 3 (architect review v1 §3.1): the note said `echo big.bin >> .prikkignore`, which, typed as printed over a `.prikkignore` whose last line has no line break, wrote `buildbig.bin` and
+/// lost **both** rules: the next commit took in the big file and `build/junk.o`. The note now says *add this line* and gives the path alone. **Control:** a `.prikkignore` with a final line
+/// break, with none, and none at all; names with a space, a quote and a directory: the line is added as a person adds it, and the next `commit` takes in neither the file nor what a rule hid before.
+#[test]
+fn the_line_the_note_says_to_add_keeps_every_rule_and_hides_the_file() {
+    for (case, before) in [
+        ("with-newline", Some("build\n")),
+        ("without-newline", Some("build")),
+        ("absent", None),
+    ] {
+        for (index, name) in [
+            "big.bin",
+            "my big.bin",
+            "it's.bin",
+            "say \"hi\".bin",
+            "sub/dir/big file.bin",
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let repo = fresh(&format!("part6-line-{case}-{index}"));
+            if let Some(before) = before {
+                std::fs::write(repo.join(".prikkignore"), before).unwrap();
+            }
+            std::fs::create_dir_all(repo.join("build")).unwrap();
+            put(&repo, "build/junk.o", 10, b'j');
+            put(&repo, "small.txt", 10, b's');
+            std::fs::create_dir_all(repo.join(name).parent().unwrap()).unwrap();
+            put_binary(&repo, name, TRAVELS + 500, 9);
+            let said = commit(&repo, "big");
+            support::ok(&said, "commit");
+            let lines = way_out(&said);
+            assert_eq!(lines.len(), 2, "{case} {name}: {lines:?}\n{}", text(&said));
+            assert_eq!(lines[1], name, "{case}: the path alone: {}", text(&said));
+            support::ok(&type_it(&repo, &lines[0]), "uncommit");
+            add_line(&repo, &lines[1]);
+            let again = commit(&repo, "again");
+            support::ok(&again, "commit after the line");
+            assert!(!noted(&again), "{case} {name}: {}", text(&again));
+            support::ok(&seal(&repo), "seal");
+            let files = extracted(&repo, "one");
+            assert!(
+                !files.iter().any(|f| f == name),
+                "{case} {name}: the big file is not taken in: {files:?}"
+            );
+            assert!(
+                before.is_none() || !files.iter().any(|f| f == "build/junk.o"),
+                "{case} {name}: the rule that was there still hides build/: {files:?}"
+            );
+            assert!(
+                files.iter().any(|f| f == "small.txt") && files.iter().any(|f| f == ".prikkignore"),
+                "{case} {name}: {files:?}"
+            );
+        }
+    }
+}
+
+/// A name that cannot be one line of `.prikkignore` (the line is read without the spaces around it) gets **no line**: the note names the move out of the project, and that works.
+#[test]
+fn a_name_that_cannot_be_a_line_of_the_ignore_file_is_told_to_leave_the_project() {
+    let repo = fresh("part6-no-line");
+    put(&repo, "small.txt", 10, b's');
+    put_binary(&repo, " lead.bin", TRAVELS + 500, 9);
+    let said = commit(&repo, "big");
+    support::ok(&said, "commit");
+    let shown = text(&said);
+    assert!(noted(&said), "{shown}");
+    assert!(
+        shown.contains(" lead.bin cannot be written as a line of `.prikkignore`")
+            && !shown.contains("then add "),
+        "no line for it, and the move out of the project instead: {shown}"
+    );
+    let lines = way_out(&said);
+    assert_eq!(lines.len(), 1, "only `uncommit`: {lines:?}");
+    support::ok(&type_it(&repo, &lines[0]), "uncommit");
+    std::fs::remove_file(repo.join(" lead.bin")).unwrap();
+    let again = commit(&repo, "again");
+    support::ok(&again, "commit after moving it out");
+    assert!(!noted(&again), "{}", text(&again));
 }

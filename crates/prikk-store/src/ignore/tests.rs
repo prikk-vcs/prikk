@@ -110,3 +110,31 @@ fn a_tracked_path_under_a_different_top_level_directory_does_not_protect_an_igno
     // mistaken for a descendant of the "build" rule.
     assert!(should_skip_discovery(&rules, &tracked, "build"));
 }
+
+#[test]
+fn a_name_is_a_line_of_the_ignore_file_only_where_it_reads_back_as_itself() {
+    use super::can_be_an_ignore_line;
+    for name in [
+        "big.bin",
+        "my big.bin",
+        "it's.bin",
+        "say \"hi\".bin",
+        "a/b/c d.bin",
+        "#x",
+    ] {
+        assert!(can_be_an_ignore_line(name), "{name}");
+    }
+    // Trimmed when read, ended by a line break, not a repository-relative path, or a directory's own spelling.
+    for name in [
+        " lead.bin",
+        "trail.bin ",
+        "a\nb",
+        "a\rb",
+        "",
+        "/abs.bin",
+        "a/../b",
+        "dir/",
+    ] {
+        assert!(!can_be_an_ignore_line(name), "{name:?}");
+    }
+}
