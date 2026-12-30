@@ -39,6 +39,8 @@ mod fix5_words_that_name_a_way_that_works;
 mod j4b_bundle_verify_json;
 #[path = "archive_and_bundle/part1_an_advance_never_leaves_out_work.rs"]
 mod part1_an_advance_never_leaves_out_work;
+#[path = "archive_and_bundle/part4_every_byte_of_a_delivery.rs"]
+mod part4_every_byte_of_a_delivery;
 #[path = "archive_and_bundle/r154_part1_with_ref_log.rs"]
 mod r154_part1_with_ref_log;
 #[path = "archive_and_bundle/r154_part2_advance_by_carried_records.rs"]
