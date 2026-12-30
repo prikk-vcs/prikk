@@ -133,10 +133,9 @@ jobs:
   # documented behaviour is to fail the job closed (it cannot resolve the environment's protection
   # rules or secrets) until the environment exists -- the safe failure mode, not a silent bypass.
   #
-  # No container: `security-audit.yml`'s own stance against `rustsec/audit-check` ("exactly the
-  # wrong place to add a new opaque third-party dependency for convenience") applies here with more
-  # force, not less -- this job holds a real deploy key, so it runs plain `ssh`/`git` only, on the
-  # bare `ubuntu-latest` runner, with no third-party action anywhere in its steps.
+  # No container and no third-party action: this job holds a real deploy key, so it runs plain
+  # `ssh`/`git` only, on the bare `ubuntu-latest` runner. A new opaque third-party dependency for
+  # convenience is exactly what a job that holds a key must not take on.
   aur-push:
     name: push AUR packages
     needs: aur-build

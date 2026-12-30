@@ -637,16 +637,13 @@ fn recognizes_rfc126_doc_lint_procedure_narrowly() {
     }
 }
 
+/// 2026-12-30 (owner): the weekly CI job is gone, since a calendar is not a reason to run a check. **No workflow runs `cargo audit` or installs it**: the audit with a freshly fetched
+/// database is a step of the release preparation, run by hand, so the scanner refuses both lines in a workflow (it had accepted exactly these two for `security-audit.yml`).
 #[test]
-fn recognizes_rfc126_scheduled_audit_procedure_narrowly() {
-    for command in ["cargo audit", "cargo install cargo-audit --locked"] {
-        for scan in [scan_shell(command), scan_yaml(&format!("- run: {command}"))] {
-            assert!(scan.errors.is_empty(), "{command}: {:?}", scan.errors);
-            assert!(scan.invocations.is_empty(), "{command}");
-        }
-    }
-
+fn refuses_cargo_audit_and_its_install_in_a_workflow() {
     for command in [
+        "cargo audit",
+        "cargo install cargo-audit --locked",
         "cargo audit --no-fetch",
         "cargo audit --deny warnings",
         "cargo install cargo-audit",

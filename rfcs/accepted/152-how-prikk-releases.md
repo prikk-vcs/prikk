@@ -67,7 +67,7 @@ these has a "but".
 ## 4. What protects a release today, and what does not
 
 Protects: signed tags on a key one known person holds; checksums and build-info shipped beside every
-asset; `cargo audit` and the policy gates on every push in CI; the smoke script against the artifact,
+asset; the policy gates on every push in CI; `cargo audit`, which runs in the local gate set (`--no-fetch`) and with a freshly fetched database on each release candidate, and GitHub's Dependabot alerts (on since 2026-12-30; owner, 2026-12-30), where this section said until then that it ran *on every push in CI*, which was never so; the smoke script against the artifact,
 not the tree; publication by a person after the artifact is verified; never unpublishing (a bad version
 is superseded by a patch release, never yanked silently — yank only with the owner's word and a CHANGELOG
 line saying why).

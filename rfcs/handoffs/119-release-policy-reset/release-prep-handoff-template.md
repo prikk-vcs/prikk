@@ -144,6 +144,12 @@ over the runs give both in minutes.
    hosted workflows"* and `current-state.md`'s *"hosted forge workflows, or remotes"* stale): README's "Project Goals", and
    `current-state.md`'s "Not a good fit yet" and the paragraphs under it. Item 8 greps for sentences that call a feature missing; these lists
    go stale without naming one.
+10. **The dependencies, by an event and not by a calendar** (added 2026-12-30, owner: the weekly CI job was removed). On the candidate:
+    - `cargo audit` **with a freshly fetched database** (no `--no-fetch`; the standing gate's own `--no-fetch` is only as current as the last fetch), and its output in the report;
+    - the [deps.rs](https://deps.rs/repo/github/prikk-vcs/prikk) page of the repository, which says what is outdated in the source;
+    - the eight deps.rs badges of the README's *Crates* table, which say the same of what is published.
+
+    **What a finding does.** A vulnerability that prikk's own use reaches **stops the release**: report it at once. Everything else (an advisory that prikk's use does not reach, an unmaintained crate, an outdated dependency) is written in the report with what was observed, **for the architect to decide**. An outdated dependency is reported and never raised on your own.
 Report: `.git-exclude/review-request/release-<version>-prep-report-v1.md`, with anything found and fixed
 (as its own commit, reviewed normally) separated from what remains.
 

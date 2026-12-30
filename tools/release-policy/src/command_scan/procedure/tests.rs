@@ -149,5 +149,6 @@ fn the_real_workflows_parse_whole() {
             seen += 1;
         }
     }
-    assert!(seen >= 9, "{seen} workflows");
+    // A floor against reading an empty directory: nine workflows until the weekly audit was removed (2026-12-30), eight since.
+    assert!(seen >= 8, "{seen} workflows");
 }

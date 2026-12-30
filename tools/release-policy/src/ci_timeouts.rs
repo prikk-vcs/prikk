@@ -1,6 +1,6 @@
 //! **RFC 160 §9 R4 — every CI job has `timeout-minutes`.**
 //!
-//! None of the 15 jobs across `ci.yml`, `docs.yml`, `docs-pr.yml`, `release.yml` and `security-audit.yml` set `timeout-minutes`
+//! None of the 15 jobs across the workflows of the time (`ci.yml`, `docs.yml`, `docs-pr.yml`, `release.yml` and a scheduled audit that has since been removed) set `timeout-minutes`
 //! before this round, so GitHub's own default of six hours applied to every one of them: a job stuck in a loop of the shape R2/R3
 //! exist to prevent would have run for hours before anyone noticed, on someone else's CI minutes. This is a **test gate**, not a
 //! CLI subcommand -- it runs as part of `cargo test -p prikk-release-policy`, inside the same `test`/`msrvtest` gates the round

@@ -76,6 +76,8 @@ A scheduled CI job that fetches is the missing half. It is also the only item in
 find a problem *without anyone changing the code* — a new advisory against one of the 25 shipped
 crates arrives on its own schedule, not on ours.
 
+*Recorded 2026-12-30 (owner):* the scheduled job this section asked for (`security-audit.yml`, weekly) was removed: a calendar is not a reason to run a check. The purpose stays, and each case has an event: Dependabot alerts when an advisory is published, `cargo audit --no-fetch` in the gates when something changes, and `cargo audit` with a freshly fetched database on every release candidate.
+
 ## 4. Documentation is never gated
 
 Two distinct holes, confirmed:
