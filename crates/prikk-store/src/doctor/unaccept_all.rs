@@ -93,6 +93,12 @@ fn run(layout: &RepositoryLayout, plan_only: bool) -> Result<UnacceptAllReport> 
                     .to_string(),
             ));
         }
+        // Below 12 this command refuses above (there is no log); the arm keeps the match whole.
+        crate::unaccepted_log::Judgement::Contradicted => {
+            return Err(PrikkError::Integrity(
+                crate::unaccepted_log::contradicted_sentence(layout),
+            ));
+        }
         crate::unaccepted_log::Judgement::Missing => UnreadableLog::Missing,
         crate::unaccepted_log::Judgement::Damaged(detail) => UnreadableLog::Damaged(detail),
     };

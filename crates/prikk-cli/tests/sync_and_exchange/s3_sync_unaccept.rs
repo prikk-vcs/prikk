@@ -7,7 +7,7 @@ use std::process::Output;
 
 use crate::support;
 
-fn text_of(output: &Output) -> String {
+pub(crate) fn text_of(output: &Output) -> String {
     format!(
         "{}{}",
         String::from_utf8_lossy(&output.stdout),
@@ -16,8 +16,8 @@ fn text_of(output: &Output) -> String {
 }
 
 /// One person's repository.
-struct Actor {
-    dir: PathBuf,
+pub(crate) struct Actor {
+    pub(crate) dir: PathBuf,
 }
 
 impl Actor {
@@ -27,17 +27,17 @@ impl Actor {
         }
     }
 
-    fn run(&self, args: &[&str]) -> Output {
+    pub(crate) fn run(&self, args: &[&str]) -> Output {
         support::prikk(&self.dir).args(args).output().unwrap()
     }
 
-    fn ok(&self, args: &[&str]) -> String {
+    pub(crate) fn ok(&self, args: &[&str]) -> String {
         let output = self.run(args);
         support::ok(&output, &args.join(" "));
         text_of(&output)
     }
 
-    fn refused(&self, args: &[&str]) -> String {
+    pub(crate) fn refused(&self, args: &[&str]) -> String {
         let output = self.run(args);
         assert_eq!(
             output.status.code(),
@@ -48,12 +48,12 @@ impl Actor {
         text_of(&output)
     }
 
-    fn work(&self, file: &str) {
+    pub(crate) fn work(&self, file: &str) {
         std::fs::write(self.dir.join(file), format!("{file}\n")).unwrap();
         self.ok(&["commit", "--from-worktree", "-m", file]);
     }
 
-    fn seal(&self) {
+    pub(crate) fn seal(&self) {
         self.ok(&["seal", "--allow-no-audit", "--ref", "heads/main"]);
     }
 
@@ -78,7 +78,7 @@ impl Actor {
         ]);
     }
 
-    fn pending(&self) -> Vec<String> {
+    pub(crate) fn pending(&self) -> Vec<String> {
         self.ok(&["sync", "pending"])
             .lines()
             .filter_map(|line| line.strip_prefix("  "))
@@ -86,13 +86,13 @@ impl Actor {
             .collect()
     }
 
-    fn pending_json(&self) -> String {
+    pub(crate) fn pending_json(&self) -> String {
         self.ok(&["sync", "pending", "--format", "json"])
     }
 }
 
 /// The owner (format 12, one sealed block of its own) and a colleague who built `files` on top of it, one sealed block each; **the artifact of all of them**.
-fn world(tag: &str, twelve: bool, files: &[&str]) -> (Actor, Actor, PathBuf) {
+pub(crate) fn world(tag: &str, twelve: bool, files: &[&str]) -> (Actor, Actor, PathBuf) {
     let owner = Actor::new(&format!("{tag}-o"));
     support::init(&owner.dir);
     owner.ok(&["setup", "."]);
@@ -161,7 +161,7 @@ fn artifact_of(owner: &Actor, colleague: &Actor, name: &str) -> PathBuf {
     out
 }
 
-fn accept(owner: &Actor, artifact: &Path) -> String {
+pub(crate) fn accept(owner: &Actor, artifact: &Path) -> String {
     owner.ok(&["sync", "accept", &artifact.display().to_string()])
 }
 
@@ -513,12 +513,12 @@ fn changed(
 
 // ---- a log that does not read ---------------------------------------------------------------------
 
-fn log_path(actor: &Actor) -> PathBuf {
+pub(crate) fn log_path(actor: &Actor) -> PathBuf {
     actor.dir.join(".prikk/unaccepted.container")
 }
 
 /// A format-12 owner who accepted three claims and took back the last, then the first two (**two records**, so that a byte changed in the first is damage inside the file).
-fn two_records(tag: &str) -> (Actor, Actor, PathBuf, Vec<String>, String) {
+pub(crate) fn two_records(tag: &str) -> (Actor, Actor, PathBuf, Vec<String>, String) {
     let (owner, colleague, artifact) = world(tag, true, &["a.txt", "b.txt", "c.txt"]);
     accept(&owner, &artifact);
     let first_claim = ordered(&owner)[0].1.clone();
@@ -767,20 +767,33 @@ fn the_log_proves_format_12_and_a_stopped_upgrade_leaves_a_working_repository() 
     let with_records = std::fs::read(log_path(&stopped)).unwrap();
     stopped.ok(&["format", "upgrade", "--to", "12"]);
     assert_eq!(std::fs::read(log_path(&stopped)).unwrap(), with_records);
-    // an unreadable file where the log goes: the upgrade refuses before it moves the marker
+    // 0.73.0: an unreadable file where the log goes: the upgrade restores the marker whatever the log holds (the log is the architect's finding F1: nothing says *move it aside*, and the
+    // bytes are not touched), and says the log's own way out, which is `prikk doctor --unaccept-all`
     let (broken, _c3, _a3) = world("broken-stray", false, &["a.txt"]);
-    std::fs::write(
-        log_path(&broken),
-        b"not a log at all, long enough to be damage",
-    )
-    .unwrap();
-    let before = support::store_bytes(&broken.dir);
-    let said = broken.refused(&["format", "upgrade", "--to", "12"]);
-    assert!(said.contains("unaccepted.container"), "{said}");
-    assert_eq!(support::store_bytes(&broken.dir), before);
+    // **damage, not an incomplete end** (RFC 164 Rule A: an invalid record is damage where a sound one follows it): a record of the log above with a byte flipped, and the whole record again behind it
+    // (the incomplete end is `--repair-tails`' case, tried in `part8_the_log_of_work_taken_back_is_never_ignored`)
+    let mut planted = with_records.clone();
+    *planted.get_mut(60).expect("a record body") ^= 0x55;
+    planted.extend_from_slice(&with_records);
+    std::fs::write(log_path(&broken), &planted).unwrap();
+    let said = broken.ok(&["format", "upgrade", "--to", "12"]);
+    assert!(
+        said.contains("prikk doctor --unaccept-all"),
+        "the output names the log's own way out: {said}"
+    );
+    assert!(
+        !said.contains("move it aside"),
+        "no sentence says to move it aside: {said}"
+    );
+    assert_eq!(
+        std::fs::read(log_path(&broken)).unwrap(),
+        planted,
+        "the log's bytes are untouched"
+    );
     assert_eq!(
         std::fs::read(broken.dir.join(".prikk/FORMAT")).unwrap(),
-        b"10\n"
+        b"12\n",
+        "the marker is restored"
     );
 }
 

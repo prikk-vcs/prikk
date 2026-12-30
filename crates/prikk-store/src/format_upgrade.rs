@@ -238,7 +238,10 @@ fn move_a_marked_repository(
     // **Before anything is written** (0.63.0 Series 2b, review F1): an anchor file already there is held to the chain, because the seeding below replaces it whole.
     hold_an_existing_anchor_to_the_chain(current)?;
 
-    let report = verify_repository(current)?;
+    let mut report = verify_repository(current)?;
+    // **0.73.0: no move of the marker counts a log that contradicts it.** The move to 12 is its way out; a move to 9, 10 or 11 is what the marker's own damage names (`prikk format upgrade`), and
+    // refusing it over the log would send a person round in a circle. Whatever the log holds, it is kept as it is, and the command says what comes next (`unaccepted_log_way_out_in`).
+    leave_out_the_log_of_work_taken_back(&mut report);
     let judged = if target != FormatTarget::Current {
         verdict_for_eleven(&report)
     } else {
@@ -291,6 +294,27 @@ fn move_a_marked_repository(
         to: target.format().number(),
         wrote_unaccepted_log,
     })
+}
+
+/// **The verification an upgrade to 12 or a restore of the marker judges does not count the log of work taken back** (0.73.0): a log that holds a byte under a marker below 12 is the finding
+/// this very command answers, and a log that is damaged at 12 has a way out of its own (`doctor --unaccept-all`), which a restore of the marker must not wait on (no other command clears a lost
+/// marker). Nothing else of the report changes, and the log's bytes are never touched.
+fn leave_out_the_log_of_work_taken_back(report: &mut RepositoryVerification) {
+    for row in &mut report.appended_file_tails {
+        if row.label == "unaccepted log" {
+            row.interior_damage = None;
+        }
+    }
+}
+
+/// **What is still to be done about the log of work taken back after an upgrade to 12 or a restore of the marker at 12**, in a sentence, or `None` where the log reads sound (0.73.0). The upgrade keeps
+/// the log as it is, so a torn end or damage is still there; its own way out is named here, and never "move it aside" (that brings the work taken back here back).
+///
+/// # Errors
+/// The repository does not open.
+pub fn unaccepted_log_way_out_in(root: std::path::PathBuf) -> Result<Option<String>> {
+    let layout = RepositoryLayout::open(root)?;
+    Ok(crate::unaccepted_log::way_out_after_the_upgrade(&layout))
 }
 
 /// The check of [`crate::trust_chain::anchor::require_held_anchor_is_a_prefix_of_the_chain`], under the trust policy container's lock (the writers' second lock), in both of the
@@ -365,7 +389,9 @@ fn restore_lost_marker(
         return Err(damaged_chain_error(&witness_absent_detail()));
     }
 
-    let report = verify_repository(current)?;
+    let mut report = verify_repository(current)?;
+    // **0.73.0: the restore does not count the log of work taken back either**: it writes the marker whatever the log holds, and the upgrade says the log's own way out where one is needed.
+    leave_out_the_log_of_work_taken_back(&mut report);
     let judged = if holds_eleven {
         verdict_for_eleven(&report)
     } else {

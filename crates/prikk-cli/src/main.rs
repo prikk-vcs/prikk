@@ -594,6 +594,7 @@ fn run_format(args: Vec<String>) -> std::result::Result<(), CliError> {
     // populated repository whose marker is lost opens for this command alone (0.59.0 step K4).
     // **To 11 the verdict leaves out findings of what keys signed** (0.69.0 Series 1d, F1): the step only lets trust be removed, so it does not wait on the finding it answers.
     let findings_of_what_keys_signed_remain = std::cell::Cell::new(false);
+    let upgraded_root = root.clone();
     let outcome = prikk_store::upgrade_repository_format_in_to(
         root,
         target,
@@ -658,6 +659,12 @@ fn run_format(args: Vec<String>) -> std::result::Result<(), CliError> {
             println!("repository format: already {format}; nothing changed");
         }
         _ => {}
+    }
+    // 0.73.0: the log of work taken back is kept as it is, whatever it holds; where it still needs something, the last word is its own way out (never "move it aside")
+    if let Some(sentence) =
+        prikk_store::unaccepted_log_way_out_in(upgraded_root).map_err(CliError::from)?
+    {
+        println!("note: {sentence}");
     }
     Ok(())
 }

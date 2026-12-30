@@ -46,6 +46,9 @@ pub enum WayOut {
     /// **The log of work taken back is damaged inside or missing** (0.72.0, format 12). Nothing of the sealed history is damaged, and the sound-copy sequence is not the way out:
     /// `prikk doctor --unaccept-all --plan-only` is.
     UnacceptedLog,
+    /// **The log of work taken back holds a byte, and the marker names a format below 12** (0.73.0): the marker is damaged or old, and `prikk format upgrade --to 12` restores it whatever the log holds.
+    /// Moving the log aside is not a way out: it brings back the work that was taken back.
+    UnacceptedLogContradictsMarker,
     /// The active WAL holds records but its ref metadata is missing or malformed.
     ActiveMetadata,
     /// An acknowledged commit is damaged or gone, or the queue has a tail nothing can explain.
@@ -169,6 +172,9 @@ impl WayOut {
                  than guess which bytes are safe to remove): {SOUND_COPY}"
             ),
             Self::UnacceptedLog => crate::unaccepted_log::way_out_sentence(),
+            Self::UnacceptedLogContradictsMarker => "run `prikk format upgrade --to 12`: it restores the marker whatever the log holds, keeps the log as it is, and says what the log itself then needs. Do not \
+                 move `.prikk/unaccepted.container` aside or delete it: that brings the work that was taken back here back"
+                .to_string(),
             Self::ActiveMetadata | Self::OwnershipMismatch => {
                 "run `prikk doctor --restore-queue-target --ref <ref> --plan-only`, naming the branch the queued \
                  commits belong to, then the same command without `--plan-only`: it gives the queue its owner \
@@ -446,6 +452,7 @@ impl WayOut {
             Self::Connectivity => "connectivity",
             Self::AppendedFileInterior => "appended-file-interior",
             Self::UnacceptedLog => "unaccepted-log",
+            Self::UnacceptedLogContradictsMarker => "unaccepted-log-contradicts-marker",
             Self::ActiveMetadata => "active-metadata",
             Self::AcknowledgedCommit => "acknowledged-commit",
             Self::OwnershipMismatch => "ownership-mismatch",
@@ -507,6 +514,10 @@ impl WayOut {
             Self::ActiveMetadata | Self::OwnershipMismatch => WayOutRepair::of(Manual),
             // `--unaccept-all` takes back every accepted claim whose patches no block holds: a person reads the plan first and decides, so it is never an argv a machine runs.
             Self::UnacceptedLog => WayOutRepair::of(Manual),
+            // The one command, whole: it takes no argument, and it verifies before it writes.
+            Self::UnacceptedLogContradictsMarker => {
+                WayOutRepair::command(&["format", "upgrade", "--to", "12"], true)
+            }
             // A name read from a record `verify` has just found damaged enters an `argv` only past `prikk`'s own rule for its kind of ref (a name that starts
             // with `-` would be read as a flag); otherwise the repair is `manual`.
             Self::ReceivedRef(name) => {
@@ -693,14 +704,29 @@ pub fn ways_out(report: &RepositoryVerification) -> Vec<(&'static str, WayOut)> 
         ));
     }
     // 0.72.0: the log of work taken back has a way out of its own. When another appended file is damaged too, both ways out are listed.
-    if report
-        .appended_file_tails
-        .iter()
-        .any(|status| status.interior_damage.is_some() && status.label == "unaccepted log")
-    {
+    if report.appended_file_tails.iter().any(|status| {
+        status.label == "unaccepted log"
+            && status
+                .interior_damage
+                .as_deref()
+                .is_some_and(|message| !crate::unaccepted_log::is_contradiction(message))
+    }) {
         out.push((
             "the log of work taken back is damaged or missing",
             WayOut::UnacceptedLog,
+        ));
+    }
+    // 0.73.0: a log that holds a byte under a marker below 12 has its own way out, which is not the repair of a damaged log.
+    if report.appended_file_tails.iter().any(|status| {
+        status.label == "unaccepted log"
+            && status
+                .interior_damage
+                .as_deref()
+                .is_some_and(crate::unaccepted_log::is_contradiction)
+    }) {
+        out.push((
+            "the log of work taken back is there under a marker that names no such log",
+            WayOut::UnacceptedLogContradictsMarker,
         ));
     }
     if report

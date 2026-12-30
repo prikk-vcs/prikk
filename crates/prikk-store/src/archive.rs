@@ -312,7 +312,10 @@ fn export_archive_body(
     // 0.71.0: what nothing reaches is left out, **when the walk finished**; planned before the first byte (the section headers carry their lengths).
     // 0.72.0: **the log of work taken back is read before the first byte**, and an export over a log that cannot be read refuses (it would carry back what was withdrawn).
     // `sync unaccept` holds the object-store lock the export holds, so the log cannot change under the run.
-    let taken_back = crate::unaccepted_log::taken_back_claims(layout)?;
+    // 0.73.0: **a log that ends in an incomplete record refuses too, as the two writers of it do**: the export holds the object-store lock that `sync unaccept` and `sync accept` hold, so the end is a stopped command's and never an append in
+    // flight, and an archive made over it would carry what the last of them may not have taken back.
+    let taken_back =
+        crate::unaccepted_log::read(layout, crate::unaccepted_log::Reading::ForWrite)?.taken_back;
     let plan = reached::plan(layout, &taken_back);
     // 0.73.0 part 5: **the bytes the export is about to write are judged, from this one plan, before the first byte.**
     refuse_on_over_bound_object(layout, &plan)?;

@@ -388,7 +388,11 @@ fn run_pending(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliE
     if format_json {
         let entries = pending_patches_with_claims(&layout).map_err(CliError::from)?;
         let taken_back = prikk_store::patch_ids_taken_back(&layout).map_err(CliError::from)?;
-        crate::output::print_sync_pending_json(&entries, &taken_back);
+        crate::output::print_sync_pending_json(
+            &entries,
+            &taken_back,
+            prikk_store::unaccepted_log_incomplete_end_bytes(&layout),
+        );
         return Ok(());
     }
     let mut patch_ids = patch_ids_pending(&layout).map_err(CliError::from)?;
@@ -405,6 +409,14 @@ fn run_pending(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliE
         println!(
             "taken back here: {} patch(es), held and no longer accepted (`prikk sync accept` of an artifact that carries them brings them back, the same one or a later one from the same branch; `--format json` lists them)",
             taken_back.len()
+        );
+    }
+    // 0.73.0: **a log that ends in an incomplete record is said here**, in a line that is not indented: the last `sync unaccept` or `sync accept` may not have been done. The header and the id lines above never change.
+    let incomplete_end = prikk_store::unaccepted_log_incomplete_end_bytes(&layout);
+    if incomplete_end != 0 {
+        println!(
+            "note: {}",
+            prikk_store::unaccepted_log_incomplete_end_note(incomplete_end)
         );
     }
     // 0.72.0 (format 12): and one more for each retired AUTHOR key that has work in this list -- a person who seals decides, so they are told here too.

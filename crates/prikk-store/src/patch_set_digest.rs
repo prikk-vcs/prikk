@@ -603,6 +603,19 @@ pub fn patch_ids_pending(layout: &RepositoryLayout) -> Result<Vec<ObjectId>> {
     patch_ids_pending_with_held_block_subtraction(layout, true, true)
 }
 
+/// **How many bytes of an incomplete record end the log of work taken back** (0.73.0), `0` where it ends at a record and below format 12. `sync pending` says it in a line (and in its JSON): a reader that holds
+/// no lock goes on past the end, and a stopped `sync unaccept` or `sync accept` leaves no other word that its work may not have been done.
+#[must_use]
+pub fn unaccepted_log_incomplete_end_bytes(layout: &RepositoryLayout) -> usize {
+    crate::unaccepted_log::incomplete_end_bytes(layout)
+}
+
+/// The sentence for [`unaccepted_log_incomplete_end_bytes`]: the last `sync unaccept` or `sync accept` may not have been done.
+#[must_use]
+pub fn unaccepted_log_incomplete_end_note(bytes: usize) -> String {
+    crate::unaccepted_log::incomplete_end_note(bytes)
+}
+
 /// **The patches `prikk sync unaccept` took back** (0.72.0, format 12): held, named by a claim taken back and by no claim that still counts, and by no held block; ascending. A
 /// log that cannot be read is an error. `sync pending` says how many there are, and `show` and `verify` agree with it.
 pub fn patch_ids_taken_back(layout: &RepositoryLayout) -> Result<Vec<ObjectId>> {

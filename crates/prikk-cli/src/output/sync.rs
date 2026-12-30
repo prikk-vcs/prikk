@@ -14,6 +14,7 @@ use super::verification::escape_json_string;
 pub(crate) fn print_sync_pending_json(
     entries: &[PendingPatchEntry],
     taken_back: &[prikk_object::ObjectId],
+    incomplete_end_bytes: usize,
 ) {
     let mut json = String::new();
     json.push_str("{\n");
@@ -66,7 +67,11 @@ pub(crate) fn print_sync_pending_json(
             .collect::<Vec<_>>()
             .join(", "),
     );
-    json.push_str("]\n");
+    json.push_str("],\n");
+    // 0.73.0, additive within `sync-pending-v1`: the bytes of an incomplete record that end the log of work taken back (the last `sync unaccept` or `sync accept` may not have been done); `0` where none.
+    json.push_str(&format!(
+        "  \"unaccepted_log_incomplete_end_bytes\": {incomplete_end_bytes}\n"
+    ));
     json.push('}');
     println!("{json}");
 }
@@ -282,4 +287,15 @@ pub(crate) fn print_sync_accept_json(
     }
     json.push_str("\n}");
     println!("{json}");
+}
+
+/// 0.73.0: what `prikk doctor --repair-tails` says after it cut an incomplete end off the log of work taken back: the end is a `sync unaccept` or `sync accept` that was stopped while it wrote, and
+/// cutting it says it was not done.
+pub(crate) fn print_cut_log_of_work_taken_back_note(label: &str, truncated_bytes: usize) {
+    if label != "unaccepted log" || truncated_bytes == 0 {
+        return;
+    }
+    println!(
+        "  the last `prikk sync unaccept` or `prikk sync accept` may not have been done: `prikk sync pending` shows what is pending"
+    );
 }

@@ -217,6 +217,8 @@ pub const VERBS: &[(&str, Status)] = &[
             "format_upgrade_lost_marker",
             "format_upgrade_lost_marker_behind_anchor",
             "format_upgrade_to_12",
+            "format_upgrade_to_12_over_a_torn_log",
+            "format_upgrade_to_12_over_a_damaged_log",
         ]),
     ),
 ];

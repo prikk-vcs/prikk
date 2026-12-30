@@ -1740,6 +1740,11 @@ pub fn doctor_repository(layout: &RepositoryLayout) -> DoctorReport {
                         || status.label == "trust anchor"
                     {
                         crate::way_out::WayOut::TrustChain
+                    } else if status.label == "unaccepted log"
+                        && crate::unaccepted_log::is_contradiction(message)
+                    {
+                        // 0.73.0: the log is sound for all anyone has said; it is the marker that is wrong, and one command restores it.
+                        crate::way_out::WayOut::UnacceptedLogContradictsMarker
                     } else if status.label == "unaccepted log" {
                         // 0.72.0: nothing of the sealed history is damaged; the log has a way out of its own.
                         crate::way_out::WayOut::UnacceptedLog

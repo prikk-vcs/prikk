@@ -305,6 +305,23 @@ fn format_upgrade_to_12() {
     sweep("format_upgrade_to_12", shapes::format_upgrade_to_12);
 }
 
+/// 0.73.0 part 8: the step to 12 keeps the log it finds, whatever it holds; every ordinal, over an incomplete end and over damage inside.
+#[test]
+fn format_upgrade_to_12_over_a_torn_log() {
+    sweep(
+        "format_upgrade_to_12_over_a_torn_log",
+        unaccept::format_upgrade_over_a_torn_log,
+    );
+}
+
+#[test]
+fn format_upgrade_to_12_over_a_damaged_log() {
+    sweep(
+        "format_upgrade_to_12_over_a_damaged_log",
+        unaccept::format_upgrade_over_a_damaged_log,
+    );
+}
+
 #[test]
 fn trust_maintainer_rotate() {
     sweep("trust_maintainer_rotate", shapes::trust_maintainer_rotate);

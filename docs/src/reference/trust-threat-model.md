@@ -154,7 +154,7 @@ A patch whose author signature verifies, and whose key this repository retired b
 
 A prikk that does not know format 12 refuses such a repository at open, and refuses a trust record that holds a retirement. [Release and Compatibility](./release-compatibility.md#repository-format-transitions) says which releases.
 
-**Work taken back (`prikk sync unaccept`) is a local fact in a file nothing signs.** `.prikk/unaccepted.container` is one framed, append-only log: one record for each command, either the claims taken back or the claims brought back by `sync accept`. The last record about a claim decides.
+**Work taken back (`prikk sync unaccept`) is a local fact in a file nothing signs.** `.prikk/unaccepted.container` is one framed, append-only log: one record for each command, either the claims taken back or the claims brought back by `sync accept`. The last record about a claim decides. A file that holds a byte under a format marker below 12 is a contradiction, never *nothing was taken back*: `verify` exits `1` and `prikk format upgrade --to 12` ends it without touching the file; an incomplete end stops `sync seal` and `archive export` too.
 
 Damage is detected and never read as *nothing was taken back*:
 

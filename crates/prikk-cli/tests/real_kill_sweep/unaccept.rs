@@ -155,3 +155,90 @@ pub fn doctor_unaccept_all(ctx: &Ctx) -> Shape {
     swept.verify_may_fail = false;
     swept
 }
+
+/// **0.73.0 part 8: `format upgrade --to 12` over a log that is already there, killed at every mutating syscall.** The upgrade keeps whatever the log holds (no sentence says *move it aside*: that
+/// brings the work taken back here back): a kill leaves marker 10 or 12 and the log's bytes as they were, and the command run again leaves 12 with the same bytes. Two bases: an incomplete end (a
+/// torn log: `verify` 0 at 12, a warning) and a damaged record inside it (`verify` 1 at 12, and the way out the upgrade names is `doctor --unaccept-all`).
+fn upgrade_over_a_log(ctx: &Ctx, tag: &'static str, damaged: bool) -> Shape {
+    let base = if damaged {
+        // Three accepted patches taken back in two records, a byte in the middle changed: damage inside the file. Then the marker is put back to 10.
+        let (_source, base, _art) = accepted(ctx, tag, 3);
+        let ids = pending(ctx, &base);
+        let first = ids[0].clone();
+        let leaf = ids
+            .iter()
+            .find(|id| {
+                let copy = ctx.root.join(format!("probe-leaf-{tag}"));
+                let _ = std::fs::remove_dir_all(&copy);
+                super::harness::copy_tree(&base, &copy);
+                let ok = ctx.exit(&copy, &["sync", "unaccept", id]) == 0;
+                let _ = std::fs::remove_dir_all(&copy);
+                ok
+            })
+            .expect("one patch of the chain is the last")
+            .clone();
+        let _ = first;
+        ctx.ok(&base, &["sync", "unaccept", &leaf]);
+        let rest: Vec<String> = pending(ctx, &base);
+        let mut words = vec!["sync", "unaccept"];
+        words.extend(rest.iter().map(String::as_str));
+        ctx.ok(&base, &words);
+        let log = base.join(".prikk/unaccepted.container");
+        let mut bytes = std::fs::read(&log).unwrap();
+        let middle = bytes.len() / 4;
+        bytes[middle] ^= 0xFF;
+        std::fs::write(&log, &bytes).unwrap();
+        base
+    } else {
+        // One record (all three taken back at once), then its last ten bytes cut: an incomplete end, which is a warning of `verify` at 12.
+        let (_source, base, _art) = accepted(ctx, tag, 3);
+        let ids = pending(ctx, &base);
+        let mut words = vec!["sync", "unaccept"];
+        words.extend(ids.iter().map(String::as_str));
+        ctx.ok(&base, &words);
+        let log = base.join(".prikk/unaccepted.container");
+        let mut bytes = std::fs::read(&log).unwrap();
+        bytes.truncate(bytes.len() - 10);
+        std::fs::write(&log, &bytes).unwrap();
+        base
+    };
+    std::fs::write(base.join(".prikk/FORMAT"), b"10\n").unwrap();
+    let planted = std::fs::read(base.join(".prikk/unaccepted.container")).unwrap();
+    let for_check = planted.clone();
+    let mut swept = shape(
+        if damaged {
+            "format upgrade --to 12 over a damaged log"
+        } else {
+            "format upgrade --to 12 over a torn log"
+        },
+        base,
+        args(&["format", "upgrade", "--to", "12"]),
+        move |ctx, d| {
+            std::fs::read(d.join(".prikk/FORMAT")).unwrap() == b"12\n"
+                && std::fs::read(d.join(".prikk/unaccepted.container")).unwrap() == for_check
+                && (damaged || ctx.exit(d, &["verify"]) == 0)
+        },
+    );
+    swept.verify_may_fail = damaged;
+    swept.never_after_a_kill = Some(Box::new(move |_ctx, work| {
+        let marker = std::fs::read(work.join(".prikk/FORMAT")).unwrap();
+        if marker != b"10\n" && marker != b"12\n" {
+            return Err(format!("the marker is neither 10 nor 12: {marker:?}"));
+        }
+        if std::fs::read(work.join(".prikk/unaccepted.container")).unwrap() != planted {
+            return Err("the upgrade changed the log's bytes".to_string());
+        }
+        Ok(())
+    }));
+    swept
+}
+
+/// See [`upgrade_over_a_log`]: an incomplete end.
+pub fn format_upgrade_over_a_torn_log(ctx: &Ctx) -> Shape {
+    upgrade_over_a_log(ctx, "upgrade-torn-log", false)
+}
+
+/// See [`upgrade_over_a_log`]: a damaged record inside.
+pub fn format_upgrade_over_a_damaged_log(ctx: &Ctx) -> Shape {
+    upgrade_over_a_log(ctx, "upgrade-damaged-log", true)
+}

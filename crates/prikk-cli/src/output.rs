@@ -54,7 +54,9 @@ pub(crate) use ref_candidates::print_remove_ref_candidates_report;
 pub(crate) use show::{print_show, print_show_json};
 pub(crate) use stale_temps::{print_remove_stale_temps_report, print_stale_temp_warnings};
 pub(crate) use status::{QueueTarget, QueueThresholdStatus, print_status_json};
-pub(crate) use sync::{print_sync_accept_json, print_sync_pending_json};
+pub(crate) use sync::{
+    print_cut_log_of_work_taken_back_note, print_sync_accept_json, print_sync_pending_json,
+};
 pub(crate) use tag::{TagListEntry, print_tag_list_json};
 pub(crate) use trust::{
     print_trust_add_json, print_trust_check, print_trust_check_json, print_trust_list,

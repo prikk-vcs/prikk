@@ -1107,6 +1107,7 @@ What the text prints, and the ids the document carries. Generated from the one t
 | `schema_version` | string | P | 0.56.0 | closed: sync-pending-v1 |
 | `taken_back_patches` | array | P | 0.72.0 | the patches `prikk sync unaccept` took back (format 12): held, named by no claim that still counts and by no block, in patch-id order; `[]` where none, and always below format 12. They are **not** in `patches` |
 | `taken_back_patches[]` | string | P | 0.72.0 |  |
+| `unaccepted_log_incomplete_end_bytes` | integer | P | 0.73.0 | the bytes of an incomplete record that end the log of work taken back (format 12), so that the last `prikk sync unaccept` or `prikk sync accept` may not have been done and nothing is appended behind it; `0` where the log ends at a record, and always below format 12. The text form says it in one `note:` line |
 
 ## `sync-unaccept-v1`
 
@@ -1419,7 +1420,7 @@ What the text prints, and the ids the document carries. Generated from the one t
 | `warning_counts.wal_trailing_partial` | integer | P | 0.60.0 | `0` or `1`: the active WAL ends in an incomplete record |
 | `ways_out` | array | P | 0.60.0 | the way out of each finding `verify` names, in the order the text prints them. **It can be non-empty when `verdict.ok` is `true`:** three kinds are warnings, `stale-temps`, `unjudgeable-temps` and `ref-publication` (for a leftover file in `refs/tmp`); every other kind stands beside a failed condition. Read `verdict.ok` for the verdict, not the length of this list |
 | `ways_out[]` | object | P | 0.60.0 |  |
-| `ways_out[].kind` | string | P | 0.60.0 | open; a kebab-case id of the kind of finding (`ref-publication`, `stage-incomplete`, `publication-key-not-adopted`, `publication-unsigned`, `retirement-point-not-held`, `publication-signature-invalid`, …; `unaccepted-log` in format 12: the log of work taken back is damaged inside or missing, repair `manual`, and the sentence names `prikk doctor --unaccept-all --plan-only`, not the sound copy) |
+| `ways_out[].kind` | string | P | 0.60.0 | open; a kebab-case id of the kind of finding (`ref-publication`, `stage-incomplete`, `publication-key-not-adopted`, `publication-unsigned`, `retirement-point-not-held`, `publication-signature-invalid`, …; `unaccepted-log` in format 12: the log of work taken back is damaged inside or missing, repair `manual`, and the sentence names `prikk doctor --unaccept-all --plan-only`, not the sound copy; `unaccepted-log-contradicts-marker` (0.73.0): the log holds a byte under a marker below 12, and the repair is the command `prikk format upgrade --to 12`) |
 | `ways_out[].message` | string | P | 0.60.0 | the sentence the text prints; prose, not promised |
 | `ways_out[].repair` | object | N | 0.60.0 | the typed repair, **decided from the finding, never parsed from `message`**; `null` is for a way out with no typed repair, and the program writes none |
 | `ways_out[].repair.action` | string | P | 0.60.0 | closed: command, sound-copy, wait, manual; **`prikk` never runs a repair** |

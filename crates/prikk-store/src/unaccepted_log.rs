@@ -9,7 +9,9 @@
 //!
 //! **A damaged or missing log is never read as "nothing was taken back"** (that would bring withdrawn work back into `sync pending`, `sync seal` and the next archive). The reader
 //! refuses with [`damaged`]'s sentence, which names `prikk doctor --unaccept-all` and the sound copy. `format upgrade --to 12` makes the empty file **before** it moves the marker, so
-//! at format 12 a missing file is damage, not an empty log. Below 12 the file is never read (a file planted there is not a log).
+//! at format 12 a missing file is damage, not an empty log. **Below 12 the file is empty or it contradicts the marker** (0.73.0): an empty file is what a stopped upgrade leaves, and every reader goes on; a file that holds a byte is
+//! work taken back under a marker that says there is no such log (the marker was flipped, lost and restored low, or a file was planted), and it is **never read as "nothing was taken back"**: `verify` exits `1`, and every command that
+//! must know (`sync pending`, `sync accept`, `sync unaccept`, `sync seal`, `archive export`, `show`, the walk of `verify`) refuses, naming `prikk format upgrade --to 12`, which restores the marker whatever the log holds.
 //!
 //! **Two readings.** A reader that holds no lock ([`Reading::Lockless`]: `sync pending`, `show`, `verify`) may meet an append still being written; it reads the complete records and
 //! ignores a tail, which is never called damage. A writer ([`Reading::ForWrite`]: `sync unaccept`, `sync accept`, the repairs) holds the active lock, so a tail it meets is a stopped
@@ -231,12 +233,33 @@ pub(crate) fn refuse_a_taken_back_claim(
     layout: &RepositoryLayout,
     claim_id: ObjectId,
 ) -> Result<()> {
-    if taken_back_claims(layout)?.contains(&claim_id) {
+    // 0.73.0: read for writing, so that an incomplete end refuses a seal as it refuses `sync unaccept` and `sync accept` (the last of them may not have been done).
+    if read(layout, Reading::ForWrite)?
+        .taken_back
+        .contains(&claim_id)
+    {
         return Err(PrikkError::Precondition(format!(
             "claim {claim_id} was taken back in this repository (`prikk sync unaccept`), so its patches are held but no longer accepted, and nothing seals them. To seal them, accept an artifact that carries them with `prikk sync accept <artifact>` (the same one, or a later one from the same branch: the work comes back only that way, so keep the artifact if you may want it). Nothing was written"
         )));
     }
     Ok(())
+}
+
+/// The words that begin the sentence of a log that contradicts the marker: the one producer ([`contradicted_sentence`]) and the one classifier ([`is_contradiction`]) share them.
+const CONTRADICTION_LEAD: &str = "`.prikk/unaccepted.container` holds work that was taken back here, and only a repository of format 12 has it, but `.prikk/FORMAT` reads";
+
+/// **The sentence of a log that holds a byte under a marker below 12.** The way out is one command, and it is the only one: moving the file aside would bring back the work that was taken back.
+pub(crate) fn contradicted_sentence(layout: &RepositoryLayout) -> String {
+    format!(
+        "{CONTRADICTION_LEAD} {}: the marker is damaged or old, and nothing reads this as \"nothing was taken back\" (that would bring withdrawn work back into the pending list, into a seal and into the next archive). \
+         `prikk format upgrade --to 12` restores the marker and keeps the log as it is; where the log itself then needs a repair, it says which. Do not move the file aside or delete it: that brings the work that was taken back here back",
+        layout.format().number()
+    )
+}
+
+/// Whether `message` is [`contradicted_sentence`] (a row of `verify` for the log, below format 12, can be nothing else).
+pub(crate) fn is_contradiction(message: &str) -> bool {
+    message.starts_with(CONTRADICTION_LEAD)
 }
 
 /// The sentence of a log that ends in an incomplete record.
@@ -283,15 +306,23 @@ pub(crate) enum Judgement {
     Missing,
     /// A record does not read; the sentence says where.
     Damaged(String),
+    /// **0.73.0: the marker names a format below 12, and the file holds a byte.** An empty file there is what a stopped upgrade leaves, and reads as an empty, sound log.
+    Contradicted,
 }
 
-/// Judge the log's file: **no error is an answer**. Below format 12 there is no log and the answer is the empty, sound one.
+/// Judge the log's file: **no error is an answer**. Below format 12 there is no log: an empty file (or none) is the empty, sound answer, and one that holds a byte is [`Judgement::Contradicted`].
 ///
 /// # Errors
 /// The read's own I/O errors.
 pub(crate) fn judge(layout: &RepositoryLayout) -> Result<Judgement> {
     if !layout.format().has_unaccepted_log() {
-        return Ok(Judgement::Sound(LogState::default()));
+        return Ok(
+            if raw_bytes(layout)?.is_some_and(|bytes| !bytes.is_empty()) {
+                Judgement::Contradicted
+            } else {
+                Judgement::Sound(LogState::default())
+            },
+        );
     }
     let replay = match replay_file(layout) {
         Ok(Some(replay)) => replay,
@@ -316,6 +347,7 @@ pub(crate) fn read(layout: &RepositoryLayout, reading: Reading) -> Result<LogSta
     match judge(layout)? {
         Judgement::Missing => Err(damaged("is missing")),
         Judgement::Damaged(detail) => Err(damaged(&detail)),
+        Judgement::Contradicted => Err(PrikkError::Integrity(contradicted_sentence(layout))),
         Judgement::Sound(state) => {
             if reading == Reading::ForWrite && state.trailing_partial_bytes != 0 {
                 return Err(torn_tail(state.trailing_partial_bytes));
@@ -323,6 +355,22 @@ pub(crate) fn read(layout: &RepositoryLayout, reading: Reading) -> Result<LogSta
             Ok(state)
         }
     }
+}
+
+/// **How many bytes of an incomplete record end the log** (0.73.0), `0` where it ends at a record, below format 12 and where the log cannot be read: what `sync pending` says in a line, because a reader that
+/// holds no lock goes on past the end (it may be an append in flight) and a stopped `sync unaccept` or `sync accept` would otherwise leave no word anywhere that its work may not have been done.
+pub(crate) fn incomplete_end_bytes(layout: &RepositoryLayout) -> usize {
+    match judge(layout) {
+        Ok(Judgement::Sound(state)) => state.trailing_partial_bytes,
+        _ => 0,
+    }
+}
+
+/// The sentence of a log that ends in an incomplete record, for a reader that goes on past it (`sync pending`): **the last `sync unaccept` or `sync accept` may not have been done.**
+pub(crate) fn incomplete_end_note(bytes: usize) -> String {
+    format!(
+        "the log of work taken back ends in an incomplete record ({bytes} byte(s)): the last `prikk sync unaccept` or `prikk sync accept` may not have been done, and nothing is appended behind it. `prikk doctor --repair-tails` removes it, saving it first, and then the command is run again if it was meant"
+    )
 }
 
 /// The claims taken back, read without a lock.
@@ -379,30 +427,40 @@ pub(crate) fn append_all(
     Ok(())
 }
 
-/// **Make the empty log** (`format upgrade --to 12`, before the marker moves). A log that is there and reads sound is kept (an upgrade that stopped after this step); one that does
-/// not read is refused, naming the file. **`true` when this call made the file**, `false` when it found a sound one (the note of the upgrade says it wrote the log only then).
+/// **Make the empty log** (`format upgrade --to 12`, before the marker moves). A file that is there **is kept as it is, whatever it holds** (0.73.0): a sound log is an upgrade that stopped after this
+/// step; a torn or damaged one, or one planted, has its own way out at format 12 (`doctor --repair-tails`, `doctor --unaccept-all`), which [`way_out_after_the_upgrade`] names, and moving it aside would bring
+/// back what it took back. **`true` when this call made the file**, `false` when it found one (the note of the upgrade says it wrote the log only then).
 ///
 /// # Errors
-/// A file that is there and does not read; the create's own errors.
+/// The create's own errors.
 pub(crate) fn create_empty_if_absent(layout: &RepositoryLayout) -> Result<bool> {
     let relative = relative(layout)?;
     match create_new_file_required(layout.repository_mutation_root(), &relative, &[]) {
         Ok(()) => Ok(true),
-        Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => {
-            let replay = replay_file(layout)?.ok_or_else(|| {
-                PrikkError::Integrity(
-                    "the log of work taken back vanished while it was made".into(),
-                )
-            })?;
-            if replay.first_failure().is_some() || replay.trailing_partial_bytes != 0 {
-                return Err(PrikkError::Integrity(
-                    "`.prikk/unaccepted.container` is there and does not read as a log of work taken back: move it aside (do not delete it) and run the upgrade again. Nothing was changed"
-                        .to_string(),
-                ));
-            }
-            Ok(false)
-        }
+        Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => Ok(false),
         Err(err) => Err(err.into()),
+    }
+}
+
+/// **What an upgrade to 12 says of the log it kept** (0.73.0): `None` where the log reads sound, and otherwise the sentence naming the log's own way out, so that the one command that restores the marker is
+/// never the last word over a log that still needs a repair. A torn end names `prikk doctor --repair-tails` and says what it costs (the last command may not have been done); damage names `--unaccept-all`.
+pub(crate) fn way_out_after_the_upgrade(layout: &RepositoryLayout) -> Option<String> {
+    match judge(layout) {
+        Ok(Judgement::Sound(state)) if state.trailing_partial_bytes != 0 => Some(format!(
+            "the log of work taken back ends in an incomplete record ({} byte(s)), which is a `prikk sync unaccept` or `prikk sync accept` that was stopped while it wrote: `prikk doctor --repair-tails` removes it (saving it first), after which the last of those commands may not have been done, and `prikk sync pending` shows what is pending",
+            state.trailing_partial_bytes
+        )),
+        Ok(Judgement::Damaged(detail)) => Some(format!(
+            "the log of work taken back {detail}: {}",
+            way_out_sentence()
+        )),
+        Ok(Judgement::Missing) => Some(format!(
+            "the log of work taken back is missing: {}",
+            way_out_sentence()
+        )),
+        // below 12 and holding a byte: the marker moved, and the log still contradicts it; the one command that ends it
+        Ok(Judgement::Contradicted) => Some(contradicted_sentence(layout)),
+        _ => None,
     }
 }
 
@@ -415,10 +473,15 @@ pub(crate) fn file_exists(layout: &RepositoryLayout) -> Result<bool> {
 }
 
 /// The log's own tail and damage, as `verify`'s tails row reports them: `(trailing partial bytes, where they begin, the first damaged record's message)`. A missing file at format 12
-/// is damage. Outside format 12 the row is empty.
+/// is damage. Below format 12 the row is empty, unless the file holds a byte (0.73.0): then it says [`contradicted_sentence`].
 pub(crate) fn tail_status(layout: &RepositoryLayout) -> (usize, usize, Option<String>) {
     if !layout.format().has_unaccepted_log() {
-        return (0, 0, None);
+        return (
+            0,
+            0,
+            matches!(judge(layout), Ok(Judgement::Contradicted))
+                .then(|| contradicted_sentence(layout)),
+        );
     }
     match replay_file(layout) {
         Ok(Some(replay)) => (

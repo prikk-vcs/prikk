@@ -176,7 +176,12 @@ fn run_repair_tails(layout: &RepositoryLayout, plan_only: bool) -> Result<Repair
     for status in &appended {
         if let Some(message) = &status.interior_damage {
             // 0.72.0: the log of work taken back has a way out of its own, which a repair of tails never takes (any rewrite changes which work is taken back).
-            let way_out = if status.label == "unaccepted log" {
+            let way_out = if status.label == "unaccepted log"
+                && crate::unaccepted_log::is_contradiction(message)
+            {
+                // 0.73.0: the marker is what is wrong, and the repair of tails never rewrites the log.
+                " -- `prikk format upgrade --to 12` is its way out"
+            } else if status.label == "unaccepted log" {
                 " -- `prikk doctor --unaccept-all --plan-only` is its way out"
             } else {
                 ""

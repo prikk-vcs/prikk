@@ -45,6 +45,7 @@ pub(crate) fn print_repair_tails_report(report: &RepairTailsReport, plan_only: b
                 println!("  removed bytes saved to: {recovery}");
             }
         }
+        super::print_cut_log_of_work_taken_back_note(file.label, file.truncated_bytes);
     }
 }
 

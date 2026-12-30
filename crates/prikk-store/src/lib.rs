@@ -272,8 +272,9 @@ pub use extract_refusal::{
     ClaimSignatureInvalidInfo, ExtractError, ExtractRefusalKind, NoCheckpointReason,
 };
 pub use format_upgrade::{
-    AnchorLevelled, FormatTarget, FormatUpgradeOutcome, upgrade_repository_format,
-    upgrade_repository_format_in, upgrade_repository_format_in_to, upgrade_repository_format_to,
+    AnchorLevelled, FormatTarget, FormatUpgradeOutcome, unaccepted_log_way_out_in,
+    upgrade_repository_format, upgrade_repository_format_in, upgrade_repository_format_in_to,
+    upgrade_repository_format_to,
 };
 pub use foundation::fsutil::{directory_accepts_new_entries, report_sync_calls_if_requested};
 pub use foundation::index::IndexRepairReport;
@@ -363,7 +364,8 @@ pub use patch_set_digest::{
     compute_patch_set_digest_and_count_from_block, compute_patch_set_digest_for_ref,
     compute_patch_set_digest_from_block, patch_ids_named_by_any_held_block, patch_ids_pending,
     patch_ids_reachable_from_block, patch_ids_taken_back, patch_set_digest_preimage,
-    resolve_patch_set_digest,
+    resolve_patch_set_digest, unaccepted_log_incomplete_end_bytes,
+    unaccepted_log_incomplete_end_note,
 };
 pub use path::{RepoPath, validate_no_path_collisions, validate_repo_path};
 pub use point::{
