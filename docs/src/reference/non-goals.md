@@ -14,6 +14,12 @@ There is no repository identifier, no peer identity and no origin field in any p
 
 The full statement: [Trust Roots and Roles](trust-threat-model.md#trust-roots-and-roles).
 
+## The library crates are not a supported dependency surface
+
+The seven library crates behind the `prikk` command (`prikk-store`, `prikk-object`, `prikk-crypto`, `prikk-hash`, `prikk-error`, `prikk-ffi` and `prikk-replay`) are implementation detail and not a product of their own: the `prikk` command is the one supported surface. They are published so that `prikk` can be installed from crates.io. This is a scope decision, stated apart from the note of each crate's own README that its API may change without notice before 1.0. A tool that builds on prikk builds on the command line's `--format json` output ([JSON](json.md)).
+
+The decision: the published-crate-posture review. The full statement: each crate's own README, for example [`prikk-store`](https://github.com/prikk-vcs/prikk/blob/main/crates/prikk-store/README.md).
+
 ## What is not on this page
 
 These are not refused, because no decision says the answer is permanently no:

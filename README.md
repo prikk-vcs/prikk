@@ -1,5 +1,6 @@
 <h1><a href="https://prikk.org/"><img src="https://raw.githubusercontent.com/prikk-vcs/prikk/main/assets/logo/prikk-header-520.png" alt="Prikk" width="360"></a></h1>
 
+[![crates.io](https://img.shields.io/crates/v/prikk.svg)](https://crates.io/crates/prikk)
 [![documentation](https://img.shields.io/badge/docs-prikk.org-brightgreen)](https://prikk.org/docs/)
 [![license](https://img.shields.io/crates/l/prikk.svg)](LICENSE)
 [![CI](https://github.com/prikk-vcs/prikk/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/prikk-vcs/prikk/actions/workflows/ci.yml)    
@@ -15,6 +16,17 @@ Prikk keeps history in its own `.prikk/` repository format. It is not a Git wrap
 > repository format and command surface are still evolving, and future releases may require
 > migration. See [Release and Compatibility](./docs/src/reference/release-compatibility.md) for the
 > pre-1.0 boundary.
+
+## Project Goals
+
+These are aims. [Current State](./docs/src/reference/current-state.md) says what is reached today.
+
+- easy to use every day, alone or with others;
+- safe and secure by default: signatures are bound to a role, and prikk refuses when a check cannot be made;
+- resilient: after an interrupted command or damage, prikk says what happened and names the way out;
+- distributed: a repository holds the whole history of each branch it holds, and exchanges signed history with others;
+- fast for long histories;
+- able to explain why it cannot prove a combination of changes safe.
 
 ## Install
 
@@ -38,10 +50,6 @@ covers pinning a version, checking a download by hand, building from source and 
 Every release tag is signed by the project's one maintainer key. The checksum beside each download
 shows that the download is what the release page published, not who published it. There is no
 support window before 1.0 ([how prikk releases](./docs/src/reference/release-compatibility.md#how-prikk-releases)).
-
-The Rust library crates that `prikk` is built from, such as `prikk-store`, have no stability promise
-in v0 ([Architecture](./docs/src/reference/architecture.md#crate-graph) lists them). Build on the
-command line's `--format json` output.
 
 ## Quick Start
 
@@ -80,3 +88,20 @@ prikk <command> --help   # or: prikk help <command>
   does not. [SECURITY.md](SECURITY.md) says how to report a problem.
 - [Contributing](./CONTRIBUTING.md): how work is reviewed here and the gates every change passes.
 - The whole [documentation](https://prikk.org/docs/), and its sources in [docs/src](./docs/src).
+
+## Crates
+
+`prikk` is the command-line tool and the one supported surface. The other crates are what it is built from, published so that it can be installed from crates.io, and are not a product of their own.
+
+The library crates have no stability promise in v0 ([Architecture](./docs/src/reference/architecture.md#crate-graph) lists them, and [Non-Goals](./docs/src/reference/non-goals.md#the-library-crates-are-not-a-supported-dependency-surface) says why). Build on the command line's `--format json` output.
+
+| Crate | Purpose | Docs | Dependencies |
+|---|---|---|---|
+| [`prikk`](https://crates.io/crates/prikk) | The command-line tool: a standalone distributed version control system | [prikk.org/docs](https://prikk.org/docs/) | [![Dependency Status](https://deps.rs/crate/prikk/latest/status.svg)](https://deps.rs/crate/prikk/latest) |
+| [`prikk-store`](https://crates.io/crates/prikk-store) | Repository storage engine: layout, object storage, WAL durability, verification and patch replay | [docs.rs](https://docs.rs/prikk-store) | [![Dependency Status](https://deps.rs/crate/prikk-store/latest/status.svg)](https://deps.rs/crate/prikk-store/latest) |
+| [`prikk-object`](https://crates.io/crates/prikk-object) | Object identity, canonical encoding and payload types | [docs.rs](https://docs.rs/prikk-object) | [![Dependency Status](https://deps.rs/crate/prikk-object/latest/status.svg)](https://deps.rs/crate/prikk-object/latest) |
+| [`prikk-replay`](https://crates.io/crates/prikk-replay) | Replay and lifecycle semantics for repositories | [docs.rs](https://docs.rs/prikk-replay) | [![Dependency Status](https://deps.rs/crate/prikk-replay/latest/status.svg)](https://deps.rs/crate/prikk-replay/latest) |
+| [`prikk-crypto`](https://crates.io/crates/prikk-crypto) | Ed25519 signing and verification | [docs.rs](https://docs.rs/prikk-crypto) | [![Dependency Status](https://deps.rs/crate/prikk-crypto/latest/status.svg)](https://deps.rs/crate/prikk-crypto/latest) |
+| [`prikk-hash`](https://crates.io/crates/prikk-hash) | SHA-256 hash primitives | [docs.rs](https://docs.rs/prikk-hash) | [![Dependency Status](https://deps.rs/crate/prikk-hash/latest/status.svg)](https://deps.rs/crate/prikk-hash/latest) |
+| [`prikk-error`](https://crates.io/crates/prikk-error) | Shared error taxonomy | [docs.rs](https://docs.rs/prikk-error) | [![Dependency Status](https://deps.rs/crate/prikk-error/latest/status.svg)](https://deps.rs/crate/prikk-error/latest) |
+| [`prikk-ffi`](https://crates.io/crates/prikk-ffi) | Windows and macOS system-call bindings: file identity, process liveness, machine identity | [docs.rs](https://docs.rs/prikk-ffi) | [![Dependency Status](https://deps.rs/crate/prikk-ffi/latest/status.svg)](https://deps.rs/crate/prikk-ffi/latest) |

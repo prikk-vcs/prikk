@@ -5,7 +5,7 @@ readme      = "../../README.md"
 # 0.58.0 S2a fix: the test fixtures (the sync-seal corpus, the old-format repositories, the cross-platform artifact) are test evidence, not
 # crate content; `prikk-store` excludes its own the same way.
 exclude     = ["tests/fixtures"]
-documentation = "https://docs.rs/prikk"
+documentation = "https://prikk.org/docs/"
 version.workspace       = true
 edition.workspace       = true
 rust-version.workspace  = true
