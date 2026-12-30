@@ -1211,21 +1211,10 @@ fn run_status(format_json: bool) -> std::result::Result<(), CliError> {
     // 1's own "exactly as 0.48.0" case) and stays silent -- RFC 166 §13 item 16: that note is
     // `doctor`'s alone.
     {
-        let owning_ref = read_active_ref_metadata(&layout).map_err(CliError::from)?;
-        let witness =
-            prikk_store::read_witness(&layout, DEFAULT_ACTIVE_NAME).map_err(CliError::from)?;
-        let verdict = prikk_store::classify(&layout, &replay, &owning_ref, &witness)
-            .map_err(CliError::from)?;
-        if let Some(reason) = prikk_store::write_refusal_reason(
-            &verdict,
-            Some(prikk_store::RestoreRefusalContext {
-                layout: &layout,
-                witness: &witness,
-                queued_count: replay.records.len(),
-            }),
-        ) {
+        let (refusal, pending) = next_commit_refusal(&layout, &replay)?;
+        if let Some(reason) = refusal {
             println!("warning: the next commit or seal will refuse: {reason}");
-        } else if matches!(verdict, prikk_store::Verdict::Pending { .. }) {
+        } else if pending {
             // RFC 166 §13 item 13: a queued commit that was durably written but never confirmed --
             // interrupted right after its own append, or written by an older prikk. Honest either
             // way: the two cannot be told apart.
@@ -1237,6 +1226,38 @@ fn run_status(format_json: bool) -> std::result::Result<(), CliError> {
         }
     }
     Ok(())
+}
+
+/// **Why the next `commit` or `seal` will refuse, and whether a queued commit was written and never confirmed** (RFC 166 D3; 0.73.0 part 15). The reason is the one `commit` meets first: the
+/// classification of the last commit and the witness, then the shape of the queue (a damaged record, an incomplete end), each asked of the function `commit` asks it of. A damaged record
+/// with sound ones behind it says that `prikk verify` names the way out. Text and JSON of `status` print this one string.
+fn next_commit_refusal(
+    layout: &RepositoryLayout,
+    replay: &prikk_store::WalReplay,
+) -> std::result::Result<(Option<String>, bool), CliError> {
+    let owning_ref = read_active_ref_metadata(layout).map_err(CliError::from)?;
+    let witness = prikk_store::read_witness(layout, DEFAULT_ACTIVE_NAME).map_err(CliError::from)?;
+    let verdict =
+        prikk_store::classify(layout, replay, &owning_ref, &witness).map_err(CliError::from)?;
+    let from_the_verdict = prikk_store::write_refusal_reason(
+        &verdict,
+        Some(prikk_store::RestoreRefusalContext {
+            layout,
+            witness: &witness,
+            queued_count: replay.records.len(),
+        }),
+    );
+    let reason = from_the_verdict.or_else(|| {
+        replay.write_refusal_reason().map(|reason| {
+            if replay.damaged_record_refusal().is_some() {
+                format!("{reason}; `prikk verify` names the way out")
+            } else {
+                reason
+            }
+        })
+    });
+    let pending = reason.is_none() && matches!(verdict, prikk_store::Verdict::Pending { .. });
+    Ok((reason, pending))
 }
 
 /// How many queued commits the text of `status` lists before it says how to list the rest.
@@ -1288,6 +1309,7 @@ fn run_status_json() -> std::result::Result<(), CliError> {
     let provisional = prikk_store::provisional_worktree(&layout).map_err(CliError::from)?;
     let current = current_branch::defaulted_current_branch(&layout);
     let interrupted = output::status::interrupted_routes(&layout, current.as_deref())?;
+    let (refusal, _pending) = next_commit_refusal(&layout, &replay)?;
 
     if replay.records.is_empty() {
         print_status_json(
@@ -1302,6 +1324,7 @@ fn run_status_json() -> std::result::Result<(), CliError> {
             None,
             &[],
             None,
+            refusal.as_deref(),
         );
         return Ok(());
     }
@@ -1339,6 +1362,7 @@ fn run_status_json() -> std::result::Result<(), CliError> {
         Some((&threshold_status, thresholds.warn, thresholds.limit)),
         &queue.patches,
         queue.already_sealed_in,
+        refusal.as_deref(),
     );
     Ok(())
 }

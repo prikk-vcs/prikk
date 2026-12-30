@@ -68,12 +68,14 @@ The text prints these lines in this order. A line appears only where its row say
 | `  8e28b742 two  (1 operation)` | One queued commit, oldest first, at most ten: the first eight characters of the patch id, the first line of the message and the number of operations. A control character in a message is shown escaped (`\u{1b}`). |
 | ``  and <n> more: `prikk status --format json` lists all of them`` | Ends a queue of more than ten. |
 | `warning: active patches (<n>) at or above the recommended threshold (<t>); …`, or `… the configured hard limit (<l>); …` | The queue has reached a threshold. |
-| `warning: the next commit or seal will refuse: <reason>` | The next `commit` or `seal` would refuse, and the reason is the one that write would give. |
+| `warning: the next commit or seal will refuse: <reason>` | The next `commit` or `seal` would refuse, and the reason is the one that write would give: a damaged last commit, a damaged record anywhere in the queue (the reason ends *`prikk verify` names the way out*), or an incomplete end (it names `prikk doctor --repair-wal-tail`). The exit code stays `0`. |
 | `note: a queued commit was already written but not confirmed` | Where there is no refusal warning: a queued commit was written durably and never confirmed. A command may have stopped after its own write, or an older prikk wrote it; the note cannot tell the two apart. |
 
 Only where the marker of an interrupted materialization names no target (its target line is missing or torn) are two commands named, on the current branch: `checkout --patch-materialize` and `branch switch`. Where the branch has no published history, only the switch is named.
 
 `--format json` is `status-report-v1`; its fields are at [the JSON reference](../json.md#status-report-v1). It lists every queued commit in `queue.patches`, not ten. Where the text says `<missing metadata>` or `<malformed metadata>`, `queue.target_ref` is `null` and `queue.target_ref_status` is `missing-metadata` or `malformed-metadata`. The last two rows of the table have no JSON field.
+
+`queue.next_commit_refusal` is the same reason as a string, and `null` where nothing refuses (also for an empty queue).
 
 `queue.already_sealed` is `{"block_id": "<id>", "route": "prikk seal --allow-no-audit"}` when a `seal` published its block and stopped before it cleaned the queue, and `null` otherwise. It means that the queue is the patches of `block_id`, which the ref already points at. So `queue.patches` lists what that block sealed, not new work, and `route` finishes the cleanup. `verify` calls the state `PRIKK-VERIFY-REF-ACTIVE-CLEANUP-PENDING`; see [troubleshooting](../../guide/troubleshooting.md#prikk-verify-ref-active-cleanup-pending).
 

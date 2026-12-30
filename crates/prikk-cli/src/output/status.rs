@@ -93,6 +93,7 @@ pub(crate) fn print_status_json(
     threshold: Option<(&QueueThresholdStatus, usize, usize)>,
     patches: &[QueuedPatchEntry],
     already_sealed_in: Option<ObjectId>,
+    next_commit_refusal: Option<&str>,
 ) {
     let mut json = String::new();
     json.push_str("{\n");
@@ -194,6 +195,14 @@ pub(crate) fn print_status_json(
             escape_json_string(&block.to_string())
         )),
         None => json.push_str("    \"already_sealed\": null,\n"),
+    }
+    // 0.73.0 part 15: additive within `status-report-v1`; the reason the next `commit` or `seal` will refuse, the sentence the text warns with; `null` where nothing refuses, never an omitted field.
+    match next_commit_refusal {
+        Some(reason) => json.push_str(&format!(
+            "    \"next_commit_refusal\": {},\n",
+            escape_json_string(reason)
+        )),
+        None => json.push_str("    \"next_commit_refusal\": null,\n"),
     }
     json.push_str("    \"patches\": [");
     for (index, patch) in patches.iter().enumerate() {

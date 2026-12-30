@@ -600,12 +600,8 @@ fn author_inner<S: NodeIdEntropySource, A: AuthorSigner>(
     };
     // Row 3 only past this point (round 2 §0 item 2): a genuine crash tail the classification above
     // already confirmed is not acknowledged damage. `--repair-wal-tail` is the correct way out here.
-    if active_replay.trailing_partial_bytes != 0 {
-        return Err(AuthorError::Store(PrikkError::Integrity(format!(
-            "active WAL has {} trailing partial bytes; run `prikk doctor --repair-wal-tail` \
-             before committing",
-            active_replay.trailing_partial_bytes
-        ))));
+    if let Some(reason) = active_replay.incomplete_end_refusal() {
+        return Err(AuthorError::Store(PrikkError::Integrity(reason)));
     }
     // RFC 102 Stage 2: a damaged record no longer makes `replay()` itself return `Err` -- refuse
     // explicitly, since `active_replay.records` below (the active-patch-limit count, and the

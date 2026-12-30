@@ -1011,6 +1011,7 @@ What the text prints, and the ids the document carries. Generated from the one t
 | `queue.already_sealed.route` | string | P | 0.58.0 | [code] the command that finishes it: `prikk seal --allow-no-audit` |
 | `queue.count` | integer | P | 0.35.0 |  |
 | `queue.hard_limit` | integer | N | 0.35.0 |  |
+| `queue.next_commit_refusal` | string | N | 0.73.0 | why the next `commit` or `seal` will refuse, the sentence the text of `status` warns with (a damaged last commit, a damaged record, an incomplete end of the queue); `null` where nothing refuses, also where nothing is queued |
 | `queue.patches` | array | P | 0.35.0 |  |
 | `queue.patches[]` | object | P | 0.35.0 |  |
 | `queue.patches[].author` | object | N | 0.60.0 | as `patches[].author` of [`show-report-v1`](#show-report-v1) |

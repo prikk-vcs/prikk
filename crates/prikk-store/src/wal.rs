@@ -86,6 +86,38 @@ impl WalReplay {
             .any(|outcome| matches!(outcome.status, WalRecordStatus::Failed { .. }))
     }
 
+    /// **The reason the next `commit` or `seal` refuses over a damaged record of the queue** (0.73.0 part 15), `None` where none is damaged. The words `commit` prints (it asks this
+    /// function), so that `status`, which warns beforehand, is never a second opinion.
+    #[must_use]
+    pub fn damaged_record_refusal(&self) -> Option<String> {
+        self.has_item_failure().then(|| {
+            format!(
+                "active WAL has a damaged record ({}); run doctor for diagnosis before mutating this repository (a damaged record with \
+                 sound ones behind it is not a torn tail, and no automatic repair applies to it)",
+                self.damage_summary().unwrap_or_default()
+            )
+        })
+    }
+
+    /// **The reason the next `commit` refuses over an incomplete end of the queue** (0.73.0 part 15), `None` where there is none: the words `commit` prints, and the one repair that applies.
+    #[must_use]
+    pub fn incomplete_end_refusal(&self) -> Option<String> {
+        (self.trailing_partial_bytes != 0).then(|| {
+            format!(
+                "active WAL has {} trailing partial bytes; run `prikk doctor --repair-wal-tail` before committing",
+                self.trailing_partial_bytes
+            )
+        })
+    }
+
+    /// **Why the next `commit` or `seal` will refuse over the shape of the queue** (0.73.0 part 15): a damaged record first (as `commit` meets it first), then an incomplete end. `status` warns with
+    /// it, and the JSON of `status` carries it; both ask the functions `commit` asks.
+    #[must_use]
+    pub fn write_refusal_reason(&self) -> Option<String> {
+        self.damaged_record_refusal()
+            .or_else(|| self.incomplete_end_refusal())
+    }
+
     /// The refusal a command gives when the active WAL holds a damaged record: it names the damage and points to `doctor` for
     /// **diagnosis** (never to the truncating repair, which applies to a torn tail only).
     #[must_use]

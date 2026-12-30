@@ -52,12 +52,8 @@ fn has_incomplete_active_cleanup_from(
     // implicates this WAL), before the emptiness check below. **Never excluded**: a damaged WAL
     // refuses regardless of which ref's own retry is in progress -- only the ordinary "settled but
     // not drained" shape below is this ref's own business to resolve.
-    if replay.has_item_failure() {
-        return Err(PrikkError::Integrity(format!(
-            "active WAL has a damaged record ({}); run doctor for diagnosis before mutating this repository (a damaged record with \
-             sound ones behind it is not a torn tail, and no automatic repair applies to it)",
-            replay.damage_summary().unwrap_or_default()
-        )));
+    if let Some(reason) = replay.damaged_record_refusal() {
+        return Err(PrikkError::Integrity(reason));
     }
     if Some(ref_name.as_str()) == exclude_ref_name {
         return Ok(None);

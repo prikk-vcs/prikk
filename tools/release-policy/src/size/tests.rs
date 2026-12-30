@@ -338,8 +338,9 @@ fn an_inline_test_module_is_not_production() {
         // 0.71.0 release preparation F1: two more `test-support` hooks (`blob-not-stored`, `delete-wrong-preimage`: a call and an `if`, and a short block), 2,149 -> 2,166.
         // 0.72.0 Series 3: no authoring signs with an AUTHOR key this repository retired, the check beside the others before the first write, 2,166 -> 2,169. The review's H2 (the refusal compares the key as well as the id: the call takes the signer's public key), 2,169 -> 2,173.
         // 0.73.0 step 1, part 6: `commit` says when a file is too large to share (the list the report carries, a call at the create site, one in `plan_replace_binary`, what each text edit carries, and the call that judges the patch; the judgement is in the child module `too_large`), 2,173 -> 2,198.
+        // 0.73.0 step 1, part 15: the incomplete end of the queue is refused with the words `WalReplay::incomplete_end_refusal` gives, the same ones `status` warns with (a call, not a `format!`), 2,198 -> 2,194.
         physical,
-        2198,
+        2194,
         "the fixture moved; re-read it before trusting this"
     );
 
@@ -356,7 +357,8 @@ fn an_inline_test_module_is_not_production() {
     // 0.70.0 fix 14: the `unrecorded-author` hook, 2093 -> 2100. 0.71.0 release preparation F1: the two hooks, 2100 -> 2117.
     // 0.72.0 Series 3: no authoring signs with a retired AUTHOR key, 2117 -> 2120; the review's H2 (the key as well as the id), 2120 -> 2124.
     // 0.73.0 step 1, part 6: `commit` says when a file is too large to share (the judgement itself is in `node_authoring/too_large.rs`), 2124 -> 2149.
-    assert_eq!(counted.production_lines, 2149);
+    // 0.73.0 step 1, part 15: the incomplete end of the queue is refused with the words `WalReplay::incomplete_end_refusal` gives, 2149 -> 2145.
+    assert_eq!(counted.production_lines, 2145);
     assert_eq!(
         physical - counted.production_lines,
         49,

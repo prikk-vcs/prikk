@@ -91,6 +91,8 @@ mod p0_a_patch_that_does_not_apply;
 mod p3c_plain_doctor_writes_nothing;
 #[path = "verify_and_doctor/p4_checkpoint_blobs_are_reached.rs"]
 mod p4_checkpoint_blobs_are_reached;
+#[path = "verify_and_doctor/part15_status_says_when_the_next_commit_refuses.rs"]
+mod part15_status_says_when_the_next_commit_refuses;
 #[path = "verify_and_doctor/part9_a_way_out_that_needs_the_lock_waits_for_the_stopped_import.rs"]
 mod part9_a_way_out_that_needs_the_lock_waits_for_the_stopped_import;
 #[path = "verify_and_doctor/part9_the_sentences_name_what_works.rs"]
