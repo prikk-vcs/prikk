@@ -5,6 +5,7 @@
 //! Shared error taxonomy for Prikk crates.
 
 use core::fmt;
+use std::borrow::Cow;
 
 /// Shared result type.
 pub type Result<T> = core::result::Result<T, PrikkError>;
@@ -460,4 +461,49 @@ impl From<std::io::Error> for PrikkError {
             context: value.to_string(),
         }
     }
+}
+
+/// Whether `ch` is made visible by [`visible_controls`] wherever it stands (the line feed, the tab and a carriage return before a line feed are decided by [`visible_controls`], which sees the next character).
+fn is_shown(ch: char) -> bool {
+    matches!(
+        ch,
+        '\u{0}'..='\u{8}'
+            | '\u{b}'..='\u{c}'
+            | '\u{e}'..='\u{1f}'
+            | '\u{7f}'..='\u{9f}'
+            | '\u{61c}'
+            | '\u{200e}'
+            | '\u{200f}'
+            | '\u{202a}'..='\u{202e}'
+            | '\u{2066}'..='\u{2069}'
+    )
+}
+
+/// `text` with every character [`is_shown`] written as `\u{..}`; the text itself, unchanged and not copied, when there is none.
+#[must_use]
+pub fn visible_controls(text: &str) -> Cow<'_, str> {
+    let needs = {
+        let mut chars = text.chars().peekable();
+        let mut found = false;
+        while let Some(ch) = chars.next() {
+            if is_shown(ch) || (ch == '\r' && chars.peek() != Some(&'\n')) {
+                found = true;
+                break;
+            }
+        }
+        found
+    };
+    if !needs {
+        return Cow::Borrowed(text);
+    }
+    let mut out = String::with_capacity(text.len() + 16);
+    let mut chars = text.chars().peekable();
+    while let Some(ch) = chars.next() {
+        if is_shown(ch) || (ch == '\r' && chars.peek() != Some(&'\n')) {
+            out.push_str(&format!("\\u{{{:x}}}", u32::from(ch)));
+        } else {
+            out.push(ch);
+        }
+    }
+    Cow::Owned(out)
 }

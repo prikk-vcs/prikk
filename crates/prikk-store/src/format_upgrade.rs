@@ -317,6 +317,19 @@ pub fn unaccepted_log_way_out_in(root: std::path::PathBuf) -> Result<Option<Stri
     Ok(crate::unaccepted_log::way_out_after_the_upgrade(&layout))
 }
 
+/// **What proves format 12 to a lost marker** (0.73.0), so that the sentence of a restore names the reason it used: `(the log of work taken back is there, the chain holds a record that retires an
+/// AUTHOR key)`. Both read whatever the marker says, as the restore does.
+///
+/// # Errors
+/// The repository does not open, or a file does not read.
+pub fn format_twelve_proofs_in(root: std::path::PathBuf) -> Result<(bool, bool)> {
+    let layout = RepositoryLayout::open(root)?;
+    Ok((
+        crate::unaccepted_log::file_exists(&layout)?,
+        crate::trust_chain::chain_holds_author_retirement(&layout)?,
+    ))
+}
+
 /// The check of [`crate::trust_chain::anchor::require_held_anchor_is_a_prefix_of_the_chain`], under the trust policy container's lock (the writers' second lock), in both of the
 /// upgrade's paths and before either writes: the 9 -> 10 upgrade and the lost-marker restore. The lock is released before the verification and taken again by the seeding.
 ///

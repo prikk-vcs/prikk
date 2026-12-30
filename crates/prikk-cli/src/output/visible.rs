@@ -17,48 +17,10 @@
 
 use std::borrow::Cow;
 
-/// Whether `ch` is made visible by [`visible`] wherever it stands (the line feed, the tab and a carriage return before a line feed are decided by [`visible`], which sees the next character).
-fn is_shown(ch: char) -> bool {
-    matches!(
-        ch,
-        '\u{0}'..='\u{8}'
-            | '\u{b}'..='\u{c}'
-            | '\u{e}'..='\u{1f}'
-            | '\u{7f}'..='\u{9f}'
-            | '\u{61c}'
-            | '\u{200e}'
-            | '\u{200f}'
-            | '\u{202a}'..='\u{202e}'
-            | '\u{2066}'..='\u{2069}'
-    )
-}
-
-/// `text` with every character [`is_shown`] written as `\u{..}`; the text itself, unchanged and not copied, when there is none.
+/// `text` with every character that could act on a terminal written as `\u{..}` (see the module doc); the text itself, unchanged and not copied, when there is none. The one implementation is
+/// `prikk_error::visible_controls`, which the store's sentences about a file's words use too.
 pub(crate) fn visible(text: &str) -> Cow<'_, str> {
-    let needs = {
-        let mut chars = text.chars().peekable();
-        let mut found = false;
-        while let Some(ch) = chars.next() {
-            if is_shown(ch) || (ch == '\r' && chars.peek() != Some(&'\n')) {
-                found = true;
-                break;
-            }
-        }
-        found
-    };
-    if !needs {
-        return Cow::Borrowed(text);
-    }
-    let mut out = String::with_capacity(text.len() + 16);
-    let mut chars = text.chars().peekable();
-    while let Some(ch) = chars.next() {
-        if is_shown(ch) || (ch == '\r' && chars.peek() != Some(&'\n')) {
-            out.push_str(&format!("\\u{{{:x}}}", u32::from(ch)));
-        } else {
-            out.push(ch);
-        }
-    }
-    Cow::Owned(out)
+    prikk_error::visible_controls(text)
 }
 
 /// **File content on its way to a terminal** (0.71.0 round 2, fix 1.6): `show`, `diff` and `cat` print what a file holds, and a file may hold what a message may. Controls are made visible **only when

@@ -159,6 +159,24 @@ fn tip_block_of_ref_state(
     Ok(target_block_id)
 }
 
+/// **The patches one ref's own history holds** (0.73.0): those of the blocks reachable from its tip, empty for a ref that is not there (and for a received ref, which this is not asked of). What
+/// `sync seal` and the adopting imports count a retired AUTHOR key's work among.
+///
+/// # Errors
+/// A read of the ref, a block or a patch that fails.
+pub fn patch_ids_in_ref(layout: &RepositoryLayout, ref_name: &str) -> Result<Vec<ObjectId>> {
+    if ref_name.starts_with("remotes/") {
+        return Ok(Vec::new());
+    }
+    let snapshot = ObjectReadSnapshot::open(layout)?;
+    let Some(ref_state_id) = RefStore::new(layout.clone()).read_current_ref_state_id(ref_name)?
+    else {
+        return Ok(Vec::new());
+    };
+    let tip = tip_block_of_ref_state(&snapshot, ref_state_id)?;
+    patch_ids_reachable_from_block(&snapshot, tip)
+}
+
 /// The ref-rooted entry point, and the one two independent repositories can actually use: neither
 /// side can name the other's Block id (that is the premise the digest exists to work around, RFC
 /// 115 design §7), so a Block-rooted call alone would not serve the digest's own purpose.

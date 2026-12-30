@@ -128,6 +128,7 @@ mod trust_index;
 mod trust_retirement;
 // 0.57.0 step 3, S5b: `prikk uncommit`, the inverse of `commit` for work that has not been sealed.
 mod unaccepted_log;
+pub use unaccepted_log::refuse_a_taken_back_claim;
 mod uncommit;
 mod unlock;
 pub(crate) mod verify;
@@ -177,7 +178,8 @@ pub use author::author_key_index::{
     patch_author, recorded_author_keys,
 };
 pub use author::author_retirement::{
-    AUTHOR_KEY_RETIRED_REFUSAL, AuthorKeyRetirement, author_key_retirement, author_keys_retirements,
+    AUTHOR_KEY_RETIRED_REFUSAL, AuthorKeyRetirement, UnseenRetiredAuthor, author_key_retirement,
+    author_keys_retirements, author_retirements_not_shown,
 };
 pub use author::author_signing::{AuthorSigner, Ed25519AuthorSigner, author_signature};
 #[cfg(feature = "test-support")]
@@ -272,9 +274,9 @@ pub use extract_refusal::{
     ClaimSignatureInvalidInfo, ExtractError, ExtractRefusalKind, NoCheckpointReason,
 };
 pub use format_upgrade::{
-    AnchorLevelled, FormatTarget, FormatUpgradeOutcome, unaccepted_log_way_out_in,
-    upgrade_repository_format, upgrade_repository_format_in, upgrade_repository_format_in_to,
-    upgrade_repository_format_to,
+    AnchorLevelled, FormatTarget, FormatUpgradeOutcome, format_twelve_proofs_in,
+    unaccepted_log_way_out_in, upgrade_repository_format, upgrade_repository_format_in,
+    upgrade_repository_format_in_to, upgrade_repository_format_to,
 };
 pub use foundation::fsutil::{directory_accepts_new_entries, report_sync_calls_if_requested};
 pub use foundation::index::IndexRepairReport;
@@ -362,9 +364,9 @@ pub use patch_set_digest::patch_ids_pending_disabling_held_block_subtraction_for
 pub use patch_set_digest::{
     PatchSetDigest, PatchSetResolution, accepted_but_unsealed_patch_ids, compute_patch_set_digest,
     compute_patch_set_digest_and_count_from_block, compute_patch_set_digest_for_ref,
-    compute_patch_set_digest_from_block, patch_ids_named_by_any_held_block, patch_ids_pending,
-    patch_ids_reachable_from_block, patch_ids_taken_back, patch_set_digest_preimage,
-    resolve_patch_set_digest, unaccepted_log_incomplete_end_bytes,
+    compute_patch_set_digest_from_block, patch_ids_in_ref, patch_ids_named_by_any_held_block,
+    patch_ids_pending, patch_ids_reachable_from_block, patch_ids_taken_back,
+    patch_set_digest_preimage, resolve_patch_set_digest, unaccepted_log_incomplete_end_bytes,
     unaccepted_log_incomplete_end_note,
 };
 pub use path::{RepoPath, validate_no_path_collisions, validate_repo_path};
@@ -510,7 +512,7 @@ pub use trust_retirement::{
     import_trust_record, pending_patches_under_retired_authors,
     pending_patches_under_retired_authors_among, plan_author_retirement, plan_departure,
     remove_trusted_maintainer_planned, retire_author_key, retire_trusted_maintainer,
-    rotate_trusted_maintainer,
+    retired_author_patches_on_ref, rotate_trusted_maintainer,
 };
 pub use uncommit::{
     OperationFate, RecordOutcome, UncommitOperation, UncommitPlan, plan_uncommit, uncommit,
@@ -523,10 +525,11 @@ pub use verify::{
     ActiveWalMetadataStatus, ActiveWalOrderingIssue, AppendedFileTailStatus,
     AuthorSignatureVerification, BlockSealVerification, BlockSealers, ClosedBranchSetAside,
     ConnectivityIssue, ContainerInteriorDamage, GenerationLogDeductionNote, InterruptedAppend,
-    NonAsciiPathInOldFormat, ObjectItemOutcome, ObjectItemStatus, ObjectVerification,
-    ReceivedUnadopted, RefTmpNonFile, RepositoryVerification, SealedPathCollision, StageOutcome,
-    StageStatus, UnreachedContent, UnreachedObject, UnreferencedRemnant, VerificationStage,
-    VerifyOptions, verify_repository, verify_repository_with_options,
+    NonAsciiPathInOldFormat, ObjectContainerTailStatus, ObjectItemOutcome, ObjectItemStatus,
+    ObjectVerification, ReceivedUnadopted, RefTmpNonFile, RepositoryVerification,
+    SealedPathCollision, StageOutcome, StageStatus, UnreachedContent, UnreachedObject,
+    UnreferencedRemnant, VerificationStage, VerifyOptions, verify_repository,
+    verify_repository_with_options,
 };
 pub use wal::{Wal, WalRecord, WalRepair, WalReplay};
 pub use worktree::{

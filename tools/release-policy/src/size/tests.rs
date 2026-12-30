@@ -179,7 +179,8 @@ fn removing_a_declaration_names_its_file() {
         // 0.71.0 release preparation F1: `verify_queued_patch_connectivity` judges what a patch needs and what a delete only names, and asks the Blob container once for the ones the index does not list, 3,295 -> 3,325.
         // 0.72.0 Series 3: format 12 is one more arm in each of the two format matches of `verify_block_payload`, 3,325 -> 3,327.
         // 0.72.0 Series 3: the log of work taken back is the twelfth row of the appended files (`check_appended_file_tails`), 3,327 -> 3,337.
-        detail.contains("3337"),
+        // 0.73.0 step 1 part 9: the one sentence that says what comes first where an archive import's journal is present is carried by the report (`import_way_on`, its field and its read), 3,337 -> 3,344.
+        detail.contains("3344"),
         "the line count is in the message: {detail}"
     );
     assert!(

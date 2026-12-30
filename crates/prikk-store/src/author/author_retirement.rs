@@ -133,6 +133,48 @@ pub fn author_keys_retirements(
         .collect())
 }
 
+/// **An AUTHOR key the trust record retires that no work has shown here yet** (0.73.0): its id, its public key, the record and the reason.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct UnseenRetiredAuthor {
+    /// The id.
+    pub key_id: String,
+    /// The retired public key (64 hex digits).
+    pub public_key: String,
+    /// The chain record that retired it.
+    pub seq: u64,
+    /// Why, as the maintainer wrote it.
+    pub reason: Option<String>,
+}
+
+/// **What the trust record retires that `trust author list` does not already show** (0.73.0): a key retired on another machine and moved here by `trust import` or `trust apply` is in the record before
+/// any work of it is seen, and a list that left it out said nothing of a key the commands refuse. `shown` is the `(id, public keys)` the list holds; a record whose id **and** key are in none of them is
+/// returned, in the order of the record.
+///
+/// # Errors
+/// The trust chain's own errors.
+pub fn author_retirements_not_shown(
+    layout: &RepositoryLayout,
+    shown: &[(String, Vec<String>)],
+) -> Result<Vec<UnseenRetiredAuthor>> {
+    let judge = RetirementJudge::open(layout)?;
+    Ok(judge
+        .retired
+        .iter()
+        .filter(|gone| {
+            !shown.iter().any(|(key_id, public_keys)| {
+                *key_id == gone.key_id || public_keys.contains(&gone.public_key)
+            })
+        })
+        .map(|gone| UnseenRetiredAuthor {
+            key_id: gone.key_id.clone(),
+            public_key: gone.public_key.clone(),
+            seq: gone.seq,
+            reason: gone.reason.clone(),
+        })
+        .collect())
+}
+
 impl RetirementJudge<'_> {
     /// The earliest retirement of the id or of any of the keys, as the public type.
     fn retirement_view(&self, key_id: &str, public_keys: &[String]) -> Option<AuthorKeyRetirement> {

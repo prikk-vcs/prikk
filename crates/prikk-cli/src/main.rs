@@ -635,7 +635,7 @@ fn run_format(args: Vec<String>) -> std::result::Result<(), CliError> {
             );
         }
         prikk_store::FormatUpgradeOutcome::MarkerRestored { to, anchor } => {
-            print_marker_restored(to, anchor)
+            print_marker_restored(to, anchor, &upgraded_root)
         }
         // `--to 11` over a lost marker (0.69.0 Series 5b, F1): the restore, then the move, each in its own words.
         prikk_store::FormatUpgradeOutcome::MarkerRestoredThenUpgraded {
@@ -644,7 +644,7 @@ fn run_format(args: Vec<String>) -> std::result::Result<(), CliError> {
             to,
             wrote_unaccepted_log,
         } => {
-            print_marker_restored(restored_to, anchor);
+            print_marker_restored(restored_to, anchor, &upgraded_root);
             if to == 12 {
                 print_upgraded_to_twelve(
                     restored_to,
@@ -670,7 +670,11 @@ fn run_format(args: Vec<String>) -> std::result::Result<(), CliError> {
 }
 
 /// What `format upgrade` prints for a restored marker (0.63.0, 0.69.0 Series 5): the three cases, and `--to 11`'s restore step (0.69.0 Series 5b, F1) says the same words.
-fn print_marker_restored(to: u32, anchor: Option<prikk_store::AnchorLevelled>) {
+fn print_marker_restored(
+    to: u32,
+    anchor: Option<prikk_store::AnchorLevelled>,
+    root: &std::path::Path,
+) {
     match (to, anchor) {
         (10, anchor) => {
             println!(
@@ -701,7 +705,8 @@ fn print_marker_restored(to: u32, anchor: Option<prikk_store::AnchorLevelled>) {
         }
         (12, _) => {
             println!(
-                "repository format: the format marker was lost or damaged, so the format it should name is not known. The chain holds a record that retires an AUTHOR key, which only format 12 holds, so the repository is now format 12"
+                "repository format: the format marker was lost or damaged, so the format it should name is not known. {}, which only format 12 holds, so the repository is now format 12",
+                twelve_reason(root)
             );
             println!(
                 "note: it wrote the marker and, through the verification it ran, the replay-verified cache (.prikk/cache/replay-verified-blocks.v1), and nothing else; \
@@ -721,6 +726,17 @@ fn print_marker_restored(to: u32, anchor: Option<prikk_store::AnchorLevelled>) {
                  `prikk format upgrade` moves it to format 10 and makes a new anchor from the chain as it is now"
             );
         }
+    }
+}
+
+/// **The reason a restore wrote 12** (0.73.0): the log of work taken back, the chain's retirement of an AUTHOR key, or both, as the restore read them.
+fn twelve_reason(root: &std::path::Path) -> &'static str {
+    match prikk_store::format_twelve_proofs_in(root.to_path_buf()) {
+        Ok((true, true)) => {
+            "The log of work taken back (.prikk/unaccepted.container) is here, and the chain holds a record that retires an AUTHOR key"
+        }
+        Ok((true, false)) => "The log of work taken back (.prikk/unaccepted.container) is here",
+        _ => "The chain holds a record that retires an AUTHOR key",
     }
 }
 

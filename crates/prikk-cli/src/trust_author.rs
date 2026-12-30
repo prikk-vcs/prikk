@@ -50,10 +50,13 @@ pub(crate) fn run_list(args: &mut std::vec::IntoIter<String>) -> Result<(), CliE
         .zip(answers)
         .filter_map(|(entry, gone)| gone.map(|gone| (entry.key_id.clone(), gone)))
         .collect();
+    // 0.73.0: and the keys the trust record retires that no work has shown here yet, as retired
+    let unseen =
+        prikk_store::author_retirements_not_shown(&layout, &asked).map_err(CliError::from)?;
     if format_json {
-        print_json(&keys, &retired);
+        print_json(&keys, &retired, &unseen);
     } else {
-        print_text(&keys, &retired);
+        print_text(&keys, &retired, &unseen);
     }
     Ok(())
 }
@@ -260,9 +263,10 @@ fn print_plan(plan: &AuthorRetirementPlan, planning: bool) {
 fn print_text(
     keys: &[RecordedAuthorKeys],
     retired: &std::collections::BTreeMap<String, AuthorKeyRetirement>,
+    unseen: &[prikk_store::UnseenRetiredAuthor],
 ) {
     println!("{WHAT_IT_IS}.");
-    if keys.is_empty() {
+    if keys.is_empty() && unseen.is_empty() {
         println!("no author keys are recorded here");
         return;
     }
@@ -286,6 +290,12 @@ fn print_text(
             }
         }
     }
+    for gone in unseen {
+        println!(
+            "  {}  {}  (retired; no work of it has been seen here)",
+            gone.key_id, gone.public_key
+        );
+    }
     if two_keys {
         println!(
             "two different keys are recorded for an id marked above: compare each with `prikk key public --role author` on the author's machine"
@@ -296,6 +306,7 @@ fn print_text(
 fn print_json(
     keys: &[RecordedAuthorKeys],
     retired: &std::collections::BTreeMap<String, AuthorKeyRetirement>,
+    unseen: &[prikk_store::UnseenRetiredAuthor],
 ) {
     let mut json = String::new();
     json.push_str("{\n  \"schema_version\": \"trust-author-list-v1\",\n  \"keys\": [");
@@ -309,15 +320,43 @@ fn print_json(
             .map(|key| escape_json_string(key))
             .collect();
         json.push_str(&format!(
-            "\n    {{\"key_id\": {}, \"public_keys\": [{}], \"retired\": {}}}",
+            "\n    {{\"key_id\": {}, \"public_keys\": [{}], \"retired\": {}, \"recorded\": true}}",
             escape_json_string(&entry.key_id),
             public_keys.join(", "),
             retired.contains_key(&entry.key_id)
         ));
     }
-    if !keys.is_empty() {
+    // 0.73.0, additive: a key the trust record retires and no work has shown here is an entry too, `"retired": true` and `"recorded": false`
+    for (index, gone) in unseen.iter().enumerate() {
+        if index > 0 || !keys.is_empty() {
+            json.push(',');
+        }
+        json.push_str(&format!(
+            "\n    {{\"key_id\": {}, \"public_keys\": [{}], \"retired\": true, \"recorded\": false}}",
+            escape_json_string(&gone.key_id),
+            escape_json_string(&gone.public_key)
+        ));
+    }
+    if !keys.is_empty() || !unseen.is_empty() {
         json.push_str("\n  ");
     }
     json.push_str("]\n}");
     println!("{json}");
+}
+
+/// **One line where the work of a ref is under an AUTHOR key this repository retired** (0.73.0, as `sync accept` has it): `sync seal` and the adopting imports say it after they land work, naming the
+/// count per key. Empty below format 12, where nothing is retired, and where the ref holds no such work; `verify` prints nothing for it.
+pub(crate) fn retired_work_lines(
+    layout: &prikk_store::RepositoryLayout,
+    ref_name: &str,
+) -> Vec<String> {
+    prikk_store::retired_author_patches_on_ref(layout, ref_name)
+        .unwrap_or_default()
+        .into_iter()
+        .map(|(key_id, count)| {
+            format!(
+                "retired author key: {count} patch(es) of {ref_name} are under {key_id}, which this repository retired: they read `retired` beside the work, and `verify` says nothing of it; whoever seals decides"
+            )
+        })
+        .collect()
 }

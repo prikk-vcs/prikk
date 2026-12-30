@@ -541,11 +541,29 @@ fn count_object_records(path: &Path, object_type: ObjectType, sound_len: u64) ->
 /// silently lose signed work no later read of the archive could recover.
 fn refuse_on_queued_unsealed_work(layout: &RepositoryLayout) -> Result<()> {
     let mut queued = Vec::new();
+    let mut damaged = Vec::new();
     for name in layout.active_session_names()? {
         let replay = Wal::for_layout(layout, &name).replay()?;
+        if replay.has_item_failure() {
+            damaged.push(name.to_string_lossy().into_owned());
+        }
         if !replay.records.is_empty() {
             queued.push((name.to_string_lossy().into_owned(), replay.records.len()));
         }
+    }
+    // 0.73.0: **a damaged queue is said as the damage it is**: `prikk seal` refuses over it (and names `prikk doctor`), so it is not the way on. The sealed history is not affected, and a bundle of each
+    // branch is what this repository can still give.
+    if !damaged.is_empty() {
+        return Err(PrikkError::Precondition(format!(
+            "export refuses: the queue of {} is damaged (`prikk doctor` names the record), so the commits queued in it live only there and `prikk seal` refuses over it: no command repairs the queue in place, \
+             and the sealed history is not affected. {}",
+            damaged
+                .iter()
+                .map(|name| format!("session {name:?}"))
+                .collect::<Vec<_>>()
+                .join(" and "),
+            crate::foundation::layout::queue_sound_copy()
+        )));
     }
     if queued.is_empty() {
         return Ok(());

@@ -480,8 +480,9 @@ aside and switch again). With no record, it writes what is absent and deletes no
   seal needs an adopted maintainer key ([Setup and keys](#setup-and-keys)).
 - **The queue is damaged or has lost its owner:** the message names the repair first (`prikk doctor --repair-wal-tail`, `prikk doctor
   --discard-damaged-commits` or `prikk doctor --restore-queue-target --ref <ref>`), then the switch.
-- **No command repairs the queue:** the message says so. Keep the directory, run `prikk setup <new-dir>`, copy your files there and commit
-  them again; the queued commits are not carried.
+- **No command repairs the queue:** the message says so. First, while the sealed history reads, make a bundle of each branch (`prikk bundle export --ref <branch> --output <file>`;
+  `prikk branch list` names the branches). Then keep the directory, run `prikk setup <new-dir>`, bring each bundle in with `prikk bundle import --input <file> --adopt`, copy
+  your files there and commit them again; the queued commits are not carried. `prikk archive export` refuses over a damaged queue and names the same steps.
 - **A switch marked interrupted:** the switch the message names finishes it.
 
 `prikk init` run again also completes an empty pointer in a repository with nothing published.

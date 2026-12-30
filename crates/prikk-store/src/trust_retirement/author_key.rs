@@ -295,6 +295,36 @@ pub fn pending_patches_under_retired_authors(
     pending_patches_under_retired_authors_among(layout, None)
 }
 
+/// **The patches of one ref's history that read `retired`, per key id** (0.73.0): work under an AUTHOR key this repository retired that the ref holds and that was not on a local branch at the
+/// retirement point, so it reads `retired` beside the history. `sync seal` and the adopting imports say it in one line. Empty below format 12 and where nothing is retired (no patch is read then).
+///
+/// # Errors
+/// The trust chain's own errors; an object read that fails.
+pub fn retired_author_patches_on_ref(
+    layout: &RepositoryLayout,
+    ref_name: &str,
+) -> Result<Vec<(String, usize)>> {
+    let judge = RetirementJudge::open(layout)?;
+    if !judge.any_retired() {
+        return Ok(Vec::new());
+    }
+    let store = ObjectReadSnapshot::open(layout)?;
+    let mut per_key: BTreeMap<String, usize> = BTreeMap::new();
+    for patch_id in crate::patch_set_digest::patch_ids_in_ref(layout, ref_name)? {
+        let Some(envelope) = store.read_typed(patch_id, ObjectType::Patch)? else {
+            continue;
+        };
+        if let Some(author) =
+            patch_author_judged(layout, &envelope, &judge, Standing::MayBeNamedByABlock)?
+        {
+            if author.outcome == crate::PatchAuthorOutcome::Retired {
+                *per_key.entry(author.key_id).or_insert(0) += 1;
+            }
+        }
+    }
+    Ok(per_key.into_iter().collect())
+}
+
 /// The same count **restricted to the patches named** (`Some`): `sync accept` asks it of the patches the artifact carried, so that the line it prints counts what arrived and is pending
 /// here, not every retired key's work the repository holds. A patch named that is not pending (a branch holds it, or it was taken back) counts for nothing. `None` is every pending patch.
 ///

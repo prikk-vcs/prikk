@@ -169,7 +169,7 @@ pub(crate) fn accept(owner: &Actor, artifact: &Path) -> String {
 
 /// The pending patches and their claims **in the order they were built** (`a <- b <- c`): found through the claims in `sync pending --format json`: the claim whose parent block is
 /// no pending claim's block is first, the claim that builds on it second, and so on.
-fn ordered(owner: &Actor) -> Vec<(String, String)> {
+pub(crate) fn ordered(owner: &Actor) -> Vec<(String, String)> {
     let json = owner.pending_json();
     let mut entries: Vec<(String, String, String, String)> = Vec::new(); // (patch, claim, target block, parent block)
     for part in json.split("{\"patch_id\": \"").skip(1) {

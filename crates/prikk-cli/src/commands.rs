@@ -331,7 +331,7 @@ pub(crate) const COMMANDS: &[Command] = &[
         summary: "Compare two points, or a point and the worktree",
         run: crate::diff::run_diff,
         help_lines: &[
-            "  prikk diff [path] [--from <ref|block-id>] [--to <ref|block-id>] [--path <p>]... [--format json]  Show what changed between two points, or between a point and the worktree (bare: the current branch against what `commit` would author), with unified hunks for text; binary files show ids and sizes only, and `prikk cat` reads either side; --path filters the output, and the work is whole-tree either way; writes nothing",
+            "  prikk diff [path] [--from <ref|block-id>] [--to <ref|block-id>] [--path <p>]... [--format json]  Show what changed between two points, or between a point and the worktree (bare: the current branch against what `commit` would author), with unified hunks for text; binary files show ids and sizes only, and `prikk cat` reads either side; --path filters the output, and the work is whole-tree either way; changes no history, and a bare `diff` can write the replay-verified cache file (`.prikk/cache/replay-verified-blocks.v1`), best effort",
         ],
     },
     Command {
@@ -456,7 +456,7 @@ pub(crate) const COMMANDS: &[Command] = &[
             "  prikk sync unaccept <patch-id>... [--format json]  Take accepted, unsealed work back (repository format 12): exactly the patches named, or nothing -- the ids must be all the patches of every claim that holds any of them and of every pending claim that builds on those, or it refuses naming what is missing and printing the whole command; what is taken back stays on this disk and in archives made before, and comes back when you accept an artifact that carries it (`sync accept`: the same one, or a later one from the same branch), so keep the artifact; a sealed patch is refused (`rollback-draft`)",
             "  note: --format json of `sync unaccept` is sync-unaccept-v1: the numbers taken back and already taken back, and the patch and claim ids",
             "  prikk sync tags                           List received tags and their resolution",
-            "  prikk sync adopt-tag <name>               Create a local, receiver-signed tag from a received tag",
+            "  prikk sync adopt-tag tags/<name>          Create a local, receiver-signed tag from a received tag (named as `sync tags` lists it)",
         ],
     },
     Command {

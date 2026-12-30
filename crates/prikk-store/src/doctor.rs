@@ -1804,14 +1804,24 @@ pub fn doctor_repository(layout: &RepositoryLayout) -> DoctorReport {
             // repaired -- Rule B only makes these report, per the review's ruling).
             for status in &verification.object_container_tails {
                 if status.trailing_partial_bytes != 0 {
+                    // 0.73.0: **where nothing of this type is missing**, the short end is a stopped command's write (the container record is made durable before its index entry, so nothing needed was
+                    // ever committed through it): there is nothing to repair, and the way on is to run the stopped command again. Where connectivity reports a missing object of the type, the frame may
+                    // hold it, and the connectivity finding is what is read.
+                    let nothing_missing = !verification
+                        .connectivity_issues
+                        .iter()
+                        .any(|issue| issue.object_type == status.object_type);
                     issues.push(DoctorIssue::warning_with(
                         "PRIKK-DOCTOR-OBJECT-CONTAINER-TRAILING-PARTIAL",
                         format!(
                             "{} container has {} trailing byte(s) that look like an incomplete final record",
                             status.object_type, status.trailing_partial_bytes
                         ),
-                        "no automated repair; connectivity separately reports whether anything \
-                         still needs the object this frame may be holding",
+                        if nothing_missing {
+                            "nothing to repair: it is the end of a command that was stopped while it wrote, and nothing needed is missing; run the stopped command again"
+                        } else {
+                            "no automated repair; the connectivity finding above reports an object of this kind that is missing, which this frame may be holding"
+                        },
                     ));
                 }
             }
@@ -1948,6 +1958,7 @@ pub fn doctor_repository(layout: &RepositoryLayout) -> DoctorReport {
                     "review the remaining diagnostics before deciding whether action is required",
                 ));
             }
+            put_the_stopped_import_first(layout, &mut issues);
             DoctorReport {
                 verification: Some(verification),
                 issues,
@@ -1961,6 +1972,29 @@ pub fn doctor_repository(layout: &RepositoryLayout) -> DoctorReport {
             }
         }
     }
+}
+
+/// **Where an archive import's journal is present, its finding is printed first, and a finding whose way out is a command that takes the active lock says the import comes first, then its command**
+/// (0.73.0, round 2 item 3.1). Every writer refuses while the journal is, so a command named first (`branch switch`, `--repair-index`, `--repair-pointer-index-tail`) would be refused. The decision of
+/// *what takes the lock* is one function, [`crate::foundation::import_journal_marker::names_a_writer`]; a finding whose way out is not a writer, or is `--repair-tails`, `--remove-stale-temps` or
+/// `--cancel-import`, stays as it is. Its typed repair becomes a person's decision (the import is not a command a machine picks), as the ref-lead's does.
+fn put_the_stopped_import_first(layout: &RepositoryLayout, issues: &mut [DoctorIssue]) {
+    for issue in issues.iter_mut() {
+        if issue.code == "PRIKK-DOCTOR-INTERRUPTED-IMPORT" {
+            continue;
+        }
+        if let Some(said) = crate::foundation::import_journal_marker::after_the_stopped_import(
+            layout,
+            &issue.recommendation,
+        ) {
+            issue.recommendation = said;
+            issue.repair = Some(crate::way_out::WayOutRepair::of(
+                crate::way_out::RepairAction::Manual,
+            ));
+        }
+    }
+    // stable: the import's finding to the front, the rest in the order they were found
+    issues.sort_by_key(|issue| issue.code != "PRIKK-DOCTOR-INTERRUPTED-IMPORT");
 }
 
 fn empty_wal_repair() -> WalRepair {

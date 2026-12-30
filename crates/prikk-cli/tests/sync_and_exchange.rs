@@ -15,6 +15,8 @@ mod k1_see_who_wrote_it;
 mod p3b_streaming_accept;
 #[path = "sync_and_exchange/part8_the_log_of_work_taken_back_is_never_ignored.rs"]
 mod part8_the_log_of_work_taken_back_is_never_ignored;
+#[path = "sync_and_exchange/part9_the_sentences_of_sync_say_what_is_true.rs"]
+mod part9_the_sentences_of_sync_say_what_is_true;
 #[path = "sync_and_exchange/received.rs"]
 mod received;
 #[path = "sync_and_exchange/release_0_52_0_p3b_received_ref_failure_named.rs"]

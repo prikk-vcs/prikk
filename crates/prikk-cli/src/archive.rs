@@ -163,7 +163,7 @@ fn print_left_out(left_out: &prikk_store::ArchiveLeftOut) {
 fn print_pending_under_retired_keys(left_out: &prikk_store::ArchiveLeftOut) {
     for (key_id, count) in &left_out.pending_under_retired_keys {
         println!(
-            "retired key: {count} of those pending patch(es) are under the retired author key {key_id}. A repository made from this archive calls them sound unless it is given this repository's trust record first: `prikk trust export <file>` here, `prikk trust import <file>` there, before `prikk archive import`"
+            "retired key: {count} of those pending patch(es) are under the retired author key {key_id}. A repository made from this archive calls them sound unless it is given this repository's trust record first: `prikk trust export <file>` here; there, `prikk format upgrade --to 12` (a new repository is format 10, and a record that retires an author key needs 12), then `prikk trust import <file>`, before `prikk archive import`"
         );
     }
 }
@@ -292,11 +292,11 @@ fn run_verify(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliEr
     }
 
     if !report.is_internally_consistent() {
-        Err(
-            "archive is not internally consistent -- see the report above"
-                .to_string()
-                .into(),
+        Err(format!(
+            "archive is not internally consistent: {}; the report above lists every finding",
+            report.first_finding().unwrap_or_default()
         )
+        .into())
     } else if !report.missing_content.is_empty() {
         // 0.72.0 (round 1 review, F1): the archive agrees with itself, and it is still **not one to rely on**: a script that keeps the
         // newest archive that verifies would delete the last sound one. `archive import` of it still succeeds (it did what it was asked).
@@ -763,6 +763,15 @@ fn run_import(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliEr
     }
     // 0.58.0 R2: stderr, after the report, in both formats: JSON on stdout is unchanged.
     crate::warn_adopted_history(report.adopted_history_notes.iter());
+    for landing in report
+        .landing_outcomes
+        .iter()
+        .filter(|landing| landing.adopted)
+    {
+        for line in crate::trust_author::retired_work_lines(&layout, &landing.landed_as) {
+            eprintln!("{line}");
+        }
+    }
     // 0.72.0 Series 1b: stderr as well, in both formats: the import succeeded, and says what the repository now misses.
     for line in missing_content_lines(&report.missing_content) {
         eprintln!("{line}");

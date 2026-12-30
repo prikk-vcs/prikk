@@ -22,7 +22,7 @@ pub use self::apply::{AppliedStatement, apply_statement};
 pub use self::author_key::{
     AuthorRetirementDone, AuthorRetirementOutcome, AuthorRetirementPlan,
     pending_patches_under_retired_authors, pending_patches_under_retired_authors_among,
-    plan_author_retirement, retire_author_key,
+    plan_author_retirement, retire_author_key, retired_author_patches_on_ref,
 };
 pub(crate) use self::plan::plan_departure_of;
 pub use self::plan::{Departure, DeparturePlan, OthersAfterThePoint, Planned, plan_departure};

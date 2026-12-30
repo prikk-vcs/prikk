@@ -872,6 +872,20 @@ fn torn_log_archive_adopt() {
     torn("torn-archive-adopt", true, torn_log::archive_adopt);
 }
 
+/// 0.73.0, round 2 item 3.1: an adopting `archive import` of two branches stopped at each write, with a 12-byte end on each appended file (or none): `verify` and `doctor` name the stopped import
+/// first, and every command either names, run on a copy, exits 0 or is named in a sentence that says the import comes first. Fails where a writer is named without it (0.73.0 before this item: `branch
+/// switch`, `doctor --repair-index` and `--repair-pointer-index-tail` refused beside the journal), and where no state names a writer at all (the control would then judge nothing).
+#[test]
+fn a_stopped_import_comes_first_in_every_sentence_that_names_a_writer() {
+    let ctx = harness::Ctx::new("import-comes-first");
+    let shape = torn_log::archive_adopt_two_branches(&ctx);
+    let said = torn_log::import_comes_first_sweep(&ctx, &shape);
+    assert!(
+        said > 0,
+        "no state of the stopped import named a writer: the control judged nothing"
+    );
+}
+
 #[test]
 fn torn_log_archive_adopt_two_branches() {
     torn(

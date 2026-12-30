@@ -761,8 +761,8 @@ fn import_archive_stages<R: Read + Seek>(
                 id: "archive-not-consistent",
             },
             message: format!(
-                "integrity error: archive is not internally consistent -- refusing the import; see `archive verify` \
-                 for the detail ({} unresolvable signature(s), {} damage line(s))",
+                "integrity error: archive is not internally consistent, so nothing was imported: {}. `prikk archive verify <file>` lists every finding ({} unresolvable signature(s), {} damage line(s))",
+                verify_report.first_finding().unwrap_or_default(),
                 verify_report.unresolvable_signatures.len(),
                 verify_report.damaged.len()
             ),

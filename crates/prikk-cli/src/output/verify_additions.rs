@@ -229,3 +229,28 @@ pub(super) fn push_repair(json: &mut String, repair: &prikk_store::WayOutRepair)
     }
     json.push_str(&format!("], \"plan_first\": {}}}", repair.plan_first));
 }
+
+/// 0.73.0: the warning of an incomplete tail in an object container. Where connectivity reports no missing object of the type, it is the end of a stopped command's write and there is nothing to
+/// repair: the way on is to run that command again. Where it does, the tail may hold the missing object, and the connectivity finding is what is read.
+pub(super) fn print_object_container_tail_warning(
+    report: &prikk_store::RepositoryVerification,
+    status: &prikk_store::ObjectContainerTailStatus,
+) {
+    if status.trailing_partial_bytes == 0 {
+        return;
+    }
+    let nothing_missing = !report
+        .connectivity_issues
+        .iter()
+        .any(|issue| issue.object_type == status.object_type);
+    println!(
+        "warning: {} container has an incomplete tail ({} byte(s)); {}",
+        status.object_type,
+        status.trailing_partial_bytes,
+        if nothing_missing {
+            "nothing to repair: it is the end of a command that was stopped while it wrote, and nothing needed is missing; run the stopped command again"
+        } else {
+            "no automated repair -- connectivity reports an object of this kind that is missing, which this tail may hold"
+        }
+    );
+}

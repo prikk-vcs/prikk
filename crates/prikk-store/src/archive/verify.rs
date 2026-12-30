@@ -225,6 +225,42 @@ impl ArchiveVerifyReport {
             && self.unresolvable_signatures.is_empty()
             && self.damaged.is_empty()
     }
+
+    /// **The first thing that makes the archive not internally consistent, as one sentence that stands alone** (0.73.0): the first damaged record, else the first signature that does not resolve, else
+    /// the check that failed, with how many findings there are in all. Words that come from the file (a path, a name, a message) have their control characters made visible, so a file cannot
+    /// act on the terminal that prints the sentence. `None` where the archive is consistent.
+    #[must_use]
+    pub fn first_finding(&self) -> Option<String> {
+        if self.is_internally_consistent() {
+            return None;
+        }
+        let total = self.damaged.len() + self.unresolvable_signatures.len();
+        let first = if let Some(line) = self.damaged.first() {
+            format!(
+                "a record is damaged: {}",
+                prikk_error::visible_controls(line)
+            )
+        } else if let Some(line) = self.unresolvable_signatures.first() {
+            format!(
+                "a signature does not resolve: {}",
+                prikk_error::visible_controls(line)
+            )
+        } else if !self.structurally_sound {
+            "the archive's structure is not sound".to_string()
+        } else {
+            "an object the archive carries needs one it does not (the reference closure is not sound)"
+                .to_string()
+        };
+        let more = if total > 1 {
+            format!(
+                " ({} findings in all; `prikk archive verify` lists them)",
+                total
+            )
+        } else {
+            String::new()
+        };
+        Some(format!("{first}{more}"))
+    }
     // Deliberately not consulted above: `not_checked_signatures` (R2: trust is the receiver's, not
     // this archive's own carried record), `interrupted_appends` (§9.1: the source's own `verify`
     // only warns about one of these, so a backup of that repository must still restore), and

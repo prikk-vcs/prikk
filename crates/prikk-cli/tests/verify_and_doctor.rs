@@ -91,6 +91,10 @@ mod p0_a_patch_that_does_not_apply;
 mod p3c_plain_doctor_writes_nothing;
 #[path = "verify_and_doctor/p4_checkpoint_blobs_are_reached.rs"]
 mod p4_checkpoint_blobs_are_reached;
+#[path = "verify_and_doctor/part9_a_way_out_that_needs_the_lock_waits_for_the_stopped_import.rs"]
+mod part9_a_way_out_that_needs_the_lock_waits_for_the_stopped_import;
+#[path = "verify_and_doctor/part9_the_sentences_name_what_works.rs"]
+mod part9_the_sentences_name_what_works;
 #[path = "verify_and_doctor/rfc165_step1_partA_ref_complete_directly.rs"]
 mod rfc165_step1_part_a_ref_complete_directly;
 #[path = "verify_and_doctor/rfc165_step1_partC_keep_slot.rs"]

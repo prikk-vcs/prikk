@@ -1038,7 +1038,7 @@ mod repository_format;
 mod trust_paths;
 use format_marker::{parse_repository_format, read_repository_format};
 use init_set::{create_empty_file_once, create_empty_file_once_in};
-pub(crate) use lost_marker::SOUND_COPY;
+pub(crate) use lost_marker::{SOUND_COPY, queue_sound_copy};
 pub use repository_format::RepositoryFormat;
 
 #[cfg(test)]

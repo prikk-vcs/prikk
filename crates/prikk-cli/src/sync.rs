@@ -492,12 +492,13 @@ fn run_adopt_tag(root: PathBuf, args: Vec<String>) -> std::result::Result<(), Cl
     let mut iter = args.into_iter();
     let Some(name) = iter.next() else {
         return Err(CliError::Usage(
-            "sync adopt-tag requires <name>".to_string(),
+            "sync adopt-tag requires tags/<name>, as `prikk sync tags` lists the received tag"
+                .to_string(),
         ));
     };
     if name.starts_with("--") {
         return Err(CliError::Usage(
-            "sync adopt-tag requires <name> before any flags".to_string(),
+            "sync adopt-tag requires tags/<name> before any flags".to_string(),
         ));
     }
     require_no_args(iter.collect(), "sync adopt-tag")?;
@@ -586,8 +587,13 @@ fn run_seal(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliErro
     // every per-claim check in the loop read those sets, not the containers again.
     let mut plan =
         SealBatchPlan::open(&layout, &canonical_ref, &ordered).map_err(CliError::from)?;
-    plan.require_parents_reached(&layout, &ordered)
-        .map_err(CliError::from)?;
+    if let Err(not_reached) = plan.require_parents_reached(&layout, &ordered) {
+        // 0.73.0: *taken back* is judged before *not reached*: a claim whose parent was taken back too is told what was done to it, not that its parent is out of reach.
+        for claim_id in &ordered {
+            prikk_store::refuse_a_taken_back_claim(&layout, *claim_id).map_err(CliError::from)?;
+        }
+        return Err(CliError::from(not_reached));
+    }
 
     // 0.58.0 S2b: the batch is folded once, here, before anything is written -- the pre-batch state derived once, each claim's patches
     // applied to it in order. The in-the-way check below judges the state it ends in, and the loop seals each claim with the root it
@@ -666,9 +672,11 @@ fn run_seal(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliErro
                 let _ = std::io::Write::flush(&mut std::io::stdout());
             }
             Err(err) => {
-                println!("claim {claim_id}: FAILED: {err}");
+                // 0.73.0: where earlier claims of this command were sealed, the sentence says how many, and never *Nothing was written* (it was written, and stays)
+                let said = after_some_were_sealed(&err.to_string(), published_count);
+                println!("claim {claim_id}: FAILED: {said}");
                 let _ = std::io::Write::flush(&mut std::io::stdout());
-                batch_error = Some(err.to_string());
+                batch_error = Some(said);
                 break;
             }
         }
@@ -750,10 +758,35 @@ fn run_seal(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliErro
         }
     }
 
+    // 0.73.0: where sealing landed work under an AUTHOR key this repository retired, one line says so (as `sync accept` has)
+    if published_count > 0 {
+        for line in crate::trust_author::retired_work_lines(&layout, &canonical_ref) {
+            println!("{line}");
+        }
+    }
     if let Some(claim_err) = batch_error {
         return Err(claim_err.into());
     }
     Ok(())
+}
+
+/// **A refusal in the middle of a batch, said truly** (0.73.0): the claim's own sentence ends *Nothing was written* (or *nothing was written*), which is true of it alone. Where `sealed` claims of the
+/// command were sealed before it, the ending says how many, that they stay sealed, and that this claim and the rest were not.
+fn after_some_were_sealed(message: &str, sealed: usize) -> String {
+    if sealed == 0 {
+        return message.to_string();
+    }
+    let trimmed = message.trim_end();
+    let Some(kept) = ["Nothing was written", "nothing was written"]
+        .iter()
+        .find_map(|ending| trimmed.strip_suffix(ending))
+    else {
+        return message.to_string();
+    };
+    format!(
+        "{}. {sealed} claim(s) of this command were sealed before it and stay sealed; this claim and the ones after it were not",
+        kept.trim_end_matches([' ', '.', ',', '-'])
+    )
 }
 
 fn print_seal_outcome(outcome: &SealFromAcceptedOutcome, claim_id: ObjectId) {

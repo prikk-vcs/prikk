@@ -1196,11 +1196,12 @@ What the text prints, and the ids the document carries. Generated from the one t
 
 | path | type | presence | since | notes |
 |---|---|---|---|---|
-| `keys` | array | P | 0.70.0 | one entry per key id, in key id order; empty when no author key is recorded |
+| `keys` | array | P | 0.70.0 | one entry per key id, in key id order, then (0.73.0) one for each key the trust record retires that no work has shown here yet, in the record's order; empty when no author key is recorded and none is retired |
 | `keys[]` | object | P | 0.70.0 |  |
 | `keys[].key_id` | string | P | 0.70.0 | the author key id; unique in the list |
 | `keys[].public_keys` | array | P | 0.70.0 | the public keys recorded for the id, sorted; never empty. One key, and **two only in a legacy state**: one id bound to two keys, which `verify` fails on once a patch under that id is sealed ([Trust and Threats](trust-threat-model.md) says how an id binds to one key). The same key recorded twice is one entry |
 | `keys[].public_keys[]` | string | P | 0.70.0 | 64 hex digits |
+| `keys[].recorded` | boolean | P | 0.73.0 | `true` for a key recorded on first sight; `false` for a key only the trust record names (`trust import` or `trust apply` of a record that retires it, before any work of it is seen), whose `retired` is `true` and whose `public_keys` holds the key the record retires |
 | `keys[].retired` | boolean | P | 0.72.0 | whether this repository retired the key, by an id of it or by the key itself (`prikk trust author retire`, format 12); `false` in every other repository format |
 | `schema_version` | string | P | 0.70.0 | closed: trust-author-list-v1 |
 

@@ -936,7 +936,11 @@ fn an_archive_does_not_carry_a_retirement_and_export_says_when_pending_work_trav
         said.contains("accepted, not sealed: 1 patch(es) are carried")
             && said.contains(&format!(
                 "retired key: 1 of those pending patch(es) are under the retired author key {key}."
-            )) && said.contains("`prikk trust export <file>` here, `prikk trust import <file>` there, before `prikk archive import`"),
+            ))
+            && said.contains(
+                "`prikk trust export <file>` here; there, `prikk format upgrade --to 12`"
+            )
+            && said.contains("then `prikk trust import <file>`, before `prikk archive import`"),
         "{said}"
     );
     for archive in [&first, &second] {
@@ -1443,5 +1447,91 @@ fn the_help_of_the_upgrade_names_both_commands_format_12_adds() {
             && line.contains("`prikk sync unaccept <patch-id>...`")
             && line.contains("the empty log of work taken back"),
         "{line}"
+    );
+}
+
+/// 0.73.0 step 1, part 9, rows 2 and 5: **a retirement the trust record holds and no work has shown is listed, and a lost marker says why it is restored as 12.** A format-12 repository that takes a
+/// trust record retiring an author key it has seen no work of lists the id in `trust author list` as retired (text and JSON, `recorded: false`); its marker, lost, is restored as 12 by `prikk format
+/// upgrade`, and the sentence names the reason (the chain holds a record that retires an AUTHOR key). Fails where the list leaves the id out, or the restore says nothing of why.
+#[test]
+fn a_retirement_no_work_has_shown_is_listed_and_the_restored_marker_says_why() {
+    let user = the_user("p9-unseen", true);
+    let key = user.author_key_id();
+    user.ok(&["trust", "author", "retire", "--key-id", &key]);
+    let file = scratch("p9-unseen.trust");
+    user.ok(&["trust", "export", &file.display().to_string()]);
+
+    let twelve = Actor::new("p9-unseen-12");
+    support::init(&twelve.dir);
+    twelve.ok(&["format", "upgrade", "--to", "12"]);
+    twelve.ok(&["trust", "import", &file.display().to_string()]);
+
+    let listed = twelve.ok(&["trust", "author", "list"]);
+    assert!(
+        listed.lines().any(|line| line.contains(&key)
+            && line.contains("(retired; no work of it has been seen here)")),
+        "the text lists the retirement: {listed}"
+    );
+    let json = twelve.ok(&["trust", "author", "list", "--format", "json"]);
+    let document = support::json::parse(&json);
+    let entry = document
+        .get("keys")
+        .as_array()
+        .iter()
+        .find(|entry| entry.get("key_id").as_str() == key)
+        .unwrap_or_else(|| panic!("the JSON lists the id: {json}"));
+    assert!(
+        entry.get("retired").as_bool() && !entry.get("recorded").as_bool(),
+        "{json}"
+    );
+
+    std::fs::remove_file(twelve.dir.join(".prikk/FORMAT")).unwrap();
+    let restored = twelve.ok(&["format", "upgrade"]);
+    assert!(
+        restored.contains(
+            "The log of work taken back (.prikk/unaccepted.container) is here, and the chain holds a record that retires an AUTHOR key, which only format 12 holds"
+        ) && restored.contains("so the repository is now format 12"),
+        "{restored}"
+    );
+    assert_eq!(twelve.format_marker(), b"12\n");
+    support::ok(&support::verify(&twelve.dir), "verify after the restore");
+    let _ = std::fs::remove_file(file);
+}
+
+/// 0.73.0 step 1, part 9, row 14: **`sync seal` of work under an AUTHOR key retired here says so in one line**, beside the seal: how many patches of the branch, which id, that they read `retired` beside
+/// the work, that `verify` says nothing of it and that whoever seals decides. Fails where the seal says nothing.
+#[test]
+fn sealing_work_under_a_key_retired_here_says_so_in_one_line() {
+    let user = the_user("p9-retired-seal", true);
+    let key = user.author_key_id();
+    let thief = a_thief(&user, "p9-retired-seal-t", "stolen-1.txt");
+    accept(&user, &artifact(&user, &thief, "p9"));
+    user.ok(&["trust", "author", "retire", "--key-id", &key]);
+    let claims = user.ok(&["sync", "pending", "--format", "json"]);
+    let claim_ids: Vec<String> = claims
+        .split("\"claim_id\": \"")
+        .skip(1)
+        .filter_map(|rest| rest.split('"').next())
+        .map(str::to_string)
+        .collect();
+    assert_eq!(claim_ids.len(), 1, "{claims}");
+    let said = user.ok(&["sync", "seal", "heads/main", "--claim", &claim_ids[0]]);
+    let line = said
+        .lines()
+        .find(|line| line.starts_with("retired author key:"))
+        .unwrap_or_else(|| panic!("the seal says the work is under a retired key: {said}"));
+    assert!(
+        line.contains("1 patch(es) of heads/main are under")
+            && line.contains(&key)
+            && line.contains("read `retired` beside the work")
+            && line.contains("`verify` says nothing of it")
+            && line.contains("whoever seals decides"),
+        "{line}"
+    );
+    assert_eq!(
+        said.lines()
+            .filter(|l| l.starts_with("retired author key:"))
+            .count(),
+        1
     );
 }

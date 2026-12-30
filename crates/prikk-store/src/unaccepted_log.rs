@@ -228,11 +228,11 @@ pub(crate) fn damaged(detail: &str) -> PrikkError {
 }
 
 /// **`sync seal` of a claim `prikk sync unaccept` took back** refuses, naming accepting its artifact again; a log that cannot be read refuses too (never read as "nothing was taken
-/// back"). Called under the lock the seal holds.
-pub(crate) fn refuse_a_taken_back_claim(
-    layout: &RepositoryLayout,
-    claim_id: ObjectId,
-) -> Result<()> {
+/// back"). Called under the lock the seal holds. 0.73.0: `sync seal --claim` asks it of every claim of a batch **before** it says a claim's parent is not reached, so a claim whose parent was taken back too is told what was done to it.
+///
+/// # Errors
+/// [`PrikkError::Precondition`] naming the claim and `prikk sync accept <artifact>`; an incomplete end of the log refuses (the last command may not have been done).
+pub fn refuse_a_taken_back_claim(layout: &RepositoryLayout, claim_id: ObjectId) -> Result<()> {
     // 0.73.0: read for writing, so that an incomplete end refuses a seal as it refuses `sync unaccept` and `sync accept` (the last of them may not have been done).
     if read(layout, Reading::ForWrite)?
         .taken_back

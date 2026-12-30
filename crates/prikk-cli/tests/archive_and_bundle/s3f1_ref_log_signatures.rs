@@ -287,6 +287,47 @@ fn a_forged_ref_log_signature_fails_archive_verify_and_refuses_the_import() {
     let _ = std::fs::remove_file(forged);
 }
 
+/// 0.73.0 step 1, part 9, row 7: **`archive import` and `archive verify` say the first finding where the archive is not internally consistent**, in a sentence that stands alone: the finding itself (not
+/// a count of them), that the report lists every one, and the command that lists them. Fails on the sentence that gave only the counts.
+#[test]
+fn the_refusal_of_an_inconsistent_archive_names_its_first_finding() {
+    let (src, _, bytes) = honest("first-finding");
+    let forged = edit_ref_log(&bytes, |_, envelope, after| envelope[after + 12 + 5] ^= 1);
+    let forged = written(&forged, "first-finding");
+    let repo = receiver("first-finding");
+    let verify = run(&repo, &["archive", "verify", forged.to_str().unwrap()]);
+    let said_by_verify = text(&verify);
+    assert_eq!(verify.status.code(), Some(1), "{said_by_verify}");
+    let first = said_by_verify
+        .lines()
+        .find(|line| line.contains("ref-update ") && line.contains("does not verify"))
+        .unwrap_or_else(|| panic!("the report lists the finding: {said_by_verify}"))
+        .split_once("ref-update ")
+        .map(|(_, rest)| format!("ref-update {rest}"))
+        .unwrap();
+    assert!(
+        said_by_verify.contains("archive is not internally consistent:")
+            && said_by_verify.contains(&first)
+            && said_by_verify.contains("the report above lists every finding"),
+        "verify: {said_by_verify}"
+    );
+    let import = run(
+        &repo,
+        &["archive", "import", forged.to_str().unwrap(), "--adopt"],
+    );
+    let said = text(&import);
+    assert_eq!(import.status.code(), Some(1), "{said}");
+    assert!(
+        said.contains("archive is not internally consistent, so nothing was imported:")
+            && said.contains(&first)
+            && said.contains("`prikk archive verify <file>` lists every finding"),
+        "import: {said}"
+    );
+    let _ = std::fs::remove_dir_all(&repo);
+    let _ = std::fs::remove_dir_all(src);
+    let _ = std::fs::remove_file(forged);
+}
+
 /// S3-2: a ref-log signature by a key the archive does not carry is named *not checked*, and the archive stays consistent: trust is the
 /// receiver's.
 #[test]

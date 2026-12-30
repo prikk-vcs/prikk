@@ -24,6 +24,7 @@ use crate::verify::{ActiveWalMetadataStatus, ObjectItemStatus, RepositoryVerific
 /// and writes its files. Only sealed history travels in a backup, so a commit still waiting for a `seal` is
 /// made again in the new directory.
 pub const SOUND_COPY: &str = crate::refs::SOUND_COPY;
+use crate::foundation::layout::queue_sound_copy;
 
 /// One kind of finding and the way out of it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -119,6 +120,14 @@ pub enum WayOut {
     /// 0.73.0 step 1: a pointer one transition ahead of the log while an archive import's journal is present. Every writer refuses while the journal is, `ref complete`
     /// too: the one sentence is what works (the same import again, or the cancel). Chosen by the issue's typed `during_import`; its `kind` is `ref-publication`.
     RefLeadDuringImport(String),
+    /// 0.73.0 (round 2, item 3.1): a way out whose command takes the active lock, said where an archive import's journal is present: **the import comes first** (the sentence is the whole text, the import's
+    /// way on and then the command), and the kind of finding stays the inner one. Chosen by [`ways_out_in`], by what the command is.
+    AfterTheStoppedImport {
+        /// The finding's own way out.
+        inner: Box<WayOut>,
+        /// The whole sentence: the import first, then the command.
+        text: String,
+    },
     /// 0.61.0 Series 1 part 4: temporary files an atomic replace left, whose writer is judged gone (made on this machine, its pid not running).
     /// `prikk doctor --remove-stale-temps` removes them; the destinations hold the real bytes, so nothing is lost.
     StaleTemps,
@@ -161,7 +170,7 @@ impl WayOut {
                 "run `prikk doctor --discard-damaged-commits --plan-only`: when the damaged record is a commit you \
                  were told had succeeded, it removes it (or declares it lost) and the same command without \
                  `--plan-only` clears this; when it refuses, no command repairs the queue in place, and the \
-                 sealed history is untouched: {SOUND_COPY}"
+                 sealed history is untouched: {}", queue_sound_copy()
             ),
             Self::Connectivity => format!(
                 "an object that sealed history, a queued commit or a ref references cannot be read, and no \
@@ -190,7 +199,7 @@ impl WayOut {
             }
             Self::SubstitutedRecord => format!(
                 "no command repairs a substituted record in place, by design (a repair that rewrote it could not \
-                 tell damage from tampering), and `prikk doctor --discard-damaged-commits` refuses it: {SOUND_COPY}"
+                 tell damage from tampering), and `prikk doctor --discard-damaged-commits` refuses it: {}", queue_sound_copy()
             ),
             Self::SubstitutedRecordUnpublished => {
                 crate::commit_boundary::classification::NO_COMMAND_REPAIRS_THE_QUEUE.to_string()
@@ -200,7 +209,7 @@ impl WayOut {
             ),
             Self::WalOrdering => format!(
                 "the sealed history is not affected, but no command repairs an out-of-order queue in place \
-                 (`prikk doctor --discard-damaged-commits` does not clear it): {SOUND_COPY}"
+                 (`prikk doctor --discard-damaged-commits` does not clear it): {}", queue_sound_copy()
             ),
             Self::ReceivedRef(name) => format!(
                 "a received ref is a pointer to what another repository sent, not local history: run `prikk \
@@ -214,6 +223,7 @@ impl WayOut {
                 crate::ref_completion::seal_then_complete_steps(ref_name)
             ),
             Self::RefLeadDuringImport(way_on) => way_on.clone(),
+            Self::AfterTheStoppedImport { text, .. } => text.clone(),
             Self::RefPublication { code, ref_name } => match code.as_str() {
                 "PRIKK-VERIFY-REF-POINTER-LEADS-LOG" => match ref_name.as_deref() {
                     Some(ref_name) => format!(
@@ -479,6 +489,7 @@ impl WayOut {
             Self::RefLeadUnproved => "ref-lead-unproved",
             Self::RefLeadWithSealedQueue(_) => "ref-lead-with-sealed-queue",
             Self::RefPublication { .. } | Self::RefLeadDuringImport(_) => "ref-publication",
+            Self::AfterTheStoppedImport { inner, .. } => inner.kind_id(),
         }
     }
 
@@ -533,7 +544,9 @@ impl WayOut {
             // Two steps (`seal`, then `ref complete`).
             Self::RefLeadWithSealedQueue(_) => WayOutRepair::of(Manual),
             // The import again, or its cancel: a person's decision.
-            Self::RefLeadDuringImport(_) => WayOutRepair::of(Manual),
+            Self::RefLeadDuringImport(_) | Self::AfterTheStoppedImport { .. } => {
+                WayOutRepair::of(Manual)
+            }
             Self::RefPublication { code, ref_name } => match (code.as_str(), ref_name) {
                 ("PRIKK-VERIFY-REF-POINTER-LEADS-LOG", Some(ref_name))
                     if is_local_ref(ref_name) =>
@@ -608,6 +621,33 @@ pub(crate) fn for_ref_issue(issue: &crate::refs::RefPublicationIssue) -> WayOut 
 /// finding. Three are warnings and can stand beside an `ok` verdict: temporaries stale or unjudgeable, and a leftover ref candidate file. The same kinds `doctor` reports, in the same words ([`WayOut::sentence`]).
 #[must_use]
 pub fn ways_out(report: &RepositoryVerification) -> Vec<(&'static str, WayOut)> {
+    // 0.73.0 (round 2, item 3.1): where an import's journal is present, a way out whose command takes the active lock says the import comes first, then its command. The one decision is
+    // `import_journal_marker::names_a_writer`; the same one `doctor` asks.
+    let way_on = report.import_way_on.as_deref();
+    ways_out_unordered(report)
+        .into_iter()
+        .map(|(label, way)| match way_on {
+            Some(way_on)
+                if crate::foundation::import_journal_marker::names_a_writer(&way.sentence()) =>
+            {
+                let text = crate::foundation::import_journal_marker::the_import_comes_first(
+                    way_on,
+                    &way.sentence(),
+                );
+                (
+                    label,
+                    WayOut::AfterTheStoppedImport {
+                        inner: Box::new(way),
+                        text,
+                    },
+                )
+            }
+            _ => (label, way),
+        })
+        .collect()
+}
+
+fn ways_out_unordered(report: &RepositoryVerification) -> Vec<(&'static str, WayOut)> {
     use crate::commit_boundary::classification::Verdict;
     let mut out: Vec<(&'static str, WayOut)> = Vec::new();
     if report.has_stage_failure() {

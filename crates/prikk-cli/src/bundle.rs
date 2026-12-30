@@ -40,6 +40,7 @@ use crate::config::resolve_max_object_bytes;
 use crate::output::{
     print_bundle_import_json, print_bundle_preview_json, print_bundle_preview_plain,
 };
+use crate::stderr::eprintln;
 use crate::stdout::println;
 use prikk_error::PrikkError;
 use prikk_store::{
@@ -188,6 +189,11 @@ fn run_import(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliEr
     }
     // 0.58.0 R2: stderr, after the report, in both formats: JSON on stdout is unchanged.
     crate::warn_adopted_history(report.adopted_history_note.iter());
+    if report.adopted {
+        for line in crate::trust_author::retired_work_lines(&layout, &report.landed_as) {
+            eprintln!("{line}");
+        }
+    }
     Ok(())
 }
 

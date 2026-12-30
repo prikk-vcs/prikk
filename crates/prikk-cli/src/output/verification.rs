@@ -740,13 +740,7 @@ pub(crate) fn print_verify_report(
             "trailing partial {} container bytes: {}",
             status.object_type, status.trailing_partial_bytes
         );
-        if status.trailing_partial_bytes != 0 {
-            println!(
-                "warning: {} container has an incomplete tail ({} byte(s)); no automated repair -- \
-                 connectivity separately reports whether anything still needs the object it may hold",
-                status.object_type, status.trailing_partial_bytes
-            );
-        }
+        super::verify_additions::print_object_container_tail_warning(report, status);
     }
     // RFC 164 Rule E: a stored object's own dangling reference, when the object making it is not
     // itself reachable from committed state -- a harmless remnant, never failing `verify`.

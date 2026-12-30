@@ -41,6 +41,17 @@ fn named(said: &str) -> Vec<String> {
         .collect()
 }
 
+/// Every command in backticks that `said` names, each with the line it stands in (0.73.0, round 2 item 3.1: a command that refuses beside a stopped import must be named in a sentence that says the import comes first).
+fn named_in_lines(said: &str) -> Vec<(String, String)> {
+    said.lines()
+        .flat_map(|line| {
+            named(line)
+                .into_iter()
+                .map(move |command| (command, line.to_string()))
+        })
+        .collect()
+}
+
 fn words(command: &str) -> Vec<&str> {
     command.split_whitespace().skip(1).collect()
 }
@@ -180,7 +191,54 @@ fn judge(ctx: &Ctx, shape: &Shape, leftover: &Path, resumes: bool) -> Result<(),
             "a stopped import's journal is present, and verify names `ref complete` or no cancel: {said}"
         );
     }
-    for command in named(&said) {
+    // **0.73.0, round 2 item 3.1: `doctor` names its commands too, and every command either of them names, run on a copy, exits 0 or is named in a sentence that says the stopped import comes
+    // first.** `doctor --repair-tails` stays: it refuses over the journal in its own words, naming the import.
+    let journal_present = size(leftover, ".prikk/import/journal") > 0;
+    let doctor_said = text(&ctx.out(leftover, &["doctor"]));
+    if journal_present {
+        let first = doctor_said
+            .lines()
+            .find(|line| line.contains("[PRIKK-DOCTOR-"))
+            .unwrap_or("");
+        if !first.contains("PRIKK-DOCTOR-INTERRUPTED-IMPORT") {
+            return Err(format!(
+                "doctor does not print the stopped import first: {first}"
+            ));
+        }
+    }
+    for (command, line) in named_in_lines(&said)
+        .into_iter()
+        .chain(named_in_lines(&doctor_said))
+        .filter(|_| journal_present)
+    {
+        if matches!(
+            command.as_str(),
+            "prikk doctor"
+                | "prikk verify"
+                | "prikk bundle import --adopt"
+                | "prikk archive import --adopt"
+                | "prikk doctor --repair-tails"
+        ) || command.starts_with("prikk doctor --cancel-import")
+            || command.starts_with("prikk unlock")
+            || command.starts_with("prikk status")
+            || command.starts_with("prikk key")
+            || command.starts_with("prikk uncommit")
+            || command.starts_with("prikk archive export")
+        {
+            continue;
+        }
+        let copy = leftover.with_extension("named-journal");
+        let _ = std::fs::remove_dir_all(&copy);
+        copy_tree(leftover, &copy);
+        let run = ctx.out(&copy, &words(&command));
+        let _ = std::fs::remove_dir_all(&copy);
+        if !run.status.success() && !line.contains("the stopped import comes first") {
+            return Err(format!(
+                "`{command}` is named beside a stopped import, refuses, and its sentence does not say the import comes first: {line}"
+            ));
+        }
+    }
+    for command in named(&said).into_iter().filter(|_| !journal_present) {
         // `prikk doctor` and `prikk verify` are questions: their exit code is their answer, and where the repository has an issue it is 1.
         // `prikk bundle import --adopt` and `prikk archive import --adopt` are named as the import to run again, with its own arguments: they are not complete commands.
         if matches!(
@@ -346,4 +404,132 @@ pub fn archive_adopt_two_branches(ctx: &Ctx) -> Shape {
             ctx.clean(dir) && branches.contains("heads/k1") && branches.contains("heads/k2")
         },
     )
+}
+
+/// **0.73.0, round 2 item 3.1: a stopped import, killed at each write, with a 12-byte end on each appended file (or none); `verify` and `doctor` name the import first, and every command either names,
+/// run on a copy, exits 0 or is named in a sentence that says the stopped import comes first.** (`doctor --repair-tails` stays: it refuses over the journal in its own words.) Returns the number of
+/// states judged in which the journal was present and a writer was named, so that a perturbation that stops the sentence from being said fails the test that calls this.
+pub fn import_comes_first_sweep(ctx: &Ctx, shape: &Shape) -> usize {
+    let total = dry_count(ctx, shape);
+    let work = ctx.root.join(format!("journal-work-{}", shape.name));
+    let sink = ctx.root.join(format!("journal-out-{}.txt", shape.name));
+    let mut named_writers = 0;
+    for n in 1..=total {
+        let _ = std::fs::remove_dir_all(&work);
+        copy_tree(&shape.base, &work);
+        let run = ptrace_sweep::trace(
+            &real_command(ctx, shape, &work),
+            &sink,
+            Some(n),
+            When::Entry,
+        )
+        .unwrap_or_else(|error| panic!("{} at ordinal {n}: {error}", shape.name));
+        assert!(
+            run.killed_at.is_some(),
+            "{}: ordinal {n} was not reached",
+            shape.name
+        );
+        if size(&work, ".prikk/import/journal") == 0 {
+            continue;
+        }
+        let tails: Vec<Option<std::path::PathBuf>> = std::iter::once(None)
+            .chain(appended_files(&work).into_iter().map(Some))
+            .collect();
+        for tail in tails {
+            let leftover = ctx.root.join(format!("journal-leftover-{}", shape.name));
+            let _ = std::fs::remove_dir_all(&leftover);
+            copy_tree(&work, &leftover);
+            if let Some(file) = &tail {
+                let bytes = std::fs::read(work.join(file)).unwrap();
+                let twelve = &bytes[..12.min(bytes.len())];
+                let mut handle = std::fs::OpenOptions::new()
+                    .append(true)
+                    .open(leftover.join(file))
+                    .unwrap();
+                std::io::Write::write_all(&mut handle, twelve).unwrap();
+            }
+            if let Err(message) = clear_locks(ctx, &leftover) {
+                panic!("{} ordinal {n}: {message}", shape.name);
+            }
+            let verify_said = text(&ctx.out(&leftover, &["verify"]));
+            let doctor_said = text(&ctx.out(&leftover, &["doctor"]));
+            let first = doctor_said
+                .lines()
+                .find(|line| line.contains("[PRIKK-DOCTOR-"))
+                .unwrap_or("");
+            assert!(
+                first.contains("PRIKK-DOCTOR-INTERRUPTED-IMPORT"),
+                "{} ordinal {n}, tail {tail:?}: doctor does not print the stopped import first: {first}",
+                shape.name
+            );
+            for (command, line) in named_in_lines(&verify_said)
+                .into_iter()
+                .chain(named_in_lines(&doctor_said))
+            {
+                if matches!(
+                    command.as_str(),
+                    "prikk doctor"
+                        | "prikk verify"
+                        | "prikk bundle import --adopt"
+                        | "prikk archive import --adopt"
+                        | "prikk doctor --repair-tails"
+                ) || [
+                    "prikk doctor --cancel-import",
+                    "prikk doctor --remove-stale-temps",
+                    "prikk unlock",
+                    "prikk status",
+                    "prikk key",
+                    "prikk uncommit",
+                    "prikk archive export",
+                ]
+                .iter()
+                .any(|stays| command.starts_with(stays))
+                {
+                    continue;
+                }
+                let copy = leftover.with_extension("named-journal");
+                let _ = std::fs::remove_dir_all(&copy);
+                copy_tree(&leftover, &copy);
+                let run = ctx.out(&copy, &words(&command));
+                let _ = std::fs::remove_dir_all(&copy);
+                if line.contains("the stopped import comes first") {
+                    named_writers += 1;
+                } else if !run.status.success() {
+                    panic!(
+                        "{} ordinal {n}, tail {tail:?}: `{command}` is named beside a stopped import, refuses, and its sentence does not say the import comes first: {line}",
+                        shape.name
+                    );
+                }
+            }
+        }
+    }
+    named_writers
+}
+
+/// The files an import appends to, relative to the repository: every non-empty `*.container` under `.prikk/` outside the caches.
+fn appended_files(dir: &Path) -> Vec<std::path::PathBuf> {
+    let mut found = Vec::new();
+    let mut stack = vec![dir.join(".prikk")];
+    while let Some(path) = stack.pop() {
+        let Ok(entries) = std::fs::read_dir(&path) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                if path.file_name().is_some_and(|name| name == "cache") {
+                    continue;
+                }
+                stack.push(path);
+            } else if path.extension().is_some_and(|ext| ext == "container")
+                && entry.metadata().is_ok_and(|meta| meta.len() >= 12)
+            {
+                if let Ok(relative) = path.strip_prefix(dir) {
+                    found.push(relative.to_path_buf());
+                }
+            }
+        }
+    }
+    found.sort();
+    found
 }

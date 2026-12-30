@@ -735,6 +735,9 @@ pub struct RepositoryVerification {
     /// 0.59.0 step G2e: a non-file entry (a directory, a symbolic link) in `.prikk/refs/tmp`, read directly (never from the failed `refs` stage's
     /// message). The stage still fails, as it always did; this is what lets `verify` and `doctor` name the way out, which depends on the entry.
     pub ref_tmp_non_file: Option<RefTmpNonFile>,
+    /// 0.73.0 (round 2, item 3.1): where an archive import's journal is present, the one sentence that says what comes first (the import again, or its cancel). Every writer refuses while the journal is, so
+    /// [`crate::ways_out`] says it before any way out whose command takes the active lock. `None` where no journal is present.
+    pub import_way_on: Option<String>,
     /// 0.64.0: a queued record was substituted and nothing is published here (no ref pointer, and the unborn default has no history), which changes that finding's way out.
     pub(crate) substituted_with_nothing_published: bool,
     /// 0.59.0 RS2e: a note for a stage reported `Evaluated` that did not classify what it reads (the active queue changed on every bounded read while
@@ -2669,6 +2672,10 @@ pub fn verify_repository_with_options(
         ref_state_missing,
         ref_state_index_lost,
         ref_tmp_non_file,
+        import_way_on: crate::foundation::import_journal_marker::present(layout)
+            .ok()
+            .flatten()
+            .map(|present| crate::foundation::import_journal_marker::way_on(&present)),
         substituted_with_nothing_published,
         stage_notes: queue_in_flight
             .map(|pid| {

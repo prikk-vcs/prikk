@@ -20,6 +20,16 @@ import --input <bundle>` for one branch); the key that sealed the history must b
 (`archive verify` reports it). Only sealed history travels in a backup: a commit still waiting for a \
 `prikk seal` is made again there";
 
+/// **The way out of a damaged queue, which a bundle makes whole first** (0.73.0): where the queue of an active session is damaged, no command repairs it in place, and the sealed history is not affected.
+/// `prikk bundle export --ref <branch>` reads the sealed history and works there (it is the one backup a damaged queue leaves a person who made none), so it is named before the new repository.
+/// The files of the worktree are untouched, and work that was queued and never sealed is committed again from them.
+pub(crate) fn queue_sound_copy() -> String {
+    format!(
+        "make a bundle of each branch here first, while the sealed history reads (`prikk bundle export --ref <branch> --output <file>`; `prikk branch list` names the branches), then {SOUND_COPY}. \
+         The files of the worktree are untouched"
+    )
+}
+
 /// What `.prikk/FORMAT` holds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum MarkerState {
