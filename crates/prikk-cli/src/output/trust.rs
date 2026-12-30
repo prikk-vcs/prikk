@@ -51,7 +51,7 @@ pub(crate) fn statement_block(layout: &RepositoryLayout, has_a_chain: bool) -> S
         Ok(branch) => branch,
         Err(why) => return StatementBlock::NotFromTheCurrentBranch(why),
     };
-    let tip = match prikk_store::load_ref_history(layout, &branch, 1) {
+    let tip = match prikk_store::load_ref_positions(layout, &branch, 1) {
         Ok(history) => history.entries.first().map(|entry| entry.block_id.to_hex()),
         Err(err) => return StatementBlock::NotFromTheCurrentBranch(err.to_string()),
     };

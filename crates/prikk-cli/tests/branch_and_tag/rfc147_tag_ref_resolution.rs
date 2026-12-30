@@ -221,7 +221,7 @@ fn bundle_export_of_a_tag_is_unaffected() {
 
 /// The **received** tag-history path, which nothing covered until now.
 ///
-/// `history.rs` resolves in two loops — `load_ref_history` and `load_received_ref_history` — and the
+/// `history.rs` resolves in two loops — `load_ref_positions` and `load_received_ref_positions` — and the
 /// perturbation pass found that reverting the second one broke no test in the workspace: it was a
 /// site changed on faith. `prikk log --ref remotes/tags/v1` is how a reader reaches it (RFC 102
 /// Stage 5: received refs live in their own container and `run_log` routes `remotes/`-prefixed names

@@ -5,7 +5,7 @@ use prikk_object::{
 };
 
 use crate::{
-    FileObjectStore, ObjectWriter, RefPublication, RefStore, RepositoryLayout, load_ref_history,
+    FileObjectStore, ObjectWriter, RefPublication, RefStore, RepositoryLayout, load_ref_positions,
     verify_repository,
 };
 
@@ -61,7 +61,7 @@ fn history_reports_published_ref_state_chain_newest_first() {
         };
         assert!(ref_store.publish(&publication_2).is_ok());
 
-        let history = load_ref_history(&layout, "heads/main", 20);
+        let history = load_ref_positions(&layout, "heads/main", 20);
         assert!(history.is_ok());
         if let Ok(history) = history {
             assert_eq!(history.entries.len(), 2);
@@ -107,7 +107,7 @@ fn history_respects_limit() {
             ref_update,
         };
         assert!(ref_store.publish(&publication).is_ok());
-        let history = load_ref_history(&layout, "heads/main", 0);
+        let history = load_ref_positions(&layout, "heads/main", 0);
         assert!(history.is_ok());
         assert_eq!(history.ok().map(|value| value.entries.len()), Some(0));
     }
@@ -153,7 +153,7 @@ fn history_and_verify_classify_sealed_rollback_block() {
         };
         assert!(ref_store.publish(&publication).is_ok());
 
-        let history = load_ref_history(&layout, "heads/main", 20);
+        let history = load_ref_positions(&layout, "heads/main", 20);
         assert!(history.is_ok());
         if let Ok(history) = history {
             let entry = history.entries.first();
@@ -203,7 +203,7 @@ fn history_reports_a_patch_message_when_present() {
         };
         assert!(ref_store.publish(&publication).is_ok());
 
-        let history = load_ref_history(&layout, "heads/main", 20);
+        let history = load_ref_positions(&layout, "heads/main", 20);
         assert!(history.is_ok());
         if let Ok(history) = history {
             let entry = history.entries.first();
@@ -250,7 +250,7 @@ fn history_reports_no_patch_message_for_a_patch_without_one() {
         };
         assert!(ref_store.publish(&publication).is_ok());
 
-        let history = load_ref_history(&layout, "heads/main", 20);
+        let history = load_ref_positions(&layout, "heads/main", 20);
         assert!(history.is_ok());
         if let Ok(history) = history {
             let entry = history.entries.first();
@@ -356,7 +356,7 @@ fn truncated_is_true_exactly_when_more_entries_remain() {
         (1, 1, true),
         (0, 0, true),
     ] {
-        let history = load_ref_history(&layout, "heads/main", limit).unwrap();
+        let history = load_ref_positions(&layout, "heads/main", limit).unwrap();
         assert_eq!(history.entries.len(), listed, "limit {limit}");
         assert_eq!(history.truncated, truncated, "limit {limit}");
     }
@@ -389,9 +389,11 @@ fn a_block_with_no_single_starting_state_has_no_operations() {
     let first_state = publish_block(&layout, first_id, None, 1);
     publish_block(&layout, multi_id, Some(first_state), 2);
 
-    let history = load_ref_history(&layout, "heads/main", 10).unwrap();
+    let history = load_ref_positions(&layout, "heads/main", 10).unwrap();
     assert_eq!(history.entries.len(), 2);
-    let operations = crate::load_history_operations(&layout, &history).unwrap();
+    let block_ids: Vec<prikk_object::ObjectId> =
+        history.entries.iter().map(|entry| entry.block_id).collect();
+    let operations = crate::load_history_operations(&layout, &block_ids).unwrap();
     assert_eq!(operations.len(), 2, "index-aligned with the entries");
     assert_eq!(operations[0], None, "the two-parent block: no operations");
     assert_eq!(
@@ -545,4 +547,146 @@ fn an_absent_target_is_false_even_as_a_named_parent_and_a_held_block_beyond_a_mi
     // The tip itself is found without reading past it.
     assert!(block_is_in_ref_history(&layout, &main, tip_id).unwrap());
     let _ = std::fs::remove_dir_all(root);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// 0.73.0 L1: `log` lists the history. The walk along the mainline, its refusal and its cost.
+// ---------------------------------------------------------------------------------------------------------------------------------
+
+/// **A block with several parents and no mainline ends the walk with an error that names it, never with a short list** (L1.3), for the whole list, for `--limit` that reaches it and for
+/// `--after`; and **a `--limit` that ends above it lists and says `truncated`**, because the walk needs no parent it was not asked to read. The block is made by hand: no command makes
+/// one. **Red control:** `unnamable_parent` replaced by ending the list (`break`) makes the first three rows list the blocks above it and succeed.
+#[allow(clippy::unwrap_used, clippy::indexing_slicing)]
+#[test]
+fn a_block_with_two_parents_and_no_mainline_is_an_error_where_the_walk_needs_its_parent() {
+    use crate::{load_block_history, load_block_history_after};
+    let root = unique_temp_dir("history-no-mainline");
+    let layout = RepositoryLayout::init(root.clone()).unwrap();
+    let mut store = FileObjectStore::new(layout.clone());
+    let write = |store: &mut FileObjectStore, envelope: ObjectEnvelope| {
+        let id = envelope.object_id();
+        store.write_object(&envelope).unwrap();
+        id
+    };
+    let first = write(
+        &mut store,
+        signed_block_envelope(BlockKind::Root, Vec::new(), Vec::new()),
+    );
+    let other = write(
+        &mut store,
+        signed_block_envelope_with_root(
+            BlockKind::Root,
+            Vec::new(),
+            Vec::new(),
+            MerkleRoot([1_u8; 32]),
+        ),
+    );
+    // Two parents, kind `Normal`: no parent can be named.
+    let two = write(
+        &mut store,
+        signed_block_envelope(BlockKind::Normal, vec![first, other], Vec::new()),
+    );
+    let tip = write(
+        &mut store,
+        signed_block_envelope(BlockKind::Normal, vec![two], Vec::new()),
+    );
+    let state = publish_block(&layout, first, None, 1);
+    publish_block(&layout, tip, Some(state), 2);
+
+    for limit in [100, 2] {
+        let err = load_block_history(&layout, "heads/main", limit).unwrap_err();
+        assert!(
+            matches!(err, prikk_error::PrikkError::Integrity(_))
+                && err.to_string().contains(&two.to_string())
+                && err.to_string().contains("2 parents"),
+            "limit {limit}: {err}"
+        );
+    }
+    let err = load_block_history_after(&layout, "heads/main", first, 100).unwrap_err();
+    assert!(err.to_string().contains(&two.to_string()), "after: {err}");
+    let err = load_block_history(&layout, &two.to_string(), 100).unwrap_err();
+    assert!(err.to_string().contains(&two.to_string()), "by id: {err}");
+
+    // A limit that ends above it: the tip is listed, the list says it is not whole, and nothing is refused.
+    let above = load_block_history(&layout, "heads/main", 1).unwrap();
+    assert_eq!(above.entries.len(), 1);
+    assert_eq!(above.entries[0].block_id, tip);
+    assert!(above.truncated);
+    // The positions of the ref are not a walk of blocks: they still list both states.
+    assert_eq!(
+        load_ref_positions(&layout, "heads/main", 10)
+            .unwrap()
+            .entries
+            .len(),
+        2
+    );
+    let _ = std::fs::remove_dir_all(root);
+}
+
+/// A reader that counts every object it is asked for.
+struct Counting<'a> {
+    inner: &'a FileObjectStore,
+    reads: std::cell::Cell<usize>,
+}
+
+impl crate::ObjectReader for Counting<'_> {
+    fn read_object(
+        &self,
+        id: prikk_object::ObjectId,
+    ) -> prikk_error::Result<Option<ObjectEnvelope>> {
+        self.reads.set(self.reads.get() + 1);
+        self.inner.read_object(id)
+    }
+}
+
+/// **`--limit N` reads N blocks, and for `truncated` no more than one step further** (L1.2): the number of objects read for `--limit 1` and for `--limit 20` is the same at 30 blocks and
+/// at 300. **Red control:** a walk that reads to the root before it cuts the list (`entries.len() >= limit` tested after the walk) makes the counts differ between the two lengths.
+#[allow(clippy::unwrap_used, clippy::indexing_slicing)]
+#[test]
+fn a_limit_reads_the_same_objects_at_any_length_of_history() {
+    let mut counts = Vec::new();
+    for length in [30_usize, 300] {
+        let root = unique_temp_dir(&format!("history-cost-{length}"));
+        let layout = RepositoryLayout::init(root.clone()).unwrap();
+        let mut store = FileObjectStore::new(layout.clone());
+        let mut previous: Vec<prikk_object::ObjectId> = Vec::new();
+        let mut tip = None;
+        for index in 0..length {
+            let mut state = [0_u8; 32];
+            state[..8].copy_from_slice(&(index as u64 + 7).to_le_bytes());
+            let kind = if previous.is_empty() {
+                BlockKind::Root
+            } else {
+                BlockKind::Normal
+            };
+            let envelope = signed_block_envelope_with_root(
+                kind,
+                previous.clone(),
+                Vec::new(),
+                MerkleRoot(state),
+            );
+            let id = envelope.object_id();
+            store.write_object(&envelope).unwrap();
+            previous = vec![id];
+            tip = Some(id);
+        }
+        let mut row = Vec::new();
+        for limit in [1_usize, 20] {
+            let reader = Counting {
+                inner: &store,
+                reads: std::cell::Cell::new(0),
+            };
+            let walked = super::blocks::walk(&reader, tip, limit, None).unwrap();
+            assert_eq!(walked.entries.len(), limit);
+            assert!(walked.truncated, "{length} blocks, limit {limit}");
+            row.push(reader.reads.get());
+        }
+        counts.push(row);
+        let _ = std::fs::remove_dir_all(root);
+    }
+    assert_eq!(
+        counts[0], counts[1],
+        "the reads of `--limit 1` and `--limit 20` do not grow with the history: {counts:?}"
+    );
+    assert!(counts[0][0] < counts[0][1]);
 }

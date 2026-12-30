@@ -55,7 +55,7 @@ pub(crate) fn signed_patch_blob_envelope() -> ObjectEnvelope {
 }
 
 /// RFC 123 §8: a schema-4 patch carrying `message`, otherwise identical in shape to
-/// `signed_patch_envelope` above -- used to prove `history::load_ref_history`'s `patch_messages`
+/// `signed_patch_envelope` above -- used to prove `history::load_ref_positions`'s `patch_messages`
 /// surfaces a real message, the counterpart to that function's own `message: None` (schema 1).
 pub(crate) fn signed_patch_envelope_with_message(message: &str) -> ObjectEnvelope {
     let blob_id = signed_patch_blob_envelope().object_id();

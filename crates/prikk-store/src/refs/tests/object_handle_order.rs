@@ -91,7 +91,7 @@ fn the_history_walk_opens_its_snapshot_after_the_pointer() {
         publish(&publisher, "heads/main", Some(first), 2, target);
     });
     let history =
-        crate::history::load_ref_history(&layout, "heads/main", 10).expect("a healthy ref");
+        crate::history::load_ref_positions(&layout, "heads/main", 10).expect("a healthy ref");
     assert!(!view_hooks::pending("history-between-pointer-and-snapshot"));
     assert_eq!(
         history.entries.len(),
@@ -234,7 +234,7 @@ fn a_truly_missing_ref_state_keeps_its_message() {
         error,
         crate::refs::missing_ref_state(&layout, Some("heads/main"), state)
     );
-    let error = crate::history::load_ref_history(&layout, "heads/main", 10).expect_err("missing");
+    let error = crate::history::load_ref_positions(&layout, "heads/main", 10).expect_err("missing");
     assert!(
         error.to_string().contains(&format!(
             "heads/main names RefState {state}, which this repository does not hold; no command repairs a missing RefState in place"
@@ -267,7 +267,7 @@ fn a_ref_state_the_object_index_lost_says_so_and_the_repair_cures_it() {
     );
     for text in [
         error.to_string(),
-        crate::history::load_ref_history(&layout, "heads/main", 10)
+        crate::history::load_ref_positions(&layout, "heads/main", 10)
             .expect_err("missing")
             .to_string(),
         crate::patch_set_digest::compute_patch_set_digest_for_ref(&layout, "heads/main")

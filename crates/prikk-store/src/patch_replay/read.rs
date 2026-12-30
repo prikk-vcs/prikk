@@ -47,12 +47,12 @@ pub(crate) fn single_parent_chain(
     Ok(newest_first)
 }
 
-/// The parent materialization continues through: mainline only for a `Merge` block (DC-75, same
-/// state-derivation category as `block_state.rs`'s replay walk), the sole parent for `Normal`, none
-/// for `Root`. `Ok(None)` at genesis is not an error; the outer `Err` return is reserved for a
-/// non-`Merge` block with more than one parent, or a `Merge` block with no valid mainline parent —
-/// both indicate a shape this walk cannot follow, distinguished from `Ok(None)` by the caller.
-fn mainline_or_sole_parent(block: &BlockPayload) -> Option<Option<ObjectId>> {
+/// **The one function that names the parent a walk continues through** (0.73.0: the three copies that were here, in `patch_inverse` and in `history_gate` are this one).
+/// Mainline only for a `Merge` block (DC-75, the state-derivation category of `block_state.rs`'s replay walk), the sole parent for `Normal`, none for `Root`.
+/// `Some(None)` is genesis, not an error; the outer `None` is a shape this walk cannot follow: a non-`Merge` block with more than one parent, or a `Merge` block
+/// with no valid mainline parent. **It lives here, in the lower layer, because `patch_replay` walks with it and nothing below may reach `history_gate`**; the upper layer
+/// reaches it through `history_gate` (`show`, `log`, the history judgement) and `patch_inverse`, in one direction.
+pub(crate) fn mainline_or_sole_parent(block: &BlockPayload) -> Option<Option<ObjectId>> {
     if block.kind == BlockKind::Merge {
         let mainline = block.mainline_parent_id?;
         if !block.parent_block_ids.contains(&mainline) {

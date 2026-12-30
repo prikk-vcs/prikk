@@ -220,7 +220,10 @@ fn at_names_a_tip_the_ref_once_held() {
         said.contains(&format!("{bogus} was never the tip of heads/main")),
         "{said}"
     );
-    assert!(said.contains("prikk log --ref heads/main"), "{said}");
+    assert!(
+        said.contains("prikk log --positions --ref heads/main"),
+        "{said}"
+    );
     assert_eq!(
         std::fs::read(container(&repo)).unwrap(),
         before,

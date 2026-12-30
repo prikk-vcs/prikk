@@ -1,0 +1,25 @@
+ref: heads/main
+current branch: heads/main
+block f5f028e5dab5e6b4dd97f451c22f19c33e313d8162b57ec9a82fb3225cb42d01
+  ref-state: 48ae3955322cae312df1f74afa8539d31e0ad250e80a3c5a8a5807120714f66b
+  update-seq: 3
+  kind: Normal
+  rollback-block: false
+  parents: 1
+  patches: 1
+  rollback-patches: 0
+  required-attestations: 0
+  patch 4dd5bc237b5126564c7210b6ca443bf4888d933d54d1ee5650735dab28284dad: c2
+  previous-ref-state: 8c93a123491a8e15647a0ce39d990cd64ed01653924cbb0a58c51d75792445dd
+block 730b57268c89a77cd92863357e345bbcb41c5bcfae335bd3c3dc903bdd36edc8
+  ref-state: 8c93a123491a8e15647a0ce39d990cd64ed01653924cbb0a58c51d75792445dd
+  update-seq: 2
+  kind: Normal
+  rollback-block: false
+  parents: 1
+  patches: 1
+  rollback-patches: 0
+  required-attestations: 0
+  patch 62180b8d302af846e7af51b08cc1f46ee225ecb9b4629d4c81bbf32893900419: c3
+  recognized by dc67-test-maintainer (sound)
+  previous-ref-state: 582bd2cf6d260b0650398909d887bd07cc78bb9b735709629df9e1df95d35a53

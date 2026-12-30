@@ -3682,7 +3682,7 @@ fn read_ref_state_payload_for_chain(
 }
 
 /// Does `start`'s own `previous_ref_state_id` chain contain `target` (at zero or more hops,
-/// `start == target` included)? Cycle-guarded the same way `history.rs`'s `load_ref_history` is --
+/// `start == target` included)? Cycle-guarded the same way `history.rs`'s `load_ref_positions` is --
 /// a cycle here is a genuine integrity defect, not a reportable classification.
 ///
 /// `pub(crate)` (0.56.0 step 3c2, R1): `archive import`'s own early, pre-stage-1 classification

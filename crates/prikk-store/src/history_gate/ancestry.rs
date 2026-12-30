@@ -2,34 +2,13 @@
 //! judgement of a history ([`super::judge`]) walks it and `merge` asks that judgement before it writes.
 
 use prikk_error::{PrikkError, Result};
-use prikk_object::{
-    BlockKind, BlockPayload, ObjectEnvelope, ObjectId, ObjectType, RefKind, RefStatePayload,
-};
+use prikk_object::{BlockPayload, ObjectEnvelope, ObjectId, ObjectType, RefKind, RefStatePayload};
 
 use crate::object_store::ObjectReader;
 
-/// The parent state derivation continues through: mainline only for a `Merge` block (DC-75), the
-/// sole parent for `Normal`, none for `Root`. `Some(None)` is genesis, not an error; `None` is a
-/// shape this walk cannot follow — a non-`Merge` block with more than one parent, or a `Merge`
-/// block with no valid mainline parent.
-///
-/// `pub(crate)` (RFC 142, stikk 020): `show`'s per-patch block resolution needs the identical
-/// parent policy this lineage walk already uses, as its one starting point for a block's own
-/// patches -- shared, not re-derived, the same discipline `classify_ref_items` already follows.
-pub(crate) fn mainline_or_sole_parent(block: &BlockPayload) -> Option<Option<ObjectId>> {
-    if block.kind == BlockKind::Merge {
-        let mainline = block.mainline_parent_id?;
-        if !block.parent_block_ids.contains(&mainline) {
-            return None;
-        }
-        return Some(Some(mainline));
-    }
-    match block.parent_block_ids.as_slice() {
-        [] => Some(None),
-        [parent] => Some(Some(*parent)),
-        _ => None,
-    }
-}
+/// The parent state derivation continues through: **defined once, in the lower layer** ([`crate::patch_replay::read::mainline_or_sole_parent`], where its comment is) and
+/// re-exported here for the upper layer (RFC 142, stikk 020: `show`'s per-patch block resolution and `log` use the identical parent policy this lineage walk uses).
+pub(crate) use crate::patch_replay::read::mainline_or_sole_parent;
 
 /// Whether `state`, the current RefState of the pointer `ref_name`, **says that local branch is closed**. Where `verify` sets records aside,
 /// and where a departure's plan says it will, a branch is closed only when this holds **and** the RefState itself is signed by a key that counts.

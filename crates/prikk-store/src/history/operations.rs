@@ -13,7 +13,6 @@
 use prikk_error::Result;
 use prikk_object::{BlockPayload, ObjectId, ObjectType};
 
-use super::RefHistory;
 use crate::foundation::layout::RepositoryLayout;
 use crate::lifecycle_cache::replay::TextCache;
 use crate::merge::evidence::mainline_or_sole_parent;
@@ -45,27 +44,27 @@ struct Folded {
     horizon: ObjectId,
 }
 
-/// The operations of every block `history` lists, **index-aligned with `history.entries`**. `None` for a block with no single starting state (a block with
+/// The operations of every block of `block_ids` (newest first, as `log` lists them), **index-aligned with it**. `None` for a block with no single starting state (a block with
 /// more than one parent and no mainline, which `show` refuses too; its `kind` says why).
 ///
 /// # Errors
 /// Returns an error when a block, a patch or a blob a fold needs cannot be read -- the error `show` of that block would give.
 pub fn load_history_operations(
     layout: &RepositoryLayout,
-    history: &RefHistory,
+    block_ids: &[ObjectId],
 ) -> Result<Vec<Option<Vec<LogOperation>>>> {
     let snapshot = ObjectReadSnapshot::open(layout)?;
     let object_store = snapshot.with_kept_containers();
-    let mut operations: Vec<Option<Vec<LogOperation>>> = vec![None; history.entries.len()];
+    let mut operations: Vec<Option<Vec<LogOperation>>> = vec![None; block_ids.len()];
     let mut text_cache = TextCache::new();
     let mut previous: Option<Folded> = None;
     // Oldest first: the listing is newest first.
-    for (index, entry) in history.entries.iter().enumerate().rev() {
-        let Some(envelope) = object_store.read_typed(entry.block_id, ObjectType::Block)? else {
+    for (index, block_id) in block_ids.iter().copied().enumerate().rev() {
+        let Some(envelope) = object_store.read_typed(block_id, ObjectType::Block)? else {
             return Err(prikk_error::PrikkError::Integrity(format!(
                 "history Block {} is missing{}",
-                entry.block_id,
-                crate::object_store::index_lost_suffix(&object_store, entry.block_id)
+                block_id,
+                crate::object_store::index_lost_suffix(&object_store, block_id)
             )));
         };
         let block = BlockPayload::decode_canonical(&envelope.canonical_payload)?;
@@ -79,7 +78,7 @@ pub fn load_history_operations(
             }
             _ => {
                 text_cache.clear();
-                block_starting_state(layout, &object_store, entry.block_id, &block)?
+                block_starting_state(layout, &object_store, block_id, &block)?
             }
         };
         let mut block_operations = Vec::new();
@@ -114,9 +113,9 @@ pub fn load_history_operations(
             *slot = Some(block_operations);
         }
         previous = Some(Folded {
-            block_id: entry.block_id,
+            block_id,
             state,
-            horizon: lineage.map_or(entry.block_id, |(_, horizon)| horizon),
+            horizon: lineage.map_or(block_id, |(_, horizon)| horizon),
         });
     }
     Ok(operations)

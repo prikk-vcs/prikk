@@ -471,7 +471,17 @@ fn a_retirement_statement_applies_from_its_own_point() {
         "adopt ops",
     );
     let (tip, block) = for_a_statement(&repo);
-    let log = plain(&repo, &["log", "--ref", "heads/main", "--format", "json"]);
+    let log = plain(
+        &repo,
+        &[
+            "log",
+            "--positions",
+            "--ref",
+            "heads/main",
+            "--format",
+            "json",
+        ],
+    );
     let doc = parse(&String::from_utf8_lossy(&log.stdout));
     let state = doc.get("blocks").as_array()[0]
         .get("ref_state_id")

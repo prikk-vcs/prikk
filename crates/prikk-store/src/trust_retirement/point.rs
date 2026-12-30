@@ -4,7 +4,7 @@
 //! * **The default is every local ref's current tip** (heads and tags, never `remotes/`): its tip block and its tip ref-state. At that point nothing already in the
 //!   repository stops verifying.
 //! * **`--at <ref>=<block>` names a block, and the written point carries the ref-state too:** the latest ref-state in that ref's own history whose target is
-//!   `<block>`. A block that was never a tip of the ref is refused, naming `prikk log --ref <ref>`, which lists the blocks it was. So a point **this version writes**
+//!   `<block>`. A block that was never a tip of the ref is refused, naming `prikk log --positions --ref <ref>`, which lists the blocks it was (0.73.0: `prikk log` lists the history, which is another list: a block of a merged side was a tip and is no entry of it). So a point **this version writes**
 //!   always carries its ref-state (the decoder still reads one without, which counts no ref-state of that ref: the safe reading).
 //! * **Only the named refs are in an `--at` point.** What a ref the point does not name holds counts only where another named ref's history reaches it.
 
@@ -14,7 +14,7 @@ use prikk_error::{PrikkError, Result};
 use prikk_object::ObjectId;
 
 use crate::foundation::layout::RepositoryLayout;
-use crate::history::load_ref_history;
+use crate::history::load_ref_positions;
 use crate::refs::RefStore;
 use crate::trust_chain::{MAX_POINT_REFS, PointRef, TrustPoint};
 
@@ -69,7 +69,7 @@ pub fn point_at(layout: &RepositoryLayout, at: &[(String, ObjectId)]) -> Result<
                 "--at names {ref_name} twice; a point holds one block per ref"
             )));
         }
-        let history = load_ref_history(layout, ref_name, usize::MAX)?;
+        let history = load_ref_positions(layout, ref_name, usize::MAX)?;
         if history.is_empty() {
             return Err(PrikkError::Precondition(format!(
                 "{ref_name} has no published history, so no block was ever its tip"
@@ -82,7 +82,7 @@ pub fn point_at(layout: &RepositoryLayout, at: &[(String, ObjectId)]) -> Result<
             .find(|entry| entry.block_id == *block)
         else {
             return Err(PrikkError::Precondition(format!(
-                "{block} was never the tip of {ref_name}; `prikk log --ref {ref_name}` lists the blocks it was"
+                "{block} was never the tip of {ref_name}; `prikk log --positions --ref {ref_name}` lists the blocks it was"
             )));
         };
         refs.push(PointRef {

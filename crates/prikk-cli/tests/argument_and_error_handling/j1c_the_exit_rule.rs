@@ -121,15 +121,22 @@ fn every_reader_gives_a_malformed_point_exit_2_and_a_point_that_names_nothing_ex
 }
 
 /// **A block id where the reader needs a branch is `point-not-found` too** (the J-1a review's reading of the id: "this point names no block this command
-/// can read at"): `log` does not walk a block, and `worktree-status` compares against a local branch. Both said `refused` before J-1c. The message keeps
-/// saying which cause.
+/// can read at"): `log --positions` of a block (a block is no ref and has no positions; since 0.73.0 `log` of a block id lists its history), and `worktree-status` compares
+/// against a local branch. Both said `refused` before J-1c. The message keeps saying which cause.
 #[test]
 fn a_block_id_where_a_branch_is_needed_is_point_not_found_with_its_own_message() {
     let f = fixture();
     for (args, said) in [
         (
-            vec!["log", "--ref", f.block.as_str(), "--format", "json"],
-            "is a block id; `log` does not show history ending at a block",
+            vec![
+                "log",
+                "--positions",
+                "--ref",
+                f.block.as_str(),
+                "--format",
+                "json",
+            ],
+            "is a block id, and a block is not a ref: it has no positions",
         ),
         (
             vec![

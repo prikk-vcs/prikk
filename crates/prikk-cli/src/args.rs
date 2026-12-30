@@ -41,6 +41,8 @@ pub(crate) struct LogArgs {
     pub(crate) paths: bool,
     /// 0.60.0 J-2d: `--after <block-id>`, the blocks after that one, up to the ref's tip.
     pub(crate) after: Option<prikk_object::ObjectId>,
+    /// 0.73.0: `--positions`, the states the ref held (what `log` listed before 0.73.0; `log-report-v1`), not the history.
+    pub(crate) positions: bool,
 }
 
 /// Parsed inverse-plan command arguments.
@@ -248,10 +250,12 @@ pub(crate) fn parse_log_args(args: Vec<String>) -> std::result::Result<LogArgs, 
     let mut format_json = false;
     let mut paths = false;
     let mut after = None;
+    let mut positions = false;
     let mut iter = args.into_iter();
     while let Some(arg) = iter.next() {
         match arg.as_str() {
             "--paths" => mark_seen(&mut paths, "--paths")?,
+            "--positions" => mark_seen(&mut positions, "--positions")?,
             "--after" => {
                 let value = flag_value(&mut iter, "log --after")?;
                 let id = value.parse::<prikk_object::ObjectId>().map_err(|_| {
@@ -296,6 +300,14 @@ pub(crate) fn parse_log_args(args: Vec<String>) -> std::result::Result<LogArgs, 
             }
         }
     }
+    if positions && (paths || after.is_some()) {
+        return Err(CliError::Usage(format!(
+            "log --positions lists the states a ref held and takes --ref, --limit and --format only, not {}; \
+             `prikk log {}` lists the history",
+            if paths { "--paths" } else { "--after" },
+            if paths { "--paths" } else { "--after <block>" }
+        )));
+    }
     Ok(LogArgs {
         root: optional_path_or_current(path)?,
         ref_name,
@@ -303,6 +315,7 @@ pub(crate) fn parse_log_args(args: Vec<String>) -> std::result::Result<LogArgs, 
         format_json,
         paths,
         after,
+        positions,
     })
 }
 

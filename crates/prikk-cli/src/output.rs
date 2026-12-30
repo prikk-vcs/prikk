@@ -15,6 +15,7 @@ mod bundle_preview;
 mod bundle_verify;
 mod doctor_json;
 mod help;
+mod log_history;
 mod log_operations;
 mod merge_evidence;
 mod merge_plan_json;
@@ -45,6 +46,7 @@ pub(crate) use doctor_json::{
 #[cfg(test)]
 pub(crate) use help::help_text;
 pub(crate) use help::{print_command_help, print_help};
+pub(crate) use log_history::{print_block_history, print_block_history_json};
 pub(crate) use merge_evidence::{
     baseline_line, print_merge_evidence, print_merge_plan, shared_patches_line,
 };
@@ -68,7 +70,7 @@ pub(crate) use verification::{
     print_repair_tails_report, print_verify_report, print_verify_report_json,
 };
 pub(crate) use worktree::{
-    print_history, print_history_json, print_worktree_status, print_worktree_status_json,
+    print_positions, print_positions_json, print_worktree_status, print_worktree_status_json,
 };
 
 /// The prose header's label for a point (RFC 153 point-resolver handoff §2.6): `block` for a bare block

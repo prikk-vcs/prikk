@@ -1,0 +1,13 @@
+ref: tags/v1
+current branch: heads/main
+block f5f028e5dab5e6b4dd97f451c22f19c33e313d8162b57ec9a82fb3225cb42d01
+  ref-state: 25dacd1c085114d42ca96be90e3d801e38ba12ad6e59fc8a6dc45380dfc3fe5f
+  update-seq: 1
+  kind: Normal
+  rollback-block: false
+  parents: 1
+  patches: 1
+  rollback-patches: 0
+  required-attestations: 0
+  patch 4dd5bc237b5126564c7210b6ca443bf4888d933d54d1ee5650735dab28284dad: c2
+  previous-ref-state: <none>

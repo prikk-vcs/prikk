@@ -1,0 +1,26 @@
+{
+  "schema_version": "log-report-v1",
+  "ref": "tags/v1",
+  "current_branch": "heads/main",
+  "blocks": [
+    {
+      "block_id": "f5f028e5dab5e6b4dd97f451c22f19c33e313d8162b57ec9a82fb3225cb42d01",
+      "ref_state_id": "25dacd1c085114d42ca96be90e3d801e38ba12ad6e59fc8a6dc45380dfc3fe5f",
+      "update_seq": 1,
+      "kind": "Normal",
+      "rollback_block": false,
+      "parent_count": 1,
+      "parent_block_ids": ["730b57268c89a77cd92863357e345bbcb41c5bcfae335bd3c3dc903bdd36edc8"],
+      "sealed_by": ["dc67-test-maintainer"],
+      "patch_count": 1,
+      "rollback_patch_count": 0,
+      "required_attestation_count": 0,
+      "patch_messages": [
+        {"patch_id": "4dd5bc237b5126564c7210b6ca443bf4888d933d54d1ee5650735dab28284dad", "message": "c2"}
+      ],
+      "recognized_by": [],
+      "previous_ref_state_id": null
+    }
+  ],
+  "truncated": false
+}

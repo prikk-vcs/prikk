@@ -111,9 +111,16 @@ impl Machine {
         );
     }
 
-    /// The first line of `prikk log` that names `what` (`block`, `ref-state`) for `heads/main`.
+    /// The first line of `prikk log` that names `what` (`block`, `ref-state`) for `heads/main`. **The ref state is a position, which `log` no longer says (0.73.0): it is read from `log --positions`.**
     pub(crate) fn log_id(&self, what: &str) -> String {
-        let said = text(&self.run(&["log", "--ref", "heads/main", "--limit", "1"]));
+        let positions: &[&str] = if what == "ref-state" {
+            &["--positions"]
+        } else {
+            &[]
+        };
+        let mut args = vec!["log", "--ref", "heads/main", "--limit", "1"];
+        args.extend_from_slice(positions);
+        let said = text(&self.run(&args));
         said.lines()
             .find_map(|line| {
                 line.trim()

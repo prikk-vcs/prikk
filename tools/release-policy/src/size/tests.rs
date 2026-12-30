@@ -495,7 +495,8 @@ fn a_cfg_test_subtree_is_never_walked() {
     // 0.73.0 step 1, part 1 added `bundle/adopt_holds.rs` (an advance never leaves out work; `adopt.rs` is at the limit): 267 -> 268.
     // 0.73.0 step 1, part 6 added `object_bound.rs` (the one place that decides whether an object travels, for the note, the bundle and the archive) and `node_authoring/too_large.rs` (what `commit` says of a file too large to share): 268 -> 270.
     // 0.73.0 step 1, part 2 added `bundle/adopt_received.rs` (`received adopt`): 270 -> 271.
-    assert_eq!(store.production_files, 271);
+    // 0.73.0 step 1, `log` lists the history: `history/blocks.rs`: 271 -> 272.
+    assert_eq!(store.production_files, 272);
 }
 
 /// Control 4: the report serialises, and its verdict is the one the exit code is taken from.

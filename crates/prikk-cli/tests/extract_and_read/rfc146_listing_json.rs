@@ -215,7 +215,7 @@ fn log_prose_and_json_agree_across_two_blocks() {
     support::ok(&json_out, "log json");
 
     let value = json_of(&json_out);
-    assert_eq!(value.get("schema_version").as_str(), "log-report-v1");
+    assert_eq!(value.get("schema_version").as_str(), "log-report-v2");
     assert_eq!(value.get("ref").as_str(), "heads/main");
     let blocks = value.get("blocks").as_array();
     assert_eq!(blocks.len(), 2, "two sealed generations must be two blocks");
@@ -232,9 +232,23 @@ fn log_prose_and_json_agree_across_two_blocks() {
         "block order and identity must agree between prose and JSON"
     );
 
-    // Newest first: index 0 has a real previous_ref_state_id, the oldest (genesis) is null.
-    assert!(!blocks[0].get("previous_ref_state_id").is_null());
-    assert!(blocks[1].get("previous_ref_state_id").is_null());
+    // Newest first: index 0 names the oldest as its mainline parent, and the oldest (genesis) has none (`null`).
+    assert_eq!(
+        blocks[0].get("mainline_parent_id").as_str(),
+        blocks[1].get("block_id").as_str()
+    );
+    assert!(blocks[1].get("mainline_parent_id").is_null());
+    // The positions (0.73.0 `--positions`, `log-report-v1`): index 0 has a real previous_ref_state_id, the oldest is null.
+    let positions = support::prikk(&repo)
+        .args(["log", "--positions", "--format", "json"])
+        .output()
+        .unwrap();
+    support::ok(&positions, "log --positions json");
+    let positions = json_of(&positions);
+    assert_eq!(positions.get("schema_version").as_str(), "log-report-v1");
+    let held = positions.get("blocks").as_array();
+    assert!(!held[0].get("previous_ref_state_id").is_null());
+    assert!(held[1].get("previous_ref_state_id").is_null());
     assert_eq!(blocks[1].get("kind").as_str(), "Root");
     assert!(prose_text.contains("kind: Root"));
 
@@ -265,12 +279,27 @@ fn log_control2_genesis_previous_ref_state_is_null() {
     support::init(&repo);
     support::generation(&repo, "heads/main", "a.txt", b"hello\n", "genesis");
 
-    let prose = support::prikk(&repo).args(["log"]).output().unwrap();
-    support::ok(&prose, "log prose");
+    // The position of a ref and its previous state are what `--positions` says (0.73.0); the history says a block's mainline parent, `null` for the root.
+    let prose = support::prikk(&repo)
+        .args(["log", "--positions"])
+        .output()
+        .unwrap();
+    support::ok(&prose, "log --positions prose");
     assert!(stdout_of(&prose).contains("previous-ref-state: <none>"));
+    let history = support::prikk(&repo)
+        .args(["log", "--format", "json"])
+        .output()
+        .unwrap();
+    support::ok(&history, "log json");
+    let history = json_of(&history);
+    assert!(
+        history.get("blocks").as_array()[0]
+            .get("mainline_parent_id")
+            .is_null()
+    );
 
     let json_out = support::prikk(&repo)
-        .args(["log", "--format", "json"])
+        .args(["log", "--positions", "--format", "json"])
         .output()
         .unwrap();
     assert!(

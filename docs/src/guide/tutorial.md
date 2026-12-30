@@ -126,9 +126,8 @@ prikk log
 
 ```
 …
+update-seq: 1
 block d1b25da3fd954b1c5f0cb843c3983a0e62f87dbe5854fe58d9dc9bf92ae0444c
-  ref-state: 0bcb84497af4aba3449fed98294c479a0d4014b810e2c657fafce950041f1b6b
-  update-seq: 1
   kind: Root
   …
   parents: 0

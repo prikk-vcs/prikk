@@ -310,10 +310,11 @@ pub(crate) const COMMANDS: &[Command] = &[
     Command {
         name: "log",
         group: Group::Read,
-        summary: "List the sealed blocks of a ref",
+        summary: "List the history behind a ref or a block, newest first",
         run: crate::run_log,
         help_lines: &[
-            "  prikk log [path] [--limit N] [--ref REF] [--after BLOCK] [--paths] [--format json]  Show sealed ref history including rollback blocks; --after lists only the blocks after BLOCK, and --paths adds the operations of each block (kind and paths, no content) from one replay; both read a ref this repository published",
+            "  prikk log [path] [--limit N] [--ref POINT] [--after BLOCK] [--paths] [--format json]  List the history behind a branch, a tag, a received ref or a block id: the blocks from the newest along the mainline to the root, rollback blocks included; --after lists only the blocks after BLOCK, and --paths adds the operations of each block (kind and paths, no content) from one replay; both read a ref this repository published",
+            "  prikk log --positions [--ref REF] [--limit N] [--format json]  List the states a ref held, one for each ref state, each with its position: what prikk log listed before 0.73.0",
         ],
     },
     Command {

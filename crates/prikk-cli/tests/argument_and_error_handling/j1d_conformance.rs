@@ -246,6 +246,12 @@ fn build_corpus() -> Corpus {
         &[0],
     );
     c.keep("log", Corpus::cmd(&r, &["log", "--format", "json"]), &[0]);
+    // 0.73.0: the list of positions, `log-report-v1`, is what `--positions` prints.
+    c.keep(
+        "log-positions",
+        Corpus::cmd(&r, &["log", "--positions", "--format", "json"]),
+        &[0],
+    );
     c.keep(
         "log-limit",
         Corpus::cmd(&r, &["log", "--limit", "1", "--format", "json"]),
@@ -1771,7 +1777,13 @@ pub(crate) fn parse_page(text: &str) -> Page {
     for line in text.lines() {
         if let Some(rest) = line.strip_prefix("## `") {
             let name = rest.trim_end_matches('`');
-            current = name.ends_with("-v1").then(|| name.to_string());
+            // A schema section is `<name>-v<N>` (0.73.0: `log-report-v2` stands beside `log-report-v1`, which `log --positions` still prints).
+            current = name
+                .rsplit_once("-v")
+                .is_some_and(|(_, number)| {
+                    !number.is_empty() && number.chars().all(|c| c.is_ascii_digit())
+                })
+                .then(|| name.to_string());
             if let Some(name) = &current {
                 schemas.entry(name.clone()).or_default();
             }

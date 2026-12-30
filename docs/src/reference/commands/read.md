@@ -3,24 +3,35 @@
 ## `log`
 
 ```sh
-prikk log [path] [--limit N] [--ref REF] [--after BLOCK-ID] [--paths] [--format json]
+prikk log [path] [--limit N] [--ref POINT] [--after BLOCK-ID] [--paths] [--format json]
+prikk log --positions [path] [--ref REF] [--limit N] [--format json]
 ```
 
-`prikk log` lists the sealed blocks of one ref, newest first, and says which are rollback blocks. It only reads.
+`prikk log` lists the history behind a point, newest first, and says which blocks are rollback blocks. `prikk log --positions` lists the states a ref held. Both only read.
 
 ### What `log` does
 
-`log` follows the ref's chain of ref states from the newest to the oldest and checks that every entry names a block this repository holds. It does not walk the block graph, filter by file path or check whether a rollback was authorized.
+`log` starts at the block the point names and goes from each block to its **mainline parent**, down to the root. The mainline parent of a merge is the side the merge was made into; that of any other block is its one parent. This is the walk that `show`, `tree` and the replay of a ref follow, so the list is a function of the tip block alone: two copies of a repository at one block list one history, however each got there. Every patch stands once, under the block whose replay applies it. `log` does not filter by file path or check whether a rollback was authorized.
 
-`--ref` takes any published ref: a branch, a tag or a received ref (`remotes/…`). A tag resolves through its tag object to the one block it names, so `prikk log --ref tags/v1` lists that block, which need not be the branch tip. A received ref is listed from its tip. Without `--ref`, `log` reads the current branch; one with no sealed block yet lists nothing and exits `0`.
-
-`--ref` does not take a bare block id: a block can have more than one parent, so `log` has no single next entry to follow. `prikk show`, `tree` and `cat` read a block. What a ref or a point may be is at [Refs and points](../commands.md#refs-and-points).
+`--ref` takes a branch, a tag, a received ref (`remotes/…`) or a block id, and lists the history behind it. A tag lists the history behind the block it names. A block id lists the history behind that block; the `ref:` line then says `a block id (the first block below)` and no id is printed above the first `block` line. Without `--ref`, `log` reads the current branch; one with no sealed block yet lists nothing and exits `0`. What a ref or a point may be is at [Refs and points](../commands.md#refs-and-points).
 
 A block is a rollback block when it references at least one patch marked as a rollback patch. A marked patch that does not decode under the supported replay subset, or that holds no inverse operation, is an integrity error: `log` fails with exit `1`.
 
+#### The other side of a merge
+
+The blocks of the side that was merged in are not entries of the list: their patches stand under the merge. A merge's entry names that side, and the command that lists it:
+
+```text
+  merged from: 3f0c… (`prikk log --ref 3f0c…` lists it)
+```
+
+After a machine takes a merge of its own work ([One tip again](../../guide/more-than-one-machine.md#one-tip-again)), its own blocks are that side: they are no entries of the list any more, `prikk log --ref <id>` lists them and `prikk show <id>` shows one. In JSON, `mainline_parent_id` names the block the list goes on with, and `parent_block_ids` holds every parent.
+
+A block with more than one parent and no mainline among them cannot be walked past. When the walk needs its parent, `log` fails with exit `1` and names the block (`damaged-repository`); it never ends the list there as if it were whole. A `--limit` that stops above such a block lists, and says `truncated`.
+
 #### `--limit` and `truncated`
 
-`log` lists at most `--limit` blocks. With `--format json`, `truncated` is `true` exactly when the ref's history holds more blocks than were listed. A history of exactly `--limit` blocks is `false`; `--limit 0` on a history with a block is `true`. The text form prints no such line.
+`log` lists at most `--limit` blocks. `--limit N` reads `N` blocks and one ref state however long the history is. With `--format json`, `truncated` is `true` exactly when the history holds more blocks than were listed. A history of exactly `--limit` blocks is `false`; `--limit 0` on a history with a block is `true`. The text form prints no such line.
 
 #### `--paths`: the paths each block touched
 
@@ -28,12 +39,21 @@ A block is a rollback block when it references at least one patch marked as a ro
 
 - **One replay serves the whole listing**, not one per block: the first listed block's starting state is derived once, and each next block starts from the state the last one left. [What `show` costs](#what-show-costs) gives a measured comparison.
 - **A block with no single starting state has no `operations`.** A block with more than one parent and no mainline has no state before it to resolve against. `show` refuses it too, and its `kind` says why. The key is absent for it, never `null`. Without `--paths`, no block has the key.
+- **The operations of the whole list add up to the tree** of the point: the paths the operations leave created are the paths of `prikk tree`.
 
 #### `--after`: only what is new
 
-`prikk log --after <block-id>` lists the blocks after the named one, newest first, up to the ref's tip. It does not list the named block. A tool that keeps an index and its head asks for the blocks after the head, puts them in front, and keeps the newest as its head. An index built from the root and one built increment by increment are the same list.
+`prikk log --after <block-id>` lists the blocks after the named one on the list, newest first, up to the point. It does not list the named block. A tool that keeps an index and its head asks for the blocks after the head, puts them in front, and keeps the newest as its head. An index built from the root and one built increment by increment are the same list.
 
-With `--paths`, the walk starts from the named block's state (its nearest checkpoint), not from the root, so an increment costs one derivation of that state and not the length of the history. With `--limit`, the newest of the blocks after the named one are listed, and `truncated` is about that range.
+With `--paths`, the walk starts from the named block's state (its nearest checkpoint), not from the root, so an increment costs one derivation of that state and not the length of the history. With `--limit`, the newest of the blocks after the named one are listed, and `truncated` is about that range. A block that is on the other side of a merge, or in no history of the ref, is not on the list: the refusal says so and names the command that lists that side.
+
+#### `--positions`: the states a ref held
+
+`prikk log --positions` lists what `log` listed before 0.73.0: the ref's chain of ref states, from the newest to the oldest, one entry for each state, with the block it named, its `update-seq` and the state before it. It checks that every entry names a block this repository holds. It does not walk the block graph.
+
+It answers another question. The history says what a ref holds; the positions say **where the ref stood**. A ref state names one block, and what lies between the blocks of two states is not looked at, so a ref made from another, or one that took a merge, lists fewer blocks as positions than its history holds, and a block of a merged side that the ref once stood at is a position and no entry of the history. A tool that asks *did this ref ever stand at this block* reads the positions: `prikk trust maintainer retire --at <ref>=<block>` counts from one, and so does a store that decides whether a delivery is a successor of what it holds. A tool that rebuilds a log entry for entry, one for each state, reads them too.
+
+`--positions` takes `--ref`, `--limit` and `--format` only. With `--paths` or `--after` it is a usage error (exit `2`). A block id is not a ref and holds no positions: `log --positions --ref <block-id>` is refused, and `log --ref <block-id>` lists its history. A tag lists its one state; a received ref lists the states of its own chain from its tip.
 
 #### `recognized by`: who first sealed a block
 
@@ -52,11 +72,12 @@ The set of outcomes is open. A claim that carries no maintainer signature prints
 | Option | Meaning | Default |
 |---|---|---|
 | `path` | the repository to read; not a file | the current directory |
-| `--limit N` | list at most `N` blocks | `20` |
-| `--ref REF` | the ref to read: a branch, a tag or a received ref; not a block id | the current branch |
+| `--limit N` | list at most `N` blocks (with `--positions`, `N` states) | `20` |
+| `--ref POINT` | the point to read: a branch, a tag, a received ref or a block id (with `--positions`, a ref: not a block id) | the current branch |
 | `--after BLOCK-ID` | list only the blocks after that block (not for a received ref) | the whole history |
 | `--paths` | add the operations of each listed block (a ref this repository published, not a received one) | off |
-| `--format json` | print `log-report-v1` | text |
+| `--positions` | list the states the ref held, not its history | off |
+| `--format json` | print `log-report-v2` (with `--positions`, `log-report-v1`) | text |
 
 ### What `log` refuses
 
@@ -64,59 +85,71 @@ Exit code `1` unless the row says `2`. Under `--format json` an exit `1` refusal
 
 | What the program prints (first words) | What to do |
 |---|---|
-| ``<id> is a block id; `log` does not show history ending at a block …`` (`point-not-found`) | Give a ref name. `show`, `tree` and `cat` read a block. |
+| ``<id> is a block id, and a block is not a ref: it has no positions; `prikk log --ref <id>` lists its history`` (`point-not-found`) | Drop `--positions`: a block id lists its history. |
 | ``<id> names no block this repository holds; `log --after` takes a block id `prikk log` listed`` (`point-not-found`) | Give a block id that `log` listed. |
 | ``object <id> is a patch, not a block; `log --after` takes a block id …`` (`point-not-found`; the sentence names the kind: a patch, a ref-state) | Give a block id. |
 | ``block <id> is not in the history of <ref>; to build the index again from the root, run `prikk log --ref <ref> --paths` without --after`` (`not-an-ancestor`) | Run the command the line gives. The block is on another branch. |
-| `block <id> is in the history of <ref> only as a parent of a merge, not as one of its entries, so there is no range after it …` (`not-an-ancestor`) | Run the command the line gives. |
-| `<ref> is a tag: it names one block and has no range of entries after <id>; …` (`not-an-ancestor`) | Use `prikk log --ref <branch> --after <id>`, as the line says. |
+| ``block <id> is behind <ref> only through the other side of a merge, so the history `prikk log --ref <ref>` lists does not hold it and there is no range after it; `prikk log --ref <id>` lists that side …`` (`not-an-ancestor`) | Run the command the line gives: it lists that side. |
+| `block <id> has <n> parents and names no mainline among them: its history cannot be listed past it` (`damaged-repository`) | The block cannot be walked past; `prikk verify` says more. Use `--limit` to list above it. |
 | ``log --paths does not read a received ref (<ref>); `prikk show <block>` gives the paths of one of its blocks`` | Run `show` on one block at a time. |
 | ``log --after does not read a received ref (<ref>); `prikk log --ref <ref>` lists it from its tip`` | List the received ref from its tip. |
+| ``log --positions lists the states a ref held and takes --ref, --limit and --format only, not --paths; `prikk log --paths` lists the history`` (exit `2`; the same for `--after`) | Drop the flag, or drop `--positions`. |
 | `log --after "…" is not a block id (64 lowercase hex characters)`, `log --limit must be a non-negative integer`, `log --ref must not be empty`, `duplicate --limit flag`, `log accepts at most one path`, `unknown log argument: …` (exit `2`) | Fix the command line. |
 
 ### Output of `log`
 
-The text starts with the repository, the ref and the current branch, and then lists the blocks newest first. A history with no block prints `history: <empty>`. This is the first block of `prikk log --paths`; the `operation` lines come with `--paths` only, and `…` marks what is left out.
+The text starts with the repository, the ref, the current branch and, for a ref, `update-seq:`, which says where the ref stands; and then lists the blocks newest first. A history with no block prints `history: <empty>`. No id stands above the first `block` line. This is the first block of `prikk log --paths`; the `operation` lines come with `--paths` only, and `…` marks what is left out.
 
 ```text
 …
 ref: heads/main
 current branch: heads/main
+update-seq: 4
 block 65e0fb1590492410af7c92d793094ca4b91951f134ead958b7480499f861e9bc
-  ref-state: a1c24a8b3cb6e4488760bb49fd4c22d509e5409fac483992d81cff183d4256c4
-  update-seq: 4
   kind: Normal
   rollback-block: true
   parents: 1
   patches: 1
   rollback-patches: 1
-  required-attestations: 0
   patch fe417eb0beb30bc97b660fc6eef5ffe55a6db0ef5cd3ff2883af3cbc8497b28c: undo other
-  previous-ref-state: e20dd7969a4c4a5e5bd88140cb551691aa290ebbcedc8a4982f42595824bef67
   operation fe417eb0beb30bc97b660fc6eef5ffe55a6db0ef5cd3ff2883af3cbc8497b28c: delete-node: other.txt
 …
 ```
 
 | Line | Meaning |
 |---|---|
+| `update-seq:` | how many updates the ref has had, where it stands now; not printed for a block id |
 | `block <id>` | the block the entry names |
-| `ref-state:`, `update-seq:` | the ref state and its update sequence; entries are ordered by update sequence, not by date |
 | `kind:` | the block kind (`Root`, `Normal` or `Merge`) |
 | `rollback-block:`, `rollback-patches:` | whether the block is a rollback block, and how many of its patches are rollback patches |
 | `parents:`, `patches:` | how many parents and patches the block has |
-| `required-attestations:` | how many attestations the ref state requires |
+| `merged from: <id> (…)` | for a merge: the other side, and the command that lists it |
 | `patch <id>: <message>` | one line for each patch |
 | `recognized by <key id> (<outcome>)` | one line for each held claim that recognizes the block |
-| `previous-ref-state:` | the ref state before this one; `<none>` for the first |
 | `operation <patch id>: <kind>: <path>[ -> <path>]` | one line for each operation, with `--paths` only |
+
+`--positions` prints one entry for each state, each with four more lines: `ref-state:` (the state), `update-seq:` (its sequence number; entries are ordered by it, not by date), `required-attestations:` (how many attestations the state requires) and `previous-ref-state:` (the state before it; `<none>` for the first).
+
+```text
+…
+block 65e0fb1590492410af7c92d793094ca4b91951f134ead958b7480499f861e9bc
+  ref-state: a1c24a8b3cb6e4488760bb49fd4c22d509e5409fac483992d81cff183d4256c4
+  update-seq: 4
+  kind: Normal
+  …
+  required-attestations: 0
+  patch fe417eb0beb30bc97b660fc6eef5ffe55a6db0ef5cd3ff2883af3cbc8497b28c: undo other
+  previous-ref-state: e20dd7969a4c4a5e5bd88140cb551691aa290ebbcedc8a4982f42595824bef67
+…
+```
 
 No line is a time: [no record carries one](../data-model.md#blocks).
 
 A commit message is text another person may have written, so a control character in it is shown as its code point (`\u{1b}`) and is not sent to your terminal. An escape sequence, a carriage return, a C1 control and the bidirectional controls are made visible. Quotes, backslashes, other scripts and emoji are shown as they are, and a message of several lines keeps its lines. `status`, `uncommit --plan-only` and `doctor --restore-queue-target` show messages the same way; `--format json` is unchanged. File content is shown the same way, and only on a terminal: `show`, `diff` and `cat` make a control character in a file visible when standard output is a terminal, while a pipe, a file and `cat --output` get the bytes as they are.
 
-`--format json` prints `log-report-v1`: the same facts for each block. The fields are listed at [`log-report-v1`](../json.md#log-report-v1). Four of them need a word here.
+`--format json` prints `log-report-v2`: the same facts for each block, and once for the document where the ref stands (`position`: `ref_state_id`, `update_seq` and `required_attestation_count`, or `null` for a block id and for a branch with no block). The fields are listed at [`log-report-v2`](../json.md#log-report-v2). With `--positions` it prints `log-report-v1`, as 0.72.0 printed it for `log`: the same document, byte for byte. Four fields of the history need a word here.
 
-- **`parent_block_ids`** holds the block's own parents as stored, `[]` for a root block. They are stored sorted by object id, so the order means nothing: a merge has no first parent to read from it ([Block lineage](../data-model-lifecycle.md#block-lineage)). `parent_count` equals the length.
+- **`parent_block_ids`** holds the block's own parents as stored, `[]` for a root block. They are stored sorted by object id, so the order means nothing: a merge has no first parent to read from it ([Block lineage](../data-model-lifecycle.md#block-lineage)). `parent_count` equals the length. `mainline_parent_id` is the one the list goes on with, `null` for a root.
 - **`sealed_by`** holds the maintainer key ids that the block's own signatures record, in stored order. It is as recorded, not as trusted: it lists the keys whether or not this repository has adopted them, so it reads the same before and after `prikk trust maintainer remove` of a sealer. A block sealed by two keys lists both. `verify --format json` carries the same list as `block_seals[].sealed_by`. `bundle preview`'s `sealed_by` lists the signatures of the delivered tip's ref state instead, and the two can differ. Which signatures verify against the adopted keys is answered by `prikk verify` and, for a delivery, by `bundle preview`'s `sealed_by_signatures`.
 - **`recognized_by`** is an array on every block, `[]` when no claim recognizes it, with the items `{claim_id, signature: {outcome, key_id}}`. It is an array because one block can have several claims.
 - **`truncated`** and **`operations`** are the ones described above. `operations` is present only with `--paths`.

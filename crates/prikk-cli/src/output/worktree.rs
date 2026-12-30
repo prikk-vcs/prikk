@@ -2,8 +2,8 @@
 use crate::stdout::println;
 use prikk_object::ObjectId;
 use prikk_store::{
-    DeclarationOutcome, DeclarationResolution, HistoryEntry, LogOperation, RecognizingClaim,
-    RefHistory, RepositoryLayout, WorktreeChangeKind, WorktreeStatusReport,
+    DeclarationOutcome, DeclarationResolution, LogOperation, PositionEntry, RecognizingClaim,
+    RefPositions, RepositoryLayout, WorktreeChangeKind, WorktreeStatusReport,
 };
 use std::collections::BTreeMap;
 
@@ -301,7 +301,7 @@ pub(crate) fn print_worktree_status_json(
 
 /// RFC 151 §2.4: `"current_branch"` beside `"ref"`, additive within `worktree-status-report-v1` and
 /// `log-report-v1`. `null` is a pointer the default could not resolve, never an omitted field.
-fn push_current_branch_field(json: &mut String, current_branch: Option<&str>) {
+pub(super) fn push_current_branch_field(json: &mut String, current_branch: Option<&str>) {
     match current_branch {
         Some(branch) => json.push_str(&format!(
             "  \"current_branch\": {},\n",
@@ -370,10 +370,10 @@ fn rename_detail(resolution: &DeclarationResolution) -> String {
     }
 }
 
-/// Print ref history.
-pub(crate) fn print_history(
+/// Print the positions of a ref (`log --positions`: what `log` listed before 0.73.0).
+pub(crate) fn print_positions(
     layout: &RepositoryLayout,
-    history: &RefHistory,
+    history: &RefPositions,
     current_branch: Option<&str>,
     operations: Option<&[Option<Vec<LogOperation>>]>,
     recognized: &BTreeMap<ObjectId, Vec<RecognizingClaim>>,
@@ -429,19 +429,19 @@ pub(crate) fn print_history(
 }
 
 /// `prikk log --format json` (RFC 146): `log-report-v1`, carrying every fact
-/// [`print_history`] does, mirroring `HistoryEntry`'s own nesting rather than flattening it. The
+/// [`print_positions`] does, mirroring `PositionEntry`'s own nesting rather than flattening it. The
 /// `repository` field matches `status-report-v1`/`worktree-status-report-v1`'s own precedent
 /// (`layout.prikk_dir().display()`), for the same reason: it is already crate-wide convention
 /// (RFC 146 §5's own deliberate-choice question is answered by following it, not departing from
 /// it for this one schema alone).
 ///
 /// **`previous_ref_state_id: None` becomes `null`, never an error** (RFC 146 rule 2, the genesis
-/// block's own case) — `patch_messages` mirrors `HistoryEntry`'s own split from `patch_count`
+/// block's own case) — `patch_messages` mirrors `PositionEntry`'s own split from `patch_count`
 /// rather than inventing a `null`-padded entry per unmessaged patch, which would require
 /// enumerating every patch in the block (RFC 146 rule 2's "no new computation").
-pub(crate) fn print_history_json(
+pub(crate) fn print_positions_json(
     layout: &RepositoryLayout,
-    history: &RefHistory,
+    history: &RefPositions,
     current_branch: Option<&str>,
     operations: Option<&[Option<Vec<LogOperation>>]>,
     recognized: &BTreeMap<ObjectId, Vec<RecognizingClaim>>,
@@ -483,7 +483,7 @@ pub(crate) fn print_history_json(
 }
 
 /// `["a", "b"]` on one line, `[]` when empty.
-fn push_json_string_array(json: &mut String, items: impl Iterator<Item = String>) {
+pub(super) fn push_json_string_array(json: &mut String, items: impl Iterator<Item = String>) {
     json.push('[');
     for (index, item) in items.enumerate() {
         if index > 0 {
@@ -496,7 +496,7 @@ fn push_json_string_array(json: &mut String, items: impl Iterator<Item = String>
 
 fn push_history_entry(
     json: &mut String,
-    entry: &HistoryEntry,
+    entry: &PositionEntry,
     operations: Option<&[LogOperation]>,
     recognized_by: &[RecognizingClaim],
 ) {

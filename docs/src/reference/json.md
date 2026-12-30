@@ -99,7 +99,7 @@ The whole promise, and nothing else is promised:
 | `not-a-repository` | the directory holds no `.prikk` |
 | `point-not-found` | this point names no block this command can read at: an absent ref, a block id the repository does not hold, a block id of another kind (`object <id> is a patch, not a block`), or a block id where the command needs a branch (`log`, `worktree-status`); also `cat` of a path on a branch that has no published history yet (`tree` and `log` answer such a branch with an empty listing, exit 0). The message says which |
 | `object-not-found` | `show` of an id the store does not hold |
-| `not-an-ancestor` | `log --after <block>`: the repository holds the block and the ref's own listing does not contain it: a block of another branch, one that is in the history only as a merge's parent, or a block in the history of a tag given as `--ref` (a tag names one block and has no range of entries after another). For the first two the message names `prikk log --ref <ref> --paths`, which builds an index from the root; for a tag it names `prikk log --ref <branch> --after <block>` |
+| `not-an-ancestor` | `log --after <block>`: the repository holds the block and the history the listing walks does not contain it: a block of another branch, or one behind the ref only through the other side of a merge. The message names `prikk log --ref <ref> --paths`, which builds an index from the root, and for a block of the other side of a merge `prikk log --ref <block>`, which lists that side |
 | `path-not-found` | `cat`: the point resolves and the path is not a file there |
 | `lock-conflict` | another command holds a lock, or is publishing: wait and run the command again. `archive export` and `archive import` print it too |
 | `interrupted-publication` | a publication stopped before it finished; the message names `prikk ref complete` or `prikk unlock` |
@@ -590,7 +590,7 @@ Every code `doctor` prints: its own (`PRIKK-DOCTOR-*`) and the ones it passes th
 
 ## `log-report-v1`
 
-**Command:** `prikk log --format json`. **Exit codes:** 0. **Since:** 0.39.0. A ref's published history, newest first.
+**Command:** `prikk log --positions --format json` (since 0.73.0; plain `prikk log --format json` prints [`log-report-v2`](#log-report-v2), and before 0.73.0 it printed this document). **Exit codes:** 0. **Since:** 0.39.0. The states a ref held, newest first: one entry for each ref state of the chain, with its position (`ref_state_id`, `update_seq`, `previous_ref_state_id`) and the block it published.
 
 | path | type | presence | since | notes |
 |---|---|---|---|---|
@@ -598,15 +598,6 @@ Every code `doctor` prints: its own (`PRIKK-DOCTOR-*`) and the ones it passes th
 | `blocks[]` | object | P | 0.39.0 |  |
 | `blocks[].block_id` | string | P | 0.39.0 |  |
 | `blocks[].kind` | string | P | 0.39.0 | open: Root, Normal, Merge; these capitalised spellings are shipped |
-| `blocks[].operations` | array | A | 0.60.0 | A: present exactly when `--paths` was given and the block has one starting state; never `null`. A block with none (more than one parent and no mainline) has no key: its `kind` says why, and `show` refuses it too. `--paths` reads a ref this repository published and refuses a received one. One replay serves the whole listing: [Commands: Read history and files](commands/read.md#--paths-the-paths-each-block-touched) |
-| `blocks[].operations[]` | object | P | 0.60.0 | one per operation, in the block's patch order: the `kind` and `paths` that `show` prints for it, and no `content`; a test holds the equality on a history with every kind and a merge |
-| `blocks[].operations[].kind` | string | P | 0.60.0 | open: create-file, edit-text, delete-node, replace-binary, rename-path, change-perm, create-symlink; as `show`'s `operations[].kind` |
-| `blocks[].operations[].patch_id` | string | P | 0.60.0 | the patch the operation is in |
-| `blocks[].operations[].paths` | array | P | 0.60.0 | one path, or two for `rename-path` (old, new) |
-| `blocks[].operations[].paths[]` | object | P | 0.60.0 | a path is `{path}` or `{unresolved_node_id, reason}`, as in [`show-report-v1`](#show-report-v1) |
-| `blocks[].operations[].paths[].path` | string | A | 0.60.0 | A: as in [`show-report-v1`](#show-report-v1) |
-| `blocks[].operations[].paths[].reason` | string | A | 0.60.0 | [code] A: as in `show-report-v1` |
-| `blocks[].operations[].paths[].unresolved_node_id` | string | A | 0.60.0 | [code] A: as in `show-report-v1` |
 | `blocks[].parent_block_ids` | array | P | 0.56.0 |  |
 | `blocks[].parent_block_ids[]` | string | P | 0.56.0 |  |
 | `blocks[].parent_count` | integer | P | 0.39.0 |  |
@@ -634,6 +625,54 @@ Every code `doctor` prints: its own (`PRIKK-DOCTOR-*`) and the ones it passes th
 | `repository` | string | P | 0.39.0 |  |
 | `schema_version` | string | P | 0.39.0 | closed: log-report-v1 |
 | `truncated` | boolean | P | 0.60.0 | true exactly when the ref's history holds more blocks than were listed (`--limit`; with `--after`, the blocks after that one): a history of exactly `--limit` blocks is `false`, and `--limit 0` on a history with any block is `true`. The text prints no such line |
+
+## `log-report-v2`
+
+**Command:** `prikk log --format json`. **Exit codes:** 0. **Since:** 0.73.0. The history of a branch, a tag, a received ref or a block, newest first: the blocks from the one the point names, along the mainline to the root. The four position fields of 0.72.0 (`ref_state_id`, `update_seq`, `previous_ref_state_id`, `required_attestation_count`) are no longer fields of a block: `position` says once where the ref stands, and [`log-report-v1`](#log-report-v1) under `prikk log --positions` lists every state a ref held. A reader that indexes a history by path asks once for the whole of it: with `--limit` large enough, `truncated` is `false`.
+
+| path | type | presence | since | notes |
+|---|---|---|---|---|
+| `blocks` | array | P | 0.39.0 |  |
+| `blocks[]` | object | P | 0.39.0 |  |
+| `blocks[].block_id` | string | P | 0.39.0 |  |
+| `blocks[].kind` | string | P | 0.39.0 | open: Root, Normal, Merge; these capitalised spellings are shipped |
+| `blocks[].mainline_parent_id` | string | N | 0.73.0 | the block this list goes on with after this one: the mainline parent of a merge, the sole parent of any other block; `null` for the root. A block of `parent_block_ids` that is not the mainline parent is the other side of a merge: `prikk log --ref <that id>` lists it |
+| `blocks[].operations` | array | A | 0.60.0 | A: present exactly when `--paths` was given and the block has one starting state; never `null`. A block with none (more than one parent and no mainline) has no key: its `kind` says why, and `show` refuses it too. `--paths` reads a ref this repository published and refuses a received one. One replay serves the whole listing: [Commands: Read history and files](commands/read.md#--paths-the-paths-each-block-touched) |
+| `blocks[].operations[]` | object | P | 0.60.0 | one per operation, in the block's patch order: the `kind` and `paths` that `show` prints for it, and no `content`; a test holds the equality on a history with every kind and a merge |
+| `blocks[].operations[].kind` | string | P | 0.60.0 | open: create-file, edit-text, delete-node, replace-binary, rename-path, change-perm, create-symlink; as `show`'s `operations[].kind` |
+| `blocks[].operations[].patch_id` | string | P | 0.60.0 | the patch the operation is in |
+| `blocks[].operations[].paths` | array | P | 0.60.0 | one path, or two for `rename-path` (old, new) |
+| `blocks[].operations[].paths[]` | object | P | 0.60.0 | a path is `{path}` or `{unresolved_node_id, reason}`, as in [`show-report-v1`](#show-report-v1) |
+| `blocks[].operations[].paths[].path` | string | A | 0.60.0 | A: as in [`show-report-v1`](#show-report-v1) |
+| `blocks[].operations[].paths[].reason` | string | A | 0.60.0 | [code] A: as in `show-report-v1` |
+| `blocks[].operations[].paths[].unresolved_node_id` | string | A | 0.60.0 | [code] A: as in `show-report-v1` |
+| `blocks[].parent_block_ids` | array | P | 0.56.0 |  |
+| `blocks[].parent_block_ids[]` | string | P | 0.56.0 |  |
+| `blocks[].parent_count` | integer | P | 0.39.0 |  |
+| `blocks[].patch_count` | integer | P | 0.39.0 |  |
+| `blocks[].patch_messages` | array | P | 0.39.0 |  |
+| `blocks[].patch_messages[]` | object | P | 0.39.0 |  |
+| `blocks[].patch_messages[].message` | string | P | 0.39.0 |  |
+| `blocks[].patch_messages[].patch_id` | string | P | 0.39.0 |  |
+| `blocks[].recognized_by` | array | P | 0.60.0 | who first sealed the block, from the claim container that already holds it: one item per held claim that recognizes the block, in claim-id order; `[]` when none does; always written, never `null`. The text prints one `recognized by <key id> (<outcome>)` line per claim: [Commands: Read history and files](commands/read.md#recognized-by-who-first-sealed-a-block) |
+| `blocks[].recognized_by[]` | object | P | 0.60.0 | [code] held by a test of its own: `{claim_id, signature: {outcome, key_id}}`, the shape of `extract`'s `chain[].other_candidates[]` |
+| `blocks[].recognized_by[].claim_id` | string | P | 0.60.0 | [code] |
+| `blocks[].recognized_by[].signature` | object | P | 0.60.0 | [code] |
+| `blocks[].recognized_by[].signature.key_id` | string | N | 0.60.0 | [code] `null` for a claim that carries no maintainer signature |
+| `blocks[].recognized_by[].signature.outcome` | string | P | 0.60.0 | [code] open: sound, unverifiable, invalid |
+| `blocks[].rollback_block` | boolean | P | 0.39.0 | true for a block that records a rollback |
+| `blocks[].rollback_patch_count` | integer | P | 0.39.0 |  |
+| `blocks[].sealed_by` | array | P | 0.39.0 |  |
+| `blocks[].sealed_by[]` | string | P | 0.39.0 |  |
+| `current_branch` | string | N | 0.42.0 | the branch `.prikk/current-branch` names, open or closed. `null` means one thing: the pointer names a branch that does not exist, or cannot be read. A writer that would default to a closed current branch refuses: [Commands: Branches and tags](commands/branches.md#a-closed-branch) |
+| `position` | object | N | 0.73.0 | where the ref stands now: the ref state it holds. `null` when the point is a block id (a block is not a ref) and for a branch that holds no block yet |
+| `position.ref_state_id` | string | P | 0.73.0 | the current ref state of the ref |
+| `position.required_attestation_count` | integer | P | 0.73.0 | the attestations the current ref state requires |
+| `position.update_seq` | integer | P | 0.73.0 | how many updates the ref has had; the text prints it as `update-seq` |
+| `ref` | string | P | 0.73.0 | the point that was read: a ref name, or the block id when one was given |
+| `repository` | string | P | 0.39.0 |  |
+| `schema_version` | string | P | 0.73.0 | closed: log-report-v2 |
+| `truncated` | boolean | P | 0.60.0 | true exactly when the history holds more blocks than were listed (`--limit`; with `--after`, the blocks after that one): a history of exactly `--limit` blocks is `false`, and `--limit 0` on a history with any block is `true`. The text prints no such line |
 
 ## `merge-plan-v1`
 
@@ -985,8 +1024,8 @@ What the text prints, and the ids the document carries. Generated from the one t
 | `patches[].queued` | boolean | P | 0.42.0 |  |
 | `patches[].resolved_through_claim_id` | string | N | 0.56.0 | `null` unless a pending patch's path resolved through a claim |
 | `patches[].state` | string | P | 0.56.0 | open: queued, pending, sealed, unclaimed |
-| `recognized_by` | array | P | 0.60.0 | who first sealed the block, as `blocks[].recognized_by[]` of [`log-report-v1`](#log-report-v1): one item per held claim that recognizes the block; `[]` when none does and for a patch id; always written |
-| `recognized_by[]` | object | P | 0.60.0 | [code] as in `log-report-v1` |
+| `recognized_by` | array | P | 0.60.0 | who first sealed the block, as `blocks[].recognized_by[]` of [`log-report-v2`](#log-report-v2): one item per held claim that recognizes the block; `[]` when none does and for a patch id; always written |
+| `recognized_by[]` | object | P | 0.60.0 | [code] as in `log-report-v2` |
 | `recognized_by[].claim_id` | string | P | 0.60.0 | [code] |
 | `recognized_by[].signature` | object | P | 0.60.0 | [code] |
 | `recognized_by[].signature.key_id` | string | N | 0.60.0 | [code] |
@@ -1000,7 +1039,7 @@ What the text prints, and the ids the document carries. Generated from the one t
 | path | type | presence | since | notes |
 |---|---|---|---|---|
 | `active_wal_records` | integer | P | 0.35.0 |  |
-| `current_branch` | string | N | 0.42.0 | the branch `.prikk/current-branch` names, open or closed; `null` as for [`log-report-v1`](#log-report-v1) |
+| `current_branch` | string | N | 0.42.0 | the branch `.prikk/current-branch` names, open or closed; `null` as for [`log-report-v2`](#log-report-v2) |
 | `heads_main_ref_state` | string | N | 0.35.0 | the id of `heads/main`'s current ref state, `null` when `heads/main` has none |
 | `interrupted_materialization` | object | N | 0.43.0 | `null` unless a checkout or switch stopped part-way: `{routes: [string]}`, the commands that finish it ([Commands: Record your work](commands/record.md#the-interrupted-marker)) |
 | `interrupted_materialization.routes` | array | P | 0.43.0 | [code] the one command the marker names (`prikk checkout --patch-materialize-delete --ref <ref>` for a stopped run of that form), as text; two only where the marker names no target and the current branch is published |
@@ -1449,7 +1488,7 @@ What the text prints, and the ids the document carries. Generated from the one t
 | `changes[].path` | string | P | 0.38.0 |  |
 | `changes[].refusal` | string | N | 0.39.0 | why `commit` would refuse this path; `null` when `authoring` is `authored` |
 | `clean` | boolean | P | 0.38.0 | true when there is no change |
-| `current_branch` | string | N | 0.42.0 | the branch `.prikk/current-branch` names, open or closed; `null` as for [`log-report-v1`](#log-report-v1) |
+| `current_branch` | string | N | 0.42.0 | the branch `.prikk/current-branch` names, open or closed; `null` as for [`log-report-v2`](#log-report-v2) |
 | `declarations` | array | P | 0.38.0 |  |
 | `declarations[]` | object | P | 0.38.0 |  |
 | `declarations[].content_changed` | boolean | N | 0.43.0 | `null` for every resolution but `rename`, and for a rename whose destination is not a regular file |

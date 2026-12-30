@@ -288,7 +288,7 @@ fn tutorial_sequence_runs_exactly_as_the_page_shows_it() {
         "history repository: ",
         "ref: heads/main\n",
         "current branch: heads/main\n",
-        "  update-seq: 1\n",
+        "update-seq: 1\n",
         "  kind: Root\n",
         "  parents: 0\n",
         "  patches: 1\n",

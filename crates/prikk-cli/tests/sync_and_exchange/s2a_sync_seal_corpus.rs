@@ -105,8 +105,9 @@ fn canonical(value: &Value) -> String {
 /// hashed canonically. A text replacement of the printed path is platform-shaped (macOS resolves the temporary directory through
 /// `/private/var`; Windows prints backslashes, escaped inside JSON), so the path is never compared as text.
 fn log_json_digest(receiver: &Path) -> String {
+    // 0.73.0: the recorded digest is of the list of positions (`log-report-v1`), which `--positions` prints byte for byte as 0.72.0 did, so the value still stands.
     let log = support::prikk(receiver)
-        .args(["log", "--format", "json"])
+        .args(["log", "--positions", "--format", "json"])
         .output()
         .unwrap();
     let mut document = support::json::parse(&String::from_utf8_lossy(&log.stdout));

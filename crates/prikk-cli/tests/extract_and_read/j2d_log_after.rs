@@ -162,7 +162,7 @@ fn the_refusals_name_their_ids_and_what_works() {
         "{message}"
     );
 
-    // A block that is in `heads/main`'s history only as a parent of its merge: in the history, not an entry.
+    // A block that is in `heads/main`'s history only as the other side of its merge: behind it, not on its mainline.
     let main_tip = block_id_of(&repo, "heads/main");
     let merged = support::prikk(&repo)
         .env("PRIKK_MAINTAINER_KEY_ID", support::MAINTAINER_KEY_ID)
@@ -187,7 +187,8 @@ fn the_refusals_name_their_ids_and_what_works() {
     assert_eq!(document.get("refusal").as_str(), "not-an-ancestor");
     let message = document.get("message").as_str();
     assert!(
-        message.contains("only as a parent of a merge")
+        message.contains("only through the other side of a merge")
+            && message.contains(&format!("prikk log --ref {side}"))
             && message.contains("prikk log --ref heads/main --paths"),
         "{message}"
     );
@@ -264,10 +265,10 @@ fn a_patch_id_or_a_ref_state_id_is_point_not_found() {
     }
 }
 
-/// **On a tag ref, an ancestor of the block the tag names** gets the sentence that says a tag has no range, not the merge-parent one; the id stays `not-an-ancestor`.
-/// A branch's merge-parent sentence is unchanged (the test above). **Red control** (`…part3-tag-sentence.log`): the tag sentence removed.
+/// **A tag has a history** (0.73.0): `--after` over it lists the blocks after the named ancestor, as for a branch; the refusal that said *a tag names one block and has no
+/// range* is gone. A block that is in no history of the tag keeps the ordinary sentence. **Red control:** the old tag sentence put back fails the listing.
 #[test]
-fn on_a_tag_a_mainline_ancestor_is_told_a_tag_has_no_range() {
+fn on_a_tag_after_lists_the_blocks_after_an_ancestor() {
     let repo = history("s1p3-tag");
     let log = log_json(&repo, &[]);
     let blocks = log.get("blocks").as_array();
@@ -279,16 +280,20 @@ fn on_a_tag_a_mainline_ancestor_is_told_a_tag_has_no_range() {
         &support::tag_create(&repo, "tags/v1", "heads/main"),
         "tag create",
     );
-    let document = refusal(&repo, &["--ref", "tags/v1", "--after", &older]);
-    assert_eq!(document.get("refusal").as_str(), "not-an-ancestor");
-    let message = document.get("message").as_str();
-    assert!(
-        message.contains("tags/v1 is a tag") && message.contains("no range"),
-        "{message}"
-    );
-    assert!(
-        !message.contains("merge"),
-        "a tag's sentence does not talk about a merge's parent: {message}"
+    let after = log_json(&repo, &["--ref", "tags/v1", "--after", &older]);
+    let listed: Vec<&str> = after
+        .get("blocks")
+        .as_array()
+        .iter()
+        .map(|block| block.get("block_id").as_str())
+        .collect();
+    let expected: Vec<&str> = blocks[..blocks.len() - 1]
+        .iter()
+        .map(|block| block.get("block_id").as_str())
+        .collect();
+    assert_eq!(
+        listed, expected,
+        "everything after the ancestor, newest first"
     );
     // A block that is in no history of the tag keeps the ordinary sentence.
     let nowhere = "ab".repeat(32);

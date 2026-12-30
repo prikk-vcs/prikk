@@ -3,9 +3,10 @@
 use std::collections::HashSet;
 
 use prikk_error::{PrikkError, Result};
-use prikk_object::{BlockKind, BlockPayload, ObjectEnvelope, ObjectId, ObjectType};
+use prikk_object::{BlockPayload, ObjectEnvelope, ObjectId, ObjectType};
 
 use crate::object_store::ObjectReader;
+use crate::patch_replay::read::mainline_or_sole_parent;
 
 /// Return the single-parent chain from oldest to newest.
 pub(super) fn single_parent_chain(
@@ -33,25 +34,6 @@ pub(super) fn single_parent_chain(
     }
     newest_first.reverse();
     Ok(newest_first)
-}
-
-/// The parent inverse planning continues through: mainline only for a `Merge` block (DC-75, same
-/// state-derivation category as `block_state.rs`'s replay walk), the sole parent for `Normal`, none
-/// for `Root`. `Ok(None)` at genesis is not an error; the outer `None` is reserved for a non-`Merge`
-/// block with more than one parent, or a `Merge` block with no valid mainline parent.
-fn mainline_or_sole_parent(block: &BlockPayload) -> Option<Option<ObjectId>> {
-    if block.kind == BlockKind::Merge {
-        let mainline = block.mainline_parent_id?;
-        if !block.parent_block_ids.contains(&mainline) {
-            return None;
-        }
-        return Some(Some(mainline));
-    }
-    match block.parent_block_ids.as_slice() {
-        [] => Some(None),
-        [parent] => Some(Some(*parent)),
-        _ => None,
-    }
 }
 
 /// Read and decode a Block payload.

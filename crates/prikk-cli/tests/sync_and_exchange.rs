@@ -11,6 +11,8 @@ mod j3a_sync_accept_json;
 mod j3d_authoring_and_delivery;
 #[path = "sync_and_exchange/k1_see_who_wrote_it.rs"]
 mod k1_see_who_wrote_it;
+#[path = "sync_and_exchange/l1_positions_are_what_0_72_0_printed.rs"]
+mod l1_positions_are_what_0_72_0_printed;
 #[path = "sync_and_exchange/p3b_streaming_accept.rs"]
 mod p3b_streaming_accept;
 #[path = "sync_and_exchange/part8_the_log_of_work_taken_back_is_never_ignored.rs"]

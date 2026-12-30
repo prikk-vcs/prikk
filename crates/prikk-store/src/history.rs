@@ -1,7 +1,9 @@
 //! Read-only sealed-history inspection helpers.
 //!
-//! PR-014 exposes a small history view built from the current RefState chain. It is intentionally
-//! read-only and does not perform graph traversal beyond the published ref-state lineage.
+//! **Two lists, two questions** (0.73.0). [`blocks`] is **the history** of a point: the blocks along the mainline, newest first; `prikk log` lists it.
+//! The functions here are **the positions** of a ref: every RefState the ref held here, newest first, each with the block it named; `prikk log --positions`
+//! lists them, and `trust maintainer retire --at` counts from them. A block a ref held a position at and a later state left behind (the other side of a
+//! merge, say) is a position and not a block of the history, and the other way round.
 
 use std::collections::HashSet;
 
@@ -15,9 +17,14 @@ use crate::refs::{RefStore, resolve_ref_tip_block};
 use crate::rollback::verify::verify_rollback_patch_envelope;
 
 mod ancestry;
+mod blocks;
 mod operations;
 
 pub use ancestry::{LocalRefName, block_is_in_ref_history};
+pub use blocks::{
+    BlockEntry, BlockHistory, HistoryAfter, HistoryPosition, load_block_history,
+    load_block_history_after,
+};
 pub use operations::{LogOperation, load_history_operations};
 
 /// Default number of history entries shown by the CLI.
@@ -25,17 +32,17 @@ pub const DEFAULT_HISTORY_LIMIT: usize = 20;
 
 /// Read-only history view for a single ref.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct RefHistory {
+pub struct RefPositions {
     /// Human-readable ref name.
     pub ref_name: String,
     /// Entries ordered from newest to oldest.
-    pub entries: Vec<HistoryEntry>,
+    pub entries: Vec<PositionEntry>,
     /// `true` exactly when the ref's history holds more entries than `entries` lists (0.60.0 J-2c): the walk stopped at the limit with a previous
     /// RefState still to read. `false` when the whole history is listed -- including a history of exactly `limit` entries.
     pub truncated: bool,
 }
 
-impl RefHistory {
+impl RefPositions {
     /// Return true when the ref has no published history.
     #[must_use]
     pub fn is_empty(&self) -> bool {
@@ -46,7 +53,7 @@ impl RefHistory {
 /// One published RefState and its target Block summary.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
-pub struct HistoryEntry {
+pub struct PositionEntry {
     /// RefState object ID for this publication.
     pub ref_state_id: ObjectId,
     /// Target Block object ID.
@@ -80,7 +87,7 @@ pub struct HistoryEntry {
     pub patch_messages: Vec<PatchMessage>,
 }
 
-/// One patch's message, found while building a [`HistoryEntry`].
+/// One patch's message, found while building a [`PositionEntry`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PatchMessage {
     /// The Patch object carrying this message.
@@ -94,11 +101,11 @@ pub struct PatchMessage {
 ///
 /// The function follows `RefState.previous_ref_state_id` links and validates that every RefState
 /// targets a persisted Block that decodes successfully. `limit == 0` means no entries are returned.
-pub fn load_ref_history(
+pub fn load_ref_positions(
     layout: &RepositoryLayout,
     ref_name: &str,
     limit: usize,
-) -> Result<RefHistory> {
+) -> Result<RefPositions> {
     let ref_store = RefStore::new(layout.clone());
     // 0.59.0 RS2b: the pointer is read first and the snapshot opened after it, so the snapshot holds every RefState and Block the pointer names.
     let mut current = ref_store.read_current_ref_state_id(ref_name)?;
@@ -131,7 +138,7 @@ pub fn load_ref_history(
         current = ref_state.previous_ref_state_id;
     }
 
-    Ok(RefHistory {
+    Ok(RefPositions {
         ref_name: ref_name.to_string(),
         entries,
         truncated: current.is_some(),
@@ -139,16 +146,16 @@ pub fn load_ref_history(
 }
 
 /// **The tip entry of each ref, from one object snapshot** (0.67.0 N2): for each `(ref name, ref-state id)` that one read of the pointer index
-/// gave, what [`load_ref_history`] with a limit of 1 gives, by the same reads, so with the same errors; without reading the pointer again and
+/// gave, what [`load_ref_positions`] with a limit of 1 gives, by the same reads, so with the same errors; without reading the pointer again and
 /// opening the object index once per ref (2,002 opens at 2,000 tags, the square of the refs in all). Open the snapshot after the pointer read
 /// (0.59.0 RS2b), so it holds every object the pointers name.
 ///
 /// # Errors
-/// As [`load_ref_history`]'s, for the first ref that has one.
+/// As [`load_ref_positions`]'s, for the first ref that has one.
 pub(crate) fn tip_entries(
     object_store: &ObjectReadSnapshot,
     refs: &[crate::refs::RefPointerSummary],
-) -> Result<Vec<HistoryEntry>> {
+) -> Result<Vec<PositionEntry>> {
     refs.iter()
         .map(|pointer| {
             let ref_state = read_ref_state(object_store, pointer.ref_state_id, &pointer.ref_name)?;
@@ -158,91 +165,20 @@ pub(crate) fn tip_entries(
         .collect()
 }
 
-/// What [`load_ref_history_after`] found.
-#[derive(Debug, Clone, PartialEq, Eq)]
-#[non_exhaustive]
-pub enum HistoryAfter {
-    /// The ref lists the named block: the entries after it, newest first (`truncated` as for [`load_ref_history`], over the range after it).
-    Listed(RefHistory),
-    /// The ref's own listing does not contain the named block, so no range "after" it exists. `in_history` says whether the block is in the ref's history
-    /// at all ([`block_is_in_ref_history`]: as a parent of a merge, say) -- the reader's message differs, the refusal does not.
-    NotListed {
-        /// The block is an ancestor of the ref's tip through some parent, but is not one of the ref's own entries.
-        in_history: bool,
-    },
-}
-
-/// Load the entries of a local ref **after** `after`, newest first: the ref's entries from its tip down to, and **not including**, the entry whose block is
-/// `after` (0.60.0 J-2d). `limit` bounds the listing as for [`load_ref_history`], and `truncated` is true iff the range after `after` holds more entries
-/// than were listed. A block the ref does not list as an entry is [`HistoryAfter::NotListed`], never an empty range.
-///
-/// # Errors
-/// Returns an error when the ref's chain cannot be read, or `ref_name` is a received ref.
-pub fn load_ref_history_after(
-    layout: &RepositoryLayout,
-    ref_name: &LocalRefName,
-    after: ObjectId,
-    limit: usize,
-) -> Result<HistoryAfter> {
-    let ref_store = RefStore::new(layout.clone());
-    let mut current = ref_store.read_current_ref_state_id(ref_name.as_str())?;
-    let object_store = ObjectReadSnapshot::open(layout)?;
-    let mut entries = Vec::new();
-    let mut seen = HashSet::new();
-    let mut truncated = false;
-    let mut found = false;
-    while let Some(ref_state_id) = current {
-        if !seen.insert(ref_state_id) {
-            return Err(PrikkError::Integrity(format!(
-                "RefState chain for {} contains a cycle at {ref_state_id}",
-                ref_name.as_str()
-            )));
-        }
-        let ref_state = read_ref_state(&object_store, ref_state_id, ref_name.as_str())?;
-        let (block_id, _tag_envelope) = resolve_ref_tip_block(&object_store, &ref_state)?;
-        if block_id == after {
-            found = true;
-            break;
-        }
-        if entries.len() >= limit {
-            // An entry after `after` that the limit leaves out; the walk goes on only to find `after`.
-            truncated = true;
-        } else {
-            entries.push(history_entry(
-                &object_store,
-                ref_state_id,
-                &ref_state,
-                block_id,
-            )?);
-        }
-        current = ref_state.previous_ref_state_id;
-    }
-    if !found {
-        return Ok(HistoryAfter::NotListed {
-            in_history: block_is_in_ref_history(layout, ref_name, after)?,
-        });
-    }
-    Ok(HistoryAfter::Listed(RefHistory {
-        ref_name: ref_name.as_str().to_string(),
-        entries,
-        truncated,
-    }))
-}
-
 /// Load history for a received ref (DC-78 ruling 4), newest first. Received refs have no ref-log
 /// chain of their own (`received.rs`'s single-overwrite pointer) — this walks the same
-/// `RefState.previous_ref_state_id` links as [`load_ref_history`], starting from the received tip.
+/// `RefState.previous_ref_state_id` links as [`load_ref_positions`], starting from the received tip.
 /// Each RefState's *embedded* name is checked against the origin's own name (the `remotes/` prefix is
 /// a local rename applied only to the received pointer, never written into the objects themselves —
 /// exactly why received refs cannot use `refs/by-id/`'s pointer format, whose consistency check
 /// requires the opposite: pointer name and embedded name to agree).
-pub fn load_received_ref_history(
+pub fn load_received_ref_positions(
     layout: &RepositoryLayout,
     received_ref_name: &str,
     limit: usize,
-) -> Result<RefHistory> {
+) -> Result<RefPositions> {
     let Some(pointer) = crate::received::read_received_pointer(layout, received_ref_name)? else {
-        return Ok(RefHistory {
+        return Ok(RefPositions {
             ref_name: received_ref_name.to_string(),
             entries: Vec::new(),
             truncated: false,
@@ -281,37 +217,35 @@ pub fn load_received_ref_history(
         current = ref_state.previous_ref_state_id;
     }
 
-    Ok(RefHistory {
+    Ok(RefPositions {
         ref_name: received_ref_name.to_string(),
         entries,
         truncated: current.is_some(),
     })
 }
 
-/// One entry of a ref's history: the RefState, and the facts of the Block it names.
+/// One entry of a ref's positions: the RefState, and the facts of the Block it names.
 fn history_entry(
     object_store: &impl ObjectReader,
     ref_state_id: ObjectId,
     ref_state: &RefStatePayload,
     block_id: ObjectId,
-) -> Result<HistoryEntry> {
-    let (block, sealed_by) = read_block(object_store, block_id)?;
-    let rollback_patch_count = count_rollback_patches(object_store, block_id, &block.patch_ids)?;
-    let patch_messages = read_patch_messages(object_store, block_id, &block.patch_ids)?;
-    Ok(HistoryEntry {
+) -> Result<PositionEntry> {
+    let facts = blocks::block_facts(object_store, block_id)?.entry;
+    Ok(PositionEntry {
         ref_state_id,
         block_id,
         update_seq: ref_state.update_seq,
         previous_ref_state_id: ref_state.previous_ref_state_id,
-        block_kind: block.kind,
-        parent_count: block.parent_block_ids.len(),
-        parent_block_ids: block.parent_block_ids.clone(),
-        sealed_by,
-        patch_count: block.patch_ids.len(),
+        block_kind: facts.block_kind,
+        parent_count: facts.parent_count,
+        parent_block_ids: facts.parent_block_ids,
+        sealed_by: facts.sealed_by,
+        patch_count: facts.patch_count,
         required_attestation_count: ref_state.required_attestation_ids.len(),
-        rollback_patch_count,
-        is_rollback_block: rollback_patch_count != 0,
-        patch_messages,
+        rollback_patch_count: facts.rollback_patch_count,
+        is_rollback_block: facts.is_rollback_block,
+        patch_messages: facts.patch_messages,
     })
 }
 

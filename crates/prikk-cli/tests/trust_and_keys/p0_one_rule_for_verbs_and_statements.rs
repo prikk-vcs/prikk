@@ -96,7 +96,17 @@ fn for_a_statement(repo: &Path) -> (String, String) {
 
 /// `heads/main=<block>:<ref-state>`: a point a retirement or rotation statement can name.
 fn a_point(repo: &Path, block: &str) -> String {
-    let log = plain(repo, &["log", "--ref", "heads/main", "--format", "json"]);
+    let log = plain(
+        repo,
+        &[
+            "log",
+            "--positions",
+            "--ref",
+            "heads/main",
+            "--format",
+            "json",
+        ],
+    );
     let doc = parse(&String::from_utf8_lossy(&log.stdout));
     let state = doc.get("blocks").as_array()[0]
         .get("ref_state_id")

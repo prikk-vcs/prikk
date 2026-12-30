@@ -83,9 +83,39 @@ fn parents_as_stored_and_the_sealer_as_recorded_and_the_old_fields_stay() {
         );
     }
 
-    // Additive: the schema name is unchanged and every field `log-report-v1` had is still present.
+    // 0.73.0: `log` is the history, `log-report-v2`: a block, whose fields are what `log-report-v1` said of the block itself, and `mainline_parent_id`. **A position is not a field of a
+    // block**: the four position fields are gone from it, and the document says once where the ref stands.
     let document = support::json::parse(&log_stdout(&repo, &[]));
-    assert_eq!(document.get("schema_version").as_str(), "log-report-v1");
+    assert_eq!(document.get("schema_version").as_str(), "log-report-v2");
+    for field in [
+        "block_id",
+        "kind",
+        "rollback_block",
+        "parent_count",
+        "parent_block_ids",
+        "sealed_by",
+        "patch_count",
+        "rollback_patch_count",
+        "patch_messages",
+        "recognized_by",
+        "mainline_parent_id",
+    ] {
+        newest.get(field);
+    }
+    assert_eq!(
+        newest.get("mainline_parent_id").as_str(),
+        oldest.get("block_id").as_str()
+    );
+    assert!(
+        oldest.get("mainline_parent_id").is_null(),
+        "a root has none"
+    );
+    document.get("position").get("ref_state_id");
+
+    // `log --positions` is the list of 0.72.0: `log-report-v1`, every field it had.
+    let positions = support::json::parse(&log_stdout(&repo, &["--positions"]));
+    assert_eq!(positions.get("schema_version").as_str(), "log-report-v1");
+    let newest = &positions.get("blocks").as_array()[0];
     for field in [
         "block_id",
         "ref_state_id",

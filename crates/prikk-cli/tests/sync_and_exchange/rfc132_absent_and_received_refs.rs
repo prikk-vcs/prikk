@@ -515,6 +515,8 @@ fn control4_an_explicit_absent_ref_refuses_and_the_implicit_fresh_branch_does_no
         [
             "blocks",
             "current_branch",
+            // 0.73.0: where the ref stands, `null` for a branch with no block.
+            "position",
             "ref",
             "repository",
             "schema_version",
@@ -522,7 +524,8 @@ fn control4_an_explicit_absent_ref_refuses_and_the_implicit_fresh_branch_does_no
             "truncated"
         ]
     );
-    assert_eq!(report.get("schema_version").as_str(), "log-report-v1");
+    assert_eq!(report.get("schema_version").as_str(), "log-report-v2");
+    assert!(report.get("position").is_null());
     assert_eq!(report.get("ref").as_str(), "heads/main");
     assert_eq!(report.get("current_branch").as_str(), "heads/main");
     assert!(report.get("blocks").as_array().is_empty());
@@ -728,40 +731,32 @@ fn addendum3_implicit_plan_only_keeps_its_answer_in_a_fresh_repository() {
     }
 }
 
-/// 0.56.0 step 0: `log --ref <block id>` used to exit 0 with an empty history (`"blocks": []`)
-/// instead of a refusal — `require_existing_ref`'s own `LeftToCaller` case (a name that is
-/// neither a known ref kind nor refused) returned `Ok(())`, not a refusal, and the hex string was
-/// then read as a literal, never-found ref name downstream. Now routed through `resolve_point`,
-/// which recognizes the shape and refuses it by name instead: `log` does not yet walk a block's
-/// own (possibly multi-parent) ancestry as history, so a block id that genuinely resolves is
-/// refused explicitly, never silently answered as if it were an empty ref.
+/// 0.56.0 step 0: `log --ref <block id>` used to exit 0 with an empty history (`"blocks": []`) instead of a refusal: the hex string was read as a literal, never-found ref name.
+/// Routed through `resolve_point`, a block id that resolves is a point of the history: **since 0.73.0 `log` lists the history behind it** (its first block is the id), never an
+/// empty success. `log --positions` of it is refused: a block is not a ref and has no positions.
 #[test]
-fn step0_log_ref_block_id_refuses_instead_of_an_empty_success() {
-    let f = fixture("refusals-step0-block-id");
+fn step0_log_ref_block_id_lists_its_history_and_positions_refuse() {
+    let f = fixture("refusals-step0-block-id-src");
     let block_id = f.base.as_str();
 
     let output = run(&f.src, &["log", "--ref", block_id, "--format", "json"]);
-    assert_eq!(
-        output.status.code(),
-        Some(1),
-        "a resolvable block id must refuse, not succeed empty: {}",
-        text(&output)
-    );
+    assert_eq!(output.status.code(), Some(0), "{}", text(&output));
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(
         !stdout.contains("\"blocks\": []"),
         "must never silently answer an empty success: {stdout}"
     );
-    assert!(
-        text(&output).contains("is a block id") && text(&output).contains("more than one parent"),
-        "{}",
-        text(&output)
+    let report = support::json::parse(&stdout);
+    assert_eq!(report.get("ref").as_str(), block_id);
+    assert!(report.get("position").is_null(), "a block is no ref");
+    assert_eq!(
+        report.get("blocks").as_array()[0].get("block_id").as_str(),
+        block_id
     );
 
-    // Text form refuses the same way.
-    let text_output = run(&f.src, &["log", "--ref", block_id]);
-    assert_eq!(text_output.status.code(), Some(1));
-    assert!(text(&text_output).contains("is a block id"));
+    let refused = run(&f.src, &["log", "--positions", "--ref", block_id]);
+    assert_eq!(refused.status.code(), Some(1));
+    assert!(text(&refused).contains("is a block id, and a block is not a ref"));
 }
 
 /// 0.56.0 step 0: an unknown 64-hex id (syntactically a block id, but naming nothing this

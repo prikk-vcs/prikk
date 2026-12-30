@@ -369,8 +369,9 @@ fn an_unreached_block_is_refused_by_name_and_the_named_way_forward_works() {
 #[test]
 fn an_id_that_is_not_a_block_or_does_not_exist_is_refused_saying_what_it_is() {
     let (repo, _old, _new) = source_with_two_blocks("notblock");
+    // A ref state is a position: `log --positions` says it (0.73.0); the patch id is a fact of the block.
     let log = support::prikk(&repo)
-        .args(["log", "--format", "json"])
+        .args(["log", "--positions", "--format", "json"])
         .output()
         .unwrap();
     let json = support::json::parse(&text_of(&log.stdout));

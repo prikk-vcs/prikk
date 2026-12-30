@@ -73,14 +73,14 @@ use args::{
 };
 use commands::CliError;
 use output::{
-    QueueTarget, QueueThresholdStatus, print_active_session_repairs, print_command_help,
-    print_doctor_report, print_help, print_history, print_history_json, print_merge_evidence,
-    print_merge_plan, print_patch_inverse_plan, print_remove_ref_candidates_report,
-    print_repair_tails_report, print_rollback_draft_report, print_rollback_draft_verification,
-    print_rollback_preview_plan, print_show, print_show_json, print_status_json,
-    print_trust_add_json, print_trust_check, print_trust_check_json, print_trust_list,
-    print_trust_list_json, print_verify_report, print_verify_report_json, print_worktree_status,
-    print_worktree_status_json, statement_block,
+    QueueTarget, QueueThresholdStatus, print_active_session_repairs, print_block_history,
+    print_block_history_json, print_command_help, print_doctor_report, print_help,
+    print_merge_evidence, print_merge_plan, print_patch_inverse_plan, print_positions,
+    print_positions_json, print_remove_ref_candidates_report, print_repair_tails_report,
+    print_rollback_draft_report, print_rollback_draft_verification, print_rollback_preview_plan,
+    print_show, print_show_json, print_status_json, print_trust_add_json, print_trust_check,
+    print_trust_check_json, print_trust_list, print_trust_list_json, print_verify_report,
+    print_verify_report_json, print_worktree_status, print_worktree_status_json, statement_block,
 };
 use prikk_store::{
     ActiveLock, ActiveRefMetadata, ActiveSessionRepairStatus, DEFAULT_ACTIVE_NAME,
@@ -88,8 +88,8 @@ use prikk_store::{
     MergeEvidenceTarget, MoveHints, RefItemStatus, RefStore, RepositoryLayout, VerifyOptions, Wal,
     WorktreePatchCommitOptions, add_trusted_maintainer, append_rollback_draft_under_lock,
     commit_worktree_changes_signed_under_lock, doctor_repository, enumerate_queue,
-    list_received_pointers, load_maintainer_trust_policy_or_empty, load_received_ref_history,
-    load_ref_history, prepare_merge_evidence, prepare_merge_plan, prepare_patch_inverse_plan,
+    list_received_pointers, load_maintainer_trust_policy_or_empty, load_received_ref_positions,
+    load_ref_positions, prepare_merge_evidence, prepare_merge_plan, prepare_patch_inverse_plan,
     prepare_rollback_preview, read_active_ref_metadata, repair_repository, show,
     verify_active_rollback_draft, verify_repository_with_options, worktree_status,
 };
@@ -1423,28 +1423,19 @@ fn parse_active_patch_threshold_env(
 fn run_log(args: Vec<String>) -> std::result::Result<(), CliError> {
     let args = parse_log_args(args)?;
     let layout = open_repository(args.root)?;
-    // RFC 132 refusal sweep, rule 4, as amended by RFC 147 §2i: an explicit absent ref refuses; the
-    // current branch of a fresh repository keeps its empty history, named explicitly or left implicit.
-    //
-    // 0.56.0 step 0: resolved through `resolve_point`, not the narrower `require_existing_ref` --
-    // the narrow function's own `LeftToCaller` case (a name that is neither a known ref kind nor
-    // refused) returns `Ok(())`, not a refusal, and a bare block id is exactly that shape. Before
-    // this, `--ref <block id>` fell through this check doing nothing, then `read_current_ref_state_id`
-    // read it as a literal (never-found) ref name and returned `Ok(None)`, so the whole walk below
-    // silently produced `RefHistory { entries: vec![] }` -- exit 0, "blocks": [] -- never a refusal.
-    // `resolve_point` closes both gaps at once: a name that is neither ref-shaped nor block-shaped
-    // now refuses by name (`InvalidName`), and a block id that resolves is caught explicitly below,
-    // since this reader does not yet walk a block's own (possibly multi-parent) ancestry as history.
+    // RFC 132 refusal sweep, rule 4, as amended by RFC 147 §2i: an explicit absent ref refuses; the current branch of a fresh repository keeps its empty history,
+    // named explicitly or left implicit. Resolved through `resolve_point` (0.56.0 step 0): a name that is neither ref-shaped nor block-shaped refuses by name, and
+    // a block id that names no block is `point-not-found`.
     if let Some(explicit) = &args.ref_name {
         if !current_branch::is_unpublished_current_branch(&layout, explicit)? {
             let point =
                 prikk_store::resolve_point(&layout, explicit, prikk_store::ReceivedRefs::Read)
                     .map_err(CliError::from)?;
-            if point.kind == prikk_store::PointKind::Block {
+            // 0.73.0: a block id is a point of the history (its blocks, from it to the root); it holds no positions, because it is no ref.
+            if point.kind == prikk_store::PointKind::Block && args.positions {
                 return Err(crate::refusal::point_not_found(format!(
-                    "{explicit} is a block id; `log` does not show history ending at a block -- a \
-                     block can have more than one parent, so there is no single next entry to walk; \
-                     expected a ref name (heads/…, tags/… or remotes/…)"
+                    "{explicit} is a block id, and a block is not a ref: it has no positions; \
+                     `prikk log --ref {explicit}` lists its history"
                 )));
             }
         }
@@ -1462,29 +1453,47 @@ fn run_log(args: Vec<String>) -> std::result::Result<(), CliError> {
             "log --after does not read a received ref ({ref_name}); `prikk log --ref {ref_name}` lists it from its tip"
         )));
     }
-    // Received refs (DC-78 ruling 4) live in their own container (RFC 102 Stage 5:
-    // received_index.rs, formerly refs/received/), not the local-ref pointer index, and their
-    // RefState objects carry the origin's own name rather than the local "remotes/"-prefixed one
-    // — load_ref_history's pointer/name-match check can't resolve them, so route separately.
+    let current = current_branch::branch_you_are_on(&layout);
+    if args.positions {
+        // What `log` listed before 0.73.0: every state the ref held here (`log-report-v1`). Received refs have no ref-log chain of their own
+        // (`received.rs`'s single-overwrite pointer) and their RefStates carry the origin's name: they are read by their own function.
+        let positions = if ref_name.starts_with("remotes/") {
+            load_received_ref_positions(&layout, &ref_name, args.limit).map_err(CliError::from)?
+        } else {
+            load_ref_positions(&layout, &ref_name, args.limit).map_err(CliError::from)?
+        };
+        let held_blocks: std::collections::BTreeSet<prikk_object::ObjectId> = positions
+            .entries
+            .iter()
+            .map(|entry| entry.block_id)
+            .collect();
+        let recognized =
+            prikk_store::recognizing_claims(&layout, &held_blocks).map_err(CliError::from)?;
+        if args.format_json {
+            print_positions_json(&layout, &positions, current.as_deref(), None, &recognized);
+        } else {
+            print_positions(&layout, &positions, current.as_deref(), None, &recognized);
+        }
+        return Ok(());
+    }
     let history = if let Some(after) = args.after {
         load_history_after(&layout, &ref_name, after, args.limit)?
-    } else if ref_name.starts_with("remotes/") {
-        load_received_ref_history(&layout, &ref_name, args.limit).map_err(CliError::from)?
     } else {
-        load_ref_history(&layout, &ref_name, args.limit).map_err(CliError::from)?
+        prikk_store::load_block_history(&layout, &ref_name, args.limit).map_err(CliError::from)?
     };
-    let current = current_branch::branch_you_are_on(&layout);
-    let held_blocks: std::collections::BTreeSet<prikk_object::ObjectId> =
+    let block_ids: Vec<prikk_object::ObjectId> =
         history.entries.iter().map(|entry| entry.block_id).collect();
+    let held_blocks: std::collections::BTreeSet<prikk_object::ObjectId> =
+        block_ids.iter().copied().collect();
     let recognized =
         prikk_store::recognizing_claims(&layout, &held_blocks).map_err(CliError::from)?;
     let operations = if args.paths {
-        Some(prikk_store::load_history_operations(&layout, &history).map_err(CliError::from)?)
+        Some(prikk_store::load_history_operations(&layout, &block_ids).map_err(CliError::from)?)
     } else {
         None
     };
     if args.format_json {
-        print_history_json(
+        print_block_history_json(
             &layout,
             &history,
             current.as_deref(),
@@ -1492,7 +1501,7 @@ fn run_log(args: Vec<String>) -> std::result::Result<(), CliError> {
             &recognized,
         );
     } else {
-        print_history(
+        print_block_history(
             &layout,
             &history,
             current.as_deref(),
@@ -1503,14 +1512,15 @@ fn run_log(args: Vec<String>) -> std::result::Result<(), CliError> {
     Ok(())
 }
 
-/// `log --after <block>` (0.60.0 J-2d, RFC 174 Amendment 1 item 3): the entries after the named block, up to the ref's tip. **A block the repository lacks is
-/// `point-not-found`; a block the ref's own listing does not contain is `not-an-ancestor`** (new), whose message names rebuilding from the root.
+/// `log --after <block>` (0.60.0 J-2d, RFC 174 Amendment 1 item 3): the blocks after the named one, up to the tip of the point. **A block the repository lacks is
+/// `point-not-found`; a block the history of the point does not list is `not-an-ancestor`**, whose message names rebuilding from the root. Since 0.73.0 the history is
+/// the mainline, for a branch, a tag and a block id alike.
 fn load_history_after(
     layout: &prikk_store::RepositoryLayout,
     ref_name: &str,
     after: prikk_object::ObjectId,
     limit: usize,
-) -> std::result::Result<prikk_store::RefHistory, CliError> {
+) -> std::result::Result<prikk_store::BlockHistory, CliError> {
     use prikk_store::ObjectReader;
     // 0.61.0 Series 1 part 3 (external 061 §3.2): an object of another kind (a patch id, a RefState id) is `point-not-found`, as in every other reader (J-1c); it was
     // an object-type mismatch, which no raise site classified (`refused`).
@@ -1536,21 +1546,15 @@ fn load_history_after(
         }
         Some(_) => {}
     }
-    let local = prikk_store::LocalRefName::parse(ref_name).map_err(CliError::from)?;
-    match prikk_store::load_ref_history_after(layout, &local, after, limit)
+    match prikk_store::load_block_history_after(layout, ref_name, after, limit)
         .map_err(CliError::from)?
     {
         prikk_store::HistoryAfter::Listed(history) => Ok(history),
         prikk_store::HistoryAfter::NotListed { in_history } => {
-            // 0.61.0 Series 1 part 3 (external 063 §2): a tag names one block, so it has no range of entries after any block; the merge-parent sentence is about a branch.
-            if in_history && ref_name.starts_with("tags/") {
-                return Err(crate::refusal::not_an_ancestor(format!(
-                    "{ref_name} is a tag: it names one block and has no range of entries after {after}; to list what follows a block, run `prikk log --ref <branch> --after {after}`"
-                )));
-            }
             let why = if in_history {
                 format!(
-                    "block {after} is in the history of {ref_name} only as a parent of a merge, not as one of its entries, so there is no range after it"
+                    "block {after} is behind {ref_name} only through the other side of a merge, so the history `prikk log --ref {ref_name}` lists does not hold it and there is no range after it; \
+                     `prikk log --ref {after}` lists that side"
                 )
             } else {
                 format!("block {after} is not in the history of {ref_name}")
