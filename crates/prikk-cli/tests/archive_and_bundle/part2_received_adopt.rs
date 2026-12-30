@@ -231,10 +231,7 @@ fn a_repository_with_no_key_is_refused_before_the_first_write() {
         said.contains("prikk bundle export --with-ref-log"),
         "{said}"
     );
-    assert!(
-        said.contains("prikk key generate --out <path> --role maintainer"),
-        "{said}"
-    );
+    assert!(said.contains(&key_route()), "{said}");
     assert_eq!(d.store(), before, "before the first write");
     assert!(!d.repo.join("a.txt").exists());
 }
@@ -266,23 +263,31 @@ fn it_lands_what_the_import_without_records_lands() {
         names(&by_command),
         "the same files hold the store"
     );
-    let differing = |a: &Machine, b: &Machine| -> Vec<String> {
+    let differing = |a: &Machine, b: &Machine| -> Vec<PathBuf> {
         let (a, b) = (relative(a), relative(b));
         a.iter()
             .filter(|(path, bytes)| b.get(*path) != Some(*bytes))
-            .map(|(path, _)| path.to_string_lossy().to_string())
+            .map(|(path, _)| path.clone())
             .collect()
     };
     // **Byte for byte**: every object, the ref log and the pointer index are the same bytes. What differs is the trace of the pointer this command removes and the import never wrote: the received index with
-    // its generation file, and the recovery log's record of the removal.
-    assert_eq!(
-        differing(&by_import, &by_command),
+    // its generation file, and the recovery log's record of the removal. **Paths are compared as paths** (built by `join`), never as printed text with a `/` literal: Windows prints `\`.
+    let expected: Vec<PathBuf> = [
+        [".prikk", "recovery", "log"].iter().collect::<PathBuf>(),
+        [".prikk", "refs", "containers", "received-index-a.container"]
+            .iter()
+            .collect(),
         [
-            ".prikk/recovery/log",
-            ".prikk/refs/containers/received-index-a.container",
-            ".prikk/refs/containers/received-index-generation.log",
+            ".prikk",
+            "refs",
+            "containers",
+            "received-index-generation.log",
         ]
-    );
+        .iter()
+        .collect(),
+    ]
+    .into();
+    assert_eq!(differing(&by_import, &by_command), expected);
     assert_eq!(by_import.files(), by_command.files());
     assert_eq!(by_import.block(), by_command.block());
     assert_eq!(by_import.state(), by_command.state());
@@ -514,31 +519,24 @@ fn closed_then_reopened_says_one_thing_of_the_pointer() {
     d.verify_ok("verify");
 }
 
-/// What a person with no key does with the sentence: runs `prikk key generate --out <path> --role maintainer`, then the `trust maintainer add` line it prints, then the command again with the seed where it was made.
-/// Returns the output of that command.
+/// The words of the key route on this platform, from the program's own function (Unix: `prikk key generate --out <path> --role maintainer`; Windows: `prikk key generate`, where `--out` is refused by design).
+fn key_route() -> String {
+    prikk_store::new_key_command(prikk_store::NewKeyRole::Maintainer)
+}
+
+/// What a person with no key does with the sentence: makes the key by the route of this platform (`support::new_key_by_route`: `key generate --out <path> --role maintainer` on Unix; on Windows `key generate`, then the seed and its
+/// key id saved by hand where the output says), then the `trust maintainer add` line it prints, then the command again with the seed where it was made. Returns the output of that command.
 fn follow_the_key_sentence(d: &Machine, again: &[&str], tag: &str) -> std::process::Output {
-    let path = std::env::temp_dir().join(format!("p2-{tag}-{}.seed", support::unique_suffix()));
-    let made = support::prikk(&d.repo)
-        .args([
-            "key",
-            "generate",
-            "--out",
-            path.to_str().unwrap(),
-            "--role",
-            "maintainer",
-        ])
-        .output()
-        .unwrap();
-    support::ok(&made, "the key the sentence says to make");
-    let printed = text(&made);
-    let field = |label: &str| {
-        printed
-            .lines()
-            .find_map(|line| line.strip_prefix(label))
-            .map(|rest| rest.split_whitespace().next().unwrap().to_string())
-            .unwrap_or_else(|| panic!("no `{label}` in: {printed}"))
-    };
-    let (key_id, public_key) = (field("key id: "), field("public key: "));
+    let dir = std::env::temp_dir().join(format!("p2-{tag}-{}", support::unique_suffix()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("maintainer.seed");
+    let key = support::new_key_by_route(
+        &|args| support::prikk(&d.repo).args(args).output().unwrap(),
+        &path,
+        &dir.join("maintainer.seed.key-id"),
+        Some("maintainer"),
+    );
+    let (key_id, public_key) = (key.id, key.public);
     support::ok(
         &d.run(&[
             "trust",
@@ -563,8 +561,7 @@ fn follow_the_key_sentence(d: &Machine, again: &[&str], tag: &str) -> std::proce
         .unwrap()
 }
 
-/// **The sentence of a repository with no key names commands that work** (round 4 review §3.1): `prikk setup` is refused in a repository that exists, so the sentence says `prikk key generate --out <path> --role
-/// maintainer` and the `trust maintainer add` line it prints. Both commands that say it are followed to a published branch. Perturbation: the old sentence (`prikk setup`) fails the first assertion of each.
+/// **The sentence of a repository with no key names commands that work** (round 4 review §3.1): `prikk setup` is refused in a repository that exists, so the sentence says the key route of the platform and the `trust maintainer add` line it prints. Both commands that say it are followed to a published branch. Perturbation: the old sentence (`prikk setup`) fails the first assertion of each.
 #[test]
 fn the_commands_of_the_no_key_sentence_end_in_a_published_branch() {
     // `received adopt`
@@ -572,10 +569,7 @@ fn the_commands_of_the_no_key_sentence_end_in_a_published_branch() {
     d.adopt(L_KEY);
     let refused = d.keyless(&ADOPT);
     let said = text(&refused);
-    assert!(
-        said.contains("prikk key generate --out <path> --role maintainer"),
-        "{said}"
-    );
+    assert!(said.contains(&key_route()), "{said}");
     assert!(
         said.contains("prikk trust maintainer add --key-id <id> --public-key <hex>"),
         "{said}"
@@ -603,10 +597,7 @@ fn the_commands_of_the_no_key_sentence_end_in_a_published_branch() {
         "--adopt",
     ]);
     let said = text(&refused);
-    assert!(
-        said.contains("prikk key generate --out <path> --role maintainer"),
-        "{said}"
-    );
+    assert!(said.contains(&key_route()), "{said}");
     assert!(!said.contains("prikk setup"), "{said}");
     let adopted = follow_the_key_sentence(
         &d,

@@ -457,16 +457,11 @@ fn the_line_the_note_says_to_add_keeps_every_rule_and_hides_the_file() {
         ("without-newline", Some("build")),
         ("absent", None),
     ] {
-        for (index, name) in [
-            "big.bin",
-            "my big.bin",
-            "it's.bin",
-            "say \"hi\".bin",
-            "sub/dir/big file.bin",
-        ]
-        .into_iter()
-        .enumerate()
-        {
+        // The names Windows can hold run everywhere. A double quote cannot be part of a name there (OS error 123, *InvalidFilename*), so that name runs on Unix only.
+        let names = ["big.bin", "my big.bin", "it's.bin", "sub/dir/big file.bin"]
+            .into_iter()
+            .chain(cfg!(unix).then_some("say \"hi\".bin"));
+        for (index, name) in names.enumerate() {
             let repo = fresh(&format!("part6-line-{case}-{index}"));
             if let Some(before) = before {
                 std::fs::write(repo.join(".prikkignore"), before).unwrap();

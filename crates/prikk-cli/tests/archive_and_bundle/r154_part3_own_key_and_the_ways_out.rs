@@ -133,7 +133,9 @@ fn a_receiver_with_no_key_is_refused_for_a_bundle_without_records_and_nothing_is
         .expect("names the flag");
     // Round 4 review §3.1: `prikk setup` is refused in a repository that exists; the way that works is `key generate`.
     let setup = said
-        .find("prikk key generate --out <path> --role maintainer")
+        .find(&prikk_store::new_key_command(
+            prikk_store::NewKeyRole::Maintainer,
+        ))
         .expect("names key generate");
     assert!(!said.contains("prikk setup"), "{said}");
     assert!(
