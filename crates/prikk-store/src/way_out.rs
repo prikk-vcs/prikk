@@ -121,7 +121,7 @@ pub enum WayOut {
     /// too: the one sentence is what works (the same import again, or the cancel). Chosen by the issue's typed `during_import`; its `kind` is `ref-publication`.
     RefLeadDuringImport(String),
     /// 0.73.0 (round 2, item 3.1): a way out whose command takes the active lock, said where an archive import's journal is present: **the import comes first** (the sentence is the whole text, the import's
-    /// way on and then the command), and the kind of finding stays the inner one. Chosen by [`ways_out_in`], by what the command is.
+    /// way on and then the command), and the kind of finding stays the inner one. Chosen by [`ways_out`], by what the command is.
     AfterTheStoppedImport {
         /// The finding's own way out.
         inner: Box<WayOut>,

@@ -479,7 +479,7 @@ fn is_shown(ch: char) -> bool {
     )
 }
 
-/// `text` with every character [`is_shown`] written as `\u{..}`; the text itself, unchanged and not copied, when there is none.
+/// `text` with every character `is_shown` written as `\u{..}`; the text itself, unchanged and not copied, when there is none.
 #[must_use]
 pub fn visible_controls(text: &str) -> Cow<'_, str> {
     let needs = {
