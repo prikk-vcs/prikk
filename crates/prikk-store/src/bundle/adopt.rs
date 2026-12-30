@@ -779,16 +779,16 @@ pub(super) fn plan_adoption(
     };
 
     // Part 1 (0.73.0 step 1): an advance never leaves out work (`adopt_holds`), asked once the history is judged.
-    if let Some((_, _, tip)) = advance.last()
-        && let Some(reason) = super::adopt_holds::refusal(
-            reader,
-            adoption.has_own_key,
-            local_payload.as_ref().map(|local| local.target_object_id),
-            (tip_ref_state_id, tip.target_object_id),
+    if let Some(reason) = super::adopt_holds::refusal_of_advance(
+        reader,
+        adoption.has_own_key,
+        local_payload.as_ref().map(|local| local.target_object_id),
+        (
+            tip_ref_state_id,
             advance.iter().map(|(_, _, state)| state.target_object_id),
-            (origin_ref_name, received_ref_name),
-        )?
-    {
+        ),
+        (origin_ref_name, received_ref_name),
+    )? {
         return Ok(kept(reason));
     }
 

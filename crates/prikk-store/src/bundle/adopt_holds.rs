@@ -73,6 +73,27 @@ pub(super) fn refusal<R: ObjectReader>(
     Ok(Some(kept_sentence(&left_out, names.0, names.1, &bring_in)))
 }
 
+/// [`refusal`] for the advance of an existing branch: `chain` is the Blocks of the states after the branch's tip, oldest first; the last is the tip's. `None` for an empty advance.
+pub(super) fn refusal_of_advance<R: ObjectReader>(
+    reader: &R,
+    has_own_key: bool,
+    own_block: Option<ObjectId>,
+    (tip_state, chain): (ObjectId, impl Iterator<Item = ObjectId> + Clone),
+    names: (&str, &str),
+) -> Result<Option<String>> {
+    let Some(tip_block) = chain.clone().last() else {
+        return Ok(None);
+    };
+    refusal(
+        reader,
+        has_own_key,
+        own_block,
+        (tip_state, tip_block),
+        chain,
+        names,
+    )
+}
+
 /// The sentence of the refusal: that the delivery leaves out work, which Block is the first it lacks, and who acts, with the command. `bring_in` is the sentence for a delivery that does not
 /// extend the branch (it names `merge` for a repository that has a key, and who can act for one that has none).
 pub(super) fn kept_sentence(
