@@ -28,7 +28,7 @@ pub(crate) fn lines(files: &[FileTooLargeToShare], patch_id: &str) -> Vec<String
                 "  {}: {} bytes of text in one edit (the patch holds them, and a patch is an object too)",
                 file.path, file.size
             ),
-            TooLargeKind::NewFile | TooLargeKind::ReplacedFile => {
+            _ => {
                 format!("  {}: {} bytes", file.path, file.size)
             }
         });

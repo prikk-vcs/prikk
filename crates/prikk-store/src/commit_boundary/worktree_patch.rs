@@ -73,6 +73,7 @@ pub struct WorktreePatchCommitReport {
 }
 
 /// One file `commit` took in whose object is over the per-object bound ([`WorktreePatchCommitReport::files_too_large_to_share`]).
+#[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FileTooLargeToShare {
     /// Repository-relative path.
@@ -88,6 +89,7 @@ pub struct FileTooLargeToShare {
 }
 
 /// What made a commit's object over the per-object bound ([`FileTooLargeToShare::kind`]).
+#[non_exhaustive]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TooLargeKind {
     /// A file that was not in the project: its own object is over the bound, `size` is the file's size.
