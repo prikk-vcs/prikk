@@ -8,7 +8,7 @@
 //! record of its ref's own log, with the way out of a damaged index.
 //!
 //! **What is run here, on the binary:** the rebuild over a damaged record in the first, a middle and the newest position, over several refs (a closed branch, a tag) with
-//! two damaged records, over a record of a publication the ref log never confirmed, restored and rebuilt again, and twice in a row; every command the emptied index
+//! three damaged records, over a record of a publication the ref log never confirmed, restored and rebuilt again, and twice in a row; every command the emptied index
 //! misled, over both ways of emptying it; the empty new repository and the never-sealed branch, which answer as before; the export over a pointer behind its log, and over a
 //! pointer ahead of it.
 //!
@@ -288,34 +288,43 @@ fn a_sound_index_is_still_said_to_match_the_log() {
 }
 
 #[test]
-fn two_damaged_records_of_two_refs_among_a_closed_branch_and_a_tag_are_both_left_out() {
+fn damaged_records_of_two_refs_and_a_tag_among_a_closed_branch_are_all_left_out() {
     let sealed = sealed("part17-several-refs", 3);
     let repo = sealed.repo.clone();
+    let main_end = len(&repo, PTR_A);
     support::ok(
         &support::branch_create(&repo, "heads/topic", "heads/main"),
         "branch create",
     );
+    let topic_end = len(&repo, PTR_A);
     support::ok(
         &support::tag_create(&repo, "tags/v1", "heads/main"),
         "tag create",
     );
+    let tag_end = len(&repo, PTR_A);
     support::ok(&support::branch_close(&repo, "heads/topic"), "branch close");
     let blocks = block_ids(&repo).len();
-    // heads/main's first record, and heads/topic's creation (older than its closing)
+    let listed = (
+        said(&run(&repo, &["branch", "list"])),
+        said(&run(&repo, &["tag", "list"])),
+    );
+    assert!(listed.1.contains("tags/v1"), "{}", listed.1);
+    // heads/main's first record, heads/topic's creation (older than its closing) and the tag's one record
     flip(&repo, PTR_A, middle_of(&sealed, 0));
-    flip(&repo, PTR_A, sealed.ends[2] + 10);
+    flip(&repo, PTR_A, (main_end + topic_end) / 2);
+    flip(&repo, PTR_A, (topic_end + tag_end) / 2);
     assert_ne!(code(&support::verify(&repo)), 0);
     let plan = run(&repo, &["doctor", "--rebuild-pointer-index", "--plan-only"]);
     let text = said(&plan);
     assert!(
-        text.contains("2 damaged record(s) of the old pointer index"),
+        text.contains("3 damaged record(s) of the old pointer index"),
         "{text}"
     );
     assert!(text.contains("at byte offset 0, "), "{text}");
     let real = run(&repo, &["doctor", "--rebuild-pointer-index"]);
     assert_eq!(code(&real), 0, "{}", said(&real));
     assert!(
-        said(&real).contains("2 damaged record(s)"),
+        said(&real).contains("3 damaged record(s)"),
         "{}",
         said(&real)
     );
@@ -326,10 +335,14 @@ fn two_damaged_records_of_two_refs_among_a_closed_branch_and_a_tag_are_both_left
         said(&support::verify(&repo))
     );
     assert_eq!(block_ids(&repo).len(), blocks);
-    let tags = said(&run(&repo, &["tag", "list"]));
-    assert!(tags.contains("tags/v1"), "{tags}");
-    let branches = said(&run(&repo, &["branch", "list"]));
-    assert!(branches.contains("heads/main"), "{branches}");
+    assert_eq!(
+        (
+            said(&run(&repo, &["branch", "list"])),
+            said(&run(&repo, &["tag", "list"]))
+        ),
+        listed,
+        "the branches (the closed one too) and the tag list as before the damage"
+    );
     let _ = std::fs::remove_dir_all(&repo);
 }
 
