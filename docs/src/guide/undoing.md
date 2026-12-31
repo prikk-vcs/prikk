@@ -1,8 +1,33 @@
 # Undoing Sealed Work
 
-Sealed history is never rewritten. To undo it, you queue one patch that is the inverse of the branch's whole history, check it, and seal it like any other work. The sealed result is an ordinary block on the same branch, and it takes the branch back to the empty state before its first block. To take back a commit that is still queued, use `uncommit` instead: [Taking back your newest commit](recording.md#taking-back-your-newest-commit).
+Sealed history is never rewritten. You undo by new work on top: the files are put back, then `commit` and `seal` record that like any other change. To take back a commit that is still queued, use `uncommit` instead: [Taking back your newest commit](recording.md#taking-back-your-newest-commit).
 
-## Undo a branch, step by step
+## Undo one sealed change
+
+Find the change in `prikk log` (newest first). The block just below it is the one before it. Call them `<change>` and `<before>`.
+
+```sh
+prikk diff --from <before> --to <change>
+```
+
+The diff is what the change did. Put each file back:
+
+- **a file it modified or deleted:** `prikk cat --path <file> --ref <before> --output <file> --force`;
+- **a file it added:** delete the file;
+- **a file it renamed:** `prikk mv <new name> <old name>`.
+
+```sh
+prikk commit -m "undo <the change>"
+prikk seal --allow-no-audit
+```
+
+`prikk diff --from <before> --to heads/main` then shows only what later changes did.
+
+**A later change to the same file.** `cat` brings the file back as it was before, so it takes away every later edit too. Edit such a file by hand instead: change back only the lines the diff shows.
+
+## Undo the whole branch, step by step
+
+`rollback-draft` undoes the **whole branch**, not one change: the inverse takes it back to the empty state before its first block.
 
 ```sh
 prikk rollback-preview
@@ -31,43 +56,19 @@ files deleted: 2
 
 - **The queue is not empty.** `rollback-draft` refuses with `precondition not met: rollback-draft requires an empty active WAL`. Seal the queue first.
 - **The branch has a rename in its chain.** `unsupported object type: the inverse of a RenamePath is not built`. The way out is at [what `inverse-plan` refuses](../reference/commands/undo.md#what-inverse-plan-refuses).
-- **You want a different draft.** Before you seal it, `prikk uncommit <patch-id>` takes the draft out of the queue like any queued commit ([`status --format json`](../reference/commands/record.md#status) lists the id). Then run `rollback-draft` again.
-- **`rollback-draft-verify` refuses.** With another commit queued beside the draft it says `precondition not met: rollback-draft-verify requires an active WAL containing only the rollback draft`; with an empty queue, `integrity error: rollback-draft-verify requires exactly one active WAL record`. Every refusal and its way out: [what `rollback-draft-verify` refuses](../reference/commands/undo.md#what-rollback-draft-verify-refuses).
+- **You want a different draft.** Before you seal it, `prikk uncommit <patch-id>` takes the draft out of the queue; then run `rollback-draft` again.
+- **`rollback-draft-verify` refuses.** Every refusal and its way out: [what `rollback-draft-verify` refuses](../reference/commands/undo.md#what-rollback-draft-verify-refuses).
 
 ## What a rollback does not have
 
-This is the book's one statement of it; the other pages link here. A rollback has no ref publication or reflog of its own, and no authorization or audit policy. A sealed rollback is an ordinary block on an ordinary ref. Rollback does not run the merge analysis (commutation, confluence, conflict witnesses: [Patch Algebra](../reference/patch-algebra.md)) against later history: the draft is checked against the inverse derived from the ref as it stands, and nothing else. None of it is built.
+A rollback has no ref publication or reflog of its own, and no authorization or audit policy. A sealed rollback is an ordinary block on an ordinary ref. Rollback does not run the merge analysis (commutation, confluence, conflict witnesses: [Patch Algebra](../reference/patch-algebra.md)) against later history: the draft is checked against the inverse derived from the ref as it stands, and nothing else. None of it is built.
 
-## Rollback draft verification
+## Repository verification integration
 
-`rollback-draft-verify` is the check before you seal. It confirms that the queue holds exactly one record, that the record is a rollback draft with an author signature and a real key id, and that it is exactly the inverse derived from the ref. It checks the draft against the inverse plan only, not the worktree. What it prints and refuses: [`rollback-draft-verify`](../reference/commands/undo.md#rollback-draft-verify).
-
-### Repository verification integration
-
-`prikk verify` counts the drafts in the queue and decodes their patches. That check is weaker than `rollback-draft-verify`, because `verify` has no ref to compare the draft with. After the seal it counts the rollback blocks and their patches:
-
-```text
-…
-checked rollback blocks: 1
-checked sealed rollback patches: 1
-checked rollback draft WAL records: 0
-```
+`prikk verify` counts the drafts in the queue and decodes their patches; that check is weaker than `rollback-draft-verify`, because `verify` has no ref to compare the draft with. After the seal it counts the rollback blocks (`checked rollback blocks`) and their patches.
 
 What `verify` and `doctor` check in general: [integrity and recovery diagnostics](../reference/integrity-recovery.md).
 
 ## Sealed rollback history
 
-`prikk log` marks a block that holds a rollback patch, in each entry:
-
-```text
-block <id>
-  …
-  kind: Normal
-  rollback-block: true
-  parents: 1
-  patches: 1
-  rollback-patches: 1
-  …
-```
-
-The mark is the patch's own purpose, recorded when `rollback-draft` makes it. A rollback marker in an author key id is not recognized. Beyond this classification a rollback block has no semantics of its own: [what a rollback does not have](#what-a-rollback-does-not-have).
+`prikk log` marks a block that holds a rollback patch with `rollback-block: true` and `rollback-patches: <n>`. The mark is the patch's own purpose, recorded when `rollback-draft` makes it; a rollback marker in an author key id is not recognized. Beyond this classification a rollback block has no semantics of its own: [what a rollback does not have](#what-a-rollback-does-not-have).
