@@ -285,7 +285,7 @@ pub(crate) const COMMANDS: &[Command] = &[
         summary: "Take your newest unsealed commit back out of the queue",
         run: crate::uncommit::run_uncommit,
         help_lines: &[
-            "  prikk uncommit <patch-id> [--plan-only]   Take back your newest unsealed commit: nothing is wrong, your files in the worktree are not changed, and sealed history is never touched (for that, `prikk rollback-draft`)",
+            "  prikk uncommit <patch-id> [--plan-only]   Take back your newest unsealed commit: nothing is wrong, your files in the worktree are not changed, and sealed history is never touched (`prikk rollback-draft` undoes a whole branch, not one change)",
         ],
     },
     Command {
@@ -314,7 +314,7 @@ pub(crate) const COMMANDS: &[Command] = &[
         run: crate::run_log,
         help_lines: &[
             "  prikk log [path] [--limit N] [--ref POINT] [--after BLOCK] [--paths] [--format json]  List the history behind a branch, a tag, a received ref or a block id: the blocks from the newest along the mainline to the root, rollback blocks included; --after lists only the blocks after BLOCK, and --paths adds the operations of each block (kind and paths, no content) from one replay; both read a ref this repository published",
-            "  prikk log --positions [--ref REF] [--limit N] [--format json]  List the states a ref held, one for each ref state, each with its position: what prikk log listed before 0.73.0",
+            "  prikk log --positions [path] [--ref REF] [--limit N] [--format json]  List the states a ref held, one for each ref state, each with its position: what prikk log listed before 0.73.0",
         ],
     },
     Command {

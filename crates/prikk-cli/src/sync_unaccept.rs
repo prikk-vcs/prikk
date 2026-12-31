@@ -116,7 +116,7 @@ fn refused(refusal: &UnacceptRefusal) -> CliError {
                 }
             }
             let message = format!(
-                "refusing to take back sealed work: a patch that a sealed block names is history, not accepted work waiting.\n{}\nTo undo sealed work on a branch, use `prikk rollback-draft` (it appends an inverse and removes nothing). Nothing was taken back",
+                "refusing to take back sealed work: a patch that a sealed block names is history, not accepted work waiting.\n{}\n`prikk rollback-draft` undoes a whole branch, not one change, and removes nothing (the guide \"Undoing Sealed Work\"). Nothing was taken back",
                 lines.join("\n")
             );
             let details = object(&[(

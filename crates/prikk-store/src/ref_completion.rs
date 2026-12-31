@@ -376,8 +376,8 @@ fn state_refusal(layout: &RepositoryLayout) -> Result<PrikkError> {
         Some(PublicationBlock::LegacyTimestamp) => {
             return Ok(PrikkError::IncompletePublication(
                 "repository mutation is blocked by incomplete ref publication: a ref-log record carries a time this version never \
-                 writes (legacy data, reported by `prikk verify` as PRIKK-VERIFY-REF-LEGACY-TIMESTAMP); no command edits signed \
-                 bytes in place, and `prikk verify` names the way out"
+                 writes (legacy data, which `prikk verify` fails on with `format-2 RefUpdate requires created_at == 0`); no command edits signed \
+                 bytes in place"
                     .to_string(),
             ));
         }

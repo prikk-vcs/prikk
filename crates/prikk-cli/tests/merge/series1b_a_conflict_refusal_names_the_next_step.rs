@@ -70,8 +70,19 @@ fn a_conflict_refusal_says_nothing_was_written_and_names_diff_and_the_guide_and_
     assert!(words.contains("Nothing was written"), "{words}");
     assert!(
         words.contains("\"When the two edits conflict\"")
-            && words.contains("\"Working on More Than One Machine\""),
+            && words.contains("\"More Than One Machine\""),
         "{words}"
+    );
+    // The refusal names the guide and its section by title; the page holds that title (0.73.0).
+    let page = std::fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/src/guide/more-than-one-machine.md"),
+    )
+    .expect("the guide page");
+    assert_eq!(page.lines().next(), Some("# More Than One Machine"));
+    assert!(
+        page.lines()
+            .any(|line| line.starts_with('#') && line.ends_with(" When the two edits conflict")),
+        "the section the refusal names is on the page"
     );
     assert_eq!(
         support::store_bytes(&repo),

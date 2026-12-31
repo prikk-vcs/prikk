@@ -276,6 +276,7 @@ fn control2_every_command_a_refusal_names_runs() {
             "prikk merge-evidence",
             "prikk merge-plan",
             "prikk bundle preview",
+            "prikk received adopt remotes/heads/main",
             "prikk bundle import --input <the bundle that carried it> --adopt",
             "prikk archive import <the archive that carried it> --adopt",
         ],
