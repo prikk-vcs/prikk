@@ -70,7 +70,7 @@ current branch heads/main has no published history yet; the first `prikk seal` p
 
 ## Is my data safe in a prikk repository?
 
-prikk is early implementation software and is not a production Git replacement. Work through the tutorial, this FAQ and the troubleshooting page with content you can afford to lose. [Platforms](../reference/platform-support.md) and [Non-Goals](../reference/non-goals.md) say what is and is not guaranteed.
+prikk is early implementation software. Work through the tutorial, this FAQ and the troubleshooting page with content you can afford to lose. [Platforms](../reference/platform-support.md) and [Non-Goals](../reference/non-goals.md) say what is and is not guaranteed.
 
 ## Something else?
 

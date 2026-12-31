@@ -8,13 +8,12 @@
 
 **Prikk is a standalone distributed version control system built around block-oriented patch theory.**
 
-Prikk keeps history in its own `.prikk/` repository format. It is not a Git wrapper and does not use
-`.git/` as a storage backend. Work is recorded as signed patches and sealed into immutable blocks.
+Prikk keeps history in its own `.prikk/` format: work is recorded as signed patches and sealed into immutable blocks. Its paradigm and its concept are different from Git's; [From Git to prikk](https://prikk.org/docs/reference/git-mapping.html) shows how.
 
-> **Prikk is an early implementation, and not a production replacement for Git.** It suits
+> **Prikk is an early implementation.** It suits
 > architecture review, experimentation, and contribution. **Do not use Prikk as the sole store for important project history yet:** the
 > repository format and command surface are still evolving, and future releases may require
-> migration. See [Release and Compatibility](./docs/src/reference/release-compatibility.md) for the
+> migration. See [Release and Compatibility](https://prikk.org/docs/reference/release-compatibility.html) for the
 > pre-1.0 boundary.
 
 ## Project Goals
@@ -40,8 +39,8 @@ On that foundation, prikk aims to be:
 - **easy to use every day,** alone or with others;
 - **fast,** also when the history is long.
 
-[Current State](./docs/src/reference/current-state.md) says how far these aims are reached, and
-[Patch Theory](./docs/src/reference/patch-theory.md) how far the mathematics is.
+[Current State](https://prikk.org/docs/reference/current-state.html) says how far these aims are reached, and
+[Patch Theory](https://prikk.org/docs/reference/patch-theory.html) how far the mathematics is.
 
 ## Install
 
@@ -58,13 +57,13 @@ irm https://github.com/prikk-vcs/prikk/releases/latest/download/install.ps1 | ie
 
 It verifies the checksum too, and installs to `%LOCALAPPDATA%\Programs\prikk`. Also available as
 `cargo binstall prikk`, `cargo install prikk --locked`, or a direct download from the [release
-page](https://github.com/prikk-vcs/prikk/releases). The [install guide](./docs/src/guide/install.md)
+page](https://github.com/prikk-vcs/prikk/releases). The [install guide](https://prikk.org/docs/guide/install.html)
 covers pinning a version, checking a download by hand, building from source and uninstalling;
-[Platforms](./docs/src/reference/platform-support.md) says what runs where.
+[Platforms](https://prikk.org/docs/reference/platform-support.html) says what runs where.
 
 Every release tag is signed by the project's one maintainer key. The checksum beside each download
 shows that the download is what the release page published, not who published it. There is no
-support window before 1.0 ([how prikk releases](./docs/src/reference/release-compatibility.md#how-prikk-releases)).
+support window before 1.0 ([how prikk releases](https://prikk.org/docs/reference/release-compatibility.html#how-prikk-releases)).
 
 ## Quick Start
 
@@ -78,11 +77,11 @@ prikk seal --allow-no-audit
 
 `setup` makes the repository, generates **your own** author and maintainer keys in your key directory,
 and adopts the maintainer key. Nothing is exported: every later `prikk` run finds the keys there.
-`seal` needs `--allow-no-audit` because prikk runs no audits ([Current State](./docs/src/reference/current-state.md)).
+`seal` needs `--allow-no-audit` because prikk runs no audits ([Current State](https://prikk.org/docs/reference/current-state.html)).
 `prikk log` then shows what you sealed and `prikk verify` checks it.
 
 **The seeds `setup` writes are real signing keys and are yours alone.** It prints where they are, not
-the seeds. [Security and Signing](./docs/src/guide/security-setup.md) says what to do with them.
+the seeds. [Security and Signing](https://prikk.org/docs/guide/security-setup.html) says what to do with them.
 
 Every command accepts `--help` for its own usage:
 
@@ -92,14 +91,14 @@ prikk <command> --help   # or: prikk help <command>
 
 ## Where to go
 
-- [Tutorial](./docs/src/guide/tutorial.md): the same first repository, one command at a time, key setup
-  included. When a command refuses, [Troubleshooting](./docs/src/guide/troubleshooting.md) is organized
-  by the message you saw, and the [FAQ](./docs/src/guide/faq.md) answers why a step works the way it does.
-- [Commands](./docs/src/reference/commands.md): every command, with its exit codes and refusals.
-  Building a tool on prikk: [JSON](./docs/src/reference/json.md) says what a consumer may rely on.
-- [Current State](./docs/src/reference/current-state.md): what works, and the limits worth knowing
+- [Tutorial](https://prikk.org/docs/guide/tutorial.html): the same first repository, one command at a time, key setup
+  included. When a command refuses, [Troubleshooting](https://prikk.org/docs/guide/troubleshooting.html) is organized
+  by the message you saw, and the [FAQ](https://prikk.org/docs/guide/faq.html) answers why a step works the way it does.
+- [Commands](https://prikk.org/docs/reference/commands.html): every command, with its exit codes and refusals.
+  Building a tool on prikk: [JSON](https://prikk.org/docs/reference/json.html) says what a consumer may rely on.
+- [Current State](https://prikk.org/docs/reference/current-state.html): what works, and the limits worth knowing
   before relying on it.
-- [Trust and Threats](./docs/src/reference/trust-threat-model.md): what a signature proves and what it
+- [Trust and Threats](https://prikk.org/docs/reference/trust-threat-model.html): what a signature proves and what it
   does not. [SECURITY.md](SECURITY.md) says how to report a problem.
 - [Contributing](./CONTRIBUTING.md): how work is reviewed here and the gates every change passes.
 - [What is being worked on](./ROADMAP.md), and the [design records](./rfcs/README.md) behind it.
@@ -109,7 +108,7 @@ prikk <command> --help   # or: prikk help <command>
 
 `prikk` is the command-line tool and the one supported surface. The other crates are what it is built from, published so that it can be installed from crates.io, and are not a product of their own.
 
-The library crates have no stability promise in v0 ([Architecture](./docs/src/reference/architecture.md#crate-graph) lists them, and [Non-Goals](./docs/src/reference/non-goals.md#the-library-crates-are-not-a-supported-dependency-surface) says why). Build on the command line's `--format json` output.
+The library crates have no stability promise in v0 ([Architecture](https://prikk.org/docs/reference/architecture.html#crate-graph) lists them, and [Non-Goals](https://prikk.org/docs/reference/non-goals.html) says why). Build on the command line's `--format json` output.
 
 | Crate | Purpose | Docs | Dependencies |
 |---|---|---|---|

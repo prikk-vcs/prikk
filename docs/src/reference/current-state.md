@@ -1,11 +1,11 @@
 # Current State
 
-What prikk does, what it does not do, and the limits to know before you rely on it. prikk is an early implementation and not a production replacement for Git. What changed, release by release, is in the CHANGELOG; what is not built yet is in [the open work](https://github.com/prikk-vcs/prikk/blob/main/ROADMAP.md). What an older release left in a repository is in [Release and Compatibility](release-compatibility.md#what-older-releases-left).
+What prikk does, what it does not do, and its limits. prikk is an early implementation. What changed, release by release, is in the CHANGELOG; what is not built yet is in [the open work](https://github.com/prikk-vcs/prikk/blob/main/ROADMAP.md). What an older release left in a repository is in [Release and Compatibility](release-compatibility.md#what-older-releases-left).
 
 ## What prikk does
 
 - **The local core:** it initializes a repository, authors signed patches, seals them into blocks, shows history, verifies integrity, diagnoses and repairs the states [Integrity](integrity-recovery.md) lists, and checks out a branch or a point.
-- **Merge:** it shows the evidence and the plan for two explicit sealed candidates, and runs a merge when the two sides are proven confluent. Otherwise it refuses and writes no object, queue record or ref.
+- **Merge:** it shows the evidence and the plan for two sealed candidates, and runs a merge when the two sides are proven confluent; otherwise it writes nothing.
 - **The same history on every platform:** it authors, commits and checks out on Linux, macOS and Windows, with the same object ids ([Platforms](platform-support.md#non-linux-ci-conformance)).
 - **Exchange as files:** `sync`, `bundle` and `archive` carry history between repositories as files, which any transport can carry.
   - A receiving repository judges what it receives by its own adopted keys. Received history stays under `remotes/`, and `bundle import` and `sync accept` move no local ref unless `--adopt` is given.
@@ -21,7 +21,7 @@ What prikk does, what it does not do, and the limits to know before you rely on 
 
 - **Replace Git in production.** There is no Git object compatibility and no transparent Git interoperability, and the repository format may still change ([Release and Compatibility](release-compatibility.md)).
 - **Move bytes over a network.** prikk has no network code: no transport, no stored remote address, no discovery. An artifact moves over a channel you choose, and confidentiality is that channel's property, not prikk's.
-- **Resolve a conflict.** A conflict is detected and refused, never resolved. There is no semantic merge.
+- **Resolve a conflict, or merge two edits of one text file.** A conflict is refused, never resolved; two sides that edit one text file do not merge, however far apart the edits are ([Merging](../guide/merge.md#what-cannot-be-merged); [the open work](https://github.com/prikk-vcs/prikk/blob/main/ROADMAP.md)).
 - **Run plugins or audits, or produce attestations.** `seal` and `merge` require `--allow-no-audit`.
 - **Manage keys beyond the operations above.** There is no hardware signing, keychain, passphrase, threshold, expiration or remote trust distribution, and no rule for who may adopt a key. No revocation of an author key reaches another repository, and there is no rotation and no expiry for author keys.
 - **Ignore files by pattern.** `.prikkignore` takes literal path prefixes ([Ignoring Files](../guide/ignore.md)). A file sealed into history by mistake stays in history.
@@ -43,7 +43,7 @@ These are separate projects, released separately. prikk's guarantees cover prikk
 
 ## Known limitations
 
-This list is what no command repairs, and what costs more than you might expect. How each state is reported and repaired is in [Durability](durability-recovery.md) and [Integrity](integrity-recovery.md).
+This list is what no command repairs, and what costs more than you might expect. How each state is reported and repaired: [Durability](durability-recovery.md), [Integrity](integrity-recovery.md).
 
 **Damage and repair:**
 - **A tail and damage are told apart by the checksum** ([how](durability-recovery.md#a-write-never-buries-a-crash-state)). A tail is an incomplete record, or bytes that are not a record header, with nothing sound after it. A complete record whose checksum fails is damage, even when it is the last one; corruption across several fields of a last record (a zeroed sector, say) can still read as a tail.

@@ -2,7 +2,7 @@
 
 This tutorial comes after [Install](install.md). It is one path from an empty directory to a sealed, verified repository: create it, make a commit, seal it, then look at what you built. It meets key setup head on, because `commit` and `seal` each need a key, and a tutorial that hid that would fail at your second command. [First Run](first-run.md) makes the same keys with one command, `prikk setup`.
 
-Prikk is early implementation software and is not a production Git replacement. Work through this tutorial with throwaway content: nothing here claims that prikk is ready to hold history you care about.
+Prikk is early implementation software. Work through this tutorial with throwaway content: nothing here claims that prikk is ready to hold history you care about.
 
 ## Create a repository
 

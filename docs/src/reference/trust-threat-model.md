@@ -26,7 +26,7 @@ The recorded public key is shown (`prikk trust author list`, and `public_key` be
 
 A key that travels in a bundle has the same limit, and the sender supplies it. A signature that verifies against a key from the same bundle proves only that the two agree: someone who re-signs a patch with their own key and ships that key makes a bundle that verifies. Import records carried keys under the same first-contact rule and does not check who holds them. A receiver still relies on the maintainer signature to decide whether to include imported patches at all. Author verification adds continuity of authorship on top of it, not in place of it.
 
-A maintainer signature identifies a publication object. `seal` signs `Block`, `RefState` and `RefUpdate` objects with a maintainer key and checks the signer against the repository's trust policy before it publishes. The same gate applies to every operation in this list: the local operator's own signer is checked against the local trust policy before any object or ref write. For `prikk ref complete` the gate checks the completing signer, separately from the check of the original signer that the interrupted publication's own leading `RefState` carries.
+A maintainer signature identifies a publication object. `seal` signs `Block`, `RefState` and `RefUpdate` objects with a maintainer key and checks the signer against the repository's trust policy before it publishes. The same gate applies to every operation in this list: the local operator's own signer is checked against the local trust policy before any object or ref write, except `bundle import --adopt` of a bundle made with `--with-ref-log`, which publishes the sender's records and reads no key of the operator's. For `prikk ref complete` the gate checks the completing signer, separately from the check of the original signer that the interrupted publication's own leading `RefState` carries.
 
 <!-- rfc118-stage3-gated-operations:start -->
 `seal`, `merge`, `sync build`, `sync seal`, `sync adopt-tag`, `prikk tag create`,
@@ -194,7 +194,7 @@ What it does not detect: the log is not signed and not chained, so a person who 
 
 ## Nothing is Built on Distrusted History
 
-A command that carries history forward first asks whether all of that history is trusted, with `verify`'s own check, and refuses before it writes anything. The refusal's `refusal-v1` id is `history-not-trusted`. None of these commands has a `--format json` form, so the id is typed and never printed. The commands:
+A command that carries history forward first asks whether all of that history is trusted, with `verify`'s own check, and refuses before it writes anything. The refusal's `refusal-v1` id is `history-not-trusted`. Only the two imports have a `--format json` form, and they do not refuse; for the others the id is typed and never printed. The commands:
 
 - `seal` and `sync seal` (the target branch);
 - `merge` (both sides);
@@ -206,13 +206,13 @@ A name is judged by the states that put it there, and a block id by the block. `
 
 Everything else stays allowed: `commit` and the other queue writers, `uncommit`, `branch close`, `ref complete`, imports without `--adopt`, `sync accept`, the `trust` and `key` commands, and every reader.
 
-**The cache.** What was judged clean is kept in `.prikk/cache/trusted-history.v1`, so a later write judges only what is new. It is keyed by the trust tip and the prikk version. After any change of trusted keys, and after an upgrade, the next write judges the whole history again and says so in one line on standard error; the time grows with the number of blocks and the number of key retirements. A damaged, torn or foreign file is a miss, never an error, and `doctor` notes a damaged one. A damaged header or a torn tail is replaced by the next write. A record damaged inside stays until `prikk doctor --rebuild-caches` removes the file (or the trusted keys change). `verify` never reads it. It can always be deleted: the next write judges the history once and keeps it again.
+**The cache.** What was judged clean is kept in `.prikk/cache/trusted-history.v1`, so a later write judges only what is new. It is keyed by the trust tip and the prikk version. After any change of trusted keys, and after an upgrade, the next write judges the whole history again and says so in one line on standard error; the time grows with the blocks and the key retirements. A damaged, torn or foreign file is a miss, never an error, and `doctor` notes a damaged one. A damaged header or a torn tail is replaced by the next write. A record damaged inside stays until `prikk doctor --rebuild-caches` removes the file (or the trusted keys change). `verify` never reads it.
 
-What it does not defend against: an entry is believed as written. Whoever can write `.prikk/cache/` can make an entry that lets a write through, and `verify` still reports the record.
+It does not defend against this: an entry is believed as written, so whoever can write `.prikk/cache/` can let a write through, and `verify` still reports the record.
 
 ## What Seal Checks
 
-`seal` checks the configured maintainer signer against the repository's trust policy before it publishes. Then it writes the patch objects, signs and writes the `Block` and `RefState`, durably appends the ref pointer as the commit point, appends one signed `RefUpdate`, confirms that pointer and log agree, and clears the queue ([Seal Publication Flow](./durability-recovery.md#seal-publication-flow)). Its options and refusals: [Commands: Record your work](./commands/record.md#seal). An interrupted publication of exactly that kind is finished by `seal`'s retry or by `prikk ref complete <ref>`. The completing key must be an adopted maintainer key, and the original signer is not needed.
+`seal` checks the configured maintainer signer against the repository's trust policy before it publishes. It then publishes in the order [Seal Publication Flow](./durability-recovery.md#seal-publication-flow) gives: objects, pointer as the commit point, one signed `RefUpdate`, a check that pointer and log agree, and the queue cleared. Its options and refusals: [Commands: Record your work](./commands/record.md#seal). An interrupted publication of exactly that kind is finished by `seal`'s retry or by `prikk ref complete <ref>`. The completing key must be an adopted maintainer key, and the original signer is not needed.
 
 **How seal derives the state it signs.** It starts from the nearest checkpoint snapshot on the derivation line and folds the blocks after it, comparing each folded block's state root with the root that block signed. A checkpoint is used only if all four hold: this repository has replay-verified it (the record in `.prikk/cache/`), a maintainer key it has adopted signed it and the signature verifies, its manifest validates, and it is at most 63 blocks back. Otherwise `seal` replays the whole lineage.
 

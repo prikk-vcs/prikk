@@ -25,7 +25,7 @@ prikk uncommit <patch-id>
 Nothing is wrong when you do this. The patch leaves the queue and is kept in the recovery log, the files in your worktree are not changed, and the next `prikk commit` includes them. `--plan-only` says what will happen, including what the next `commit` does about each operation, and a run prints the same.
 
 - Only the newest queued commit can be taken back. If others were queued after the one you mean, take those back first.
-- Sealed history is never touched. To undo a sealed change, use [`rollback-draft`](undoing.md#undoing-sealed-work).
+- Sealed history is never touched. To undo a sealed change: [Undo one sealed change](undoing.md#undo-one-sealed-change). `rollback-draft` undoes the whole branch.
 - If a run is interrupted, type the same command again.
 - To put the commit back: `prikk doctor --recovery-restore <run>` (the run id is printed). It refuses once anything has changed after that run.
 - A queued commit makes `sync seal --claim` refuse; taking it back clears that ([beside `sync seal --claim`](../reference/commands/record.md#beside-sync-seal---claim)).
@@ -84,6 +84,7 @@ Path handling is strict: a worktree path that is not UTF-8 fails closed, and the
 
 ## What `commit` does not do
 
+- **A partial commit.** `commit` takes every change in the worktree: there is no way to commit one file or one hunk. Finish and commit one thing before you start the next.
 - **Symlinks.** `commit` fails closed on every symlink: *worktree symlink authoring is out of scope*.
 - **A change of kind.** A text node whose new bytes are not valid UTF-8 is refused (`existing TextFile cannot accept non-UTF-8 content`), and the change does not become a `replace-binary`. A binary node stays a binary node and authors `replace-binary`, even when its new bytes read as text.
 - **Rename detection.** A move not declared with [`prikk mv`](#declared-move-and-rename-authoring) is a `delete-file` and a `create-file`, with a `hint:` line when the content is identical.
@@ -109,7 +110,7 @@ over.txt
 (or move the file out of the project)
 ```
 
-The first step is a command. **`uncommit` alone is a circle**: it takes the commit back, and the next `commit` takes the file in again. The second step is a line to add to [`.prikkignore`](ignore.md), or the file is moved out of the project. The note gives the path alone, as `.prikkignore` reads it, and no shell line: a line such as `echo over.txt >> .prikkignore` joins the path to the last line of a file that has no line break at its end (`build` and `over.txt` become the one rule `buildover.txt`, and both rules are lost), and is not the same in every shell. Add the line in an editor, on a line of its own. A name that cannot be one line (a line is read without the spaces around it) gets no line: the note says to move it out of the project.
+**`uncommit` alone is a circle:** it takes the commit back, and the next `commit` takes the file in again. Then add the path to [`.prikkignore`](ignore.md), alone on its line, or move the file out of the project. The note gives no shell line: `echo over.txt >> .prikkignore` joins the path to a last line that has no line break (`build` and `over.txt` become the one rule `buildover.txt`). Use an editor. A name that cannot be one line gets no line: move it out of the project.
 
 - **A file that was in the project already** gets no `.prikkignore` line: a rule never hides a tracked path ([Ignoring Files](ignore.md#where-it-binds)). The note says so, and says what works instead: after `uncommit`, a binary file at most the size the note names, or a text file changed less in one commit (a text edit holds the old text and the new in its patch, and a patch is an object too), or the file moved out of the project and its removal committed.
 - **No note where it cannot help.** A file whose version before this commit was over the bound already is not named again (the commit that took it in said so), and a commit over such a file is not blamed for the patch it makes. An edit of a file sealed over the bound prints nothing.
@@ -126,7 +127,7 @@ A modified text file becomes one `edit-text` operation. It holds the one span th
 
 The rules replay applies to an `EditText` that another producer wrote are in [Data Model Lifecycle](../reference/data-model-lifecycle.md#patch-and-operations).
 
-`inverse-plan` shows the inverse of an edit: [`inverse-plan`](../reference/commands/undo.md#inverse-plan). When both sides of a merge edit the same file, the merge refuses (`Deferred`, or `Conflict` where the edits touch the same line; [Patch Algebra](../reference/patch-algebra.md#evidence-outcomes)).
+When both sides of a merge edit the same file, the merge refuses (`Deferred`, or `Conflict` where the edits touch the same line; [Patch Algebra](../reference/patch-algebra.md#evidence-outcomes)).
 
 ## Declared Move and Rename Authoring
 

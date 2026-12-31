@@ -1,9 +1,17 @@
 # Sync
 
-`prikk sync` moves work between two repositories through files: one repository writes a file, the other reads it. prikk has no network code. The files travel by whatever the two operators already have: email, a shared drive, a USB stick. The receiver seals what arrives under its own maintainer key, which it needs before it seals anything: [Security and Signing](security-setup.md). Every option and refusal of the subcommands is at [`sync`](../reference/commands/share.md#sync).
+`prikk sync` moves work between two repositories through files: one writes a file, the other reads it. prikk has no network code. The files travel by whatever the operators have: email, a shared drive, a USB stick. The receiver seals what arrives under its own maintainer key ([Security and Signing](security-setup.md)). Every option and refusal of the subcommands is at [`sync`](../reference/commands/share.md#sync).
 
-- **One person on two machines:** [More Than One Machine](more-than-one-machine.md).
-- **An author proposes, a maintainer seals:** [Proposing Work](propose-work.md). **Never open someone else's repository with a command that reads your maintainer seed.**
+| You want to | Use | Page |
+|---|---|---|
+| copy one branch | `bundle export`, `bundle import` | [Backup and Restore](backup-restore.md) |
+| copy every branch and tag | `archive export`, `archive import --adopt` | [Backup and Restore](backup-restore.md#back-up-and-restore-the-whole-repository) |
+| follow a branch somebody else publishes | `bundle import --adopt` | [Following a Shared Branch](shared-branch.md) |
+| take only what is missing | `sync have`, `build`, `accept`, `seal` | this page |
+| work on one branch from two machines | this loop | [More Than One Machine](more-than-one-machine.md) |
+| propose work for a maintainer to seal | this loop | [Proposing Work](propose-work.md) |
+
+**Never open someone else's repository with a command that reads your maintainer seed.**
 
 ## The loop, as a person actually runs it
 
@@ -64,7 +72,7 @@ If every claim was already sealed and only the worktree was left behind, the run
 `sync accept` stores work that you have not sealed. If you do not want it (a lost machine signed it, or it was a mistake), `prikk sync pending` lists it and `prikk sync unaccept <patch-id>...` takes it back. It needs repository format 12 (`prikk format upgrade --to 12`; there is no way back from format 12).
 
 - **It takes back exactly the patches you name, or nothing.** Name too few and it refuses, says which patch is missing and why, and prints the whole command that works as printed.
-- **Sealed work is not taken back:** `prikk rollback-draft` undoes a sealed patch.
+- **Sealed work is not taken back:** [Undo one sealed change](undoing.md#undo-one-sealed-change) puts its files back; `prikk rollback-draft` undoes the whole branch.
 - **It removes nothing from the disk.** The patches stay, and an archive made earlier holds them. A store without them is an archive imported into a new repository: [Backup and Restore](backup-restore.md#what-an-archive-leaves-out-and-how-to-get-a-store-without-a-taken-back-commit).
 - **It comes back when you accept an artifact that carries it:** the same one, or a later one from the same branch, which carries the earlier work it builds on. `sync accept` says `accepted again: N claim(s) …`. **To keep it away, do not accept from that branch, and look at `prikk sync pending` before you seal.** `archive import` never brings a claim back.
 - **If the log that remembers it is damaged** (`.prikk/unaccepted.container`), or holds a byte under a marker below 12, nothing reads it as *nothing was taken back*: the commands that must know refuse (`sync seal` and `archive export` too where it ends in an incomplete record, and `sync pending` says that the last `sync unaccept` or `sync accept` may not have been done), and [Troubleshooting](troubleshooting.md#sync-and-bundles) has the way out for each state. The way out for a log damaged inside, `prikk doctor --unaccept-all`, takes back every accepted claim that no block holds, work you still wanted included: accept its artifact again to have it back.
@@ -80,13 +88,13 @@ Which commands show the work as taken back, and every refusal: [`sync unaccept`]
 
 ### Ids after a seal
 
-An object's id is the hash of its payload, and signatures are not part of the payload. A receiver that seals a claim **onto the parent block the sender sealed it on, in the same grouping,** therefore makes the sender's block id and the sender's `RefState` id; only the signatures differ. A run of this release, with a second repository that sealed two accepted claims under its own maintainer key, printed the sender's `block id` and `heads/main RefState` for each.
+An object's id is the hash of its payload, and signatures are not part of the payload. A receiver that seals a claim **onto the parent block the sender sealed it on, in the same grouping,** therefore makes the sender's block id and the sender's `RefState` id; only the signatures differ.
 
-**The ids can differ.** If the receiver's tip holds other work, the claim's block lands on that tip and gets another id, and so does its `RefState`: in a second run, a receiver that had sealed one block of its own before it sealed the sender's claim printed a block id and a `RefState` id that were not the sender's. Sealing the same patches in another grouping gives other ids as well. A tag the sender made and the tag the receiver adopted are different objects that name the same block.
+**The ids can differ.** If the receiver's tip holds other work, the claim's block lands on that tip and gets another id, and so does its `RefState`. Sealing the same patches in another grouping gives other ids as well. A tag the sender made and the tag the receiver adopted are different objects that name the same block.
 
 ### An interrupted `accept`
 
-`accept` takes its lock before it validates anything and holds it until its last write, so a second writer waits, and meets a lock conflict if the wait runs out, while it validates and not only while it writes. It writes in a fixed order: patches and blobs, then author key material, then claims and tags. Claims and tags are what every other command treats as "accepted", so an `accept` that stops part-way leaves some of the artifact in the store and nothing pointing at it. Run the same `accept` again: what is already written is skipped.
+`accept` takes its lock before it validates anything and holds it until its last write, so a second writer waits, and meets a lock conflict if the wait runs out. It writes in a fixed order: patches and blobs, then author key material, then claims and tags. Claims and tags are what every other command treats as "accepted", so an `accept` that stops part-way leaves some of the artifact in the store and nothing pointing at it. Run the same `accept` again: what is already written is skipped.
 
 ### Memory
 
@@ -94,7 +102,7 @@ An object's id is the hash of its payload, and signatures are not part of the pa
 
 ### One id, several signers
 
-After the receiver has sealed the sender's patches, importing the sender's bundle of that ref merges: each shared object keeps one stored copy that carries both maintainers' signatures, and the import reports `objects gaining signatures: N`. It works in the other order too. Every incoming signature must verify, or the whole import or exchange is refused with nothing written. A maintainer signature is kept only if this repository has adopted its key; otherwise it is dropped and named on a `signature not stored:` line. An author signature needs key material under the usual trust-on-first-use rules. Nothing arrives pre-trusted.
+After the receiver has sealed the sender's patches, importing the sender's bundle of that ref merges: each shared object keeps one stored copy that carries both maintainers' signatures, and the import reports `objects gaining signatures: N`. Every incoming signature must verify, or the whole import or exchange is refused with nothing written. A maintainer signature is kept only if this repository has adopted its key; otherwise it is dropped and named on a `signature not stored:` line. An author signature needs key material under the usual trust-on-first-use rules.
 
 **An object carries at most four counted signatures** when an import or an accept would store it; above that the whole operation refuses and writes nothing. Local commands are never refused. What counts, and what to do: [Trust and Threats](../reference/trust-threat-model.md#what-verify-checks) and [Troubleshooting](troubleshooting.md#sync-and-bundles). A repository of format 6 keeps one signed copy per id, so it refuses a second signature with `existing container record for <id> differs from candidate`, and names `prikk format upgrade`.
 
@@ -102,9 +110,9 @@ After the receiver has sealed the sender's patches, importing the sender's bundl
 
 - **No remote-tracking, no named remotes, no discovery.** Every step names a file; prikk remembers nothing about who you last synced with. Each round starts from nothing.
 - **Each exchange costs the length of the history, not the size of the change.** A have-list is 32 bytes for each patch reachable from the ref, sent every time: about 3 MB at 100,000 patches. **100,000 patches is also the most `sync build` reads from a have-list**, and the bound cannot be changed.
-- **Adopting a tag scans the local blocks,** so its cost follows the length of the branch.
 - **The summary covers `heads/*` only.** Tags are not in it, but they travel in the artifact and are adopted separately, so a repository can receive and adopt tags that `compare` never mentions.
-- **An oversized input file is refused before it is read,** and so is any one object in an artifact over a bound you can set: [Size bounds on incoming artifacts](../reference/commands/share.md#size-bounds-on-incoming-artifacts).
+- **Adopting a tag scans the local blocks,** so its cost follows the length of the branch.
+- **An oversized input file, or one object over a bound you can set, is refused before it is read:** [Size bounds on incoming artifacts](../reference/commands/share.md#size-bounds-on-incoming-artifacts).
 
 ## Out of scope
 

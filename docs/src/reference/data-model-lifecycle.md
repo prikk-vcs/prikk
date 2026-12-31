@@ -132,7 +132,7 @@ A file and its identity have their own state machine.
 ```mermaid
 stateDiagram-v2
     [*] --> Live: CreateFile
-    Live --> Live: EditText / ReplaceBinary / ChangePerm
+    Live --> Live: EditText / ReplaceBinary / ChangePerm / RenamePath
     Live --> Tombstoned: DeleteNode
     Tombstoned --> Live: CreateFile (restoration-equivalent only)
 ```
@@ -187,5 +187,5 @@ Stated here so that it is not inferred from silence.
 - **The merge base is the newest block both branches reach.** `merge`, `merge-plan` and `merge-evidence` find it when `--baseline-block` is left out. For a history with more than one such block, they try each in block id order and use the first the merge is proven from, and the patches both sides hold after it are applied once, as part of the baseline ([Merging](../guide/merge.md)). No other search is made. Proven from none, the merge is refused as `merge-base-ambiguous`, naming no block.
 - **`0x0A` was `ProjectGenesis`.** The code is retired and is never reassigned. Why a repository carries no identity: [Trust and Threats](trust-threat-model.md#trust-roots-and-roles).
 - **`Attestation` is defined and never constructed.** Nothing populates its container.
-- **A tag's deletion and movement do not travel.** `sync` and `bundle` move a tag's creation and its adoption. A tag deleted or repointed here does not reach a repository that already holds it.
+- **Only a tag's creation and its adoption travel.** `sync` and `bundle` move them. No command deletes or repoints a tag, so there is no such change to carry.
 - **No command removes a branch or a tag.** The one pointer a command removes is a received one (`prikk received remove`; the objects it named stay). A branch can be closed and cannot be removed. So a tag cannot be cleared to make room for a new one of the same name: `tag create` refuses an existing name (*integrity error: tag tags/v1 already exists*).

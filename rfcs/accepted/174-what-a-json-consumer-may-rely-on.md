@@ -58,6 +58,7 @@ Proposed 2026-11-27 by the architect, from the 0.59.0 J design round (J1 to J2b,
    it.
 3. **`-v1` changes only additively.** A successor schema would be announced with at least two minor releases of overlap. **No successor
    is proposed, and no mechanism for one is named.**
+   *Note, 2026-12-31, corrected after Amendment 4: the earlier sentence did not say which command prints which document. A successor schema is announced before the release that brings it, and the old document stays obtainable, by a named option, for at least two minor releases. The plain command may print the new document at once: in 0.73.0 `log --format json` prints `log-report-v2`, and `log --positions --format json` prints `log-report-v1`, unchanged.*
 4. **Numbers are unsigned integers at most 2^53 − 1, and nesting is at most 12.** Promised by argument, checked on every fixture.
 5. **Not promised:** message, detail and note prose; hunk text; key order and whitespace; array order except where the page states one;
    any text output.

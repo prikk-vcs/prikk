@@ -117,7 +117,7 @@ The marker names a format this prikk does not read, such as `13`: a newer prikk 
 
 What is at `<path>` is not a file: a directory, a socket, a device or a link stands where prikk keeps one (`.prikk/cache/commit-index.v2` is the one met in practice; *stat target* and *mutation target* say the same of a file's state and of a write). prikk reads or writes nothing through it, and nothing was changed.
 
-A file under `.prikk/cache` holds only what `prikk doctor --rebuild-caches` rebuilds, so remove what is there (an empty directory: `rmdir <path>`; anything else, after you have looked at it) and run it. For `commit-index.v2`, **`doctor --rebuild-caches` refuses with the same sentence until it is removed.** A directory at `trusted-history.v1` is refused with its own sentence (*… is a directory, not the file prikk keeps there, and prikk does not remove what it did not write: move it out of the way …*; see [the cache entry in Trust](#info-prikk-doctor-trusted-history-cache-damaged-the-trusted-history-cache-prikkcachetrusted-historyv1-is-damaged-it-stops-nothing-and-grants-nothing-and-verify-does-not-read-it)). For any other path under `.prikk`, do not remove it: restore from a copy ([Restore](backup-restore.md#restore)).
+A file under `.prikk/cache` holds only what `prikk doctor --rebuild-caches` rebuilds, so remove what is there (an empty directory: `rmdir <path>`; anything else, after you look at it) and run it. For `commit-index.v2`, **`doctor --rebuild-caches` refuses with the same sentence until it is removed.** A directory at `trusted-history.v1` is refused with its own sentence (*… is a directory, not the file prikk keeps there, and prikk does not remove what it did not write: move it out of the way …*; see [the cache entry in Trust](#info-prikk-doctor-trusted-history-cache-damaged-the-trusted-history-cache-prikkcachetrusted-historyv1-is-damaged-it-stops-nothing-and-grants-nothing-and-verify-does-not-read-it)). Any other path under `.prikk`: do not remove it; restore from a copy ([Restore](backup-restore.md#restore)).
 
 ### `error: i/o error: <path>: Permission denied (os error 13)`
 
@@ -398,15 +398,14 @@ If the message goes on `; remotes/<ref> exists: received refs are read by …`, 
 
 ### `error: precondition not met: remotes/<ref> is a received ref, and this command does not accept received refs; …`
 
-Received refs (`remotes/…`, from `prikk bundle import` or `prikk sync accept`) are pointers this repository has not adopted. The message
+Received refs (`remotes/…`, from `prikk bundle import` or `prikk sync accept`) are pointers not adopted here. The message
 names the commands that read them. `checkout`, `inverse-plan`, `rollback-preview`, `bundle export`, `branch create --from` and
 `tag create --target` do not accept one. For a received branch the message ends with the way to work on it, chosen by whether the local
 branch of the same name exists:
 - it exists: ``taken into heads/<name> by `prikk merge --allow-no-audit --into heads/<name> --from remotes/heads/<name>` (it finds the baseline itself: the newest block that both … reach)``,
   the whole command, which runs as printed ([Merging](merge.md) says how the baseline is found);
-- it does not: ``heads/<name> does not exist here, so `prikk bundle import --input <the bundle that carried it> --adopt` (or …) makes it
-  a local branch``. That import needs the sealing key and your own maintainer key adopted here; when one is missing it refuses, or lands
-  under `remotes/` again, and says which `prikk trust maintainer add` to run
+- it does not: ``heads/<name> does not exist here, so `prikk received adopt remotes/heads/<name>` makes it a local branch, with no file, and so does `prikk bundle import --input <the bundle that carried it> --adopt` (or …)``. Both need the sealing key and your own maintainer key adopted here; when one is missing they refuse, or land
+  under `remotes/` again, naming the `prikk trust maintainer add` to run
   ([A delivery that is not adopted](../reference/commands/share.md#a-delivery-that-is-not-adopted)).
 
 A received tag gets neither.
@@ -1005,7 +1004,7 @@ A command that writes a branch (`branch create`, `tag create`, `merge`, `seal`, 
 | `prikk ref complete <ref>` or `prikk seal --allow-no-audit` (the warning about an incomplete tail, if there is one, says the publication issue comes first) | run that command (with no key of your own: the same import again, as the line says) |
 | an `archive import` was stopped (its journal is present) | the same import again (it resumes), or `prikk doctor --cancel-import <id>`; where the journal does not read, only the cancel. `ref complete` is not named: every writer refuses while the journal is present |
 
-**`verify` names one command, the one that works where the repository stands.** Beside a pointer that leads the log, the incomplete end behind it is that publication's own leftover: `ref complete`, `seal` and the stopped command again save it in the recovery log (`prikk doctor --recovery-list`), cut it and write the record whole, so `verify` does not name `--repair-tails` there (the warning says the publication issue above comes first). Where no pointer leads, the end is nobody's publication, and a command that publishes refuses over it, **before it writes**, naming `prikk doctor --repair-tails`: run it, then the command again. An import (`bundle import --adopt`, `archive import --adopt`) asks the same for each branch it will move before its first write.
+**`verify` names one command, the one that works where the repository stands.** Beside a pointer that leads the log, the incomplete end behind it is that publication's own leftover: `ref complete`, `seal` and the stopped command again save it in the recovery log (`prikk doctor --recovery-list`), cut it and write the record whole, so `verify` does not name `--repair-tails` there. Where no pointer leads, the end is nobody's publication, and a command that publishes refuses over it, **before it writes**, naming `prikk doctor --repair-tails`: run it, then the command again. An import (`bundle import --adopt`, `archive import --adopt`) asks the same for each branch it will move.
 
 **A repository that 0.72.0 or an earlier prikk left in a worse state.** Those versions could write a record behind an incomplete end that was not the publication's own (`ref complete`, `seal`, an adopting import, an `archive import` that landed a received ref), exit `0`, and leave a ref log in which `commit`, `seal` and `branch create` refuse for good (*error: integrity error: the ref log has a damaged record at byte offset \<n\> …*), and `--repair-tails` refuses that too. No history is lost. The way out is a new repository:
 
@@ -1060,7 +1059,7 @@ A command that would write found the ref stores in a state it will not write ove
 | `a seal stopped after it published, before it cleaned the queue (…)` | `prikk seal --allow-no-audit` ([below](#prikk-verify-ref-active-cleanup-pending)) |
 | `the ref pointer index has a damaged record` | `prikk doctor --rebuild-pointer-index --plan-only`, then without `--plan-only` |
 | `the ref log is ahead of the pointer index for <ref>` | the same rebuild. It refuses a pointer the log does not hold, or one more than one transition ahead, and says so |
-| `a ref-log record carries a time this version never writes (…)` | legacy data; `prikk verify` reports `PRIKK-VERIFY-REF-LEGACY-TIMESTAMP` and names the way out |
+| `a ref-log record carries a time this version never writes (…)` | legacy data; `prikk verify` fails with `integrity error: format-2 RefUpdate requires created_at == 0`; no command edits signed bytes |
 | ``run `prikk verify`, which names the way out of this state`` | a state the sentence cannot name; `prikk verify` and `prikk doctor` print the way out |
 | `<ref> names RefState <id>, which this repository does not hold; …` | restore a sound copy (the next entry) |
 | `<ref> names RefState <id>, which the object index does not list although a container holds it: …` | `prikk doctor --repair-index` (the entry after that) |

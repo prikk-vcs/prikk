@@ -19,7 +19,7 @@ scripts/gates.py
 It prints one `<name> <exit>` line per gate as it finishes (and again as a summary), and exits 0
 only when every one of the 15 does. `scripts/gates.py --list` prints every gate's name and its
 command line, one gate to a line, and exits 0 without running any of them; any other argument is refused at exit 2, naming the argument,
-rather than silently running the full suite.
+rather than running the full suite.
 
 Each gate runs under an R1 (`systemd-run --user`)
 scope when that is on `PATH`; otherwise the script says plainly that it ran without one, rather
@@ -87,7 +87,7 @@ mdbook build docs
 silently produce diagrams as code blocks. The Mermaid assets are vendored under `docs/`, so the built
 book renders offline and fetches nothing.
 
-**Two checks run on the built book**, in CI on every pull request and every push to `main` that touches `docs/`, `scripts/check-book.py` or `crates/prikk-cli/` (`.github/workflows/docs-pr.yml`), and you can run them the same way:
+**Two checks run on the built book**, in CI on every pull request and every push to `main` that touches `docs/`, `README.md`, `scripts/check-book.py` or `crates/prikk-cli/` (`.github/workflows/docs-pr.yml`), and you can run them the same way:
 
 ```sh
 python3 scripts/check-book.py --build docs

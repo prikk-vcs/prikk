@@ -42,7 +42,7 @@ prikk mv <old> <new>
 prikk seal --allow-no-audit [--ref REF]
 prikk status [--format json]
 prikk log [path] [--limit N] [--ref POINT] [--after BLOCK] [--paths] [--format json]
-prikk log --positions [--ref REF] [--limit N] [--format json]
+prikk log --positions [path] [--ref REF] [--limit N] [--format json]
 prikk checkout --plan-only [path] [--ref <ref|block-id>]
 prikk checkout --snapshot-plan [path] [--ref <ref|block-id>]
 prikk checkout --snapshot-materialize [path] [--ref REF]
@@ -149,7 +149,7 @@ A point is a ref or a bare block id (64 lowercase hex characters), resolved by o
 - The modes that write the worktree (`--snapshot-materialize`, `--patch-materialize`, `--patch-materialize-delete`) refuse a block id: writing the worktree needs a branch, because the next `commit` authors against one. They take a branch and never a tag: [What `checkout` refuses](commands/read.md#what-checkout-refuses).
 - The prose header reads `block: <id>` for a block id and `ref: <name>` otherwise; `--plan-only` prints `ref-state: <none>` for a block id. `patch-plan-content-v1`'s `ref` holds the value as given, which may be a block id.
 
-**The exit rule for a point.** It holds in every command that reads at a point (`log`, `worktree-status`, `diff --from/--to`, `tree`, `cat`, `extract`, `checkout`): a value that is neither a ref name nor 64 lowercase hex is a usage error (exit `2`, nothing on stdout); a well-formed point the command cannot read at is exit `1`, and `point-not-found` under `--format json`. A block id where the command needs a branch (`log`, `worktree-status`) is the second kind. The next section has the words of each.
+**The exit rule for a point.** It holds in every command that reads at a point (`log`, `worktree-status`, `diff --from/--to`, `tree`, `cat`, `extract`, `checkout`): a value that is neither a ref name nor 64 lowercase hex is a usage error (exit `2`, nothing on stdout); a well-formed point the command cannot read at is exit `1`, and `point-not-found` under `--format json`. A block id where the command needs a branch (`worktree-status`, the writing modes of `checkout`) is the second kind. The next section has them.
 
 ## Refusals of every command that reads a point
 
@@ -186,7 +186,7 @@ Not refused: `sync have`, `sync build` and `bundle preview` answer an absent ref
 
 ### A received ref
 
-A received ref given to a command that cannot use one (`checkout`, `inverse-plan`, `rollback-preview`, `bundle export`, `branch create --from`, `tag create --target`) refuses with `precondition not met: <name> is a received ref`. The message names the commands that read received refs (`log`, `tree`, `cat`, `diff`, `extract`, `merge-evidence`, `merge-plan`, `bundle preview`). For a received branch it also names the way to work on it: `merge --allow-no-audit --into <branch> --from <received>` when the local branch of that name exists, else the `--adopt` imports ([troubleshooting](../guide/troubleshooting.md)).
+A received ref given to a command that cannot use one (`checkout`, `inverse-plan`, `rollback-preview`, `bundle export`, `branch create --from`, `tag create --target`) refuses with `precondition not met: <name> is a received ref`. The message names the readers of received refs (`log`, `tree`, `cat`, `diff`, `extract`, `merge-evidence`, `merge-plan`, `bundle preview`). For a received branch it names the way to work on it: `merge --allow-no-audit --into <branch> --from <received>` where the local branch exists, else `received adopt` or the `--adopt` imports ([troubleshooting](../guide/troubleshooting.md)).
 
 ### A block id for a new branch
 

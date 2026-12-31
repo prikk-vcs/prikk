@@ -6,7 +6,7 @@ Work through this page with throwaway content first.
 
 ## Set up a repository to back up
 
-If you have worked through [the tutorial](tutorial.md), any sealed repository will do: skip to [Make a backup](#make-a-backup). Otherwise:
+If you have worked through [the tutorial](tutorial.md), any sealed repository will do: skip to [Back up and restore the whole repository](#back-up-and-restore-the-whole-repository). Otherwise:
 
 ```sh
 prikk setup source-repo
@@ -16,30 +16,32 @@ prikk commit -m "genesis"
 prikk seal --allow-no-audit
 ```
 
-```
-initialized Prikk repository at source-repo/.prikk
-trusted maintainer key: ed25519-…
-adopted maintainer keys: 1
-…
-recorded worktree patch in active WAL
-baseline ref: heads/main
-patch id: <id>
-WAL sequence: 1
-operations: 1
-referenced blobs: 1
-…
-  create-file readme.txt
-sealed active WAL into block
-patches: 1
-block id: <id>
-heads/main RefState: <id>
-```
-
 `setup` makes your keys in the key directory the first time, and reuses them after that (it says which).
 
-## Make a backup
+## Back up and restore the whole repository
 
-A backup is one branch's sealed closure: the ref's own `RefState` and every object reachable from its tip block back to the first block. Run this from inside `source-repo`, and write the file one level up, so that it survives independently of the repository it came from:
+An archive carries every branch and tag, so start with it. **Work that is not sealed must be sealed first**: `archive export` refuses over queued commits and names the session (`prikk seal --allow-no-audit`, then export again). From inside `source-repo`, write the file one level up:
+
+```sh
+prikk archive export ../backup.archive
+prikk archive verify ../backup.archive
+```
+
+`archive verify` needs no repository, writes nothing, and prints the maintainer key the archive carries (`maintainer key <key id> (…): <public key>`). Restore into a new directory, adopting that key:
+
+```sh
+mkdir restored-repo && cd restored-repo
+prikk init
+prikk trust maintainer add --key-id <key id> --public-key <public key>
+prikk archive import ../backup.archive --adopt
+prikk verify
+```
+
+Each branch and tag is local again, the current branch's files are written, and `verify` exits `0`. What an archive is, leaves out and refuses: [An archive is the whole repository](#an-archive-is-the-whole-repository). A bundle of one branch follows.
+
+## Make a bundle of one branch
+
+A bundle is one branch's sealed closure: the ref's own `RefState` and every object reachable from its tip block back to the first block. Run this from inside `source-repo`, and write the file one level up, so that it survives independently of the repository it came from:
 
 ```sh
 prikk bundle export --ref heads/main --output ../backup.bundle
@@ -56,17 +58,7 @@ note: this bundle contains one ref's closure only -- other refs in the source re
 wrote ../backup.bundle
 ```
 
-(A repository of format 8 or later declares 8 in a bundle: [the declared format](../reference/commands/share.md#the-declared-format).) Running the command again refuses rather than replacing the file:
-
-```sh
-prikk bundle export --ref heads/main --output ../backup.bundle
-```
-
-```
-error: refusing to overwrite existing file at ../backup.bundle (pass --force to overwrite it intentionally)
-```
-
-Pass `--force` when overwriting is what you want.
+(A repository of format 8 or later declares 8 in a bundle: [the declared format](../reference/commands/share.md#the-declared-format).) Running the command again refuses rather than replacing the file (*refusing to overwrite existing file at ../backup.bundle (pass --force to overwrite it intentionally)*).
 
 ## Only sealed history is backed up
 
@@ -93,36 +85,11 @@ objects: 5
 prikk status
 ```
 
-```
-…
-active WAL records: 1
-trailing partial WAL bytes: 0
-heads/main RefState: <id>
-…
-queued patches: 1 targeting heads/main
-  <short id> notes, not yet sealed  (1 operation)
-```
-
 `queued patches: 1` is the tell. Each queued commit is listed under it with its short id, the first line of its message and the number of operations it holds; `prikk status --format json` lists all of them. Seal first, then export, and `backup.bundle` covers both commits:
 
 ```sh
 prikk seal --allow-no-audit
 prikk bundle export --ref heads/main --output ../backup.bundle --force
-```
-
-```
-sealed active WAL into block
-patches: 1
-block id: <id>
-heads/main RefState: <id>
-exported heads/main
-tip block: <id>
-objects: 9
-author key material: 1 included (continuity only, not a trust decision)
-repository format: 8
-tool version: <version>
-note: this bundle contains one ref's closure only -- other refs in the source repository, if any, are not included, and this bundle makes no claim about them
-wrote ../backup.bundle
 ```
 
 `objects: 9` is two `RefState`s, two blocks, two patches, two blobs and the snapshot the first block carries as a checkpoint. `--force` was needed because `../backup.bundle` already existed.

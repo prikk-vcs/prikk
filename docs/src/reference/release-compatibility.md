@@ -30,6 +30,8 @@ The promise, as a user can rely on it:
 
 > Any prikk release can read every object any prior **supported** release wrote, and verifies it to the same conclusion. Storage may require a migration step, which is documented and tested. Object identity and signatures never require one.
 
+**One exception, by name:** a tag object written by 0.22.1 or earlier does not decode ([the way out](#what-older-releases-left)).
+
 Every byte in a repository is in one of two categories, with opposite rules.
 
 **Frozen for ever.** These bear verification and never change once shipped:
@@ -103,8 +105,6 @@ Upgrading an ASCII-only repository would cut older binaries off for nothing, so 
 - the refusal of an artifact (`bundle import`, `bundle preview`, `archive import`, `sync accept`); the first three refuse one that declares format 8, whether or not it holds a non-ASCII path, and write nothing;
 - the one warning that `verify` and `doctor` give when such a repository already holds a non-ASCII path.
 
-Each names the path where there is one, the format needed and the command.
-
 ### Two releases reading one repository
 
 Releases that open the same format can judge it differently. Neither is wrong about its own rule; a fleet that runs both on one repository sees both answers until every binary is the newer release.
@@ -122,7 +122,7 @@ Releases that open the same format can judge it differently. Neither is wrong ab
 
 ### What older releases left
 
-Some things an older release made outlive it, and this prikk meets them.
+Some things an older release made outlive it.
 
 - **A seed with no key-id file.** `prikk setup` and `prikk key generate --out` of 0.44.0 and earlier wrote the seed alone, so it signs under the shared legacy id `author` or `maintainer`. [First Run](../guide/first-run.md#a-seed-with-no-key-id-file) says what that means and how to move to a distinct id.
 - **A part-written key file.** `setup` and `key generate --out` of 0.58.0 and earlier created a seed or key-id file and then wrote it, so a kill between the two could leave it empty or part-written in the key directory. This prikk publishes each key file whole, and every reader of a seed refuses a part-written one by name and names both files to remove ([Troubleshooting](../guide/troubleshooting.md#error-path-holds-n-bytes-not-a-whole-seed-64-hex-characters-and-a-newline-as-an-interrupted-setup-or-key-generate-leaves-it-)).
@@ -141,7 +141,7 @@ Some things an older release made outlive it, and this prikk meets them.
 - **A repository with no archive import journal.** `init` of 0.69.0 and earlier made no `.prikk/import/journal`, and each `archive import` removed the empty file the last one left and created another. `init` of this prikk creates it empty; a repository made earlier gets it at its first write command, exclusively (an import is that command when it is the first), and every import then writes into it. That is a new name only once, so on Windows a power loss in the same boot as that creation can lose it, while keeping the objects the import appended ([Platforms](platform-support.md#the-windows-residuals)).
 - **An import journal of version 3.** 0.69.0 and later write it. A prikk of 0.68.0 or older cannot read it: `archive import` and `doctor --cancel-import` refuse with *error: integrity error: import journal version 3 is not one this build knows how to read*, and write nothing. Finish or cancel the import with the prikk that began it, or upgrade. This prikk also reads versions 1 and 2.
 - **Directories an older `init` made.** `objects/` and its type subdirectories, `quarantine/`, `refs/by-id/` and `refs/logs/` were made by `init` before ref and object storage moved into containers. Nothing writes into them and nothing checks them at open, so they stay harmlessly; one dormant diagnostic still reads `objects/` if it is there ([Repository Layout](repository-layout.md#object-store)).
-- **A tag object of 0.22.0 and earlier.** The tag object gained `patch_set_digest` and `patch_count` at schema 1 without a new schema version, so a tag object that 0.22.0 or earlier wrote does not decode here, and a current one does not decode there. It reaches `prikk verify`, not only `prikk tag list`.
+- **A tag object of 0.22.1 and earlier.** The tag object gained `patch_set_digest` and `patch_count` at schema 1 without a new schema version, so a tag object of 0.22.1 or earlier does not decode here, and a current one does not decode there. `verify` and `tag list` fail on it (*Tag missing patch_set_digest*); `log` and `bundle export` work. For each branch, run `prikk bundle export --ref heads/<branch> --with-ref-log --output <file>` in the old repository, then in a new one, after `prikk init` and `prikk trust maintainer add --key-id <id> --public-key <hex>`, `prikk bundle import --input <file> --adopt`. `verify` then exits `0`; make the tags again with `prikk tag create`.
 - **A lock an older prikk wrote.** A lock written by 0.56.0 or earlier records no start time, so `prikk unlock` and `prikk doctor` list its holder as *unknown*: `--yes` refuses it, and `--force` clears it once you have confirmed that no prikk process is using the repository ([Locking](concurrency-locking.md#what-the-three-liveness-words-mean)).
 - **A received signature with a time in it.** An import of 0.66.0 or earlier kept a received signature whatever its `created_at` held, a field the signature does not sign, so a store that received one still holds it. 0.67.0 refused such a delivery, and so refused the archive and the bundle that store made. This prikk writes `0` there when it imports (`bundle import`, `archive import` including the ref log an archive carries, and `sync accept`), and `bundle verify`, `bundle preview` and `archive verify` say nothing of it. It does not rewrite what is stored; such a store restores from its own archive. A 0.67.0 binary still refuses that store's archives, and its bundles of a branch that reaches it (`signature-created-at-not-zero`). Restore the archive with this prikk into a fresh directory, which writes `0`, and the 0.67.0 peer accepts what that makes ([Data Model](data-model.md) says where the field stands).
 - **A delivery with a signature that does not verify.** `archive import` (plain and with `--adopt`) and `bundle import` of 0.61.0 to 0.69.0 stored a delivery whose block carried another key's signature under the id of a key the repository had retired, at a point that reaches the block. `prikk verify` then exits `1` and `doctor` reports an error, for each such block and ref-state: `PRIKK-TRUST-PUBLICATION-INVALID-SIGNATURE`, *carries a MAINTAINER signature by retired key \<id\> that does not verify*. No `prikk trust` command changes it. This prikk refuses such a delivery before its first write (`forged-publication-signature`). The way out depends on what reaches the object ([Troubleshooting](../guide/troubleshooting.md#way-out-a-publication-signature-did-not-verify-a-signature-that-does-not-verify-cannot-be-answered-by-a-key--verify-doctor-prikk-trust-publication-invalid-signature)).
@@ -228,8 +228,6 @@ Each release section leads with what a reader must know, each block only when it
 
 ## Release-Policy Checks
 
-Run `cargo run --locked -p prikk-release-policy -- check` from the repository root to execute the release-evidence schema and sequence fixture tables. It asserts date-time formats, rejects unknown schema assertions, fails when computed validity differs from a fixture's expected outcome, and leaves the worktree unchanged. It is one of the gates every candidate runs locally (see [`CONTRIBUTING.md`](https://github.com/prikk-vcs/prikk/blob/main/CONTRIBUTING.md)), and CI's `policy` job runs it with the other release-policy gates on every push.
-
-Every review and release record states the commands actually observed, and what was unavailable or inapplicable. Nothing (`cargo audit`, registry publication, a GitHub Release, Pages) is reported as passed unless it was observed for that exact release.
+`cargo run --locked -p prikk-release-policy -- check` runs the release-evidence fixture tables. It is one of the gates every candidate runs ([`CONTRIBUTING.md`](https://github.com/prikk-vcs/prikk/blob/main/CONTRIBUTING.md)) and CI runs it on every push. Every review and release record states the commands observed; nothing is reported as passed unless it was observed for that exact release.
 
 Design: [RFC 114](https://github.com/prikk-vcs/prikk/blob/main/rfcs/accepted/114-format-stability-contract.md) and [RFC 152](https://github.com/prikk-vcs/prikk/blob/main/rfcs/accepted/152-how-prikk-releases.md)

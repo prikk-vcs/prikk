@@ -322,15 +322,15 @@ prikk compact --pointer-index|--received-index|--trust-policy|--all [--plan-only
 prikk compact --trust-policy|--received-index --keep-slot a|b [--plan-only]
 ```
 
-`compact` drops the stale records of the three containers that keep two slots. It never runs by itself.
+`compact` drops the stale records of the three two-slot containers. It never runs by itself.
 
 ### What `compact` does
 
-The ref pointer index, the received index and the trust policy container each collect entries that a newer one supersedes. A real run reads the live slot, keeps only what is current (the last entry for each key in the two indexes, the last snapshot in the trust policy), writes that to the other slot, makes it durable, and only then appends the generation record that names the new slot live. A stop before that record leaves the earlier slot authoritative, so a repeat is safe. The slot pairs and generation logs are in [Repository Layout](../repository-layout.md#compaction).
+The ref pointer index, the received index and the trust policy container each collect entries that a newer one supersedes. A real run reads the live slot, keeps only what is current (the last entry for each key in the two indexes, the last snapshot in the trust policy), writes that to the other slot, makes it durable, and only then appends the generation record that names the new slot live. A stop before that record leaves the earlier slot authoritative, so a repeat is safe. Slot pairs and generation logs: [Repository Layout](../repository-layout.md#compaction).
 
-A run holds only the lock of the container it compacts ([Locking](../concurrency-locking.md#container-locking-and-compaction)). With `--all`, the three are done in the order pointer index, received index, trust policy, and every one is checked before any is compacted. `--plan-only` writes nothing.
+A run holds only the lock of the container it compacts ([Locking](../concurrency-locking.md#container-locking-and-compaction)). With `--all`, the three are done in the order pointer index, received index, trust policy, each checked first. `--plan-only` writes nothing.
 
-`--keep-slot a|b` is for a generation log that is lost and whose two slots fit two different histories: prikk then refuses to choose, and `verify` and `doctor` name this command. It prints each slot's entry count and folded state, which slot the content deduces, or that it is ambiguous; then, unless `--plan-only`, it treats your slot as live and compacts it into the other, saving what it overwrites and the generation log first, as one recovery run.
+`--keep-slot a|b` is for a generation log that is lost and whose two slots fit two different histories: prikk then refuses to choose, and `verify` and `doctor` name this command. It prints each slot's entry count and folded state, and which slot the content deduces or that it is ambiguous; then, unless `--plan-only`, it compacts your slot into the other, saving what it overwrites and the generation log first, as one recovery run.
 
 ### Options of `compact`
 
@@ -353,6 +353,7 @@ A run holds only the lock of the container it compacts ([Locking](../concurrency
 | ``compact --keep-slot does not apply to --pointer-index; run `prikk doctor --rebuild-pointer-index --plan-only` instead …`` | `2` | The ref log decides, not either slot: `doctor --rebuild-pointer-index`. |
 | `compact --keep-slot expects a or b, not <x>` | `2` | Give `a` or `b`. |
 | ``precondition not met: the generation log names slot <x>; `--keep-slot` is only for a lost log -- run plain `prikk compact --<container>` `` | `1` | Run it without `--keep-slot`. |
+| `precondition not met: slot a is live; there is nothing to choose` | `1` | Never compacted: nothing to keep. |
 | a torn tail or damage in a container the run would write | `1` | `prikk doctor --repair-tails`, then `compact` again. A `--plan-only` run is not refused. |
 | `--pointer-index` where the generation log names no live slot and the slot was deduced | `1` | `prikk doctor --rebuild-pointer-index --plan-only`, then the rebuild. |
 | `lock conflict:` | `1` | `compact` never waits: run it again when the holder is done. |
@@ -365,7 +366,7 @@ received-index: 0 would reclaim (0 -> 0 live records)
 trust-policy: 0 would reclaim (1 -> 1 live records)
 ```
 
-A real run says `reclaimed` where this says `would reclaim`. `--keep-slot` prints the two slots, the slot prikk deduced (or *ambiguous: prikk will not choose*) and `kept slot a's state: compacted into slot b, which is now live (<n> record(s)); slot b's previous bytes and the generation log were saved first (run <id>)`. There is no JSON form.
+A real run says `reclaimed` where this says `would reclaim`. `--keep-slot` prints the two slots, the slot prikk deduced (or *ambiguous: prikk will not choose*) and `kept slot a's state: compacted into slot b, which is now live (<n> record(s)); …saved first (run <id>)`. There is no JSON form.
 
 ## `format`
 

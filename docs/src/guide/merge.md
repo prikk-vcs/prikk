@@ -48,13 +48,15 @@ A refusal writes nothing: no object, WAL record or ref update, so `--into` stays
 
 ## What a merge does and does not do
 
-**A merge authors nothing.** The patches of `--from` since the baseline are adopted **verbatim**: the same bytes, the same id and the same author signature as when they were sealed. `prikk merge` never decodes, re-derives or re-signs a patch. Only the new block and ref state are signed, with the maintainer key, as `seal` signs them.
+**A merge authors nothing.** The patches of `--from` since the baseline are adopted **verbatim**: the same bytes, the same id and the same author signature as when they were sealed. Only the new block and ref state are signed, with the maintainer key, as `seal` signs them.
 
-The two sides must be **proven confluent** from the baseline, on the evidence `merge-evidence` and `merge-plan` compute. Any other [outcome](../reference/patch-algebra.md#evidence-outcomes) refuses the merge, before anything is written.
+The two sides must be **proven confluent** from the baseline, on the evidence `merge-evidence` and `merge-plan` compute; any other [outcome](../reference/patch-algebra.md#evidence-outcomes) refuses it before anything is written.
 
-**A branch that already holds a merge merges again.** A merge block carries the merged-in patches under their own ids, so a side whose history holds a merge reaches each of them twice. The proof counts each once, at the block that sealed it, so a second merge into the same branch is proven like the first and needs nothing more. Given the older baseline instead (the block the first merge started from), the first merge's patch is shared, and the merge adopts only what the branch lacks.
+**A branch that already holds a merge merges again.** A merge block carries the merged-in patches under their own ids, so a side whose history holds a merge reaches each of them twice. The proof counts each once, at the block that sealed it, so a second merge into the same branch is proven like the first and needs nothing more.
 
 ## What cannot be merged
+
+**Two sides that edit one text file do not merge, however far apart the edits are.** Line 3 on one side and line 190 on the other is refused (`Deferred`, `same_node_text_transform_deferred`); edits of different files merge. The way on: [When the two edits conflict](more-than-one-machine.md#when-the-two-edits-conflict).
 
 Several changes to one file on one side are judged together by their net effect: any mix of edits, permission changes and binary replacements, optionally ending in a delete, and a new text file followed by edits. A no-op run (a change and its undo) is set aside only when the other side does not touch that file. The merge replays each side's original patches onto the other side's tip, so the proof never claims what that replay could not do. Some ordinary histories still refuse:
 
@@ -92,8 +94,8 @@ It also records **the baseline** the proof started from, given or found. The pat
 
 ## Conflicts
 
-`prikk merge` does not resolve a conflict: a resolution is itself a signed patch, a trust question it does not decide ([why](../reference/patch-algebra.md#conflict-resolution-is-refused-by-design)). **For two machines of one person, a route that ends in one branch is run, with its output, in [When the two edits conflict](more-than-one-machine.md#when-the-two-edits-conflict).**
+`prikk merge` does not resolve a conflict: a resolution is itself a signed patch, a trust question it does not decide ([why](../reference/patch-algebra.md#conflict-resolution-is-refused-by-design)). **A route that ends in one branch, for two machines of one person, is run, with its output, in [When the two edits conflict](more-than-one-machine.md#when-the-two-edits-conflict).**
 
 ## What `merge` does not do
 
-It does not merge more than two sides in one command, and it does not resolve a conflict. There is no patch DAG: a patch has no parent-patch field. A merge block names its two parent blocks, which is a different question.
+It does not merge more than two sides in one command. There is no patch DAG: a patch has no parent-patch field. A merge block names its two parent blocks, which is a different question.

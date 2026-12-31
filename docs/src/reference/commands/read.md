@@ -885,7 +885,7 @@ For the shared boundary, see [Paths](../path-safety.md#deletion-safety).
 
 ### What `checkout` refuses
 
-A refusal prints `error: ` and one line; the exit code is `1` unless the table says `2`. An absent ref, a block the repository does not hold, an id of another kind, no repository, a format and damage are in [Refusals of every command that reads a point](../commands.md#refusals-of-every-command-that-reads-a-point); on the current branch, which has never been sealed and has nothing queued, every mode but `--plan-only` says `ref <name> does not exist in this repository`. The rows below are `checkout`'s own. A writing mode refuses before its first write, except in the tag row and the last row.
+A refusal prints `error: ` and one line; the exit code is `1` unless the table says `2`. An absent ref, a block the repository does not hold, an id of another kind, no repository, a format and damage are in [Refusals of every command that reads a point](../commands.md#refusals-of-every-command-that-reads-a-point); on the current branch, which has never been sealed and has nothing queued, every mode but `--plan-only` says `ref <name> does not exist in this repository`. The rows below are `checkout`'s own. A writing mode refuses before its first write, except in the last row.
 
 | the line says | exit | way out |
 |---|---|---|
@@ -894,7 +894,7 @@ A refusal prints `error: ` and one line; the exit code is `1` unless the table s
 | `checkout --ref must not be empty` | `2` | Give a ref name or a block id as `log` prints it. |
 | `<name> is a received ref, and this command does not accept received refs` | `1` | See [A received ref](../commands.md#a-received-ref). |
 | `checkout --<mode> writes the worktree, which needs a branch: the next commit authors against one, and a block id names no branch` | `1` | A writing mode was given a block id. Give a branch. |
-| `invalid name: ref namespace is reserved: tags/<name>` | `1` | A writing mode was given a tag. It can write a file of the tag that was missing, and it leaves the worktree marked as interrupted, so that `commit` refuses until the mark is cleared: see [Troubleshooting](../../guide/troubleshooting.md#error-precondition-not-met-worktree-materialization-was-interrupted-so-the-worktree-is-not-verified-against-its-baseline-and-nothing-can-be-committed-run-command-to-finish-it-). Give a branch, and for a tag use `prikk extract --ref tags/<name> <new directory>`. |
+| `precondition not met: checkout --patch-materialize writes the worktree, which needs a branch: …` | `1` | A writing mode was given a tag. It writes nothing and marks nothing. Give a branch, and for a tag use `prikk extract --ref tags/<name> <new directory>`. |
 | `<ref> has no sealed block yet (<n> commit queued) — prikk seal publishes it` | `1` | Every mode but `--plan-only`. Run `prikk seal`. |
 | `checkout target for <ref> is not a checkpoint, so it carries no snapshot (…)` | `1` | `--snapshot-plan` and `--snapshot-materialize`. Use `prikk checkout --patch-plan --ref <ref>`, which replays without one. |
 | `refusing to materialize: …` | `1` | A writing mode would leave or overwrite something. The two sections below say which, and the way out. |

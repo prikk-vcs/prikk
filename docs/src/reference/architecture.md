@@ -1,6 +1,6 @@
 # Architecture
 
-How prikk is put together: which crate owns what, which way dependencies point, and where the boundaries that matter are enforced. The objects themselves, and how they change over time, are in [Data Model Lifecycle](data-model-lifecycle.md).
+How prikk is put together: which crate owns what, which way dependencies point, and where the boundaries that matter are enforced. The objects, and how they change over time, are in [Data Model Lifecycle](data-model-lifecycle.md).
 
 ## Crate graph
 
@@ -69,7 +69,7 @@ Every change to sealed history follows one path. Each stage is separately durabl
 ```mermaid
 flowchart LR
     WT["Worktree<br/><i>ordinary files</i>"]
-    WAL["Active WAL<br/><i>uncommitted patches</i>"]
+    WAL["Active WAL<br/><i>committed, unsealed patches</i>"]
     OBJ["Object store<br/><i>content-addressed</i>"]
     REF["Ref<br/><i>published tip</i>"]
 

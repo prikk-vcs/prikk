@@ -118,9 +118,9 @@ prikk trust author retire --key-id ID [--reason TEXT] [--plan-only]
 `trust author retire --key-id ID [--reason TEXT] [--plan-only]` retires one author key **in this repository** and writes one record of the trust chain: the id, its role, the point as `trust maintainer retire` takes it, and the reason. It needs format 12 (`prikk format upgrade --to 12`). It is for a machine that is lost or stolen: whoever holds the seed can still sign as that author, and `sound` could not tell them from you. What a retirement says and does not do: [Trust and Threats](../trust-threat-model.md#retiring-an-author-key-and-work-taken-back).
 
 - **A patch under the key that is not on a local branch** (queued, pending from a `sync accept`, or received) reads `retired` where it read `sound`: in `show`, and per patch in `status --format json`, `sync accept --format json` and `sync pending --format json`. `invalid` and `unverifiable` stay. Work already on one of your branches stays `sound`, whoever wrote it.
-- **The text of `sync accept` and `sync pending`** gains one more line, not indented, for each retired key that has work there. It reads ``retired author key: 2 of these patch(es) are under ed25519-…: `prikk sync pending --format json` names them, and `prikk sync unaccept <patch-id>...` takes them back``. In `sync accept`, *these* is what the artifact carried and is pending here. Nothing is printed when there is none. `status` text is unchanged.
+- **The text of `sync accept` and `sync pending`** gains one more line, not indented, per retired key that has work there. It reads ``retired author key: 2 of these patch(es) are under ed25519-…: `prikk sync pending --format json` names them, and `prikk sync unaccept <patch-id>...` takes them back``. In `sync accept`, *these* is what the artifact carried and is pending here. Nothing is printed when there is none.
 - **`commit` and `rollback-draft` refuse to sign with the key,** under the lock, before the first write (`author-key-retired`). The sentence prints the two files of the key by path and the route to a new key of the platform where it is printed: [the route](start.md#the-route-to-a-new-key-per-platform). `key status --role author` and `trust author list` say `retired`.
-- **It is local.** Your other machines, and anybody you sent work to, still call the key's work `sound` until they run it too. `verify` prints nothing for `retired`, and there is no un-retire.
+- **It is local.** Your other machines, and anybody you sent work, still call the key's work `sound` until they run it too. `verify` prints nothing for `retired`, and there is no un-retire.
 - **There is no question and no `--yes`.** The run prints what `--plan-only` prints (the counts, and what to do to keep a pending patch `sound`: seal it first), without the advice that is too late.
 
 ### Options of `trust`
@@ -195,7 +195,7 @@ A chain that is not whole, and the codes `verify` prints for it: [Integrity](../
 
 ### Output of `trust`
 
-`add` prints the key and the number of adopted keys. `remove` prints the key and what stops verifying. `trust maintainer check` exits `1` for an id that is not adopted.
+`trust maintainer check` exits `1` for an id that is not adopted.
 
 ```text
 $ prikk trust maintainer add --key-id lab --public-key 73bfc53e3d90b88186119e36743f0b2dd86d8a6dddc46e85db999bc1806bf6af
@@ -204,6 +204,9 @@ adopted maintainer keys: 2
 $ prikk trust maintainer remove --key-id lab
 revoked maintainer key: lab
 nothing stops verifying: no object a local ref reaches depends on lab; `prikk trust maintainer add --key-id lab --public-key <hex>` with its original public key adds the id back
+$ prikk trust maintainer add --key-id lab --public-key 73bfc53e3d90b88186119e36743f0b2dd86d8a6dddc46e85db999bc1806bf6af
+trusted maintainer key: lab
+adopted maintainer keys: 2
 $ prikk trust maintainer rotate --from lab --to lab3 --public-key d85e7975f7d7c37903764a081cf6dd46c2cfc302927c8a1d4d8f9d23fbad4147
 rotated maintainer key: lab to lab3
 lab is retired from the current tip of 1 ref(s): everything in this repository now stays verifying
@@ -236,11 +239,14 @@ A chain line is `<seq>. <action> <key id>  unsigned`, `signed by <id>`, or `sign
 ```text
 $ prikk trust author list
 author keys recorded on first sight, bound to their id for this repository, and conferring no authority.
-  ed25519-6c86a55c86db0a5c  6c86a55c86db0a5c4698cad09c9526dbe6740e6ddcfa8eaaeaffca9280ded714  (retired)
+  ed25519-6c86a55c86db0a5c  6c86a55c86db0a5c4698cad09c9526dbe6740e6ddcfa8eaaeaffca9280ded714
 $ prikk trust author retire --key-id ed25519-6c86a55c86db0a5c
-nothing to do: author key ed25519-6c86a55c86db0a5c (key 6c86a55c86db0a5c4698cad09c9526dbe6740e6ddcfa8eaaeaffca9280ded714) is retired here already; there is no second retirement and no un-retire
+retired author key ed25519-6c86a55c86db0a5c from now
+  stay sound: 4 patch(es) already on a local branch (heads/main, tags/t1)
+  …
+trust tip: 86826dca63b86b0dbbffe63a2b51c2565acdb02be3e177548b4f205211ad47aa
 ```
 
-An id that is retired already is `nothing to do`, exit `0`.
+`trust author list` then ends the key's line with `(retired)`. A second run: `nothing to do`, exit `0`.
 
 `--format json` prints one document and nothing else: `trust-add-v1`, `trust-check-v1`, `trust-list-v1`, `trust-apply-v1`, `trust-import-v1` or `trust-author-list-v1`. The field rows of each are in [JSON](../json.md#trust-add-v1). `trust apply --format json` prints a `refusal-v1` for each refusal above that has an id.

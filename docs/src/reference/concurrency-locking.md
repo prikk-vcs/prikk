@@ -81,7 +81,7 @@ The active lock protects writes to this state. These take it:
 - `verify`, only to clear the provisional-worktree marker, after a run that replay-verified the worktree;
 - a trust change (`trust maintainer add`, `remove`, `retire`, `rotate`, `trust author retire`, `trust apply`, `trust import`), and then the trust-policy lock.
 
-**Every command that writes the worktree takes this one lock.** A second one waits for it and then judges the worktree and the refs as the first left them, or is refused. What a command decides from the current branch, it reads under this lock: `commit`, `seal`, `rollback-draft`, `merge`, `sync seal`, `branch create`, `branch switch` (the branch it is leaving), a writing `checkout`, and `bundle import` and `archive import` with `--adopt`. A `branch switch` beside one of them runs before or after it.
+**Every command that writes the worktree takes this one lock.** A second one waits and then judges the worktree and the refs as the first left them, or is refused. What a command decides from the current branch, it reads under this lock: `commit`, `seal`, `rollback-draft`, `merge`, `sync seal`, `branch create`, `branch switch` (the branch it is leaving), a writing `checkout`, `bundle import` and `archive import` with `--adopt`, and `received adopt`. A `branch switch` beside one runs before or after it.
 
 **`tag create` and `branch reopen` take no active lock.** They read no current branch, write no worktree and queue nothing, so they take only the ref's lock. With the active lock held by a running command, `commit` waits or is refused on the active lock, and these two end at once with exit `0`.
 

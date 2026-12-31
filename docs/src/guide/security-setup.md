@@ -6,7 +6,7 @@ Where the trust files live: [Repository Layout](../reference/repository-layout.m
 
 ## Core Caveats
 
-- Prikk is early implementation software and is not a production Git replacement.
+- Prikk is early implementation software.
 - Seeds are secret key material, kept as files. Prikk does not store, encrypt, rotate, revoke, expire or back up a seed. `prikk key generate --out`
   writes one, once, to a path you name, and never reads it back or manages it. On Windows, where `--out` refuses, `prikk key generate` prints the seed and
   says where to save it ([First Run](first-run.md#where-your-keys-live)).
