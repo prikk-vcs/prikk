@@ -802,8 +802,8 @@ pub(crate) fn resolve_worktree_baseline(
     }
     if !log.records.is_empty() {
         return Err(PrikkError::Integrity(format!(
-            "ref {canonical_ref} pointer is missing but ref-log history exists; \
-             preserve the repository and restore from backup (this is not a genesis repository)"
+            "ref {canonical_ref} pointer is missing but ref-log history exists (this is not a genesis repository); run `prikk doctor \
+             --rebuild-pointer-index --plan-only`, then `prikk doctor --rebuild-pointer-index`"
         )));
     }
     Ok(WorktreeBaseline::Genesis)

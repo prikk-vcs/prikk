@@ -15,6 +15,8 @@ mod interrupted_append;
 mod k1fix_a_damaged_small_container_names_a_way_out_that_works;
 #[path = "verify_and_doctor/p6_a_lost_or_cut_chain_is_never_silent.rs"]
 mod p6_a_lost_or_cut_chain_is_never_silent;
+#[path = "verify_and_doctor/part17_the_pointer_index_is_judged_by_the_ref_log.rs"]
+mod part17_the_pointer_index_is_judged_by_the_ref_log;
 #[path = "verify_and_doctor/part7_the_end_of_the_ref_log_is_one_end.rs"]
 mod part7_the_end_of_the_ref_log_is_one_end;
 #[path = "verify_and_doctor/rfc102_doctor_repair_index.rs"]

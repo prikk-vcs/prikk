@@ -122,7 +122,7 @@ fn run_list(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliErro
         _ => None,
     };
     let entries = ref_store
-        .list_ref_pointers()
+        .list_ref_pointers_judged()
         .map_err(|err| err.to_string())?;
     let mut branches = Vec::new();
     for entry in entries {

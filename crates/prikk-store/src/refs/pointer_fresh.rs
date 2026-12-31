@@ -140,7 +140,7 @@ pub(crate) fn open_at_ref_tip(
     ref_name: &str,
 ) -> Result<(ObjectReadSnapshot, ObjectId)> {
     let ref_state_id = RefStore::new(layout.clone())
-        .read_current_ref_state_id(ref_name)?
+        .read_current_ref_state_id_judged(ref_name)?
         .ok_or_else(|| PrikkError::Integrity(format!("ref {ref_name} is not published")))?;
     #[cfg(test)]
     super::view_hooks::run("tip-between-pointer-and-snapshot");

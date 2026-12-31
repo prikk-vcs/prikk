@@ -1131,7 +1131,7 @@ fn run_status(format_json: bool) -> std::result::Result<(), CliError> {
     println!("prikk repository: {}", layout.prikk_dir().display());
     let ref_store = RefStore::new(layout.clone());
     let main_ref = ref_store
-        .read_current_ref_state_id("heads/main")
+        .read_current_ref_state_id_judged("heads/main")
         .map_err(CliError::from)?;
     println!("active WAL records: {}", replay.records.len());
     println!(
@@ -1304,7 +1304,7 @@ fn run_status_json() -> std::result::Result<(), CliError> {
     let replay = wal.replay().map_err(CliError::from)?;
     let ref_store = RefStore::new(layout.clone());
     let main_ref = ref_store
-        .read_current_ref_state_id("heads/main")
+        .read_current_ref_state_id_judged("heads/main")
         .map_err(CliError::from)?;
     let provisional = prikk_store::provisional_worktree(&layout).map_err(CliError::from)?;
     let current = current_branch::defaulted_current_branch(&layout);
@@ -2220,6 +2220,27 @@ fn run_doctor(args: Vec<String>) -> std::result::Result<(), CliError> {
             println!(
                 "dropped lead: {} (RefState {}) -- {}",
                 dropped.ref_name, dropped.lead_ref_state_id, dropped.reason
+            );
+        }
+        // 0.73.0 part 17: a damaged record of the old index is left out of the new one, and the old index is kept; said by the plan and by the run.
+        if !plan.damaged_records.is_empty() {
+            let offsets = plan
+                .damaged_records
+                .iter()
+                .map(ToString::to_string)
+                .collect::<Vec<_>>()
+                .join(", ");
+            println!(
+                "{} damaged record(s) of the old pointer index (at byte offset {offsets}) {} left out of the new index; the old index is kept in the recovery log (`prikk doctor --recovery-list`)",
+                plan.damaged_records.len(),
+                if doctor_args.plan_only {
+                    "would be"
+                } else {
+                    "are"
+                }
+            );
+            println!(
+                "if one of them named a publication that had not reached the ref log, its block is on no branch afterwards: `prikk verify` says so (*is reached by nothing*), `prikk extract --ref <block id> <new directory>` writes its files, and `prikk branch switch <branch>` brings a worktree written from it up to the state the log holds (it removes what that block added)"
             );
         }
         // 0.50.0 step 1, A6 item 5 (019 §5.4): `plan.wrote` is mode-independent (the same check a

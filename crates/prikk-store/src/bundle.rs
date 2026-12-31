@@ -1190,11 +1190,20 @@ fn export_bundle_choosing(
         ref_name,
         crate::ref_resolution::ReceivedRefs::Refused,
     )?;
-    let Some(ref_state_id) = ref_store.read_current_ref_state_id(ref_name)? else {
+    let Some(ref_state_id) = ref_store.read_current_ref_state_id_judged(ref_name)? else {
         return Err(PrikkError::Integrity(format!(
             "ref {ref_name} does not exist, nothing to export"
         )));
     };
+    // 0.73.0 part 17: a pointer that is an earlier record of the ref's own log is a pointer index cut or rolled back, and a bundle of it would carry an
+    // older state under the name of the current one, exit 0. Refused before the walk, with the way out a damaged index has. A pointer that leads the log
+    // (a publication whose log record is not yet written) exports as it always has.
+    if ref_store.pointer_is_behind_own_log(ref_name, ref_state_id)? {
+        return Err(PrikkError::Precondition(format!(
+            "bundle export refuses {ref_name}: the ref log is ahead of the pointer index for {ref_name}, so the pointer names an earlier state than the log's; run \
+             `prikk doctor --rebuild-pointer-index --plan-only`, then `prikk doctor --rebuild-pointer-index`"
+        )));
+    }
     // RFC 111 §6.1: export is read-only end to end (never calls `write_object`), so it takes one
     // decoded index snapshot here instead of paying a fresh decode per `read_required` call below --
     // and there can be many, one per object in the whole exported closure. 0.59.0 RS2b: opened **after**

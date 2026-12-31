@@ -57,8 +57,7 @@ pub(crate) use pointer_index::{
 // `pointer_index` itself stays a private submodule; only the specific items a caller outside `refs`
 // needs are widened.
 pub use pointer_index::PointerIndexRepair;
-// 0.51.0 step 1 Part B item 4: `verify`'s own retired-slot tail check needs the raw decoder too,
-// so this is no longer test-only.
+mod judged_reads;
 mod pointed;
 mod pointer_fresh;
 pub(crate) use kept_pointer_index::pointer_summaries_of;

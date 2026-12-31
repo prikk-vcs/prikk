@@ -630,9 +630,16 @@ The log of work taken back is in [Sync and bundles](#sync-and-bundles). A tail i
 
 ### ``error: integrity error: ref pointer index has a damaged entry; run `prikk doctor --rebuild-pointer-index --plan-only`, then `prikk doctor --rebuild-pointer-index` ``
 
-A record inside the pointer index, or in its generation log, is damaged: sound bytes follow it, or a complete record fails its check. Every
-command that resolves a ref refuses, and `doctor` reports `PRIKK-DOCTOR-POINTER-INDEX-INTERIOR-DAMAGE`. Run the two commands the message
-names: the rebuild derives the index from the ref log and reads neither slot. Then `verify` exits `0`.
+A record inside the pointer index, or in its generation log, is damaged: sound bytes follow it, or a complete record fails its check. The
+same sentence answers where the pointer index holds no record of a ref (or of any ref) and the ref log holds one: an index emptied or cut to
+nothing is never read as an empty history, by `log`, `branch list`, `tag list`, `status`, `sync summary` or any other command that resolves a
+ref. Every such command refuses, and `doctor` reports `PRIKK-DOCTOR-POINTER-INDEX-INTERIOR-DAMAGE` for a damaged record. Run the two commands
+the message names: the rebuild derives the index from the ref log and reads neither slot. Then `verify` exits `0`.
+
+The plan and the run say what they leave out: `1 damaged record(s) of the old pointer index (at byte offset <n>) … left out of the new index;
+the old index is kept in the recovery log`. A record of a publication that never reached the ref log leaves its block on no branch: `verify`
+then says `is reached by nothing`, `prikk extract --ref <block id> <new directory>` writes its files, and a `commit` that refuses beside it
+names `prikk branch switch <branch>`.
 
 ### ``error: integrity error: <container> has a damaged entry; no repair exists -- preserve the repository; the way out is a copy of this repository's own `.prikk/` directory from a backup taken before the damage``
 

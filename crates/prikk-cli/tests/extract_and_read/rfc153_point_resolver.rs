@@ -373,7 +373,8 @@ fn a_damaged_ref_is_an_integrity_error_in_every_read_only_mode() {
             &repo,
             &["checkout", mode, "--ref", "heads/main"],
             1,
-            "error: integrity error: ref heads/main is not published",
+            // 0.73.0 part 17: a pointer index that holds no record of a ref the ref log holds is a damaged index, and says so, with the way out
+            "error: integrity error: ref pointer index has a damaged entry; run `prikk doctor --rebuild-pointer-index --plan-only`",
         );
     }
     let _ = std::fs::remove_dir_all(&repo);

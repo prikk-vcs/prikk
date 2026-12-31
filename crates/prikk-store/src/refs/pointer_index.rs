@@ -48,6 +48,12 @@ use crate::foundation::layout::{ContainerSlot, RepositoryLayout};
 const POINTER_INDEX_DAMAGE_TEXT: &str = "ref pointer index has a damaged entry; run `prikk doctor --rebuild-pointer-index \
      --plan-only`, then `prikk doctor --rebuild-pointer-index`";
 
+/// The error a read gives where the pointer index holds nothing of a ref (or of any) and the ref log holds a record of it (0.73.0 part 17): the
+/// words of a damaged index, which name the way out, so that a lost index is never read as an empty history.
+pub(crate) fn pointer_index_lost_error() -> PrikkError {
+    PrikkError::Integrity(POINTER_INDEX_DAMAGE_TEXT.to_string())
+}
+
 /// Handoff 165 Q1b: the generation log is lost and the two slots fit two different histories --
 /// not damage (both decode cleanly), and not a state either slot's content can decide. Unlike the
 /// received index or the trust policy container, the pointer index has a real way out regardless:
@@ -168,6 +174,16 @@ impl PointerIndexReplay {
         self.record_outcomes
             .iter()
             .any(|outcome| matches!(outcome.status, PointerIndexRecordStatus::Failed { .. }))
+    }
+
+    /// The byte offsets of the records that failed to decode, in file order: what a rebuild leaves out of the new index.
+    #[must_use]
+    pub(crate) fn failed_record_offsets(&self) -> Vec<usize> {
+        self.record_outcomes
+            .iter()
+            .filter(|outcome| matches!(outcome.status, PointerIndexRecordStatus::Failed { .. }))
+            .map(|outcome| outcome.offset)
+            .collect()
     }
 
     /// `(records decoded, frames reported failed, trailing partial bytes)` -- the three counts RFC 160's cross-cutting suites (P4's

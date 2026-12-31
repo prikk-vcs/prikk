@@ -154,7 +154,7 @@ fn start_of(layout: &RepositoryLayout, name: &str) -> Result<Start> {
         )
     } else {
         (
-            RefStore::new(layout.clone()).read_current_ref_state_id(name)?,
+            RefStore::new(layout.clone()).read_current_ref_state_id_judged(name)?,
             name,
         )
     };

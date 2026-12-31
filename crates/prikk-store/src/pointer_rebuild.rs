@@ -118,9 +118,12 @@ pub struct RebuildPlan {
     pub restored: Vec<RestoredRef>,
     /// 0.50.0 step 1, A6 item 5 (019 §5.4): whether a real run would write anything at all. `false`
     /// exactly when every ref's `before` already equals its `after` (so `dropped_leads` and
-    /// `restored` are both empty too) -- the pointer index already matches the log, and a real run
-    /// writes neither a new slot nor a new generation record rather than burning one on a no-op.
+    /// `restored` are both empty too) **and the live slot holds no damaged record** -- the pointer index already matches the log, and a real
+    /// run writes neither a new slot nor a new generation record rather than burning one on a no-op.
     pub wrote: bool,
+    /// 0.73.0 part 17: the byte offsets of the damaged records the live slot of the old pointer index holds. A real run leaves them out of the new
+    /// index and keeps the old slot's bytes in the recovery log. Their number is why `wrote` is `true` where every ref's `before` equals its `after`.
+    pub damaged_records: Vec<usize>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -503,7 +506,11 @@ fn run_pointer_index_rebuild(layout: &RepositoryLayout, mode: RebuildMode) -> Re
     // `before != after` branch above) -- the pointer index already matches the log, so there is
     // nothing a rebuild would change. Checked once here, in a mode-independent way, so a plan and a
     // real run agree on whether anything would be written without duplicating the condition.
-    let wrote = !per_ref.iter().all(|entry| entry.before == entry.after);
+    // 0.73.0 part 17: a damaged record in the live slot is no ref's `before` (an older record of a ref does not change what the ref reads as), and
+    // yet the index is not sound: the run writes, and the plan says so.
+    let damaged_records = pointer_replay.failed_record_offsets();
+    let wrote =
+        !per_ref.iter().all(|entry| entry.before == entry.after) || !damaged_records.is_empty();
 
     if mode == RebuildMode::Execute && wrote {
         // Part F, Option B (the review), corrected by Part F2: before flipping away from the live
@@ -614,6 +621,7 @@ fn run_pointer_index_rebuild(layout: &RepositoryLayout, mode: RebuildMode) -> Re
         dropped_leads,
         restored,
         wrote,
+        damaged_records,
     })
 }
 

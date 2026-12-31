@@ -130,6 +130,27 @@ pub(in crate::refs) fn load_ref_log_view(layout: &RepositoryLayout) -> Result<Op
     Ok(Some(RefLogView::Whole(loaded)))
 }
 
+/// Whether the ref log holds a record of one ref (`Some(key)`), or of any ref (`None`): the question asked on the way to answering *nothing is there*
+/// (0.73.0 part 17). Under a hold the kept summary answers; otherwise the whole log is read once, as every other use of it does. `false` when the file
+/// does not exist.
+pub(in crate::refs) fn ref_log_holds_a_record(
+    layout: &RepositoryLayout,
+    ref_name_key: Option<[u8; 32]>,
+) -> Result<bool> {
+    Ok(match load_ref_log_view(layout)? {
+        None => false,
+        Some(RefLogView::Summary(summary)) => match ref_name_key {
+            Some(key) => summary.chain(&key).is_some(),
+            None => summary.chains().next().is_some(),
+        },
+        Some(RefLogView::Whole(loaded)) => loaded
+            .replay
+            .records
+            .iter()
+            .any(|record| ref_name_key.is_none_or(|key| record.ref_name_key == key)),
+    })
+}
+
 /// A replay a hold may keep a summary of: every frame evaluated and no trailing partial record.
 fn is_clean(replay: &RefContainerReplay) -> bool {
     replay.trailing_partial_bytes == 0

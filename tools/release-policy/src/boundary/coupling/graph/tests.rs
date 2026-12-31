@@ -226,7 +226,8 @@ fn walk_finds_the_confirmed_production_module_count() {
     // 0.73.0 step 1, part 6 added `object_bound` (the one place that decides whether an object travels) and `node_authoring::too_large`: 267 -> 269.
     // 0.73.0 step 1, part 2 added `bundle::adopt_received` (`received adopt`: the decision of `bundle import --adopt` over history already here; `adopt.rs` is at the line limit): 269 -> 270.
     // 0.73.0 step 1, `log` lists the history: `history::blocks` (the walk along the mainline, apart from the RefState chain `history.rs` reads for `--positions`): 270 -> 271.
-    assert_eq!(modules.len(), 271, "modules: {modules:?}");
+    // 0.73.0 step 1, part 17 added `refs::judged_reads` (what the pointer index says, judged by the ref log: `refs.rs` is at the line limit): 271 -> 272.
+    assert_eq!(modules.len(), 272, "modules: {modules:?}");
     assert!(
         !modules
             .iter()
