@@ -124,6 +124,11 @@ pub struct RebuildPlan {
     /// 0.73.0 part 17: the byte offsets of the damaged records the live slot of the old pointer index holds. A real run leaves them out of the new
     /// index and keeps the old slot's bytes in the recovery log. Their number is why `wrote` is `true` where every ref's `before` equals its `after`.
     pub damaged_records: Vec<usize>,
+    /// 0.73.0 part 17, round 2: whether a damaged record may be the record of a publication that stopped before its ref-log record was written (its block is then on
+    /// no branch). Such a publication blocks every other, so its record is the **last** of the slot it was written to: this is `true` where the last record is
+    /// damaged, and where the slot was written by a compaction or a rebuild (the generation log holds a record), which put the records in the order of the
+    /// refs, so that any of them may be it. `false` otherwise: the words about a lost block are then not said.
+    pub may_hold_unconfirmed_publication: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -511,6 +516,15 @@ fn run_pointer_index_rebuild(layout: &RepositoryLayout, mode: RebuildMode) -> Re
     let damaged_records = pointer_replay.failed_record_offsets();
     let wrote =
         !per_ref.iter().all(|entry| entry.before == entry.after) || !damaged_records.is_empty();
+    let may_hold_unconfirmed_publication = !damaged_records.is_empty()
+        && (generation_lost
+            || pointer_replay.newest_record_failed()
+            || !read_file_if_exists(
+                layout.repository_mutation_root(),
+                &layout.repository_relative(&ref_pointer_generation_log_path)?,
+            )?
+            .unwrap_or_default()
+            .is_empty());
 
     if mode == RebuildMode::Execute && wrote {
         // Part F, Option B (the review), corrected by Part F2: before flipping away from the live
@@ -622,6 +636,7 @@ fn run_pointer_index_rebuild(layout: &RepositoryLayout, mode: RebuildMode) -> Re
         restored,
         wrote,
         damaged_records,
+        may_hold_unconfirmed_publication,
     })
 }
 

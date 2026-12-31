@@ -637,9 +637,9 @@ ref. Every such command refuses, and `doctor` reports `PRIKK-DOCTOR-POINTER-INDE
 the message names: the rebuild derives the index from the ref log and reads neither slot. Then `verify` exits `0`.
 
 The plan and the run say what they leave out: `1 damaged record(s) of the old pointer index (at byte offset <n>) … left out of the new index;
-the old index is kept in the recovery log`. A record of a publication that never reached the ref log leaves its block on no branch: `verify`
-then says `is reached by nothing`, `prikk extract --ref <block id> <new directory>` writes its files, and a `commit` that refuses beside it
-names `prikk branch switch <branch>`.
+the old index is kept in the recovery log`. Where the newest record of the slot is damaged (a publication that stopped before the ref log may
+have written it), the plan adds that a block of such a publication is on no branch afterwards: `verify` then says `is reached by nothing`,
+`prikk extract --ref <block id> <new directory>` writes its files, and a `commit` that refuses beside it names `prikk branch switch <branch>`.
 
 ### ``error: integrity error: <container> has a damaged entry; no repair exists -- preserve the repository; the way out is a copy of this repository's own `.prikk/` directory from a backup taken before the damage``
 

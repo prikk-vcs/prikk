@@ -2239,9 +2239,12 @@ fn run_doctor(args: Vec<String>) -> std::result::Result<(), CliError> {
                     "are"
                 }
             );
-            println!(
-                "if one of them named a publication that had not reached the ref log, its block is on no branch afterwards: `prikk verify` says so (*is reached by nothing*), `prikk extract --ref <block id> <new directory>` writes its files, and `prikk branch switch <branch>` brings a worktree written from it up to the state the log holds (it removes what that block added)"
-            );
+            // Said only where it can be true: a stopped publication's record is the last of the slot it was written to (see the field).
+            if plan.may_hold_unconfirmed_publication {
+                println!(
+                    "if one of them named a publication that had not reached the ref log, its block is on no branch afterwards: `prikk verify` says so (*is reached by nothing*), `prikk extract --ref <block id> <new directory>` writes its files, and `prikk branch switch <branch>` brings a worktree written from it up to the state the log holds (it removes what that block added)"
+                );
+            }
         }
         // 0.50.0 step 1, A6 item 5 (019 §5.4): `plan.wrote` is mode-independent (the same check a
         // real run itself gates its own write on), so a plan-only preview and a real run that

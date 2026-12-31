@@ -63,6 +63,7 @@ Two lists. A row says what is open, where it was found and what is known. Being 
 
 **Found while building or reviewing a release:**
 
+- *a damaged tail of a container's generation log is found by no command* (dev team, 2026-12-31, found while building part 17 of 0.73.0, reviewed the same day): junk after the last whole record of `containers/generations.log` is read past by every command that follows a generation and is named by none of `verify`, `doctor` and `compact`; the repository works and nothing is lost. A command that names it, and a repair that cuts it, need a case table of the containers whose generation log can end so.
 - *a repository whose branch diverged from a shared chain cannot follow it again* (architect, 2026-12-21, measured on R1 Part 3 `f39c2c3d`, `.git-exclude/logs/0.70.0-series-2-arch/arch-a5-wayout.txt`): a branch's RefState chain is linear, so once two maintainers both advance one branch, the one whose chain the shared repository does not hold can never adopt from it again in that repository; 0.70.0's way out is to merge in a new repository built on the shared chain (`init`, `trust maintainer add`, `bundle import --adopt` of a `--with-ref-log` bundle, plain `bundle import` of one's own work, `merge`, `bundle export --with-ref-log`). A command that lets a diverged repository follow again needs a design of its own (what happens to the old chain, and what `verify` then reads);
 
 | item | what is known | where |

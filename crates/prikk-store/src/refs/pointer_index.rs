@@ -176,6 +176,15 @@ impl PointerIndexReplay {
             .any(|outcome| matches!(outcome.status, PointerIndexRecordStatus::Failed { .. }))
     }
 
+    /// Whether the newest record of the slot failed to decode. A publication that stopped between the pointer and the ref log leaves its record **last**
+    /// (it blocks every other publication), so a damaged last record may be one.
+    #[must_use]
+    pub(crate) fn newest_record_failed(&self) -> bool {
+        self.record_outcomes.last().is_some_and(|outcome| {
+            matches!(outcome.status, PointerIndexRecordStatus::Failed { .. })
+        })
+    }
+
     /// The byte offsets of the records that failed to decode, in file order: what a rebuild leaves out of the new index.
     #[must_use]
     pub(crate) fn failed_record_offsets(&self) -> Vec<usize> {

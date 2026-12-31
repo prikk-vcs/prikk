@@ -185,6 +185,12 @@ fn a_damaged_older_record_is_left_out_and_the_plan_and_the_run_say_so() {
             "plan, record {k}:\n{text}"
         );
         assert!(text.contains("recovery log"), "plan, record {k}:\n{text}");
+        // the words about a block on no branch are said where a stopped publication's record can be the damaged one: the last of the slot
+        assert_eq!(
+            text.contains("is on no branch afterwards"),
+            k == 2,
+            "plan, record {k}:\n{text}"
+        );
         assert!(
             text.contains("plan only -- nothing written"),
             "plan, record {k}:\n{text}"
@@ -468,6 +474,40 @@ fn the_save_of_a_rebuild_over_a_damaged_record_is_restored_and_rebuilt_again() {
     let _ = std::fs::remove_dir_all(repo);
 }
 
+#[test]
+fn after_a_compaction_any_record_may_be_a_stopped_publications_and_the_plan_says_so() {
+    let sealed = sealed("part17-compacted", 3);
+    let repo = &sealed.repo;
+    support::ok(
+        &support::branch_create(repo, "heads/topic", "heads/main"),
+        "branch create",
+    );
+    support::ok(
+        &support::tag_create(repo, "tags/v1", "heads/main"),
+        "tag create",
+    );
+    support::ok(
+        &run(repo, &["compact", "--pointer-index"]),
+        "compact --pointer-index",
+    );
+    // the compaction wrote the records in the order of the refs: the first record is no ref's last
+    flip(repo, PTR_B, 40);
+    let plan = run(repo, &["doctor", "--rebuild-pointer-index", "--plan-only"]);
+    let text = said(&plan);
+    assert_eq!(code(&plan), 0, "{text}");
+    assert!(
+        text.contains("1 damaged record(s) of the old pointer index (at byte offset 0)"),
+        "{text}"
+    );
+    assert!(text.contains("is on no branch afterwards"), "{text}");
+    support::ok(
+        &run(repo, &["doctor", "--rebuild-pointer-index"]),
+        "rebuild",
+    );
+    assert_eq!(code(&support::verify(repo)), 0);
+    let _ = std::fs::remove_dir_all(repo);
+}
+
 // ---- 17.2: an emptied index is not an empty history -----------------------------------------------------------------------------------------------------------
 
 fn emptied_both_slots(tag: &str) -> PathBuf {
@@ -515,6 +555,10 @@ fn an_emptied_pointer_index_is_not_read_as_an_empty_history() {
             let output = run(&repo, &args);
             assert_refused_with_the_way_out(&output, &format!("{way}: prikk {}", args.join(" ")));
         }
+        assert_refused_with_the_way_out(
+            &support::tag_create(&repo, "tags/v9", "heads/main"),
+            &format!("{way}: tag create --target"),
+        );
         assert!(
             !summary.exists(),
             "{way}: sync summary wrote a file of no refs"

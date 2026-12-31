@@ -220,7 +220,7 @@ fn resolve_target_block(
     )
     .map_err(|err| err.to_string())?;
     let target_ref_state_id = ref_store
-        .read_current_ref_state_id(target)
+        .read_current_ref_state_id_judged(target)
         .map_err(|err| err.to_string())?
         .ok_or_else(|| format!("--target ref {target} does not resolve to a published ref"))?;
     let target_envelope = object_store

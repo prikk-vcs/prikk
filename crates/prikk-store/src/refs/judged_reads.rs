@@ -5,10 +5,17 @@
 //! way to *none*: does it hold a record of the ref (or of any ref)? Where it does, the index is lost or damaged and the answer is the sentence of a damaged
 //! pointer index, with its way out. A read of a ref that is there pays nothing.
 
-use prikk_error::Result;
+use prikk_error::{PrikkError, Result};
 use prikk_object::{ObjectId, RefUpdatePayload};
 
 use super::{RefPointerSummary, RefStore, kept_ref_log, pointer_index};
+
+/// How many times a pointer that moved while the log was read is judged again before the newest is used and nothing is said.
+const SETTLE_ROUNDS: usize = 4;
+
+/// The test seam between a read of the pointer and the read of the ref log that judges it (`view_hooks`): a publication lands here.
+#[cfg(test)]
+pub(super) const BETWEEN_POINTER_AND_LOG: &str = "judged-between-pointer-and-log";
 
 impl RefStore {
     /// [`Self::read_current_ref_state_id`] for a command that tells a person what is published (0.73.0 part 17): ***nothing is there* is an answer only
@@ -21,26 +28,66 @@ impl RefStore {
     /// The read's own error, or a damaged pointer index.
     pub fn read_current_ref_state_id_judged(&self, ref_name: &str) -> Result<Option<ObjectId>> {
         let current = self.read_current_ref_state_id(ref_name)?;
-        if current.is_none()
-            && kept_ref_log::ref_log_holds_a_record(
-                &self.layout,
-                Some(crate::foundation::layout::ref_name_key_bytes(ref_name)),
-            )?
-        {
-            return Err(pointer_index::pointer_index_lost_error());
+        if current.is_some() {
+            return Ok(current);
         }
-        Ok(current)
+        #[cfg(test)]
+        super::view_hooks::run(BETWEEN_POINTER_AND_LOG);
+        let key = crate::foundation::layout::ref_name_key_bytes(ref_name);
+        if !kept_ref_log::ref_log_holds_a_record(&self.layout, Some(key))? {
+            return Ok(None);
+        }
+        // A publication writes the pointer first and its log record second: a record the log holds is a pointer already written. The pointer is read
+        // again **after** the log, and only an answer that has not moved is damage; where it moved, a writer is at work and the newer pointer is the answer.
+        match self.read_current_ref_state_id(ref_name)? {
+            None => Err(pointer_index::pointer_index_lost_error()),
+            moved => Ok(moved),
+        }
     }
 
-    /// Whether `pointer` is an **earlier record of this ref's own log**: the log holds a newer record of the ref after the one the pointer names (0.73.0
-    /// part 17). The one divergence `doctor --rebuild-pointer-index` re-derives (`PublicationBlock::LogLeadsPointer`), asked of one ref and in one read of
-    /// the log. A pointer the log does not hold at all (a publication whose log record is not yet written) leads the log and is **not** behind it; a log
-    /// that cannot be read record by record is not judged here (`verify` says what is wrong with it).
-    pub(crate) fn pointer_is_behind_own_log(
+    /// The pointer of `ref_name` for a command that is about to **carry the state it names** (`bundle export`), read as
+    /// [`Self::read_current_ref_state_id_judged`] reads it, and refused where it is an **earlier record of this ref's own log** (0.73.0 part 17): the log holds
+    /// a newer record of the ref after the one the pointer names, the one divergence `doctor --rebuild-pointer-index` re-derives
+    /// (`PublicationBlock::LogLeadsPointer`). Asked of one ref, in one read of the log, before any walk. A pointer the log does not hold at all (a publication
+    /// whose log record is not yet written) leads the log and is **not** behind it; a log that cannot be read record by record is not judged here (`verify`
+    /// says what is wrong with it).
+    ///
+    /// **A publication that ends between the pointer and the log makes the pointer in hand an earlier record of the log just read.** So the pointer is read
+    /// again after the log, and the refusal is made only where the second read gives the pointer the first gave; where it moved, the newer pointer is judged
+    /// the same way. After [`SETTLE_ROUNDS`] moves the newest is used and nothing is said.
+    ///
+    /// # Errors
+    ///
+    /// The read's own error, a damaged pointer index, or the refusal, which names `refusing`.
+    pub(crate) fn read_pointer_not_behind_its_log(
         &self,
         ref_name: &str,
-        pointer: ObjectId,
-    ) -> Result<bool> {
+        refusing: &str,
+    ) -> Result<Option<ObjectId>> {
+        let mut pointer = self.read_current_ref_state_id_judged(ref_name)?;
+        for _ in 0..SETTLE_ROUNDS {
+            let Some(read) = pointer else {
+                return Ok(None);
+            };
+            #[cfg(test)]
+            super::view_hooks::run(BETWEEN_POINTER_AND_LOG);
+            if !self.pointer_is_behind_own_log(ref_name, read)? {
+                return Ok(pointer);
+            }
+            let again = self.read_current_ref_state_id(ref_name)?;
+            if again == pointer {
+                return Err(PrikkError::Precondition(format!(
+                    "{refusing} refuses {ref_name}: the ref log is ahead of the pointer index for {ref_name}, so the pointer names an earlier state than the log's; run \
+                     `prikk doctor --rebuild-pointer-index --plan-only`, then `prikk doctor --rebuild-pointer-index`"
+                )));
+            }
+            pointer = again;
+        }
+        Ok(pointer)
+    }
+
+    /// Whether `pointer` is an **earlier record of this ref's own log** (see [`Self::read_pointer_not_behind_its_log`]), in one read of the log.
+    fn pointer_is_behind_own_log(&self, ref_name: &str, pointer: ObjectId) -> Result<bool> {
         let replay = self.replay_log(ref_name)?;
         if replay.has_item_failure() {
             return Ok(false);
@@ -69,9 +116,19 @@ impl RefStore {
     /// The read's own error, or a damaged pointer index.
     pub fn list_ref_pointers_judged(&self) -> Result<Vec<RefPointerSummary>> {
         let summaries = self.list_ref_pointers()?;
-        if summaries.is_empty() && kept_ref_log::ref_log_holds_a_record(&self.layout, None)? {
+        if !summaries.is_empty() {
+            return Ok(summaries);
+        }
+        #[cfg(test)]
+        super::view_hooks::run(BETWEEN_POINTER_AND_LOG);
+        if !kept_ref_log::ref_log_holds_a_record(&self.layout, None)? {
+            return Ok(summaries);
+        }
+        // The listing is read again after the log, as the single read is (see there): only an empty answer that has not moved is damage.
+        let again = self.list_ref_pointers()?;
+        if again.is_empty() {
             return Err(pointer_index::pointer_index_lost_error());
         }
-        Ok(summaries)
+        Ok(again)
     }
 }

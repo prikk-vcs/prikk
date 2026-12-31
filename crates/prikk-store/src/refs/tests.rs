@@ -3,6 +3,7 @@
 mod a_closed_ref_stays_closed;
 mod every_publication_refuses_first;
 mod hostile_lengths;
+mod judged_reads_race;
 mod no_refs_times_log_precondition;
 mod object_handle_order;
 mod object_mismatch;
