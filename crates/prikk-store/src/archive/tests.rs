@@ -750,8 +750,8 @@ fn export_refuses_a_source_with_an_unprovable_ref_divergence() {
     let err = export_archive(&layout, &mut buffer).expect_err("must refuse");
     let message = err.to_string();
     assert!(
-        !message.contains("ref complete"),
-        "a non-completable divergence must not name `ref complete`: {message}"
+        !message.contains("run `prikk ref complete"),
+        "a non-completable divergence must not send a person to `ref complete`: {message}"
     );
     assert!(message.contains("PRIKK-VERIFY-REF-DIVERGENCE"), "{message}");
     assert!(buffer.is_empty(), "a refused export writes nothing");

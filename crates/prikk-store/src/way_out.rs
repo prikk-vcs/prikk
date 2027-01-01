@@ -617,6 +617,19 @@ pub(crate) fn for_ref_issue(issue: &crate::refs::RefPublicationIssue) -> WayOut 
     }
 }
 
+/// The line `archive export` prints for one ref-publication issue it refuses over (0.73.0, part 17 round 3 review): the issue as `verify` words it, **and the way out
+/// `verify` names for it** unless the message already carries a command (a lead `ref complete` finishes says so in its own words). The refusal's head promises a remedy
+/// *named below for each ref*: every code it can print has a command in its line, or says there is nothing to do (a publication in flight).
+#[must_use]
+pub(crate) fn archive_refusal_line(issue: &crate::refs::RefPublicationIssue) -> String {
+    let ref_name = issue.ref_name.as_deref().unwrap_or("(repository-wide)");
+    let mut line = format!("\n  ref {ref_name}: {} ({})", issue.message, issue.code);
+    if !issue.message.contains("`prikk ") {
+        line.push_str(&format!("; {}", for_ref_issue(issue).sentence()));
+    }
+    line
+}
+
 /// The ways out `verify` prints, one per kind of finding it names, each with a short label for the
 /// finding. Three are warnings and can stand beside an `ok` verdict: temporaries stale or unjudgeable, and a leftover ref candidate file. The same kinds `doctor` reports, in the same words ([`WayOut::sentence`]).
 #[must_use]

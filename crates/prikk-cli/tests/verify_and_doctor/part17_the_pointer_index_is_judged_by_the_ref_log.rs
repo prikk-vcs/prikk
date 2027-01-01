@@ -759,13 +759,11 @@ fn an_archive_of_a_pointer_the_log_contradicts_is_refused_before_it_is_written_a
         let archive = repo.join("backup.prepo");
         let export = run(repo, &["archive", "export", archive.to_str().unwrap()]);
         let text = said(&export);
-        // one record back is the log leading the pointer: refused before this round too, by the issue, in its own words
+        // one record back is the log leading the pointer: refused by the issue, which names the rebuild in its line too
         assert_eq!(code(&export), 1, "{way}: {text}");
         assert!(text.contains("export refuses"), "{way}: {text}");
         assert!(text.contains("ref heads/main"), "{way}: {text}");
-        if way != "cut one record back" {
-            assert!(text.contains(WAY_OUT), "{way}: {text}");
-        }
+        assert!(text.contains(WAY_OUT), "{way}: {text}");
         assert!(!archive.exists(), "{way}: a refusal writes no archive");
         // the way out, and then the archive is whole, verifies, and a new repository adopts it
         support::ok(

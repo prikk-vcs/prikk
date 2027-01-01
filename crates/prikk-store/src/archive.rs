@@ -857,11 +857,7 @@ fn refuse_on_blocking_ref_publication(layout: &RepositoryLayout) -> Result<()> {
          see the remedy named below for each ref, then export again:",
     );
     for issue in blocking {
-        let ref_name = issue.ref_name.as_deref().unwrap_or("(repository-wide)");
-        message.push_str(&format!(
-            "\n  ref {ref_name}: {} ({})",
-            issue.message, issue.code
-        ));
+        message.push_str(&crate::way_out::archive_refusal_line(issue));
     }
     Err(PrikkError::Precondition(message))
 }

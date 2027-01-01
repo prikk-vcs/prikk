@@ -287,3 +287,114 @@ fn a_ref_name_that_fails_the_rule_makes_the_repair_manual() {
         assert_eq!(repair.argv, ["ref", "complete", name]);
     }
 }
+
+/// 0.73.0 (part 17 round 3 review): **every ref-publication issue `archive export` can refuse over has a command in its line**, or says there is nothing to do. The
+/// refusal's head says *see the remedy named below for each ref*; for a log that leads the pointer by one record none was named.
+#[test]
+fn every_issue_the_archive_export_refuses_over_names_its_way_out() {
+    use crate::refs::RefPublicationIssue;
+    let issue = |code: &'static str,
+                 message: &str,
+                 log_leads: bool,
+                 unproved_lead: bool,
+                 seal_due: bool| {
+        RefPublicationIssue {
+            code,
+            ref_name: Some("heads/main".to_string()),
+            message: message.to_string(),
+            blocking: true,
+            log_leads,
+            unproved_lead,
+            seal_due,
+            during_import: None,
+        }
+    };
+    let cases = [
+        // the codes a ref-log/pointer pair can carry, with each flag that changes the way out
+        issue(
+            "PRIKK-VERIFY-REF-DIVERGENCE",
+            "format-2 ref log leads the authoritative pointer",
+            true,
+            false,
+            false,
+        ),
+        issue(
+            "PRIKK-VERIFY-REF-DIVERGENCE",
+            "format-2 ref pointer is missing while committed log history exists",
+            true,
+            false,
+            false,
+        ),
+        issue(
+            "PRIKK-VERIFY-REF-DIVERGENCE",
+            "pointer/log divergence is not proved by matching retained active state and trust",
+            false,
+            true,
+            false,
+        ),
+        issue(
+            "PRIKK-VERIFY-REF-DIVERGENCE",
+            "pointer and log disagree",
+            false,
+            false,
+            false,
+        ),
+        issue(
+            "PRIKK-VERIFY-REF-POINTER-LEADS-LOG",
+            "format-2 ref pointer leads the log",
+            false,
+            false,
+            false,
+        ),
+        issue(
+            "PRIKK-VERIFY-REF-POINTER-LEADS-LOG",
+            "format-2 ref pointer leads the log",
+            false,
+            false,
+            true,
+        ),
+        issue(
+            "PRIKK-VERIFY-REF-LEGACY-LOG-LEADS",
+            "a legacy log leads",
+            false,
+            false,
+            false,
+        ),
+        issue(
+            "PRIKK-VERIFY-REF-POINTER-MISSING",
+            "the pointer is missing",
+            false,
+            false,
+            false,
+        ),
+        issue(
+            "PRIKK-VERIFY-REF-ACTIVE-CLEANUP-PENDING",
+            "pointer and log agree but matching active publication state remains",
+            false,
+            false,
+            false,
+        ),
+        issue(
+            "PRIKK-VERIFY-REF-PUBLICATION-IN-FLIGHT",
+            "a publication is in flight",
+            false,
+            false,
+            false,
+        ),
+    ];
+    for case in &cases {
+        let line = super::archive_refusal_line(case);
+        assert!(line.contains("ref heads/main"), "{line}");
+        assert!(line.contains(case.code), "{line}");
+        assert!(
+            line.contains("`prikk ") || line.contains("nothing to do"),
+            "a line of the refusal names a command, or that there is nothing to do: {line}"
+        );
+    }
+    // the one the review named: a log one record ahead of the pointer names the rebuild
+    let one_behind = super::archive_refusal_line(&cases[0]);
+    assert!(
+        one_behind.contains("prikk doctor --rebuild-pointer-index --plan-only"),
+        "{one_behind}"
+    );
+}
