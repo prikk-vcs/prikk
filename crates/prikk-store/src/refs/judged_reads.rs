@@ -146,7 +146,7 @@ impl RefStore {
 pub(crate) fn classify_live_pointer_log_issues_settled(
     layout: &RepositoryLayout,
     first_log: &Result<Option<super::DecodedRefLog>>,
-) -> Result<(Vec<super::RefPublicationIssue>, Vec<(String, String)>)> {
+) -> Result<(Vec<super::RefPublicationIssue>, super::verify::FailedRefs)> {
     #[cfg(test)]
     super::view_hooks::run(BETWEEN_LOG_AND_POINTERS);
     let (mut issues, mut failed) =

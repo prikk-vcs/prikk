@@ -386,6 +386,9 @@ pub(crate) fn classify_ref_items(
     (outcomes, issues)
 }
 
+/// The refs `verify` calls failed, each with the sentence `verify` prints for it (0.73.0 part 17 round 3).
+pub(crate) type FailedRefs = Vec<(String, String)>;
+
 /// 0.52.0 step 1 Part A round 3 (A-5): restores round 1's own function, removed by round 2 when
 /// `archive::export_archive`'s own blocking-publication refusal switched to the full
 /// `crate::verify::verify_repository` -- an O(store) regression (round 2's own review found it:
@@ -403,7 +406,7 @@ pub(crate) fn classify_ref_items(
 pub(crate) fn classify_live_pointer_log_issues(
     layout: &RepositoryLayout,
     ref_log: &Result<Option<super::container::DecodedRefLog>>,
-) -> Result<(Vec<RefPublicationIssue>, Vec<(String, String)>)> {
+) -> Result<(Vec<RefPublicationIssue>, FailedRefs)> {
     // The pointer index is read before the object snapshot (0.59.0 RS2a), after the ref log the caller read.
     let pointers_read = replay_pointer_index(layout);
     let objects = ObjectReadSnapshot::open(layout)?;
