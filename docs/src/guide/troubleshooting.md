@@ -404,8 +404,8 @@ names the commands that read them. `checkout`, `inverse-plan`, `rollback-preview
 branch of the same name exists:
 - it exists: ``taken into heads/<name> by `prikk merge --allow-no-audit --into heads/<name> --from remotes/heads/<name>` (it finds the baseline itself: the newest block that both … reach)``,
   the whole command, which runs as printed ([Merging](merge.md) says how the baseline is found);
-- it does not: ``heads/<name> does not exist here, so `prikk received adopt remotes/heads/<name>` makes it a local branch, with no file, and so does `prikk bundle import --input <the bundle that carried it> --adopt` (or …)``. Both need the sealing key and your own maintainer key adopted here; when one is missing they refuse, or land
-  under `remotes/` again, naming the `prikk trust maintainer add` to run
+- it does not: ``heads/<name> does not exist here, so `prikk received adopt remotes/heads/<name>` makes it a local branch without the bundle or archive file, as `prikk bundle import --input <the bundle that carried it> --adopt` (or …) does with it``. Both need the sealing key and your maintainer key adopted here; when one is missing they refuse, or land
+  under `remotes/`, naming the `prikk trust maintainer add` to run
   ([A delivery that is not adopted](../reference/commands/share.md#a-delivery-that-is-not-adopted)).
 
 A received tag gets neither.
@@ -486,7 +486,7 @@ aside and switch again). With no record, it writes what is absent and deletes no
   your files there and commit them again; the queued commits are not carried. `prikk archive export` refuses over a damaged queue and names the same steps.
 - **A switch marked interrupted:** the switch the message names finishes it.
 
-`prikk init` run again also completes an empty pointer in a repository with nothing published.
+`prikk init` run again completes an empty pointer in a repository with nothing published.
 
 ### `warning [PRIKK-DOCTOR-CURRENT-BRANCH]: the current branch <ref> is closed`
 
@@ -551,7 +551,7 @@ The object index points at the wrong record. The objects themselves are intact: 
 ### `error: integrity error: active WAL has a damaged record (damaged record at byte offset <n>; <k> sound record(s) follow it); …`
 
 A record in the queue of unsealed commits is damaged, and sound records follow it. This is not a torn tail, so `prikk doctor
---repair-wal-tail` does not apply. Copy `.prikk/active/` somewhere safe first: the sound records can still be read. `verify` also prints
+--repair-wal-tail` does not apply. Copy `.prikk/active/` somewhere safe first: the sound records can still be read. `verify` prints
 the finding that applies, with its way out:
 - a damaged record that was acknowledged: `prikk doctor --discard-damaged-commits --plan-only`, then the same command without
   `--plan-only`;

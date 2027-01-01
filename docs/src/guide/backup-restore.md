@@ -30,20 +30,22 @@ prikk archive verify ../backup.archive
 `archive verify` needs no repository, writes nothing, and prints the maintainer key the archive carries (`maintainer key <key id> (…): <public key>`). Restore into a new directory, adopting that key:
 
 ```sh
-mkdir restored-repo && cd restored-repo
+cd ..
+mkdir restored-archive && cd restored-archive
 prikk init
 prikk trust maintainer add --key-id <key id> --public-key <public key>
 prikk archive import ../backup.archive --adopt
 prikk verify
+prikk log
 ```
 
-Each branch and tag is local again, the current branch's files are written, and `verify` exits `0`. What an archive is, leaves out and refuses: [An archive is the whole repository](#an-archive-is-the-whole-repository). A bundle of one branch follows.
-
+Each branch and tag is local again, the current branch's files are written, `verify` exits `0` and `log` lists the history. What an archive is, leaves out and refuses: [An archive is the whole repository](#an-archive-is-the-whole-repository). 
 ## Make a bundle of one branch
 
-A bundle is one branch's sealed closure: the ref's own `RefState` and every object reachable from its tip block back to the first block. Run this from inside `source-repo`, and write the file one level up, so that it survives independently of the repository it came from:
+A bundle is one branch's sealed closure: the ref's own `RefState` and every object reachable from its tip block back to the first block. Run this in `source-repo`, and write the file one level up, so that it survives independently of the repository it came from:
 
 ```sh
+cd ../source-repo
 prikk bundle export --ref heads/main --output ../backup.bundle
 ```
 

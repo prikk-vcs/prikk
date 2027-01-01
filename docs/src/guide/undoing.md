@@ -12,7 +12,7 @@ prikk diff --from <before> --to <change>
 
 The diff is what the change did. Put each file back:
 
-- **a file it modified or deleted:** `prikk cat --path <file> --ref <before> --output <file> --force`;
+- **a file it modified or deleted:** `prikk cat --path <file> --ref <before> --output <file> --force` (where the change removed the file's folder, `mkdir -p` it first);
 - **a file it added:** delete the file;
 - **a file it renamed:** `prikk mv <new name> <old name>`.
 

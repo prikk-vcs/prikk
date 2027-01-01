@@ -26,16 +26,16 @@ The recorded public key is shown (`prikk trust author list`, and `public_key` be
 
 A key that travels in a bundle has the same limit, and the sender supplies it. A signature that verifies against a key from the same bundle proves only that the two agree: someone who re-signs a patch with their own key and ships that key makes a bundle that verifies. Import records carried keys under the same first-contact rule and does not check who holds them. A receiver still relies on the maintainer signature to decide whether to include imported patches at all. Author verification adds continuity of authorship on top of it, not in place of it.
 
-A maintainer signature identifies a publication object. `seal` signs `Block`, `RefState` and `RefUpdate` objects with a maintainer key and checks the signer against the repository's trust policy before it publishes. The same gate applies to every operation in this list: the local operator's own signer is checked against the local trust policy before any object or ref write, except `bundle import --adopt` of a bundle made with `--with-ref-log`, which publishes the sender's records and reads no key of the operator's. For `prikk ref complete` the gate checks the completing signer, separately from the check of the original signer that the interrupted publication's own leading `RefState` carries.
+A maintainer signature identifies a publication object. `seal` signs `Block`, `RefState` and `RefUpdate` objects with a maintainer key and checks the signer against the repository's trust policy before it publishes. The same gate applies to every operation in this list: the local operator's own signer is checked against the local trust policy before any object or ref write, except `bundle import --adopt` of a bundle made with `--with-ref-log` and `archive import --adopt`, which publish the sender's records and read no key of the operator's, so a restore needs no signing key. For `prikk ref complete` the gate checks the completing signer, separately from the check of the original signer that the interrupted publication's own leading `RefState` carries.
 
 <!-- rfc118-stage3-gated-operations:start -->
 `seal`, `merge`, `sync build`, `sync seal`, `sync adopt-tag`, `prikk tag create`,
 `prikk branch create`, `prikk branch close`, `prikk branch reopen`, `prikk ref complete`, `prikk bundle import --adopt`.
 <!-- rfc118-stage3-gated-operations:end -->
 
-A test holds this list against the operations the program gates. That proves the page and the program agree on which operations are gated. It does not prove that every operation that ought to be gated is: no list can find an operation that is missing from it. That standing risk stays open.
+`prikk received adopt` asks the same as `bundle import --adopt`. A test holds this list against the operations the program gates. That proves the page and the program agree, not that every operation that ought to be gated is: no list can find an operation missing from it. That risk stays.
 
-**Tag adoption is the receiver's own signed act.** `sync build` and `sync accept` can move a tag into the received namespace, but arrival is not adoption: trust does not expand on receipt. `sync tags` checks a received tag's maintainer signature and reports `Sound` against an adopted key or `Unverifiable` against a key this repository has not adopted. That outcome gates nothing, and an `Unverifiable` tag is stored and reported like a `Sound` one. Nothing advances until an operator runs `prikk sync adopt-tag tags/<name>`.
+**Tag adoption is the receiver's own signed act.** `sync build` and `sync accept` can move a tag into the received namespace, but arrival is not adoption: trust does not expand on receipt. `sync tags` checks a received tag's maintainer signature and reports `Sound` against an adopted key or `Unverifiable` against one not adopted here. That gates nothing: an `Unverifiable` tag is stored and reported like a `Sound` one. Nothing advances until an operator runs `prikk sync adopt-tag tags/<name>`.
 
 `sync adopt-tag` creates a new, local tag signed under the receiver's own maintainer key, not a copy of the sender's. Both tags name the same patch set, but their signatures and object ids differ. A tag names a patch set, not a block, so a received tag's target is resolved against the receiver's own blocks: blocks differ between repositories, and patch sets do not. The receiver's own signer must be trusted locally, as for `seal`. **Adoption does not verify who the sender is** and does not look at the received tag's signature outcome: it asserts what the receiver holds and signs under its own key.
 
@@ -194,7 +194,7 @@ What it does not detect: the log is not signed and not chained, so a person who 
 
 ## Nothing is Built on Distrusted History
 
-A command that carries history forward first asks whether all of that history is trusted, with `verify`'s own check, and refuses before it writes anything. The refusal's `refusal-v1` id is `history-not-trusted`. Only the two imports have a `--format json` form, and they do not refuse; for the others the id is typed and never printed. The commands:
+A command that carries history forward first asks whether all of it is trusted, with `verify`'s own check, and refuses before it writes anything. The refusal's `refusal-v1` id is `history-not-trusted`. Only the two imports have a `--format json` form, and they do not refuse; for the others the id is typed and never printed. The commands:
 
 - `seal` and `sync seal` (the target branch);
 - `merge` (both sides);
