@@ -295,7 +295,7 @@ fn a_repository_with_nothing_unreached_writes_what_0_70_0_wrote_and_prints_no_le
     );
 }
 
-/// Every damage of a store: the walk cannot be finished or the pointers disagree with the log, so the export is the one the hook writes, and says it did not filter.
+/// Every damage of a store: the walk cannot be finished, so the export is the one the hook writes, and says it did not filter. (A pointer index the ref log contradicts is no longer one of them since 0.73.0: the export refuses, `part17_the_pointer_index_is_judged_by_the_ref_log`.)
 #[test]
 fn a_damaged_store_is_carried_whole_and_the_export_says_it_did_not_filter() {
     let build = |tag: &str| {
@@ -316,11 +316,7 @@ fn a_damaged_store_is_carried_whole_and_the_export_says_it_did_not_filter() {
         repo
     };
     type Damage = (&'static str, fn(&Path));
-    let damages: [Damage; 5] = [
-        ("pointer removed", |repo| {
-            std::fs::remove_file(repo.join(".prikk/refs/containers/pointer-index-a.container"))
-                .unwrap();
-        }),
+    let damages: [Damage; 4] = [
         ("index removed", |repo| {
             std::fs::remove_file(repo.join(".prikk/containers/index.container")).unwrap();
         }),

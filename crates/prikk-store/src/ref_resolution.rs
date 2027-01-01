@@ -95,8 +95,8 @@ fn received_ref_way_in(layout: &RepositoryLayout, received: &str) -> Result<Stri
         )
     } else {
         format!(
-            "; {local} does not exist here, so `prikk received adopt {received}` makes it a local branch, with no file, and so does \
-             `prikk bundle import --input <the bundle that carried it> --adopt` (or `prikk archive import <the archive that carried it> --adopt`)"
+            "; {local} does not exist here, so `prikk received adopt {received}` makes it a local branch without the bundle or archive file, as \
+             `prikk bundle import --input <the bundle that carried it> --adopt` (or `prikk archive import <the archive that carried it> --adopt`) does with it"
         )
     })
 }

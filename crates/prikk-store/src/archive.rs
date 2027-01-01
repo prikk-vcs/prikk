@@ -803,7 +803,20 @@ fn refuse_on_blocking_ref_publication(layout: &RepositoryLayout) -> Result<()> {
             ));
         }
     }
-    let mut issues = crate::refs::verify::classify_live_pointer_log_issues(layout, &ref_log)?;
+    let (mut issues, failed) =
+        crate::refs::judged_reads::classify_live_pointer_log_issues_settled(layout, &ref_log)?;
+    // 0.73.0 part 17 round 3: a ref `verify` calls failed (the pointer index lost or cut behind the log, so no rule explains the pair) is an archive no
+    // import takes. It is refused beside the issues, before the first write, with the way out `verify` names.
+    if !failed.is_empty() {
+        let mut message = String::from(
+            "export refuses: at least one ref has a pointer and a ref log that do not agree, which `prikk verify` calls failed and an archive taken now would carry and then refuse on import -- \
+             run `prikk doctor --rebuild-pointer-index --plan-only`, then the same command without `--plan-only`, and export again:",
+        );
+        for (ref_name, detail) in &failed {
+            message.push_str(&format!("\n  ref {ref_name}: {detail}"));
+        }
+        return Err(PrikkError::Precondition(message));
+    }
 
     let records = Wal::for_layout(layout, DEFAULT_ACTIVE_NAME)
         .replay()?

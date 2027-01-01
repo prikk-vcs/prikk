@@ -719,3 +719,101 @@ fn a_bundle_of_a_pointer_that_leads_its_log_is_made_as_it_always_was() {
     );
     let _ = std::fs::remove_dir_all(repo);
 }
+
+// ---- 17.4 (round 3): an archive of a pointer the ref log contradicts -------------------------------------------------------------------------------------------
+
+/// What `archive export` said over each of these was `exported …`, exit 0, an archive that `archive verify` called `reference closure sound: false` and that
+/// `archive import --adopt` refused. It refuses now, before it writes, over every ref `verify` calls failed, and names the way out `verify` names.
+#[test]
+fn an_archive_of_a_pointer_the_log_contradicts_is_refused_before_it_is_written_and_works_after_the_rebuild()
+ {
+    type Damage = (&'static str, fn(&Sealed));
+    let damages: [Damage; 6] = [
+        ("both slots emptied", |sealed| {
+            std::fs::write(sealed.repo.join(PTR_A), b"").unwrap();
+            std::fs::write(sealed.repo.join(PTR_B), b"").unwrap();
+        }),
+        ("live slot emptied", |sealed| {
+            truncate(&sealed.repo, PTR_A, 0)
+        }),
+        ("live slot file gone", |sealed| {
+            std::fs::remove_file(sealed.repo.join(PTR_A)).unwrap();
+        }),
+        ("cut one record back", |sealed| {
+            truncate(&sealed.repo, PTR_A, sealed.ends[2]);
+        }),
+        ("cut two records back", |sealed| {
+            truncate(&sealed.repo, PTR_A, sealed.ends[1]);
+        }),
+        ("cut three records back", |sealed| {
+            truncate(&sealed.repo, PTR_A, sealed.ends[0]);
+        }),
+    ];
+    for (way, damage) in damages {
+        let tag = format!("part17r3-archive-{}", way.replace(' ', "-"));
+        let sealed = sealed(&tag, 4);
+        let repo = &sealed.repo;
+        let newest = block_ids(repo).remove(0);
+        damage(&sealed);
+        assert_eq!(code(&support::verify(repo)), 1, "{way}: fixture is damage");
+        let archive = repo.join("backup.prepo");
+        let export = run(repo, &["archive", "export", archive.to_str().unwrap()]);
+        let text = said(&export);
+        // one record back is the log leading the pointer: refused before this round too, by the issue, in its own words
+        assert_eq!(code(&export), 1, "{way}: {text}");
+        assert!(text.contains("export refuses"), "{way}: {text}");
+        assert!(text.contains("ref heads/main"), "{way}: {text}");
+        if way != "cut one record back" {
+            assert!(text.contains(WAY_OUT), "{way}: {text}");
+        }
+        assert!(!archive.exists(), "{way}: a refusal writes no archive");
+        // the way out, and then the archive is whole, verifies, and a new repository adopts it
+        support::ok(
+            &run(repo, &["doctor", "--rebuild-pointer-index"]),
+            "rebuild",
+        );
+        assert_eq!(
+            code(&support::verify(repo)),
+            0,
+            "{way}: verify after the rebuild"
+        );
+        let export = run(repo, &["archive", "export", archive.to_str().unwrap()]);
+        assert_eq!(code(&export), 0, "{way}: {}", said(&export));
+        let verified = run(repo, &["archive", "verify", archive.to_str().unwrap()]);
+        assert_eq!(code(&verified), 0, "{way}: {}", said(&verified));
+        assert!(
+            said(&verified).contains("reference closure sound: true"),
+            "{way}: {}",
+            said(&verified)
+        );
+        let fresh = support::unique_repo(&format!("{tag}-new"));
+        support::init(&fresh);
+        support::trust_maintainer(&fresh);
+        let import = run(
+            &fresh,
+            &["archive", "import", archive.to_str().unwrap(), "--adopt"],
+        );
+        assert_eq!(code(&import), 0, "{way}: {}", said(&import));
+        assert_eq!(
+            code(&support::verify(&fresh)),
+            0,
+            "{way}: the new repository"
+        );
+        assert!(
+            block_ids(&fresh).contains(&newest),
+            "{way}: the new repository holds the newest block"
+        );
+        let _ = std::fs::remove_dir_all(repo);
+        let _ = std::fs::remove_dir_all(&fresh);
+    }
+}
+
+#[test]
+fn an_archive_of_a_sound_repository_is_made_as_it_was() {
+    let sealed = sealed("part17r3-archive-sound", 3);
+    let repo = &sealed.repo;
+    let archive = repo.join("sound.prepo");
+    let export = run(repo, &["archive", "export", archive.to_str().unwrap()]);
+    assert_eq!(code(&export), 0, "{}", said(&export));
+    let _ = std::fs::remove_dir_all(repo);
+}

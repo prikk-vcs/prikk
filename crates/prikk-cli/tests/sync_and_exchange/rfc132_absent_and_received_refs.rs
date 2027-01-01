@@ -282,6 +282,11 @@ fn control2_every_command_a_refusal_names_runs() {
         ],
         "{message}"
     );
+    // `received adopt` is said to need no file, which is not to be read as *writes no files*: the adoption writes the worktree.
+    assert!(
+        message.contains("makes it a local branch without the bundle or archive file"),
+        "{message}"
+    );
     let tip = tip_block(&f.dst, "remotes/heads/main");
     ok(&f.dst, &["log", "--ref", "remotes/heads/main"]);
     ok(&f.dst, &["tree", "--ref", "remotes/heads/main"]);

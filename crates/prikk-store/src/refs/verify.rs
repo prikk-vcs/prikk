@@ -396,10 +396,14 @@ pub(crate) fn classify_ref_items(
 /// does not ask export to refuse on, and **not yet** piped through
 /// `ref_publication::require_retained_evidence` (`archive::export_archive`'s own caller does that
 /// separately now, with inputs it computes just as narrowly -- see `refuse_on_blocking_ref_publication`).
+///
+/// 0.73.0 part 17 round 3: **also returns the refs `verify` calls failed** (`ref <name>: failed: …`: a pointer and a log that no rule explains, or a
+/// pointer or log that could not be read), which this function threw away. The first element is the issues, as before; the second is each failed ref
+/// and the sentence `verify` prints for it, in the order of the names.
 pub(crate) fn classify_live_pointer_log_issues(
     layout: &RepositoryLayout,
     ref_log: &Result<Option<super::container::DecodedRefLog>>,
-) -> Result<Vec<RefPublicationIssue>> {
+) -> Result<(Vec<RefPublicationIssue>, Vec<(String, String)>)> {
     // The pointer index is read before the object snapshot (0.59.0 RS2a), after the ref log the caller read.
     let pointers_read = replay_pointer_index(layout);
     let objects = ObjectReadSnapshot::open(layout)?;
@@ -416,7 +420,7 @@ pub(crate) fn classify_live_pointer_log_issues(
             &pointers,
             ref_log,
         )?;
-    let (_ref_items, issues) = classify_ref_items(&pointers, &logs, |ref_name| {
+    let (ref_items, issues) = classify_ref_items(&pointers, &logs, |ref_name| {
         let ref_name_key = crate::foundation::layout::ref_name_key_bytes(ref_name);
         let pointer_failure = (!pointers.contains_key(ref_name))
             .then(|| pointer_failures_by_key.get(&ref_name_key).cloned())
@@ -426,7 +430,11 @@ pub(crate) fn classify_live_pointer_log_issues(
             .flatten();
         pointer_failure.or(log_failure)
     });
-    Ok(issues)
+    let failed = ref_items
+        .into_iter()
+        .filter_map(|(ref_name, outcome)| outcome.err().map(|message| (ref_name, message)))
+        .collect();
+    Ok((issues, failed))
 }
 
 fn next_log_sequence(log: Option<&LogState>) -> Result<u64> {

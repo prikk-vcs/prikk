@@ -38,7 +38,7 @@ pub(crate) fn run_received(root: PathBuf, args: Vec<String>) -> std::result::Res
     }
 }
 
-/// `prikk received adopt <remotes/heads/…> [--allow-non-fast-forward] [--format json]` (0.73.0): **the decision of `bundle import --adopt` over history that is already here**, with no file. A plain
+/// `prikk received adopt <remotes/heads/…> [--allow-non-fast-forward] [--format json]` (0.73.0): **the decision of `bundle import --adopt` over history that is already here**, without the bundle or archive file. A plain
 /// import stores none of the sender's ref-log records, so the branch is published under this repository's own key; where there is none the command refuses before its first write and names the
 /// import with a records-carrying bundle.
 fn run_adopt(root: PathBuf, args: Vec<String>) -> std::result::Result<(), CliError> {

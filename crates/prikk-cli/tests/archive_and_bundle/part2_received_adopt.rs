@@ -1,4 +1,4 @@
-//! 0.73.0 step 1, part 2: `prikk received adopt remotes/heads/<branch>` **is the decision of `bundle import --adopt`, over history that is already here**, with no file.
+//! 0.73.0 step 1, part 2: `prikk received adopt remotes/heads/<branch>` **is the decision of `bundle import --adopt`, over history that is already here**, without the bundle or archive file.
 //!
 //! A plain `bundle import` stores none of the sender's ref-log records (*ref-log records: N carried, none stored*), so the branch is published under **this** repository's own key, the route a bundle
 //! without records takes. Each test names the change that turns it red: *same decision* is `adopt_received_branch` deciding anything of its own, *sentences* is `as_said_for_received_adopt` returning its

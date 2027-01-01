@@ -941,7 +941,8 @@ fn control_a_a_local_tip_naming_a_missing_previous_ref_state_is_damage() {
         .expect("write pointer entry");
 
     let mut bytes = Vec::new();
-    export_archive(&layout, &mut bytes).expect("export");
+    export_archive_bypassing_blocking_ref_publication_for_test(&layout, &mut bytes)
+        .expect("export");
     let mut cursor = Cursor::new(bytes);
     let report = verify_archive(&mut cursor).expect("verify");
     assert!(
@@ -1278,7 +1279,8 @@ fn control_f_a_local_pointer_naming_an_uncarried_previous_with_no_log_record_is_
         .expect("write pointer entry");
 
     let mut bytes = Vec::new();
-    export_archive(&layout, &mut bytes).expect("export");
+    export_archive_bypassing_blocking_ref_publication_for_test(&layout, &mut bytes)
+        .expect("export");
     let mut cursor = Cursor::new(bytes);
     let report = verify_archive(&mut cursor).expect("verify");
     assert!(
@@ -1345,7 +1347,8 @@ fn control_g_a_pointer_whose_previous_is_not_the_logs_own_tip_is_damage() {
         .expect("write pointer entry");
 
     let mut bytes = Vec::new();
-    export_archive(&layout, &mut bytes).expect("export");
+    export_archive_bypassing_blocking_ref_publication_for_test(&layout, &mut bytes)
+        .expect("export");
     let mut cursor = Cursor::new(bytes);
     let report = verify_archive(&mut cursor).expect("verify");
     assert!(
@@ -1426,7 +1429,8 @@ fn control_h_log_records_reordered_within_one_ref_is_damage() {
         .expect("write pointer entry");
 
     let mut bytes = Vec::new();
-    export_archive(&layout, &mut bytes).expect("export");
+    export_archive_bypassing_blocking_ref_publication_for_test(&layout, &mut bytes)
+        .expect("export");
     let mut cursor = Cursor::new(bytes);
     let report = verify_archive(&mut cursor).expect("verify");
     assert!(

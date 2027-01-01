@@ -8,6 +8,8 @@
 use prikk_error::{PrikkError, Result};
 use prikk_object::{ObjectId, RefUpdatePayload};
 
+use crate::RepositoryLayout;
+
 use super::{RefPointerSummary, RefStore, kept_ref_log, pointer_index};
 
 /// How many times a pointer that moved while the log was read is judged again before the newest is used and nothing is said.
@@ -16,6 +18,10 @@ const SETTLE_ROUNDS: usize = 4;
 /// The test seam between a read of the pointer and the read of the ref log that judges it (`view_hooks`): a publication lands here.
 #[cfg(test)]
 pub(super) const BETWEEN_POINTER_AND_LOG: &str = "judged-between-pointer-and-log";
+
+/// The test seam between the read of the ref log and the read of the pointers that judge it, in an archive export (`view_hooks`): publications land here.
+#[cfg(test)]
+pub(crate) const BETWEEN_LOG_AND_POINTERS: &str = "archive-between-log-and-pointers";
 
 impl RefStore {
     /// [`Self::read_current_ref_state_id`] for a command that tells a person what is published (0.73.0 part 17): ***nothing is there* is an answer only
@@ -131,4 +137,36 @@ impl RefStore {
         }
         Ok(again)
     }
+}
+
+/// 0.73.0 part 17 round 3: [`super::verify::classify_live_pointer_log_issues`] for an export that **refuses over a ref `verify` calls failed**, judged
+/// again beside a writer. The ref log is read first and the pointers second, so two seals between the two reads leave a pointer two records ahead of the log
+/// just read, which no rule explains. **A failure is returned only where a second pass, begun with a new read of the log, gives the failures the first gave**;
+/// where they moved, a writer is at work and the pass is made again. After [`SETTLE_ROUNDS`] moves the newest issues are used and no failure is said.
+pub(crate) fn classify_live_pointer_log_issues_settled(
+    layout: &RepositoryLayout,
+    first_log: &Result<Option<super::DecodedRefLog>>,
+) -> Result<(Vec<super::RefPublicationIssue>, Vec<(String, String)>)> {
+    #[cfg(test)]
+    super::view_hooks::run(BETWEEN_LOG_AND_POINTERS);
+    let (mut issues, mut failed) =
+        super::verify::classify_live_pointer_log_issues(layout, first_log)?;
+    for _ in 0..SETTLE_ROUNDS {
+        if failed.is_empty() {
+            return Ok((issues, failed));
+        }
+        let log = super::read_and_decode_ref_log(layout, "verify-scan");
+        #[cfg(test)]
+        super::view_hooks::run(BETWEEN_LOG_AND_POINTERS);
+        let (next_issues, next_failed) =
+            super::verify::classify_live_pointer_log_issues(layout, &log)?;
+        let agrees = next_failed == failed;
+        issues = next_issues;
+        failed = next_failed;
+        if agrees {
+            return Ok((issues, failed));
+        }
+    }
+    failed.clear();
+    Ok((issues, failed))
 }

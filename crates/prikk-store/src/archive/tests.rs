@@ -9,6 +9,8 @@
 
 use std::io::Cursor;
 
+mod pointer_judged;
+
 use prikk_object::{BlockKind, ObjectId, ObjectType};
 
 use crate::archive::{ArchiveSectionKind, export_archive};

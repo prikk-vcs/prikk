@@ -57,7 +57,7 @@ pub(crate) use pointer_index::{
 // `pointer_index` itself stays a private submodule; only the specific items a caller outside `refs`
 // needs are widened.
 pub use pointer_index::PointerIndexRepair;
-mod judged_reads;
+pub(crate) mod judged_reads;
 mod pointed;
 mod pointer_fresh;
 pub(crate) use kept_pointer_index::pointer_summaries_of;
